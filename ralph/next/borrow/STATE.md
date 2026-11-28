@@ -85,7 +85,7 @@ says, and is not trimmed to fit.
   club::`, planted first: a key added with a longest shorter than the
   pass a member's computer signs (every request is refused as outlasting).
 
-- [ ] borrow-send-alpn — depends [borrow-economize] — ONE UNIT, a move
+- [x] borrow-send-alpn 1bf23531e — depends [borrow-economize] — ONE UNIT, a move
   (Q1, "A real build must"): `Net::send` takes the ALPN, in both `Net`
   implementations, and every caller passes the one it used. No behaviour
   changes.
