@@ -937,7 +937,14 @@ fn withdrawn(
         let Some((watched, until)) = watched else {
             return std::future::pending().await;
         };
-        let mut every = tokio::time::interval(udp::SWEEP);
+        // Every watch asks on one instant, each whole SWEEP of the clock, so
+        // a removed key's answers are cut in one pass: its live answer cut
+        // alone frees a slot its own waiting ask could take before that
+        // ask's recheck (door club::model, C3).
+        let clock = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let into = Duration::from_nanos((clock.as_nanos() % udp::SWEEP.as_nanos()) as u64);
+        let first = tokio::time::Instant::now() + (udp::SWEEP - into);
+        let mut every = tokio::time::interval_at(first, udp::SWEEP);
         loop {
             let let_in = match &watched {
                 Watched::Member(device) => udp::stands(&door, device, &lend),
