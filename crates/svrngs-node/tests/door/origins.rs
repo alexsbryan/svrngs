@@ -561,3 +561,141 @@ pub async fn answer_host(mut sock: impl Conn, own: String) {
     };
     let _ = sock.write_all(answer.as_bytes()).await;
 }
+
+/// The door's own (club-origin): an origin that keeps every request head,
+/// as [`head_origin`] does, and answers a path under `/stream` with numbered
+/// chunks, `chunk 1\n`, `chunk 2\n`, …, each sent only when the test
+/// releases it ([`Stream::release`]). Nothing is sent on a timer and the
+/// answer never ends of itself, so a test holds a stream open with output
+/// still to give, and an end it reads is a cut, never the service done. Any
+/// other path is answered 200 `ok` at once.
+pub async fn released_origin() -> Released {
+    let mut listener = Listener::bind().await;
+    let addr = listener.local_addr().unwrap();
+    let released = Released {
+        addr,
+        heads: Arc::default(),
+        streams: Arc::default(),
+        arrived: Arc::default(),
+    };
+    let (heads, streams, arrived) = (
+        released.heads.clone(),
+        released.streams.clone(),
+        released.arrived.clone(),
+    );
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let (heads, streams, arrived) = (heads.clone(), streams.clone(), arrived.clone());
+            tokio::spawn(async move {
+                let Some(head) = read_head(&mut sock).await else {
+                    return;
+                };
+                let streams_it = head
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("")
+                    .starts_with("/stream");
+                heads.lock().unwrap().push(head);
+                if !streams_it {
+                    let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                    let _ = sock.write_all(ok).await;
+                    let _ = sock.shutdown().await;
+                    return;
+                }
+                let (release, mut to) = tokio::sync::watch::channel(0u32);
+                streams.lock().unwrap().push(release);
+                arrived.notify_waiters();
+                let head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+                if sock.write_all(head).await.is_err() {
+                    return;
+                }
+                let mut sent = 0u32;
+                // Ends only when the reader goes or the test drops the origin.
+                while to.changed().await.is_ok() {
+                    let through = *to.borrow_and_update();
+                    for n in sent + 1..=through {
+                        let chunk = format!("chunk {n}\n");
+                        let frame = format!("{:x}\r\n{chunk}\r\n", chunk.len());
+                        if sock.write_all(frame.as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                    sent = through;
+                }
+            });
+        }
+    });
+    released
+}
+
+/// [`released_origin`]: where it listens, every head it was sent, and its
+/// streams in the order they arrived.
+pub struct Released {
+    pub addr: SocketAddr,
+    pub heads: Arc<Mutex<Vec<String>>>,
+    streams: Arc<Mutex<Vec<tokio::sync::watch::Sender<u32>>>>,
+    arrived: Arc<tokio::sync::Notify>,
+}
+
+impl Released {
+    /// The `i`th stream asked of it (from 0), once it has arrived.
+    pub async fn stream(&self, i: usize) -> Stream {
+        loop {
+            let arrived = self.arrived.notified();
+            if let Some(s) = self.streams.lock().unwrap().get(i) {
+                return Stream(s.clone());
+            }
+            arrived.await;
+        }
+    }
+}
+
+/// One of [`released_origin`]'s open streams.
+pub struct Stream(tokio::sync::watch::Sender<u32>);
+
+impl Stream {
+    /// Sends this stream's next numbered chunk.
+    pub fn release(&self) {
+        self.0.send_modify(|n| *n += 1);
+    }
+}
+
+/// Planted, watched failing: the origin emitting on a timer, a chunk every
+/// 50 ms as [`streaming_origin`] does (a chunk arrived unreleased).
+#[tokio::test]
+async fn a_released_origin_sends_each_numbered_chunk_only_when_released() {
+    use std::time::Duration;
+    let origin = released_origin().await;
+    let mut sock = TcpStream::connect(origin.addr).await.unwrap();
+    sock.write_all(b"GET /stream/model HTTP/1.1\r\nHost: local\r\n\r\n")
+        .await
+        .unwrap();
+    let head = read_head(&mut sock).await.expect("the stream's head");
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    let stream = origin.stream(0).await;
+    assert_eq!(origin.heads.lock().unwrap().len(), 1);
+
+    // Nothing comes unreleased. A quiet wait can only be passed by an
+    // origin that holds its output; a timer's chunk lands well inside it.
+    let mut buf = [0u8; 64];
+    let quiet = Duration::from_millis(300);
+    for n in 1..=3 {
+        let early = tokio::time::timeout(quiet, sock.read(&mut buf)).await;
+        assert!(
+            early.is_err(),
+            "chunk {n} arrived before it was released: {early:?}"
+        );
+        stream.release();
+        let chunk = format!("chunk {n}\n");
+        let want = format!("{:x}\r\n{chunk}\r\n", chunk.len());
+        let mut got = vec![0u8; want.len()];
+        tokio::time::timeout(Duration::from_secs(5), sock.read_exact(&mut got))
+            .await
+            .expect("a released chunk arrives")
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&got), want);
+    }
+    // Still open, with output to give: the next release is the next chunk.
+    let early = tokio::time::timeout(quiet, sock.read(&mut buf)).await;
+    assert!(early.is_err(), "the stream ended or ran on: {early:?}");
+}
