@@ -43,9 +43,9 @@ and +10 JavaScript over what club-economize leaves.
 Landed so far: club-forward-move +7 (28,904), club-keys +37 (28,941),
 club-commands +147 (29,088, e3a49b46; estimated +65, the refusals' words
 and the open-to sentence uncounted), club-admit +98 (29,186, a581b6d2;
-estimated +103, with club-cut's watch arm). 11 of the envelope remain
-against about 16 estimated for the rows left (club-cut's arm has landed;
-club-removed +8, club-words +8): a row that would cross it stops with
+estimated +103, with club-cut's watch arm), club-removed +5 (29,191,
+8ec0cb5c; estimated +8). 6 of the envelope remain against about 8
+estimated for the rows left (club-words +8): a row that would cross it stops with
 `needs-human`, as CHARTER says, and is not trimmed to fit.
 
 ## Rows
