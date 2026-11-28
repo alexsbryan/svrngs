@@ -233,7 +233,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
 
   check: the record is in the commit, and each bar's verdict is in it.
 
-- [ ] club-model — depends [club-scene] — ONE UNIT, evidence (S3): the
+- [x] club-model 7773471c2 — depends [club-scene] — ONE UNIT, evidence (S3): the
   same allocation path against the real model (PROMPT.addendum, "The real
   model run"), `max_tokens` as the most a job may charge. Reported apart
   from the fixture's verdicts, in its own record under the same folder.
