@@ -80,6 +80,20 @@ JavaScript) will cross the envelope: it builds and parks its patch as
 this row did, then stops with `needs-human` saying what is over and why,
 for the operator's raise. It is not trimmed to fit.
 
+After borrow-review-refusals (1bda8b82, 29,497 of 29,497; JavaScript
+8,954 of 8,954): the seat landed the worker's parked patch and raised the
+all-code cap to the envelope's ceiling, as for borrow-home-library; the
+charter's envelope covers it, so it is not the operator's. Reproduced
+before landing: `git apply --check` on fedd49d1; the three new `door
+borrow::stopped_*` tests failed with the patch's src files put back to
+fedd49d1, and with the patch `--test door` 32 passed, `--lib` 255
+passed; `lean_check.py` 29,497. Nothing is left in the envelope:
+borrow-review-words and borrow-home-borrower each build and park their
+patch, then stop with `needs-human` for the operator's raise. The
+worker's private notes (the 240 s pass, a crafted link's first open, the
+carried-app variant) are filed in svrn-docs
+`rings/current/lending-club-diligence/BORROW_SECURITY_REVIEW.md`.
+
 Carried from borrow-reach: a pasted link goes before the group path when
 the library is also in a group held here (`origin::serving`; tested by
 `reach_by_the_link_first_when_the_library_is_in_a_group_here`).
