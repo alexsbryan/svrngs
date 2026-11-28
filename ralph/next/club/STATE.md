@@ -40,6 +40,12 @@ Counted lines as `scripts/lean_check.py` counts them, from the design's §7.
 About +226 and +8 JavaScript, against CHARTER's envelope of +300, 0 core
 and +10 JavaScript over what club-economize leaves.
 
+Landed so far: club-forward-move +7 (28,904), club-keys +37 (28,941),
+club-commands +147 (29,088, e3a49b46; estimated +65, the refusals' words
+and the open-to sentence uncounted). 109 of the envelope remain against
+about 123 estimated for the rows left: a row that would cross it stops
+with `needs-human`, as CHARTER says, and is not trimmed to fit.
+
 ## Rows
 
 `door` below is `cargo test -p svrngs-node --test door`.
@@ -195,6 +201,10 @@ and +10 JavaScript over what club-economize leaves.
   page's row and `svrngs` status say who a lend is open to, for groups
   only, keys only, both, and neither. The row is native elements with
   names a screen reader gets; nothing is shown only on hover.
+  `share`'s closing lines (`Said::Shared`, "to the groups you chose …
+  they can open it now") say who it is open to through `cli::open_to`, so
+  `share --no-group` no longer claims groups (design §3 gives D7 that
+  sentence; left by club-commands).
 
   check: `node web/tests/run.mjs unit`; `cargo test -p svrngs status`,
   planted first: the row says "paused" for a lend with a key.
