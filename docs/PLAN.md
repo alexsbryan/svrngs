@@ -30,6 +30,22 @@ on `ralph/relay-commons`. It is the six units of svrn-docs
 is the operator's (§3, 2026-11-18); the switch is in the code from V1.13.1,
 and its release is theirs (§2).
 
+**A lend can name a key it trusts, on its own branch** (operator,
+2026-11-27: "a lend can name a key it trusts, instead of a group it is in;
+anyone holding an unexpired pass signed by that key gets in, and removing
+the key puts them all out"): the queue `ralph/next/club/` on `club`, the
+design svrn-docs `rings/current/LENDING_CLUB_BUILD.md`, its contract the
+bars C1–C4 of `LENDING_CLUB_FIRST_PROOF.md`. Landed: a lend's `keys` beside
+its `groups`, `svrngs trust` and `unshare --key`, the door's key path
+deciding through Eudoxia's `lend::vouch` and carrying as nobody, removal
+cutting a key's open answers in one sweep, the home page's "open to" line,
+and `apps/club/`, the allocator. Its demo: the library runs one model, Film
+Club and Waller Block each open it under their own key and allowance, the
+library removes Film Club while both are using it, and Waller Block's open
+answer goes on (`demo/runs/lending-club/2026-11-28/`: the fixture C1–C4
+passed; the real model C1–C3 passed, C4 could-not-judge). It lands by a
+pull request on a whole check that exited 0.
+
 **Current authority replacement**: Eudoxia owns authority, and every group is
 decided by its interpreter alone; a group an older svrngs made changes nothing
 (release 2). The decision and what follows it are svrn-docs
