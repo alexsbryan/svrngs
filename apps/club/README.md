@@ -8,8 +8,42 @@ front of the model.
 
 - **Shape:** lent. A program on the library's computer, in front of a
   model; svrngs holds the door.
-- **Now:** `backend.mjs`, a fixture model whose jobs a test starts, holds,
-  feeds and ends. The allocator in front of it comes next.
+- **Now:** `server.mjs`, the allocator, in front of `backend.mjs`, a
+  fixture model whose jobs a test starts, holds, feeds and ends.
+
+## The allocator
+
+```
+node apps/club/server.mjs --port 8090 --backend http://127.0.0.1:8091 \
+  --slots 2 --allowance 100 --window 3600
+```
+
+Lend its port. Each chat must come through svrngs, let in by a key the
+library trusts: the allocator keys everything by `x-svrngs-vouched`, and
+refuses a request without it. It never learns a person.
+
+- A chat says `max_tokens`, the most it may use. In one step the allocator
+  takes a free slot and reserves that much of the key's allowance, then
+  starts the job in that slot (`id_slot`). Reserved plus spent never
+  passes `--allowance`.
+- When the job ends, the reservation goes and the completion tokens the
+  model reported are spent. An answer that ends with no usage is charged
+  all it reserved.
+- Spent up: refused `429`, with the reset time in the body and
+  `retry-after`. No free slot: `503`.
+- Each key's spending starts again every `--window` seconds, counted from
+  the allocator's start.
+- The model gets the body, `content-type` and `accept`; nothing of svrngs.
+
+`--slots`, `--allowance` and `--window` are the library's to choose, so
+each is required.
+
+### The test clock
+
+A test that must open a fresh window from outside the process starts the
+allocator with `--test-clock`. Then a line `step <seconds>` on its standard
+input moves its clock forward, and it says so. Without the flag, standard
+input is never read, so nothing reaching its port can move the clock.
 
 ## The fixture backend
 
@@ -35,6 +69,7 @@ same allocator runs against it and against a real `llama-server`:
 
 ```
 node --test apps/club/backend.test.mjs
+node --test apps/club/server.test.mjs
 ```
 
 They run in svrngs's gate with every app's (`node web/tests/run.mjs apps`).
