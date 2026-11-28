@@ -1078,6 +1078,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 share_readers(here, &lend, (asked.port, theirs)).await?;
             }
             let sharing = Said::Shared {
+                open: open_to(&root, &lend),
                 lend: Box::new(lend),
                 answers: witness.answers,
                 secret: secret.is_some(),
@@ -1826,6 +1827,8 @@ pub enum Said {
     /// table of well-known ports says.
     Shared {
         lend: Box<Lend>,
+        /// Who it is open to ([`open_to`]), as its lender is told it.
+        open: String,
         /// What answers on its port, approved, as its lender is shown it.
         answers: Vec<Answer>,
         secret: bool,
@@ -1948,6 +1951,7 @@ impl std::fmt::Display for Said {
             }
             Said::Shared {
                 lend,
+                open,
                 answers,
                 secret,
                 accounts,
@@ -1962,9 +1966,9 @@ impl std::fmt::Display for Said {
                     Source::Carried(..) => return writeln!(f, "{} is carried in its group's folder.", lend.name),
                 };
                 match lend.terms.limit {
-                    Some(n) => writeln!(f, "You lend {name} ({raw}port {port}) to the groups you chose, up to {n} {} at once.",
+                    Some(n) => writeln!(f, "You lend {name} ({raw}port {port}) to {open}, up to {n} {} at once.",
                         if n.get() == 1 { "person" } else { "people" })?,
-                    None => writeln!(f, "You lend {name} ({raw}port {port}) to the groups you chose, as many at once as want it. \
+                    None => writeln!(f, "You lend {name} ({raw}port {port}) to {open}, as many at once as want it. \
                         To let fewer in at once, change it on your home page, or `svrngs share {port} --group <group> --limit <number>`.")?,
                 }
                 let (each, beside, or) = match lend.raw() {
@@ -2040,7 +2044,7 @@ impl std::fmt::Display for Said {
                 }
                 writeln!(
                     f,
-                    "svrngs is running here already, so they can open it now."
+                    "svrngs is running here already, so this is in effect now."
                 )?;
                 writeln!(f, "`svrngs unshare {}` stops lending it.", lend.name)
             }
@@ -2419,23 +2423,21 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
 /// then whoever holds a pass from a key it trusts, by its lender's words.
 pub fn open_to(root: &Path, lend: &Lend) -> String {
     let held = group::groups(root);
-    let name = |id: &String| {
+    // A group this computer holds by its name, any other by its id.
+    let named = |id: &String| {
         held.iter()
             .find(|s| s.id() == *id)
-            .map(|s| s.name().to_string())
+            .map_or(id.clone(), |s| s.name().to_string())
     };
     let ids = lend.terms.audience.ids().unwrap_or_default();
-    let groups: Vec<String> = ids
-        .iter()
-        .map(|id| name(id).unwrap_or(id.clone()))
-        .collect();
+    let groups: Vec<String> = ids.iter().map(named).collect();
     let keys: Vec<&str> = lend.terms.keys.iter().map(|k| k.name.as_str()).collect();
     let mut said = groups.join(", ");
     if !keys.is_empty() {
         let and = if said.is_empty() { "" } else { ", and to " };
         said += &format!("{and}whoever holds a pass from {}", keys.join(" or "));
     }
-    let paused = "nobody: it is paused".to_string();
+    let paused = "no one until you add a group or trust a key".to_string();
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 

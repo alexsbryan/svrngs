@@ -1222,12 +1222,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Removal wins on the key path (club-removed, 2026-11-28): the watch holds
 # a listed key's answer to neither its signer nor its holder removed by a
 # group held here (+5, inside the queue's envelope). 29,191.
+# Who a lend is open to, said truly (club-words, 2026-11-28): `share`'s
+# lines through `open_to`, and a lender's own list naming the keys each
+# lend trusts, so the home page's row says it (+2, and +8 JavaScript,
+# inside the queue's envelope). 29,193; JS 8,885.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29192,
+    ".": 29194,
 
-    "js": 8878,
+    "js": 8886,
 
     "swift": 1,
 }

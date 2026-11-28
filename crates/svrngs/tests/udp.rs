@@ -181,6 +181,7 @@ async fn share_udp_lends_a_port_and_a_member_s_datagrams_come_back() {
     let port = echo().await.port();
     let lend = share_udp(&sam, port, &[]);
     let said = Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend.clone()),
         answers: Vec::new(),
         secret: false,

@@ -39,7 +39,7 @@ Without `--program` on a port it doesn't know, svrngs says *"say which program i
 
 For a program apps may also send to, such as llama-server, `share` first asks whether to let them. People in your group use it either way; the question is only about apps your friends open, which only read it unless you type `y` ([models.md](models.md#lend-your-llama-server)).
 
-If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ctrl-C stops it."* Usually it already runs, and `share` ends with *"svrngs is running here already, so they can open it now."*
+If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ctrl-C stops it."* Usually it already runs, and `share` ends with *"svrngs is running here already, so this is in effect now."*
 
 ## Keep it running
 
@@ -116,7 +116,7 @@ svrngs share 8096 --group <group>
 Jellyfin keeps its own accounts, so svrngs asks no password and tells you how to make your friends one:
 
 ```
-You lend jellyfin (port 8096) to the groups you chose, as many at once as want it. …
+You lend jellyfin (port 8096) to House, as many at once as want it. …
 jellyfin asks each person to sign in once, with an account you make them. In jellyfin: your picture at the top right, then Dashboard, Users and +; give it a name and a password, tick the libraries they may watch, and Save. Then tell each person theirs.
 `svrngs unshare jellyfin` stops lending it.
 ```

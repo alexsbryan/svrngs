@@ -217,6 +217,7 @@ async fn share_tcp_lends_a_port_and_a_member_s_bytes_come_back() {
     let port = echo().await;
     let lend = share_tcp(&sam, port, &[]);
     let said = Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend.clone()),
         answers: Vec::new(),
         secret: false,

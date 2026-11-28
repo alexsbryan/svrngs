@@ -582,7 +582,36 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
         .join("secrets/lends/photos/readers/x-api-key");
     let paste = |lend: &str, key: &str| format!(r#"{{"lend":"{lend}","to":{{"key":"{key}"}}}}"#);
 
+    // Its lender's own list names the keys a lend trusts, by their words.
+    let (notes, film) = (lend::LendName::parse("notes").unwrap(), "a".repeat(64));
+    let film = lend::Signer::parse(&film).unwrap();
+    let trusted = lend::trust(
+        sam_dir.path(),
+        &notes,
+        film,
+        "Film Club".into(),
+        120.try_into().unwrap(),
+    );
+    assert_eq!(trusted.unwrap(), lend::Trusting::Added);
     let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let trusts = |name: &str| {
+        listed["lent"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .map(|l| l["trusts"].clone())
+    };
+    assert_eq!(
+        trusts("notes"),
+        Some(serde_json::json!(["Film Club"])),
+        "{listed:#}"
+    );
+    assert_eq!(
+        trusts("photos"),
+        Some(serde_json::Value::Null),
+        "none for none: {listed:#}"
+    );
     assert_eq!(listed["readers"]["photos"]["key"], true, "{listed:#}");
     assert_eq!(listed["readers"]["photos"]["kept"], false, "{listed:#}");
     assert!(

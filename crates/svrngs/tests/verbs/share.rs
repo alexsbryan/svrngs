@@ -828,6 +828,7 @@ async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
     let pad = share_of(9010, "pad");
     let lend = share::lend_of(&pad, None, "").unwrap();
     let said = Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend),
         answers: Vec::new(),
         secret: false,
@@ -1340,7 +1341,7 @@ async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
     assert!(keys().is_empty(), "taken away by the key itself");
 
     let paused = cli::open_to(dir, &lend::read(dir, &nav).unwrap().unwrap());
-    assert_eq!(paused, "nobody: it is paused");
+    assert_eq!(paused, "no one until you add a group or trust a key");
     let trusts = async |key: &str, words: &str| {
         let args = trust(key, words);
         says(&lender, &args.each_ref().map(String::as_str)).await
@@ -1362,4 +1363,58 @@ async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
     mixed.terms.audience = Audience::Selected(vec![lab, "trip-id".into()]);
     let open = "Lab, trip-id, and to whoever holds a pass from Club or Waller Block";
     assert_eq!(cli::open_to(dir, &mixed), open);
+}
+
+/// **`share` says who a lend is open to** (LENDING_CLUB_BUILD I15), through
+/// `cli::open_to`, for groups only, keys only, both and neither: a lend in
+/// no group is paused only while it trusts no key, and once it trusts one
+/// `share` names whoever holds that key's pass, never "the groups you
+/// chose". Its closing line holds for each. Planted, watched failing:
+/// `open_to` saying paused for a lend in no group whatever its keys.
+#[tokio::test]
+async fn share_status_says_who_a_lend_is_open_to() {
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let first = |said: &str| {
+        said.lines()
+            .find(|l| l.starts_with("You lend"))
+            .unwrap_or(said)
+            .to_string()
+    };
+    let lent =
+        |to: &str| format!("You lend navidrome (port 4533) to {to}, as many at once as want it.");
+    let neither = shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        first(&neither).starts_with(&lent("no one until you add a group or trust a key")),
+        "{neither}"
+    );
+    assert!(
+        neither.contains("svrngs is running here already, so this is in effect now."),
+        "{neither}"
+    );
+    let film = "a".repeat(64);
+    let trust = [
+        "trust",
+        "navidrome",
+        &film,
+        "--name",
+        "Film Club",
+        "--longest",
+        "120",
+    ];
+    says(&lender, &trust).await.unwrap();
+    let keys = shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        first(&keys).starts_with(&lent("whoever holds a pass from Film Club")),
+        "{keys}"
+    );
+    let both = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    let to = "Lab, and to whoever holds a pass from Film Club";
+    assert!(first(&both).starts_with(&lent(to)), "{both}");
+    says(&lender, &["unshare", "navidrome", "--key", "Film Club"])
+        .await
+        .unwrap();
+    let groups = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
 }

@@ -720,6 +720,11 @@ pub struct Offered {
     /// by this alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// Its lender's words for each key it trusts ([`Terms::keys`]), so its
+    /// row says who can open it: in its lender's own list alone, never a
+    /// member's, and absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusts: Vec<String>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).

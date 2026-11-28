@@ -177,13 +177,30 @@ const CHOICES = [
 ];
 
 test('a row’s words read paused from [], legacy needing selection from null, names otherwise', () => {
-  assert.equal(lentTo({ groups: [] }, CHOICES), 'paused, no group can open it');
+  assert.equal(lentTo({ groups: [] }, CHOICES), 'paused, no group or key can open it');
   assert.equal(lentTo({ groups: null }, CHOICES), 'choose which groups can open it');
   assert.equal(
     lentTo({ groups: ['house', 'trip'] }, CHOICES),
     'lent to House and Trip',
     'the selected rings, shown by name',
   );
+});
+
+// A row says who a lend is open to for groups only, keys only, both and
+// neither (LENDING_CLUB_BUILD I15): a key the lender trusts is named by
+// its lender's words (`trusts`, the owner's `/lent`), so a lend in no
+// group with a key is open, never paused. Planted, watched failing: the
+// row says "paused" for `groups: []` whatever its keys.
+test('a row says who a lend is open to: groups, keys, both, or neither', () => {
+  const keys = ['Film Club', 'Waller Block'];
+  const passes = 'whoever holds a pass from Film Club or Waller Block';
+  assert.equal(lentTo({ groups: ['house'] }, CHOICES), 'lent to House');
+  assert.equal(lentTo({ groups: [], trusts: keys }, CHOICES), `open to ${passes}`);
+  assert.equal(
+    lentTo({ groups: ['house'], trusts: keys }, CHOICES),
+    `lent to House, and to ${passes}`,
+  );
+  assert.equal(lentTo({ groups: [], trusts: [] }, CHOICES), 'paused, no group or key can open it');
 });
 
 // Who made a group and since when is said only where another of HOME's

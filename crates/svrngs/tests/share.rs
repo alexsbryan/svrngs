@@ -208,6 +208,7 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
     )
     .unwrap();
     let mut said = vec![Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend.clone()),
         answers: Vec::new(),
         secret: true,
@@ -332,6 +333,7 @@ async fn llama_server_lent_by_its_kind_keeps_back_what_shows_one_person_s_chats(
     svrngs_node::node::approve(&mut lend);
     svrngs_node::lend::declare(sam.dir.path(), &lend, None).unwrap();
     let shared = Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend.clone()),
         answers: Vec::new(),
         secret: false,
@@ -551,6 +553,7 @@ async fn a_lend_that_asks_keeps_its_lender_s_words() {
         "the words come back whole"
     );
     let said = Said::Shared {
+        open: "House".into(),
         lend: Box::new(read),
         answers: Vec::new(),
         secret: false,
@@ -682,7 +685,7 @@ fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
             .seen
             .iter()
             .any(|l| l.starts_with("You lend pad (port")
-                && l.contains("to the groups you chose")
+                && l.contains("to Lab, as many")
                 && l.contains("as many at once as want it")),
         "{:?}",
         running.seen

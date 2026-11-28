@@ -497,6 +497,7 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     let house = |g: &str| g == "house";
     let offered = |groups: Option<Vec<String>>, carried: Option<&str>| Offered {
         token: None,
+        trusts: Vec::new(),
         since: None,
         for_programs: false,
         name: LendName::parse("jellyfin").unwrap(),

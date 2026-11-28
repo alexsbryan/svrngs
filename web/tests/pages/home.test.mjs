@@ -1042,7 +1042,7 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
     ['Closed'],
   ]);
   assert.deepEqual(await drawn({ answering: false }), [
-    `shelf: Not running. Start it, and the groups you chose can open it again. Lent to ${group}.`,
+    `shelf: Not running. Start it, and who you chose can open it again. Lent to ${group}.`,
     ['Not running'],
   ]);
   assert.deepEqual(await drawn({ answering: true }), [

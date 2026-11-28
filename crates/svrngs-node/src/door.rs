@@ -754,6 +754,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             answers,
             unread,
             token,
+            trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
         })
     });
     let offered = n0_future::join_all(each).await;
