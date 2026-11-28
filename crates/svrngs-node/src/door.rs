@@ -1388,8 +1388,7 @@ async fn holder_of(
     let key = holder.actor();
     let refused = |why: &str| {
         tracing::debug!(target: "door", holder = key, lend = %lend.name, why, "door: refused — a pass that does not open this lend");
-        let name = &lend.name;
-        let words = format!("{name} is not open to you here; open it again from your group's page");
+        let words = format!("{} is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one", lend.name);
         LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
@@ -1492,11 +1491,15 @@ fn vouched_by(
     let refused = |why: &dyn std::fmt::Display, kind: Option<rules::Refusal>| {
         tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, %why, "door: refused — a listed key's pass that does not open this lend");
         let (name, whose) = (&lend.name, &by.name);
-        if kind == Some(rules::Refusal::ReadsAndSends) {
-            return LendRefusal::closed(format!("{name} {READS_AND_SENDS}"));
-        }
-        let words =
-            format!("{name} is open only with a current pass from {whose}; ask them for a new one");
+        // A key is named by its lender's words only once the pass's own
+        // rules hold (`kind` is Eudoxia's), never to a pass that merely
+        // names it.
+        let words = match kind {
+            Some(rules::Refusal::ReadsAndSends) => return LendRefusal::closed(format!("{name} {READS_AND_SENDS}")),
+            Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
+            Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
+            _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
+        };
         LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
     };
     let now = unix_now().ok_or_else(|| refused(&"this computer's clock cannot be read", None))?;

@@ -161,12 +161,13 @@ fn p1_every_prefix_replays_and_material_changes_invalidate_the_token() {
     let first = select(peers.iter().cloned().collect());
     let second = select(peers.into_iter().rev().collect());
     assert_eq!(plan(&first), plan(&second));
-    // No group is `share --no-group`'s: drawn, and said as paused until a
-    // key is trusted, never as open to anyone.
+    // No group is `share --no-group`'s: drawn, and said as open to no
+    // group, only to a pass from a key it trusts, whether or not it trusts
+    // one yet, never as open to anyone.
     let none = select(Default::default());
     let promise = plan(&none).unwrap().words().promise;
     assert!(
-        promise.starts_with("Nobody can open it until you trust a key"),
+        promise.starts_with("No group can open it, only a pass from a key it trusts"),
         "{promise}"
     );
 }

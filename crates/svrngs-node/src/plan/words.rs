@@ -80,7 +80,7 @@ impl Plan<'_> {
     fn promise(&self, audience: &str) -> String {
         if self.terms.groups.is_empty() {
             let name = &self.nature.name;
-            return format!("Nobody can open it until you trust a key: `svrngs trust {name} <key> --name <words> --longest <seconds>`.");
+            return format!("No group can open it, only a pass from a key it trusts: `svrngs trust {name} <key> --name <words> --longest <seconds>` adds a key.");
         }
         let after = match self.when {
             Return::SignIn => "you sign in.",

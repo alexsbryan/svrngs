@@ -1192,7 +1192,9 @@ async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
         .unwrap();
     shares(&lender, &["4533", "--no-group"]).await.unwrap();
     assert!(
-        paused.contains("Nobody can open it until you trust a key: `svrngs trust navidrome"),
+        paused.contains(
+            "No group can open it, only a pass from a key it trusts: `svrngs trust navidrome"
+        ),
         "{paused}"
     );
     let held = lend::read(dir, &nav).unwrap().unwrap();

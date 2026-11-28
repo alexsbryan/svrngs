@@ -277,6 +277,12 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "closed",
         ),
     ];
+    // The words each says: what stopped and its fix. What its lender calls
+    // a key is said only to a pass whose own rules hold.
+    let shelf = "shelf is open only with a current pass; ask whoever gave you yours for a new one";
+    let group = "shelf is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one";
+    let longer = "shelf takes a pass from Film Club only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner";
+    let reads = "shelf is lent to you to read and to send to, nothing else";
     for (what, at, method, path, headers, kind) in refused {
         let reply = ask(at, method, &path, &headers).await;
         assert_eq!(
@@ -285,6 +291,20 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "{what}: {}",
             reply.text
         );
+        let words = match what {
+            "a pass from a key nobody lists" | "no pass (a copied reference)" => group,
+            "a pass longer than the lender accepts" => longer,
+            _ if kind == "closed" => reads,
+            _ => shelf,
+        };
+        assert!(reply.text.contains(words), "{what}: {}", reply.text);
+        if words != longer {
+            assert!(
+                !reply.text.contains("Film Club"),
+                "{what} names the key: {}",
+                reply.text
+            );
+        }
         eprintln!("refused, {kind}: {what}");
     }
     // A pass whose signer no entry lists is judged as a group member's, said.
@@ -475,6 +495,9 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
             "{}",
             reply.text
         );
+        // No group page is hers: the fix names whoever gave her the pass.
+        let words = "or ask whoever gave you your pass for a new one";
+        assert!(reply.text.contains(words), "{}", reply.text);
     }
     eprintln!("the key taken away: Mei's pass is refused, on the connection held and a new one");
     world.a.net().close().await;
@@ -574,6 +597,13 @@ async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_pat
             "a new ask by the pass {whose}: {}",
             reply.text
         );
+        let ring = if pass == &rons {
+            "Ron's ring"
+        } else {
+            "Film Club"
+        };
+        let words = format!("model is not open to you: a group on this computer removed you, or {ring}'s key, so no new pass opens it");
+        assert!(reply.text.contains(&words), "{whose}: {}", reply.text);
     }
     let reply = ask(at(NORA).await, "GET", &x, &pass_for(FILM, NORA, &label, 60)).await;
     assert_eq!(reply.status, 200, "{}", reply.text);
