@@ -44,7 +44,7 @@ and +10 JavaScript over what club-economize leaves.
 
 `door` below is `cargo test -p svrngs-node --test door`.
 
-- [ ] club-economize — depends [] — ONE UNIT, behaviour kept (design §7 E0):
+- [x] club-economize b4c4933f1 — depends [] — ONE UNIT, behaviour kept (design §7 E0):
   an economizing pass where this queue is about to add: `lend_for`'s
   constructions of `Asker`, `forward`'s identity block, the sites that
   name `Audience::`, and cli.rs's parsing of `share` and `unshare`.
