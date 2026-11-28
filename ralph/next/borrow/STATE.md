@@ -36,7 +36,7 @@ trial's figure, split afterwards by putting files back one at a time.
 | borrow-commands | below zero | estimated: two flags and a paragraph go |
 | borrow-send-alpn | +5 | estimated |
 | borrow-link | +106 | measured at 18909bc0 (estimate was +25) |
-| borrow-reach | +65 | 50 measured (Q1), 15 estimated for the file and the kept connection |
+| borrow-reach | +75 | measured at 53b7d75b (estimate was +65) |
 | borrow-stopped | +15 | estimated |
 | borrow-limit | +20 | estimated |
 | borrow-home-library | +15, +30 JavaScript | estimated |
@@ -53,6 +53,16 @@ After borrow-link (18909bc0, 29,295 of the envelope's ceiling 29,397):
 inside the envelope (CHARTER, "Each counted row raises a cap only by
 what it lands"). A later row that would cross 29,397 stops with
 `needs-human`, as above.
+
+After borrow-reach (53b7d75b, 29,370 of 29,397): 27 left for rows that
+estimate 65 (borrow-stopped +15, borrow-limit +20, borrow-home-library
++15, borrow-home-borrower +15). The seat raised borrow-reach's cap inside
+the envelope, as for borrow-link. A row that would cross 29,397 stops
+with `needs-human`, saying what is over and why; it is not trimmed.
+
+Carried from borrow-reach: a pasted link goes before the group path when
+the library is also in a group held here (`origin::serving`; tested by
+`reach_by_the_link_first_when_the_library_is_in_a_group_here`).
 
 Carried from borrow-link to the rows after it:
 - The library's name is typed (`trust --from`): a library in no group
@@ -131,7 +141,7 @@ Carried from borrow-link to the rows after it:
   under the link opens only the lend it was made for). A link decodes
   back to its label and names.
 
-- [ ] borrow-reach — depends [borrow-send-alpn, borrow-link] — ONE UNIT
+- [x] borrow-reach 53b7d75b — depends [borrow-send-alpn, borrow-link] — ONE UNIT
   (new 2 and 3; B2, B3; Q1): a member's computer keeps a pasted borrow
   link and opens the lend with it.
   - Keeping: the link goes into a file of svrngs's own on that computer,
