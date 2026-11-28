@@ -167,7 +167,8 @@ web UI — is an app like any other. What the group may do with it is its
 door injects and never lets out, in place of the client's own header of its
 name (a lend with no secret leaves each browser's own), the paths it
 refuses, how many people may use it at once (a request let in by a key is
-nobody and is not counted), and the groups it is lent to.
+nobody and is not counted there, but by computer under the key's own limit,
+if its lender set one), and the groups it is lent to.
 *A lend opens only to who its lender listed* (docs/LENDING_SCOPE.md):
 groups the lender is in, by their stable ids in `groups`, and keys the
 lender trusts, in `keys`, each with the lender's name for it, the longest

@@ -352,9 +352,9 @@ fn a_limit_declared_is_kept_and_one_absent_is_none() {
         let lend = read(root.path(), &name).unwrap().unwrap();
         let mut counts = Counts::default();
         for who in ["ana", "bo", "cy"] {
-            counts.ask(&lend, who, Whereabouts::Away, now);
+            counts.ask((&lend, None), who, Whereabouts::Away, now);
         }
-        counts.ask(&lend, "dee", Whereabouts::Away, now)
+        counts.ask((&lend, None), "dee", Whereabouts::Away, now)
     };
     let before = "{\n  \"port\": 8096,\n  \"kind\": \"k\",\n  \"limit\": 3,\n  \"refused\": []\n}";
     assert!(matches!(fourth(before), Verdict::Full { using: 3, .. }));

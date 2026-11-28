@@ -13,6 +13,10 @@
 //! unshare --key` does, its door cutting what is open under it as club
 //! built, and the member's computer says who stopped lending it to whom,
 //! from the names the link carries, and asks the library no more.
+//!
+//! The limit (B4): a key's entry may hold its group to so many computers
+//! with an answer open at once, and the member's computer past it is told
+//! so in the library's name and the group's, and asks nothing again itself.
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
 use super::key::carries;
@@ -533,4 +537,95 @@ async fn stopped_is_not_said_of_a_clock_a_second_ahead() {
     let on = world.as_key(NORA, Alpn::Lend).await;
     let reply = ask(on, "GET", &format!("/lend/{label}/x"), &pass).await;
     assert_eq!(reply.status, 200, "a clock a second ahead: {}", reply.text);
+}
+
+/// **A key's limit counts computers (B4).** Film Club's key is held to 1
+/// computer at once, Waller Block's to none. While B streams `model` under
+/// Film Club's link, B's own second request goes through, and C, holding
+/// the same link, is refused as busy in the library's name and the
+/// group's; once B's answer closes, C is let in. Under Waller Block's link,
+/// D and E have answers open together. Planted, watched failing: requests
+/// counted, not computers (B's own second request refused under 1).
+#[tokio::test]
+async fn limit_counts_computers_with_an_answer_open_under_the_key() {
+    let (heard, _heard) = heard("debug");
+    let world = World::new(|_| {}).await;
+    let origin = origins::released_origin().await;
+    let body = serde_json::json!({ "port": origin.addr.port(), "kind": "k", "groups": [] });
+    world.lend("model", body);
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let link = |to: &str| {
+        let at = (world.a.net().id(), Vec::new());
+        let (to, library) = (to.to_string(), "Elm Street Library".to_string());
+        lend_to(dir, at, &model, to, library).unwrap().unwrap()
+    };
+    let (film, waller) = (link("Film Club"), link("Waller Block"));
+    // Film Club held to one computer at once, as its librarian may set it.
+    let one = std::num::NonZeroU16::new(1);
+    let set = lend::mutate(dir, &model, |l| {
+        let film = l.terms.keys.iter_mut().find(|k| k.name == "Film Club");
+        film.unwrap().at_once = one;
+    });
+    assert!(set.unwrap());
+    let label = world.label("model");
+    let mut members = Vec::new();
+    for (seed, kept) in [(50, &film), (51, &film), (52, &waller), (53, &waller)] {
+        let (node, node_dir) = member(&world, seed, |_| {}).await;
+        borrow::keep(node_dir.path(), kept).unwrap();
+        members.push((node, node_dir));
+    }
+    let [(b, _), (c, _), (d, _), (e, _)] = &members[..] else {
+        unreachable!()
+    };
+    let two = Duration::from_secs(2);
+
+    let mut on_b = streamed(b, &label).await;
+    let b_chunks = origin.stream(0).await;
+    b_chunks.release();
+    carries(&mut on_b, "chunk 1\n", two).await;
+    let (head, body) = at_origin(b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "B's own second request, its stream open: {head}\n{body}"
+    );
+    let (head, body) = at_origin(c, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 503"),
+        "C, B's answer open: {head}\n{body}"
+    );
+    let words = "Everyone Elm Street Library lets Film Club have at once is using model. Try again in a moment.";
+    assert!(body.contains(words), "C is told: {body}");
+
+    // B's answer closes: its reader goes, and the chunks after find it
+    // gone (a write to a socket its reader closed fails only after the
+    // first, which the peer's reset answers).
+    drop(on_b);
+    let began = std::time::Instant::now();
+    let head = loop {
+        b_chunks.release();
+        let (head, body) = at_origin(c, &label, "GET", "/x").await;
+        if !head.starts_with("HTTP/1.1 503") || began.elapsed() > two {
+            break format!("{head}\n{body}");
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    eprintln!(
+        "limit: C let in {:?} after B's answer closed",
+        began.elapsed()
+    );
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "C, B's answer closed: {head}"
+    );
+
+    let mut on_d = streamed(d, &label).await;
+    let d_chunks = origin.stream(1).await;
+    d_chunks.release();
+    carries(&mut on_d, "chunk 1\n", two).await;
+    let (head, body) = at_origin(e, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "E, under a key with no limit, D's answer open: {head}\n{body}"
+    );
+    untold(&film, &heard, &body);
 }

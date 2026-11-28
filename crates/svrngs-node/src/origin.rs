@@ -560,6 +560,11 @@ pub(crate) async fn reach(
                 // A pass the link's key signed just now, refused as a pass:
                 // the library takes that key no more (B5, B6).
                 let kind = answer.headers().get(REFUSED_HEADER);
+                if kind.is_some_and(|k| k == LendRefusal::Full.as_str()) {
+                    tracing::debug!(target: "origin", %label, "origin: refused — the library's limit of computers at once under the link's key is reached; said in the link's names, not asked again");
+                    let words = crate::borrow::said_busy(&link.from, &link.to, &link.lend);
+                    return Err(LendRefusal::Full.say(StatusCode::SERVICE_UNAVAILABLE, words));
+                }
                 if kind.is_none_or(|k| k != LendRefusal::Pass.as_str()) {
                     // The library is in no group of this computer's: nothing
                     // it answers is written as anyone here.

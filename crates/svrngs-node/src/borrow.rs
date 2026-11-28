@@ -74,6 +74,13 @@ impl Borrow {
     }
 }
 
+/// The words for a key's limit reached, `from` the library, `to` the
+/// group: one sentence, said at the library's door and, in the link's
+/// names, on the member's computer.
+pub fn said_busy(from: &str, to: &str, lend: &LendName) -> String {
+    format!("Everyone {from} lets {to} have at once is using {lend}. Try again in a moment.")
+}
+
 /// The link for `to` to borrow `name` from `from`, this computer, at
 /// `issuer` and `relays`: drawn, and its key listed on that lend alone in
 /// `to`'s name. The lend's refusal when it lists nothing new: unlent here,

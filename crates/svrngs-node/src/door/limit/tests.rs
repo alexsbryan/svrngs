@@ -50,9 +50,18 @@ fn let_in(people: u32, share: u64) -> Verdict {
 /// Three people streaming: ada, bo and cy each have a request in flight.
 fn three_streaming(lend: &Lend, t0: Instant) -> Counts {
     let mut counts = Counts::default();
-    assert_eq!(counts.ask(lend, "ada", AWAY, t0), let_in(1, 30_000_000));
-    assert_eq!(counts.ask(lend, "bo", AWAY, t0), let_in(2, 15_000_000));
-    assert_eq!(counts.ask(lend, "cy", AWAY, t0), let_in(3, 10_000_000));
+    assert_eq!(
+        counts.ask((lend, None), "ada", AWAY, t0),
+        let_in(1, 30_000_000)
+    );
+    assert_eq!(
+        counts.ask((lend, None), "bo", AWAY, t0),
+        let_in(2, 15_000_000)
+    );
+    assert_eq!(
+        counts.ask((lend, None), "cy", AWAY, t0),
+        let_in(3, 10_000_000)
+    );
     counts
 }
 
@@ -67,7 +76,7 @@ fn three_people_streaming_are_each_told_a_third() {
     let t1 = t0 + Duration::from_secs(5);
     for who in ["ada", "bo", "cy"] {
         assert_eq!(
-            counts.ask(&lend, who, AWAY, t1),
+            counts.ask((&lend, None), who, AWAY, t1),
             let_in(3, 10_000_000),
             "{who} is one of three, however many requests they have in flight"
         );
@@ -81,7 +90,7 @@ fn a_fourth_is_refused_naming_three() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
     let mut counts = three_streaming(&lend, t0);
     assert_eq!(
-        counts.ask(&lend, "dee", AWAY, t0),
+        counts.ask((&lend, None), "dee", AWAY, t0),
         Verdict::Full {
             using: 3,
             limit: NonZeroU16::new(3).unwrap()
@@ -98,10 +107,10 @@ fn one_stops_and_after_the_window_the_fourth_is_let_in() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
     let mut counts = three_streaming(&lend, t0);
     let stopped = t0 + Duration::from_secs(10);
-    counts.end(&lend.name, "cy", stopped);
+    counts.end(&(lend.name.clone(), None), "cy", stopped);
     let inside = stopped + WINDOW - Duration::from_millis(1);
     assert_eq!(
-        counts.ask(&lend, "dee", AWAY, inside),
+        counts.ask((&lend, None), "dee", AWAY, inside),
         Verdict::Full {
             using: 3,
             limit: NonZeroU16::new(3).unwrap()
@@ -110,12 +119,18 @@ fn one_stops_and_after_the_window_the_fourth_is_let_in() {
     );
     let after = stopped + WINDOW;
     assert_eq!(counts.people(&lend.name, after), 2);
-    assert_eq!(counts.ask(&lend, "dee", AWAY, after), let_in(3, 10_000_000));
+    assert_eq!(
+        counts.ask((&lend, None), "dee", AWAY, after),
+        let_in(3, 10_000_000)
+    );
     for who in ["ada", "bo"] {
-        assert_eq!(counts.ask(&lend, who, AWAY, after), let_in(3, 10_000_000));
+        assert_eq!(
+            counts.ask((&lend, None), who, AWAY, after),
+            let_in(3, 10_000_000)
+        );
     }
     assert_eq!(
-        counts.ask(&lend, "cy", AWAY, after),
+        counts.ask((&lend, None), "cy", AWAY, after),
         Verdict::Full {
             using: 3,
             limit: NonZeroU16::new(3).unwrap()
@@ -152,9 +167,15 @@ fn a_viewer_on_a_private_address_is_not_counted() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
     let mut counts = three_streaming(&lend, t0);
     let sam_s_tv = guess(Some("192.168.1.20".parse().unwrap()));
-    assert_eq!(counts.ask(&lend, "eve", sam_s_tv, t0), Verdict::Home);
+    assert_eq!(
+        counts.ask((&lend, None), "eve", sam_s_tv, t0),
+        Verdict::Home
+    );
     assert_eq!(counts.people(&lend.name, t0), 3);
-    assert_eq!(counts.ask(&lend, "ada", AWAY, t0), let_in(3, 10_000_000));
+    assert_eq!(
+        counts.ask((&lend, None), "ada", AWAY, t0),
+        let_in(3, 10_000_000)
+    );
 }
 
 /// A lend declaring no upload lets people in and counts them, and tells
@@ -164,7 +185,7 @@ fn no_upload_declared_tells_no_share() {
     let (lend, t0) = (shelf(None), Instant::now());
     let mut counts = Counts::default();
     assert_eq!(
-        counts.ask(&lend, "ada", AWAY, t0),
+        counts.ask((&lend, None), "ada", AWAY, t0),
         Verdict::In {
             people: NonZeroU32::new(1).unwrap(),
             share: None
@@ -177,7 +198,7 @@ fn no_upload_declared_tells_no_share() {
 fn an_end_of_no_one_s_request_frees_nothing() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
     let mut counts = three_streaming(&lend, t0);
-    counts.end(&lend.name, "dee", t0);
+    counts.end(&(lend.name.clone(), None), "dee", t0);
     assert_eq!(counts.people(&lend.name, t0 + WINDOW), 3);
 }
 

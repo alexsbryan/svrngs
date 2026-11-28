@@ -1258,10 +1258,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # queue's envelope. 29,396. A borrowed pass ends a second short of what
 # its library accepts, so a clock a little ahead is not a stop (origin.rs,
 # +1); at the queue's envelope. 29,397.
+# A key's entry may carry a limit of computers at once (borrow-limit,
+# 2026-11-28): lend.rs +3, door/limit.rs +2, door.rs +12, origin.rs +5,
+# borrow.rs +3; inside the queue's envelope, whose ceiling is 29,497.
+# 29,420.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29398,
+    ".": 29421,
 
     "js": 8885,
 

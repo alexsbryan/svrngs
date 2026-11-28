@@ -366,6 +366,11 @@ pub struct Key {
     pub name: String,
     pub longest: NonZeroU32,
     since: u64,
+    /// How many computers holding its passes may have an answer open at
+    /// once (B4): none unless its lender set it, and absent from the file
+    /// then, so an entry without it reads and writes as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<NonZeroU16>,
 }
 
 impl Key {
@@ -1179,6 +1184,7 @@ pub fn trust(
             name: words,
             longest,
             since: taking,
+            at_once: None,
         };
         (found == Trusting::Added).then(|| lend.terms.keys.push(key))?;
         Some(lend)
