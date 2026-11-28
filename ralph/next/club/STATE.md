@@ -42,9 +42,11 @@ and +10 JavaScript over what club-economize leaves.
 
 Landed so far: club-forward-move +7 (28,904), club-keys +37 (28,941),
 club-commands +147 (29,088, e3a49b46; estimated +65, the refusals' words
-and the open-to sentence uncounted). 109 of the envelope remain against
-about 123 estimated for the rows left: a row that would cross it stops
-with `needs-human`, as CHARTER says, and is not trimmed to fit.
+and the open-to sentence uncounted), club-admit +98 (29,186, a581b6d2;
+estimated +103, with club-cut's watch arm). 11 of the envelope remain
+against about 16 estimated for the rows left (club-cut's arm has landed;
+club-removed +8, club-words +8): a row that would cross it stops with
+`needs-human`, as CHARTER says, and is not trimmed to fit.
 
 ## Rows
 
@@ -185,6 +187,10 @@ with `needs-human`, as CHARTER says, and is not trimmed to fit.
   open answer is watched by the entry that let it in. Removing the key
   ends it at the next sweep while another key's goes on; a lapsed pass
   ends it at its end; adding the key back revives none.
+  - The arm, `Watched::Vouched(lend::Key)`, landed in club-admit
+    (a581b6d2, door.rs `withdrawn`), since its lapse test needed it. This
+    row writes `key::cut` and runs its plants against that arm; it counts
+    0 unless the test finds the arm wrong.
 
   check: `door key::cut`, timed on a monotonic clock from the removal's
   return while the origin still has chunks, each planted first: the arm
