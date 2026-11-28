@@ -164,7 +164,7 @@ club-removed +8, club-words +8): a row that would cross it stops with
   check: `cargo test -p svrngs trust`, planted first: `unshare --key`
   leaves the entry.
 
-- [ ] club-admit — depends [club-forward-move, club-keys, club-vouch] — ONE UNIT (D4; I1–I5, I7; design §4): admission by a listed key, through
+- [x] club-admit d62e2262a — depends [club-forward-move, club-keys, club-vouch] — ONE UNIT (D4; I1–I5, I7; design §4): admission by a listed key, through
   `lend::vouch`, and the carry as nobody.
   - How a request was let in is one closed set chosen at admission, by a
     group or by a key, and what the service is told follows from it alone.
