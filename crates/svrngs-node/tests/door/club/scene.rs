@@ -64,7 +64,7 @@ const TWO: Duration = Duration::from_secs(2);
 const SOON: Duration = Duration::from_secs(10);
 
 /// How a bar ended.
-enum Verdict {
+pub(super) enum Verdict {
     Passed,
     Failed(String),
     CouldNotJudge(String),
@@ -87,10 +87,11 @@ impl std::fmt::Display for Verdict {
 macro_rules! unjudged {
     ($($arg:tt)*) => { panic!("could-not-judge: {}", format!($($arg)*)) };
 }
+pub(super) use unjudged;
 
 /// A bar run to its end or its first panic, the panic's words kept: so one
 /// bar's failure is its verdict and the next bar still runs.
-struct Caught<'a>(Pin<Box<dyn Future<Output = ()> + 'a>>);
+pub(super) struct Caught<'a>(pub(super) Pin<Box<dyn Future<Output = ()> + 'a>>);
 
 impl Future for Caught<'_> {
     type Output = Verdict;
@@ -116,11 +117,11 @@ impl Future for Caught<'_> {
 
 /// A `node` process of `apps/club`, every line it prints kept and echoed
 /// into the transcript.
-struct Proc {
+pub(super) struct Proc {
     child: tokio::process::Child,
     stdin: Option<tokio::process::ChildStdin>,
     said: Arc<Mutex<Vec<String>>>,
-    port: u16,
+    pub(super) port: u16,
 }
 
 impl Proc {
@@ -165,12 +166,12 @@ impl Proc {
         Ok(proc)
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(&self) -> Vec<String> {
         self.said.lock().unwrap().clone()
     }
 
     /// The first line from the `from`th on that `has`, waited for up to `within`.
-    async fn saw(
+    pub(super) async fn saw(
         &self,
         from: usize,
         has: impl Fn(&str) -> bool,
@@ -186,26 +187,26 @@ impl Proc {
         }
     }
 
-    async fn stop(&mut self) {
+    pub(super) async fn stop(&mut self) {
         let _ = self.child.kill().await;
     }
 }
 
 /// The first eight characters of `seed`'s key: how the allocator names a
 /// key in its lines.
-fn who(seed: u8) -> String {
+pub(super) fn who(seed: u8) -> String {
     actor_of(&signing(seed))[..8].to_string()
 }
 
 /// The allocator's lines for `key` among `lines`.
-fn of<'a>(lines: &'a [String], key: u8) -> impl Iterator<Item = &'a String> + 'a {
+pub(super) fn of<'a>(lines: &'a [String], key: u8) -> impl Iterator<Item = &'a String> + 'a {
     let prefix = format!("club: {}, ", who(key));
     lines.iter().filter(move |l| l.starts_with(&prefix))
 }
 
 /// What the allocator last said `key` has spent this window, from its own
 /// settlement lines ("… 40 spent of 100").
-fn spent(lines: &[String], key: u8) -> Option<u64> {
+pub(super) fn spent(lines: &[String], key: u8) -> Option<u64> {
     of(lines, key)
         .filter_map(|l| {
             l.split(" spent of ")
@@ -219,20 +220,20 @@ fn spent(lines: &[String], key: u8) -> Option<u64> {
 }
 
 /// An answer on a held connection, read as it comes.
-struct Answer {
+pub(super) struct Answer {
     asked: Asked,
     seen: Vec<u8>,
     ended: bool,
 }
 
 impl Answer {
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         String::from_utf8_lossy(&self.seen).into_owned()
     }
 
     /// One read, up to `within`: whether bytes came, `Some(false)` at its
     /// end, `None` on the wait running out.
-    async fn read(&mut self, within: Duration) -> Option<bool> {
+    pub(super) async fn read(&mut self, within: Duration) -> Option<bool> {
         if self.ended {
             return Some(false);
         }
@@ -251,7 +252,7 @@ impl Answer {
     }
 
     /// Read until the text holds `what` or `within` passes or it ends.
-    async fn carries(&mut self, what: &str, within: Duration) -> bool {
+    pub(super) async fn carries(&mut self, what: &str, within: Duration) -> bool {
         let began = Instant::now();
         while !self.text().contains(what) {
             let left = within.saturating_sub(began.elapsed());
@@ -263,7 +264,7 @@ impl Answer {
     }
 
     /// Its status, once its head has come.
-    async fn status(&mut self) -> u16 {
+    pub(super) async fn status(&mut self) -> u16 {
         if !self.carries("\r\n\r\n", SOON).await {
             unjudged!("no answer's head came: {:?}", self.text());
         }
@@ -275,7 +276,7 @@ impl Answer {
     }
 
     /// How long it carries on before it ends, up to `within`.
-    async fn ends_within(&mut self, within: Duration) -> Option<Duration> {
+    pub(super) async fn ends_within(&mut self, within: Duration) -> Option<Duration> {
         let began = Instant::now();
         loop {
             let left = within.saturating_sub(began.elapsed());
@@ -289,7 +290,7 @@ impl Answer {
     }
 
     /// Its whole text, once it ends.
-    async fn whole(&mut self) -> String {
+    pub(super) async fn whole(&mut self) -> String {
         if self.ends_within(SOON).await.is_none() {
             unjudged!("the answer did not end: {:?}", self.text());
         }
@@ -298,18 +299,19 @@ impl Answer {
 }
 
 /// The scene's world: two rings, the library, its model and allocator.
-struct Scene {
-    rings: Rings,
+pub(super) struct Scene {
+    pub(super) rings: Rings,
     name: LendName,
     label: Label,
-    model: Proc,
-    club: Proc,
-    http: reqwest::Client,
+    pub(super) model: Proc,
+    pub(super) club: Proc,
+    /// Each key's units a window, as the allocator was started with.
+    allowance: u64,
+    pub(super) http: reqwest::Client,
 }
 
 impl Scene {
     async fn new() -> Result<Self, String> {
-        let rings = Rings::new().await;
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let model = Proc::start(
             "model",
@@ -317,7 +319,14 @@ impl Scene {
             &args(&["--port", "0", "--slots", "2", "--usage", "40"]),
         )
         .await?;
-        let club = Self::allocator(model.port, 0, 2).await?;
+        Self::lending(model, ALLOWANCE).await
+    }
+
+    /// The library lending `model`, two slots, through the allocator with
+    /// `allowance` units a key a window and two live jobs a key.
+    pub(super) async fn lending(model: Proc, allowance: u64) -> Result<Self, String> {
+        let rings = Rings::new().await;
+        let club = Self::allocator(model.port, 0, 2, allowance).await?;
         let name = LendName::parse(MODEL).unwrap();
         let label = Label::of(rings.library.net().id().as_bytes(), MODEL);
         let scene = Scene {
@@ -326,6 +335,7 @@ impl Scene {
             label,
             model,
             club,
+            allowance,
             http: reqwest::Client::new(),
         };
         // What `svrngs share <port> --no-group` declares: a page's port,
@@ -341,7 +351,7 @@ impl Scene {
     }
 
     /// The allocator in front of the model on `port` (0 for any free one).
-    async fn allocator(model: u16, port: u16, per_key: u8) -> Result<Proc, String> {
+    async fn allocator(model: u16, port: u16, per_key: u8, allowance: u64) -> Result<Proc, String> {
         let words = [
             "--port".to_string(),
             port.to_string(),
@@ -354,7 +364,7 @@ impl Scene {
             "--queue".into(),
             "4".into(),
             "--allowance".into(),
-            ALLOWANCE.to_string(),
+            allowance.to_string(),
             "--window".into(),
             WINDOW.to_string(),
             "--test-clock".into(),
@@ -367,7 +377,7 @@ impl Scene {
     }
 
     /// `svrngs trust model <key> --name <words> --longest 120`.
-    fn trust(&self, key: u8, words: &str) {
+    pub(super) fn trust(&self, key: u8, words: &str) {
         let key = lend::Signer::parse(&actor_of(&signing(key))).unwrap();
         let longest = NonZeroU32::new(LONGEST).unwrap();
         let found = lend::trust(self.root(), &self.name, key, words.into(), longest).unwrap();
@@ -380,7 +390,7 @@ impl Scene {
     }
 
     /// `svrngs unshare model --key <words>`: committed when this returns.
-    fn untrust(&self, words: &str) {
+    pub(super) fn untrust(&self, words: &str) {
         let taken = lend::mutate(self.root(), &self.name, |l| {
             l.terms.keys.retain(|k| k.name != words)
         });
@@ -389,7 +399,7 @@ impl Scene {
     }
 
     /// `by`'s pass to `holder` for the model, as a request carries it.
-    fn pass(&self, by: u8, holder: u8) -> String {
+    pub(super) fn pass(&self, by: u8, holder: u8) -> String {
         pass(by, holder, &self.label, &[], unix_now() + 100)
     }
 
@@ -397,8 +407,13 @@ impl Scene {
     /// headers.
     fn chat(&self, pass: &str, max: u64, extra: &str) -> Vec<u8> {
         let body = json!({ "model": "fixture", "stream": true, "max_tokens": max,
-            "messages": [{ "role": "user", "content": "a question" }] })
-        .to_string();
+            "messages": [{ "role": "user", "content": "a question" }] });
+        self.request(pass, &body, extra)
+    }
+
+    /// A chat whose body is `body`, under `pass`, with `extra` headers.
+    pub(super) fn request(&self, pass: &str, body: &Value, extra: &str) -> Vec<u8> {
+        let body = body.to_string();
         format!(
             "POST /lend/{}/v1/chat/completions HTTP/1.1\r\nHost: local\r\n{pass}{extra}Content-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
             self.label,
@@ -407,12 +422,12 @@ impl Scene {
         .into_bytes()
     }
 
-    async fn dial(&self, asker: u8) -> Held {
+    pub(super) async fn dial(&self, asker: u8) -> Held {
         Held::dial(asker, &self.rings.library, Alpn::Lend).await
     }
 
     /// `request` sent on `held`.
-    async fn ask(&self, held: &mut Held, request: &[u8]) -> Answer {
+    pub(super) async fn ask(&self, held: &mut Held, request: &[u8]) -> Answer {
         Answer {
             asked: held.send(request).await,
             seen: Vec::new(),
@@ -473,7 +488,7 @@ impl Scene {
     }
 
     /// `step <seconds>` on the allocator's standard input: a fresh window.
-    async fn step(&mut self) {
+    pub(super) async fn step(&mut self) {
         let from = self.club.lines().len();
         let stdin = self
             .club
@@ -695,10 +710,10 @@ async fn c2(s: &mut Scene) {
 
 /// The allocator started again with one live job a ring, on the lend's
 /// port, approved again as `svrngs approve` approves what answers there.
-async fn one_live_a_ring(s: &mut Scene) {
+pub(super) async fn one_live_a_ring(s: &mut Scene) {
     s.club.stop().await;
     let port = s.club.port;
-    s.club = Scene::allocator(s.model.port, port, 1)
+    s.club = Scene::allocator(s.model.port, port, 1, s.allowance)
         .await
         .unwrap_or_else(|e| unjudged!("the allocator did not start again: {e}"));
     let approved = lend::mutate(s.root(), &s.name, svrngs_node::node::approve);
