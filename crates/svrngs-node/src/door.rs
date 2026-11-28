@@ -1543,11 +1543,8 @@ async fn carry_vouched(
         told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
     }
     tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, told the key and the ask's mark, no person and no credential");
-    let watched = Some((
-        Watched::Vouched(vouched.by.clone(), vouched.holder.clone()),
-        Some(vouched.until),
-    ));
-    let carried = (None, None, watched, Vec::new());
+    let watched = Watched::Vouched(vouched.by.clone(), vouched.holder.clone());
+    let carried = (None, None, Some((watched, Some(vouched.until))), Vec::new());
     forward(door, (lend, port), (holder, told, via), path, req, carried).await
 }
 
@@ -1968,12 +1965,10 @@ fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, R
         ));
     };
     tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
-    let said =
-        |l: &Label| HeaderValue::from_str(l.as_str()).expect("a label is base32, so a header");
-    let app = asker
-        .app
-        .as_ref()
-        .map(|a| (HeaderName::from_static(APP_HEADER), said(a)));
+    let app = asker.app.as_ref().map(|a| {
+        let said = HeaderValue::from_str(a.as_str()).expect("a label is base32, so a header");
+        (HeaderName::from_static(APP_HEADER), said)
+    });
     let pages =
         pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
     Ok(identity.into_iter().chain(app).chain(pages).collect())
@@ -2252,9 +2247,16 @@ async fn forward(
     tell_share(&mut parts.headers, share);
     *request.headers_mut() = parts.headers;
     // The use began when the person was let in, and lasts until the member
-    // has the whole answer or leaves it: the answer's body holds it.
-
-    let mut answer = match send_to((door, lend), request).await {
+    // has the whole answer or leaves it: the answer's body holds it. One
+    // watch from here: a use withdrawn before the service's head ends the
+    // ask, the dropped send closing the service's connection.
+    let watching = watched.is_some();
+    let mut cut = Box::pin(withdrawn(door, lend, watched));
+    let sent = tokio::select! {
+        sent = send_to((door, lend), request) => sent,
+        () = &mut cut => return Err(LendRefusal::Closed.say(StatusCode::FORBIDDEN, "this is no longer lent to you")),
+    };
+    let mut answer = match sent {
         Ok(answer) => answer,
         Err(unsent) => {
             let words = match unsent {
@@ -2271,15 +2273,14 @@ async fn forward(
     let service_side = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
     let (mut parts, body) = answer.into_parts();
     strip_hop_by_hop(&mut parts.headers);
-    let (held, watched) = match (asker_side, service_side, switched) {
+    let (held, cut) = match (asker_side, service_side, switched) {
         (Some(asker), Some(service), Some(protocol)) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, ?protocol, "door: the service switched protocols; splicing the two");
             keep_upgrade(&mut parts.headers, protocol);
-            let cut = withdrawn(door, lend, watched);
             splice(asker, service, held, lend.name.to_string(), cut);
             (None, None)
         }
-        _ => (held, watched),
+        _ => (held, watching.then_some(cut)),
     };
     let sent = (parts.headers.get(header::LOCATION)).and_then(|l| l.to_str().ok());
     match sent.map(|l| LendPath::parse(l, port, None)) {
@@ -2319,8 +2320,8 @@ async fn forward(
         carried.sent += frame.data_ref().map_or(0, |d| d.len() as u64);
         frame
     });
-    let body = match watched {
-        Some(_) => cut_by(body, withdrawn(door, lend, watched), lend.name.to_string()),
+    let body = match cut {
+        Some(cut) => cut_by(body, cut, lend.name.to_string()),
         None => Body::new(body),
     };
     Ok((parts.status, parts.headers, body).into_response())

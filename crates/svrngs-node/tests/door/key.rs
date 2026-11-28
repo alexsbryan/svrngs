@@ -549,3 +549,103 @@ async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_pat
     eprintln!("I8: new asks by the pass Ron signed and the pass Mei holds are refused; Film Club's still opens to Nora");
     world.a.net().close().await;
 }
+
+/// An origin that reads each request head and never answers it, holding
+/// the connection: the heads it has, and a close of each said on `closed`.
+async fn silent_origin() -> (
+    u16,
+    tokio::sync::mpsc::UnboundedReceiver<()>,
+    tokio::sync::mpsc::UnboundedReceiver<()>,
+) {
+    let mut listener = origins::Listener::bind().await;
+    let port = listener.local_addr().unwrap().port();
+    let (head_tx, heads) = tokio::sync::mpsc::unbounded_channel();
+    let (closed_tx, closed) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let (head_tx, closed_tx) = (head_tx.clone(), closed_tx.clone());
+            tokio::spawn(async move {
+                if origins::read_head(&mut sock).await.is_none() {
+                    return;
+                }
+                let _ = head_tx.send(());
+                let mut buf = [0u8; 256];
+                while sock.read(&mut buf).await.is_ok_and(|n| n > 0) {}
+                let _ = closed_tx.send(());
+            });
+        }
+    });
+    (port, heads, closed)
+}
+
+/// I5 and I6 before the service's head: a use is watched from admission,
+/// not from the head. Mei's ask under Film Club's key reaches a service
+/// that never answers it; Film Club's key is taken away, or Mei's pass
+/// lapses, and her ask is refused 403 within the sweep and two seconds of
+/// slack, from the removal's return (or the pass's end) on a monotonic
+/// clock, and the door drops its connection to the service.
+///
+/// Planted, watched failing: `forward` awaiting the service's head alone.
+#[tokio::test]
+async fn ended_before_the_service_s_head_when_its_key_is_taken_away_or_its_pass_lapses() {
+    let bound = Duration::from_secs(3);
+    for lapses in [false, true] {
+        let world = World::new(|_| {}).await;
+        let (port, mut heads, mut closed) = silent_origin().await;
+        let entry = |seed: u8, name: &str| serde_json::json!({ "key": actor_of(&signing(seed)), "name": name, "longest": 120, "since": 1 });
+        world.lend(
+            "model",
+            serde_json::json!({ "port": port, "kind": "k", "groups": [], "sends": ["POST /v1/chat"],
+                "keys": [entry(FILM, "Film Club"), entry(WALLER, "Waller Block")] }),
+        );
+        let label = world.label("model");
+        let name = LendName::parse("model").unwrap();
+        let mei = world.as_key(MEI, Alpn::Lend).await;
+        let secs = if lapses { 2 } else { 60 };
+        let ends = unix_now() + secs;
+        let pass = pass_for(FILM, MEI, &label, secs);
+        let asked = tokio::spawn(async move {
+            ask(mei, "POST", &format!("/lend/{label}/v1/chat"), &pass).await
+        });
+        tokio::time::timeout(Duration::from_secs(10), heads.recv())
+            .await
+            .expect("the service has the ask's head");
+        let began = if lapses {
+            // From the pass's last second, on the monotonic clock.
+            let left = (ends - unix_now()).max(0) as u64;
+            Instant::now() + Duration::from_secs(left)
+        } else {
+            let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
+            assert!(lend::mutate(world.dir.path(), &name, |l| l
+                .terms
+                .keys
+                .retain(|k| k.key != film_key))
+            .unwrap());
+            Instant::now()
+        };
+        let whole = bound + began.saturating_duration_since(Instant::now());
+        let reply = tokio::time::timeout(whole, asked)
+            .await
+            .unwrap_or_else(|_| {
+                panic!("lapses {lapses}: the ask still waits {whole:?} on, with no head from the service")
+            })
+            .unwrap();
+        let after = Instant::now().saturating_duration_since(began);
+        eprintln!("lapses {lapses}: the ask waiting on the service's head ended {after:?} after");
+        assert_eq!(
+            (reply.status, header_values(&reply.text, "x-svrngs-refused")),
+            (403, vec!["closed"]),
+            "{}",
+            reply.text
+        );
+        assert!(
+            reply.text.contains("no longer lent to you"),
+            "{}",
+            reply.text
+        );
+        tokio::time::timeout(bound, closed.recv())
+            .await
+            .expect("the door drops its connection to the service");
+        world.a.net().close().await;
+    }
+}
