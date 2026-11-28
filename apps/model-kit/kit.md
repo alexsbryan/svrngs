@@ -6,20 +6,30 @@ and two lines that host it. A person reads this, and so does a coding agent:
 `describe.mjs` joins each section to what your group lends now, by the id at
 its heading (or its **Listed as** line, when the server names itself).
 
-Every file is pinned to one revision and checked by its sha256, and so is
-the program that runs it. Every program here is open source and needs no
-Docker, Ollama or Python. Sizes and hardware are from each model's card and
-file list, checked 2026-11-28. Memory figures marked *estimate* are
-arithmetic, not measured. How fast each job runs on your computer is not
-known until you run it.
+The kit is a suggestion that works: change any part of it. Each job names
+a model, and line 1 downloads one file of it we suggest, pinned to one
+revision and checked by its sha256, with the program that runs it. The
+sha256 only tells you that you got the file we meant; it is not a rule
+about what you may run. Already have a GGUF of the model, in any size or
+quantization that fits your computer? Skip line 1 and put its path in
+line 2. A smaller file needs less memory and answers faster, a little less
+well; a larger one the other way. Line 2 names the job (`--alias embed`,
+say), so a program calls `<you>/embed` whatever file is behind it.
+
+Every program here is open source and needs no Docker, Ollama or Python.
+Sizes and hardware are from each model's card and file list, checked
+2026-11-28. Memory figures marked *estimate* are arithmetic, not measured.
+How fast each job runs on your computer is not known until you run it.
 
 ## Host a job
 
 1. Open a terminal and paste the job's line 1, the one for your computer.
    It downloads the program and the model files into `~/model-kit/<job>`,
    checks each file's sha256, and prints `OK` beside each file, or `FAILED`
-   beside the one that didn't match. Nothing runs if one fails.
-2. Paste line 2. It starts with `svrngs keep <port> --`: svrngs shows you
+   beside the one that didn't match. Nothing runs if one fails. Already
+   have the model, or a program that runs it? Skip this line.
+2. Paste line 2; if you skipped line 1, put your own file's path where
+   line 2 names the one line 1 downloads. It starts with `svrngs keep <port> --`: svrngs shows you
    what it will run and in which folder. Press Enter, and svrngs keeps it
    running, even after a restart. svrngs keeps it only if it answers on its
    port within 30 seconds; if not, it stops it and shows what it printed.
@@ -46,6 +56,10 @@ program can find the texts closest to it.
   retrieval is 1 to 5% worse when a query has no one-line task in front of
   it (`Instruct: <task>` then `Query: <text>`), so a program should add one.
 - **Hardware:** any recent Mac or PC. The file is 639 MB.
+- **Your own file:** any GGUF of Qwen3-Embedding-0.6B that `llama-server`
+  reads will do in line 2's `-m`. Numbers from two different files don't
+  compare with each other, so when the file changes, a program has to
+  turn what it stored into numbers again.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -102,6 +116,10 @@ Transcribe audio, and say who spoke when.
 - **Seen running** on an M2 Max: it answered its port 24 seconds after
   starting, under `svrngs keep`'s 30, so a slower computer may need a
   second try. A 5-second clip took under a tenth of a second.
+- **Your own file:** another GGUF of Parakeet TDT 0.6B v3 that nemo-speech
+  reads will do in `--asr-model`, but nemo-speech lists it by that file's
+  own model name, not the one above: programs call it by that name, and
+  `describe` shows it as not in the kit.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -150,6 +168,9 @@ language `transcribe` lacks.
   lines, not two. How fast it is on your computer is not yet measured.
 - **Hardware:** any recent Mac or PC, under 2 GB of memory. The file is
   574 MB.
+- **Your own file:** any Whisper model in whisper.cpp's format will do in
+  line 2's `-m`; the wrapper's `--model transcribe-any` keeps its name. A
+  smaller Whisper is faster and makes more mistakes.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -190,9 +211,15 @@ Read text aloud.
   2026-11-18, ten days before this kit, so check it speaks on your computer
   before your group relies on it.
 - **Hardware:** any recent Mac or PC. The files are 270 MB together.
+- **Your own file:** any GGUF of Kokoro-82M that `llama-server` reads will
+  do, with the projector file that holds its voices beside it in
+  `--mmproj`.
 - **Runtime:** llama.cpp's `llama-server`, the same program as `embed`,
-  which answers `/v1/audio/speech`. With no voice named, it speaks with the
-  model's first voice.
+  which answers `/v1/audio/speech` with a WAV file (24 kHz, mono), or raw
+  PCM with `"response_format": "pcm"`; it refuses `mp3`. With no voice
+  named, it speaks with the model's first voice, `af_heart`; `GET /props`
+  lists the 54 names `voice` takes. On an M2 Max it answered 10 s after
+  starting, and spoke 4.3 s of audio in 1.0 s, using 0.5 GB of memory.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -238,6 +265,11 @@ download.
   17.7 GB of weights plus room for the conversation).
 - **Sampling:** the card's settings for thinking off: temperature 0.7,
   top-p 0.8, top-k 20, presence penalty 1.5.
+- **Your own file:** any GGUF of Qwen3.6-35B-A3B that `llama-server`
+  reads will do in line 2's `-m`, such as a larger quantization you
+  already have. Line 2 as written, with Unsloth's 30 GB UD-Q6_K, on a Radeon 8060S
+  under Linux (Vulkan): it answered 18 s after starting, wrote 55 tokens a
+  second, and with `--reasoning off` answered with no thinking at all.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -290,12 +322,13 @@ A code specialist that also reads images, such as a screenshot of a page.
 - **Tool calls** work as OpenAI-style clients send them: `llama-server`
   turns a tool call's arguments from a JSON string into an object before
   the template sees them.
+- **Your own file:** any GGUF of Inkling-2-Mini that `llama-server` reads
+  will do in line 2's `-m`; without `--mmproj` it doesn't read images.
 - **Seen running** on an M2 Max with 64 GB, from a larger Inkling file
-  (Q8_0) than this one: about 23 tokens (pieces of words) a second. Any GGUF
-  of Inkling-2-Mini that `llama-server` reads works with line 2; the Hub
-  lists one sha256 for this file and its twin at the repo's root. The file
-  is renamed from `.gguf_file` to `.gguf` as it downloads, as the folder's
-  README asks.
+  (Q8_0) than this one: about 23 tokens (pieces of words) a second. The
+  Hub lists one sha256 for this file and its twin at the repo's root. The
+  file is renamed from `.gguf_file` to `.gguf` as it downloads, as the
+  folder's README asks.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -340,6 +373,9 @@ Make an image from a description, or change one you give it.
   makers' "under a second" is on large NVIDIA cards.
 - **Hardware:** about 13 GB of GPU memory, or a Mac with 16 GB or more
   (*estimate*). The files are 5.1 GB together.
+- **Your own file:** any GGUF of FLUX.2 Klein 4B that sd-server reads will
+  do in `--diffusion-model`, and any of Qwen3-4B in `--llm`; sd-server
+  still lists itself as `sd-cpp-local`.
 - **Runtime:** stable-diffusion.cpp `sd-server`, build master-1153-fb226da,
   which answers `/v1/images/generations` and `/v1/images/edits`.
 - **Seen running** on Linux with an AMD Radeon 8060S, by the Vulkan build
@@ -396,6 +432,13 @@ a list, or a score on a scale, each with its probability.
   Decision Index are Cloudflare's own.
 - **Hardware:** a Mac with 16 GB or a 12 GB GPU (*estimate*: 6.7 GB of
   weights plus room for the state). The file is 6.7 GB.
+- **Your own file:** any GGUF of Clef-Flash that `llama-server` reads will
+  do in line 2's `-m`; a larger quantization needs more memory and may
+  move the probabilities a little.
+- **Seen running** on Linux with an AMD Radeon 8060S, by the Vulkan build
+  and line 2 as written: it answered 3 seconds after starting, its
+  `/v1/models` lists `decisions` as what it gives, and a 176-token
+  question with four choices came back in half a second through Pantry.
 - **Runtime:** llama.cpp's `llama-server`, which answers `/v1/systemone`
   (`noul`, `choice`, `score`). The request names no model, so a program
   sends it by path through Pantry: `/<person>/decide/v1/systemone`.
