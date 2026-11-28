@@ -10,13 +10,10 @@ import { OPEN } from './open-link.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
 
-/**
- * The box, on the home page at `origin`.
- * @typedef {{ origin: string }} OpenProps
- */
-
-/** @param {OpenProps} props */
-function Open({ origin }) {
+// The box, drawn once the person is in a group (home-page.js `MEMBERS`),
+// on the home page at the state's `origin`.
+/** @param {PlaceProps} props */
+function Open({ s: { origin } }) {
   const [state, send] = useMachine(() =>
     machine('OPEN', OPEN, {
       at: { open: 'typing' },
@@ -36,9 +33,5 @@ function Open({ origin }) {
   `;
 }
 
-// Drawn once the person is in a group (home-page.js `MEMBERS`).
-/** @param {PlaceProps} props */
-const OpenPlace = ({ s: state }) => html`<${Open} origin=${state.origin} />`;
-
 /** @type {{ open: (props: PlaceProps) => Drawn }} */
-export const view = { open: OpenPlace };
+export const view = { open: Open };
