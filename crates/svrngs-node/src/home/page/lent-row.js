@@ -77,8 +77,8 @@ const groupNames = (lend, groups) =>
 
 // Whoever a lend's trusted keys let in, by its lender's words for each
 // (`Lend.trusts`), as `svrngs share` says it (cli.rs `open_to`); '' for none.
-const passes = (/** @type {Lend} */ lend) =>
-  (lend.trusts?.length ?? 0) > 0 ? `whoever holds a pass from ${lend.trusts.join(' or ')}` : '';
+const passes = (/** @type {Lend} */ { trusts = [] }) =>
+  trusts.length > 0 ? `whoever holds a pass from ${trusts.join(' or ')}` : '';
 
 // The keys a lend trusts, under the groups that can open it, with the
 // command that takes one away: a key is listed and taken by command alone.
