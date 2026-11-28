@@ -17,12 +17,15 @@ before the row.
 
 Branch `borrow`, from `club` at its audited head. borrow-economize writes
 the counts it leaves here; CHARTER's envelope is counted from them: at
-most +200 of all code but JavaScript, 0 of the core, +70 of JavaScript.
+most +300 of all code but JavaScript, 0 of the core, +70 of JavaScript
+(the seat, 2026-11-28: +200 at first; the 100 it had held back of the
+operator's raise of +300 are given to the queue, when borrow-limit
+found none left).
 
 borrow-economize left, as `python3 scripts/lean_check.py` prints them:
 the core 3,529, all code but JavaScript 29,197, JavaScript 8,884 (from
 3,529, 29,201 and 8,885 at `a84efa87`). The envelope's ceilings are
-therefore the core 3,529, all code but JavaScript 29,397, JavaScript
+therefore the core 3,529, all code but JavaScript 29,497, JavaScript
 8,954.
 
 ## Estimates
@@ -44,7 +47,7 @@ trial's figure, split afterwards by putting files back one at a time.
 | every other row | 0 | tests, terms, `demo/`, docs |
 
 About +160 and +60 JavaScript before the pass's cuts, against an envelope
-of +200, 0 core and +70 JavaScript over what borrow-economize leaves. A
+of +300, 0 core and +70 JavaScript over what borrow-economize leaves. A
 row that would cross the envelope stops with `needs-human`, as CHARTER
 says, and is not trimmed to fit.
 
@@ -190,6 +193,10 @@ Carried from borrow-link to the rows after it:
   Street Library lets Film Club have at once is using model. Try again in
   a moment." Nothing waits in a line and nothing asks again by itself.
 
+  ANSWERED (the seat, 2026-11-28): the envelope's ceiling is now 29,497
+  ("Baseline"). Land `ctl/parked/borrow-limit.patch` as built, with the
+  DESIGN.md line its note names.
+
   check: `door borrow::limit`, planted first: requests counted (one
   computer's second request is refused under a limit of 1). A second
   computer is refused under a limit of 1 and let in when the first's
@@ -203,6 +210,11 @@ Carried from borrow-link to the rows after it:
   app on a group's path, stop with `needs-human` and say what the terms
   would need. `/slots` and the model-loading routes stay kept back, and
   the page's handling of that refusal is checked.
+
+  ANSWERED (the seat, 2026-11-28): A. Add the one terms line. An app a
+  member opened and ticked may then chat as that member, who can already
+  chat by hand, after the lender's yes at share and the member's for that
+  app. No key-only send is built.
 
   check: `door borrow::chat` on the real model (PROMPT.addendum), planted
   first: the terms as they were (the chat request is refused). Never-ran,
