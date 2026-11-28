@@ -90,6 +90,10 @@ fedd49d1, and with the patch `--test door` 32 passed, `--lib` 255
 passed; `lean_check.py` 29,497. Nothing is left in the envelope:
 borrow-review-words and borrow-home-borrower each build and park their
 patch, then stop with `needs-human` for the operator's raise. The
+director, 2026-11-28, borrow-review-words attempt 1: reproduced its parked
+patch at de7746ec, 29,513 of 29,497 (+16); sent to the operator with
+`ctl/parked/borrow-review-words.operator.md`, recommending +16 and a pool
+of +100 and +80 JavaScript for borrow-home-borrower. The
 worker's private notes (the 240 s pass, a crafted link's first open, the
 carried-app variant) are filed in svrn-docs
 `rings/current/lending-club-diligence/BORROW_SECURITY_REVIEW.md`.
