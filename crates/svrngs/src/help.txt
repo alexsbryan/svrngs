@@ -71,9 +71,11 @@ after it, and it checks that the new schema.sql only adds to that one's.
       To stop the app, choose Stop under Already running here on your home
       page (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> --group <group>... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
+  svrngs share <port> (--group <group>... | --no-group) [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
+      --no-group lends it to no group: nobody can open it until you trust
+      a key, with `svrngs trust`.
       Each reaches it through this computer, as themselves. It asks for the
       password the service takes on each request, if any; that stays on
       this computer, and nobody you lend it to receives it. For a service
@@ -128,9 +130,19 @@ after it, and it checks that the new schema.sql only adds to that one's.
       token a program read from the lend's row in svrngs's API, for what
       that row showed.
 
-  svrngs unshare <name> [--group <group>]...
+  svrngs unshare <name> [--group <group>]... [--key <key or name>]...
       Stop lending <name>; with --group, stop lending it to that group
-      only, keeping the rest.
+      only, keeping the rest; with --key, stop trusting that key, by the
+      key or the name you gave it.
+
+  svrngs trust <name> <key> --name <words> --longest <seconds>
+      Open <name> also to whoever holds a pass signed by <key> for it,
+      ending no later than <seconds> from when it is used: the key's
+      holder decides who gets one. --name is your words for whose key it
+      is. There is no default for --longest. A request such a pass lets in
+      reaches the app with no person, told only which key vouched, so an
+      app must never take a request with no x-svrngs-key as yours. Only a
+      page lent from a port can trust a key.
 
   svrngs open [/<local destination>] [--print]
       Open your home page in your browser, as svrngs in your Applications

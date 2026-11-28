@@ -1211,10 +1211,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 2026-11-28): `lend::Key`, its `Signer`, and `lend::trust`, which stamps
 # each entry in the locked change that adds it (+37, inside the queue's
 # envelope). 28,941.
+# A lend's keys by command (club-commands, 2026-11-28): `share --no-group`,
+# `trust` and `unshare --key`, each refusal with its fix, and `open_to`,
+# the sentence saying who a lend is open to (+147, inside the queue's
+# envelope). 29,088.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 28942,
+    ".": 29089,
 
     "js": 8878,
 

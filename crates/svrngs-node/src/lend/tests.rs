@@ -905,14 +905,17 @@ fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build
     assert_eq!(std::fs::read_to_string(&file).unwrap(), today);
 
     let longest = NonZeroU32::new(120).unwrap();
-    assert!(trust(
-        root.path(),
-        &shelf.name,
-        signer('a'),
-        "Film Club".into(),
-        longest
-    )
-    .unwrap());
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            "Film Club".into(),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
     let mut with: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let keys = with.remove("keys").expect("a key trusted is written");
@@ -952,42 +955,51 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     let at = || revision(root.path(), &shelf.name).unwrap();
     let words = |w: &str| w.to_string();
 
-    assert!(trust(
-        root.path(),
-        &shelf.name,
-        signer('a'),
-        words("Film Club"),
-        longest
-    )
-    .unwrap());
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            words("Film Club"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
     let first = keys();
     assert_eq!(first.len(), 1);
     assert_eq!(
         (first[0].since(), &first[0].name),
         (at(), &words("Film Club"))
     );
-    assert!(trust(
-        root.path(),
-        &shelf.name,
-        signer('b'),
-        words("Waller Block"),
-        longest
-    )
-    .unwrap());
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('b'),
+            words("Waller Block"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
     assert_eq!(keys()[1].since(), at(), "each entry its own change's");
 
     mutate(root.path(), &shelf.name, |l| {
         l.terms.keys.retain(|k| k.key != signer('a'))
     })
     .unwrap();
-    assert!(trust(
-        root.path(),
-        &shelf.name,
-        signer('a'),
-        words("Film Club"),
-        longest
-    )
-    .unwrap());
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            words("Film Club"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
     let again = keys().into_iter().find(|k| k.key == signer('a')).unwrap();
     assert_eq!(again.since(), at());
     assert_ne!(again, first[0], "added again, another entry");
@@ -996,14 +1008,17 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     let rev = revision(root.path(), &shelf.name).unwrap();
     publish(root.path(), shelf.clone(), rev, Credentials::Keep).unwrap();
     assert_eq!(keys(), before, "published again, its keys are kept");
-    assert!(!trust(
-        root.path(),
-        &LendName::parse("none").unwrap(),
-        signer('c'),
-        words("x"),
-        longest
-    )
-    .unwrap());
+    assert_eq!(
+        trust(
+            root.path(),
+            &LendName::parse("none").unwrap(),
+            signer('c'),
+            words("x"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Unlent
+    );
 
     for spelled in [
         "A".repeat(64),

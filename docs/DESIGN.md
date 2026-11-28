@@ -1340,7 +1340,9 @@ On either layout a person can:
   Who can open it is an explicit set of the person's groups, one box a
   group, ticked by the person and never everyone by default: with no group
   ticked the lend is refused, so joining a group later never widens it, and
-  two groups of one name are told apart by who made each;
+  two groups of one name are told apart by who made each; and any key the
+  person trusts, added by `svrngs trust` and named on the row
+  (`svrngs share <port> --no-group` lends to no group, paused until then);
 - bring things to the table: the shelf, svrngs's own apps (Money, Events,
   House rules, Movie Night), listed as data in `crates/svrngs-node/src/shelf.txt` and
   embedded at build so svrngs's code names none, each saying what it is in

@@ -58,7 +58,7 @@ async fn a_share_names_who_can_open_it_and_unshare_takes_one_group_away() {
     }
     let (dir, port) = (sam.dir.path(), std::num::NonZeroU16::new(8096).unwrap());
     let none = cli::audience_of(dir, port, &[]).unwrap_err();
-    let next = "say which groups can open it: `svrngs share 8096 --group <group>`, once for each";
+    let next = "say which groups can open it: `svrngs share 8096 --group <group>`, once for each; or, to open it only to keys you trust, `svrngs share 8096 --no-group`, then `svrngs trust`";
     assert_eq!((none.to_string().as_str(), none.exit_code()), (next, 1));
     let named = |g: &[&str]| g.iter().map(|g| g.to_string()).collect::<Vec<_>>();
     let (both, names) = cli::audience_of(dir, port, &named(&["house", "trip"])).unwrap();
@@ -1157,4 +1157,209 @@ async fn a_name_shared_from_another_port_moves_only_when_asked() {
     let unkept = "navidrome can't be changed on this computer: ";
     assert!(refused.starts_with(unkept), "{refused}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "not a lend");
+}
+
+/// `svrngs <args>` as Sam types it, asked of `lender`: what it says.
+async fn says(lender: &Lender<'_>, args: &[&str]) -> Result<String, Refusal> {
+    let argv = std::iter::once("svrngs").chain(args.iter().copied());
+    let verb = cli::parse(argv.map(str::to_string)).expect("it parses");
+    cli::answer(verb, lender, &no_relay()).await
+}
+
+/// **A lend in no group trusts a key until `unshare --key` takes it
+/// away** (DESIGN §3, "A lend opens only to who its lender listed"):
+/// `share 4533 --no-group` lends navidrome paused, said so; `trust` adds a
+/// key, its change committed when it returns, and says who navidrome is
+/// open to and that such a request reaches it with no person; the same key
+/// again, a raw port, and a lend not lent are each refused with the fix and
+/// change nothing; `--longest` has no default; a name already listed is
+/// refused, so `unshare --key` takes a key away by its name or by itself,
+/// and refuses one it does not trust. Planted, watched failing:
+/// `unshare --key` leaving the entry.
+#[tokio::test]
+async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
+    use svrngs_node::lend::{self, Audience, LendName, Raw, Signer};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    let keys = || lend::read(dir, &nav).unwrap().unwrap().terms.keys;
+    let (film, waller) = ("a".repeat(64), "b".repeat(64));
+
+    let paused = shares(&lender, &["4533", "--no-group", "--plan"])
+        .await
+        .unwrap();
+    shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        paused.contains("Nobody can open it until you trust a key: `svrngs trust navidrome"),
+        "{paused}"
+    );
+    let held = lend::read(dir, &nav).unwrap().unwrap();
+    assert_eq!(held.terms.audience, Audience::Selected(Vec::new()));
+    assert!(held.terms.keys.is_empty());
+
+    let trust = |key: &str, words: &str| {
+        let args = [
+            "trust",
+            "navidrome",
+            key,
+            "--name",
+            words,
+            "--longest",
+            "120",
+        ];
+        args.map(str::to_string)
+    };
+    let said = says(
+        &lender,
+        &trust(&film, "Film Club").each_ref().map(String::as_str),
+    )
+    .await
+    .unwrap();
+    let open = "navidrome is open to whoever holds a pass from Film Club.";
+    assert!(said.starts_with(open), "{said}");
+    assert!(said.contains("reaches navidrome with no person"), "{said}");
+    assert_eq!(keys().len(), 1, "committed when it returns");
+    assert_eq!(keys()[0].longest.get(), 120);
+
+    let again = says(
+        &lender,
+        &trust(&film, "Films").each_ref().map(String::as_str),
+    )
+    .await;
+    assert!(
+        matches!(&again, Err(Refusal::Refused(Refused::Listed(n))) if *n == nav),
+        "{again:?}"
+    );
+    assert_eq!(
+        keys().len(),
+        1,
+        "a key listed twice is refused, nothing written"
+    );
+
+    for (args, why) in [
+        (
+            &["trust", "navidrome", &film, "--name", "Film Club"][..],
+            "trust wants --longest",
+        ),
+        (
+            &["trust", "navidrome", &film, "--longest", "120"],
+            "trust wants --name",
+        ),
+        (
+            &["trust", "navidrome", "--name", "x", "--longest", "120"],
+            "trust wants a lend, then the key",
+        ),
+        (
+            &[
+                "trust",
+                "navidrome",
+                &film.to_uppercase(),
+                "--name",
+                "x",
+                "--longest",
+                "120",
+            ],
+            "is not a key",
+        ),
+        (
+            &["trust", "navidrome", &film, "--name", "x", "--longest", "0"],
+            "is not a number of seconds",
+        ),
+        (
+            &["unshare", "navidrome", "--key", "x", "--group", "Lab"],
+            "--group takes groups away",
+        ),
+        (
+            &["share", "4533", "--no-group", "--group", "Lab"],
+            "--no-group lends it to no group",
+        ),
+    ] {
+        let argv = std::iter::once("svrngs").chain(args.iter().copied());
+        let refused = cli::parse(argv.map(str::to_string)).unwrap_err();
+        assert!(refused.contains(why), "{args:?}: {refused}");
+    }
+
+    let gone = says(
+        &lender,
+        &["trust", "pad", &waller, "--name", "x", "--longest", "1"],
+    )
+    .await;
+    assert!(
+        matches!(gone, Err(Refusal::Refused(Refused::NotLent { .. }))),
+        "{gone:?}"
+    );
+    let game = Share {
+        raw: Some(Raw::Udp),
+        audience: Audience::Selected(Vec::new()),
+        ..share_of(9020, "game")
+    };
+    let mut game = share::lend_of(&game, None, "").unwrap();
+    svrngs_node::node::approve(&mut game);
+    lend::declare(dir, &game, None).unwrap();
+    let key = Signer::parse(&waller).unwrap();
+    let raw = cli::trust(
+        dir,
+        &game.name,
+        key,
+        "Waller Block".into(),
+        120.try_into().unwrap(),
+    );
+    assert!(
+        matches!(raw, Err(Refusal::Refused(Refused::NotAPage(_)))),
+        "{raw:?}"
+    );
+    assert!(lend::read(dir, &game.name)
+        .unwrap()
+        .unwrap()
+        .terms
+        .keys
+        .is_empty());
+
+    says(
+        &lender,
+        &trust(&waller, "Waller Block")
+            .each_ref()
+            .map(String::as_str),
+    )
+    .await
+    .unwrap();
+    let nope = says(&lender, &["unshare", "navidrome", "--key", "Book Club"]).await;
+    let words = "navidrome trusts no key Book Club, by its key or its name; it trusts Film Club, Waller Block";
+    assert_eq!(nope.unwrap_err().to_string(), words);
+    let taken = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    assert_eq!(
+        taken.unwrap(),
+        "A pass from Film Club no longer opens navidrome.\n"
+    );
+    let left: Vec<String> = keys().iter().map(|k| k.name.clone()).collect();
+    assert_eq!(left, ["Waller Block"], "the entry is gone");
+    says(&lender, &["unshare", "navidrome", "--key", &waller])
+        .await
+        .unwrap();
+    assert!(keys().is_empty(), "taken away by the key itself");
+
+    let paused = cli::open_to(dir, &lend::read(dir, &nav).unwrap().unwrap());
+    assert_eq!(paused, "nobody: it is paused");
+    let trusts = async |key: &str, words: &str| {
+        let args = trust(key, words);
+        says(&lender, &args.each_ref().map(String::as_str)).await
+    };
+    trusts(&film, "Club").await.unwrap();
+    let two = trusts(&waller, "Club").await;
+    assert!(
+        matches!(two, Err(Refusal::Refused(Refused::Listed(_)))),
+        "{two:?}"
+    );
+    assert_eq!(
+        keys().len(),
+        1,
+        "no two keys go by one name, so a name is one key"
+    );
+    trusts(&waller, "Waller Block").await.unwrap();
+    let mut mixed = lend::read(dir, &nav).unwrap().unwrap();
+    let lab = svrngs::group::groups(dir)[0].id();
+    mixed.terms.audience = Audience::Selected(vec![lab, "trip-id".into()]);
+    let open = "Lab, trip-id, and to whoever holds a pass from Club or Waller Block";
+    assert_eq!(cli::open_to(dir, &mixed), open);
 }

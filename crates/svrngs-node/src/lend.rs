@@ -1131,24 +1131,51 @@ pub(crate) fn publish(
     .map(|rev| rev.expect("publication supplies a declaration"))
 }
 
+/// What [`trust`] found, judged inside the change that adds the key, so
+/// two at once never list one key twice, nor two keys by one name, so a
+/// key is taken away by its name without a guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trusting {
+    Added,
+    /// This computer lends nothing by that name.
+    Unlent,
+    /// The lend lists that key, or a key by those words, already.
+    Listed,
+    /// Not a page's port: a request a key lets in is carried as a page's.
+    NotAPage,
+}
+
 /// Add `key` to the keys the lend `name` trusts, in `words`, for passes
 /// ending no later than `longest` seconds from now, stamped with the
-/// revision this change takes ([`Key`]). `false` when this computer lends
-/// nothing by that name.
+/// revision this change takes ([`Key`]); anything but [`Trusting::Added`]
+/// writes nothing.
 pub fn trust(
     data_dir: &Path,
     name: &LendName,
     key: Signer,
     words: String,
     longest: NonZeroU32,
-) -> Result<bool, LendError> {
+) -> Result<Trusting, LendError> {
+    let mut found = Trusting::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, taking| {
         let mut lend = had?;
-        tracing::debug!(target: "lend", lend = %name, %key, longest, since = taking, "lend: a key it trusts added");
-        lend.terms.keys.push(Key { key, name: words, longest, since: taking });
+        let listed = (lend.terms.keys.iter()).any(|k| k.key == key || k.name == words);
+        found = match (&lend.source, listed) {
+            (Source::Port(_), false) => Trusting::Added,
+            (Source::Port(_), true) => Trusting::Listed,
+            _ => Trusting::NotAPage,
+        };
+        tracing::debug!(target: "lend", lend = %name, %key, longest, since = taking, ?found, "lend: a key it trusts added, or why not");
+        let key = Key {
+            key,
+            name: words,
+            longest,
+            since: taking,
+        };
+        (found == Trusting::Added).then(|| lend.terms.keys.push(key))?;
         Some(lend)
-    })
-    .map(|rev| rev.is_some())
+    })?;
+    Ok(found)
 }
 
 fn changed(

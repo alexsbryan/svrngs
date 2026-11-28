@@ -186,7 +186,7 @@ fn unshare_and_approve_each_want_a_lend_named() {
         assert_eq!(bad.as_deref(), Some(what), "{verb}");
     }
     let named = |args: &[&str]| match cli::parse(argv(args)) {
-        Ok(cli::Verb::Unshare(name, groups)) => format!("unshare {name} {groups:?}"),
+        Ok(cli::Verb::Unshare(name, groups, _)) => format!("unshare {name} {groups:?}"),
         Ok(cli::Verb::Approve(name, ..)) => format!("approve {name}"),
         other => format!("{other:?}"),
     };

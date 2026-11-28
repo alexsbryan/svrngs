@@ -71,10 +71,17 @@ pub(crate) enum Action {
 impl Plan<'_> {
     fn audience(&self) -> String {
         let names: Vec<_> = self.terms.groups.values().map(String::as_str).collect();
-        names.join(", ")
+        match names.is_empty() {
+            true => "no group".into(),
+            false => names.join(", "),
+        }
     }
 
     fn promise(&self, audience: &str) -> String {
+        if self.terms.groups.is_empty() {
+            let name = &self.nature.name;
+            return format!("Nobody can open it until you trust a key: `svrngs trust {name} <key> --name <words> --longest <seconds>`.");
+        }
         let after = match self.when {
             Return::SignIn => "you sign in.",
             Return::ThisRun | Return::Unknown => {
