@@ -38,9 +38,3 @@ debug = "line-tables-only"
 # crates stay unoptimised.
 [profile.dev.package."*"]
 opt-level = 2
-
-# Eudoxia's `lend::vouch`, from its `club-vouch` branch checked out beside
-# this one, until that commit is pushed and pinned by rev.
-[patch."https://github.com/alexsbryan/eudoxia"]
-eudoxia = { path = "../eudoxia" }
-eudoxia-community = { path = "../eudoxia/community" }
