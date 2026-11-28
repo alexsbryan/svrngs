@@ -135,7 +135,7 @@ and +10 JavaScript over what club-economize leaves.
   check: `door` and `cargo test -p svrngs-node --lib door::`, every test
   unchanged.
 
-- [ ] club-keys — depends [club-economize] — ONE UNIT (D2; I14; design §3):
+- [x] club-keys 864b7fc5f — depends [club-economize] — ONE UNIT (D2; I14; design §3):
   the declaration holds the keys a lend trusts beside its groups. An
   entry has the key, the lender's words for it, the longest pass accepted,
   and a stamp set in the locked change that adds it. Nothing is written
