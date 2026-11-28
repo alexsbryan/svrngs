@@ -84,9 +84,10 @@ those lines as they were.
 
 This is the fixture's run. The same allocator in front of a real model
 (Qwen2.5-0.5B under llama-server, `max_tokens` as the most a job may
-charge) is reported apart, in its own record under the same folder. A run
-record (commands, revisions, redacted keys, queue and debit counters, the
-measured cut time) goes in `runs/lending-club/<date>/`.
+charge) is reported apart, in its own record under the same folder. The
+fixture's run record (commands, revisions, redacted keys, queue and debit
+counters, the measured cut time) is
+[runs/lending-club/2026-11-28/](runs/lending-club/2026-11-28/README.md).
 
 This is an automated engineering run with no human participants. Who
 inside a ring holds its key, listing a key from the home page, phones,

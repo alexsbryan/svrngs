@@ -1,0 +1,99 @@
+
+running 3 tests
+test club::one_connection::two_requests_share_one_held_connection ... ok
+  model| club backend: 40 tokens a job, at http://127.0.0.1:58283/
+test club::rings::two_rings_share_only_nora_and_neither_holds_the_library ... ok
+  club| club: in front of http://127.0.0.1:58283, at http://127.0.0.1:58284/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+— C1 · One model, two agreements
+$ svrngs trust model <Film Club's key> --name "Film Club" --longest 120
+$ svrngs trust model <Waller Block's key> --name "Waller Block" --longest 120
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, slot 0, settled at 25: 25 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C1: Nora under Film Club: answered by the one model, job-1
+  club| club: 5b8649c0, slot 0, reserved 30
+  club| club: 5b8649c0, slot 0, settled at 15: 15 spent of 100
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C1: Nora under Waller Block: answered by the one model, job-2
+C1: Film Club 25 spent of 100, Waller Block 15: each debit in the ring chosen
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, slot 0, settled at 10: 35 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C1: Mei under Film Club's pass, Waller Block's key forged in a header: charged to Film Club, 35 spent
+C1: Kim, the same reference and no pass: refused at the door
+C1: Kim, replaying Mei's pass: refused at the door
+C1: Mei, with Nora's pass from Waller Block: refused at the door
+C1: Mei, a pass her own key signed: refused at the door
+C1: no job started and nothing spent for any of them
+— C2 · An allowance is a cap
+  club| club: test clock stepped 3600 s
+$ echo 'step 3600' > the allocator's standard input: a fresh window
+  club| club: a87b8a99, slot 0, reserved 60
+  club| club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T12:37:46.613Z: 0 spent and 60 reserved of 100, so 60 more does not fit
+C2: two 60s against 100 with both slots free: one started, the other refused 429 while it holds
+  club| club: a87b8a99, slot 0, settled at 40: 40 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: settled at 40
+  club| club: a87b8a99, slot 0, reserved 60
+  club| club: a87b8a99, refused: this ask is already running, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key
+  club| club: a87b8a99, slot 0, settled at 60: 100 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: another 60 started once 40 settled; its retry while it ran: 409, no second job
+  club| club: 5b8649c0, refused: this ask was already answered, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key
+C2: the same ask retried under Waller Block's pass: 409, nothing charged to Waller Block, Film Club's 100 unmoved
+  club| club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T12:37:46.613Z: 100 spent and 0 reserved of 100, so 10 more does not fit
+C2: 100 spent, a new ask of 10: 429, retry-after ["3600"]
+  club| club: 5b8649c0, slot 0, reserved 100
+  club| club: 5b8649c0, slot 0, settled at 30: 30 spent of 100
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C2: Waller Block reserved its whole 100 and spent 30
+  club| club: test clock stepped 3600 s
+$ echo 'step 3600' > the allocator's standard input: a fresh window
+  club| club: a87b8a99, slot 0, reserved 10
+  club| club: a87b8a99, slot 0, settled at 5: 5 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: a fresh window opened from outside the allocator: Film Club's ask starts again
+— C3 · Remove a ring while it uses the model
+  club| club: in front of http://127.0.0.1:58283, at http://127.0.0.1:58284/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+$ svrngs approve model   (the allocator started again, --per-key 1)
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: 5b8649c0, slot 1, reserved 30
+  club| club: a87b8a99, waits in line, 0 ahead: this ring already runs 1 of its 1 at once
+C3: live, Mei under Film Club (job-8) and Eli under Waller Block (job-9); Nora under Film Club waits in line
+$ svrngs unshare model --key "Film Club"
+  club| club: a87b8a99, slot 0, cut, charged all 30: 30 spent of 100
+  club| club: a87b8a99, slot 0 stopping, held until the model says it stopped
+C3: on a monotonic clock, Mei's live answer ended 961.499167ms after the removal's return (a chunk written after the removal: true); Nora's place in line ended 992.209833ms after the removal's return
+  club| club: a87b8a99, left the line before it started
+C3: Eli's already-open answer carried waller chunk 2 after the cut
+  club| club: a87b8a99, slot 0 free, the model says it stopped
+C3: Film Club's job stopping; its slot freed only once the backend confirmed the stop
+C3: a slot open, Film Club's waiting ask never started: the backend's starts stayed at 9
+C3: Mei under Film Club's pass, on the connection held: refused at the door
+C3: Mei under Film Club's pass, on a new connection: refused at the door
+  club| club: 5b8649c0, slot 1, settled at 10: 10 spent of 100
+  club| club: 5b8649c0, slot 1 free, the answer ended
+  club| club: 5b8649c0, slot 0, reserved 30
+  club| club: 5b8649c0, slot 0, settled at 10: 20 spent of 100
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C3: Waller Block started another job (job-10)
+— C4 · Removal stays local to the club
+$ svrngs trust model <Film Club's key> --name "Film Club" --longest 120
+C4: Film Club trusted again: nothing it had waiting or open came back
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, slot 0, settled at 10: 40 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C4: under the fresh entry, a new ask from Film Club starts (job-11)
+C4: 11 jobs reached the model with no svrngs header and no credential: ["accept","accept-encoding","accept-language","connection","content-length","content-type","host","sec-fetch-mode","user-agent"]
+C4: the library stopped; each ring appended an act and read it, the other ring holds none of it, and neither roster names the library
+C1 · One model, two agreements: passed
+C2 · An allowance is a cap: passed
+C3 · Remove a ring while it uses the model: passed
+C4 · Removal stays local to the club: passed
+LENDING_CLUB=passed
+test club::scene::the_library_lends_one_model_to_two_rings_and_removes_one ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 6.89s
+
