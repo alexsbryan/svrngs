@@ -423,6 +423,58 @@ function rewriteModel(raw, contentType, model) {
   return { body: Buffer.from(JSON.stringify({ ...asked, model })), model: asked.model };
 }
 
+/// One request carried to the lend chosen for it and its answer carried
+/// back: the caller's headers less what names this address
+/// or holds a credential, `body` as it is to be sent, and the answer's own
+/// status, headers and bytes, with whose lend answered said beside them.
+async function carry(req, res, record, { lend, path, body, what, head: mine, extra = {} }) {
+  const upstream = destination(lend.origin, path);
+  const headers = { ...req.headers };
+  delete headers.host;
+  delete headers.connection;
+  delete headers['content-length'];
+  // A friend's lend never receives the person's own credentials:
+  // svrngs.mjs asks as this computer's person with a code of its own,
+  // never svrngs's token, and svrngs takes the code off before the
+  // lend's service is asked.
+  delete headers.authorization;
+  delete headers.cookie;
+  // Caller-controlled headers cannot opt this forwarding program into signing.
+  for (const name of Object.keys(headers)) if (name.startsWith('x-svrngs-')) delete headers[name];
+  if (body.length) headers['content-length'] = String(body.length);
+  note('routed', what, '→', lend.handle, lend.name, lend.origin);
+  let answer;
+  try {
+    answer = await record.fetch(upstream.href, {
+      method: req.method,
+      headers,
+      body: body.length ? body : undefined,
+    });
+  } catch (e) {
+    return fault(
+      res,
+      502,
+      `${lend.person}'s lend ${lend.name} did not answer, so ${what} cannot be answered`,
+      { ...extra, lend: lend.name, why: e.message },
+    );
+  }
+  // Each header as the lend sent it, a repeated set-cookie included.
+  const head = {};
+  for (const [name, value] of answer.headers)
+    head[name] = name in head ? [head[name], value].flat() : value;
+  res.writeHead(answer.status, {
+    ...head,
+    'x-pantry-person': lend.handle,
+    'x-pantry-lend': lend.name,
+    ...mine,
+  });
+  if (!answer.body) return res.end();
+  Readable.fromWeb(answer.body)
+    .on('error', (e) => res.destroy(e))
+    .pipe(res);
+  return undefined;
+}
+
 /// The pantry's answer to one request on its address: `record` is this
 /// computer's svrngs (svrngs.mjs `svrngs`), which asks each lend at its
 /// address; `access` the key a caller shows.
@@ -488,53 +540,18 @@ export function handler({ record, access, clock = Date.now }) {
       if (!written) {
         return fault(res, 400, `the body's model cannot be rewritten for ${asked.model}`);
       }
-      const upstream = destination(lend.origin, req.url);
-      const headers = { ...req.headers };
-      delete headers.host;
-      delete headers.connection;
-      delete headers['content-length'];
-      // A friend's lend never receives the person's own credentials:
-      // svrngs.mjs asks as this computer's person with a code of its own,
-      // never svrngs's token, and svrngs takes the code off before the
-      // lend's service is asked.
-      delete headers.authorization;
-      delete headers.cookie;
-      // Caller-controlled headers cannot opt this forwarding program into signing.
-      for (const name of Object.keys(headers))
-        if (name.startsWith('x-svrngs-')) delete headers[name];
-      headers['content-length'] = String(written.body.length);
-      note('routed', asked.model, '→', lend.handle, lend.name, lend.origin);
-      let answer;
-      try {
-        answer = await record.fetch(upstream.href, {
-          method: req.method,
-          headers,
-          body: written.body,
-        });
-      } catch (e) {
-        return fault(
-          res,
-          502,
-          `${lend.person}'s lend ${lend.name} did not answer, so ${asked.model} cannot be answered`,
-          { model: asked.model, lend: lend.name, why: e.message },
-        );
-      }
-      // Each header as the lend sent it, a repeated set-cookie included.
-      const head = {};
-      for (const [name, value] of answer.headers)
-        head[name] = name in head ? [head[name], value].flat() : value;
-      res.writeHead(answer.status, {
-        ...head,
-        'x-pantry-person': lend.handle,
-        'x-pantry-lend': lend.name,
+      const head = {
         'x-pantry-looked': `${secondsAgo(at, clock)}s`,
         'x-pantry-probed': `${secondsAgo(probed, clock)}s`,
+      };
+      return carry(req, res, record, {
+        lend,
+        path: req.url,
+        body: written.body,
+        what: asked.model,
+        head,
+        extra: { model: asked.model },
       });
-      if (!answer.body) return res.end();
-      Readable.fromWeb(answer.body)
-        .on('error', (e) => res.destroy(e))
-        .pipe(res);
-      return undefined;
     } catch (e) {
       if (!res.headersSent) fault(res, 500, `the pantry could not answer: ${e.message}`);
       else res.destroy(e);
