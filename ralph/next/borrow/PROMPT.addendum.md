@@ -3,7 +3,7 @@ Read this queue's CHARTER.md and STATE.md, then svrn-docs
 `rings/current/LENDING_CLUB_BORROW.md` whole and the build it follows
 (`LENDING_CLUB_BUILD.md`), before any work. For every row, also read
 the part of `rings/current/lending-club-diligence/BORROW_SPIKE.md` that
-answers its question, and its diff. The operator approved the design. Keep marching
+still stands (the design, "What the trial found"), and the second read beside it. The operator approved the design. Keep marching
 through the assigned unit; another step boundary is not a new approval
 gate. A cap decision is the operator's, under CHARTER's envelope, not a
 reason for a workaround.
