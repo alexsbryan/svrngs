@@ -208,7 +208,7 @@ Carried from borrow-link to the rows after it:
   computer is refused under a limit of 1 and let in when the first's
   answer closes; a key with no limit is never refused as busy.
 
-- [ ] borrow-chat — depends [borrow-reach] — ONE UNIT (new 5; Q5):
+- [x] borrow-chat ca18d0401 — depends [borrow-reach] — ONE UNIT (new 5; Q5):
   llama-server's own chat page works through a lend to a borrowing
   group, with nothing written by hand. Its terms
   (`programs/llama-server.txt`) gain the chat request for a key-admitted
