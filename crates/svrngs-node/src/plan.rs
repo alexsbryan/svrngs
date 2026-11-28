@@ -6,7 +6,7 @@ pub mod run;
 pub(crate) use words::Action;
 mod words;
 pub(crate) use words::shared_while;
-pub use words::{Review, RunView, REVIEW_AGAIN};
+pub use words::{open_it, Review, RunView, REVIEW_AGAIN};
 
 use crate::{
     job::Keep,
@@ -48,9 +48,9 @@ pub enum Runs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Terms {
     /// Stable group id to the name shown at review. Order of selection isn't
-    /// consent. Empty only as `share --no-group` says it: lent paused, until
-    /// its lender trusts a key; the home page and `share` without it refuse
-    /// no group before a plan is drawn.
+    /// consent. Empty as `share` with no `--group` says it: lent to no one
+    /// yet, until its lender adds a group or trusts a key; the home page
+    /// refuses no group before a plan is drawn.
     pub groups: BTreeMap<String, String>,
     pub limit: Option<NonZeroU16>,
     pub availability: Availability,

@@ -36,6 +36,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::Router;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use svrngs_core::pass::{Label, Pass, Whose};
 
@@ -116,8 +117,10 @@ impl Appending {
 }
 
 /// How long a pass this computer signs for its own page lasts: one
-/// request's, signed afresh for each, so none is kept.
-const OWN_PASS_FOR: i64 = 300;
+/// request's, signed afresh for each, so none is kept. A key a lend
+/// trusts accepts passes this long ([`crate::lend::trust`]), so a pass this
+/// computer signs is never refused as one that outlasts it.
+pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
 
 /// The suffix every lend's host on this computer ends in.
 const LOCALHOST: &str = ".localhost";
@@ -193,7 +196,7 @@ pub(crate) fn fetch(headers: &HeaderMap) -> ([Option<&str>; 4], bool) {
 /// door, dialled as this key, reads the app from it (`door.rs`'s `own_app`).
 fn own_pass(at: &Asking, app: &Label, label: &Label) -> Option<HeaderValue> {
     let reads = Vec::from_iter((app != label).then(|| label.clone()));
-    let until = door::unix_now()? + OWN_PASS_FOR;
+    let until = door::unix_now()? + i64::from(OWN_PASS_FOR.get());
     let (key, actor) = (at.host.rail.signer(), &at.host.actor);
     let pass = Pass::sign(key, actor, (app.clone(), reads), until);
     HeaderValue::from_str(&pass.encode()).ok()

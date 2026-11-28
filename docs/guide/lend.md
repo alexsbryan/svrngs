@@ -29,7 +29,7 @@ If apps read the program, as Movie Night reads Jellyfin, its line under **What y
 svrngs share 8096 --group <group>
 ```
 
-That's the port number from the program's address, and `--group` says who can open it: say it once for each group, by its name or the start of its id. With none, svrngs refuses and tells you this line; it never lends to all your groups. svrngs knows a few programs by their port: Jellyfin (8096), Navidrome (4533), Calibre-Web (8083), Immich (2283) and Audiobookshelf (13378). For anything else, say which program it is with `--program`:
+That's the port number from the program's address, and `--group` says who can open it: say it once for each group, by its name or the start of its id. With none, nobody can open it yet, and svrngs says how to add a group; it never lends to all your groups. svrngs knows a few programs by their port: Jellyfin (8096), Navidrome (4533), Calibre-Web (8083), Immich (2283) and Audiobookshelf (13378). For anything else, say which program it is with `--program`:
 
 ```
 svrngs share 5006 --program actual --group <group>

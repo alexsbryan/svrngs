@@ -432,10 +432,11 @@ A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens
 only to who its lender listed"): the declaration's `keys`, each a
 `lend::Key { key, name, longest, since }`, made only by `lend::trust` inside
 the lend's locked change, which stamps the revision that change takes, and
-not written when empty. `svrngs trust <lend> <key> --name <words> --longest
-<seconds>` adds one, `svrngs unshare <lend> --key <key or name>` takes it
-away, and `svrngs share <port> --no-group` lends a page to no group, paused
-until a key is trusted. How a request was let in is one closed set chosen
+not written when empty. Its `longest` is `origin::OWN_PASS_FOR`, the pass a
+member's computer signs, set by `lend::trust` and never typed. `svrngs trust
+<lend> <key> --name <words>` adds one, `svrngs unshare <lend> --key <key or
+name>` takes it away, and `svrngs share <port>` with no `--group` lends a
+page to no one yet, until a group is added or a key trusted. How a request was let in is one closed set chosen
 once in `lend_for`, `door::Opened { ByGroup(Asker), ByKey(Vouched) }`: on the
 pass holders' protocol `listed` finds the entry whose key signed the pass,
 and that entry alone judges it, never falling through to a group;

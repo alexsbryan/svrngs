@@ -85,7 +85,6 @@ fn every_refusal_keeps_its_exit_code() {
         R::Left(name()),
         R::NoGroup("work".into()),
         R::MadeOlder(name()),
-        R::NoAudience(port),
         R::Ambiguous {
             name: "house".into(),
             ids: vec!["3f2a91c0".into()],

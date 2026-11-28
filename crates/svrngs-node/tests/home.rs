@@ -585,13 +585,7 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     // Its lender's own list names the keys a lend trusts, by their words.
     let (notes, film) = (lend::LendName::parse("notes").unwrap(), "a".repeat(64));
     let film = lend::Signer::parse(&film).unwrap();
-    let trusted = lend::trust(
-        sam_dir.path(),
-        &notes,
-        film,
-        "Film Club".into(),
-        120.try_into().unwrap(),
-    );
+    let trusted = lend::trust(sam_dir.path(), &notes, film, "Film Club".into());
     assert_eq!(trusted.unwrap(), lend::Trusting::Added);
     let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
     let trusts = |name: &str| {

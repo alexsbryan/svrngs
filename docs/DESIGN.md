@@ -171,7 +171,8 @@ nobody and is not counted), and the groups it is lent to.
 *A lend opens only to who its lender listed* (docs/LENDING_SCOPE.md):
 groups the lender is in, by their stable ids in `groups`, and keys the
 lender trusts, in `keys`, each with the lender's name for it, the longest
-pass it accepts, and the revision of the change that added it. With neither
+pass it accepts (the pass a member's computer signs, which svrngs sets),
+and the revision of the change that added it. With neither
 it is paused; a file with no key is written as before keys, and one with a
 key is refused by an svrngs from before them. A declaration without
 `groups`, written before groups could be chosen, is legacy and paused too,
@@ -1350,7 +1351,8 @@ On either layout a person can:
   ticked the lend is refused, so joining a group later never widens it, and
   two groups of one name are told apart by who made each; and any key the
   person trusts, added by `svrngs trust` and named on the row
-  (`svrngs share <port> --no-group` lends to no group, paused until then);
+  (`svrngs share <port>` with no `--group` lends to no one yet, and says
+  how to open it);
 - bring things to the table: the shelf, svrngs's own apps (Money, Events,
   House rules, Movie Night), listed as data in `crates/svrngs-node/src/shelf.txt` and
   embedded at build so svrngs's code names none, each saying what it is in

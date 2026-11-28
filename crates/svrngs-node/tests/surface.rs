@@ -300,13 +300,7 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
     // A key Sam trusts is Sam's alone to see (door.rs `offered`).
     let (films, film) = (lend::LendName::parse("films").unwrap(), "a".repeat(64));
     let film = lend::Signer::parse(&film).unwrap();
-    let trusted = lend::trust(
-        house.sam_dir.path(),
-        &films,
-        film,
-        "Film Club".into(),
-        120.try_into().unwrap(),
-    );
+    let trusted = lend::trust(house.sam_dir.path(), &films, film, "Film Club".into());
     assert_eq!(trusted.unwrap(), lend::Trusting::Added);
     let (alex, sam) = (actor_of(&signing(1)), actor_of(&signing(2)));
     let entry = |person: &str, key: &str, name: &str, upload| {

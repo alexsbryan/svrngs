@@ -37,7 +37,7 @@ passed, and the test fails otherwise.
 ## Who is in it
 
 - **The library** holds no ring. It lends `model`, the allocator's port,
-  as `svrngs share <port> --no-group` declares it, plus a credential of
+  as `svrngs share <port>` with no `--group` declares it, plus a credential of
   its own for the model that no key-vouched request may carry.
 - **Film Club** (Mei and Nora) and **Waller Block** (Eli and Nora) are two
   real ring records, each on its founder's computer. Nora is the only
@@ -46,8 +46,9 @@ passed, and the test fails otherwise.
 - **Kim** has the same reference and belongs to neither ring.
 
 Fixture values, the proof's and not a product's: 100 units a key per
-one-hour window, two slots, a line of four, and 120 s as the longest pass
-the library accepts from either key. The allocator keeps each key to one
+one-hour window, two slots and a line of four. Each pass lasts as long as
+the one a member's computer signs, the longest svrngs accepts from a key it
+trusts. The allocator keeps each key to one
 live job, except in C1 and C2: it is started with `--per-key 2` there, so
 that in C2 Film Club can use both slots. It is then started again with
 `--per-key 1`, and approved again as `svrngs approve` approves a program
@@ -58,7 +59,7 @@ outside the allocator's process.
 
 | Bar | What happens | What is observed |
 |---|---|---|
-| **C1 · One model, two agreements** | `svrngs trust model <key> --name "Film Club" --longest 120`, then the same for Waller Block. Nora asks once under each ring's pass. Mei asks under Film Club's, with a forged header naming Waller Block's key. Kim asks with no pass and with Mei's; Mei asks with Nora's Waller Block pass and with a pass her own key signed. | Both of Nora's asks reach the one model, and the allocator's settlement lines charge Film Club 25 and Waller Block 15. Mei's ask is charged to Film Club. Each refused ask gets a `403` with `x-svrngs-refused: pass`, the backend's start count does not move, and the allocator prints no line. |
+| **C1 · One model, two agreements** | `svrngs trust model <key> --name "Film Club"`, then the same for Waller Block. Nora asks once under each ring's pass. Mei asks under Film Club's, with a forged header naming Waller Block's key. Kim asks with no pass and with Mei's; Mei asks with Nora's Waller Block pass and with a pass her own key signed. | Both of Nora's asks reach the one model, and the allocator's settlement lines charge Film Club 25 and Waller Block 15. Mei's ask is charged to Film Club. Each refused ask gets a `403` with `x-svrngs-refused: pass`, the backend's start count does not move, and the allocator prints no line. |
 | **C2 · An allowance is a cap** | A fresh window. Two 60-unit asks against Film Club's 100, sent together with both slots free. The first settles at 40 and another 60 runs under an `Idempotency-Key`. It is retried while it runs, then retried under Waller Block's pass. Then a 10-unit ask. Waller Block reserves its whole 100. The clock steps a window. | One of the two 60s starts; the other gets a `429` with its reset time. After 40 settles, a 60 starts. Both retries get a `409` and start nothing, and Waller Block is charged nothing. At 100 spent, the 10 gets a `429` with `retry-after`. Waller Block's 100 starts. After the step, Film Club's next ask starts. |
 | **C3 · Remove a ring while it uses the model** | Mei's Film Club job and Eli's Waller Block job are live and streaming. Nora's Film Club ask waits in line (its head is answered at once, so the door watches it). The backend holds stops until the scene confirms them. `svrngs unshare model --key "Film Club"`; the timer starts when it returns. The model writes another chunk to Mei's job. | Mei's answer and Nora's place in line both end within **2 s**, on a monotonic clock, while the model still had output to give. Eli's already-open answer carries a chunk written after the cut. Film Club's slot frees only after the backend confirms the stop, and nothing starts after that. Mei is refused on the connection she held and on a new one. Waller Block's next job starts. |
 | **C4 · Removal stays local to the club** | `svrngs trust` Film Club's key again. Mei asks again. The library's allocator, model and computer stop. Each ring appends an act. | Nothing that waited or was open comes back. Under the fresh entry, Mei's new ask starts. No job of the scene reached the model with an `x-svrngs-*` header, `authorization` or `cookie`. The library held no ring's record. With the library stopped, each ring reads its own new act, the other ring's computer holds none of it, and neither roster names the library. |

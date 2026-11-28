@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::{Done, Method, Plan, Reason, Return, Runs};
+use crate::lend::LendName;
 use serde::Serialize;
+use std::num::NonZeroU16;
+
+/// How a lend open to no one yet is opened to a group of its lender's: the
+/// home page's control, then the command, said by the review and by
+/// `share` once it is lent.
+pub fn open_it(name: &LendName, port: NonZeroU16) -> String {
+    format!("To open it to one of your groups, open {name} under What you lend on your home page, check the group, and press Save who can open this; or run `svrngs share {port} --group <group>`.")
+}
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Review {
@@ -79,8 +88,10 @@ impl Plan<'_> {
 
     fn promise(&self, audience: &str) -> String {
         if self.terms.groups.is_empty() {
-            let name = &self.nature.name;
-            return format!("No group can open it, only a pass from a key it trusts: `svrngs trust {name} <key> --name <words> --longest <seconds>` adds a key.");
+            return format!(
+                "Nobody can open it yet. {}",
+                open_it(&self.nature.name, self.nature.port)
+            );
         }
         let after = match self.when {
             Return::SignIn => "you sign in.",

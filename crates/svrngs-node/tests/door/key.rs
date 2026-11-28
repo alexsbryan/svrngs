@@ -449,13 +449,11 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
         .retain(|k| k.key != film_key))
     .unwrap());
     let began = Instant::now();
-    let longest = std::num::NonZeroU32::new(120).unwrap();
     let again = lend::trust(
         world.dir.path(),
         &name,
         film_key.clone(),
         "Film Club".into(),
-        longest,
     );
     assert_eq!(again.unwrap(), lend::Trusting::Added);
     let added = began.elapsed();
