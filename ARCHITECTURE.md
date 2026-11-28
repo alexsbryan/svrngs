@@ -409,7 +409,12 @@ time an argument, in `fair_share_cap`'s shape counted in people: a person is
 counted on a lend while a request of theirs is in flight or within
 `limit::WINDOW` (30 s) of one, a viewer whose path ends at a private,
 link-local or unique-local address is guessed home and not counted, and a
-newcomer past the limit is refused 503 with the reason and `using`. A
+newcomer past the limit is refused 503 with the reason and `using`. Under
+a key a lend lists, each computer holding a pass it signed is counted
+while an answer of theirs is open, against the key's own limit
+(`Key::at_once`), and kept after, with when it last asked, so the lender's
+row on the home page says how many computers used it and how long ago,
+never which (`Counts::used`, home.rs `lent`). A
 person let in is told the lend's declared upload over the people counted,
 in `x-svrngs-declared-share-bps` on the request and on its answer, none
 when the lend declares no upload; each verdict is traced at info with the

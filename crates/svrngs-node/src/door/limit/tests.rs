@@ -81,7 +81,7 @@ fn three_people_streaming_are_each_told_a_third() {
             "{who} is one of three, however many requests they have in flight"
         );
     }
-    assert_eq!(counts.people(&lend.name, t1), 3);
+    assert_eq!(counts.used(&(lend.name.clone(), None), t1).0, 3);
 }
 
 /// A fourth is refused, with how many are using it: three.
@@ -96,7 +96,11 @@ fn a_fourth_is_refused_naming_three() {
             limit: NonZeroU16::new(3).unwrap()
         }
     );
-    assert_eq!(counts.people(&lend.name, t0), 3, "a refusal counts no one");
+    assert_eq!(
+        counts.used(&(lend.name.clone(), None), t0).0,
+        3,
+        "a refusal counts no one"
+    );
 }
 
 /// One stops, and is counted until the window passes: just inside it the
@@ -118,7 +122,7 @@ fn one_stops_and_after_the_window_the_fourth_is_let_in() {
         "cy stopped within the window, so is still counted"
     );
     let after = stopped + WINDOW;
-    assert_eq!(counts.people(&lend.name, after), 2);
+    assert_eq!(counts.used(&(lend.name.clone(), None), after).0, 2);
     assert_eq!(
         counts.ask((&lend, None), "dee", AWAY, after),
         let_in(3, 10_000_000)
@@ -171,7 +175,7 @@ fn a_viewer_on_a_private_address_is_not_counted() {
         counts.ask((&lend, None), "eve", sam_s_tv, t0),
         Verdict::Home
     );
-    assert_eq!(counts.people(&lend.name, t0), 3);
+    assert_eq!(counts.used(&(lend.name.clone(), None), t0).0, 3);
     assert_eq!(
         counts.ask((&lend, None), "ada", AWAY, t0),
         let_in(3, 10_000_000)
@@ -199,7 +203,7 @@ fn an_end_of_no_one_s_request_frees_nothing() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
     let mut counts = three_streaming(&lend, t0);
     counts.end(&(lend.name.clone(), None), "dee", t0);
-    assert_eq!(counts.people(&lend.name, t0 + WINDOW), 3);
+    assert_eq!(counts.used(&(lend.name.clone(), None), t0 + WINDOW).0, 3);
 }
 
 /// **An app reads a lend a burst at once, then one each refill** (G2): the
@@ -229,5 +233,49 @@ fn an_app_reads_a_burst_at_once_then_one_each_refill() {
         reads.read(at(&films, "ada", &app), t0 + each * (READS_A_MINUTE + 1)),
         None,
         "a minute idle is a whole burst again"
+    );
+}
+
+/// **A key's computers are said to its lender after their answers end**
+/// (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the librarian
+/// does" 2: "used from 6 computers, last used 3 minutes ago"). Two
+/// computers under Film Club's key: while both answers are open, two
+/// computers and two answers; once both end, still two computers, none
+/// open, and the seconds since the last ended. The lend's own people are
+/// counted as before, inside the window alone. Planted, watched failing:
+/// a key's computers dropped once their answers end (none said after).
+#[test]
+fn a_key_s_computers_are_said_after_their_answers_end() {
+    let lend = shelf(None);
+    let film: Key = serde_json::from_value(serde_json::json!({
+        "key": "a".repeat(64), "name": "Film Club", "longest": 60, "since": 4,
+    }))
+    .unwrap();
+    let (of, t0) = ((lend.name.clone(), Some(4)), Instant::now());
+    let mut counts = Counts::default();
+    assert_eq!(counts.used(&of, t0), (0, 0, None), "none before any");
+    for computer in ["b", "c"] {
+        assert!(matches!(
+            counts.ask((&lend, Some(&film)), computer, AWAY, t0),
+            Verdict::In { .. }
+        ));
+    }
+    assert_eq!(counts.used(&of, t0), (2, 2, Some(0)));
+    let ended = t0 + Duration::from_secs(5);
+    counts.end(&of, "b", ended);
+    counts.end(&of, "c", ended);
+    let later = ended + WINDOW + Duration::from_secs(180);
+    // A third asks after: the two before stay said, none counted against it.
+    assert_eq!(counts.used(&of, later), (2, 0, Some(210)));
+    assert!(
+        matches!(counts.ask((&lend, Some(&film)), "d", AWAY, later), Verdict::In { people, .. } if people.get() == 1)
+    );
+    assert_eq!(counts.used(&of, later), (3, 1, Some(0)));
+    counts.ask((&lend, None), "ada", AWAY, t0);
+    counts.end(&(lend.name.clone(), None), "ada", ended);
+    assert_eq!(
+        counts.used(&(lend.name.clone(), None), later).0,
+        0,
+        "a lend's people only inside the window"
     );
 }

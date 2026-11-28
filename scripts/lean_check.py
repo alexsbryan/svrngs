@@ -1262,12 +1262,21 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 2026-11-28): lend.rs +3, door/limit.rs +2, door.rs +12, origin.rs +5,
 # borrow.rs +3; inside the queue's envelope, whose ceiling is 29,497.
 # 29,420.
+# The librarian's row on the home page (borrow-home-library, 2026-11-28):
+# Lend to a group, each group's line with its use, its limit, Stop
+# lending and New link (home.rs +61: the `borrow` and `at-once` changes on
+# `POST /lent`, `borrowing` on `GET /lent`); a key's computers kept past
+# their answers and counted by one `used`, which the lend's people count
+# became (door/limit.rs +8, door.rs +2). JavaScript: lent-borrow.js +60,
+# lend-change.js +8, lent-read.js +4, lent-row.js -2 (the row's command
+# line for a key, now the groups' lines). Inside the queue's envelope, at
+# its JavaScript ceiling. 29,491; JS 8,954.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29421,
+    ".": 29492,
 
-    "js": 8885,
+    "js": 8955,
 
     "swift": 1,
 }

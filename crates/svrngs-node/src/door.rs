@@ -480,7 +480,8 @@ enum Use {
         oneshot::Sender<(Verdict, Option<InFlight>)>,
     ),
     Ended(limit::Of, String),
-    People(LendName, oneshot::Sender<u32>),
+    /// Who one count counts ([`Counts::used`]).
+    Used(limit::Of, oneshot::Sender<limit::Used>),
     /// A flow's own socket, by its address, opened on a UDP lend, or closed.
     Flow(LendName, std::net::SocketAddr, bool),
     /// The flows a check of a lend names, with the peers of the sockets its
@@ -532,8 +533,8 @@ impl Using {
                         let _ = answer.send((verdict, held));
                     }
                     Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
-                    Use::People(lend, answer) => {
-                        let _ = answer.send(counts.people(&lend, now));
+                    Use::Used(of, answer) => {
+                        let _ = answer.send(counts.used(&of, now));
                     }
                     Use::Flow(lend, at, open) => {
                         let since = open.then_some(now);
@@ -580,11 +581,13 @@ impl Using {
         told.await.ok()
     }
 
-    /// How many people use `lend` now; `None` when the count's task is
-    /// gone, which is not a count of none.
-    pub async fn people(&self, lend: &LendName) -> Option<u32> {
+    /// Who the count `of` counts now, a lend's people or a key's
+    /// computers, how many answers they have open, and how many seconds ago
+    /// the last began or ended ([`Counts::used`]); `None` when the count's
+    /// task is gone, which is not a count of none.
+    pub async fn used(&self, of: limit::Of) -> Option<limit::Used> {
         let (answer, counted) = oneshot::channel();
-        self.0.send(Use::People(lend.clone(), answer)).ok()?;
+        self.0.send(Use::Used(of, answer)).ok()?;
         counted.await.ok()
     }
 
@@ -700,7 +703,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let Ok(lend) = lend.inspect_err(|e| tracing::warn!(target: "door", error = %e, "door: lends — a declaration cannot be read, so it is left out")) else {
             return None;
         };
-        let Some(using) = door.using.people(&lend.name).await else {
+        let Some((using, ..)) = door.using.used((lend.name.clone(), None)).await else {
             tracing::warn!(target: "door", lend = %lend.name, "door: lends — no count of who uses it, so it is left out");
             return None;
         };
@@ -957,7 +960,10 @@ fn withdrawn(
                 }
                 Watched::Vouched(by, holder) => {
                     let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
-                    let listed = udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by));
+                    // By its key and stamp, so its limit changed keeps it.
+                    let same = |k: &lend::Key| k.key == by.key && k.since() == by.since();
+                    let listed =
+                        udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.iter().any(same));
                     *facts.insert((removed(by.key.as_str()), removed(holder), listed))
                         == (false, false, true)
                 }

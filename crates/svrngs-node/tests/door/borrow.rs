@@ -898,3 +898,179 @@ async fn chat_on_the_real_model_through_a_borrowed_lend() {
     assert!(!words.trim().is_empty(), "no words streamed: {body}");
     eprintln!("BORROW_CHAT=passed");
 }
+
+/// `body` sent to the home page's `/lent` on `on` as its page sends it,
+/// `GET` with none: the answer's status and its JSON, `null` for none.
+async fn lent(on: &Node, body: Option<&str>) -> (u16, serde_json::Value) {
+    let browser = Browser::of(on);
+    let host = format!("svrngs.localhost:{}", on.api_addr().port());
+    let extra =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\n");
+    let (method, sent) = body.map_or(("GET", ""), |b| ("POST", b));
+    let path = browser.path(&host, "/lent", &extra);
+    let proof = browser.proof(method, &host, &path, &extra, sent).await;
+    let text = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{extra}{proof}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
+        sent.len()
+    );
+    let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
+    sock.write_all(text.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut got));
+    read.await.expect("an answer").unwrap();
+    let got = String::from_utf8_lossy(&got).into_owned();
+    let (head, rest) = got.split_once("\r\n\r\n").unwrap_or((&got, ""));
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let rest = if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        String::from_utf8_lossy(&dechunked(rest.as_bytes())).into_owned()
+    } else {
+        rest.to_string()
+    };
+    (
+        status,
+        serde_json::from_str(&rest).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+/// **The librarian's row, by the home page's own route (svrn-docs
+/// LENDING_CLUB_BORROW.md, "What the librarian does" 1 to 4; B4, B7).**
+/// Film Club's link and Waller Block's are made by `POST /lent`, carrying
+/// the library's name and the group's; B keeps the first and C the
+/// second, and each streams `model`. `GET /lent` gives each group's line:
+/// one computer, its answer open, and never a computer's key or address.
+/// A limit set on Film Club's line is kept and leaves B's answer open.
+/// Stop lending for Film Club answers that one answer was stopped; B's
+/// answer ends within 2 s and C's goes on. New link for Waller Block
+/// stops its first link and answers a fresh one. Planted, watched
+/// failing: a key's entry matched whole by the door's sweep (the limit
+/// set cuts B's answer).
+#[tokio::test]
+async fn the_home_page_lends_stops_and_counts_each_group() {
+    let world = World::new(|_| {}).await;
+    let origin = origins::released_origin().await;
+    let body = serde_json::json!({ "port": origin.addr.port(), "kind": "k", "groups": [] });
+    world.lend("model", body);
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let ask = |to: &str, from: Option<&str>, stop: bool| {
+        serde_json::json!({ "lend": "model", "to": { "borrow": [to, from, stop] } }).to_string()
+    };
+    let mut links = Vec::new();
+    for to in ["Film Club", "Waller Block"] {
+        let (status, made) =
+            lent(&world.a, Some(&ask(to, Some("Elm Street Library"), false))).await;
+        assert_eq!(status, 200, "{made:#}");
+        assert_eq!(
+            (made["to"].as_str(), made["stop"].as_bool()),
+            (Some(to), Some(false))
+        );
+        let link = Borrow::parse(made["link"].as_str().unwrap()).expect("a borrow link");
+        assert_eq!(
+            (link.from.as_str(), link.to.as_str()),
+            ("Elm Street Library", to)
+        );
+        assert_eq!(link.lend, model);
+        links.push(link);
+    }
+    let (status, again) = lent(
+        &world.a,
+        Some(&ask("Film Club", Some("Elm Street Library"), false)),
+    )
+    .await;
+    assert_eq!(status, 403, "a second link for one group: {again:#}");
+    assert!(
+        again["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("press New link"),
+        "{again:#}"
+    );
+    let label = world.label("model");
+    let (b, b_dir) = member(&world, 60, |_| {}).await;
+    let (c, c_dir) = member(&world, 61, |_| {}).await;
+    borrow::keep(b_dir.path(), &links[0]).unwrap();
+    borrow::keep(c_dir.path(), &links[1]).unwrap();
+    let two = Duration::from_secs(2);
+    let mut on_b = streamed(&b, &label).await;
+    let b_chunks = origin.stream(0).await;
+    let mut on_c = streamed(&c, &label).await;
+    let c_chunks = origin.stream(1).await;
+    b_chunks.release();
+    c_chunks.release();
+    carries(&mut on_b, "chunk 1\n", two).await;
+    carries(&mut on_c, "chunk 1\n", two).await;
+
+    let (_, listed) = lent(&world.a, None).await;
+    let lines = &listed["borrowing"]["model"];
+    assert_eq!(lines[0]["name"], "Film Club", "{listed:#}");
+    assert_eq!(lines[0]["at_once"], serde_json::Value::Null, "{listed:#}");
+    assert_eq!(
+        (lines[0]["used"][0].as_u64(), lines[0]["used"][1].as_u64()),
+        (Some(1), Some(1)),
+        "{listed:#}"
+    );
+    assert_eq!(lines[1]["name"], "Waller Block", "{listed:#}");
+    let text = lines.to_string();
+    for (node, link) in [(&b, &links[0]), (&c, &links[1])] {
+        let key = node.net().id().to_string();
+        assert!(!text.contains(&key), "a computer's key on the row: {text}");
+        assert!(
+            !text.contains(&actor_of(&link.token.key())),
+            "a link's key on the row: {text}"
+        );
+    }
+    assert!(!text.contains("127.0.0.1"), "an address on the row: {text}");
+
+    let limit = serde_json::json!({ "lend": "model", "to": { "at-once": ["Film Club", 2] } });
+    let (status, _) = lent(&world.a, Some(&limit.to_string())).await;
+    assert_eq!(status, 204);
+    let kept = lend::read(dir, &model).unwrap().unwrap().terms.keys;
+    assert_eq!(kept[0].at_once, std::num::NonZeroU16::new(2));
+    // A whole sweep past the change, so a cut it made is seen.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    b_chunks.release();
+    carries(&mut on_b, "chunk 2\n", two).await;
+
+    let (status, stopped) = lent(&world.a, Some(&ask("Film Club", None, true))).await;
+    let began = std::time::Instant::now();
+    assert_eq!(status, 200, "{stopped:#}");
+    assert_eq!(
+        stopped["stopped"], 1,
+        "one answer open under Film Club's key: {stopped:#}"
+    );
+    assert_eq!(stopped["link"], serde_json::Value::Null, "{stopped:#}");
+    b_chunks.release();
+    let cut = ends_within(&mut on_b, two.saturating_sub(began.elapsed())).await;
+    assert!(
+        cut.is_some() && began.elapsed() <= two,
+        "Film Club's answer goes on past 2 s"
+    );
+    c_chunks.release();
+    carries(&mut on_c, "chunk 2\n", two).await;
+
+    let (status, fresh) = lent(
+        &world.a,
+        Some(&ask("Waller Block", Some("Elm Street Library"), true)),
+    )
+    .await;
+    assert_eq!(status, 200, "{fresh:#}");
+    assert_eq!(fresh["stop"], true, "{fresh:#}");
+    let fresh = Borrow::parse(fresh["link"].as_str().unwrap()).expect("a fresh link");
+    assert_ne!(
+        fresh.token.key(),
+        links[1].token.key(),
+        "New link made the same key"
+    );
+    let kept = lend::read(dir, &model).unwrap().unwrap().terms.keys;
+    let names: Vec<_> = kept
+        .iter()
+        .map(|k| (k.name.as_str(), k.key.as_str().to_string()))
+        .collect();
+    assert_eq!(names, [("Waller Block", actor_of(&fresh.token.key()))]);
+}

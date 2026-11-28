@@ -85,6 +85,10 @@ impl Viewer {
 /// was stamped at ([`Key::since`]), the computers one key it lists lets in.
 pub type Of = (LendName, Option<u64>);
 
+/// What [`Counts::used`] says of one count: how many it counts, the
+/// answers they have open, and the seconds since the last began or ended.
+pub type Used = (u32, usize, Option<u64>);
+
 /// Who is using each lend, by person, and under each key it lists, by
 /// computer: the door's own state, never in the record.
 #[derive(Debug, Default)]
@@ -107,12 +111,16 @@ impl Counts {
         }
         let window = by.map_or(WINDOW, |_| Duration::ZERO);
         let viewers = (self.0.entry((lend.name.clone(), by.map(Key::since)))).or_default();
-        viewers.retain(|_, v| v.counted(now, window));
-        let known = viewers.contains_key(actor);
-        let at_most = |l: &NonZeroU16| !known && viewers.len() >= usize::from(l.get());
+        // A key's computers are kept past their answers, for its lender's
+        // line ([`Self::used`]), and counted only while one is open.
+        viewers.retain(|_, v| by.is_some() || v.counted(now, window));
+        let counted = |v: &Viewer| v.counted(now, window);
+        let using = viewers.values().filter(|v| counted(v)).count();
+        let known = viewers.get(actor).is_some_and(counted);
+        let at_most = |l: &NonZeroU16| !known && using >= usize::from(l.get());
         if let Some(limit) = by.map_or(lend.terms.limit, |k| k.at_once).filter(at_most) {
             return Verdict::Full {
-                using: u32::try_from(viewers.len()).unwrap_or(u32::MAX),
+                using: u32::try_from(using).unwrap_or(u32::MAX),
                 limit,
             };
         }
@@ -122,7 +130,8 @@ impl Counts {
         });
         viewer.in_flight += 1;
         viewer.last = now;
-        let people = NonZeroU32::new(u32::try_from(viewers.len()).unwrap_or(u32::MAX))
+        let people = viewers.values().filter(|v| counted(v)).count();
+        let people = NonZeroU32::new(u32::try_from(people).unwrap_or(u32::MAX))
             .expect("this person is counted");
         // The upload divided evenly among them, as `fair_share_cap` divides a
         // budget among the active — floored, with no floor of its own: a share
@@ -143,11 +152,20 @@ impl Counts {
         }
     }
 
-    /// How many people are counted on `lend` at `now`.
-    pub fn people(&self, lend: &LendName, now: Instant) -> u32 {
-        let viewers = self.0.get(&(lend.clone(), None));
-        let n = viewers.map_or(0, |p| p.values().filter(|v| v.counted(now, WINDOW)).count());
-        u32::try_from(n).unwrap_or(u32::MAX)
+    /// Who one count counts at `now`: a lend's people, as the door counts
+    /// them, or every computer a key it lists has let in since this door
+    /// started (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the
+    /// librarian does" 2); then the answers they have open, and how many
+    /// seconds before `now` the last began or ended, if one did. Each is a
+    /// count here, never named to its lender.
+    pub fn used(&self, of: &Of, now: Instant) -> Used {
+        let kept = |v: &&Viewer| of.1.is_some() || v.counted(now, WINDOW);
+        let viewers = self.0.get(of).map(BTreeMap::values);
+        let viewers: Vec<_> = viewers.into_iter().flatten().filter(kept).collect();
+        let open = viewers.iter().map(|v| v.in_flight).sum();
+        let ago = |v: &&Viewer| now.saturating_duration_since(v.last).as_secs();
+        let n = u32::try_from(viewers.len()).unwrap_or(u32::MAX);
+        (n, open, viewers.iter().map(ago).min())
     }
 }
 
