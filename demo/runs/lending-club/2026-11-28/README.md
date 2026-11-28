@@ -4,7 +4,7 @@ The run of [demo/lending-club.md](../../../lending-club.md), on the fixture
 backend. Its transcript is [transcript.txt](transcript.txt), as printed,
 with Cargo's own build lines left out. The proof's three plants, each seen
 failing, are in [plants/](plants/README.md). The same allocator in front of
-a real model is reported apart, in its own record.
+a real model is reported apart, in its own record, [model/](model/README.md).
 
 ## Verdicts
 

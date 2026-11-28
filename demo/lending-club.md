@@ -84,8 +84,12 @@ those lines as they were.
 
 This is the fixture's run. The same allocator in front of a real model
 (Qwen2.5-0.5B under llama-server, `max_tokens` as the most a job may
-charge) is reported apart, in its own record under the same folder. The
-fixture's run record (commands, revisions, redacted keys, queue and debit
+charge) is reported apart, in its own record under the same folder:
+`door club::model` (`crates/svrngs-node/tests/door/club/model.rs`), run by
+hand with `cargo test --offline -p svrngs-node --test door club::model --
+--ignored --nocapture`, its record
+[runs/lending-club/2026-11-28/model/](runs/lending-club/2026-11-28/model/README.md).
+The fixture's run record (commands, revisions, redacted keys, queue and debit
 counters, the measured cut time) is
 [runs/lending-club/2026-11-28/](runs/lending-club/2026-11-28/README.md).
 
