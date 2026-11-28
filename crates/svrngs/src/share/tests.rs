@@ -269,7 +269,7 @@ fn a_lend_shared_with_no_limit_lets_a_fourth_in_at_once() {
     let lend = lend_of(&share(8096), Some(jf), "").unwrap();
     let (mut counts, now) = (Counts::default(), Instant::now());
     for who in ["ana", "bo", "cy", "dee"] {
-        let verdict = counts.ask(&lend, who, Whereabouts::Away, now);
+        let verdict = counts.ask((&lend, None), who, Whereabouts::Away, now);
         assert!(matches!(verdict, Verdict::In { .. }), "{who}: {verdict:?}");
     }
 }
