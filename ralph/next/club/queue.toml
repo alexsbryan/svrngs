@@ -17,10 +17,9 @@ settings = "ralph/claude-settings.json"
 
 [models]
 # The operator, 2026-11-27: "Opus 5.5 medium". A bare id runs through
-# `worker_bin`, the claude shim, where a variant is --effort.
+# `worker_bin`, the claude shim, where `variant` is --effort, one
+# setting for every role.
 worker = "claude-opus-5-5"
 review = "claude-opus-5-5"
 resolve = "claude-opus-5-5"
 variant = "medium"
-review_variant = "medium"
-resolve_variant = "medium"
