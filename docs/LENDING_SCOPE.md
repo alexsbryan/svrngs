@@ -72,7 +72,8 @@ Do not store group display names or use their prefixes as identities.
 
 - New lend: require explicit selection. From a group's own page, that group
   may be visibly preselected, but only the person's lending action commits it.
-- Empty set: paused to groups; show that plainly, retaining configuration.
+- No group and no key: paused; show that plainly, retaining configuration.
+  No group and a key: open to that key's pass holders; say so.
 - Legacy missing field: on start, a snapshot of the groups its lender's
   computer stands in then, never "all groups I might join later"
   (§"Updates, migration and mixed versions"). In no group: needs selection.

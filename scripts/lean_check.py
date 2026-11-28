@@ -1207,10 +1207,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # person's (club-forward-move, 2026-11-28): `forward` takes the headers it
 # tells, built by `person_headers`, and the read/send/write sort is `asked`
 # (+7, inside the queue's envelope). 28,904.
+# A lend's declaration holds the keys its lender trusts (club-keys,
+# 2026-11-28): `lend::Key`, its `Signer`, and `lend::trust`, which stamps
+# each entry in the locked change that adds it (+37, inside the queue's
+# envelope). 28,941.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 28905,
+    ".": 28942,
 
     "js": 8878,
 

@@ -84,6 +84,7 @@ async fn sam_through_a_relay_on_this_computer() {
             for_programs: false,
             // Lent to House, the group just made (LENDING_SCOPE).
             audience: svrngs_node::lend::Audience::Selected(vec![house.id().to_string()]),
+            keys: Vec::new(),
             limit: Some(limit),
             refused: Vec::new(),
             upload: None,

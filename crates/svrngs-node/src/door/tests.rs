@@ -287,6 +287,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             since: None,
             for_programs: false,
             audience: lend::Audience::Selected(groups.iter().map(|g| g.to_string()).collect()),
+            keys: Vec::new(),
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             upload: None,

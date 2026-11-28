@@ -166,10 +166,14 @@ web UI — is an app like any other. What the group may do with it is its
 door injects and never lets out, in place of the client's own header of its
 name (a lend with no secret leaves each browser's own), the paths it
 refuses, how many people may use it at once, and the groups it is lent to.
-*A lend reaches only the groups its lender chose* (docs/LENDING_SCOPE.md):
-its declaration names their stable ids in `groups`; `[]` is paused, and a
-declaration without the field, written before groups could be chosen, is
-legacy and paused too, never every group. Before a computer lends anything
+*A lend opens only to who its lender listed* (docs/LENDING_SCOPE.md):
+groups the lender is in, by their stable ids in `groups`, and keys the
+lender trusts, in `keys`, each with the lender's name for it, the longest
+pass it accepts, and the revision of the change that added it. With neither
+it is paused; a file with no key is written as before keys, and one with a
+key is refused by an svrngs from before them. A declaration without
+`groups`, written before groups could be chosen, is legacy and paused too,
+never every group. Before a computer lends anything
 it stamps each such file `"groups": null` under the lend's lock, which reads
 the same, needing selection, while an svrngs before 5 refuses the file
 rather than lend it to every group; a file it cannot stamp stays legacy
