@@ -115,6 +115,33 @@ impl Borrow {
         let meets = svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &[]);
         Contact::named(crate::join::key(&self.token), &meets, None)
     }
+
+    /// Where the computer whose data is `root` marks this link stopped:
+    /// a file named by the public half of its key, so a new link for that
+    /// lend is not, and the same link pasted again still is.
+    fn mark(&self, root: &Path) -> std::path::PathBuf {
+        root.join(KEPT)
+            .join(format!("stopped-{}", crate::actor_of(&self.token.key())))
+    }
+
+    /// Whether this link's library stopped it, as [`Self::stop`] marked
+    /// on the computer whose data is `root`, so it is asked under no more.
+    pub fn stopped(&self, root: &Path) -> bool {
+        self.mark(root).exists()
+    }
+
+    /// This link marked stopped on the computer whose data is `root`: its
+    /// library refused a pass its key had just signed. The library's door
+    /// keeps nothing of a key it took away; this computer knows the names.
+    pub(crate) fn stop(&self, root: &Path) -> std::io::Result<()> {
+        crate::declared::write_secret(&self.mark(root), b"").map_err(|(_, e)| e)
+    }
+
+    /// What a member is told of a link its library stopped.
+    pub fn said_stopped(&self) -> String {
+        let (from, to) = (&self.from, &self.to);
+        format!("{from} stopped lending this to {to}. A new link from them opens it again.")
+    }
 }
 
 /// `link` kept on the computer whose data is `root`, by the label of the

@@ -154,6 +154,7 @@ after it, and it checks that the new schema.sql only adds to that one's.
       Keep a link a library sent your group on this computer, and open
       what it lends from here as your group, never as you: the library
       is not told who you are. Run it once on each computer of yours.
+      If the library stops lending it, a new link from them replaces it.
 
   svrngs open [/<local destination>] [--print]
       Open your home page in your browser, as svrngs in your Applications

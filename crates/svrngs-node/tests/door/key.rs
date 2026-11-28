@@ -382,7 +382,7 @@ async fn cut_at_its_end_when_a_listed_key_s_pass_lapses_under_an_open_answer() {
 }
 
 /// Reads `sock` until it has carried `text`, up to `within`.
-async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within: Duration) {
+pub(super) async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within: Duration) {
     let mut seen = Vec::new();
     let read = async {
         let mut buf = [0u8; 256];

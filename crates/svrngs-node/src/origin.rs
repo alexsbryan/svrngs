@@ -542,17 +542,30 @@ pub(crate) async fn reach(
                 door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
             return appended(at, &label, &Serving::Own, answer.await?, appending).await;
         }
-        Serving::Borrowed(contact, key) => {
-            let pass = own_pass(at, Some(&key), &app, &label)
-                .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
-            req.headers_mut().insert(PASS_HEADER, pass);
-            tracing::debug!(target: "origin", %label, %app, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol");
-            let mut answer =
-                carried(at, req, &contact, &target, label.as_str(), Alpn::Lend).await?;
-            // The library is in no group of this computer's: nothing it
-            // answers is written as anyone here.
-            answer.headers_mut().remove(APPEND_HEADER);
-            return Ok(answer);
+        Serving::Borrowed(link) => {
+            let root = at.host.rail.root();
+            let stopped = link.stopped(root);
+            tracing::debug!(target: "origin", %label, %app, stopped, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol, unless its library stopped it");
+            if !stopped {
+                let pass = own_pass(at, Some(&link.token.key()), &app, &label)
+                    .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
+                req.headers_mut().insert(PASS_HEADER, pass);
+                let lender = link.lender();
+                let mut answer =
+                    carried(at, req, &lender, &target, label.as_str(), Alpn::Lend).await?;
+                // A pass the link's key signed just now, refused as a pass:
+                // the library takes that key no more (B5, B6).
+                let kind = answer.headers().get(REFUSED_HEADER);
+                if kind.is_none_or(|k| k != LendRefusal::Pass.as_str()) {
+                    // The library is in no group of this computer's: nothing
+                    // it answers is written as anyone here.
+                    answer.headers_mut().remove(APPEND_HEADER);
+                    return Ok(answer);
+                }
+                let marked = link.stop(root);
+                tracing::debug!(target: "origin", %label, ?marked, "origin: refused — the library no longer takes the link's key, so it is marked stopped here and asked under no more");
+            }
+            return Err(LendRefusal::closed(link.said_stopped()));
         }
     };
     let pass = own_pass(at, None, &app, &label)
@@ -714,9 +727,9 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
 pub(crate) enum Serving {
     Own,
     At(Contact, String),
-    /// A lend a borrow link pasted here opens: its library, and the
-    /// link's key, which signs each pass ([`crate::borrow::keep`]).
-    Borrowed(Contact, crate::SigningKey),
+    /// A lend a borrow link pasted here opens: the link, whose library is
+    /// dialled and whose key signs each pass ([`crate::borrow::keep`]).
+    Borrowed(Box<crate::borrow::Borrow>),
 }
 
 impl Serving {
@@ -758,7 +771,7 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     // as this computer's person.
     if let Some(link) = crate::borrow::kept(at.host.rail.root(), label) {
         tracing::debug!(target: "origin", %label, "origin: a lend a borrow link pasted here opens");
-        return Ok(Serving::Borrowed(link.lender(), link.token.key()));
+        return Ok(Serving::Borrowed(Box::new(link)));
     }
     let contact = at
         .host

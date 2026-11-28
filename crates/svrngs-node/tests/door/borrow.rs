@@ -8,8 +8,15 @@
 //! The reach (B2, B3): a member's computer keeps the pasted link
 //! (`borrow::keep`) and opens the lend at its own origin, each pass signed
 //! by the link's key, on one connection kept to the library.
+//!
+//! The stop (B5, B6): the library takes a link's key away as `svrngs
+//! unshare --key` does, its door cutting what is open under it as club
+//! built, and the member's computer says who stopped lending it to whom,
+//! from the names the link carries, and asks the library no more.
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
+use super::key::carries;
+use super::live::ends_within;
 use super::{actor_of, ask, header_values, origins, signing, start, unix_now, World, SECRET};
 use std::time::Duration;
 use svrngs_core::alpn::Alpn;
@@ -359,4 +366,152 @@ async fn reach_by_the_link_first_when_the_library_is_in_a_group_here() {
     let (head, log) = asked(&bo, &api, "GET", "/v1/rail/log?namespace=trip").await;
     assert!(head.starts_with("HTTP/1.1 200"), "{head}\n{log}");
     untold(&made, &heard, &log);
+}
+
+/// `GET /stream` of the lend `label` at `on`'s origin, as a program with
+/// the token: the socket, its request sent, the answer to be read.
+async fn streamed(on: &Node, label: &Label) -> tokio::net::TcpStream {
+    let browser = Browser::of(on);
+    let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
+    let host = format!("{label}.localhost:{}", on.api_addr().port());
+    let text = format!(
+        "GET /stream HTTP/1.1\r\n{}Host: {host}\r\n\r\n",
+        browser.as_you()
+    );
+    let text = as_you_in(&mut sock, browser.token(), &text).await;
+    sock.write_all(text.as_bytes()).await.unwrap();
+    sock
+}
+
+/// How many times the library's door has judged a pass from a key the
+/// lend does not list: once for each time a stopped link was asked under.
+fn asked_unlisted(heard: &super::common::Said) -> usize {
+    let traced = String::from_utf8_lossy(&heard.0.lock().unwrap()).into_owned();
+    traced
+        .matches("the pass's signer is no key this lend lists")
+        .count()
+}
+
+/// **A stop, said on the borrower's side (B5, B6).** B keeps Film Club's
+/// link and C Waller Block's, and each streams `model` at its own
+/// origin. The library takes Film Club's key away as `svrngs unshare
+/// --key` does: from that on a monotonic clock, B's open answer ends
+/// within 2 s, and C's goes on. B's next open is refused in the library's
+/// name and the group's; the one after, and one after the same link is
+/// pasted again, ask the library nothing. D, pasting the stopped link
+/// after, is told the same. A new link for Film Club, pasted on B, takes
+/// the stopped one's place and opens `model` under its new key.
+/// Planted, watched failing: B asking the library again after the
+/// refusal.
+#[tokio::test]
+async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
+    let (heard, _heard) = heard("debug");
+    let world = World::new(|_| {}).await;
+    let origin = origins::released_origin().await;
+    let body = serde_json::json!({ "port": origin.addr.port(), "kind": "k", "groups": [] });
+    world.lend("model", body);
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let link = |to: &str| {
+        let at = (world.a.net().id(), Vec::new());
+        let (to, library) = (to.to_string(), "Elm Street Library".to_string());
+        lend_to(dir, at, &model, to, library).unwrap().unwrap()
+    };
+    let (film, waller) = (link("Film Club"), link("Waller Block"));
+    let label = world.label("model");
+    let (b, b_dir) = member(&world, 40, |_| {}).await;
+    let (c, c_dir) = member(&world, 41, |_| {}).await;
+    borrow::keep(b_dir.path(), &film).unwrap();
+    borrow::keep(c_dir.path(), &waller).unwrap();
+    let two = Duration::from_secs(2);
+
+    let mut on_b = streamed(&b, &label).await;
+    let b_chunks = origin.stream(0).await;
+    let mut on_c = streamed(&c, &label).await;
+    let c_chunks = origin.stream(1).await;
+    b_chunks.release();
+    c_chunks.release();
+    carries(&mut on_b, "chunk 1\n", two).await;
+    carries(&mut on_c, "chunk 1\n", two).await;
+
+    // Film Club's key taken away, as `svrngs unshare model --key "Film Club"`.
+    let taken = lend::mutate(dir, &model, |l| {
+        l.terms.keys.retain(|k| k.name != "Film Club")
+    });
+    assert!(taken.unwrap());
+    let began = std::time::Instant::now();
+    b_chunks.release();
+    let cut = ends_within(&mut on_b, two.saturating_sub(began.elapsed())).await;
+    eprintln!("stopped: Film Club's open answer at B ended {cut:?} after the key was taken away, {:?} from it", began.elapsed());
+    assert!(
+        cut.is_some() && began.elapsed() <= two,
+        "Film Club's open answer carries on past 2 s"
+    );
+    c_chunks.release();
+    carries(&mut on_c, "chunk 2\n", two).await;
+
+    let words = "Elm Street Library stopped lending this to Film Club.";
+    let before = asked_unlisted(&heard);
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 403"),
+        "the next open: {head}\n{body}"
+    );
+    assert!(body.contains(words), "the next open: {body}");
+    let asked = asked_unlisted(&heard);
+    assert!(
+        asked > before,
+        "the library was not asked under the stopped link"
+    );
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 403") && body.contains(words),
+        "again: {head}\n{body}"
+    );
+    assert!(
+        !borrow::keep(b_dir.path(), &film).unwrap(),
+        "the same link is new"
+    );
+    assert!(
+        film.stopped(b_dir.path()),
+        "pasting the link again forgot its stop"
+    );
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 403") && body.contains(words),
+        "pasted again: {head}\n{body}"
+    );
+    assert_eq!(
+        asked_unlisted(&heard),
+        asked,
+        "B asked the library again under the stopped link"
+    );
+
+    let (d, d_dir) = member(&world, 42, |_| {}).await;
+    borrow::keep(d_dir.path(), &film).unwrap();
+    let (head, body) = at_origin(&d, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 403") && body.contains(words),
+        "pasted after, on D: {head}\n{body}"
+    );
+
+    let fresh = link("Film Club");
+    assert!(
+        borrow::keep(b_dir.path(), &fresh).unwrap(),
+        "the new link is not new"
+    );
+    assert!(
+        !fresh.stopped(b_dir.path()),
+        "the new link is marked stopped"
+    );
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "the new link: {head}\n{body}"
+    );
+    let key = actor_of(&fresh.token.key());
+    assert_eq!(
+        header_values(&last(&origin.heads), "x-svrngs-vouched"),
+        [key.as_str()]
+    );
+    untold(&film, &heard, &body);
 }

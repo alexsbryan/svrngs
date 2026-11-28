@@ -1250,10 +1250,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # signed by the link's key, on the connection kept on the lend's protocol
 # (origin.rs, +25); a borrowed lend keeps no choices (home.rs, +4);
 # `svrngs borrow` (cli.rs, +20); inside the queue's envelope. 29,370.
+# A stopped borrow link is said on the member's computer (borrow-stopped,
+# 2026-11-28): the link marked stopped beside it, and the words from the
+# names it carries (svrngs-node borrow.rs, +14); a pass refusal under the
+# link marks it and a marked link asks the library no more (origin.rs,
+# +11); `svrngs borrow` of a stopped link says so (cli.rs, +1); inside the
+# queue's envelope. 29,396.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29371,
+    ".": 29397,
 
     "js": 8885,
 

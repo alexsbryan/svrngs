@@ -912,7 +912,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Borrow(link) => {
             let new = svrngs_node::borrow::keep(&root, &link);
             let new = new.map_err(|e| Unjudged::DataDir(root.join("borrowed"), e))?;
-            Said::Borrowed(link, new).to_string()
+            let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
+            stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
