@@ -1230,10 +1230,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # answer's watch asks on the clock's whole sweep, so a removed key's
 # answers are cut in one pass and its waiting ask cannot take the slot its
 # live answer's cut frees (+3, inside the queue's envelope). 29,196.
+# A failed `trust` or `unshare --key` says the lend still trusts every key
+# it did (the operator's raise, 2026-11-28: "Increase the size limit by 5
+# lines"): +5, four past the queue's envelope. 29,201.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29197,
+    ".": 29202,
 
     "js": 8886,
 

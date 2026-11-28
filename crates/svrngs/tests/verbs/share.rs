@@ -1402,10 +1402,37 @@ async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
         1,
         "{words}"
     );
+    let busy = "navidrome still trusts every key it did: svrngs could not read or change its settings just then (";
+    assert!(
+        words.starts_with(busy) && words.ends_with("). Run it again"),
+        "{words}"
+    );
     let said = traced(&heard);
     assert!(!said.contains("those keys taken away"), "{said}");
     assert!(said.contains("the lend cannot be changed"), "{said}");
+    // Held whole, as a change holds it: neither read nor change, still trusted.
     drop(lock);
+    let lock = std::fs::File::open(dir.join("locks/navidrome.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let failed = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    assert!(failed.unwrap_err().to_string().starts_with(busy));
+    let waller = "b".repeat(64);
+    let more = [
+        "trust",
+        "navidrome",
+        &waller,
+        "--name",
+        "Waller Block",
+        "--longest",
+        "120",
+    ];
+    let refused = says(&lender, &more).await.unwrap_err().to_string();
+    assert!(
+        refused.starts_with("navidrome trusts no new key: svrngs could not read or change"),
+        "{refused}"
+    );
+    drop(lock);
+    assert_eq!(lend::read(dir, &nav).unwrap().unwrap().terms.keys.len(), 1);
 }
 
 /// **`share` says who a lend is open to** (LENDING_CLUB_BUILD I15), through

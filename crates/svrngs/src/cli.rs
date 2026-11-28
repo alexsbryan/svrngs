@@ -749,6 +749,9 @@ pub enum Unjudged {
     IssuerAway,
     #[error("cannot keep {0} on this computer (RUST_LOG=debug says why)")]
     Keep(String),
+    /// A lend's keys, as `trust` or `unshare --key` left them: `{0} {1}`.
+    #[error("{0} {1}: svrngs could not read or change its settings just then ({2}). Run it again")]
+    Untouched(LendName, &'static str, String),
     #[error("cannot read the password: {0}")]
     Prompt(std::io::Error),
     #[error("cannot make a sign-in for it on this computer: {0}")]
@@ -2378,7 +2381,8 @@ pub fn trust(
     words: String,
     longest: NonZeroU32,
 ) -> Result<Said, Refusal> {
-    let found = lend::trust(root, name, key, words.clone(), longest).map_err(unkept(name))?;
+    let not_yet = unkept(name, "trusts no new key");
+    let found = lend::trust(root, name, key, words.clone(), longest).map_err(not_yet)?;
     tracing::debug!(target: "cli", lend = %name, ?found, "cli: trust — the key added, or why not");
     match found {
         lend::Trusting::Added => {}
@@ -2386,7 +2390,7 @@ pub fn trust(
         lend::Trusting::Listed => return Err(Refused::Listed(name.clone()).into()),
         lend::Trusting::NotAPage => return Err(Refused::NotAPage(name.clone()).into()),
     }
-    let lend = lend::read(root, name).map_err(unkept(name))?;
+    let lend = lend::read(root, name).map_err(unkept(name, "trusts that key now"))?;
     let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
     Ok(Said::Trusted(name.clone(), open, words))
 }
@@ -2396,7 +2400,8 @@ pub fn trust(
 /// when this returns. [`lend::trust`] lists no two keys by one name, so a
 /// name is one key.
 pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, Refusal> {
-    let had = lend::read(root, name).map_err(unkept(name))?;
+    let still = "still trusts every key it did";
+    let had = lend::read(root, name).map_err(unkept(name, still))?;
     let keys = had.ok_or_else(|| not_lent(root, name))?.terms.keys;
     let is = |k: &lend::Key, raw: &String| k.key.as_str() == raw || &k.name == raw;
     let any = |k: &lend::Key| named.iter().any(|raw| is(k, raw));
@@ -2408,7 +2413,8 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
         return Err(Refused::NotTrusted(name.clone(), raw.clone(), trusted).into());
     }
     let words = keys.into_iter().filter(any).map(|k| k.name).collect();
-    if !lend::mutate(root, name, |l| l.terms.keys.retain(|k| !any(k))).map_err(unkept(name))? {
+    let taken = lend::mutate(root, name, |l| l.terms.keys.retain(|k| !any(k)));
+    if !taken.map_err(unkept(name, still))? {
         return Err(not_lent(root, name));
     }
     tracing::debug!(target: "cli", lend = %name, ?named, "cli: unshare --key — those keys taken away");
@@ -2445,11 +2451,13 @@ fn not_lent(root: &Path, name: &LendName) -> Refusal {
     Refused::NotLent { name, lent }.into()
 }
 
-/// Why a lend's declaration could not be changed, traced; said as not kept.
-fn unkept(name: &LendName) -> impl Fn(lend::LendError) -> Unjudged + '_ {
+/// Why a lend's declaration could not be read or changed, traced, and said
+/// after what `still` holds of its keys: what stopped, why, and the fix.
+fn unkept(name: &LendName, still: &'static str) -> impl Fn(lend::LendError) -> Unjudged {
+    let name = name.clone();
     move |e| {
         tracing::debug!(target: "cli", lend = %name, error = %e, "cli: the lend cannot be changed");
-        Unjudged::Keep(name.to_string())
+        Unjudged::Untouched(name.clone(), still, e.to_string())
     }
 }
 
