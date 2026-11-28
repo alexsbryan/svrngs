@@ -240,8 +240,9 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
 
   check: every case passed, failed, could-not-judge or never-ran, named.
 
-- [ ] HUMAN-eudoxia-push — depends [club-vouch] — the seat: push Eudoxia's
-  `club-vouch` commit, then say its rev here. The whole check builds Eudoxia
+- [x] HUMAN-eudoxia-push 33fb5c8 — depends [club-vouch] — the seat: push Eudoxia's
+  `club-vouch` commit, then say its rev here. Pushed to Eudoxia's main:
+  `33fb5c8` (`git ls-remote origin main`), after `scripts/check.py` passed. The whole check builds Eudoxia
   from its public repository, so the audit needs it pushed. No worker
   ticks this row or pushes.
 
