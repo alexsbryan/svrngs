@@ -77,7 +77,7 @@ and +10 JavaScript over what club-economize leaves.
   check: `door club::one_connection`, planted first: it dials again for
   the second.
 
-- [ ] club-backend — depends [] — ONE UNIT (`apps/club`, A1): the fixture
+- [x] club-backend c388126ac — depends [] — ONE UNIT (`apps/club`, A1): the fixture
   model backend. Two slots, a start count, jobs the test holds open and
   releases, a settable usage, a stop signal and its confirmation.
   `apps/club/README.md` says what the app is and how to run its tests;
