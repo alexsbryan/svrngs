@@ -1233,12 +1233,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A failed `trust` or `unshare --key` says the lend still trusts every key
 # it did (the operator's raise, 2026-11-28: "Increase the size limit by 5
 # lines"): +5, four past the queue's envelope. 29,201.
+# The economizing pass before a library's lend is borrowed
+# (borrow-economize, 2026-11-28), where that queue adds: a lend's Groups
+# change refuses by `chosen(..)?`, as `lend_one` does (-3); a carried app's
+# lender read by one `lender_of` after a listing (-1); the link box drawn
+# by its place's props with no wrapper (-1 JavaScript). Core 3,529; 29,197;
+# JS 8,884.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29202,
+    ".": 29198,
 
-    "js": 8886,
+    "js": 8885,
 
     "swift": 1,
 }

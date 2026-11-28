@@ -19,6 +19,12 @@ Branch `borrow`, from `club` at its audited head. borrow-economize writes
 the counts it leaves here; CHARTER's envelope is counted from them: at
 most +200 of all code but JavaScript, 0 of the core, +70 of JavaScript.
 
+borrow-economize left, as `python3 scripts/lean_check.py` prints them:
+the core 3,529, all code but JavaScript 29,197, JavaScript 8,884 (from
+3,529, 29,201 and 8,885 at `a84efa87`). The envelope's ceilings are
+therefore the core 3,529, all code but JavaScript 29,397, JavaScript
+8,954.
+
 ## Estimates
 
 Counted lines as `scripts/lean_check.py` counts them. "Measured" is the
