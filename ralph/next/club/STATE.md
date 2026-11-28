@@ -70,7 +70,7 @@ and +10 JavaScript over what club-economize leaves.
 
   check: `door club::rings`, planted first: the library's key in a roster.
 
-- [ ] club-one-connection — depends [] — ONE UNIT, tests only (F3): a
+- [x] club-one-connection 7182afe83 — depends [] — ONE UNIT, tests only (F3): a
   helper that sends two requests on one held QUIC connection and asserts
   they shared it.
 
