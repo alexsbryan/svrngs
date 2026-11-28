@@ -6,7 +6,7 @@
 // nothing here copies its requests or its reading of /pantry/lends.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -19,6 +19,8 @@ const HERE = new URL('.', import.meta.url).pathname;
 const KEY = 'model-kit-real-pantry';
 const kit = readKit(readFileSync(join(HERE, 'kit.md'), 'utf8'));
 // Pantry is handed only the stand-in svrngs; this computer's data dir is never read.
+// A fresh checkout has no target/ until something builds there.
+mkdirSync(join(process.cwd(), 'target'), { recursive: true });
 process.env.SVRNGS_DIR = mkdtempSync(join(process.cwd(), 'target', 'model-kit-home-'));
 
 function body(req) {

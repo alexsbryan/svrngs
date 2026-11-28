@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -13,6 +13,8 @@ import { serve } from './pantry.mjs';
 
 // This computer's own data dir is never read: the pantry's svrngs is one
 // of an empty data dir, never asked here.
+// A fresh checkout has no target/ until something builds there.
+mkdirSync(join(process.cwd(), 'target'), { recursive: true });
 process.env.SVRNGS_DIR = mkdtempSync(join(process.cwd(), 'target', 'pantry-home-'));
 
 // The address a person pasted into their interface stays across a restart.

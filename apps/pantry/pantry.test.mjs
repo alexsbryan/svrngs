@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -25,6 +25,8 @@ const CLIENT_KEY = 'pantry-test-interface';
 // This computer's own data dir is never read: a test's pantry asks only
 // the stand-in svrngs it is handed. On a computer whose svrngs wrote its
 // `token`, a friend's lend was sent that real token (2026-11-02).
+// A fresh checkout has no target/ until something builds there.
+mkdirSync(join(process.cwd(), 'target'), { recursive: true });
 process.env.SVRNGS_DIR = mkdtempSync(join(process.cwd(), 'target', 'pantry-home-'));
 const fetch = (url, init = {}) => {
   const key = clients.get(new URL(url).origin);
