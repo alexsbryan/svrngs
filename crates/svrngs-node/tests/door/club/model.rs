@@ -146,7 +146,8 @@ async fn c1(s: &mut Scene) {
         let got = s.ask(&mut kim, &request).await.whole().await;
         let kind = header_values(&got, "x-svrngs-refused");
         assert!(
-            got.starts_with("HTTP/1.1 403") && kind == ["pass"],
+            got.starts_with("HTTP/1.1 403")
+                && kind == [if pass.is_empty() { "pass" } else { "unvouched" }],
             "{what}: {got}"
         );
         eprintln!("C1: {what}: refused at the door");

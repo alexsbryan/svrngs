@@ -298,6 +298,7 @@ a browser tab gets a page of the words.
 |---|---|---|
 | `away` | The lending computer, or the service on it, didn't answer | Try again later; say whose computer is off |
 | `pass` | What a phone showed doesn't open the lend now | Open it again from the group's page |
+| `unvouched` | A library didn't take a borrow link's pass, though it still lends to that group | Check that this computer sets its date and time automatically, then try again |
 | `closed` | Not open to this person, or not from where it asks | Ask only your app's own address, as someone in the group |
 | `unlent` | Nothing is lent by that name | Read `svrngs-reads` again for what's lent now |
 | `path` | A path the lend keeps back, or a request svrngs can't read | Ask another path, or send `{op}` or `{corrects, op}` |

@@ -1029,7 +1029,8 @@ alike:**
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which (`away`, `pass`,
-  `closed`, `unlent`, `path`, `full`, `fault`, `unasked`,
+  `unvouched` (a key the lend lists signed the pass, still listed, so a
+  borrow link is not marked stopped on it), `closed`, `unlent`, `path`, `full`, `fault`, `unasked`,
   `stopped`, `removed`, `ended`), and a lend's own answer never does (`door::LendRefusal`). Any
   of svrngs's refusals to a browser's tab, which asks `Accept: text/html`, is
   drawn as a page of its words; a program is given the JSON. A lend whose

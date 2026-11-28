@@ -575,24 +575,41 @@ async fn c1(s: &mut Scene) {
     // None of these starts a job or reaches the allocator at all.
     let (said, starts) = (s.club.lines().len(), s.starts().await);
     let mut kim = s.dial(KIM).await;
+    // A listed key's pass refused is told apart from an unlisted signer's.
     let refused = [
-        ("Kim, the same reference and no pass", KIM, String::new()),
-        ("Kim, replaying Mei's pass", KIM, s.pass(FILM_KEY, MEI)),
+        (
+            "Kim, the same reference and no pass",
+            KIM,
+            String::new(),
+            "pass",
+        ),
+        (
+            "Kim, replaying Mei's pass",
+            KIM,
+            s.pass(FILM_KEY, MEI),
+            "unvouched",
+        ),
         (
             "Mei, with Nora's pass from Waller Block",
             MEI,
             s.pass(WALLER_KEY, NORA),
+            "unvouched",
         ),
-        ("Mei, a pass her own key signed", MEI, s.pass(MEI, MEI)),
+        (
+            "Mei, a pass her own key signed",
+            MEI,
+            s.pass(MEI, MEI),
+            "pass",
+        ),
     ];
-    for (what, from, pass) in refused {
+    for (what, from, pass, want) in refused {
         let held = if from == KIM { &mut kim } else { &mut mei };
         let request = s.chat(&pass, 30, "");
         let mut answer = s.ask(held, &request).await;
         let got = answer.whole().await;
         let status = got.split_whitespace().nth(1).unwrap_or("");
         let kind = header_values(&got, "x-svrngs-refused");
-        assert_eq!((status, kind), ("403", vec!["pass"]), "{what}: {got}");
+        assert_eq!((status, kind), ("403", vec![want]), "{what}: {got}");
         eprintln!("C1: {what}: refused at the door");
     }
     assert_eq!(s.starts().await, starts, "a refused ask started a job");

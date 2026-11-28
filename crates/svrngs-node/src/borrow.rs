@@ -81,6 +81,13 @@ pub fn said_busy(from: &str, to: &str, lend: &LendName) -> String {
     format!("Everyone {from} lets {to} have at once is using {lend}. Try again in a moment.")
 }
 
+/// The words for a pass the library `from` refused while it lists the
+/// key the link for `to` carries: most often the two computers' clocks
+/// apart. Said on the member's computer, in the link's names.
+pub fn said_unvouched(from: &str, to: &str, lend: &LendName) -> String {
+    format!("{from} did not take this computer's ask for {lend}, though it still lends it to {to}. Check that this computer sets its date and time automatically, then try again. If it goes on, tell {from}.")
+}
+
 /// The link for `to` to borrow `name` from `from`, this computer, at
 /// `issuer` and `relays`: drawn, and its key listed on that lend alone in
 /// `to`'s name. The lend's refusal when it lists nothing new: unlent here,

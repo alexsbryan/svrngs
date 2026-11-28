@@ -525,23 +525,127 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     untold(&film, &heard, &body);
 }
 
-/// **A clock a little ahead is not a stop.** A pass the link's key signs
-/// on a member's computer whose clock reads a second ahead of the
+/// **A clock a few seconds ahead is not a stop.** A pass the link's key
+/// signs on a member's computer whose clock reads 5 seconds ahead of the
 /// library's, for as long as a borrowed pass lasts
-/// (`origin::BORROWED_PASS_FOR`), opens the lend: the library accepts a
-/// second more. Planted, watched failing: a borrowed pass lasting as long
-/// as the library accepts (`OWN_PASS_FOR`), refused as one that outlasts.
+/// (`origin::BORROWED_PASS_FOR`), opens the lend: a borrowed pass ends a
+/// minute short of what the library accepts. Planted, watched failing: a
+/// borrowed pass lasting a second short (`OWN_PASS_FOR - 1`), refused as
+/// one that outlasts.
 #[tokio::test]
-async fn stopped_is_not_said_of_a_clock_a_second_ahead() {
+async fn stopped_is_not_said_of_a_clock_a_few_seconds_ahead() {
     let (world, _heads, made) = library(&[]).await;
     let label = world.label("model");
     let nora = actor_of(&super::signing(NORA));
-    let ahead = unix_now() + 1 + i64::from(svrngs_node::origin::BORROWED_PASS_FOR);
+    let ahead = unix_now() + 5 + i64::from(svrngs_node::origin::BORROWED_PASS_FOR);
     let pass = Pass::sign(&made.token.key(), &nora, (label.clone(), Vec::new()), ahead);
     let pass = format!("x-svrngs-pass: {}\r\n", pass.encode());
     let on = world.as_key(NORA, Alpn::Lend).await;
     let reply = ask(on, "GET", &format!("/lend/{label}/x"), &pass).await;
-    assert_eq!(reply.status, 200, "a clock a second ahead: {}", reply.text);
+    assert_eq!(reply.status, 200, "a clock 5 s ahead: {}", reply.text);
+}
+
+/// **A listed key's pass refused is not a stop (B5, B6).** The library
+/// accepts Film Club's passes for 3 seconds less than a borrowed pass
+/// lasts: what it sees of a member's clock more than a minute ahead. B's
+/// open is refused with a kind of its own (`unvouched`), never the
+/// `pass` an unlisted key gets; B is told in the link's names what
+/// happened and to check its clock, and nothing is marked. Once the
+/// library accepts what it accepted before, B's next open goes through.
+/// Planted, watched failing: every `pass`-like refusal taken as a stop
+/// (this row's start, where the door answered `pass` and B was told
+/// "stopped lending" for good).
+#[tokio::test]
+async fn stopped_is_not_marked_on_a_listed_keys_pass_refused() {
+    let (world, heads, made) = library(&[]).await;
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let longest = |secs: u32| {
+        let secs = std::num::NonZeroU32::new(secs).unwrap();
+        let set = lend::mutate(dir, &model, |l| l.terms.keys[0].longest = secs);
+        assert!(set.unwrap());
+    };
+    longest(svrngs_node::origin::BORROWED_PASS_FOR - 3);
+    let label = world.label("model");
+    let (b, b_dir) = member(&world, 40, |_| {}).await;
+    borrow::keep(b_dir.path(), &made).unwrap();
+
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}\n{body}");
+    assert_eq!(
+        header_values(&head, "x-svrngs-refused"),
+        ["unvouched"],
+        "{head}"
+    );
+    let words = "Elm Street Library did not take this computer's ask for model, though it still lends it to Film Club. Check that this computer sets its date and time automatically, then try again.";
+    assert!(body.contains(words), "B is told: {body}");
+    assert!(
+        !made.stopped(b_dir.path()),
+        "a listed key's pass refused marked the link stopped"
+    );
+    assert!(heads.lock().unwrap().is_empty(), "the service was asked");
+
+    longest(svrngs_node::origin::OWN_PASS_FOR.get());
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "the library's clock agreed again: {head}\n{body}"
+    );
+}
+
+/// **A stopped link gives way to the group (the review's finding 2).**
+/// Bo's computer stands in `trip` with A, which lends `model` to trip.
+/// Someone in trip posts a link naming A and `model` whose key A lists
+/// nowhere, and Bo keeps it: its first open is refused, and the link
+/// marked stopped. From then on Bo's opens go by the group, as Bo, since
+/// A is a contact here. Planted, watched failing: a stopped link kept
+/// first whoever its computer is.
+#[tokio::test]
+async fn stopped_link_gives_way_to_a_group_its_computer_stands_in() {
+    let (world, heads, _made) = library(&["trip"]).await;
+    let trip = |dir: &std::path::Path| {
+        let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(signing(2)));
+        let people = [("ada", 1), ("bo", 2)].map(|(p, k)| {
+            (
+                svrngs_node::Person::parse(p).unwrap(),
+                vec![actor_of(&signing(k))],
+            )
+        });
+        rail.set_seed(
+            "trip",
+            &svrngs_node::Roster::new(people.into_iter().collect()),
+        )
+        .unwrap();
+    };
+    let (bo, dir) = member(&world, 2, trip).await;
+    let crafted = Borrow {
+        token: svrngs_node::invite::draw(world.a.net().id(), Vec::new()),
+        lend: LendName::parse("model").unwrap(),
+        from: "Ada".into(),
+        to: "Trip".into(),
+    };
+    borrow::keep(dir.path(), &crafted).unwrap();
+    let label = world.label("model");
+
+    let (head, body) = at_origin(&bo, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 403"),
+        "the crafted link: {head}\n{body}"
+    );
+    assert!(
+        crafted.stopped(dir.path()),
+        "the crafted link is not marked stopped"
+    );
+    let (head, body) = at_origin(&bo, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "by the group after: {head}\n{body}"
+    );
+    assert_eq!(
+        header_values(&last(&heads), "x-svrngs-person"),
+        ["bo"],
+        "{}",
+        last(&heads)
+    );
 }
 
 /// **A key's limit counts computers (B4).** Film Club's key is held to 1

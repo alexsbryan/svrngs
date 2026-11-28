@@ -186,7 +186,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             x.clone(),
             mei_s.clone(),
-            "pass",
+            "unvouched",
         ),
         (
             "Kim with Mei's pass and her link to him",
@@ -194,7 +194,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             x.clone(),
             linked.clone(),
-            "pass",
+            "unvouched",
         ),
         (
             "Mei's pass with a link",
@@ -202,7 +202,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             x.clone(),
             linked,
-            "pass",
+            "unvouched",
         ),
         (
             "a pass from a key nobody lists",
@@ -226,7 +226,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             x.clone(),
             wide,
-            "pass",
+            "unvouched",
         ),
         (
             "a pass longer than the lender accepts",
@@ -234,7 +234,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "GET",
             x.clone(),
             pass_for(FILM, MEI, &label, 3600),
-            "pass",
+            "unvouched",
         ),
         (
             "a write",
@@ -591,7 +591,7 @@ async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_pat
         let reply = ask(from, "GET", &x, pass).await;
         assert_eq!(
             (reply.status, header_values(&reply.text, "x-svrngs-refused")),
-            (403, vec!["pass"]),
+            (403, vec!["unvouched"]),
             "a new ask by the pass {whose}: {}",
             reply.text
         );

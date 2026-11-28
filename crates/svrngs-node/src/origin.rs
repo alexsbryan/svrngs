@@ -120,11 +120,11 @@ impl Appending {
 /// request's, signed afresh for each, so none is kept. A key a lend
 /// trusts accepts passes this long ([`crate::lend::trust`]).
 pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
-/// How long a pass a borrow link's key signs here lasts: a second short of
-/// what its library accepts, as each door reads its own clock in whole
-/// seconds, so a clock here a little ahead of the library's is not
-/// refused as one that outlasts it, and the link is not taken as stopped.
-pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 1;
+/// How long a pass a borrow link's key signs here lasts: a minute short
+/// of what its library accepts, so a clock here up to a minute ahead of
+/// the library's is not refused as one that outlasts it, and an answer
+/// open under it still runs for minutes before the pass lapses.
+pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 60;
 
 /// The suffix every lend's host on this computer ends in.
 const LOCALHOST: &str = ".localhost";
@@ -547,19 +547,23 @@ pub(crate) async fn reach(
             return appended(at, &label, &Serving::Own, answer.await?, appending).await;
         }
         Serving::Borrowed(link) => {
-            let root = at.host.rail.root();
-            let stopped = link.stopped(root);
+            let stopped = link.stopped(at.host.rail.root());
             tracing::debug!(target: "origin", %label, %app, stopped, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol, unless its library stopped it");
             if !stopped {
                 let pass = own_pass(at, Some(&link.token.key()), &app, &label)
                     .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
                 req.headers_mut().insert(PASS_HEADER, pass);
-                let lender = link.lender();
                 let mut answer =
-                    carried(at, req, &lender, &target, label.as_str(), Alpn::Lend).await?;
+                    carried(at, req, &link.lender(), &target, label.as_str(), Alpn::Lend).await?;
                 // A pass the link's key signed just now, refused as a pass:
-                // the library takes that key no more (B5, B6).
+                // the library lists that key no more (B5, B6). Refused as
+                // unvouched, it lists it still, and nothing is marked.
                 let kind = answer.headers().get(REFUSED_HEADER);
+                if kind.is_some_and(|k| k == LendRefusal::Unvouched.as_str()) {
+                    tracing::debug!(target: "origin", %label, "origin: refused — the library lists the link's key but did not take this pass, its clock and this one's apart or another reason of its own; said in the link's names, nothing marked");
+                    let words = crate::borrow::said_unvouched(&link.from, &link.to, &link.lend);
+                    return Err(LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words));
+                }
                 if kind.is_some_and(|k| k == LendRefusal::Full.as_str()) {
                     tracing::debug!(target: "origin", %label, "origin: refused — the library's limit of computers at once under the link's key is reached; said in the link's names, not asked again");
                     let words = crate::borrow::said_busy(&link.from, &link.to, &link.lend);
@@ -571,7 +575,7 @@ pub(crate) async fn reach(
                     answer.headers_mut().remove(APPEND_HEADER);
                     return Ok(answer);
                 }
-                let marked = link.stop(root);
+                let marked = link.stop(at.host.rail.root());
                 tracing::debug!(target: "origin", %label, ?marked, "origin: refused — the library no longer takes the link's key, so it is marked stopped here and asked under no more");
             }
             return Err(LendRefusal::closed(link.said_stopped()));
@@ -777,16 +781,16 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     }
     // A pasted link first: it opens its lend as nobody whether or not the
     // library is in a group held here (B3), and the group path would ask
-    // as this computer's person.
-    if let Some(link) = crate::borrow::kept(at.host.rail.root(), label) {
-        tracing::debug!(target: "origin", %label, "origin: a lend a borrow link pasted here opens");
-        return Ok(Serving::Borrowed(Box::new(link)));
-    }
-    let contact = at
-        .host
-        .contact(&key)
-        .ok_or_else(|| refused(at, label, &key))?;
-    Ok(Serving::At(contact, key))
+    // as this computer's person. Once marked stopped it gives way to a
+    // group that reaches the computer it names, so a link that computer
+    // lists nowhere cannot take that group's lend away.
+    let (root, contact) = (at.host.rail.root(), at.host.contact(&key));
+    let link = crate::borrow::kept(root, label).filter(|l| contact.is_none() || !l.stopped(root));
+    tracing::debug!(target: "origin", %label, kept = link.is_some(), contact = contact.is_some(), "origin: a lend a borrow link pasted here opens, or none is kept, or the one kept is stopped and a group held here reaches its computer");
+    Ok(match link {
+        Some(link) => Serving::Borrowed(Box::new(link)),
+        None => Serving::At(contact.ok_or_else(|| refused(at, label, &key))?, key),
+    })
 }
 
 /// The first of `keys` carrying `label` that is this computer or a

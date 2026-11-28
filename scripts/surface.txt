@@ -29,6 +29,7 @@ limit send 1048576 | 1 MiB
 
 refused away
 refused pass
+refused unvouched
 refused closed
 refused unlent
 refused path

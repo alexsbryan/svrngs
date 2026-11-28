@@ -1271,10 +1271,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # lend-change.js +8, lent-read.js +4, lent-row.js -2 (the row's command
 # line for a key, now the groups' lines). Inside the queue's envelope, at
 # its JavaScript ceiling. 29,491; JS 8,954.
+# A listed key's refused pass gets a refusal kind of its own, `unvouched`,
+# so a member's computer marks a link stopped only when its key is no
+# longer listed (borrow-review-refusals, 2026-11-28): door.rs +2, borrow.rs
+# +3, origin.rs +1 (its branch +5, less an economizing pass of -4). At
+# the queue's envelope's ceiling. 29,497.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29492,
+    ".": 29498,
 
     "js": 8955,
 

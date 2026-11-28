@@ -230,8 +230,14 @@ pub const LENDS_NOTHING: &str = "the computer you reached lends nothing to you";
 pub enum LendRefusal {
     /// The lender's computer, or the lend's service on it, did not answer.
     Away,
-    /// The pass presented does not open the lend now: ask the page for another.
+    /// The pass presented does not open the lend now: ask the page for
+    /// another. Its signer is no key the lend lists, so to a borrow link
+    /// this says its library stopped it.
     Pass,
+    /// A key the lend lists signed the pass, refused for the pass itself
+    /// (its time against this computer's clock, its app, a removal): the
+    /// key is still listed.
+    Unvouched,
     /// Not open to this asker, or not from where it asks.
     Closed,
     /// Nothing is lent here by that name.
@@ -265,6 +271,7 @@ impl LendRefusal {
         match self {
             LendRefusal::Away => "away",
             LendRefusal::Pass => "pass",
+            LendRefusal::Unvouched => "unvouched",
             LendRefusal::Closed => "closed",
             LendRefusal::Unlent => "unlent",
             LendRefusal::Path => "path",
@@ -1507,7 +1514,7 @@ fn vouched_by(
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
         };
-        LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
+        LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words)
     };
     let now = unix_now().ok_or_else(|| refused(&"this computer's clock cannot be read", None))?;
     svrngs_core::authority::resolve(&pass, None, &holder, &label, now, || ())
