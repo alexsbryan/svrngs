@@ -467,6 +467,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         ("share" | "unshare", None, _) | (_, None, None) => {}
         _ => return Err("--folder is a `share` flag, and --group a `share`, `unshare`, `remove` and `handover` one".into()),
     }
+    // The lend a verb names first, as `svrngs <verb> <name>`.
+    let lent = |verb: &str| {
+        let usage = format!("{verb} wants a name: `svrngs {verb} <name>`");
+        lend_name(positional.as_deref().ok_or(usage)?)
+    };
     match verb.as_str() {
         "new" => {
             let raw = positional.ok_or("new wants a name: `svrngs new <name>`")?;
@@ -528,14 +533,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "accept" => Ok(Verb::Accept(
             positional.ok_or("accept wants a group: `svrngs accept <group>`")?,
         )),
-        "unshare" => {
-            let raw = positional.ok_or("unshare wants a name: `svrngs unshare <name>`")?;
-            Ok(Verb::Unshare(lend_name(&raw)?, groups))
-        }
-        "approve" => {
-            let raw = positional.ok_or("approve wants a name: `svrngs approve <name>`")?;
-            Ok(Verb::Approve(lend_name(&raw)?, pid, token, ask))
-        }
+        "unshare" => Ok(Verb::Unshare(lent("unshare")?, groups)),
+        "approve" => Ok(Verb::Approve(lent("approve")?, pid, token, ask)),
         "room" => {
             let first = positional.ok_or("room wants what to serve: `svrngs room <name>...`")?;
             let names = std::iter::once(first)
