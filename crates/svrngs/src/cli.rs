@@ -2407,16 +2407,12 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
         let trusted = trusted.unwrap_or("no key".into());
         return Err(Refused::NotTrusted(name.clone(), raw.clone(), trusted).into());
     }
-    let words = keys
-        .iter()
-        .filter(|k| any(k))
-        .map(|k| k.name.clone())
-        .collect();
-    tracing::debug!(target: "cli", lend = %name, ?named, "cli: unshare --key — those keys taken away");
-    match lend::mutate(root, name, |l| l.terms.keys.retain(|k| !any(k))).map_err(unkept(name))? {
-        true => Ok(Said::Untrusted(name.clone(), words)),
-        false => Err(not_lent(root, name)),
+    let words = keys.into_iter().filter(any).map(|k| k.name).collect();
+    if !lend::mutate(root, name, |l| l.terms.keys.retain(|k| !any(k))).map_err(unkept(name))? {
+        return Err(not_lent(root, name));
     }
+    tracing::debug!(target: "cli", lend = %name, ?named, "cli: unshare --key — those keys taken away");
+    Ok(Said::Untrusted(name.clone(), words))
 }
 
 /// Who `lend` is open to, as its lender is told it: its groups by name,

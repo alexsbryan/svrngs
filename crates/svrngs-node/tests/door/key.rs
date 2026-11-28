@@ -54,6 +54,11 @@ fn pass_for(by: u8, holder: u8, label: &Label, secs: i64) -> String {
     pass(by, holder, label, &[], unix_now() + secs)
 }
 
+/// What the door traced at debug since `heard` began, as text.
+fn traced(heard: &super::common::Said) -> String {
+    String::from_utf8_lossy(&heard.0.lock().unwrap()).into_owned()
+}
+
 /// The value of `name` in `head`, the values joined.
 fn one(head: &str, name: &str) -> String {
     header_values(head, name).join(",")
@@ -90,6 +95,7 @@ fn told_nobody(head: &str, holder: u8) {
 
 #[tokio::test]
 async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
+    let (heard, _heard) = super::common::heard("door=debug");
     let (world, heads, label) = lending_by_key().await;
     let at = |key: u8| world.as_key(key, Alpn::Lend);
     let (nora, mei, kim) = (at(NORA).await, at(MEI).await, at(KIM).await);
@@ -281,6 +287,16 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
         );
         eprintln!("refused, {kind}: {what}");
     }
+    // A pass whose signer no entry lists is judged as a group member's, said.
+    let unlisted = format!("signer=\"{}\"", actor_of(&signing(OTHER)));
+    let said = traced(&heard);
+    let went =
+        "the pass's signer is no key this lend lists, so the pass is judged as a group member's";
+    assert!(
+        said.lines()
+            .any(|l| l.contains(&unlisted) && l.contains(went)),
+        "no trace says a pass of an unlisted signer goes the group's way"
+    );
     assert_eq!(
         heads.lock().unwrap().len(),
         started,
@@ -377,6 +393,7 @@ async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within: Duration)
 /// watch comparing the key alone, not the entry.
 #[tokio::test]
 async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
+    let (heard, _heard) = super::common::heard("door=debug");
     let world = World::new(|_| {}).await;
     let origin = origins::released_origin().await;
     let entry = |seed: u8, name: &str| serde_json::json!({ "key": actor_of(&signing(seed)), "name": name, "longest": 120, "since": 1 });
@@ -433,6 +450,11 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
     waller_chunks.release();
     carries(&mut waller, "chunk 2\n", two).await;
     eprintln!("C3: Waller Block's already-open answer carried chunk 2 after the cut");
+    // The cut names its facts: neither removed, the entry it came under gone.
+    assert!(
+        traced(&heard).contains("facts=Some((false, false, false))"),
+        "the cut does not say its entry is no longer listed"
+    );
 
     // The key added again: Mei's pass from before counts again, for a new ask.
     let x = format!("/lend/{label}/x");
@@ -473,6 +495,7 @@ const RON: u8 = 14;
 /// in the watch.
 #[tokio::test]
 async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_path() {
+    let (heard, _heard) = super::common::heard("door=debug");
     let world = World::new(|_| {}).await;
     world.let_in(NS, RON, "ron");
     world.let_in(NS, MEI, "mei");
@@ -530,6 +553,14 @@ async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_pat
     waller_chunks.release();
     carries(&mut waller, "chunk 2\n", two).await;
     eprintln!("I8: Waller Block's open answer carried chunk 2 after the removal");
+    // Each cut names the fact that cut it: the signer removed, or the holder.
+    let said = traced(&heard);
+    for facts in [
+        "facts=Some((true, false, true))",
+        "facts=Some((false, true, true))",
+    ] {
+        assert!(said.contains(facts), "no cut traced {facts}");
+    }
 
     let x = format!("/lend/{label}/x");
     for (whose, from, pass) in [

@@ -946,6 +946,9 @@ fn withdrawn(
         let first = tokio::time::Instant::now() + (udp::SWEEP - into);
         let mut every = tokio::time::interval_at(first, udp::SWEEP);
         loop {
+            // A listed key's use, each fact by name: (its signer removed by a
+            // group held here, its holder removed, its entry still listed).
+            let mut facts = None;
             let let_in = match &watched {
                 Watched::Member(device) => udp::stands(&door, device, &lend),
                 Watched::Guest(key) => {
@@ -953,14 +956,15 @@ fn withdrawn(
                 }
                 Watched::Vouched(by, holder) => {
                     let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
-                    let struck = removed(by.key.as_str()) || removed(holder);
-                    !struck && udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by))
+                    let listed = udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by));
+                    *facts.insert((removed(by.key.as_str()), removed(holder), listed))
+                        == (false, false, true)
                 }
             };
             // No clock, no pass judged: as at the door ([`unix_now`]).
             let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
             if !live {
-                return tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, "door: a use no longer let in — its standing or visit gone, or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+                return tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
             }
             every.tick().await;
         }
@@ -1467,7 +1471,10 @@ const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing el
 fn listed(lend: &Lend, headers: &HeaderMap) -> Option<(lend::Key, Pass)> {
     let pass = Pass::decode(headers.get(PASS_HEADER)?.to_str().ok()?)?;
     let keys = &lend.terms.keys;
-    let by = keys.iter().find(|k| k.key.as_str() == pass.person)?;
+    let Some(by) = keys.iter().find(|k| k.key.as_str() == pass.person) else {
+        tracing::debug!(target: "door", signer = pass.person, lend = %lend.name, "door: the pass's signer is no key this lend lists, so the pass is judged as a group member's");
+        return None;
+    };
     Some((by.clone(), pass))
 }
 

@@ -1365,6 +1365,47 @@ async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
     assert_eq!(cli::open_to(dir, &mixed), open);
 }
 
+/// **A failed `unshare --key` says the key is still trusted.** A change
+/// to navidrome's settings under way elsewhere (its lock held shared, as a
+/// read holds it) lets `unshare --key` read the lend and refuses its
+/// change: the key is still listed, and no trace says it was taken away.
+/// Planted, watched failing: the trace said before the change.
+#[tokio::test]
+async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
+    use svrngs_node::lend::{self, LendName};
+    let (heard, _heard) = crate::node_common::heard("cli=debug");
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    let film = "a".repeat(64);
+    let trust = [
+        "trust",
+        "navidrome",
+        &film,
+        "--name",
+        "Film Club",
+        "--longest",
+        "120",
+    ];
+    says(&lender, &trust).await.unwrap();
+
+    let lock = std::fs::File::open(dir.join("locks/navidrome.lock")).unwrap();
+    lock.try_lock_shared().unwrap();
+    let failed = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    let words = failed.unwrap_err().to_string();
+    assert_eq!(
+        lend::read(dir, &nav).unwrap().unwrap().terms.keys.len(),
+        1,
+        "{words}"
+    );
+    let said = traced(&heard);
+    assert!(!said.contains("those keys taken away"), "{said}");
+    assert!(said.contains("the lend cannot be changed"), "{said}");
+    drop(lock);
+}
+
 /// **`share` says who a lend is open to** (LENDING_CLUB_BUILD I15), through
 /// `cli::open_to`, for groups only, keys only, both and neither: a lend in
 /// no group is paused only while it trusts no key, and once it trusts one
