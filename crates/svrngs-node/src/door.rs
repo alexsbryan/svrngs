@@ -1271,6 +1271,23 @@ struct Asker {
     until: Option<i64>,
 }
 
+impl Asker {
+    /// A person let in as themselves, no one's guest and held to no pass's
+    /// end; [`holder_of`] sets both for a pass's holder.
+    fn new(actor: PersonKey, device: String, joined: (String, Person), app: Option<Label>) -> Self {
+        let (group, person) = joined;
+        Self {
+            actor,
+            device: DeviceKey(device),
+            group,
+            person,
+            app,
+            host: None,
+            until: None,
+        }
+    }
+}
+
 /// One request through the door on the pass holders' protocol.
 async fn through_pass(
     State(door): State<Door>,
@@ -1391,13 +1408,9 @@ async fn holder_of(
     tracing::debug!(target: "door", holder = key, person = person.as_str(), lend = %lend.name, until,
         "door: a pass opens this lend until the earlier of its and its link's time, so its holder asks as the person who signed it");
     Ok(Asker {
-        app: Some(app),
-        device: DeviceKey(issuer),
-        actor,
-        group,
-        person,
         host,
         until: Some(until),
+        ..Asker::new(actor, issuer, (group, person), Some(app))
     })
 }
 
@@ -1607,15 +1620,7 @@ pub(crate) async fn lend_for(
                 tracing::debug!(target: "door", actor, "door: refused — the lender stands in no group held here");
                 return Err(LendRefusal::closed(LENDS_NOTHING));
             };
-            Asker {
-                actor: whose,
-                device: DeviceKey(actor),
-                group,
-                person,
-                app: Some(label.clone()),
-                host: None,
-                until: None,
-            }
+            Asker::new(whose, actor, (group, person), Some(label.clone()))
         }
         Who::Member(_) => {
             let Some((group, member)) = member_for(&door.rail, &lend, &actor) else {
@@ -1623,15 +1628,8 @@ pub(crate) async fn lend_for(
                     "door: refused — the dialer stands in no group this lend is lent to");
                 return Err(LendRefusal::closed(LENDS_NOTHING));
             };
-            Asker {
-                actor: PersonKey(member.person_key),
-                device: DeviceKey(actor),
-                group,
-                person: member.person,
-                app: None,
-                host: None,
-                until: None,
-            }
+            let whose = PersonKey(member.person_key);
+            Asker::new(whose, actor, (group, member.person), None)
         }
         Who::Holder(dialer) => holder_of(door, dialer, req.headers(), &lend).await?,
     };
