@@ -123,6 +123,12 @@ export async function lendsNow(record, { clock = Date.now, refresh = false } = {
   const seen = new Set();
   for (const group of groups) {
     const id = group.id;
+    // A group an older svrngs made changes no more, and svrngs answers 410
+    // for its lends (`older` in /v1/groups says why): it lends nothing.
+    if (group.older) {
+      note('skipped group', id, group.older);
+      continue;
+    }
     const body = await get(record, `/v1/lends?namespace=${encodeURIComponent(id)}`);
     for (const lend of body.lent || []) {
       const key = `${lend.person}\u0000${lend.key}\u0000${lend.name}\u0000${lend.origin}`;

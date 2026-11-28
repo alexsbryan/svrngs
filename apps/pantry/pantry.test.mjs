@@ -96,12 +96,15 @@ function svrngsOf(record) {
 }
 
 /** The record's stand-in; `held(n)` keeps its nth `/v1/lends` answer until it resolves. */
-async function group(lends, unlisted = {}, { held } = {}) {
+async function group(lends, unlisted = {}, { held, older = [] } = {}) {
   let asked = 0;
   const record = await standin(async (req, res) => {
     if (req.url === '/v1/groups') {
       return json(res, 200, {
-        groups: [...new Set(lends.map((l) => l.group))].map((id) => ({ id, name: id })),
+        groups: [
+          ...older.map((id) => ({ id, name: id, older: `${id} was made by an older svrngs` })),
+          ...[...new Set(lends.map((l) => l.group))].map((id) => ({ id, name: id })),
+        ],
       });
     }
     const at = new URL(req.url, 'http://record');
@@ -109,6 +112,8 @@ async function group(lends, unlisted = {}, { held } = {}) {
       asked += 1;
       if (held) await held(asked);
       const namespace = at.searchParams.get('namespace');
+      // svrngs answers 410 for a group an older svrngs made: nothing in it changes.
+      if (older.includes(namespace)) return json(res, 410, { error: 'made by an older svrngs' });
       fsLends(
         res,
         lends.filter((l) => l.group === namespace),
@@ -282,6 +287,27 @@ test('list names each lend by asking it, with whose computer, its address and it
   assert.equal(by.cy.protocol, 'neither');
   assert.match(by.cy.why, /\/v1\/models/);
   assert.match(by.cy.why, /MCP/);
+});
+
+test('a group an older svrngs made lends nothing, and the rest are still listed', async (t) => {
+  const ana = await modelLend({ id: 'coder' });
+  const lend = { group: 'g1', name: 'ana-coder', person: 'ana', origin: ana.origin };
+  const record = await group(
+    [{ ...lend, kind: 'llama-server', limit: null, using: 0 }],
+    {},
+    {
+      older: ['g0'],
+    },
+  );
+  t.after(() => Promise.all([ana.close(), record.close()]));
+
+  const found = await list({ record: record.client });
+
+  assert.deepEqual(
+    found.lends.map((l) => [l.group, l.models[0].as]),
+    [['g1', 'ana/coder']],
+  );
+  assert.ok(!record.requests.some((r) => r.path.includes('namespace=g0')));
 });
 
 // C2: one address, routed by model, every endpoint, everything else untouched.
