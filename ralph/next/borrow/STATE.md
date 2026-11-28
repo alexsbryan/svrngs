@@ -67,7 +67,7 @@ says, and is not trimmed to fit.
   check: `python3 scripts/lean_check.py`; `door`;
   `cargo test -p svrngs-node --lib`; `node web/tests/run.mjs unit`.
 
-- [ ] borrow-commands — depends [borrow-economize] — ONE UNIT (design,
+- [x] borrow-commands aba6907b9 — depends [borrow-economize] — ONE UNIT (design,
   "What was dropped" 4, 5 and 8; the trial's Q1 "Found"): what `club`
   built loses what only added friction.
   - `trust` loses `--longest`. svrngs sets the longest pass a key's entry
