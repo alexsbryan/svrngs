@@ -164,7 +164,7 @@ Carried from borrow-link to the rows after it:
   two requests share one connection, two computers holding one link both
   get in, and no debug trace or `/v1/rail/log` line carries the link.
 
-- [ ] borrow-stopped — depends [borrow-reach] — ONE UNIT (B5, B6): the
+- [x] borrow-stopped 3395bf107 — depends [borrow-reach] — ONE UNIT (B5, B6): the
   stop, said on the borrower's side, and a new link. The cut itself is
   club's and is not changed. A request under a key the library took away
   is refused by the door as it is today; the borrower's computer, which
