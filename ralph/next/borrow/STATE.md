@@ -41,7 +41,7 @@ trial's figure, split afterwards by putting files back one at a time.
 | borrow-link | +106 | measured at 18909bc0 (estimate was +25) |
 | borrow-reach | +75 | measured at 53b7d75b (estimate was +65) |
 | borrow-stopped | +15 | estimated |
-| borrow-limit | +20 | estimated |
+| borrow-limit | +23 | measured at d919b617 (estimate was +20) |
 | borrow-home-library | +15, +30 JavaScript | estimated |
 | borrow-home-borrower | +15, +30 JavaScript | estimated |
 | every other row | 0 | tests, terms, `demo/`, docs |
@@ -62,6 +62,12 @@ estimate 65 (borrow-stopped +15, borrow-limit +20, borrow-home-library
 +15, borrow-home-borrower +15). The seat raised borrow-reach's cap inside
 the envelope, as for borrow-link. A row that would cross 29,397 stops
 with `needs-human`, saying what is over and why; it is not trimmed.
+
+After borrow-limit (d919b617, 29,420 of 29,497): 77 left for the two
+home rows, which estimate 30 and +60 JavaScript (borrow-home-library +15,
++30 JavaScript; borrow-home-borrower +15, +30 JavaScript). The seat raised
+borrow-limit's cap inside the envelope, as for borrow-reach. A row that
+would cross 29,497 stops with `needs-human`, saying what is over and why.
 
 Carried from borrow-reach: a pasted link goes before the group path when
 the library is also in a group held here (`origin::serving`; tested by
