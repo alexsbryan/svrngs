@@ -285,7 +285,7 @@ Carried from borrow-link to the rows after it:
   check: `scripts/check.sh --fast` in the commit hook; every command the
   guide gives is run on a scratch node and its output is as written.
 
-- [ ] borrow-review-refusals — depends [borrow-stopped] — ONE UNIT (the seat's review, svrn-docs `rings/current/lending-club-diligence/BORROW_SECURITY_REVIEW.md` finding 1; B5, B6): a member's computer marks a link stopped only when its library says the key is no longer listed. Read the finding whole first, and reproduce it before changing anything.
+- [x] borrow-review-refusals 0c151a8d8 — depends [borrow-stopped] — ONE UNIT (the seat's review, svrn-docs `rings/current/lending-club-diligence/BORROW_SECURITY_REVIEW.md` finding 1; B5, B6): a member's computer marks a link stopped only when its library says the key is no longer listed. Read the finding whole first, and reproduce it before changing anything.
   - The door answers a pass from a key that is still listed, and refused
     for another reason (a clock apart, a pass too long, a clock it cannot
     read), with a refusal kind of its own, never the kind a removed key
