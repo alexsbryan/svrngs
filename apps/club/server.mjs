@@ -34,6 +34,16 @@
 // slot frees only when the model says, at `GET /slots`, that the slot no
 // longer runs: a stop the model has not finished still holds its slot.
 //
+// A retry is not a second job. svrngs tells a marked ask's mark
+// (`x-svrngs-ask`, a hash of the holder, the lend and the client's
+// `Idempotency-Key`), the same whichever ring's pass the retry comes under,
+// and the allocator keys each ask by that mark alone: a retry of an ask
+// that runs, waits or was answered starts nothing and is charged nothing,
+// to its ring or another. An answered ask is remembered until the window
+// it was charged in ends; one that never ran (it left the line, or the
+// model did not take it) is forgotten, so it may be asked again. An ask
+// with no mark is always a new one.
+//
 // The model backend gets the body, `content-type` and `accept`, and nothing
 // of svrngs (as apps/spot does). Its protocol is llama-server's: `id_slot`
 // names the slot a chat runs in.
@@ -158,6 +168,22 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
   const upstream = backend.replace(/\/$/, '');
   const pool = allocator({ ...terms, now });
   const line = [];
+  // Each marked ask, by its mark alone: `{ state }`, where state is
+  // 'waits', 'runs', or 'answered' with `until`, its window's end.
+  const asks = new Map();
+  const forget = ({ mark }) => mark && asks.delete(mark);
+  const remember = ({ mark }, state, until) => mark && asks.set(mark, { state, until });
+  const RETRIED = {
+    waits: 'this ask already waits in line',
+    runs: 'this ask is already running',
+    answered: 'this ask was already answered',
+  };
+  // What a retry of `mark` meets, or null when it is a new ask.
+  const retried = (mark) => {
+    for (const [m, a] of asks) if (a.state === 'answered' && now() >= a.until) asks.delete(m);
+    const a = mark && asks.get(mark);
+    return a ? `${RETRIED[a.state]}, under the ring that first sent it` : null;
+  };
 
   const json = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -189,7 +215,8 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
       }
       line.splice(i, 1);
       if (ticket) run(waiting, ticket);
-      else
+      else {
+        forget(waiting);
         refuse(
           waiting.res,
           waiting.who,
@@ -197,6 +224,7 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
           `this ring's allowance is used up until ${resets.toISOString()}: ${why}`,
           { resets: resets.toISOString() },
         );
+      }
     }
   };
 
@@ -229,14 +257,18 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
       const at = line.indexOf(waiting);
       if (at < 0) return;
       line.splice(at, 1);
+      forget(waiting);
       log(`club: ${waiting.who}, left the line before it started`);
     });
   };
 
-  const run = async ({ who, charge, body, req, res }, ticket) => {
+  const run = async (asked, ticket) => {
+    const { who, charge, body, req, res } = asked;
+    remember(asked, 'runs');
     log(`club: ${who}, slot ${ticket.slot}, reserved ${charge}`);
     const settle = (used, how) => {
       const a = pool.settle(ticket, used ?? charge);
+      remember(asked, 'answered', a.resets.getTime());
       log(`club: ${who}, slot ${ticket.slot}, ${how}: ${a.spent} spent of ${a.allowance}`);
     };
     const free = (how) => {
@@ -272,11 +304,13 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     } catch (e) {
       if (halt.signal.aborted) return stop(0, 'closed before the model answered');
       settle(0, 'never started');
+      forget(asked);
       free('never started');
       return refuse(res, who, 502, `the model did not answer: ${e.cause?.code ?? e.message}`);
     }
     if (!answer.ok) {
       settle(0, `the model answered ${answer.status}`);
+      forget(asked);
       free(`the model answered ${answer.status}`);
       if (res.headersSent) return refuse(res, who, 502, `the model answered ${answer.status}`);
       res.writeHead(502, { 'content-type': 'application/json' });
@@ -340,7 +374,15 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
         'say max_tokens: the most this answer may use is what it reserves',
       );
 
-    const asked = { key, who, charge, body, req, res };
+    const asked = { key, who, charge, body, req, res, mark: told(req, 'x-svrngs-ask') };
+    const again = retried(asked.mark);
+    if (again)
+      return refuse(
+        res,
+        who,
+        409,
+        `${again}: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key`,
+      );
     const { ticket, refused, why, resets } = pool.take(key, charge);
     if (ticket) return run(asked, ticket);
     if (refused === 'spent') {
@@ -360,6 +402,7 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
       return refuse(res, who, 503, `try again soon, or ask with stream: true to wait: ${why}`);
     if (line.length >= queue)
       return refuse(res, who, 503, `try again soon: ${why}, and ${queue} already wait`);
+    remember(asked, 'waits');
     wait(asked, why);
   };
   return { handle, accountOf: pool.accountOf, slots: pool.slots, waiting: () => line.length };

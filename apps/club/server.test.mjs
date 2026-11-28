@@ -77,11 +77,11 @@ async function chat(port, key, body = { max_tokens: 60 }, headers = {}) {
  * bounded so a head held back fails here rather than hangs, its events as
  * they come, and its close, as the door's cut closes it.
  */
-async function held(port, key, body = { max_tokens: 60 }) {
+async function held(port, key, body = { max_tokens: 60 }, headers = {}) {
   const stop = new AbortController();
   const asked = fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-svrngs-vouched': key },
+    headers: { 'content-type': 'application/json', 'x-svrngs-vouched': key, ...headers },
     body: JSON.stringify({ messages: [], stream: true, ...body }),
     signal: stop.signal,
   });
@@ -432,4 +432,70 @@ test('I12: a closed chat stops its job, and its slot frees only when the model s
   assert.equal(after.jobs.at(-1).slot, 0);
   assert.equal(after.refused, 0);
   assert.equal(club.waiting(), 0);
+});
+
+test('I11: one ask is one job and one charge, whichever ring a retry comes under', async (t) => {
+  const m = await backend(t);
+  const club = await start(t, m);
+  const ask = (mark) => ({ 'x-svrngs-ask': mark });
+  // Marks as svrngs tells them: one for each ask, named for its holder.
+  const NORA = 'a5c'.repeat(21) + 'a';
+  const MEI = 'e1'.repeat(32);
+
+  // Nora asks under Film Club's pass, and the job runs.
+  const first = await chat(club.port, FILM_CLUB, { max_tokens: 60 }, ask(NORA));
+  assert.equal(first.status, 200);
+  assert.equal(club.accountOf(FILM_CLUB).reserved, 60);
+
+  // The same retry under the same ring, and under Waller Block's pass: no
+  // start, Film Club's charge unmoved, nothing charged to Waller Block.
+  for (const ring of [FILM_CLUB, WALLER_BLOCK]) {
+    const again = await chat(club.port, ring, { max_tokens: 60 }, ask(NORA));
+    assert.equal(again.status, 409, JSON.stringify(again.body));
+    assert.match(again.body.error.message, /this ask is already running.*new Idempotency-Key/);
+  }
+  assert.equal((await fixture(m, '/fixture')).starts, 1, 'a retry starts no second job');
+  assert.deepEqual(
+    [club.accountOf(FILM_CLUB).reserved, club.accountOf(WALLER_BLOCK).reserved],
+    [60, 0],
+  );
+
+  // Answered at 40, a retry under either ring is still the same ask.
+  await end(m, first, 40);
+  for (const ring of [FILM_CLUB, WALLER_BLOCK]) {
+    const again = await chat(club.port, ring, { max_tokens: 60 }, ask(NORA));
+    assert.equal(again.status, 409);
+    assert.match(again.body.error.message, /already answered/);
+  }
+  assert.equal((await fixture(m, '/fixture')).starts, 1);
+  assert.deepEqual([club.accountOf(FILM_CLUB).spent, club.accountOf(WALLER_BLOCK).spent], [40, 0]);
+
+  // Another ask is another job; one with no mark is always new.
+  const mei = await chat(club.port, FILM_CLUB, { max_tokens: 10 }, ask(MEI));
+  assert.equal(mei.status, 200);
+  await end(m, mei, 10);
+  const unmarked = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(unmarked.status, 200);
+  await end(m, unmarked, 10);
+  assert.equal((await fixture(m, '/fixture')).starts, 3);
+
+  // An ask that left the line never ran, so it may be asked again.
+  const LEFT = 'c3'.repeat(32);
+  const running = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  const queued = await held(club.port, FILM_CLUB, { max_tokens: 10 }, ask(LEFT));
+  await queued.said(/waits in line/);
+  const busy = await chat(club.port, WALLER_BLOCK, { max_tokens: 10 }, ask(LEFT));
+  assert.equal(busy.status, 409, 'it waits in line, so its retry is refused');
+  assert.match(busy.body.error.message, /already waits in line/);
+  queued.close();
+  await said(club, /left the line before it started/);
+  const retry = await chat(club.port, WALLER_BLOCK, { max_tokens: 10 }, ask(LEFT));
+  assert.equal(retry.status, 200, 'it never ran, so it is a new ask');
+  assert.equal(club.accountOf(WALLER_BLOCK).reserved, 10);
+  running.close();
+
+  // At its window's end an answered ask is forgotten.
+  club.clock.at = Date.parse('2026-11-28T11:00:00Z');
+  const fresh = await chat(club.port, FILM_CLUB, { max_tokens: 10 }, ask(NORA));
+  assert.equal(fresh.status, 200);
 });

@@ -41,6 +41,16 @@ refuses a request without it. It never learns a person.
 - A closed connection stops its job. The slot frees only when the model
   says at `GET /slots` that it no longer runs that slot (the allocator asks
   every 100 ms), so a stop still under way holds its slot.
+- A retry is not a second job. svrngs tells a marked ask's mark
+  (`x-svrngs-ask`, from the holder, the lend and the client's
+  `Idempotency-Key`), the same whichever ring's pass the retry comes
+  under. The allocator keys each ask by that mark alone, so a retry of an
+  ask that runs, waits or was answered is refused `409`: it starts nothing,
+  and nothing is charged to its ring or another. An answered ask is
+  remembered until the window it was charged in ends. One that never ran
+  (it left the line, or the model did not take it) may be asked again. To
+  ask again on purpose, send a new `Idempotency-Key`; an ask with none is
+  always new.
 - Each key's spending starts again every `--window` seconds, counted from
   the allocator's start.
 - The model gets the body, `content-type` and `accept`; nothing of svrngs.
