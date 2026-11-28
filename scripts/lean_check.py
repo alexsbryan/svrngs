@@ -1215,10 +1215,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # `trust` and `unshare --key`, each refusal with its fix, and `open_to`,
 # the sentence saying who a lend is open to (+147, inside the queue's
 # envelope). 29,088.
+# Admission by a listed key (club-admit, 2026-11-28): `Opened`, a closed
+# set chosen once; `vouched_by` through Eudoxia's `lend::vouch`;
+# `carry_vouched`, as nobody with no credential; and the watch's arm for
+# the entry that let it in (+98, inside the queue's envelope). 29,186.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29089,
+    ".": 29187,
 
     "js": 8878,
 

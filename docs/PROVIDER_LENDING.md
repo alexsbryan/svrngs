@@ -96,8 +96,8 @@ admitted use    = current approved interface + live grant for that label and key
   without the [`share` group selection](../crates/svrngs/src/cli.rs#L1977-L1987).
   Validate the mode at load and write. Keep `groups: []` paused, existing
   group and visit rules intact, and provider-mode files closed on downgrade.
-  Don't overload `Offered.group` or mix the two kinds of audience in one
-  interface in the first slice.
+  A lend's list may hold groups and keys. Each request is carried by the
+  kind of entry that let it in, a closed set chosen at admission.
 - Resolve verified group/visit versus provider evidence at the existing
   lend door. One resource decision selects the operation, forwarding
   identity/headers, credential and recheck provenance. Reuse the community
@@ -165,8 +165,9 @@ The fast gate stopped on the shared worktree's non-JavaScript ceiling
    approved localhost origin. Two granted keys from separate groups each
    open it. An ungranted key, a copied referral, an expired or withdrawn
    grant, a replay from another key, or a grant for another label cannot
-   make the protected origin count a request. An ordinary member pass is
-   not an alternative way into provider mode. Revoke one key on an open
+   make the protected origin count a request. A pass opens a lend by key
+   only when the key that signed it is one the lend lists. Any other pass
+   is refused as before. Revoke one key on an open
    connection; it cannot make another request and its live response ends
    within a measured bound, while the other key continues. Use the door's
    counting origin and live-answer fixture; plant a dropped key/label bind

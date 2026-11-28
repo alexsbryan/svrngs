@@ -45,7 +45,8 @@ laptop, and it opens* (svrn-docs `rings/current/IN_THE_BROWSER.md`; §3,
 
 **For developers:** *anything you can run on localhost, you can share with
 your group.* The group is the platform. An app gets three things and needs
-nothing else: the person asking, verified, in request headers; a shared
+nothing else: who asks, verified, in request headers: a person, or only
+which key vouched; a shared
 record that outlives the computer it runs on; and reach to every member's
 computer. No login, no SDK, no bundle. A key is who someone is and a name is
 a claim — canon's rule for its own ledger too (`~/dev/canon` `a6960fc`,
@@ -165,7 +166,8 @@ web UI — is an app like any other. What the group may do with it is its
 *lend declaration*, kept as data on the lender's computer: a secret the
 door injects and never lets out, in place of the client's own header of its
 name (a lend with no secret leaves each browser's own), the paths it
-refuses, how many people may use it at once, and the groups it is lent to.
+refuses, how many people may use it at once (a request let in by a key is
+nobody and is not counted), and the groups it is lent to.
 *A lend opens only to who its lender listed* (docs/LENDING_SCOPE.md):
 groups the lender is in, by their stable ids in `groups`, and keys the
 lender trusts, in `keys`, each with the lender's name for it, the longest
@@ -962,7 +964,13 @@ alike:**
     From them an app writes a link into itself, `<page>#open=<label>&at=<path>`,
     which the group's page opens on a phone and a computer's home page opens
     pasted. That it opens for the group's people alone is the app's check of
-    who asks, as on any request.
+    who asks, as on any request;
+  - a request let in by a key the lender trusts names nobody:
+    `x-svrngs-vouched`, the key that vouched; `x-svrngs-ask`, a mark of the
+    ask, when the client sent an `Idempotency-Key`; and `x-svrngs-label`,
+    and none of the headers above. It is a read or a declared send and
+    carries no credential. Never read a request with no `x-svrngs-key` as
+    the owner's.
 - *The people in the group*, one row per key, each key one an app may seal
   to, with its person's first key.
 - *The record*, over a loopback API on the member's own node: append, read,

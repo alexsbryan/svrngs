@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! A lend opened by a key its lender lists (DESIGN §3, "A lend opens only
+//! to who its lender listed"): a pass that key signed, naming the lend as
+//! its own app, opens it to the pass's holder, carried as nobody. A's
+//! `shelf` lists Film Club's key and Waller Block's beside its group, the
+//! house, and keeps a secret of its own; bo (key 2) stands in the house,
+//! and a third entry lists bo's key too, so one signer is both a member and
+//! a listed key. Nora, Mei and Kim stand in no group held here.
+//!
+//! The rules a listed key's pass is judged by are Eudoxia's
+//! (`lend::vouch`, judged there rule by rule); here, that the door states
+//! them truly, chooses the entry of the key that signed, and carries what
+//! it lets in with none of the lender's credential and no person.
+
+use super::live::{ends_within, opened};
+use super::{actor_of, ask, header_values, origins, pass, signing, unix_now, World, NS, SECRET};
+use std::time::Duration;
+use svrngs_core::alpn::Alpn;
+use svrngs_core::pass::{Label, Pass};
+
+const FILM: u8 = 30;
+const WALLER: u8 = 31;
+/// A key no lend lists.
+const OTHER: u8 = 32;
+const NORA: u8 = 20;
+const MEI: u8 = 21;
+const KIM: u8 = 23;
+/// Bo's key in the house, listed by the shelf as well.
+const BO: u8 = 2;
+
+/// A, lending the streaming origin as `shelf` to the house and to the
+/// keys of Film Club, Waller Block and bo, with its secret: the origin's
+/// heads, and the shelf's label.
+async fn lending_by_key() -> (World, std::sync::Arc<std::sync::Mutex<Vec<String>>>, Label) {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::streaming_origin().await;
+    let entry = |seed: u8, name: &str| serde_json::json!({ "key": actor_of(&signing(seed)), "name": name, "longest": 120, "since": 1 });
+    world.lend(
+        "shelf",
+        serde_json::json!({ "port": origin.port(), "kind": "k", "refused": ["/Auth/Keys"], "groups": [NS],
+            "sends": ["POST /v1/chat"],
+            "keys": [entry(FILM, "Film Club"), entry(WALLER, "Waller Block"), entry(BO, "Bo's ring")] }),
+    );
+    world.secret("shelf", "authorization", SECRET);
+    let label = world.label("shelf");
+    (world, heads, label)
+}
+
+/// `by`'s pass to `holder` for `label` alone, lasting `secs`.
+fn pass_for(by: u8, holder: u8, label: &Label, secs: i64) -> String {
+    pass(by, holder, label, &[], unix_now() + secs)
+}
+
+/// The value of `name` in `head`, the values joined.
+fn one(head: &str, name: &str) -> String {
+    header_values(head, name).join(",")
+}
+
+/// Nothing in `head` tells the service who asks, nor hands it the lend's
+/// secret: only the key that vouched, the ask's mark and the label.
+fn told_nobody(head: &str, holder: u8) {
+    for absent in [
+        "x-svrngs-person",
+        "x-svrngs-key",
+        "x-svrngs-user",
+        "x-svrngs-device",
+        "x-svrngs-app",
+        "x-svrngs-pages",
+        "x-svrngs-pass",
+        "x-svrngs-share",
+        "authorization",
+    ] {
+        assert!(
+            header_values(head, absent).is_empty(),
+            "{absent} told: {head}"
+        );
+    }
+    assert!(
+        !head.contains("a-key-1234"),
+        "the lend's secret told: {head}"
+    );
+    assert!(
+        !head.contains(&actor_of(&signing(holder))),
+        "the holder's key told: {head}"
+    );
+}
+
+#[tokio::test]
+async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
+    let (world, heads, label) = lending_by_key().await;
+    let at = |key: u8| world.as_key(key, Alpn::Lend);
+    let (nora, mei, kim) = (at(NORA).await, at(MEI).await, at(KIM).await);
+    let chat = format!("/lend/{label}/v1/chat");
+    let retry = "Idempotency-Key: r1\r\nX-Svrngs-Vouched: forged\r\nX-Svrngs-Person: forged\r\n";
+
+    // Nora asks once under each key: the service is told which, and
+    // nothing of her. The same retry under the other key is the same ask.
+    for by in [FILM, WALLER] {
+        let reply = ask(
+            nora,
+            "POST",
+            &chat,
+            &format!("{}{retry}", pass_for(by, NORA, &label, 60)),
+        )
+        .await;
+        assert_eq!(reply.status, 200, "{}", reply.text);
+    }
+    let told = heads.lock().unwrap().clone();
+    assert_eq!(told.len(), 2);
+    assert_eq!(one(&told[0], "x-svrngs-vouched"), actor_of(&signing(FILM)));
+    assert_eq!(
+        one(&told[1], "x-svrngs-vouched"),
+        actor_of(&signing(WALLER))
+    );
+    assert_eq!(one(&told[0], "x-svrngs-ask"), one(&told[1], "x-svrngs-ask"));
+    assert_eq!(one(&told[0], "x-svrngs-ask").len(), 64);
+    for head in &told {
+        told_nobody(head, NORA);
+        assert_eq!(one(head, "x-svrngs-label"), label.to_string());
+    }
+    eprintln!(
+        "Nora, one ask under each key, told only {:?}",
+        told[0]
+            .lines()
+            .filter(|l| l.to_ascii_lowercase().starts_with("x-svrngs"))
+            .collect::<Vec<_>>()
+    );
+
+    // Mei's ask, the same retry id, is another ask; with no Idempotency-Key, no mark.
+    let reply = ask(
+        mei,
+        "POST",
+        &chat,
+        &format!("{}{retry}", pass_for(FILM, MEI, &label, 60)),
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let reply = ask(
+        mei,
+        "GET",
+        &format!("/lend/{label}/x"),
+        &pass_for(FILM, MEI, &label, 60),
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let told = heads.lock().unwrap().clone();
+    assert_ne!(one(&told[2], "x-svrngs-ask"), one(&told[0], "x-svrngs-ask"));
+    assert!(
+        header_values(&told[3], "x-svrngs-ask").is_empty(),
+        "{}",
+        told[3]
+    );
+    let started = told.len();
+
+    // Each of these reaches nothing.
+    let other = world.label("booth");
+    let wide = Pass::sign(
+        &signing(FILM),
+        &actor_of(&signing(MEI)),
+        (other, vec![label.clone()]),
+        unix_now() + 60,
+    );
+    let wide = format!("x-svrngs-pass: {}\r\n", wide.encode());
+    let mei_s = pass_for(FILM, MEI, &label, 60);
+    let link = Pass::sign(
+        &signing(MEI),
+        &actor_of(&signing(KIM)),
+        (label.clone(), vec![]),
+        unix_now() + 60,
+    );
+    let linked = format!("{mei_s}x-svrngs-link: {}\r\n", link.encode());
+    let x = format!("/lend/{label}/x");
+    let refused = [
+        (
+            "Kim replays Mei's pass",
+            kim,
+            "GET",
+            x.clone(),
+            mei_s.clone(),
+            "pass",
+        ),
+        (
+            "Kim with Mei's pass and her link to him",
+            kim,
+            "GET",
+            x.clone(),
+            linked.clone(),
+            "pass",
+        ),
+        (
+            "Mei's pass with a link",
+            mei,
+            "GET",
+            x.clone(),
+            linked,
+            "pass",
+        ),
+        (
+            "a pass from a key nobody lists",
+            kim,
+            "GET",
+            x.clone(),
+            pass_for(OTHER, KIM, &label, 60),
+            "pass",
+        ),
+        (
+            "no pass (a copied reference)",
+            kim,
+            "GET",
+            x.clone(),
+            String::new(),
+            "pass",
+        ),
+        (
+            "a pass for another app that reads this",
+            mei,
+            "GET",
+            x.clone(),
+            wide,
+            "pass",
+        ),
+        (
+            "a pass longer than the lender accepts",
+            mei,
+            "GET",
+            x.clone(),
+            pass_for(FILM, MEI, &label, 3600),
+            "pass",
+        ),
+        (
+            "a write",
+            mei,
+            "POST",
+            format!("/lend/{label}/v1/other"),
+            mei_s.clone(),
+            "closed",
+        ),
+        (
+            "a send with a query",
+            mei,
+            "POST",
+            format!("{chat}?x=1"),
+            mei_s.clone(),
+            "closed",
+        ),
+        (
+            "an upgrade",
+            mei,
+            "GET",
+            x.clone(),
+            format!("{mei_s}Connection: Upgrade\r\nUpgrade: websocket\r\n"),
+            "closed",
+        ),
+        (
+            "a path the lend refuses",
+            mei,
+            "GET",
+            format!("/lend/{label}/Auth/Keys"),
+            mei_s.clone(),
+            "closed",
+        ),
+        (
+            "its sign-in",
+            mei,
+            "GET",
+            format!("/lend/{label}/.svrngs/oidc/authorize"),
+            mei_s.clone(),
+            "closed",
+        ),
+    ];
+    for (what, at, method, path, headers, kind) in refused {
+        let reply = ask(at, method, &path, &headers).await;
+        assert_eq!(
+            (reply.status, header_values(&reply.text, "x-svrngs-refused")),
+            (403, vec![kind]),
+            "{what}: {}",
+            reply.text
+        );
+        eprintln!("refused, {kind}: {what}");
+    }
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        started,
+        "a refused request reached the service"
+    );
+    world.a.net().close().await;
+}
+
+#[tokio::test]
+async fn a_group_s_request_is_carried_as_before_and_a_listed_member_s_pass_as_nobody() {
+    let (world, heads, label) = lending_by_key().await;
+    let bo = world.as_key(BO, Alpn::Member).await;
+    let reply = ask(bo, "GET", "/lend/shelf/x", "").await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let head = heads.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(header_values(&head, "x-svrngs-person"), ["bo"], "{head}");
+    assert_eq!(header_values(&head, "authorization"), [SECRET], "{head}");
+    assert!(
+        header_values(&head, "x-svrngs-vouched").is_empty(),
+        "{head}"
+    );
+
+    // Bo's key signs Nora a pass: it is a listed key's, so she is let in
+    // by that entry alone, as nobody, though its signer stands in the house.
+    let nora = world.as_key(NORA, Alpn::Lend).await;
+    let reply = ask(
+        nora,
+        "GET",
+        &format!("/lend/{label}/x"),
+        &pass_for(BO, NORA, &label, 60),
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let head = heads.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        one(&head, "x-svrngs-vouched"),
+        actor_of(&signing(BO)),
+        "{head}"
+    );
+    told_nobody(&head, NORA);
+    eprintln!(
+        "bo as a member: told as bo, with the secret; bo's listed key's pass: told as nobody"
+    );
+    world.a.net().close().await;
+}
+
+#[tokio::test]
+async fn a_listed_key_s_pass_lapsing_under_an_open_answer_ends_it() {
+    let (world, _, label) = lending_by_key().await;
+    let mei = world.as_key(MEI, Alpn::Lend).await;
+    let head = format!(
+        "GET /lend/{label}/stream HTTP/1.1\r\n{}",
+        pass_for(FILM, MEI, &label, 2)
+    );
+    let mut answer = opened(mei, &head).await;
+    let ended = ends_within(&mut answer, Duration::from_secs(5)).await;
+    eprintln!("a 2 s pass under an open answer: ended after {ended:?}");
+    assert!(
+        ended.is_some_and(|d| d <= Duration::from_millis(3500)),
+        "{ended:?}"
+    );
+    world.a.net().close().await;
+}

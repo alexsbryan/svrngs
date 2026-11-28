@@ -25,6 +25,7 @@
 mod club;
 #[path = "../common/mod.rs"]
 mod common;
+mod key;
 mod lists;
 mod live;
 mod newcomer;
