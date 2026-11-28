@@ -166,6 +166,17 @@ impl Proc {
         Ok(proc)
     }
 
+    /// A process this module did not start, listening on `port`, whose
+    /// lines are not read.
+    pub(super) fn ran(child: tokio::process::Child, port: u16) -> Self {
+        Proc {
+            child,
+            stdin: None,
+            said: Arc::new(Mutex::new(Vec::new())),
+            port,
+        }
+    }
+
     pub(super) fn lines(&self) -> Vec<String> {
         self.said.lock().unwrap().clone()
     }
