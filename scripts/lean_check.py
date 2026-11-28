@@ -1239,10 +1239,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # lender read by one `lender_of` after a listing (-1); the link box drawn
 # by its place's props with no wrapper (-1 JavaScript). Core 3,529; 29,197;
 # JS 8,884.
+# The library makes a borrow link (borrow-link, 2026-11-28): a link that
+# says it is one and carries the lend and two names, read back
+# (svrngs-node borrow.rs, +79); `trust --from` makes it and prints it
+# (cli.rs, +32); a borrow link or a guest's given to join is told what it
+# is (home.rs, join.rs, -3); inside the queue's envelope. 29,295.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29198,
+    ".": 29296,
 
     "js": 8885,
 

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! A borrow link (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "The
+//! model"): the key a group borrows one lend by. The library draws a link
+//! as it draws any ([`crate::invite::draw`]), lists the key the link's
+//! secret derives ([`Token::key`]) on that one lend under the name its
+//! librarian typed ([`lend::trust`]), and keeps nothing of the secret:
+//! the lend's list holds the key's public half, as it holds any key's. No
+//! route takes the link at the library; whoever holds it signs passes
+//! with its key.
+//!
+//! `svrngs://borrow/<token>?lend=&from=&to=` says what it is, and carries
+//! the lend's label, the library's name and the group's, so the
+//! borrower's computer asks nobody what it is for.
+
+use crate::lend::{self, LendError, LendName, Trusting};
+use svrngs_core::link::{Link, Token};
+
+/// A borrow link's prefix, before its token.
+pub const PREFIX: &str = "svrngs://borrow/";
+
+/// A borrow link, as made and as read back: its token, the lend it
+/// opens, and the names the librarian typed, the library's and the group's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Borrow {
+    pub token: Token,
+    pub lend: LendName,
+    pub from: String,
+    pub to: String,
+}
+
+/// Whether `words` are a name a person typed: something, and no control
+/// character, which would break the line the name is said on.
+pub fn said(words: &str) -> bool {
+    !words.trim().is_empty() && !words.chars().any(char::is_control)
+}
+
+impl Borrow {
+    pub fn encode(&self) -> String {
+        let said = |w: &str| form_urlencoded::byte_serialize(w.as_bytes()).collect::<String>();
+        let (lend, from, to) = (said(self.lend.as_str()), said(&self.from), said(&self.to));
+        let token = self.token.encode();
+        format!("{PREFIX}{token}?lend={lend}&from={from}&to={to}")
+    }
+
+    /// The link [`Self::encode`] wrote, or `None`: another kind of link,
+    /// one cut short, or one naming other than a lend, a library and a
+    /// group, in that order.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let (token, query) = raw.trim().strip_prefix(PREFIX)?.split_once('?')?;
+        let named: Vec<_> = form_urlencoded::parse(query.as_bytes()).collect();
+        let named: Vec<(&str, &str)> = named.iter().map(|(k, v)| (&**k, &**v)).collect();
+        let (lend, from, to) = match named[..] {
+            [("lend", l), ("from", f), ("to", t)] if said(f) && said(t) => (l, f, t),
+            _ => {
+                tracing::debug!(target: "borrow", "borrow: refused — a link naming other than a lend, a library and a group");
+                return None;
+            }
+        };
+        let (token, lend) = (Token::decode(token)?, LendName::parse(lend).ok()?);
+        tracing::debug!(target: "borrow", %lend, "borrow: a link read");
+        let (from, to) = (from.to_string(), to.to_string());
+        Some(Self {
+            token,
+            lend,
+            from,
+            to,
+        })
+    }
+}
+
+/// The link for `to` to borrow `name` from `from`, this computer, at
+/// `issuer` and `relays`: drawn, and its key listed on that lend alone in
+/// `to`'s name. The lend's refusal when it lists nothing new: unlent here,
+/// not a page, or a key in `to`'s name listed already.
+pub fn lend_to(
+    data_dir: &std::path::Path,
+    (issuer, relays): (crate::iroh::PublicKey, Vec<svrngs_core::relay::Url>),
+    name: &LendName,
+    to: String,
+    from: String,
+) -> Result<Result<Borrow, Trusting>, LendError> {
+    let token = crate::invite::draw(issuer, relays.into_iter().take(2).collect());
+    let key = lend::Signer::parse(&crate::actor_of(&token.key()))?;
+    let found = lend::trust(data_dir, name, key, to.clone())?;
+    tracing::debug!(target: "borrow", lend = %name, ?found, "borrow: a link made, or why not");
+    let lend = name.clone();
+    let made = Borrow {
+        token,
+        lend,
+        from,
+        to,
+    };
+    Ok(Some(made).filter(|_| found == Trusting::Added).ok_or(found))
+}
+
+/// The group's link in `raw`, for joining; else the words for a link of
+/// another kind, a borrow link or a guest's, and `None` for no whole link.
+pub fn joining(raw: &str) -> Result<Link, Option<String>> {
+    let visit = Link::parse(&raw.replacen("#visit=", "#", 1)).filter(|_| raw.contains("#visit="));
+    let why = match (Borrow::parse(raw), visit) {
+        (Some(b), _) => format!("That link lends {} to {} from {}.", b.lend, b.to, b.from),
+        (None, Some(_)) => "That link is for a visit: open it in a browser.".into(),
+        (None, None) => return Link::parse(raw).ok_or(None),
+    };
+    tracing::debug!(target: "borrow", why, "borrow: refused — a link of another kind given to join");
+    Err(Some(format!("{why} It does not join a group.")))
+}
+
+#[cfg(test)]
+#[path = "borrow_tests.rs"]
+mod tests;

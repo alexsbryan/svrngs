@@ -1440,3 +1440,76 @@ async fn share_status_says_who_a_lend_is_open_to() {
     let groups = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
     assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
 }
+
+/// **`trust --from` makes a borrow link** (svrn-docs
+/// rings/current/LENDING_CLUB_BORROW.md, "What is reused, and what is
+/// new" 1): `trust navidrome --name "Film Club" --from "Elm Street
+/// Library"` lists one key in Film Club's name on navidrome, the key the
+/// link carries, and prints the link, which reads back to the lend and
+/// both names; nothing else it prints is the key. A second link for Film
+/// Club is refused with how to make a new one, and lists nothing; the
+/// link given to `join` is told what it is.
+#[tokio::test]
+async fn trust_from_makes_one_borrow_link_for_a_group_and_lists_its_key() {
+    use svrngs_node::borrow::Borrow;
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    let keys = || lend::read(dir, &nav).unwrap().unwrap().terms.keys;
+    shares(&lender, &["4533"]).await.unwrap();
+
+    let args = [
+        "trust",
+        "navidrome",
+        "--name",
+        "Film Club",
+        "--from",
+        "Elm Street Library",
+    ];
+    let said = says(&lender, &args).await.unwrap();
+    eprintln!("{said}");
+    let link = said.lines().last().unwrap();
+    let made = Borrow::parse(link).expect("the last line is the link");
+    assert_eq!(made.lend, nav);
+    assert_eq!(
+        (made.from.as_str(), made.to.as_str()),
+        ("Elm Street Library", "Film Club")
+    );
+    let key = svrngs_node::actor_of(&made.token.key());
+    let listed = keys();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (listed[0].key.as_str(), listed[0].name.as_str()),
+        (key.as_str(), "Film Club")
+    );
+    assert!(
+        !said.contains(&key),
+        "the key printed apart from the link: {said}"
+    );
+    let open = "navidrome is open to whoever holds a pass from Film Club.";
+    assert!(said.starts_with(open), "{said}");
+    assert!(
+        said.contains("Anyone they pass the link to can use it too, until you stop it"),
+        "{said}"
+    );
+
+    let again = says(&lender, &args).await;
+    let words = "navidrome has a link for Film Club already. To make a new one, stop the first with `svrngs unshare navidrome --key \"Film Club\"`, then run this again";
+    assert!(
+        matches!(&again, Err(e @ Refusal::Refused(Refused::Linked(..))) if e.to_string() == words),
+        "{again:?}"
+    );
+    assert_eq!(keys().len(), 1, "a second link for one name lists nothing");
+
+    for (args, why) in [
+        (&["trust", "navidrome", "--name", "Film Club", "--from", " "][..], "trust wants a lend, then the key"),
+        (&["trust", "navidrome", "--from", "Elm Street Library"], "trust wants --name"),
+        (&["join", link], "That link lends navidrome to Film Club from Elm Street Library. It does not join a group."),
+    ] {
+        let argv = std::iter::once("svrngs").chain(args.iter().copied());
+        let refused = cli::parse(argv.map(str::to_string)).unwrap_err();
+        assert!(refused.contains(why), "{args:?}: {refused}");
+    }
+}

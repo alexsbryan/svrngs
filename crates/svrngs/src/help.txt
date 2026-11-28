@@ -135,6 +135,14 @@ after it, and it checks that the new schema.sql only adds to that one's.
       only, keeping the rest; with --key, stop trusting that key, by the
       key or the name you gave it.
 
+  svrngs trust <name> --name <group> --from <library>
+      Make a link that lends <name> to <group>, from <library>: your
+      library's name, as they will read it. Send them the link. They can
+      use <name>, as lent; they cannot see your files, your other
+      programs, or who else borrows it. Anyone they pass the link to can
+      use it too, until `svrngs unshare <name> --key <group>` stops it.
+      One link for each group; only a page lent from a port lends this way.
+
   svrngs trust <name> <key> --name <words>
       Open <name> also to whoever holds <key>: a group outside yours.
       --name is your words for whose key it is. They can use <name>, as

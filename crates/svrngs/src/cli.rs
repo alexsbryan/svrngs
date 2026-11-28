@@ -16,6 +16,7 @@
 //!                                          lend a service on this computer
 //! svrngs unshare <name> [--group G]... [--key K]...
 //!                                          stop lending it, or to G or K only
+//! svrngs trust <name> --name G --from L  a link that lends it to the group G, from L
 //! svrngs trust <name> <key> --name W
 //!                                          open it to whoever holds a pass from <key>
 //! svrngs approve <name> [--pid I@S] [--token T] [--ask-after-restart]
@@ -228,6 +229,9 @@ pub enum Verb {
     Unshare(LendName, Vec<String>, Vec<String>),
     /// `trust`: a key the lend opens to, and its lender's words for it.
     Trust(LendName, lend::Signer, String),
+    /// `trust --from`: a link that lends it to a group, the group's name
+    /// and the library's (svrngs_node::borrow).
+    LendTo(LendName, String, String),
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
     /// `--token` what a lend's list showed of it (`Offered::token`), and
@@ -315,7 +319,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut upload = None;
     let mut reads = Vec::new();
     let (mut folder, mut groups, mut keys) = (None, Vec::new(), Vec::new());
-    let mut words = None;
+    let (mut words, mut from) = (None, None);
     let mut asks = None;
     let (mut pid, mut token) = (None, None);
     let mut replace = false;
@@ -340,6 +344,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--joined" => matches!(verb.as_str(), "remove" | "handover"),
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
+            "--from" => verb == "trust",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -364,6 +369,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 relays.push(svrngs_node::relay::parse(&url).map_err(|_| not("a relay's address"))?);
             }
             "--name" if verb == "trust" => words = Some(raw),
+            "--from" if valued => from = Some(raw),
             "--name" => name = Some(lend_name(&raw).map_err(|why| format!("--name {why}"))?),
             "--program" | "--kind" => kind = Some(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
             "--pid" => {
@@ -495,9 +501,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         }
         "join" => {
             let raw = positional.ok_or("join wants a link: `svrngs join <link>`")?;
-            let link = Link::parse(&raw).ok_or_else(|| {
-                format!("`{raw}` is not a whole link; copy all of it, to the end")
-            })?;
+            let whole = format!("`{raw}` is not a whole link; copy all of it, to the end");
+            let link = svrngs_node::borrow::joining(&raw).map_err(|why| why.unwrap_or(whole))?;
             Ok(Verb::Join {
                 link: Box::new(link),
                 person,
@@ -549,17 +554,21 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         ),
         "unshare" => Ok(Verb::Unshare(lent("unshare")?, groups, keys)),
         "trust" => {
-            let want =
-                |what| format!("trust wants {what}: `svrngs trust <lend> <key> --name <words>`");
-            let (Some(_), [key]) = (&positional, &more[..]) else {
-                return Err(want("a lend, then the key it opens to"));
+            let want = |what| {
+                format!("trust wants {what}: `svrngs trust <lend> --name <group> --from <library>`, or `svrngs trust <lend> <key> --name <words>`")
             };
-            let key = lend::Signer::parse(key).map_err(|e| e.to_string())?;
-            let said = |w: &String| !w.trim().is_empty() && !w.chars().any(char::is_control);
+            let said = |w: &String| svrngs_node::borrow::said(w);
             let words = words
                 .filter(said)
-                .ok_or_else(|| want("--name, your words for whose key it is"))?;
-            Ok(Verb::Trust(lent("trust")?, key, words))
+                .ok_or_else(|| want("--name, whose it is"));
+            match (&positional, &more[..], from.filter(said)) {
+                (Some(_), [key], None) => {
+                    let key = lend::Signer::parse(key).map_err(|e| e.to_string())?;
+                    Ok(Verb::Trust(lent("trust")?, key, words?))
+                }
+                (Some(_), [], Some(from)) => Ok(Verb::LendTo(lent("trust")?, words?, from)),
+                _ => Err(want("a lend, then the key it opens to, or --from")),
+            }
         }
         "approve" => Ok(Verb::Approve(lent("approve")?, pid, token, ask)),
         "room" => {
@@ -677,6 +686,8 @@ pub enum Refused {
     Readers(LendName, String),
     #[error("you lend nothing called {name} from this computer{}", lent_now(.lent))]
     NotLent { name: LendName, lent: Vec<LendName> },
+    #[error("{0} has a link for {1} already. To make a new one, stop the first with `svrngs unshare {0} --key \"{1}\"`, then run this again")]
+    Linked(LendName, String),
     #[error("{0} trusts that key, or a key by that name, already. To give it another name, take it away with `svrngs unshare {0} --key <key>`, then trust it again")]
     Listed(LendName),
     #[error("{0} is not a page lent from a port here (it is lent with --udp or --tcp, or from a group's folder), and a pass from a key opens only such a page: lend the page with `svrngs share <port>`, then trust the key")]
@@ -886,6 +897,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
         Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
+        Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         Verb::Ask(route, body) => {
@@ -1836,6 +1848,9 @@ pub enum Said {
     Trusted(LendName, String, String),
     /// `unshare --key`: the lend, and the words of each key taken away.
     Untrusted(LendName, Vec<String>),
+    /// `trust --from`: the lend, who it is open to now, the group's name,
+    /// and the link that lends it to them.
+    Lent(LendName, String, String, String),
     /// `room`: each lend on for the room, and where it is served or why not.
     Room(Vec<room::InRoom>),
     /// `remove` or `handover` (U7): what happened to `person` in `group`.
@@ -2040,6 +2055,11 @@ impl std::fmt::Display for Said {
             Said::Trusted(name, open, words) => {
                 writeln!(f, "{name} is open to {open}.")?;
                 writeln!(f, "{words} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. `svrngs unshare {name} --key \"{words}\"` stops them.")
+            }
+            Said::Lent(name, open, to, link) => {
+                writeln!(f, "{name} is open to {open}.")?;
+                writeln!(f, "{to} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. Anyone they pass the link to can use it too, until you stop it: `svrngs unshare {name} --key \"{to}\"`. Send {to} this link:")?;
+                writeln!(f, "{link}")
             }
             Said::Untrusted(name, words) => writeln!(f, "A pass from {} no longer opens {name}.", words.join(" or ")),
             Said::Removal {
@@ -2376,6 +2396,31 @@ pub fn trust(
     let lend = lend::read(root, name).map_err(unkept(name, "trusts that key now"))?;
     let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
     Ok(Said::Trusted(name.clone(), open, words))
+}
+
+/// `svrngs trust --from`: a link for `to` to borrow the lend `name` from
+/// `from`, this computer, reached at the build's relays
+/// ([`svrngs_node::borrow::lend_to`]), its key listed when this returns.
+pub fn lend_to(
+    root: &Path,
+    relay: &RelayConfig,
+    name: &LendName,
+    to: String,
+    from: String,
+) -> Result<Said, Refusal> {
+    let key = identity::load_or_generate_node_key(root)?;
+    let issuer = svrngs_node::iroh::SecretKey::from_bytes(&key.to_bytes()).public();
+    let lent = svrngs_node::borrow::lend_to(root, (issuer, relay.build()), name, to.clone(), from);
+    let made = lent.map_err(unkept(name, "lends to no one new"))?;
+    let link = match made {
+        Ok(made) => made.encode(),
+        Err(lend::Trusting::Listed) => return Err(Refused::Linked(name.clone(), to).into()),
+        Err(lend::Trusting::NotAPage) => return Err(Refused::NotAPage(name.clone()).into()),
+        Err(lend::Trusting::Unlent | lend::Trusting::Added) => return Err(not_lent(root, name)),
+    };
+    let lend = lend::read(root, name).map_err(unkept(name, "lends to them now"))?;
+    let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
+    Ok(Said::Lent(name.clone(), open, to, link))
 }
 
 /// `svrngs unshare <name> --key`: each key `named`, by its key or its

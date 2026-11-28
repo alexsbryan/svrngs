@@ -272,10 +272,10 @@ fn not_taken(status: StatusCode, kind: &str, error: String) -> Response {
 /// until the link's issuer has let this computer in — and its folder
 /// placed as a joiner's is ([`crate::folder::Folders::place`]).
 async fn joined_here(State(at): State<Asking>, Json(asked): Json<JoinAsk>) -> Handled {
-    let Some(link) = Link::parse(&asked.link) else {
-        let why = "That is not a whole link: paste all of it, to its end.".into();
-        return Err(not_taken(StatusCode::BAD_REQUEST, "no_link", why));
-    };
+    let link = crate::borrow::joining(&asked.link).map_err(|why| {
+        let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
+        not_taken(StatusCode::BAD_REQUEST, "no_link", why)
+    })?;
     let person = Name::parse(&asked.person).map_err(|why| why.to_string());
     let person = person.map_err(|why| not_taken(StatusCode::BAD_REQUEST, "no_name", why))?;
     let entered = at.host.join(&link, &person).await.map_err(|why| {

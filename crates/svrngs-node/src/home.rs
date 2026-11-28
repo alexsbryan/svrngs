@@ -1119,14 +1119,13 @@ struct Joining {
     person: String,
 }
 
-/// `link`, or the page's refusal of what is not a whole one.
+/// `link`, or the page's refusal of what is not a whole one, or is
+/// another kind ([`crate::borrow::joining`]).
 fn link_of(link: &str) -> Result<Link, Response> {
-    Link::parse(link).ok_or_else(|| {
-        tracing::debug!(target: "home", "home: refused — not a whole link");
-        LendRefusal::Closed.say(
-            StatusCode::BAD_REQUEST,
-            "That is not a whole link: paste all of it, to its end.",
-        )
+    crate::borrow::joining(link).map_err(|why| {
+        tracing::debug!(target: "home", "home: refused — not a whole group's link");
+        let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
+        LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why)
     })
 }
 
