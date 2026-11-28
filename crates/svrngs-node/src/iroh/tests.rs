@@ -254,7 +254,7 @@ async fn a_member_that_does_not_admit_this_computer_is_said_so_from_the_first_di
     let (member, asked) = served(43, false).await;
     let transport = IrohTransport::new(hermetic_endpoint(44, vec![]).await);
     let contact = contact_for(&member, loopback_sockets(&member));
-    let refused = transport.send(&contact, get("/who")).await;
+    let refused = transport.send(&contact, Alpn::Member, get("/who")).await;
     assert!(matches!(refused, Err(Unsent::NotAdmitted)), "{refused:?}");
     assert_eq!(
         asked.load(std::sync::atomic::Ordering::SeqCst),
@@ -279,7 +279,7 @@ async fn a_computer_that_answers_no_dial_is_asleep_within_the_cap() {
     };
     let said = tokio::time::timeout(
         crate::dial::DIAL_WITHIN * 2,
-        transport.send(&contact, get("/who")),
+        transport.send(&contact, Alpn::Member, get("/who")),
     )
     .await;
     assert!(
@@ -289,6 +289,7 @@ async fn a_computer_that_answers_no_dial_is_asleep_within_the_cap() {
     let said = transport
         .send(
             &Contact::named(key, &svrngs_core::relay::Meeting::of([], &[], &[]), None),
+            Alpn::Member,
             get("/who"),
         )
         .await;
