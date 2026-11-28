@@ -18,7 +18,7 @@ fn map(pairs: &[(&str, &str)]) -> HeaderMap {
 }
 
 fn identity() -> Identity {
-    [
+    vec![
         (
             HeaderName::from_static(PERSON_HEADER),
             HeaderValue::from_static("bo"),

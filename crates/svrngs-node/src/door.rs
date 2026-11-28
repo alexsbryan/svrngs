@@ -150,7 +150,7 @@ pub const DEVICE_HEADER: &str = "x-svrngs-device";
 pub const USER_HEADER: &str = "x-svrngs-user";
 
 /// What the door tells a lend of who asks.
-pub type Identity = [(HeaderName, HeaderValue); 4];
+pub type Identity = Vec<(HeaderName, HeaderValue)>;
 
 /// The account name for `person` asking with `key`: their name kept to
 /// ASCII letters, digits, `-` and `.`, or `person` if none is left, then
@@ -2036,23 +2036,21 @@ async fn forward(
     // A guest is told as their host's guest, with an account of their own: a
     // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
     let (told, user) = told_as(&asker.person, asker.host.as_ref(), actor);
-    let (Ok(person_value), Ok(key_value), Ok(user_value), Ok(device_value)) = (
-        HeaderValue::from_bytes(told.as_bytes()),
-        HeaderValue::from_str(actor),
-        HeaderValue::from_str(&user),
-        HeaderValue::from_str(asker.device.as_str()),
-    ) else {
+    // A name may be any UTF-8, so it goes as bytes; the keys and the
+    // account ([`user_name`]) are ASCII, so as text.
+    let identity = [
+        (PERSON_HEADER, HeaderValue::from_bytes(told.as_bytes())),
+        (KEY_HEADER, HeaderValue::from_str(actor)),
+        (USER_HEADER, HeaderValue::from_str(&user)),
+        (DEVICE_HEADER, HeaderValue::from_str(asker.device.as_str())),
+    ];
+    let identity = identity.map(|(name, value)| value.map(|v| (HeaderName::from_static(name), v)));
+    let Ok(identity) = identity.into_iter().collect::<Result<Identity, _>>() else {
         tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
         return Err(LendRefusal::fault(
             "the computer that lends this cannot tell it who you are",
         ));
     };
-    let identity = [
-        (HeaderName::from_static(PERSON_HEADER), person_value),
-        (HeaderName::from_static(KEY_HEADER), key_value),
-        (HeaderName::from_static(USER_HEADER), user_value),
-        (HeaderName::from_static(DEVICE_HEADER), device_value),
-    ];
     tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
