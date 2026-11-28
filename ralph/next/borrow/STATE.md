@@ -242,7 +242,7 @@ Carried from borrow-link to the rows after it:
   The a11y output names every control, and the row holds at the large
   fixture.
 
-- [ ] borrow-home-borrower — depends [borrow-reach, borrow-stopped, borrow-limit, borrow-chat] — ONE UNIT (design, "What the borrower does" 1 to 4; B7): the borrower's home page.
+- [ ] borrow-home-borrower — depends [borrow-reach, borrow-stopped, borrow-limit, borrow-chat, borrow-review-words] — ONE UNIT (design, "What the borrower does" 1 to 4; B7): the borrower's home page.
   - A borrow link pasted into the box that already takes a link is kept,
     and the page says "model, lent to Film Club by Elm Street Library."
     No question is asked.
@@ -260,7 +260,38 @@ Carried from borrow-link to the rows after it:
   check: `scripts/check.sh --fast` in the commit hook; every command the
   guide gives is run on a scratch node and its output is as written.
 
-- [ ] HUMAN-borrow-review — depends [borrow-reach, borrow-stopped] — the
+- [ ] borrow-review-refusals — depends [borrow-stopped] — ONE UNIT (the seat's review, svrn-docs `rings/current/lending-club-diligence/BORROW_SECURITY_REVIEW.md` finding 1; B5, B6): a member's computer marks a link stopped only when its library says the key is no longer listed. Read the finding whole first, and reproduce it before changing anything.
+  - The door answers a pass from a key that is still listed, and refused
+    for another reason (a clock apart, a pass too long, a clock it cannot
+    read), with a refusal kind of its own, never the kind a removed key
+    gets. The member's computer marks nothing on it and says what
+    happened and what to do, in the link's names.
+  - The borrowed pass is signed well short of the longest its library
+    accepts (about a minute), so two clocks a few seconds apart are not a
+    refusal.
+  - Finding 2: a link marked stopped no longer goes before the group's own
+    path when its computer is a contact here, so a crafted link cannot
+    take a friend's lend away.
+
+  check: `door borrow::` gains a test of each case, planted first: a
+  member's clock a few seconds ahead of its library's, with the key
+  listed, marks the link stopped (red at this row's start).
+
+- [ ] borrow-review-words — depends [borrow-review-refusals] — ONE UNIT (the same review, findings 3, 4, 5 and the first two lines of 7):
+  - a link's two names are parsed as names are everywhere else (their
+    length, and no character that hides or reorders text), and are said as
+    what the link claims until its library has answered;
+  - a link cut short is refused without being printed back whole;
+  - the help's sentence about what the library is told says what it is
+    told: this computer's key and its address, and no name. The member is
+    told the link is a secret, and that the page it opens is served by
+    whoever made the link;
+  - a kept file that cannot be read is said, not passed over, and a mark
+    that could not be written is traced where a person sees it.
+
+  check: focused tests of the parse and of the words, each planted first.
+
+- [x] HUMAN-borrow-review — depends [borrow-reach, borrow-stopped] — the
   seat: the written security review of the link and the borrower's file
   (CHARTER, "Landing"), filed in svrn-docs
   `rings/current/lending-club-diligence/`, and what it asks for fixed or
@@ -287,7 +318,7 @@ Carried from borrow-link to the rows after it:
   check: the captures are in the commit, made by a command the commit
   names, and `RELEASES.md` renders them.
 
-- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-record, borrow-pictures] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
   - the trust floor and CSP are unchanged, and no route was added;
   - the counts are within CHARTER's envelope, the core's unchanged;
   - B1 to B9 each have a test that names it;
