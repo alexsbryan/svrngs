@@ -197,7 +197,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
   answers "still let in" (the proof's third plant); the watch compares the
   key alone.
 
-- [ ] club-removed — depends [club-admit, club-cut] — ONE UNIT (D6; I8):
+- [x] club-removed 69ef103d5 — depends [club-admit, club-cut] — ONE UNIT (D6; I8):
   removal wins on the key path. A key a group held here removed is
   refused there, as signer and as holder, at admission and in the watch.
 
