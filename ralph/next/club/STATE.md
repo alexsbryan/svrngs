@@ -152,7 +152,7 @@ with `needs-human`, as CHARTER says, and is not trimmed to fit.
   check: `cargo test -p svrngs-node --lib lend::`, each planted first:
   `keys: []` written when empty; the stamp a constant.
 
-- [ ] club-commands — depends [club-keys] — ONE UNIT (D3; design §3):
+- [x] club-commands c00c88988 — depends [club-keys] — ONE UNIT (D3; design §3):
   `svrngs share <port> --no-group`, `svrngs trust <lend> <key> --name
   <words> --longest <seconds>`, and `svrngs unshare <lend> --key <key or
   name>`. Each returns once its change is committed. Each refusal says
