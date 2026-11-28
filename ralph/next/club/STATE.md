@@ -57,7 +57,7 @@ and +10 JavaScript over what club-economize leaves.
   check: `python3 scripts/lean_check.py`; `door`;
   `cargo test -p svrngs-node --lib`.
 
-- [ ] club-origin — depends [] — ONE UNIT, tests only (F1): a door-test
+- [x] club-origin b0fd3ca35 — depends [] — ONE UNIT, tests only (F1): a door-test
   origin whose numbered chunks the test releases, one at a time, so a
   stream can be held open with output still to give.
 
