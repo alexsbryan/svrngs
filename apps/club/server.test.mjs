@@ -19,7 +19,7 @@ import { test } from 'node:test';
 import { start as model } from './backend.mjs';
 import { start as listen } from './server.mjs';
 
-const FIXTURE = { slots: 2, perKey: 1, queue: 2, allowance: 100, window: 3600 };
+const FIXTURE = { slots: 2, perKey: 1, queue: 2, allowance: 100, window: 3600, quiet: 60 };
 const FILM_CLUB = 'f11c1ab0'.repeat(8);
 const WALLER_BLOCK = 'aa11e2b1'.repeat(8);
 
@@ -294,7 +294,7 @@ test('refusals: no vouching key, no bound, a bound past the allowance, another r
   assert.equal((await fixture(m, '/fixture')).starts, 0);
   assert.deepEqual(club.accountOf(FILM_CLUB).reserved, 0);
   assert.ok(
-    club.lines.every((l) => l.startsWith('club: ')),
+    club.lines.every((l) => / club: /.test(l)),
     'every refusal is said',
   );
   assert.equal(club.lines.length, 5);
@@ -311,6 +311,7 @@ test('its terms are said, never assumed', async () => {
   await assert.rejects(listen({ port: 0, backend, ...FIXTURE, window: 0 }), /--window/);
   await assert.rejects(listen({ port: 0, backend, ...FIXTURE, perKey: 0 }), /--per-key/);
   await assert.rejects(listen({ port: 0, backend, ...FIXTURE, queue: undefined }), /--queue/);
+  await assert.rejects(listen({ port: 0, backend, ...FIXTURE, quiet: undefined }), /--quiet/);
 });
 
 // The command, as the scene runs it: spent, then a step on standard input.
@@ -318,7 +319,7 @@ async function command(t, m, flags) {
   const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
   const backend = `http://127.0.0.1:${m.port}`;
   const terms = ['--slots', '2', '--per-key', '1', '--queue', '2'];
-  terms.push('--allowance', '60', '--window', '3600');
+  terms.push('--allowance', '60', '--window', '3600', '--quiet', '60');
   const child = spawn(process.execPath, [
     server,
     '--port',
@@ -331,12 +332,24 @@ async function command(t, m, flags) {
   t.after(() => child.kill());
   let out = '';
   child.stdout.on('data', (c) => (out += c));
+  child.stderr.on('data', (c) => (out += c));
+  // A process that ends fails what waits on it, rather than hanging it.
+  const ended = once(child, 'exit').then(([code]) => {
+    throw new Error(`the allocator exited ${code}:\n${out}`);
+  });
+  ended.catch(() => {});
   const said = async (pattern) => {
-    while (!pattern.test(out)) await once(child.stdout, 'data');
+    while (!pattern.test(out)) await Promise.race([once(child.stdout, 'data'), ended]);
     return out.match(pattern);
   };
   const port = Number((await said(/127\.0\.0\.1:(\d+)\//))[1]);
-  return { port, said, out: () => out, step: (s) => child.stdin.write(`step ${s}\n`) };
+  return {
+    port,
+    said,
+    out: () => out,
+    exited: () => child.exitCode,
+    step: (s) => child.stdin.write(`step ${s}\n`),
+  };
 }
 
 for (const on of [false, true])
@@ -523,4 +536,254 @@ test('I11: one ask is one job and one charge, whichever ring a retry comes under
   club.clock.at = Date.parse('2026-11-28T11:00:00Z');
   const fresh = await chat(club.port, FILM_CLUB, { max_tokens: 10 }, ask(NORA));
   assert.equal(fresh.status, 200);
+});
+
+// What reaches the allocator ends that request alone: a client, a model or
+// a fault in a handler never ends the process, where every key's account
+// and every ask's mark are kept.
+
+/** A model the test writes: `answer(req, res)` for a chat, and a /slots saying every slot idle. */
+async function upstream(
+  t,
+  answer,
+  slots = (req, res) => res.end('[{"id":0,"is_processing":false},{"id":1,"is_processing":false}]'),
+) {
+  const server = http.createServer(async (req, res) => {
+    if (req.url === '/slots') return slots(req, res);
+    req.resume();
+    await once(req, 'end');
+    answer(req, res);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close() && server.closeAllConnections());
+  return { port: server.address().port };
+}
+
+/** `head` and then `bytes` sent raw to `port`, and what came back before the socket closed. */
+async function raw(port, head, bytes = '', { drop = false } = {}) {
+  const { connect } = await import('node:net');
+  const socket = connect(port, '127.0.0.1');
+  await once(socket, 'connect');
+  socket.write(head + bytes);
+  if (drop) {
+    await new Promise((done) => setTimeout(done, 50));
+    socket.destroy();
+    return '';
+  }
+  let got = '';
+  socket.on('data', (c) => (got += c));
+  await once(socket, 'close');
+  return got;
+}
+
+const POST = (length) =>
+  'POST /v1/chat/completions HTTP/1.1\r\nhost: club\r\nconnection: close\r\n' +
+  `x-svrngs-vouched: ${FILM_CLUB}\r\ncontent-type: application/json\r\ncontent-length: ${length}\r\n\r\n`;
+
+test('a client that closes mid-body ends its own request, never the allocator', async (t) => {
+  const m = await backend(t);
+  const club = await command(t, m, []);
+  await raw(club.port, POST(500), '{"max_tok', { drop: true });
+  await club.said(/closed before its body arrived/);
+  const after = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(after.status, 200, club.out());
+  assert.equal(club.exited(), null);
+});
+
+test('a target that is not a path is refused, and the allocator goes on', async (t) => {
+  const m = await backend(t);
+  const club = await command(t, m, []);
+  const got = await raw(club.port, 'GET // HTTP/1.1\r\nhost: club\r\nconnection: close\r\n\r\n');
+  assert.match(got, /^HTTP\/1\.1 400/, got);
+  assert.match(got, /not a path/);
+  assert.equal((await chat(club.port, FILM_CLUB, { max_tokens: 10 })).status, 200, club.out());
+});
+
+test('a model that refuses the connection: 502, and the slot and charge come back', async (t) => {
+  const closed = await upstream(t, () => {});
+  const club = await start(t, { port: 1 });
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(r.status, 502);
+  assert.match(r.body.error.message, /the model did not answer/);
+  assert.deepEqual(club.slots(), [null, null]);
+  assert.deepEqual([club.accountOf(FILM_CLUB).spent, club.accountOf(FILM_CLUB).reserved], [0, 0]);
+  assert.ok(closed.port, 'a listening model is beside the point here');
+});
+
+test("a model's 5xx is passed on as 502, its slot and charge returned", async (t) => {
+  const m = await upstream(t, (req, res) => {
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end('{"error":"out of memory"}');
+  });
+  const club = await start(t, m);
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(r.status, 502);
+  assert.deepEqual(r.body, { error: 'out of memory' });
+  assert.deepEqual(club.slots(), [null, null]);
+  assert.deepEqual([club.accountOf(FILM_CLUB).spent, club.accountOf(FILM_CLUB).reserved], [0, 0]);
+});
+
+test("a client that leaves during a model's 5xx ends that answer alone", async (t) => {
+  const m = await upstream(t, (req, res) => {
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.write('{"error":');
+  });
+  const club = await command(t, m, []);
+  const stop = new AbortController();
+  const r = await fetch(`http://127.0.0.1:${club.port}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'x-svrngs-vouched': FILM_CLUB },
+    body: '{"max_tokens":10}',
+    signal: stop.signal,
+  });
+  assert.equal(r.status, 502);
+  stop.abort();
+  await club.said(/answered 500/);
+  await new Promise((done) => setTimeout(done, 100));
+  const after = await fetch(`http://127.0.0.1:${club.port}/`);
+  assert.equal(after.status, 404, club.out());
+});
+
+test('a model that answers with no body: 502, the slot freed, the allocator going on', async (t) => {
+  const m = await upstream(t, (req, res) => {
+    res.writeHead(204);
+    res.end();
+  });
+  const club = await command(t, m, []);
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 10, stream: false });
+  assert.equal(r.status, 502, club.out());
+  assert.match(r.body.error.message, /the model answered nothing/);
+  await club.said(/slot 0 free/);
+  assert.equal((await chat(club.port, FILM_CLUB, { max_tokens: 10, stream: false })).status, 502);
+});
+
+test('a model that dies mid-stream: the answer ends, charged all it reserved, the slot freed', async (t) => {
+  const m = await upstream(t, (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n');
+    setTimeout(() => res.socket.destroy(), 20);
+  });
+  const club = await start(t, m);
+  const r = await held(club.port, FILM_CLUB, { max_tokens: 30 });
+  await r.said(/"content":"hi"/);
+  await said(club, /cut, charged all 30/);
+  await said(club, /slot 0 free, the model says it stopped/);
+  assert.equal(club.accountOf(FILM_CLUB).spent, 30);
+  assert.deepEqual(club.slots(), [null, null]);
+});
+
+test('a body that is not JSON is refused 400, and one over 16 MiB 413', async (t) => {
+  const m = await backend(t);
+  const club = await start(t, m);
+  const ask = (body) =>
+    fetch(`http://127.0.0.1:${club.port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'x-svrngs-vouched': FILM_CLUB },
+      body,
+    });
+  const bad = await ask('{"max_tokens":');
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error.message, /not JSON/);
+  const over = await ask(Buffer.alloc((16 << 20) + 1, 0x20));
+  assert.equal(over.status, 413);
+  assert.equal((await fixture(m, '/fixture')).starts, 0);
+});
+
+test('a model that sends nothing for --quiet is stopped, its slot held until it says so', async (t) => {
+  let asked = 0;
+  const m = await upstream(
+    t,
+    () => {}, // takes the chat, and never answers its head
+    (req, res) => {
+      // The first read of /slots hangs too; the next says the slot is idle.
+      if ((asked += 1) > 1)
+        res.end('[{"id":0,"is_processing":false},{"id":1,"is_processing":false}]');
+    },
+  );
+  const club = await start(t, m, { quiet: 1 });
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 10, stream: false });
+  assert.equal(r.status, 504, JSON.stringify(r.body));
+  assert.match(r.body.error.message, /the model sent nothing for 1 s/);
+  assert.deepEqual(club.slots(), [FILM_CLUB, null], 'held until the model says it stopped');
+  await said(club, /slot 0 free, the model says it stopped/);
+  assert.ok(asked >= 2, 'a /slots read that hangs is asked again');
+  assert.ok(
+    club.lines.some((l) => /\/slots did not answer within 1 s/.test(l)),
+    club.lines,
+  );
+});
+
+test("a charge and a queue decision can be rebuilt from the allocator's lines", async (t) => {
+  const m = await backend(t);
+  const club = await start(t, m);
+  const MARK = 'd0'.repeat(32);
+  const first = await chat(club.port, FILM_CLUB, { max_tokens: 60 }, { 'x-svrngs-ask': MARK });
+  const queued = await held(club.port, FILM_CLUB, { max_tokens: 30 });
+  await queued.said(/waits in line/);
+  await end(m, first, 40);
+  await until(async () => (await fixture(m, '/fixture')).starts === 2);
+  const again = await chat(club.port, WALLER_BLOCK, { max_tokens: 10 }, { 'x-svrngs-ask': MARK });
+  assert.equal(again.status, 409);
+
+  const stamped = /^2026-11-28T10:00:00\.000Z club: /;
+  assert.ok(
+    club.lines.every((l) => stamped.test(l)),
+    club.lines.join('\n'),
+  );
+  const marked = club.lines.filter((l) => l.includes(`ask ${MARK.slice(0, 8)}`));
+  assert.ok(
+    marked.some((l) => l.includes(`club: ${FILM_CLUB}, ask d0d0d0d0, slot 0, reserved 60`)),
+    club.lines.join('\n'),
+  );
+  assert.ok(
+    marked.some((l) => l.includes('settled at 40')),
+    club.lines.join('\n'),
+  );
+  assert.ok(
+    marked.some((l) =>
+      l.includes(`club: ${WALLER_BLOCK}, ask d0d0d0d0, first sent by ${FILM_CLUB}, refused`),
+    ),
+    club.lines.join('\n'),
+  );
+  assert.ok(
+    club.lines.some((l) => /, slot 0, reserved 30, from the line after \d+ s/.test(l)),
+    club.lines.join('\n'),
+  );
+
+  // A window turns: the line says what was forgiven, before the next charge.
+  const [, job] = (await fixture(m, '/fixture')).jobs;
+  await fixture(m, `/fixture/jobs/${job.id}/end`, { usage: 30 });
+  await queued.said(/\[DONE\]/);
+  club.clock.at = Date.parse('2026-11-28T11:00:00Z');
+  assert.equal((await chat(club.port, FILM_CLUB, { max_tokens: 10 })).status, 200);
+  assert.ok(
+    club.lines.some(
+      (l) =>
+        l ===
+        `2026-11-28T11:00:00.000Z club: ${FILM_CLUB}, a new window from 2026-11-28T11:00:00.000Z: 70 spent in the last one`,
+    ),
+    club.lines.join('\n'),
+  );
+});
+
+test('a fault in a handler answers 500, said, and the allocator goes on', async (t) => {
+  const m = await backend(t);
+  const lines = [];
+  let faults = 1;
+  // A log that throws once, as the job is reserved, stands for any fault
+  // inside a handler.
+  const log = (line) => {
+    if (/reserved/.test(line) && faults-- > 0) throw new Error('planted');
+    lines.push(line);
+  };
+  const club = await listen({ port: 0, backend: `http://127.0.0.1:${m.port}`, log, ...FIXTURE });
+  t.after(() => club.server.close() && club.server.closeAllConnections());
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(r.status, 500);
+  assert.match(r.body.error.message, /a fault in its allocator: ask again/);
+  assert.ok(
+    lines.some((l) => /a request failed in the allocator: Error: planted/.test(l)),
+    lines,
+  );
+  assert.equal((await chat(club.port, WALLER_BLOCK, { max_tokens: 10 })).status, 200);
 });

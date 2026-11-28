@@ -5,7 +5,7 @@
 //
 //   node apps/club/server.mjs --port <port> --backend <url> --slots <n>
 //     --per-key <n> --queue <n> --allowance <units> --window <seconds>
-//     [--test-clock]
+//     --quiet <seconds> [--test-clock]
 //
 // svrngs lets in a request whose pass a key the library trusts signed, and
 // tells this app only which key vouched (`x-svrngs-vouched`), never a
@@ -48,15 +48,34 @@
 // of svrngs (as apps/spot does). Its protocol is llama-server's: `id_slot`
 // names the slot a chat runs in.
 //
-// The slots, per-key jobs, line, allowance and window are the library's to
-// choose, so each is required. `--test-clock` is for a test that must open
+// A model that sends nothing, its head or a byte of its answer, for
+// `--quiet` seconds is stopped as a closed connection stops it: the asker
+// is answered `504` (or the stream ends), and the slot frees only when the
+// model says it no longer runs it. A non-streamed chat sends nothing until
+// its answer is whole, so `--quiet` bounds that whole answer. A read of
+// `/slots` that does not answer within it is asked again.
+//
+// What reaches the allocator ends that request alone: a client that leaves
+// mid-body, a target that is no path, a model that answers nothing or
+// fails mid-answer, or a fault in a handler, each is said and answered, and
+// the process goes on. Every key's account and every ask's mark is kept in
+// this process's memory alone, so a restart starts every key's window
+// fresh and forgets every mark.
+//
+// Each line it logs starts with the allocator's time and names the whole
+// key, and a marked ask's mark (its first 8), so a charge and a queue
+// decision can be rebuilt from the log; a window's turn is said when the
+// key is next asked.
+//
+// The slots, per-key jobs, line, allowance, window and quiet are the
+// library's to choose, so each is required. `--test-clock` is for a test that must open
 // a fresh window from outside this process: with it, a line `step
 // <seconds>` on standard input moves the allocator's clock forward. Without
 // it, standard input is never read.
 
 import http from 'node:http';
 import { resolve } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 
@@ -75,16 +94,13 @@ const told = (req, name) => {
   return typeof v === 'string' && v.length ? Buffer.from(v, 'latin1').toString('utf8') : null;
 };
 
-/** A key as a log line names it: enough to tell two apart, not the whole key. */
-const short = (key) => key.slice(0, 8);
-
 /**
  * The slots and every key's account, with no I/O. `take` reserves a slot
  * and a charge at once or says why not; `settle` drops the reservation and
  * spends what was used; `free` gives the slot back. `now` is the clock, in
  * milliseconds.
  */
-export function allocator({ slots, perKey, allowance, window, now }) {
+export function allocator({ slots, perKey, allowance, window, now, turned = () => {} }) {
   if (!whole(slots)) throw new Error('say how many jobs the model runs at once: --slots <n>');
   if (!whole(perKey)) throw new Error('say how many jobs one key runs at once: --per-key <n>');
   if (!whole(allowance)) throw new Error("say each key's units a window: --allowance <units>");
@@ -98,11 +114,14 @@ export function allocator({ slots, perKey, allowance, window, now }) {
   const resets = () => new Date(since + (windowAt() + 1) * span);
 
   // A new window starts spending again; a job running across it keeps its
-  // reservation, so it still counts until it settles.
+  // reservation, so it still counts until it settles. `turned` is told.
   function account(key) {
     const at = windowAt();
     const a = accounts.get(key) ?? { window: at, spent: 0, reserved: 0 };
-    if (a.window !== at) Object.assign(a, { window: at, spent: 0 });
+    if (a.window !== at) {
+      turned(key, new Date(since + at * span), a.spent);
+      Object.assign(a, { window: at, spent: 0 });
+    }
     accounts.set(key, a);
     return a;
   }
@@ -167,28 +186,41 @@ function usageIn(tail) {
 }
 
 /** The allocator, with no listener: `handle(req, res)` answers each request. */
-export function club({ backend, queue, now = () => Date.now(), log = console.log, ...terms }) {
+export function club({
+  backend,
+  queue,
+  quiet,
+  now = () => Date.now(),
+  log = console.log,
+  ...terms
+}) {
   if (!backend) throw new Error("say the model's address: --backend <url>");
   if (!Number.isInteger(queue) || queue < 0)
     throw new Error('say how many chats may wait in line: --queue <n>');
+  if (!whole(quiet))
+    throw new Error('say the longest the model may send nothing: --quiet <seconds>');
   const upstream = backend.replace(/\/$/, '');
-  const pool = allocator({ ...terms, now });
+  const say = (line) => log(`${new Date(now()).toISOString()} club: ${line}`);
+  const turned = (key, from, spent) =>
+    say(`${key}, a new window from ${from.toISOString()}: ${spent} spent in the last one`);
+  const pool = allocator({ ...terms, now, turned });
   const line = [];
-  // Each marked ask, by its mark alone: `{ state }`, where state is
-  // 'waits', 'runs', or 'answered' with `until`, its window's end.
+  // Each marked ask, by its mark alone: `{ state, key }`, where state is
+  // 'waits', 'runs', or 'answered' with `until`, its window's end, and key
+  // the one it was first sent under.
   const asks = new Map();
   const forget = ({ mark }) => mark && asks.delete(mark);
-  const remember = ({ mark }, state, until) => mark && asks.set(mark, { state, until });
+  const remember = ({ mark, key }, state, until) =>
+    mark && asks.set(mark, { state, until, key: asks.get(mark)?.key ?? key });
   const RETRIED = {
     waits: 'this ask already waits in line',
     runs: 'this ask is already running',
     answered: 'this ask was already answered',
   };
-  // What a retry of `mark` meets, or null when it is a new ask.
+  // The ask a retry of `mark` meets, or null when it is a new ask.
   const retried = (mark) => {
     for (const [m, a] of asks) if (a.state === 'answered' && now() >= a.until) asks.delete(m);
-    const a = mark && asks.get(mark);
-    return a ? `${RETRIED[a.state]}, under the ring that first sent it` : null;
+    return (mark && asks.get(mark)) || null;
   };
 
   const json = (res, status, body, headers = {}) => {
@@ -196,7 +228,7 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     res.end(JSON.stringify(body));
   };
   const refuse = (res, who, status, why, extra = {}, headers = {}) => {
-    log(`club: ${who}, refused: ${why}`);
+    say(`${who}, refused: ${why}`);
     if (!res.headersSent)
       return json(
         res,
@@ -220,7 +252,12 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
         continue;
       }
       line.splice(i, 1);
-      if (ticket) run(waiting, ticket);
+      if (ticket)
+        run(
+          waiting,
+          ticket,
+          `from the line after ${Math.round((now() - waiting.since) / 1000)} s`,
+        ).catch((e) => fault(waiting.res, e));
       else {
         forget(waiting);
         refuse(
@@ -239,13 +276,13 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     let said = false;
     for (;;) {
       try {
-        const r = await fetch(`${upstream}/slots`);
+        const r = await fetch(`${upstream}/slots`, { signal: AbortSignal.timeout(quiet * 1000) });
         const s = r.ok ? (await r.json()).find((x) => x.id === slot) : null;
         if (s && !s.is_processing) return;
-        if (!s && !said) log(`club: ${who}, slot ${slot}: the model's /slots does not list it`);
+        if (!s && !said) say(`${who}, slot ${slot}: the model's /slots does not list it`);
       } catch (e) {
-        if (!said)
-          log(`club: ${who}, slot ${slot}: the model's /slots did not answer: ${e.message}`);
+        const why = e.name === 'TimeoutError' ? `within ${quiet} s` : `: ${e.message}`;
+        if (!said) say(`${who}, slot ${slot}: the model's /slots did not answer ${why}`);
       }
       said = true;
       // Unref'd: asking after a slot never keeps the process alive alone.
@@ -255,8 +292,9 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
 
   const wait = (waiting, why) => {
     line.push(waiting);
+    waiting.since = now();
     const ahead = line.length - 1;
-    log(`club: ${waiting.who}, waits in line, ${ahead} ahead: ${why}`);
+    say(`${waiting.who}, waits in line, ${ahead} ahead: ${why}`);
     waiting.res.writeHead(200, { 'content-type': 'text/event-stream' });
     waiting.res.write(`: waits in line, ${ahead} ahead: ${why}\n\n`);
     waiting.res.on('close', () => {
@@ -264,22 +302,23 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
       if (at < 0) return;
       line.splice(at, 1);
       forget(waiting);
-      log(`club: ${waiting.who}, left the line before it started`);
+      say(`${waiting.who}, left the line before it started`);
     });
   };
 
-  const run = async (asked, ticket) => {
+  const run = async (asked, ticket, from) => {
     const { who, charge, body, req, res } = asked;
     remember(asked, 'runs');
-    log(`club: ${who}, slot ${ticket.slot}, reserved ${charge}`);
+    say(`${who}, slot ${ticket.slot}, reserved ${charge}${from ? `, ${from}` : ''}`);
     const settle = (used, how) => {
+      clearTimeout(hush);
       const a = pool.settle(ticket, used ?? charge);
       remember(asked, 'answered', a.resets.getTime());
-      log(`club: ${who}, slot ${ticket.slot}, ${how}: ${a.spent} spent of ${a.allowance}`);
+      say(`${who}, slot ${ticket.slot}, ${how}: ${a.spent} spent of ${a.allowance}`);
     };
     const free = (how) => {
       pool.free(ticket);
-      log(`club: ${who}, slot ${ticket.slot} free, ${how}`);
+      say(`${who}, slot ${ticket.slot} free, ${how}`);
       next();
     };
     // A stopped job may still run in the model: its slot is held until the
@@ -287,12 +326,25 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     const stop = async (used, how) => {
       settle(used, how);
       if (!res.writableEnded) res.end();
-      log(`club: ${who}, slot ${ticket.slot} stopping, held until the model says it stopped`);
+      say(`${who}, slot ${ticket.slot} stopping, held until the model says it stopped`);
       await stopped(ticket.slot, who);
       free('the model says it stopped');
     };
     const halt = new AbortController();
     res.on('close', () => halt.abort());
+    // Each byte from the model, its head first, puts off the quiet stop.
+    const silence = `the model sent nothing for ${quiet} s`;
+    let hush;
+    let silent = false;
+    const heard = () => {
+      clearTimeout(hush);
+      hush = setTimeout(() => {
+        silent = true;
+        say(`${who}, slot ${ticket.slot}: ${silence}, so it is stopped`);
+        halt.abort();
+      }, quiet * 1000);
+    };
+    heard();
     body.id_slot = ticket.slot;
     // A stream says its usage only when asked to, in its last event.
     if (body.stream) body.stream_options = { ...body.stream_options, include_usage: true };
@@ -308,19 +360,29 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
         signal: halt.signal,
       });
     } catch (e) {
+      if (silent) {
+        refuse(res, who, 504, `${silence}; ask again, or ask the library to look at its model`);
+        return stop(0, `stopped before the model answered: ${silence}`);
+      }
       if (halt.signal.aborted) return stop(0, 'closed before the model answered');
       settle(0, 'never started');
       forget(asked);
       free('never started');
       return refuse(res, who, 502, `the model did not answer: ${e.cause?.code ?? e.message}`);
     }
-    if (!answer.ok) {
-      settle(0, `the model answered ${answer.status}`);
+    heard();
+    if (!answer.ok || !answer.body) {
+      const how = answer.ok
+        ? `the model answered nothing (${answer.status})`
+        : `the model answered ${answer.status}`;
+      settle(0, how);
       forget(asked);
-      free(`the model answered ${answer.status}`);
-      if (res.headersSent) return refuse(res, who, 502, `the model answered ${answer.status}`);
+      free(how);
+      if (res.headersSent || !answer.body) return refuse(res, who, 502, how);
+      // Its error is the model's words: passed on, and ended alone if either
+      // side leaves.
       res.writeHead(502, { 'content-type': 'application/json' });
-      return Readable.fromWeb(answer.body).pipe(res);
+      return pipeline(Readable.fromWeb(answer.body), res, () => {});
     }
     if (!res.headersSent) {
       res.writeHead(200, {
@@ -331,6 +393,7 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     let tail = '';
     const stream = Readable.fromWeb(answer.body);
     stream.on('data', (c) => {
+      heard();
       tail = (tail + c).slice(-8192);
       res.write(c);
     });
@@ -346,8 +409,27 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     });
   };
 
-  const handle = async (req, res) => {
-    const route = new URL(req.url, 'http://club').pathname;
+  // A fault in a handler ends its request alone, said.
+  const fault = (res, e) => {
+    say(`a request failed in the allocator: ${e?.stack ?? e}`);
+    if (!res.headersSent)
+      json(res, 500, {
+        error: {
+          message:
+            'the club failed this request, a fault in its allocator: ask again, and tell the library if it repeats',
+          type: 'club_failed',
+        },
+      });
+    else res.destroy();
+  };
+
+  const answer = async (req, res) => {
+    let route;
+    try {
+      route = new URL(req.url, 'http://club').pathname;
+    } catch {
+      return refuse(res, 'nobody', 400, `${req.url} is not a path`);
+    }
     if (!(req.method === 'POST' && route === '/v1/chat/completions'))
       return refuse(res, 'nobody', 404, `only a chat is lent, not ${req.method} ${route}`);
     const key = told(req, 'x-svrngs-vouched');
@@ -358,12 +440,17 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
         401,
         'the club opens only to a pass from a ring the library trusts, carried by svrngs',
       );
-    const who = short(key);
+    const mark = told(req, 'x-svrngs-ask');
+    const who = mark ? `${key}, ask ${mark.slice(0, 8)}` : key;
     const chunks = [];
     let size = 0;
-    for await (const c of req) {
-      if ((size += c.length) > 16 << 20) return refuse(res, who, 413, 'a request over 16 MiB');
-      chunks.push(c);
+    try {
+      for await (const c of req) {
+        if ((size += c.length) > 16 << 20) return refuse(res, who, 413, 'a request over 16 MiB');
+        chunks.push(c);
+      }
+    } catch (e) {
+      return say(`${who}, closed before its body arrived: ${e.code ?? e.message}`);
     }
     let body;
     try {
@@ -380,14 +467,14 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
         'say max_tokens: the most this answer may use is what it reserves',
       );
 
-    const asked = { key, who, charge, body, req, res, mark: told(req, 'x-svrngs-ask') };
-    const again = retried(asked.mark);
+    const asked = { key, who, charge, body, req, res, mark };
+    const again = retried(mark);
     if (again)
       return refuse(
         res,
-        who,
+        `${who}, first sent by ${again.key}`,
         409,
-        `${again}: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key`,
+        `${RETRIED[again.state]}, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key`,
       );
     const { ticket, refused, why, resets } = pool.take(key, charge);
     if (ticket) return run(asked, ticket);
@@ -411,6 +498,7 @@ export function club({ backend, queue, now = () => Date.now(), log = console.log
     remember(asked, 'waits');
     wait(asked, why);
   };
+  const handle = (req, res) => answer(req, res).catch((e) => fault(res, e));
   return { handle, accountOf: pool.accountOf, slots: pool.slots, waiting: () => line.length };
 }
 
@@ -440,6 +528,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       queue: one('--queue') === null ? undefined : Number(one('--queue')),
       allowance: Number(one('--allowance')),
       window: Number(one('--window')),
+      quiet: Number(one('--quiet')),
       now: testClock ? () => Date.now() + ahead : () => Date.now(),
     });
     console.log(`club: in front of ${one('--backend')}, at http://127.0.0.1:${lend.port}/`);

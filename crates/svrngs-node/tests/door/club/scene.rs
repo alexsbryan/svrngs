@@ -203,16 +203,15 @@ impl Proc {
     }
 }
 
-/// The first eight characters of `seed`'s key: how the allocator names a
-/// key in its lines.
+/// `seed`'s key, as the allocator names it in its lines.
 pub(super) fn who(seed: u8) -> String {
-    actor_of(&signing(seed))[..8].to_string()
+    actor_of(&signing(seed))
 }
 
-/// The allocator's lines for `key` among `lines`.
+/// The allocator's lines for `key` among `lines`, each after its time.
 pub(super) fn of<'a>(lines: &'a [String], key: u8) -> impl Iterator<Item = &'a String> + 'a {
-    let prefix = format!("club: {}, ", who(key));
-    lines.iter().filter(move |l| l.starts_with(&prefix))
+    let named = format!(" club: {}, ", who(key));
+    lines.iter().filter(move |l| l.contains(&named))
 }
 
 /// What the allocator last said `key` has spent this window, from its own
@@ -378,6 +377,8 @@ impl Scene {
             allowance.to_string(),
             "--window".into(),
             WINDOW.to_string(),
+            "--quiet".into(),
+            "120".into(),
             "--test-clock".into(),
         ];
         Proc::start("club", "server.mjs", &words).await
@@ -815,7 +816,7 @@ async fn c3(s: &mut Scene) {
     let freed = |l: &str| l.contains(" free, ");
     let early = s.club.lines()[from..]
         .iter()
-        .any(|l| l.starts_with(&format!("club: {}, ", who(FILM_KEY))) && freed(l));
+        .any(|l| l.contains(&format!(" club: {}, ", who(FILM_KEY))) && freed(l));
     assert!(
         !early,
         "Film Club's slot freed before the backend confirmed: {:#?}",
@@ -846,7 +847,7 @@ async fn c3(s: &mut Scene) {
     let lines = s.club.lines();
     let after: Vec<_> = lines[from..]
         .iter()
-        .filter(|l| l.starts_with(&format!("club: {}, ", who(FILM_KEY))))
+        .filter(|l| l.contains(&format!(" club: {}, ", who(FILM_KEY))))
         .collect();
     assert!(
         after

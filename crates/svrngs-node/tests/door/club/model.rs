@@ -366,7 +366,7 @@ async fn c3(s: &mut Scene) {
     let lines = s.club.lines();
     let film_after: Vec<_> = lines[from..]
         .iter()
-        .filter(|l| l.starts_with(&format!("club: {}, ", super::scene::who(FILM_KEY))))
+        .filter(|l| l.contains(&format!(" club: {}, ", super::scene::who(FILM_KEY))))
         .collect();
     let stopping = film_after
         .iter()
@@ -383,7 +383,7 @@ async fn c3(s: &mut Scene) {
     let lines = s.club.lines();
     let film_after: Vec<_> = lines[from..]
         .iter()
-        .filter(|l| l.starts_with(&format!("club: {}, ", super::scene::who(FILM_KEY))))
+        .filter(|l| l.contains(&format!(" club: {}, ", super::scene::who(FILM_KEY))))
         .collect();
     assert!(
         film_after

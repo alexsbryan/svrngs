@@ -15,7 +15,7 @@ front of the model.
 
 ```
 node apps/club/server.mjs --port 8090 --backend http://127.0.0.1:8091 \
-  --slots 2 --per-key 1 --queue 4 --allowance 100 --window 3600
+  --slots 2 --per-key 1 --queue 4 --allowance 100 --window 3600 --quiet 120
 ```
 
 Lend its port. Each chat must come through svrngs, let in by a key the
@@ -53,10 +53,28 @@ refuses a request without it. It never learns a person.
   always new.
 - Each key's spending starts again every `--window` seconds, counted from
   the allocator's start.
+- A model that sends nothing, its head or a byte of its answer, for
+  `--quiet` seconds is stopped as a closed connection stops it: the asker
+  gets `504`, or its stream ends, and the slot frees only once the model
+  says it stopped. A chat that is not a stream sends nothing until its
+  answer is whole, so `--quiet` bounds that whole answer; set it past the
+  longest answer the model writes.
+- What reaches it ends that request alone: a client leaving mid-body, a
+  target that is no path (`400`), a model that answers nothing or fails
+  mid-answer (`502`), a fault in the allocator (`500`). The process goes
+  on.
+- Accounts and retry marks are kept in memory only. A restart starts
+  every key's window fresh, at nothing spent, and forgets every mark, so a
+  retry after a restart is a new ask.
+- Each log line starts with the allocator's time and names the whole key,
+  and a marked ask's first 8 characters (`ask <mark>`). A reservation, a
+  settlement, a wait, a start from the line, a retry and who first sent it,
+  and a window's turn (said when the key is next asked) are each a line, so
+  a charge or a queue decision can be rebuilt from the log.
 - The model gets the body, `content-type` and `accept`; nothing of svrngs.
 
-`--slots`, `--per-key`, `--queue`, `--allowance` and `--window` are the
-library's to choose, so each is required.
+`--slots`, `--per-key`, `--queue`, `--allowance`, `--window` and
+`--quiet` are the library's to choose, so each is required.
 
 ### The test clock
 
