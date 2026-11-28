@@ -69,6 +69,17 @@ home rows, which estimate 30 and +60 JavaScript (borrow-home-library +15,
 borrow-limit's cap inside the envelope, as for borrow-reach. A row that
 would cross 29,497 stops with `needs-human`, saying what is over and why.
 
+After borrow-home-library (cd4c3bc9, 29,491 of 29,497; JavaScript 8,954
+of 8,954): the seat landed the worker's parked patch and raised its caps
+inside the envelope, as for borrow-limit; the worker's own cap edit was
+refused as a cap change, which is the seat's to land. The row needed +71
+and +70 JavaScript against its estimate of +15 and +30, after an
+economizing pass its commit's `Size:` paragraph names. 6 lines and no
+JavaScript are left, so borrow-home-borrower (estimated +15, +30
+JavaScript) will cross the envelope: it builds and parks its patch as
+this row did, then stops with `needs-human` saying what is over and why,
+for the operator's raise. It is not trimmed to fit.
+
 Carried from borrow-reach: a pasted link goes before the group path when
 the library is also in a group held here (`origin::serving`; tested by
 `reach_by_the_link_first_when_the_library_is_in_a_group_here`).
@@ -226,7 +237,7 @@ Carried from borrow-link to the rows after it:
   first: the terms as they were (the chat request is refused). Never-ran,
   said with what was missing, if the model or llama-server is absent.
 
-- [ ] borrow-home-library — depends [borrow-link, borrow-stopped, borrow-limit, borrow-chat] — ONE UNIT (design, "What the librarian does" 1 to 4; B7): the home page's row for a lend gains, in the design's words:
+- [x] borrow-home-library cd4c3bc9 — depends [borrow-link, borrow-stopped, borrow-limit, borrow-chat] — ONE UNIT (design, "What the librarian does" 1 to 4; B7): the home page's row for a lend gains, in the design's words:
   - "Lend to a group": the group's name, the link to copy, and before
     anything is lent what they can and cannot do, the sentence about
     passing the link on among it;
