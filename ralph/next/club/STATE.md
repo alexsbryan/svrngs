@@ -225,7 +225,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
 
   check: `door club::`, with the three plants.
 
-- [ ] club-record — depends [club-scene] — ONE UNIT, evidence (S2):
+- [x] club-record 9a85072b5 — depends [club-scene] — ONE UNIT, evidence (S2):
   `demo/runs/lending-club/<date>/`. The commands, both revisions, redacted
   keys, queue and debit counters, the measured cut time, and the reason
   the run gave for removing Film Club beside its `unshare --key` line. No
