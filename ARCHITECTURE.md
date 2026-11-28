@@ -445,10 +445,11 @@ longest, the read/send/write sort, and whether a group held here removed
 the signer or the holder, `removed_anywhere`). `carry_vouched` carries it
 as nobody: not counted, without the lend's secret, never to a refused path
 or the sign-in, the service told only `x-svrngs-vouched`, `x-svrngs-ask`
-and `x-svrngs-label`. Its open answer is watched as `Watched::Vouched`, held
-to that exact entry, to removal and to the pass's end; every watch ticks on
-each whole `udp::SWEEP` of the clock (`interval_at`), so taking a key away
-cuts all its answers in one pass, and another key's go on.
+and `x-svrngs-label`. The use is watched as `Watched::Vouched` from
+admission to its end, before the service's head as after it, held to that
+exact entry, to removal and to the pass's end; every watch ticks on each
+whole `udp::SWEEP` of the clock (`interval_at`), so taking a key away cuts
+all its uses in one pass, and another key's go on.
 
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and
