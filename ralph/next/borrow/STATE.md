@@ -189,7 +189,7 @@ Carried from borrow-link to the rows after it:
   monotonic clock, another key's answer goes on, and the stopped link's
   next open says the library's name and the group's.
 
-- [ ] borrow-limit — depends [borrow-reach] — ONE UNIT (new 6; B4): a
+- [x] borrow-limit cb037ac84 — depends [borrow-reach] — ONE UNIT (new 6; B4): a
   limit the librarian may set for a group, of computers at once. A key's
   entry may carry it; nothing sets it unless the librarian does. The door
   counts the computers with an answer open under the key, by the people
