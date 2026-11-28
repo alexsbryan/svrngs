@@ -328,7 +328,7 @@ async fn a_group_s_request_is_carried_as_before_and_a_listed_member_s_pass_as_no
 }
 
 #[tokio::test]
-async fn a_listed_key_s_pass_lapsing_under_an_open_answer_ends_it() {
+async fn cut_at_its_end_when_a_listed_key_s_pass_lapses_under_an_open_answer() {
     let (world, _, label) = lending_by_key().await;
     let mei = world.as_key(MEI, Alpn::Lend).await;
     let head = format!(
