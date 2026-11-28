@@ -1255,11 +1255,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # names it carries (svrngs-node borrow.rs, +14); a pass refusal under the
 # link marks it and a marked link asks the library no more (origin.rs,
 # +11); `svrngs borrow` of a stopped link says so (cli.rs, +1); inside the
-# queue's envelope. 29,396.
+# queue's envelope. 29,396. A borrowed pass ends a second short of what
+# its library accepts, so a clock a little ahead is not a stop (origin.rs,
+# +1); at the queue's envelope. 29,397.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29397,
+    ".": 29398,
 
     "js": 8885,
 

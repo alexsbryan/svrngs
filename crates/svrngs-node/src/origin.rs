@@ -118,9 +118,13 @@ impl Appending {
 
 /// How long a pass this computer signs for its own page lasts: one
 /// request's, signed afresh for each, so none is kept. A key a lend
-/// trusts accepts passes this long ([`crate::lend::trust`]), so a pass this
-/// computer signs is never refused as one that outlasts it.
+/// trusts accepts passes this long ([`crate::lend::trust`]).
 pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
+/// How long a pass a borrow link's key signs here lasts: a second short of
+/// what its library accepts, as each door reads its own clock in whole
+/// seconds, so a clock here a little ahead of the library's is not
+/// refused as one that outlasts it, and the link is not taken as stopped.
+pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 1;
 
 /// The suffix every lend's host on this computer ends in.
 const LOCALHOST: &str = ".localhost";
@@ -203,7 +207,7 @@ fn own_pass(
     label: &Label,
 ) -> Option<HeaderValue> {
     let reads = Vec::from_iter((app != label).then(|| label.clone()));
-    let until = door::unix_now()? + i64::from(OWN_PASS_FOR.get());
+    let until = door::unix_now()? + i64::from(by.map_or(OWN_PASS_FOR.get(), |_| BORROWED_PASS_FOR));
     let (key, actor) = (by.unwrap_or(at.host.rail.signer()), &at.host.actor);
     let pass = Pass::sign(key, actor, (app.clone(), reads), until);
     HeaderValue::from_str(&pass.encode()).ok()

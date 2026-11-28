@@ -515,3 +515,22 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     );
     untold(&film, &heard, &body);
 }
+
+/// **A clock a little ahead is not a stop.** A pass the link's key signs
+/// on a member's computer whose clock reads a second ahead of the
+/// library's, for as long as a borrowed pass lasts
+/// (`origin::BORROWED_PASS_FOR`), opens the lend: the library accepts a
+/// second more. Planted, watched failing: a borrowed pass lasting as long
+/// as the library accepts (`OWN_PASS_FOR`), refused as one that outlasts.
+#[tokio::test]
+async fn stopped_is_not_said_of_a_clock_a_second_ahead() {
+    let (world, _heads, made) = library(&[]).await;
+    let label = world.label("model");
+    let nora = actor_of(&super::signing(NORA));
+    let ahead = unix_now() + 1 + i64::from(svrngs_node::origin::BORROWED_PASS_FOR);
+    let pass = Pass::sign(&made.token.key(), &nora, (label.clone(), Vec::new()), ahead);
+    let pass = format!("x-svrngs-pass: {}\r\n", pass.encode());
+    let on = world.as_key(NORA, Alpn::Lend).await;
+    let reply = ask(on, "GET", &format!("/lend/{label}/x"), &pass).await;
+    assert_eq!(reply.status, 200, "a clock a second ahead: {}", reply.text);
+}
