@@ -215,7 +215,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
   check: `node web/tests/run.mjs unit`; `cargo test -p svrngs status`,
   planted first: the row says "paused" for a lend with a key.
 
-- [ ] club-scene — depends [club-origin, club-rings, club-one-connection, club-queue, club-retry, club-commands, club-cut, club-removed] — ONE UNIT, tests and `demo/` (S1): bars C1–C4 as the proof's table has them,
+- [x] club-scene 0724cee14 — depends [club-origin, club-rings, club-one-connection, club-queue, club-retry, club-commands, club-cut, club-removed] — ONE UNIT, tests and `demo/` (S1): bars C1–C4 as the proof's table has them,
   through the real door and the allocator on the fixture backend, driven
   by the real commands. One verdict a bar: passed, failed, could-not-judge
   or never-ran. The proof's three plants are rerun here and their failures
