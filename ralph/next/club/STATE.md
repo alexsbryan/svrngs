@@ -183,7 +183,7 @@ club-removed +8, club-words +8): a row that would cross it stops with
   tried first for a listed signer; the lend's secret passed to the key
   path. Then `door`, every earlier test unchanged.
 
-- [ ] club-cut — depends [club-admit] — ONE UNIT (D5; I6; design §4): an
+- [x] club-cut 400d355f5 — depends [club-admit] — ONE UNIT (D5; I6; design §4): an
   open answer is watched by the entry that let it in. Removing the key
   ends it at the next sweep while another key's goes on; a lapsed pass
   ends it at its end; adding the key back revives none.
