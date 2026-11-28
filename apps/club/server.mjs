@@ -153,11 +153,17 @@ export function allocator({ slots, perKey, allowance, window, now }) {
   return { take, settle, free, accountOf, slots: () => held.map((t) => t?.key ?? null) };
 }
 
-/** The completion tokens in the last usage an answer reported, or null for none. */
+/**
+ * The completion tokens in the last usage an answer reported, or null for
+ * none. Read by its key alone: llama-server's usage holds objects of its
+ * own (`prompt_tokens_details`), and a long answer that is not a stream
+ * keeps only its tail here, so neither the usage nor the answer can be
+ * parsed whole. Text the model writes is a JSON string, where its quotes
+ * are escaped, so no answer's words can match.
+ */
 function usageIn(tail) {
-  const usage = [...tail.matchAll(/"usage"\s*:\s*(\{[^{}]*\})/g)].pop()?.[1];
-  const used = usage ? JSON.parse(usage).completion_tokens : null;
-  return Number.isInteger(used) && used >= 0 ? used : null;
+  const said = [...tail.matchAll(/"completion_tokens"\s*:\s*(\d+)/g)].pop()?.[1];
+  return said === undefined ? null : Number(said);
 }
 
 /** The allocator, with no listener: `handle(req, res)` answers each request. */

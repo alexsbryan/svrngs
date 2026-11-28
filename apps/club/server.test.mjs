@@ -219,6 +219,31 @@ test('an answer that ends with no usage is charged all it reserved', async (t) =
   );
 });
 
+test("an answer is charged llama-server's own count, its usage holding objects", async (t) => {
+  // The last event llama-server 10180 streams with include_usage, as it
+  // wrote it (club::model's run), the timings cut short.
+  const last =
+    '{"choices":[],"object":"chat.completion.chunk","usage":{"completion_tokens":10,' +
+    '"prompt_tokens":31,"total_tokens":41,"prompt_tokens_details":{"cached_tokens":0}},' +
+    '"timings":{"cache_n":0,"prompt_n":31,"predicted_n":10}}';
+  const server = http.createServer(async (req, res) => {
+    req.resume();
+    await once(req, 'end');
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end(`data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: ${last}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const club = await start(t, { port: server.address().port });
+  const r = await chat(club.port, FILM_CLUB, { max_tokens: 30 });
+  await r.text;
+  assert.equal(club.accountOf(FILM_CLUB).spent, 10, club.lines);
+  assert.ok(
+    club.lines.some((l) => l.includes('settled at 10')),
+    club.lines,
+  );
+});
+
 test('the model gets the body, content-type and accept, and nothing of svrngs', async (t) => {
   const seen = [];
   const server = http.createServer(async (req, res) => {
