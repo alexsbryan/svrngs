@@ -252,7 +252,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
 
   check: `cargo test -p svrngs-node --lib door::`; `door key::`.
 
-- [ ] REVIEW-audit-club — depends [club-pin, club-record, club-model, club-words] — the unchanged full `scripts/check.sh`, under the gate lock
+- [x] REVIEW-audit-club 98b101d94 — depends [club-pin, club-record, club-model, club-words] — the unchanged full `scripts/check.sh`, under the gate lock
   (PROMPT.addendum), exit 0. It
   also checks:
   - the trust floor and CSP are unchanged;
