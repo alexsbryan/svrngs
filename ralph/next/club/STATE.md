@@ -246,7 +246,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
   from its public repository, so the audit needs it pushed. No worker
   ticks this row or pushes.
 
-- [ ] club-pin — depends [HUMAN-eudoxia-push, club-admit] — ONE UNIT, a
+- [x] club-pin 5d94b54f4 — depends [HUMAN-eudoxia-push, club-admit] — ONE UNIT, a
   move (X2): re-pin `eudoxia-community` to the pushed rev and remove the
   `[patch]`. Each `Cargo.lock` is regenerated, not edited by hand.
 
