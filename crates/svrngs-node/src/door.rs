@@ -911,14 +911,17 @@ enum Watched {
     Member(String),
     Guest(String),
     /// The lend's entry for the key that vouched, whole: a key taken away
-    /// and added again is another entry ([`lend::Key`]).
-    Vouched(lend::Key),
+    /// and added again is another entry ([`lend::Key`]); and the holder's
+    /// key, which a group held here may remove as it may the signer's.
+    Vouched(lend::Key, String),
 }
 
 /// When the use `watched` would no longer be let in, the live declaration
 /// asked every [`udp::SWEEP`] whether or not the asker reads, by the one
 /// decision that let it in: a member's standing as a raw lend's is
-/// ([`udp::stands`]), a guest's visit by [`guest_admitted`], and the time
+/// ([`udp::stands`]), a guest's visit by [`guest_admitted`], a listed key's
+/// use by its entry still listed and neither the signer nor the holder
+/// removed by a group held here, as [`vouched_by`] states it, and the time
 /// `until` which the pass, or the link carrying it, opened the lend to its
 /// holder ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
 /// What an answer streaming to them and an upgraded connection are cut by
@@ -940,8 +943,10 @@ fn withdrawn(
                 Watched::Guest(key) => {
                     udp::live(&door, &lend).is_ok_and(|l| guest_admitted(&door.rail, key, &l))
                 }
-                Watched::Vouched(by) => {
-                    udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by))
+                Watched::Vouched(by, holder) => {
+                    let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
+                    let struck = removed(by.key.as_str()) || removed(holder);
+                    !struck && udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by))
                 }
             };
             // No clock, no pass judged: as at the door ([`unix_now`]).
@@ -1530,7 +1535,10 @@ async fn carry_vouched(
         told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
     }
     tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, told the key and the ask's mark, no person and no credential");
-    let watched = Some((Watched::Vouched(vouched.by.clone()), Some(vouched.until)));
+    let watched = Some((
+        Watched::Vouched(vouched.by.clone(), vouched.holder.clone()),
+        Some(vouched.until),
+    ));
     let carried = (None, None, watched, Vec::new());
     forward(door, (lend, port), (holder, told, via), path, req, carried).await
 }

@@ -1219,10 +1219,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # set chosen once; `vouched_by` through Eudoxia's `lend::vouch`;
 # `carry_vouched`, as nobody with no credential; and the watch's arm for
 # the entry that let it in (+98, inside the queue's envelope). 29,186.
+# Removal wins on the key path (club-removed, 2026-11-28): the watch holds
+# a listed key's answer to neither its signer nor its holder removed by a
+# group held here (+5, inside the queue's envelope). 29,191.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29187,
+    ".": 29192,
 
     "js": 8878,
 

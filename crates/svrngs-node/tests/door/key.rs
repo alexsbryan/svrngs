@@ -457,3 +457,95 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
     eprintln!("the key taken away: Mei's pass is refused, on the connection held and a new one");
     world.a.net().close().await;
 }
+
+/// Ron's key, in the house and listed by the lend as his ring's.
+const RON: u8 = 14;
+
+/// I8, removal wins on the key path. The lend lists Film Club's, Waller
+/// Block's and Ron's keys; Ron and Mei stand in the house, which A holds.
+/// Nora's answer under Ron's key, Mei's under Film Club's and Eli's under
+/// Waller Block's are open. The house removes Ron and Mei: within the next
+/// sweep the answer Ron signed for and the one Mei holds end, Eli's carries
+/// on, and a new ask by Ron's pass or Mei's is refused while Film Club's
+/// key still opens the lend to Nora.
+///
+/// Planted, watched failing: the removal fact not stated, at admission and
+/// in the watch.
+#[tokio::test]
+async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_path() {
+    let world = World::new(|_| {}).await;
+    world.let_in(NS, RON, "ron");
+    world.let_in(NS, MEI, "mei");
+    let origin = origins::released_origin().await;
+    let entry = |seed: u8, name: &str| serde_json::json!({ "key": actor_of(&signing(seed)), "name": name, "longest": 120, "since": 1 });
+    world.lend(
+        "model",
+        serde_json::json!({ "port": origin.addr.port(), "kind": "k", "groups": [],
+            "keys": [entry(FILM, "Film Club"), entry(WALLER, "Waller Block"), entry(RON, "Ron's ring")] }),
+    );
+    let label = world.label("model");
+    let at = |key: u8| world.as_key(key, Alpn::Lend);
+    let (nora, mei, eli) = (at(NORA).await, at(MEI).await, at(ELI).await);
+    let stream = |pass: &str| format!("GET /lend/{label}/stream HTTP/1.1\r\n{pass}");
+    let (rons, meis) = (
+        pass_for(RON, NORA, &label, 60),
+        pass_for(FILM, MEI, &label, 60),
+    );
+    let two = Duration::from_secs(2);
+
+    let mut by_ron = opened(nora, &stream(&rons)).await;
+    let by_ron_chunks = origin.stream(0).await;
+    let mut to_mei = opened(mei, &stream(&meis)).await;
+    let to_mei_chunks = origin.stream(1).await;
+    let mut waller = opened(eli, &stream(&pass_for(WALLER, ELI, &label, 60))).await;
+    let waller_chunks = origin.stream(2).await;
+    for chunks in [&by_ron_chunks, &to_mei_chunks, &waller_chunks] {
+        chunks.release();
+    }
+    for sock in [&mut by_ron, &mut to_mei, &mut waller] {
+        carries(sock, "chunk 1\n", two).await;
+    }
+
+    for person in ["ron", "mei"] {
+        let removal = svrngs_node::Removal {
+            person: svrngs_node::Person::parse(person).unwrap(),
+            joined: None,
+        };
+        world.a.rail().commit(NS, &removal).unwrap().unwrap();
+    }
+    let began = Instant::now();
+    by_ron_chunks.release();
+    to_mei_chunks.release();
+    for (whose, sock) in [("Ron signed", &mut by_ron), ("Mei holds", &mut to_mei)] {
+        let cut = ends_within(sock, two.saturating_sub(began.elapsed())).await;
+        eprintln!(
+            "I8: the answer {whose} ended {cut:?} after, {:?} from the removal",
+            began.elapsed()
+        );
+        assert!(
+            cut.is_some(),
+            "the answer {whose} carries on past 2 s from the removal"
+        );
+    }
+    waller_chunks.release();
+    carries(&mut waller, "chunk 2\n", two).await;
+    eprintln!("I8: Waller Block's open answer carried chunk 2 after the removal");
+
+    let x = format!("/lend/{label}/x");
+    for (whose, from, pass) in [
+        ("Ron signed", at(NORA).await, &rons),
+        ("Mei holds", at(MEI).await, &meis),
+    ] {
+        let reply = ask(from, "GET", &x, pass).await;
+        assert_eq!(
+            (reply.status, header_values(&reply.text, "x-svrngs-refused")),
+            (403, vec!["pass"]),
+            "a new ask by the pass {whose}: {}",
+            reply.text
+        );
+    }
+    let reply = ask(at(NORA).await, "GET", &x, &pass_for(FILM, NORA, &label, 60)).await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    eprintln!("I8: new asks by the pass Ron signed and the pass Mei holds are refused; Film Club's still opens to Nora");
+    world.a.net().close().await;
+}
