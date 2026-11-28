@@ -115,7 +115,7 @@ and +10 JavaScript over what club-economize leaves.
 
   check: the same command, planted first: jobs keyed by key and mark.
 
-- [ ] club-vouch — depends [] — ONE UNIT, in `~/dev/eudoxia` on branch
+- [x] club-vouch 9677507dc — depends [] — ONE UNIT, in `~/dev/eudoxia` on branch
   `club-vouch` (X1; I4, I5, I7's read-and-send, I8's fact): `lend::vouch`
   beside `lend::admit`. It decides, with no I/O, from the facts svrngs
   states: the signer is listed, the pass names this lend as its app, no
