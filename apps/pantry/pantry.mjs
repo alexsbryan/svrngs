@@ -11,6 +11,11 @@
 // The pantry knows a lend by asking it: OpenAI's `/v1/models` is a model;
 // MCP's initialize and tools/list over Streamable HTTP is a tool. It keeps
 // no kind list, no card and no matcher.
+//
+// On its address a request is routed by one fact, whether its body names a
+// model: one that does goes to the lend that answers that model; one that
+// names none goes by its path, `/<person>/<lend>/<path>`. `GET /pantry/lends`
+// is what `list` found, as data.
 
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -423,8 +428,72 @@ function rewriteModel(raw, contentType, model) {
   return { body: Buffer.from(JSON.stringify({ ...asked, model })), model: asked.model };
 }
 
+/// The lend a path names, `/<person>/<lend>/<path>`: the person by the
+/// handle `list` shows, the lend by its own name, each one whole segment,
+/// and the rest the path the lend is asked at, as it is. A lend's name is
+/// always said, so the second segment is never read as part of a path.
+/// Null when the record names no such person; else the lend, or the
+/// refusal that says what the path got wrong and what would be right.
+async function byPath(record, clock, url) {
+  const cut = /^\/([^/?]+)\/([^/?]+)/.exec(url);
+  if (!cut) return null;
+  let person;
+  let name;
+  try {
+    [person, name] = [decodeURIComponent(cut[1]), decodeURIComponent(cut[2])];
+  } catch {
+    return null;
+  }
+  const rest = url.slice(cut[0].length);
+  const path = rest.startsWith('/') ? rest : `/${rest}`;
+  const { lends, unlisted, at } = await lendsFor(record, clock, person);
+  const looked = secondsAgo(at, clock);
+  const refuse = (status, error, extra = {}) => ({
+    refusal: { status, error, extra: { person, lend: name, looked, ...extra } },
+  });
+  const theirs = lends.filter((lend) => lend.handle === person);
+  if (!theirs.length) {
+    const alike = [...new Set(lends.filter((l) => l.person === person).map((l) => l.handle))];
+    if (alike.length) {
+      return refuse(
+        409,
+        `${alike.length} people in your groups are called ${person}, so a path cannot tell whose ${name} it means; ask by one of ${alike.join(', ')}`,
+        { handles: alike },
+      );
+    }
+    const why = unlistedWhy(unlisted, person);
+    if (!why) return null;
+    return refuse(
+      503,
+      `${person}'s computer did not answer (${why}) as last looked ${looked}s ago, so ${person}/${name} cannot be answered`,
+      { why },
+    );
+  }
+  const named = theirs.filter((lend) => lend.name === name);
+  if (named.length === 1) {
+    try {
+      destination(named[0].origin, path);
+    } catch (e) {
+      return refuse(400, e.message);
+    }
+    return { lend: named[0], path, at };
+  }
+  const names = [...new Set(theirs.map((lend) => lend.name))];
+  if (!named.length) {
+    return refuse(
+      404,
+      `${person} lends nothing called ${name} (the record looked ${looked}s ago); ${person} lends ${names.join(', ')}`,
+      { lends: names },
+    );
+  }
+  return refuse(
+    409,
+    `${person} lends ${named.length} things called ${name}, so a path cannot tell them apart; ask by a model one of them answers, or ask ${person} to give one another name`,
+  );
+}
+
 /// One request carried to the lend chosen for it and its answer carried
-/// back: the caller's headers less what names this address
+/// back, by either route: the caller's headers less what names this address
 /// or holds a credential, `body` as it is to be sent, and the answer's own
 /// status, headers and bytes, with whose lend answered said beside them.
 async function carry(req, res, record, { lend, path, body, what, head: mine, extra = {} }) {
@@ -499,10 +568,34 @@ export function handler({ record, access, clock = Date.now }) {
         });
         return res.end(JSON.stringify({ object: 'list', data }));
       }
+      if (req.method === 'GET' && req.url === '/pantry/lends') {
+        const found = await list({ record, clock });
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'x-pantry-looked': `${found.looked}s`,
+        });
+        return res.end(JSON.stringify(found));
+      }
       const raw = await collect(req);
       const asked = rewriteModel(raw, req.headers['content-type'], '');
       if (!asked) {
-        return fault(res, 400, 'a request to the pantry names its model');
+        const named = await byPath(record, clock, req.url);
+        if (!named) {
+          note('refused', req.url, 'names no model and no lend by path');
+          return fault(
+            res,
+            400,
+            'a request to the pantry names its model in its body, or its lend by its path, /<person>/<lend>/<path>',
+          );
+        }
+        if (named.refusal) {
+          note('refused path', req.url, named.refusal.error);
+          return fault(res, named.refusal.status, named.refusal.error, named.refusal.extra);
+        }
+        const { lend, path, at } = named;
+        const what = `${lend.handle}/${lend.name}${path}`;
+        const head = { 'x-pantry-looked': `${secondsAgo(at, clock)}s` };
+        return carry(req, res, record, { lend, path, body: raw, what, head });
       }
       const prefix = asked.model.split('/')[0];
       const { index, unjudged, unlisted, at } = await modelsNow(record, clock, prefix);
@@ -560,7 +653,8 @@ export function handler({ record, access, clock = Date.now }) {
   };
 }
 
-/// One OpenAI-compatible address on 127.0.0.1, routed by `model`. Without
+/// One OpenAI-compatible address on 127.0.0.1, routed by `model`, or by
+/// path for a request that names none (`byPath`). Without
 /// `--port` it takes the address it took last time, from the data dir's
 /// `pantry-port`, so the address a person pasted into their interface stays;
 /// another program holding it is said by name, never moved past in silence.
