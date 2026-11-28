@@ -203,7 +203,7 @@ estimated for the rows left (club-words +8): a row that would cross it stops wit
 
   check: `door key::removed`, planted first: the removal fact not stated.
 
-- [ ] club-words — depends [club-keys] — ONE UNIT (D7; I15): the home
+- [x] club-words d2fc8ddd0 — depends [club-keys] — ONE UNIT (D7; I15): the home
   page's row and `svrngs` status say who a lend is open to, for groups
   only, keys only, both, and neither. The row is native elements with
   names a screen reader gets; nothing is shown only on hover.
