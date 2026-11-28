@@ -76,10 +76,11 @@ svrngs keep 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~/model-kit/e
 Transcribe audio, and say who spoke when.
 
 - **Kind:** transcription
-- **Listed as:** not yet known. nemo-speech names its model itself, and
-  nobody has run this line yet to see the name. Until then `describe` shows
-  it as not in the kit. Once you see it, put that id here, in backticks,
-  in place of these words.
+- **Listed as:** `parakeet-tdt-0.6b-v3.oss-align.q8_0`. nemo-speech names
+  its model itself, so a program calls this job as
+  `<person>/parakeet-tdt-0.6b-v3.oss-align.q8_0`. It also lists
+  `diarization`, which `describe` shows as not in the kit: that is this
+  same server's who-spoke-when, below.
 - **Model:** NVIDIA Parakeet TDT 0.6B v3, q8_0, CC-BY-4.0: credit NVIDIA
   where you use it. Who spoke when comes from a second model, Sortformer
   (streaming, up to 4 speakers), also CC-BY-4.0. Both files are the ones
@@ -94,11 +95,13 @@ Transcribe audio, and say who spoke when.
   answers `/v1/models`, `/v1/audio/transcriptions` and
   `/v1/audio/diarizations` itself. A diarization request names no model, so
   a program sends it by path through Pantry:
-  `/<person>/<lend>/v1/audio/diarizations`.
-- **Not yet run:** whether `--diar-model` takes a file path as `--asr-model`
-  does (its docs show only the name `sortformer`, which downloads the same
-  file at start), and whether a transcription's `diarization` field works
-  with it or needs `--asr.diar.model.path` instead.
+  `/<person>/<lend>/v1/audio/diarizations`, and gets back
+  `{"segments":[{"start","end","speaker"}]}`. A transcription answers
+  `{"text"}`; with `response_format=verbose_json` and `diarization=true` it
+  also gives each word its start, end and speaker.
+- **Seen running** on an M2 Max: it answered its port 24 seconds after
+  starting, under `svrngs keep`'s 30, so a slower computer may need a
+  second try. A 5-second clip took under a tenth of a second.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -280,21 +283,19 @@ A code specialist that also reads images, such as a screenshot of a page.
 - **Hardware:** its card says a Mac with 32 GB or more, or 32 GB of GPU
   memory. The files are 17.2 GB together.
 - **Sampling:** the card's, kept in line 2: temperature 1.0, no truncation.
-- **Not yet run:**
-  - Unsloth's README says these files differ from the root ones in their
-    metadata, but the Hub lists the same sha256 for both. If `llama-server`
-    refuses the file or answers nonsense, this is the likely cause; tell
-    the kit's author.
-  - How `llama-server` hands Inkling its `reasoning_effort`: llama-server
-    has a `--reasoning-effort` flag and a request field of the same name,
-    and Inkling's template has a variable of that name, but nobody has yet
-    seen what it does with them.
-  - Whether a coding agent's tool calls get through. Inkling's template
-    refuses a tool call whose arguments arrive as a JSON string, the way
-    OpenAI-style clients send them back; whether `llama-server` turns them
-    into an object first is unknown.
-  - The file is renamed from `.gguf_file` to `.gguf` as it downloads; the
-    folder's README asks for that.
+- **Reasoning effort:** a request's `reasoning_effort` (`none`, `minimal`,
+  `low`, `medium`, `high` or `max`) reaches the template as its thinking
+  level; with none named it is 0.9. At `none` it still thinks, briefly,
+  before it answers.
+- **Tool calls** work as OpenAI-style clients send them: `llama-server`
+  turns a tool call's arguments from a JSON string into an object before
+  the template sees them.
+- **Seen running** on an M2 Max with 64 GB, from a larger Inkling file
+  (Q8_0) than this one: about 23 tokens (pieces of words) a second. Any GGUF
+  of Inkling-2-Mini that `llama-server` reads works with line 2; the Hub
+  lists one sha256 for this file and its twin at the repo's root. The file
+  is renamed from `.gguf_file` to `.gguf` as it downloads, as the folder's
+  README asks.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -341,11 +342,12 @@ Make an image from a description, or change one you give it.
   (*estimate*). The files are 5.1 GB together.
 - **Runtime:** stable-diffusion.cpp `sd-server`, build master-1153-fb226da,
   which answers `/v1/images/generations` and `/v1/images/edits`.
-- **Not yet run:** the Mac build was made on macOS 26.7.2, and whether it
-  runs on an older macOS is unknown. stable-diffusion.cpp's own guide
-  points to the VAE in the gated FLUX.2-dev repo; whether it reads the
-  Klein repo's copy, which needs no sign-in, is unknown. Whether sd-server
-  takes `--cfg-scale` and `--steps` at start, as `sd-cli` does, is unknown.
+- **Seen running** on Linux with an AMD Radeon 8060S, by the Vulkan build
+  and line 2 as written: it reads the Klein repo's VAE, takes
+  `--cfg-scale` and `--steps` at start, and made a 256×256 picture in
+  4.5 seconds. The Mac build starts on macOS 27; it was made on 26.7.2,
+  and whether it runs on an older macOS, and how fast it draws on a Mac,
+  are not yet known.
 
 | File | Size | sha256 |
 |---|---|---|

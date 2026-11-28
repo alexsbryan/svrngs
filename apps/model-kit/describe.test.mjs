@@ -118,20 +118,26 @@ test('a model that answers its kind reads answering, with the kit beside it', as
   const chat = fake.requests.find((r) => r.path === '/v1/chat/completions');
   assert.equal(JSON.parse(chat.text).max_tokens, 1);
   assert.equal(chat.model, 'bo/fast', "the request names the lend's routed id");
-  assert.match(page, /nobody lists it now: transcribe, transcribe-any, coder, decide\./);
+  assert.match(
+    page,
+    /nobody lists it now: transcribe \(parakeet-tdt-0\.6b-v3\.oss-align\.q8_0\), transcribe-any, coder, decide\./,
+  );
 });
+
+// The id nemo-speech lists for the kit's Parakeet file, seen on an M2 Max 2026-11-28.
+const PARAKEET = 'parakeet-tdt-0.6b-v3.oss-align.q8_0';
 
 test('a transcription sends a second of silence as multipart, naming its model', async (t) => {
   const fake = await pantry(
-    { lends: [lend('ana', 'transcribe', ['transcribe'])], unlisted: [], looked: 0 },
+    { lends: [lend('ana', 'transcribe', [PARAKEET])], unlisted: [], looked: 0 },
     () => [200, { text: '' }],
   );
   t.after(fake.close);
   const page = await describe({ pantry: fake.at, kit });
-  assert.match(line(page, 'ana/transcribe'), /transcription · answering/);
+  assert.match(line(page, `ana/${PARAKEET}`), /transcription · answering/);
   const [sent] = fake.requests;
   assert.equal(sent.path, '/v1/audio/transcriptions');
-  assert.equal(sent.model, 'ana/transcribe');
+  assert.equal(sent.model, `ana/${PARAKEET}`);
   assert.match(sent.text, /RIFF.{4}WAVEfmt /s);
 });
 
