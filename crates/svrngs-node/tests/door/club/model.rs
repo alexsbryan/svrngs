@@ -222,7 +222,8 @@ async fn c2(s: &mut Scene) {
     assert_eq!(spent(&s.club.lines(), FILM_KEY), Some(used + more));
     eprintln!("C2: {left} asked with {left} left ran, and settled at the model's {more}");
 
-    let before = (predicted(s).await, of(&s.club.lines(), WALLER_KEY).count());
+    let lines = s.club.lines();
+    let before = (predicted(s).await, spent(&lines, WALLER_KEY));
     let moved = s.request(&s.pass(WALLER_KEY, NORA), &body(SHORT, left, false), mark);
     let no = s.ask(&mut nora, &moved).await.whole().await;
     assert!(
@@ -230,7 +231,9 @@ async fn c2(s: &mut Scene) {
         "the retry under Waller Block's pass: {no}"
     );
     let lines = s.club.lines();
-    assert_eq!(spent(&lines, WALLER_KEY), None, "{lines:#?}");
+    assert_eq!(spent(&lines, WALLER_KEY), before.1, "{lines:#?}");
+    let last = of(&lines, WALLER_KEY).last();
+    assert!(last.is_some_and(|l| l.contains("refused")), "{lines:#?}");
     assert_eq!(spent(&lines, FILM_KEY), Some(used + more), "{lines:#?}");
     assert_eq!(predicted(s).await, before.0, "the retry reached the model");
     eprintln!("C2: that ask retried under Waller Block's pass: 409, nothing charged and nothing predicted");
@@ -259,21 +262,49 @@ async fn c3(s: &mut Scene) {
             "",
         )
     };
-    let mut film = s.ask(&mut mei, &story(FILM_KEY, MEI)).await;
+    // Waller Block first, then Mei: her head's arrival is when the door
+    // starts watching her answer, once at once and then every second.
     let mut waller = s.ask(&mut eli, &story(WALLER_KEY, ELI)).await;
+    if waller.status().await != 200 {
+        unjudged!(
+            "Waller Block's live answer did not start: {}",
+            waller.text()
+        );
+    }
+    let mut film = s.ask(&mut mei, &story(FILM_KEY, MEI)).await;
+    if film.status().await != 200 {
+        unjudged!("Film Club's live answer did not start: {}", film.text());
+    }
+    let mei_at = Instant::now();
     if !(film.carries("\"content\":", SOON).await && waller.carries("\"content\":", SOON).await) {
         unjudged!("the two live answers did not both stream");
     }
-    let mut queued = s.ask(&mut nora, &story(FILM_KEY, NORA)).await;
+    // Nora's ask asks little, so it still fits Film Club's allowance once
+    // Mei's cut answer is charged all it reserved: whether it starts is
+    // then the line's and the door's alone. Its head comes about 400 ms
+    // after Mei's, so the door's checks of the two are that far apart.
+    tokio::time::sleep(Duration::from_millis(400).saturating_sub(mei_at.elapsed())).await;
+    let short = s.request(&s.pass(FILM_KEY, NORA), &body(SHORT, 48, false), "");
+    let mut queued = s.ask(&mut nora, &short).await;
     if !queued.carries(": waits in line", TWO).await {
         unjudged!(
             "Film Club's second ask is not waiting in line: {}",
             queued.text()
         );
     }
+    let nora_at = Instant::now();
+    let apart = nora_at - mei_at;
+    if !(Duration::from_millis(200)..Duration::from_millis(800)).contains(&apart) {
+        unjudged!("Nora's head came {apart:?} after Mei's, not about 400 ms");
+    }
     let slot = slot_of(&s.club.lines(), FILM_KEY);
-    eprintln!("C3: the model writes for Mei under Film Club (slot {slot}) and Eli under Waller Block; Nora under Film Club waits in line");
+    eprintln!("C3: the model writes for Mei under Film Club (slot {slot}) and Eli under Waller Block; Nora under Film Club waits in line, her head {apart:?} after Mei's");
 
+    // The removal lands just after the door's check of Nora's place, so
+    // Mei's check comes first, `apart` before Nora's next.
+    let ticks = nora_at.elapsed().as_millis() / 1000 + 1;
+    let after = nora_at + Duration::from_millis(ticks as u64 * 1000 + 50);
+    tokio::time::sleep_until(after.into()).await;
     let from = s.club.lines().len();
     let at_cut = waller.text().len();
     s.untrust("Film Club");
@@ -285,6 +316,14 @@ async fn c3(s: &mut Scene) {
         .await;
     let left_at = began.elapsed();
     eprintln!("C3: on a monotonic clock from the removal's return, Mei's live answer ended: {cut:?} at {at:?}; Nora's place in line: {left:?} at {left_at:?}");
+    let started: Vec<_> = of(&s.club.lines()[from..], FILM_KEY)
+        .filter(|l| l.contains(", reserved "))
+        .cloned()
+        .collect();
+    assert!(
+        started.is_empty(),
+        "Film Club's waiting ask started after its key was removed: {started:?}"
+    );
     assert!(
         cut.is_some() && at <= TWO,
         "Film Club's live answer carries on past 2 s"
