@@ -63,7 +63,7 @@ and +10 JavaScript over what club-economize leaves.
 
   check: `door origins::`, planted first: the origin emits on a timer.
 
-- [ ] club-rings — depends [] — ONE UNIT, tests only (F2; I13): a fixture
+- [x] club-rings aff76ef0c — depends [] — ONE UNIT, tests only (F2; I13): a fixture
   of two real ring records on computers that are not the library's. Nora
   is in both, Mei only in Film Club, Eli only in Waller Block, Kim in
   neither. The library holds neither record and neither names its key.
