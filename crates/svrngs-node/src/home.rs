@@ -502,13 +502,10 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
         }),
-        LendChange::Groups(groups) => match chosen(&at, &groups) {
-            Ok(()) => lend::set_audience(dir, &c.lend, groups),
-            Err(refused) => {
-                tracing::debug!(target: "home", lend = %c.lend, "home: refused — an audience names a group this computer does not hold");
-                return Err(refused);
-            }
-        },
+        LendChange::Groups(groups) => {
+            chosen(&at, &groups)?;
+            lend::set_audience(dir, &c.lend, groups)
+        }
         LendChange::Stop => {
             let off = async |key, name| crate::room::owner::off(&at.room, key, name).await;
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
