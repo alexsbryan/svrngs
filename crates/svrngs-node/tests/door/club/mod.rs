@@ -3,4 +3,5 @@
 //! library lends one service to two rings it is not in. Each fixture here
 //! is its own module; the scene that joins them comes after.
 
+mod one_connection;
 mod rings;
