@@ -128,7 +128,7 @@ and +10 JavaScript over what club-economize leaves.
   check: in Eudoxia's `community/`, `cargo test --test lend`, each rule
   dropped in turn first; in svrngs, `cargo test -p svrngs-node --lib door::`.
 
-- [ ] club-forward-move — depends [club-economize] — ONE UNIT, a move (D1):
+- [x] club-forward-move — depends [club-economize] — ONE UNIT, a move (D1):
   `forward` takes the headers it tells the service, not the `Asker`, and
   read, send and write are sorted in one place. No behaviour changes.
 

@@ -1704,12 +1704,7 @@ pub(crate) async fn lend_for(
             req.uri().query(),
         ));
     }
-    let row = |m: &str| lend.terms.sends.iter().any(|s| s.is(m, &service_path));
-    let asked = match (upgrade_of(req.headers()), req.method().as_str()) {
-        (None, "GET" | "HEAD") => Asked::Read,
-        (None, m) if row(m) && req.uri().query().is_none() => Asked::Send,
-        _ => Asked::Write,
-    };
+    let asked = asked(&lend, &req, &service_path);
     let readers = secret_headers(&lend::readers_dir(&door.data_dir, &lend.name), &lend.name);
     let (own, named) = (lend.label(&door.key), asker.app.as_ref().map(Label::as_str));
     // Attenuation (CAPABILITY_CONNECTIONS_PLAN §2, CONTRACTS §7): the
@@ -1782,15 +1777,61 @@ pub(crate) async fn lend_for(
         (_, Some(_)) => Some((Watched::Guest(asker.device.to_string()), asker.until)),
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
+    let told = person_headers(door, &lend, &asker)?;
     forward(
         door,
         (&lend, port),
-        (&asker, via),
+        (actor, told, via),
         service_path,
         req,
         (share, held, watched, secret),
     )
     .await
+}
+
+/// What `req` asks of `lend`'s service at `path`: a read, one of the sends
+/// its lender named, exactly, or anything else.
+fn asked(lend: &Lend, req: &Request, path: &str) -> Asked {
+    let row = |m: &str| lend.terms.sends.iter().any(|s| s.is(m, path));
+    match (upgrade_of(req.headers()), req.method().as_str()) {
+        (None, "GET" | "HEAD") => Asked::Read,
+        (None, m) if row(m) && req.uri().query().is_none() => Asked::Send,
+        _ => Asked::Write,
+    }
+}
+
+/// What a service is told of a person asking: who they are, the app asking
+/// for them, and the pages of the groups they stand in that the lend reaches.
+fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
+    let actor = asker.actor.as_str();
+    // A guest is told as their host's guest, with an account of their own: a
+    // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
+    let (told, user) = told_as(&asker.person, asker.host.as_ref(), actor);
+    // A name may be any UTF-8, so it goes as bytes; the keys and the
+    // account ([`user_name`]) are ASCII, so as text.
+    let identity = [
+        (PERSON_HEADER, HeaderValue::from_bytes(told.as_bytes())),
+        (KEY_HEADER, HeaderValue::from_str(actor)),
+        (USER_HEADER, HeaderValue::from_str(&user)),
+        (DEVICE_HEADER, HeaderValue::from_str(asker.device.as_str())),
+    ];
+    let identity = identity.map(|(name, value)| value.map(|v| (HeaderName::from_static(name), v)));
+    let Ok(identity) = identity.into_iter().collect::<Result<Identity, _>>() else {
+        tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
+        return Err(LendRefusal::fault(
+            "the computer that lends this cannot tell it who you are",
+        ));
+    };
+    tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
+    let said =
+        |l: &Label| HeaderValue::from_str(l.as_str()).expect("a label is base32, so a header");
+    let app = asker
+        .app
+        .as_ref()
+        .map(|a| (HeaderName::from_static(APP_HEADER), said(a)));
+    let pages =
+        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
+    Ok(identity.into_iter().chain(app).chain(pages).collect())
 }
 
 /// The words a person is told when the count of who uses a lend is gone.
@@ -2009,12 +2050,11 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
 async fn forward(
     door: &Door,
     (lend, port): (&Lend, NonZeroU16),
-    (asker, via): (&Asker, Option<Via>),
+    (actor, told, via): (&str, Identity, Option<Via>),
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
 ) -> Result<Response, Response> {
-    let actor = asker.actor.as_str();
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
     let spent = over_build && door.folders.host.share.borrow().limited;
@@ -2033,25 +2073,6 @@ async fn forward(
     let upgrade = upgrade_of(req.headers());
     let asker_side = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
-    // A guest is told as their host's guest, with an account of their own: a
-    // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
-    let (told, user) = told_as(&asker.person, asker.host.as_ref(), actor);
-    // A name may be any UTF-8, so it goes as bytes; the keys and the
-    // account ([`user_name`]) are ASCII, so as text.
-    let identity = [
-        (PERSON_HEADER, HeaderValue::from_bytes(told.as_bytes())),
-        (KEY_HEADER, HeaderValue::from_str(actor)),
-        (USER_HEADER, HeaderValue::from_str(&user)),
-        (DEVICE_HEADER, HeaderValue::from_str(asker.device.as_str())),
-    ];
-    let identity = identity.map(|(name, value)| value.map(|v| (HeaderName::from_static(name), v)));
-    let Ok(identity) = identity.into_iter().collect::<Result<Identity, _>>() else {
-        tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
-        return Err(LendRefusal::fault(
-            "the computer that lends this cannot tell it who you are",
-        ));
-    };
-    tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
     let named = lender.as_ref().map(|p| p.as_str());
@@ -2060,17 +2081,9 @@ async fn forward(
     let label = lend.label(&door.key);
     let query = parts.uri.query();
     let target = query.map_or(path.clone(), |q| format!("{path}?{q}"));
-    let displaced = rewrite_headers(&mut parts.headers, identity, &secret);
-    let said =
-        |l: &Label| HeaderValue::from_str(l.as_str()).expect("a label is base32, so a header");
-    let app = asker
-        .app
-        .as_ref()
-        .map(|a| (HeaderName::from_static(APP_HEADER), said(a)));
-    let pages =
-        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
-    parts.headers.insert(LABEL_HEADER, said(&label));
-    parts.headers.extend(app.into_iter().chain(pages));
+    let displaced = rewrite_headers(&mut parts.headers, told, &secret);
+    let said = HeaderValue::from_str(label.as_str()).expect("a label is base32, so a header");
+    parts.headers.insert(LABEL_HEADER, said);
     if displaced > 0 {
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");

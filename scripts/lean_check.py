@@ -1203,10 +1203,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # themselves (-5), forward's identity headers as one list of name and value
 # (-4), and unshare's and approve's lend name read by one helper (-2). Core
 # 3,529; 28,897; JS 8,877.
+# The move that lets a lend's door tell a service other headers than a
+# person's (club-forward-move, 2026-11-28): `forward` takes the headers it
+# tells, built by `person_headers`, and the read/send/write sort is `asked`
+# (+7, inside the queue's envelope). 28,904.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 28898,
+    ".": 28905,
 
     "js": 8878,
 
