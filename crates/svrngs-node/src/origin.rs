@@ -709,16 +709,15 @@ impl Serving {
 pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Response> {
     let key = match label.whose() {
         Whose::Computer(key) => hex::encode(key),
-        Whose::Carried => match at.lenders.of(label) {
-            Some(keys) => lender_of(at, label, keys)?,
-            None => {
+        Whose::Carried => {
+            if at.lenders.of(label).is_none() {
                 let (groups, own) = at.host.shared_with(&at.host.actor)?;
                 if let Some(own) = own {
                     at.lent(&groups, &own, None, false).await?;
                 }
-                lender_of(at, label, at.lenders.of(label).unwrap_or_default())?
             }
-        },
+            lender_of(at, label, at.lenders.of(label).unwrap_or_default())?
+        }
     };
     if key == at.host.actor {
         return Ok(Serving::Own);
