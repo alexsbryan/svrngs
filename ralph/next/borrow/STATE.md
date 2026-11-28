@@ -35,7 +35,7 @@ trial's figure, split afterwards by putting files back one at a time.
 | borrow-economize | below zero | estimated |
 | borrow-commands | below zero | estimated: two flags and a paragraph go |
 | borrow-send-alpn | +5 | estimated |
-| borrow-link | +25 | estimated |
+| borrow-link | +106 | measured at 18909bc0 (estimate was +25) |
 | borrow-reach | +65 | 50 measured (Q1), 15 estimated for the file and the kept connection |
 | borrow-stopped | +15 | estimated |
 | borrow-limit | +20 | estimated |
@@ -47,6 +47,21 @@ About +160 and +60 JavaScript before the pass's cuts, against an envelope
 of +200, 0 core and +70 JavaScript over what borrow-economize leaves. A
 row that would cross the envelope stops with `needs-human`, as CHARTER
 says, and is not trimmed to fit.
+
+After borrow-link (18909bc0, 29,295 of the envelope's ceiling 29,397):
+102 left for rows that estimate 130. The seat raised borrow-link's cap
+inside the envelope (CHARTER, "Each counted row raises a cap only by
+what it lands"). A later row that would cross 29,397 stops with
+`needs-human`, as above.
+
+Carried from borrow-link to the rows after it:
+- The library's name is typed (`trust --from`): a library in no group
+  has no name svrngs keeps. borrow-home-library's "Lend to a group"
+  asks it beside the group's name, or keeps the one typed last.
+- `trust --from` writes the build's relays into the link
+  (`RelayConfig::build`), since the command reads no running node. The
+  home page's route runs in the node and writes the relays it is
+  reached at; borrow-home-library uses those, not the build's.
 
 ## Rows
 
@@ -92,7 +107,7 @@ says, and is not trimmed to fit.
 
   check: `door`; `cargo test -p svrngs-node --lib`, each passing unchanged.
 
-- [ ] borrow-link — depends [borrow-commands] — ONE UNIT (new 1; B1, B2,
+- [x] borrow-link 18909bc0 — depends [borrow-commands] — ONE UNIT (new 1; B1, B2,
   B8, B9): the library makes the link. One act draws a link
   (`invite::draw`), lists the key it carries (`Token::key`) on the one
   lend under the name the librarian typed, with `lend::trust`, and gives
