@@ -15,7 +15,7 @@ front of the model.
 
 ```
 node apps/club/server.mjs --port 8090 --backend http://127.0.0.1:8091 \
-  --slots 2 --allowance 100 --window 3600
+  --slots 2 --per-key 1 --queue 4 --allowance 100 --window 3600
 ```
 
 Lend its port. Each chat must come through svrngs, let in by a key the
@@ -30,13 +30,23 @@ refuses a request without it. It never learns a person.
   model reported are spent. An answer that ends with no usage is charged
   all it reserved.
 - Spent up: refused `429`, with the reset time in the body and
-  `retry-after`. No free slot: `503`.
+  `retry-after`.
+- A key runs at most `--per-key` jobs at once. A streamed chat with no
+  slot it may take waits in a line of at most `--queue`, first come first
+  served. Its head is answered at once, `200` and the event-stream comment
+  `: waits in line, <n> ahead: <why>`, so svrngs watches it while it
+  waits: when svrngs cuts it, it leaves the line and never starts. The line
+  full, or a chat that is not a stream: `503`. One whose turn comes when it
+  no longer fits its allowance ends with an `error` event, status `429`.
+- A closed connection stops its job. The slot frees only when the model
+  says at `GET /slots` that it no longer runs that slot (the allocator asks
+  every 100 ms), so a stop still under way holds its slot.
 - Each key's spending starts again every `--window` seconds, counted from
   the allocator's start.
 - The model gets the body, `content-type` and `accept`; nothing of svrngs.
 
-`--slots`, `--allowance` and `--window` are the library's to choose, so
-each is required.
+`--slots`, `--per-key`, `--queue`, `--allowance` and `--window` are the
+library's to choose, so each is required.
 
 ### The test clock
 

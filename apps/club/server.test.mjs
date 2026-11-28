@@ -3,7 +3,9 @@
 // one a key let in: `x-svrngs-vouched` naming the key, and no person.
 //
 // The values here are this test's fixture, not the club's: 100 units a
-// window and two slots (the proof's), and a window of an hour.
+// window, two slots and one live job a ring (the proof's), two in line, and
+// a window of an hour. C2 alone lets a ring use both slots, as the proof
+// does, to judge the allowance apart from the limit a ring.
 //
 // Plant, watched failing in server.mjs, then put back: named in the commit
 // that brought these laws.
@@ -17,7 +19,7 @@ import { test } from 'node:test';
 import { start as model } from './backend.mjs';
 import { start as listen } from './server.mjs';
 
-const FIXTURE = { slots: 2, allowance: 100, window: 3600 };
+const FIXTURE = { slots: 2, perKey: 1, queue: 2, allowance: 100, window: 3600 };
 const FILM_CLUB = 'f11c1ab0'.repeat(8);
 const WALLER_BLOCK = 'aa11e2b1'.repeat(8);
 
@@ -70,6 +72,44 @@ async function chat(port, key, body = { max_tokens: 60 }, headers = {}) {
   return { status: 200, text };
 }
 
+/**
+ * A streamed chat the test holds open: its status, the head's arrival
+ * bounded so a head held back fails here rather than hangs, its events as
+ * they come, and its close, as the door's cut closes it.
+ */
+async function held(port, key, body = { max_tokens: 60 }) {
+  const stop = new AbortController();
+  const asked = fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-svrngs-vouched': key },
+    body: JSON.stringify({ messages: [], stream: true, ...body }),
+    signal: stop.signal,
+  });
+  let timer;
+  const late = new Promise((done) => (timer = setTimeout(done, 5000, 'held')));
+  const r = await Promise.race([asked, late]);
+  clearTimeout(timer);
+  assert.notEqual(r, 'held', 'the head is answered at once, before the job starts');
+  if (r.status !== 200) return { status: r.status, body: await r.json() };
+  const reader = r.body.getReader();
+  let text = '';
+  const said = async (pattern) => {
+    while (!pattern.test(text)) {
+      const { value, done } = await reader.read();
+      if (done) return assert.match(text, pattern);
+      text += Buffer.from(value).toString();
+    }
+  };
+  return { status: 200, said, text: () => text, close: () => stop.abort() };
+}
+
+/** Waits for something the allocator or the backend does asynchronously. */
+async function until(seen) {
+  while (!(await seen())) await new Promise((done) => setTimeout(done, 5));
+}
+
+const said = (club, pattern) => until(() => club.lines.some((l) => pattern.test(l)));
+
 /** The fixture's one running job, ended at `usage`, and its answer read to the end. */
 async function end(m, started, usage) {
   const { jobs } = await fixture(m, '/fixture');
@@ -81,7 +121,7 @@ async function end(m, started, usage) {
 
 test('C2: an allowance is a cap, reserved and taken in one step with the slot', async (t) => {
   const m = await backend(t);
-  const club = await start(t, m);
+  const club = await start(t, m, { perKey: 2 });
 
   // Both slots free, two 60s against 100 at once: one starts, held open.
   const [a, b] = await Promise.all([chat(club.port, FILM_CLUB), chat(club.port, FILM_CLUB)]);
@@ -138,7 +178,7 @@ test('C2: an allowance is a cap, reserved and taken in one step with the slot', 
   );
 });
 
-test('a slot is taken with the charge, and a third job waits for neither slot', async (t) => {
+test('a slot is taken with the charge, and a third job takes neither slot', async (t) => {
   const m = await backend(t);
   const club = await start(t, m);
   const one = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
@@ -149,9 +189,10 @@ test('a slot is taken with the charge, and a third job waits for neither slot', 
     [0, 1],
   );
   assert.deepEqual(club.slots(), [FILM_CLUB, WALLER_BLOCK]);
-  const three = await chat(club.port, FILM_CLUB, { max_tokens: 10 });
-  assert.equal(three.status, 503);
-  assert.equal(club.accountOf(FILM_CLUB).reserved, 10, 'a job refused reserves nothing');
+  const three = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(three.status, 200);
+  assert.equal(club.waiting(), 1);
+  assert.equal(club.accountOf(FILM_CLUB).reserved, 10, 'a job in line reserves nothing');
   assert.equal(
     (await fixture(m, '/fixture')).refused,
     0,
@@ -243,13 +284,16 @@ test('its terms are said, never assumed', async () => {
     /--allowance/,
   );
   await assert.rejects(listen({ port: 0, backend, ...FIXTURE, window: 0 }), /--window/);
+  await assert.rejects(listen({ port: 0, backend, ...FIXTURE, perKey: 0 }), /--per-key/);
+  await assert.rejects(listen({ port: 0, backend, ...FIXTURE, queue: undefined }), /--queue/);
 });
 
 // The command, as the scene runs it: spent, then a step on standard input.
 async function command(t, m, flags) {
   const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
   const backend = `http://127.0.0.1:${m.port}`;
-  const terms = ['--slots', '2', '--allowance', '60', '--window', '3600'];
+  const terms = ['--slots', '2', '--per-key', '1', '--queue', '2'];
+  terms.push('--allowance', '60', '--window', '3600');
   const child = spawn(process.execPath, [
     server,
     '--port',
@@ -284,3 +328,108 @@ for (const on of [false, true])
     assert.equal(after.status, on ? 200 : 429, club.out());
     assert.equal(/test clock/.test(club.out()), on);
   });
+
+test('I9: a chat with no slot it may take waits, its head answered at once', async (t) => {
+  const m = await backend(t);
+  const club = await start(t, m);
+  const a = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+
+  // One live job a ring: Film Club's second waits though a slot is free.
+  const queued = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  assert.equal(queued.status, 200);
+  await queued.said(/^: waits in line, 0 ahead: this ring already runs 1 of its 1 at once\n\n/);
+  assert.equal(club.waiting(), 1);
+  assert.equal((await fixture(m, '/fixture')).starts, 1);
+  const waller = await held(club.port, WALLER_BLOCK, { max_tokens: 10 });
+  assert.equal((await fixture(m, '/fixture')).starts, 2, "another ring's job starts");
+
+  // The door cuts the waiting chat: it leaves the line, and when a slot
+  // opens nothing starts.
+  queued.close();
+  await said(club, /left the line before it started/);
+  assert.equal(club.waiting(), 0);
+  const [first] = (await fixture(m, '/fixture')).jobs;
+  await fixture(m, `/fixture/jobs/${first.id}/end`, { usage: 5 });
+  await a.said(/\[DONE\]/);
+  await said(club, /slot 0 free, the answer ended/);
+  assert.equal((await fixture(m, '/fixture')).starts, 2, 'the backend never starts it');
+
+  // One that stays starts when its ring's job ends, in the slot it frees.
+  const b = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  const next = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  await next.said(/waits in line/);
+  const running = (await fixture(m, '/fixture')).jobs.filter((j) => j.state === 'running');
+  await fixture(m, `/fixture/jobs/${running.find((j) => j.slot === 0).id}/end`, { usage: 5 });
+  await b.said(/\[DONE\]/);
+  await until(async () => (await fixture(m, '/fixture')).starts === 4);
+  const started = (await fixture(m, '/fixture')).jobs.at(-1);
+  assert.equal(started.slot, 0);
+  await fixture(m, `/fixture/jobs/${started.id}/write`, { text: 'hello' });
+  await next.said(/"content":"hello"/);
+  waller.close();
+});
+
+test('the line is bounded, streams alone wait, and a turn that no longer fits is refused', async (t) => {
+  const m = await backend(t);
+  const club = await start(t, m);
+  const a = await held(club.port, FILM_CLUB, { max_tokens: 60 });
+  await held(club.port, WALLER_BLOCK, { max_tokens: 10 });
+  const b = await held(club.port, FILM_CLUB, { max_tokens: 30 });
+  const c = await held(club.port, FILM_CLUB, { max_tokens: 30 });
+  assert.deepEqual([b.status, c.status, club.waiting()], [200, 200, 2]);
+  const full = await chat(club.port, WALLER_BLOCK, { max_tokens: 10 });
+  assert.equal(full.status, 503);
+  assert.match(
+    full.body.error.message,
+    /this ring already runs 1 of its 1 at once, and 2 already wait/,
+  );
+  const whole = await chat(club.port, WALLER_BLOCK, { max_tokens: 10, stream: false });
+  assert.equal(whole.status, 503);
+  assert.match(whole.body.error.message, /ask with stream: true to wait/);
+
+  // A settles at 60, so B starts; B settles at 30, and C's 30 no longer fits.
+  const job = async (slot) =>
+    (await fixture(m, '/fixture')).jobs.find((j) => j.state === 'running' && j.slot === slot);
+  await fixture(m, `/fixture/jobs/${(await job(0)).id}/end`, { usage: 60 });
+  await a.said(/\[DONE\]/);
+  await until(async () => (await fixture(m, '/fixture')).starts === 3);
+  await fixture(m, `/fixture/jobs/${(await job(0)).id}/end`, { usage: 30 });
+  await b.said(/\[DONE\]/);
+  await c.said(/"status":429/);
+  assert.match(c.text(), /used up until 2026-11-28T11:00:00\.000Z: 90 spent and 0 reserved/);
+  assert.equal(club.waiting(), 0);
+  assert.equal((await fixture(m, '/fixture')).starts, 3);
+  assert.equal(club.accountOf(FILM_CLUB).spent, 90);
+});
+
+test('I12: a closed chat stops its job, and its slot frees only when the model says so', async (t) => {
+  const m = await backend(t);
+  let asked = 0;
+  m.server.on('request', (req) => (asked += req.url === '/slots' ? 1 : 0));
+  await fixture(m, '/fixture/hold-stops', { hold: true });
+  const club = await start(t, m);
+  const a = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  await held(club.port, WALLER_BLOCK, { max_tokens: 10 });
+  const queued = await held(club.port, FILM_CLUB, { max_tokens: 10 });
+  await queued.said(/waits in line/);
+
+  a.close();
+  await said(club, /slot 0 stopping, held until the model says it stopped/);
+  assert.equal(club.waiting(), 1, 'the closed job still holds its slot');
+  const seen = asked;
+  await until(() => asked >= seen + 2);
+  const view = await fixture(m, '/fixture');
+  assert.equal(view.jobs[0].state, 'stopping', 'the close is its stop');
+  assert.deepEqual([view.stops, view.starts, view.refused], [1, 2, 0]);
+  assert.equal(club.waiting(), 1, 'the next job waits while the model still runs the stop');
+  assert.deepEqual(club.slots(), [FILM_CLUB, WALLER_BLOCK]);
+  assert.equal(club.accountOf(FILM_CLUB).spent, 10, 'a cut with no usage is charged all');
+
+  await fixture(m, `/fixture/jobs/${view.jobs[0].id}/confirm`, {});
+  await said(club, /slot 0 free, the model says it stopped/);
+  await until(async () => (await fixture(m, '/fixture')).starts === 3);
+  const after = await fixture(m, '/fixture');
+  assert.equal(after.jobs.at(-1).slot, 0);
+  assert.equal(after.refused, 0);
+  assert.equal(club.waiting(), 0);
+});
