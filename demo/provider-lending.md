@@ -1,6 +1,9 @@
 # The library lends to two groups
 
-Local run-of-show and acceptance contract, 2026-11-20.
+Local run-of-show and acceptance contract, 2026-11-20. Replaced by
+[lending-club.md](lending-club.md), 2026-11-28: there a lend names a key it
+trusts, and the library enrolls and removes whole rings, not holders. This
+file stays as the baseline's record.
 See [provider lending due diligence](../docs/PROVIDER_LENDING.md) for the
 architecture. This scene tests the native provider boundary in a terminal.
 

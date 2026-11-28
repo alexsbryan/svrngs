@@ -1,0 +1,132 @@
+
+running 1 test
+  model| club backend: 40 tokens a job, at http://127.0.0.1:56765/
+  club| club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+— C1 · One model, two agreements
+$ svrngs trust model <Film Club's key> --name "Film Club" --longest 120
+$ svrngs trust model <Waller Block's key> --name "Waller Block" --longest 120
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, slot 0, settled at 25: 25 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C1: Nora under Film Club: answered by the one model, job-1
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, slot 0, settled at 15: 40 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C1: Nora under Waller Block: answered by the one model, job-2
+
+thread 'club::scene::the_library_lends_one_model_to_two_rings_and_removes_one' (52091195) panicked at crates/svrngs-node/tests/door/club/scene.rs:519:5:
+assertion `left == right` failed: Film Club's account: [
+    "club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/",
+    "club: test clock on: \"step <seconds>\" on standard input moves it forward",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 25: 25 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 15: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+]
+  left: Some(40)
+ right: Some(25)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+— C2 · An allowance is a cap
+  club| club: test clock stepped 3600 s
+$ echo 'step 3600' > the allocator's standard input: a fresh window
+  club| club: a87b8a99, slot 0, reserved 60
+  club| club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T12:32:03.206Z: 0 spent and 60 reserved of 100, so 60 more does not fit
+C2: two 60s against 100 with both slots free: one started, the other refused 429 while it holds
+  club| club: a87b8a99, slot 0, settled at 40: 40 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: settled at 40
+  club| club: a87b8a99, slot 0, reserved 60
+  club| club: a87b8a99, refused: this ask is already running, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key
+  club| club: a87b8a99, slot 0, settled at 60: 100 spent of 100
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: another 60 started once 40 settled; its retry while it ran: 409, no second job
+  club| club: a87b8a99, refused: this ask was already answered, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key
+
+thread 'club::scene::the_library_lends_one_model_to_two_rings_and_removes_one' (52091195) panicked at crates/svrngs-node/tests/door/club/scene.rs:647:5:
+assertion `left == right` failed: [
+    "club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/",
+    "club: test clock on: \"step <seconds>\" on standard input moves it forward",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 25: 25 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 15: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: test clock stepped 3600 s",
+    "club: a87b8a99, slot 0, reserved 60",
+    "club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T12:32:03.206Z: 0 spent and 60 reserved of 100, so 60 more does not fit",
+    "club: a87b8a99, slot 0, settled at 40: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 60",
+    "club: a87b8a99, refused: this ask is already running, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key",
+    "club: a87b8a99, slot 0, settled at 60: 100 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, refused: this ask was already answered, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key",
+]
+  left: 0
+ right: 1
+— C3 · Remove a ring while it uses the model
+  club| club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+$ svrngs approve model   (the allocator started again, --per-key 1)
+  club| club: a87b8a99, slot 0, reserved 30
+  club| club: a87b8a99, waits in line, 0 ahead: this ring already runs 1 of its 1 at once
+
+thread 'club::scene::the_library_lends_one_model_to_two_rings_and_removes_one' (52091195) panicked at crates/svrngs-node/tests/door/club/scene.rs:440:17:
+could-not-judge: the backend never started job 6
+— C4 · Removal stays local to the club
+
+thread 'club::scene::the_library_lends_one_model_to_two_rings_and_removes_one' (52091195) panicked at crates/svrngs-node/tests/door/club/scene.rs:874:9:
+could-not-judge: Film Club's key was never taken away (C3), so nothing is re-admitted
+C1 · One model, two agreements: failed: assertion `left == right` failed: Film Club's account: [
+    "club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/",
+    "club: test clock on: \"step <seconds>\" on standard input moves it forward",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 25: 25 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 15: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+]
+  left: Some(40)
+ right: Some(25)
+C2 · An allowance is a cap: failed: assertion `left == right` failed: [
+    "club: in front of http://127.0.0.1:56765, at http://127.0.0.1:56770/",
+    "club: test clock on: \"step <seconds>\" on standard input moves it forward",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 25: 25 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 30",
+    "club: a87b8a99, slot 0, settled at 15: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: test clock stepped 3600 s",
+    "club: a87b8a99, slot 0, reserved 60",
+    "club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T12:32:03.206Z: 0 spent and 60 reserved of 100, so 60 more does not fit",
+    "club: a87b8a99, slot 0, settled at 40: 40 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, slot 0, reserved 60",
+    "club: a87b8a99, refused: this ask is already running, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key",
+    "club: a87b8a99, slot 0, settled at 60: 100 spent of 100",
+    "club: a87b8a99, slot 0 free, the answer ended",
+    "club: a87b8a99, refused: this ask was already answered, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key",
+]
+  left: 0
+ right: 1
+C3 · Remove a ring while it uses the model: could-not-judge: the backend never started job 6
+C4 · Removal stays local to the club: could-not-judge: Film Club's key was never taken away (C3), so nothing is re-admitted
+
+thread 'club::scene::the_library_lends_one_model_to_two_rings_and_removes_one' (52091195) panicked at crates/svrngs-node/tests/door/club/scene.rs:1007:5:
+a bar did not pass
+test club::scene::the_library_lends_one_model_to_two_rings_and_removes_one ... FAILED
+
+failures:
+
+failures:
+    club::scene::the_library_lends_one_model_to_two_rings_and_removes_one
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 11.48s
+
+error: test failed, to rerun pass `-p svrngs-node --test door`

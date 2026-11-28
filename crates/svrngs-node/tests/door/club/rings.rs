@@ -21,10 +21,13 @@ use svrngs_node::{actor_of, Name, SigningKey};
 
 /// The library's computer.
 const LIBRARY: u8 = 40;
-const NORA: u8 = 41;
-const MEI: u8 = 42;
-const ELI: u8 = 43;
-const KIM: u8 = 44;
+pub(super) const NORA: u8 = 41;
+pub(super) const MEI: u8 = 42;
+pub(super) const ELI: u8 = 43;
+pub(super) const KIM: u8 = 44;
+/// The keys Film Club and Waller Block vouch with.
+pub(super) const FILM_KEY: u8 = 45;
+pub(super) const WALLER_KEY: u8 = 46;
 
 /// One ring: the computer holding its record, the record's id, and the key
 /// it vouches with.
@@ -71,7 +74,7 @@ impl Ring {
     }
 
     /// Every key standing in this ring's record, by person.
-    fn roster(&self) -> BTreeSet<(String, String)> {
+    pub(super) fn roster(&self) -> BTreeSet<(String, String)> {
         let admission = self.node.rail().admission(&self.id).unwrap();
         let membership = admission.membership();
         membership
@@ -87,7 +90,7 @@ impl Ring {
     }
 
     /// The `what` of every act this ring's own computer reads in its record.
-    fn acts(&self) -> Vec<String> {
+    pub(super) fn acts(&self) -> Vec<String> {
         applied(&self.node.rail().admission(&self.id).unwrap())
     }
 }
@@ -97,20 +100,21 @@ pub(super) struct Rings {
     pub(super) library: Node,
     pub(super) film: Ring,
     pub(super) waller: Ring,
-    _dir: tempfile::TempDir,
+    /// The library's data directory.
+    pub(super) dir: tempfile::TempDir,
 }
 
 impl Rings {
     pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let library = start(LIBRARY, dir.path()).await;
-        let film = Ring::found("Film Club", (MEI, "mei"), &[(NORA, "nora")], 45).await;
-        let waller = Ring::found("Waller Block", (ELI, "eli"), &[(NORA, "nora")], 46).await;
+        let film = Ring::found("Film Club", (MEI, "mei"), &[(NORA, "nora")], FILM_KEY).await;
+        let waller = Ring::found("Waller Block", (ELI, "eli"), &[(NORA, "nora")], WALLER_KEY).await;
         Rings {
             library,
             film,
             waller,
-            _dir: dir,
+            dir,
         }
     }
 

@@ -41,10 +41,6 @@ pub(crate) struct Asked {
     pub(crate) recv: RecvStream,
 }
 
-#[allow(
-    dead_code,
-    reason = "the scene (club-scene) reads an answer as it streams; this file's test reads each whole"
-)]
 impl Held {
     /// Dial `to` as `key` on `alpn`, once.
     pub(crate) async fn dial(key: u8, to: &Node, alpn: svrngs_core::alpn::Alpn) -> Self {
