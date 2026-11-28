@@ -52,7 +52,7 @@ says, and is not trimmed to fit.
 
 `door` below is `cargo test -p svrngs-node --test door`.
 
-- [ ] borrow-economize — depends [] — ONE UNIT, behaviour kept: an
+- [x] borrow-economize 0c79e7e71 — depends [] — ONE UNIT, behaviour kept: an
   economizing pass where this queue is about to add: `origin.rs` (`reach`,
   `own_pass`, `carried`, `serving`), `lend.rs`'s key entries, `cli.rs`'s
   `trust` and `unshare`, `home.rs`'s lend routes, and the home page's
