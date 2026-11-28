@@ -109,7 +109,7 @@ and +10 JavaScript over what club-economize leaves.
   check: the same command, each planted first: the head held until the
   job starts; the slot freed on disconnect.
 
-- [ ] club-retry — depends [club-allocator] — ONE UNIT (`apps/club`, A4;
+- [x] club-retry 75bc5d2ac — depends [club-allocator] — ONE UNIT (`apps/club`, A4;
   I11): a retry is not a second job. One ask mark is one job and one
   charge, whichever key a retry arrives under.
 
