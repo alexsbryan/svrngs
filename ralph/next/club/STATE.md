@@ -12,8 +12,8 @@ below names its unit and invariants there; read them before the row.
 
 ## Baseline
 
-Branched from main at `689a4985`. Lean: core 3,526 of 3,526, all code but
-JavaScript 28,805 of 28,805, JavaScript 8,851 of 8,852. `apps/`, tests and
+Branched from main at `c4efe078`. Lean: core 3,529 of 3,529, all code but
+JavaScript 28,908 of 28,908, JavaScript 8,877 of 8,877. `apps/`, tests and
 Eudoxia are uncounted.
 
 ## Estimates
@@ -38,7 +38,7 @@ and +10 JavaScript over what club-economize leaves.
 
 ## Rows
 
-`door` below is `TOKIO_WORKER_THREADS=4 cargo test -p svrngs-node --test door`.
+`door` below is `cargo test -p svrngs-node --test door`.
 
 - [ ] club-economize — depends [] — ONE UNIT, behaviour kept (design §7 E0):
   an economizing pass where this queue is about to add: `lend_for`'s
@@ -221,7 +221,7 @@ and +10 JavaScript over what club-economize leaves.
   check: every case passed, failed, could-not-judge or never-ran, named.
 
 - [ ] HUMAN-eudoxia-push — depends [club-vouch] — the seat: push Eudoxia's
-  `club-vouch` commit, then say its rev here. The gate fetches Eudoxia
+  `club-vouch` commit, then say its rev here. The whole check builds Eudoxia
   from its public repository, so the audit needs it pushed. No worker
   ticks this row or pushes.
 
@@ -231,8 +231,8 @@ and +10 JavaScript over what club-economize leaves.
 
   check: `cargo test -p svrngs-node --lib door::`; `door key::`.
 
-- [ ] REVIEW-audit-club — depends [club-pin, club-record, club-model, club-words] — the unchanged full `scripts/check.sh` in the svrngs-gate
-  container, with the main `.git` mounted (PROMPT.addendum), exit 0. It
+- [ ] REVIEW-audit-club — depends [club-pin, club-record, club-model, club-words] — the unchanged full `scripts/check.sh`, under the gate lock
+  (PROMPT.addendum), exit 0. It
   also checks:
   - the trust floor and CSP are unchanged;
   - the counts are within CHARTER's envelope;

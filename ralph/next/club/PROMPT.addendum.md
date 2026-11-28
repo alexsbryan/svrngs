@@ -28,32 +28,28 @@ open. A finding that belongs in private goes in the row's result, for the
 seat to file in svrn-docs `rings/current/lending-club-diligence/`; svrn-docs
 is read here, never written.
 
-**Where things run on this computer:**
-- Builds, tests and commits go in the toolbox:
-  `toolbox run -c sovereign-vulkan bash -c "cd ~/dev/svrngs-club && …"`,
-  and commits with `git commit -F <file>`.
-- Thread-heavy suites (svrngs-node's door and ring tests, `-p svrngs`'s
-  `verbs` and `scenes`) run with `TOKIO_WORKER_THREADS=4`: each node in a
-  test starts runtimes sized to this computer's 32 cores.
-- This checkout is a git worktree whose `.git` points into
-  `/home/alexbryan/dev/svrngs/.git`. In the gate's `podman run`, add
-  `-v /home/alexbryan/dev/svrngs/.git:/home/alexbryan/dev/svrngs/.git`, or
-  git in the container finds no repository (the audit only).
-- From the toolbox, Podman and browsers are on the host: reach the gate
-  container through `flatpak-spawn --host`, under
-  `ralph-result await <time> -- …`, exactly as `scripts/gate/README.md`
-  gives it, under `flock /tmp/svrngs-gate.lock`.
+**Where things run on this computer** (the operator's Mac, shared with
+other sessions):
+- Focused runs take no lock: one `cargo test -p … --test X <filter>`, one
+  `node --test <file>`. Build with `CARGO_BUILD_JOBS=4`.
+- `scripts/check.sh`, and any browser or scene suite, runs only under
+  `lockf -k /tmp/svrngs-gate.lock …` (the audit:
+  `ralph-result await <time> -- lockf -k /tmp/svrngs-gate.lock bash
+  scripts/check.sh`). Two at once have locked this Mac.
+- Commit with `git commit -F <file>`.
+- Scratch stays under `target/`, never `/tmp`.
 - Eudoxia's row works in `~/dev/eudoxia` on branch `club-vouch`
   (CHARTER, "Eudoxia"). `git fetch origin` there first.
 
 **The real model run** (club-model) uses Qwen2.5-0.5B-Instruct Q4_K_M at
-`/tmp/keeper-demo/qwen2.5-0.5b.gguf` on this host, under llama-server.
-Don't search for it anywhere else. If the file or llama-server is missing,
-the run is never-ran, said so with what was missing; nothing is downloaded.
+`~/models/qwen2.5-0.5b.gguf` on this host, under `llama-server`
+(`/opt/homebrew/bin`). Don't search for it anywhere else. If the file or
+llama-server is missing, the run is never-ran, said so with what was
+missing; nothing is downloaded.
 
 **Never touch the operator's real svrngs groups or lends.** svrngs runs for
 a check only as a scratch node: `SVRNGS_DIR` and `HOME` in a scratch
-folder. A scratch node's folder is not left under `/tmp` across sessions.
+folder under `target/`.
 
 **Decisions:**
 - **Don't stop for a judgment you can make from the row, the design and
@@ -70,7 +66,6 @@ folder. A scratch node's folder is not left under `/tmp` across sessions.
   svrn-docs VOICE.md: what stopped, a short why, and the fix. American
   spelling.
 
-**svrn-docs on this computer** is read at `~/dev/svrn-docs-club`, a
-checkout at the design's commit: `~/dev/svrn-docs-club/rings/current/…`
-wherever a file here says svrn-docs `rings/current/…`. `~/dev/svrn-docs`
-holds another line of work; don't read the design from it.
+**svrn-docs on this computer** is `~/dev/svrn-docs`, at or past the
+design's commit. It holds another session's uncommitted work: read it,
+change nothing in it.

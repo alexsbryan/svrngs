@@ -43,8 +43,8 @@ Club while both are using it, and Waller Block's open answer goes on.
 
 ## Budget
 
-At `689a4985` (`scripts/lean_check.py`): the core 3,526 of 3,526, all code
-but JavaScript 28,805 of 28,805, JavaScript 8,851 of 8,852. `apps/`, tests
+At `c4efe078` (`scripts/lean_check.py`): the core 3,529 of 3,529, all code
+but JavaScript 28,908 of 28,908, JavaScript 8,877 of 8,877. `apps/`, tests
 and Eudoxia are uncounted.
 
 - **The economizing pass comes first** (club-economize). Its preserving
@@ -68,7 +68,7 @@ and Eudoxia are uncounted.
 
 `lend::vouch` is Eudoxia's.
 - The work is in `~/dev/eudoxia`, on branch `club-vouch` from the rev
-  svrngs pins (`fdc96b1`; fetch first, the local checkout is behind it),
+  svrngs pins (`fdc96b1`; fetch first),
   under Eudoxia's own AGENTS.md and its own checks. Its tracked files and
   commits name no svrn-docs path, quote or date.
 - svrngs uses it on this branch through a
@@ -99,7 +99,7 @@ its own evidence (the proof's last paragraph).
 
 ## Landing
 
-The branch is `club`, from main at `689a4985`. Door admission is
+The branch is `club`, from main at `c4efe078`. Door admission is
 security-reviewable work: it lands by a pull request the seat opens only
 on a whole check that exited 0 on its head. Whichever branch lands second
 rebases onto main (linear history, never a merge commit). No worker
