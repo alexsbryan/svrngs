@@ -17,6 +17,10 @@
 //! The limit (B4): a key's entry may hold its group to so many computers
 //! with an answer open at once, and the member's computer past it is told
 //! so in the library's name and the group's, and asks nothing again itself.
+//!
+//! The chat (new 5): llama-server lent under its shipped terms, nothing
+//! typed, serves its own chat page through a borrowed lend, the chat a send
+//! those terms declare, and `/slots` and the model-loading routes kept back.
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
 use super::key::carries;
@@ -28,6 +32,7 @@ use svrngs_core::pass::{Label, Pass};
 use svrngs_node::borrow::{self, lend_to, Borrow};
 use svrngs_node::lend::{self, LendName};
 use svrngs_node::node::Node;
+use svrngs_node::share;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const NORA: u8 = 20;
@@ -628,4 +633,268 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
         "E, under a key with no limit, D's answer open: {head}\n{body}"
     );
     untold(&film, &heard, &body);
+}
+
+/// A lends llama-server at `port` as `share --program llama-server` lends
+/// it on its lender's yes to apps sending: the paths kept back and the
+/// sends its shipped terms say (`programs/llama-server.txt`), nothing typed;
+/// and Film Club's link for it.
+fn lent_as_shipped(world: &World, port: u16) -> Borrow {
+    let kind = lend::Program::parse("llama-server").unwrap();
+    let body = serde_json::json!({ "port": port, "kind": "llama-server", "groups": [],
+        "refused": share::kept_of(&kind, ""), "sends": share::sends_of(&kind, "") });
+    world.lend("model", body);
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    lend_to(dir, at, &model, film, library).unwrap().unwrap()
+}
+
+/// `method path` of the lend `label` at `on`'s origin, as a program with
+/// the token, with `extra` headers and `body`: the answer's head and its
+/// body's bytes, read to its end or for `wait`.
+async fn sent(
+    on: &Node,
+    label: &Label,
+    (method, path, extra): (&str, &str, &str),
+    body: &[u8],
+    wait: Duration,
+) -> (String, Vec<u8>) {
+    let browser = Browser::of(on);
+    let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
+    let host = format!("{label}.localhost:{}", on.api_addr().port());
+    let text = format!(
+        "{method} {path} HTTP/1.1\r\nContent-Length: {}\r\n{extra}{}Host: {host}\r\nConnection: close\r\n\r\n",
+        body.len(),
+        browser.as_you()
+    );
+    let text = as_you_in(&mut sock, browser.token(), &text).await;
+    sock.write_all(text.as_bytes()).await.unwrap();
+    sock.write_all(body).await.unwrap();
+    let mut got = Vec::new();
+    let _ = tokio::time::timeout(wait, sock.read_to_end(&mut got)).await;
+    let at = got.windows(4).position(|w| w == b"\r\n\r\n");
+    let at = at.expect("an answer's head");
+    let head = String::from_utf8_lossy(&got[..at]).into_owned();
+    let mut body = got[at + 4..].to_vec();
+    if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        body = dechunked(&body);
+    }
+    (head, body)
+}
+
+/// A chunked body's bytes, its framing gone.
+fn dechunked(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(at) = raw.windows(2).position(|w| w == b"\r\n") {
+        let size = String::from_utf8_lossy(&raw[..at]);
+        let size = size.split(';').next().unwrap_or("").trim();
+        let Ok(size) = usize::from_str_radix(size, 16) else {
+            break;
+        };
+        let start = at + 2;
+        if size == 0 || raw.len() < start + size {
+            out.extend_from_slice(&raw[start.min(raw.len())..(start + size).min(raw.len())]);
+            break;
+        }
+        out.extend_from_slice(&raw[start..start + size]);
+        raw = &raw[(start + size + 2).min(raw.len())..];
+    }
+    out
+}
+
+/// The chat request llama-server's own page sends: JSON, its conversation
+/// named, the answer streamed.
+const CHAT_HEADERS: &str = "Content-Type: application/json\r\nX-Conversation-Id: borrow-chat\r\n";
+
+/// A question the model answers in a few tokens.
+const CHAT: &str = r#"{"messages":[{"role":"user","content":"Say hi in three words."}],"stream":true,"max_tokens":16}"#;
+
+/// **llama-server's chat is a send its shipped terms declare (new 5).** A
+/// lends llama-server as `share --program llama-server` does, nothing typed,
+/// and B keeps Film Club's link: at B's origin the chat page's own requests,
+/// `GET /props`, `GET /v1/models` and `POST /v1/chat/completions`, reach the
+/// service; `/slots`, `/models/load` and `/v1/chat/completions/control` stay
+/// kept back, refused before the service is asked. Planted, watched failing:
+/// the terms as they were, with no chat send (the chat is refused as a
+/// write).
+#[tokio::test]
+async fn chat_is_a_send_the_shipped_terms_declare() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let made = lent_as_shipped(&world, origin.port());
+    let (b, dir) = member(&world, 40, |_| {}).await;
+    borrow::keep(dir.path(), &made).unwrap();
+    let label = world.label("model");
+    let second = Duration::from_secs(5);
+    let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
+    let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), second).await;
+    let body = String::from_utf8_lossy(&body);
+    assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
+    let seen = last(&heads);
+    assert!(seen.starts_with("POST /v1/chat/completions "), "{seen}");
+    for path in ["/props", "/v1/models"] {
+        let (head, body) = at_origin(&b, &label, "GET", path).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{path}: {head}\n{body}");
+    }
+    let asked = heads.lock().unwrap().len();
+    for (method, path) in [
+        ("GET", "/slots"),
+        ("POST", "/models/load"),
+        ("POST", "/v1/chat/completions/control"),
+    ] {
+        let (head, body) = at_origin(&b, &label, method, path).await;
+        assert!(
+            head.starts_with("HTTP/1.1 403"),
+            "{method} {path}: {head}\n{body}"
+        );
+    }
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        asked,
+        "the service was asked for a path kept back"
+    );
+}
+
+/// llama-server, `--port` free on loopback, its own chat page on, once
+/// `/health` answers; why not, otherwise. Its log goes to `log`.
+async fn llama_with_its_page(
+    gguf: &std::path::Path,
+    log: &std::path::Path,
+) -> Result<(tokio::process::Child, u16), String> {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
+    let child = tokio::process::Command::new("/opt/homebrew/bin/llama-server")
+        .args(["-m", &gguf.to_string_lossy(), "--host", "127.0.0.1"])
+        .args(["--port", &port.to_string(), "-c", "4096"])
+        .stdout(out.try_clone().unwrap())
+        .stderr(out)
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("llama-server did not start: {e}"))?;
+    let health = format!("http://127.0.0.1:{port}/health");
+    let http = reqwest::Client::new();
+    for _ in 0..120 {
+        let up = http.get(&health).send().await;
+        if up.is_ok_and(|a| a.status().is_success()) {
+            return Ok((child, port));
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Err(format!(
+        "llama-server did not answer /health within a minute; see {}",
+        log.display()
+    ))
+}
+
+/// `gz`'s bytes unzipped by the system's `gunzip`, as text.
+fn gunzipped(gz: &[u8]) -> String {
+    let mut child = std::process::Command::new("gunzip")
+        .arg("-c")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("gunzip");
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), gz).unwrap();
+    let out = child.wait_with_output().unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// **llama-server's own chat page through a borrowed lend, on the real
+/// model (new 5; the trial's Q5).** Qwen2.5-0.5B-Instruct Q4_K_M under the
+/// llama-server at `/opt/homebrew/bin`, its page on, lent as `share
+/// --program llama-server` lends it, nothing typed; B keeps Film Club's
+/// link. At B's origin, what the page asks: `GET /` in gzip, the bundle it
+/// names, `/props` and `/v1/models` are 200; `GET /slots` is 403, which the
+/// page reads as every slot idle (`programs/llama-server.txt`); and the
+/// page's chat request streams the model's words back. Never-ran, said
+/// with what was missing, where the model or llama-server is not on this
+/// computer. Planted, watched failing: the terms as they were (the chat is
+/// refused).
+///
+/// `cargo test -p svrngs-node --test door borrow::chat -- --include-ignored --nocapture`
+/// (`SVRNGS_CLUB_MODEL` names another `.gguf`).
+#[tokio::test]
+#[ignore = "a real llama-server and its model; by hand"]
+async fn chat_on_the_real_model_through_a_borrowed_lend() {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let gguf = std::env::var_os("SVRNGS_CLUB_MODEL")
+        .map(Into::into)
+        .unwrap_or_else(|| home.join("models/qwen2.5-0.5b.gguf"));
+    let server = std::path::Path::new("/opt/homebrew/bin/llama-server");
+    let missing = [
+        (!gguf.is_file()).then(|| gguf.display().to_string()),
+        (!server.is_file()).then(|| server.display().to_string()),
+    ];
+    let missing: Vec<_> = missing.into_iter().flatten().collect();
+    if !missing.is_empty() {
+        eprintln!(
+            "BORROW_CHAT=never-ran: not on this computer: {}",
+            missing.join(", ")
+        );
+        return;
+    }
+    let log = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("borrow-chat-llama.log");
+    let (_model, port) = match llama_with_its_page(&gguf, &log).await {
+        Ok(up) => up,
+        Err(why) => {
+            eprintln!("BORROW_CHAT=never-ran: {why}");
+            return;
+        }
+    };
+    let world = World::new(|_| {}).await;
+    let made = lent_as_shipped(&world, port);
+    let (b, dir) = member(&world, 40, |_| {}).await;
+    borrow::keep(dir.path(), &made).unwrap();
+    let label = world.label("model");
+    let wait = Duration::from_secs(60);
+    let get = |path| ("GET", path, "Accept-Encoding: gzip\r\n");
+
+    let (head, page) = sent(&b, &label, get("/"), b"", wait).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "the page: {head}");
+    let page = gunzipped(&page);
+    let bundle = page
+        .split('"')
+        .find(|s| s.contains("/bundle.") && s.ends_with(".js"))
+        .unwrap_or_else(|| panic!("the page names its bundle: {page}"));
+    let bundle = bundle.trim_start_matches('.');
+    for path in [bundle, "/props", "/v1/models"] {
+        let (head, body) = sent(&b, &label, get(path), b"", wait).await;
+        eprintln!(
+            "GET {path}: {} ({} bytes)",
+            head.lines().next().unwrap(),
+            body.len()
+        );
+        assert!(head.starts_with("HTTP/1.1 200"), "{path}: {head}");
+    }
+    let (head, body) = sent(&b, &label, get("/slots"), b"", wait).await;
+    let body = String::from_utf8_lossy(&body);
+    eprintln!("GET /slots: {} {body}", head.lines().next().unwrap());
+    assert!(head.starts_with("HTTP/1.1 403"), "/slots: {head}\n{body}");
+
+    let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
+    let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), wait).await;
+    let body = String::from_utf8_lossy(&body);
+    let words: String = body
+        .lines()
+        .filter_map(|l| l.strip_prefix("data: "))
+        .filter_map(|d| serde_json::from_str::<serde_json::Value>(d).ok())
+        .filter_map(|v| {
+            v["choices"][0]["delta"]["content"]
+                .as_str()
+                .map(str::to_string)
+        })
+        .collect();
+    eprintln!(
+        "POST /v1/chat/completions: {} — streamed {words:?}",
+        head.lines().next().unwrap()
+    );
+    assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
+    assert!(!words.trim().is_empty(), "no words streamed: {body}");
+    eprintln!("BORROW_CHAT=passed");
 }

@@ -1990,10 +1990,10 @@ async fn the_home_page_says_how_apps_read_a_lend_by_its_group_s_terms() {
 
 /// **The home page shows where apps would send before it keeps a send**
 /// (svrn-docs `rings/current/CONTRACTS.md` §2, "The lend is the yes"):
-/// llama-server's shipped terms let apps send to `POST /v1/embeddings`, so
-/// the first Lend of it lends nothing and its review draws that path, with
-/// no group's file at all, and what svrngs keeps back. Confirming the review
-/// keeps the row. Planted, each watched failing: `lend_one` drawing only a
+/// llama-server's shipped terms let apps send to `POST /v1/embeddings` and
+/// `POST /v1/chat/completions`, so the first Lend of it lends nothing and
+/// its review draws those paths, with no group's file at all, and what
+/// svrngs keeps back. Confirming the review keeps the rows. Planted, each watched failing: `lend_one` drawing only a
 /// group's own file (the first press lends it, the send kept unshown); the
 /// review drawing no `sends`.
 #[tokio::test]
@@ -2011,7 +2011,7 @@ async fn the_home_page_says_where_apps_send_before_it_keeps_a_send() {
     );
     assert_eq!(
         first["details"]["sends"],
-        serde_json::json!(["/v1/embeddings"]),
+        serde_json::json!(["/v1/embeddings", "/v1/chat/completions"]),
         "{first}"
     );
     assert!(
@@ -2032,6 +2032,7 @@ async fn the_home_page_says_where_apps_send_before_it_keeps_a_send() {
     assert_eq!(sends(), None, "review alone shares nothing");
     let (status, lent) = lend_from_the_page(&group.ana, asked(None), Some(&first)).await;
     assert_eq!(status, 200, "{lent}");
-    assert_eq!(sends(), Some(vec!["POST /v1/embeddings".to_string()]));
+    let kept = ["POST /v1/embeddings", "POST /v1/chat/completions"];
+    assert_eq!(sends(), Some(kept.map(String::from).to_vec()));
     drop(running);
 }

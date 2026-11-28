@@ -780,7 +780,10 @@ as far as the door's `admit` allows.
 §7). A program's terms may hold `sends: <method> <path>` (`share::fits`): POST,
 PUT, PATCH or DELETE, and a path of `/`-led segments of `[A-Za-z0-9._~-]`, none
 empty, `.` or `..`, to no path its `keeps:` holds back (`lend::SendRow`).
-llama-server ships `POST /v1/embeddings`. A lend keeps its rows only on its
+llama-server ships `POST /v1/embeddings`, and `POST /v1/chat/completions`, where
+its own chat page sends each question, so the page works for a group that
+borrows it by a link: a pass a link's key signs reads and sends alone
+(`door.rs`, `READS_AND_SENDS`). A lend keeps its rows only on its
 lender's yes: `svrngs share` asks y at a terminal and, with none, keeps none
 and says so (`cli.rs`, `sends_said`); the home page's first Lend of a
 program whose terms send lends nothing and says where apps would send, and
