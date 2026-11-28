@@ -1198,11 +1198,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Startup, AfterUnlock, Container and Platform (-20), and the shelf
 # parameter threaded through `agreed`; the CLI-only Share fields and
 # test-only `lend::declare` are reshapes left for their own work.
-# Core 3,529; 28,908; JS 8,877.
+# The economizing pass before a lend can name a key it trusts (2026-11-27),
+# where that work adds: one constructor for the door's asker let in as
+# themselves (-5), forward's identity headers as one list of name and value
+# (-4), and unshare's and approve's lend name read by one helper (-2). Core
+# 3,529; 28,897; JS 8,877.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 28909,
+    ".": 28898,
 
     "js": 8878,
 

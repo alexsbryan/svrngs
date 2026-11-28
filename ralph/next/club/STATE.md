@@ -16,6 +16,10 @@ Branched from main at `c4efe078`. Lean: core 3,529 of 3,529, all code but
 JavaScript 28,908 of 28,908, JavaScript 8,877 of 8,877. `apps/`, tests and
 Eudoxia are uncounted.
 
+After club-economize (-11, all in "all code but JavaScript"): core 3,529 of
+3,529, all code but JavaScript 28,897 of 28,897, JavaScript 8,877 of 8,877.
+CHARTER's envelope is counted from these: at most 29,197, 3,529 and 8,887.
+
 ## Estimates
 
 Counted lines as `scripts/lean_check.py` counts them, from the design's §7.
