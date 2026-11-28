@@ -86,7 +86,7 @@ and +10 JavaScript over what club-economize leaves.
   check: `node --test apps/club/backend.test.mjs`, planted first: it
   confirms a stop before the job stopped.
 
-- [ ] club-allocator — depends [club-backend] — ONE UNIT (`apps/club`, A2;
+- [x] club-allocator a3d488321 — depends [club-backend] — ONE UNIT (`apps/club`, A2;
   I10): the allocator. It keys an allowance by the vouching key it is
   told, reserves a slot and the most a job may charge in one step, starts,
   settles to the usage, and resets at the window. Its clock is injected.
