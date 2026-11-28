@@ -72,6 +72,14 @@ test('it starts a job in each of its slots and refuses one past them, starting n
   assert.equal((await chat(model, 2)).status, 503, 'a slot it does not have');
 });
 
+test('each job says the names of the headers it came with', async (t) => {
+  const model = await start(t);
+  await chat(model, 0);
+  const [job] = (await get(model, '/fixture')).jobs;
+  assert.ok(job.heads.includes('content-type'), job.heads.join(', '));
+  assert.deepEqual(job.heads, [...job.heads].sort());
+});
+
 test('a held job gives what the test writes, then the usage it was set to, then frees its slot', async (t) => {
   const model = await start(t);
   assert.equal((await post(model, '/fixture/usage', { usage: 40 })).status, 200);

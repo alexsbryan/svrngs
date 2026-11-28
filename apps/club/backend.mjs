@@ -21,6 +21,7 @@
 // The test drives it under `/fixture`, which the allocator never forwards to:
 //
 //   GET  /fixture                     starts, stops, refused, usage, jobs
+//                                     (each with the header names it came with)
 //   POST /fixture/usage               { usage }: what each job reports at its end
 //   POST /fixture/hold-stops          { hold }: hold each stop until confirmed
 //   POST /fixture/jobs/<id>/write     { text }: one chunk of output
@@ -81,6 +82,9 @@ export function backend({ slots, usage }) {
       slot,
       state: 'running',
       max_tokens: body.max_tokens ?? null,
+      // What reached the model beside the body, so a test can say nothing
+      // of svrngs or the library did.
+      heads: Object.keys(req.headers).sort(),
       res,
     };
     jobs.set(j.id, j);
@@ -100,11 +104,12 @@ export function backend({ slots, usage }) {
     refused: state.refused,
     usage: state.usage,
     holdStops: state.holdStops,
-    jobs: [...jobs.values()].map(({ id, slot, state, max_tokens }) => ({
+    jobs: [...jobs.values()].map(({ id, slot, state, max_tokens, heads }) => ({
       id,
       slot,
       state,
       max_tokens,
+      heads,
     })),
   });
 
