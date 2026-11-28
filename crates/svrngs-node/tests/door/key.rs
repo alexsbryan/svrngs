@@ -14,9 +14,11 @@
 
 use super::live::{ends_within, opened};
 use super::{actor_of, ask, header_values, origins, pass, signing, unix_now, World, NS, SECRET};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use svrngs_core::alpn::Alpn;
 use svrngs_core::pass::{Label, Pass};
+use svrngs_node::lend::{self, LendName};
+use tokio::io::AsyncReadExt;
 
 const FILM: u8 = 30;
 const WALLER: u8 = 31;
@@ -25,6 +27,7 @@ const OTHER: u8 = 32;
 const NORA: u8 = 20;
 const MEI: u8 = 21;
 const KIM: u8 = 23;
+const ELI: u8 = 22;
 /// Bo's key in the house, listed by the shelf as well.
 const BO: u8 = 2;
 
@@ -339,5 +342,118 @@ async fn a_listed_key_s_pass_lapsing_under_an_open_answer_ends_it() {
         ended.is_some_and(|d| d <= Duration::from_millis(3500)),
         "{ended:?}"
     );
+    world.a.net().close().await;
+}
+
+/// Reads `sock` until it has carried `text`, up to `within`.
+async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within: Duration) {
+    let mut seen = Vec::new();
+    let read = async {
+        let mut buf = [0u8; 256];
+        while !String::from_utf8_lossy(&seen).contains(text) {
+            let n = sock.read(&mut buf).await.unwrap();
+            assert!(
+                n > 0,
+                "ended before {text:?}: {:?}",
+                String::from_utf8_lossy(&seen)
+            );
+            seen.extend_from_slice(&buf[..n]);
+        }
+    };
+    tokio::time::timeout(within, read)
+        .await
+        .unwrap_or_else(|_| panic!("{text:?} not carried in {within:?}"));
+}
+
+/// I6, C3's door half. Mei's answer under Film Club's key and Eli's under
+/// Waller Block's are open on an origin that sends a chunk only when
+/// released, so it always has output to give and an end read is a cut.
+/// Film Club's key is taken away as `svrngs unshare --key` does and added
+/// again as `svrngs trust` does, both inside one sweep: from the removal's
+/// return on a monotonic clock, Mei's answer ends within 2 s, and Eli's
+/// already-open answer carries a chunk released after the cut.
+///
+/// Planted, each watched failing: the arm answering "still let in"; the
+/// watch comparing the key alone, not the entry.
+#[tokio::test]
+async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
+    let world = World::new(|_| {}).await;
+    let origin = origins::released_origin().await;
+    let entry = |seed: u8, name: &str| serde_json::json!({ "key": actor_of(&signing(seed)), "name": name, "longest": 120, "since": 1 });
+    world.lend(
+        "model",
+        serde_json::json!({ "port": origin.addr.port(), "kind": "k", "groups": [],
+            "keys": [entry(FILM, "Film Club"), entry(WALLER, "Waller Block")] }),
+    );
+    let label = world.label("model");
+    let name = LendName::parse("model").unwrap();
+    let (mei, eli) = (
+        world.as_key(MEI, Alpn::Lend).await,
+        world.as_key(ELI, Alpn::Lend).await,
+    );
+    let film_pass = pass_for(FILM, MEI, &label, 60);
+    let stream = |pass: &str| format!("GET /lend/{label}/stream HTTP/1.1\r\n{pass}");
+    let two = Duration::from_secs(2);
+
+    let mut film = opened(mei, &stream(&film_pass)).await;
+    let film_chunks = origin.stream(0).await;
+    let mut waller = opened(eli, &stream(&pass_for(WALLER, ELI, &label, 60))).await;
+    let waller_chunks = origin.stream(1).await;
+    film_chunks.release();
+    waller_chunks.release();
+    carries(&mut film, "chunk 1\n", two).await;
+    carries(&mut waller, "chunk 1\n", two).await;
+
+    // Taken away, then added again inside one sweep.
+    let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
+    assert!(lend::mutate(world.dir.path(), &name, |l| l
+        .terms
+        .keys
+        .retain(|k| k.key != film_key))
+    .unwrap());
+    let began = Instant::now();
+    let longest = std::num::NonZeroU32::new(120).unwrap();
+    let again = lend::trust(
+        world.dir.path(),
+        &name,
+        film_key.clone(),
+        "Film Club".into(),
+        longest,
+    );
+    assert_eq!(again.unwrap(), lend::Trusting::Added);
+    let added = began.elapsed();
+    film_chunks.release();
+    let cut = ends_within(&mut film, two.saturating_sub(began.elapsed())).await;
+    let from_removal = began.elapsed();
+    eprintln!("C3: Film Club's key taken away, added again {added:?} later; Mei's open answer ended {cut:?} after, {from_removal:?} from the removal's return");
+    assert!(
+        cut.is_some() && from_removal <= two,
+        "an answer let in under the entry taken away carries on past 2 s"
+    );
+    waller_chunks.release();
+    carries(&mut waller, "chunk 2\n", two).await;
+    eprintln!("C3: Waller Block's already-open answer carried chunk 2 after the cut");
+
+    // The key added again: Mei's pass from before counts again, for a new ask.
+    let x = format!("/lend/{label}/x");
+    let reply = ask(mei, "GET", &x, &film_pass).await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+
+    // Taken away for good: no new ask, on the connection held or a new one.
+    assert!(lend::mutate(world.dir.path(), &name, |l| l
+        .terms
+        .keys
+        .retain(|k| k.key != film_key))
+    .unwrap());
+    for at in [mei, world.as_key(MEI, Alpn::Lend).await] {
+        let reply = ask(at, "GET", &x, &film_pass).await;
+        assert_eq!(
+            (reply.status, header_values(&reply.text, "x-svrngs-refused")),
+            (403, vec!["pass"]),
+            "{}",
+            reply.text
+        );
+    }
+    eprintln!("the key taken away: Mei's pass is refused, on the connection held and a new one");
     world.a.net().close().await;
 }
