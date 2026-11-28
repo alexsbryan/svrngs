@@ -100,7 +100,7 @@ and +10 JavaScript over what club-economize leaves.
   check: `node --test apps/club/server.test.mjs`, planted first: check,
   then start, with a wait between (the proof's second plant).
 
-- [ ] club-queue — depends [club-allocator] — ONE UNIT (`apps/club`, A3;
+- [x] club-queue 7ca84a249 — depends [club-allocator] — ONE UNIT (`apps/club`, A3;
   I9, I12): a queued request's head is answered at once, with a line
   saying it waits; a bounded queue; one live job for each key; a closed
   connection cancels its job; a slot frees only when the backend confirms
