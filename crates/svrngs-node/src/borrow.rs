@@ -10,10 +10,16 @@
 //!
 //! `svrngs://borrow/<token>?lend=&from=&to=` says what it is, and carries
 //! the lend's label, the library's name and the group's, so the
-//! borrower's computer asks nobody what it is for.
+//! borrower's computer asks nobody what it is for. A member's computer
+//! keeps a pasted link ([`keep`]) and its origin opens the lend with it
+//! (`crate::origin`'s `Serving::Borrowed`).
 
+use std::path::Path;
+
+use crate::iroh::Contact;
 use crate::lend::{self, LendError, LendName, Trusting};
 use svrngs_core::link::{Link, Token};
+use svrngs_core::pass::Label;
 
 /// A borrow link's prefix, before its token.
 pub const PREFIX: &str = "svrngs://borrow/";
@@ -91,6 +97,44 @@ pub fn lend_to(
         to,
     };
     Ok(Some(made).filter(|_| found == Trusting::Added).ok_or(found))
+}
+
+/// Where a member's computer keeps each borrow link pasted on it, one
+/// file a lend's label: the link whole, readable by this computer's
+/// person alone ([`crate::declared::write_secret`]), in no group's record.
+const KEPT: &str = "borrowed";
+
+impl Borrow {
+    /// The label of the lend this link opens, as its library's door names it.
+    pub fn label(&self) -> Label {
+        Label::of(self.token.issuer.as_bytes(), self.lend.as_str())
+    }
+
+    /// The library, dialled by its key at the relays the link carries.
+    pub(crate) fn lender(&self) -> Contact {
+        let meets = svrngs_core::relay::Meeting::of(self.token.relays.clone(), &[], &[]);
+        Contact::named(crate::join::key(&self.token), &meets, None)
+    }
+}
+
+/// `link` kept on the computer whose data is `root`, by the label of the
+/// lend it opens: whether it was not kept already. The same link again
+/// changes nothing; a new link for that lend takes the old one's place.
+pub fn keep(root: &Path, link: &Borrow) -> std::io::Result<bool> {
+    let (path, text) = (root.join(KEPT).join(link.label().as_str()), link.encode());
+    let new = std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str());
+    if new {
+        crate::declared::write_secret(&path, text.as_bytes()).map_err(|(_, e)| e)?;
+    }
+    tracing::debug!(target: "borrow", lend = %link.lend, label = %link.label(), new, "borrow: a pasted link kept on this computer, or kept already");
+    Ok(new)
+}
+
+/// The link kept on the computer whose data is `root` for the lend
+/// `label`, if one was pasted there.
+pub(crate) fn kept(root: &Path, label: &Label) -> Option<Borrow> {
+    let text = std::fs::read_to_string(root.join(KEPT).join(label.as_str())).ok()?;
+    Borrow::parse(&text).filter(|b| b.label() == *label)
 }
 
 /// The group's link in `raw`, for joining; else the words for a link of

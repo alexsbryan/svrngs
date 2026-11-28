@@ -150,6 +150,11 @@ after it, and it checks that the new schema.sql only adds to that one's.
       borrows it. `svrngs unshare <name> --key <words>` stops them.
       Only a page lent from a port can trust a key.
 
+  svrngs borrow <link>
+      Keep a link a library sent your group on this computer, and open
+      what it lends from here as your group, never as you: the library
+      is not told who you are. Run it once on each computer of yours.
+
   svrngs open [/<local destination>] [--print]
       Open your home page in your browser, as svrngs in your Applications
       (on Linux, your applications menu) does, starting svrngs first if it

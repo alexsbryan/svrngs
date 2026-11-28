@@ -43,7 +43,7 @@ use svrngs_core::pass::{Label, Pass, Whose};
 use crate::door::REFUSED_HEADER;
 use crate::door::{self, choices::Said, Door, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
 use crate::folder::carried::Handled;
-use crate::iroh::Contact;
+use crate::iroh::{Alpn, Contact};
 use crate::lend::{AppName, Offered, Program};
 use crate::node::Asking;
 use crate::oidc::provider::same;
@@ -194,10 +194,17 @@ pub(crate) fn fetch(headers: &HeaderMap) -> ([Option<&str>; 4], bool) {
 /// A pass this computer signs for its own page of `app` to reach `label`
 /// at another computer's door: its key the person and the holder, so that
 /// door, dialled as this key, reads the app from it (`door.rs`'s `own_app`).
-fn own_pass(at: &Asking, app: &Label, label: &Label) -> Option<HeaderValue> {
+/// Or, `by` given, signed by a borrow link's key, this computer the holder,
+/// which the library's door judges by the key it lists (`vouched_by`).
+fn own_pass(
+    at: &Asking,
+    by: Option<&crate::SigningKey>,
+    app: &Label,
+    label: &Label,
+) -> Option<HeaderValue> {
     let reads = Vec::from_iter((app != label).then(|| label.clone()));
     let until = door::unix_now()? + i64::from(OWN_PASS_FOR.get());
-    let (key, actor) = (at.host.rail.signer(), &at.host.actor);
+    let (key, actor) = (by.unwrap_or(at.host.rail.signer()), &at.host.actor);
     let pass = Pass::sign(key, actor, (app.clone(), reads), until);
     HeaderValue::from_str(&pass.encode()).ok()
 }
@@ -327,7 +334,7 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         }
         AppRoute::Stop(lend) if req.method() == Method::POST => {
             tracing::debug!(target: "origin", %label, %app, %lend, "origin: a page stops its app using a lend");
-            let pass = own_pass(&at, &app, &lend);
+            let pass = own_pass(&at, None, &app, &lend);
             return Ok(crate::home::say(&at, &lend, app, Said::Stop, pass).await);
         }
         _ => {}
@@ -525,18 +532,34 @@ pub(crate) async fn reach(
     let tail = req.uri().path_and_query().map_or("/", |p| p.as_str());
     let target = format!("{LEND_ROUTE}{label}{tail}");
     let door: &Door = &at.door;
-    let Serving::At(contact, lender) = serving(at, &label).await? else {
-        tracing::debug!(target: "origin", %label, "origin: this computer's own lend, through its door's rules");
-        let (mut parts, body) = req.into_parts();
-        parts.uri = uri_of(&target)?;
-        let answer = door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
-        return appended(at, &label, &Serving::Own, answer.await?, appending).await;
+    let (contact, lender) = match serving(at, &label).await? {
+        Serving::At(contact, lender) => (contact, lender),
+        Serving::Own => {
+            tracing::debug!(target: "origin", %label, "origin: this computer's own lend, through its door's rules");
+            let (mut parts, body) = req.into_parts();
+            parts.uri = uri_of(&target)?;
+            let answer =
+                door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
+            return appended(at, &label, &Serving::Own, answer.await?, appending).await;
+        }
+        Serving::Borrowed(contact, key) => {
+            let pass = own_pass(at, Some(&key), &app, &label)
+                .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
+            req.headers_mut().insert(PASS_HEADER, pass);
+            tracing::debug!(target: "origin", %label, %app, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol");
+            let mut answer =
+                carried(at, req, &contact, &target, label.as_str(), Alpn::Lend).await?;
+            // The library is in no group of this computer's: nothing it
+            // answers is written as anyone here.
+            answer.headers_mut().remove(APPEND_HEADER);
+            return Ok(answer);
+        }
     };
-    let pass = own_pass(at, &app, &label)
+    let pass = own_pass(at, None, &app, &label)
         .ok_or_else(|| LendRefusal::fault("this computer could not say which app asks"))?;
     req.headers_mut().insert(PASS_HEADER, pass);
     tracing::debug!(target: "origin", %label, %app, lender, "origin: another computer's lend, through the dial to its door, the app in this computer's own pass");
-    let answer = carried(at, req, &contact, &target, label.as_str()).await;
+    let answer = carried(at, req, &contact, &target, label.as_str(), Alpn::Member).await;
     let answer = answer.inspect_err(|_| at.lenders.away(&label, &lender))?;
     appended(at, &label, &Serving::At(contact, lender), answer, appending).await
 }
@@ -691,14 +714,19 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
 pub(crate) enum Serving {
     Own,
     At(Contact, String),
+    /// A lend a borrow link pasted here opens: its library, and the
+    /// link's key, which signs each pass ([`crate::borrow::keep`]).
+    Borrowed(Contact, crate::SigningKey),
 }
 
 impl Serving {
     /// The contact dialled, none for this computer's own, and the lender's
-    /// key, `own` for this computer's.
+    /// key, `own` for this computer's. A borrowed lend's library stands in
+    /// no group here, so it is as this computer's: whatever is asked of a
+    /// group held here finds no lend by its label.
     pub(crate) fn dialled<'a>(&'a self, own: &'a str) -> (Option<&'a Contact>, &'a str) {
         match self {
-            Self::Own => (None, own),
+            Self::Own | Self::Borrowed(..) => (None, own),
             Self::At(contact, lender) => (Some(contact), lender),
         }
     }
@@ -724,6 +752,13 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     };
     if key == at.host.actor {
         return Ok(Serving::Own);
+    }
+    // A pasted link first: it opens its lend as nobody whether or not the
+    // library is in a group held here (B3), and the group path would ask
+    // as this computer's person.
+    if let Some(link) = crate::borrow::kept(at.host.rail.root(), label) {
+        tracing::debug!(target: "origin", %label, "origin: a lend a borrow link pasted here opens");
+        return Ok(Serving::Borrowed(link.lender(), link.token.key()));
     }
     let contact = at
         .host
@@ -830,6 +865,7 @@ async fn carried(
     contact: &Contact,
     target: &str,
     label: &str,
+    alpn: Alpn,
 ) -> Result<Response, Response> {
     let upgrade = door::upgrade_of(req.headers());
     let asker = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
@@ -842,7 +878,7 @@ async fn carried(
     *request.uri_mut() = uri_of(target)?;
     *request.method_mut() = parts.method;
     *request.headers_mut() = parts.headers;
-    let mut answer = at.host.transport.send(contact, crate::iroh::Alpn::Member, request).await.map_err(|e| {
+    let mut answer = at.host.transport.send(contact, alpn, request).await.map_err(|e| {
         let whose = at.host.rail.standing_anywhere(&hex::encode(contact.key.as_bytes())).map(|(_, m)| m.person);
         tracing::debug!(target: "origin", label, error = %e, whose = ?whose.as_ref().map(|p| p.as_str()), "origin: the lender's computer did not answer, so a tab is shown their window dark, or svrngs's words where no group held here names them");
         let mut away = away();

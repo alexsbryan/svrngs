@@ -1503,10 +1503,22 @@ async fn trust_from_makes_one_borrow_link_for_a_group_and_lists_its_key() {
     );
     assert_eq!(keys().len(), 1, "a second link for one name lists nothing");
 
+    // `borrow` keeps the link where a member's computer opens the lend
+    // from (here the library's own data, which any computer's would be).
+    let kept = says(&lender, &["borrow", link]).await.unwrap();
+    let opens = "navidrome, lent to Film Club by Elm Street Library, opens on this computer now.";
+    assert_eq!(kept.trim(), opens);
+    let file = dir.join("borrowed").join(made.label().as_str());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), link);
+    let again = says(&lender, &["borrow", link]).await.unwrap();
+    assert_eq!(again.trim(), format!("You had this link already. {opens}"));
+
     for (args, why) in [
         (&["trust", "navidrome", "--name", "Film Club", "--from", " "][..], "trust wants a lend, then the key"),
         (&["trust", "navidrome", "--from", "Elm Street Library"], "trust wants --name"),
         (&["join", link], "That link lends navidrome to Film Club from Elm Street Library. It does not join a group."),
+        (&["borrow", &link[..40]], "is not a whole borrow link; copy all of it, to the end"),
+        (&["borrow"], "borrow wants the link a library sent your group"),
     ] {
         let argv = std::iter::once("svrngs").chain(args.iter().copied());
         let refused = cli::parse(argv.map(str::to_string)).unwrap_err();

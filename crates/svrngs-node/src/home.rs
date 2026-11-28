@@ -1228,11 +1228,16 @@ struct Of {
     lend: Label,
 }
 
+/// Why a borrowed lend keeps no choices: its library knows no person here.
+const BORROWED: &str =
+    "a borrowed lend opens the same for everyone in the group: it has no choices";
+
 /// `GET /choices?lend=`: the person's choices on a lend, asked of its door now.
 async fn choices(State(at): State<Asking>, Query(Of { lend }): Query<Of>) -> Response {
     match crate::origin::serving(&at, &lend).await {
         Ok(Serving::Own) => own_choices(&at.door, &lend),
         Ok(Serving::At(contact, _)) => at_door(&at, &contact, &lend, None, None).await,
+        Ok(Serving::Borrowed(..)) => LendRefusal::closed(BORROWED),
         Err(refused) => refused,
     }
 }
@@ -1252,6 +1257,7 @@ pub(crate) async fn say(
     let contact = match crate::origin::serving(at, lend).await {
         Ok(Serving::Own) => return own_choose(&at.door, lend, app, said).await,
         Ok(Serving::At(contact, _)) => contact,
+        Ok(Serving::Borrowed(..)) => return LendRefusal::closed(BORROWED),
         Err(refused) => return refused,
     };
     let body = match pass {

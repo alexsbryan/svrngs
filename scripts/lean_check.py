@@ -1244,10 +1244,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (svrngs-node borrow.rs, +79); `trust --from` makes it and prints it
 # (cli.rs, +32); a borrow link or a guest's given to join is told what it
 # is (home.rs, join.rs, -3); inside the queue's envelope. 29,295.
+# A member's computer keeps a pasted borrow link and opens the lend with
+# it (borrow-reach, 2026-11-28): the link kept and read back by its label
+# (svrngs-node borrow.rs, +26); the borrowed case of `serving`, its pass
+# signed by the link's key, on the connection kept on the lend's protocol
+# (origin.rs, +25); a borrowed lend keeps no choices (home.rs, +4);
+# `svrngs borrow` (cli.rs, +20); inside the queue's envelope. 29,370.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29296,
+    ".": 29371,
 
     "js": 8885,
 

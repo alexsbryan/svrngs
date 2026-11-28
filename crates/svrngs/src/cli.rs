@@ -19,6 +19,7 @@
 //! svrngs trust <name> --name G --from L  a link that lends it to the group G, from L
 //! svrngs trust <name> <key> --name W
 //!                                          open it to whoever holds a pass from <key>
+//! svrngs borrow <link>                   keep a library's link to its lend here
 //! svrngs approve <name> [--pid I@S] [--token T] [--ask-after-restart]
 //!                                          say what answers now, and keep lending it
 //!                                          to that on a y, or to what a list showed
@@ -232,6 +233,8 @@ pub enum Verb {
     /// `trust --from`: a link that lends it to a group, the group's name
     /// and the library's (svrngs_node::borrow).
     LendTo(LendName, String, String),
+    /// `borrow`: a borrow link kept on this computer (svrngs_node::borrow).
+    Borrow(Box<svrngs_node::borrow::Borrow>),
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
     /// `--token` what a lend's list showed of it (`Offered::token`), and
@@ -570,6 +573,14 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 _ => Err(want("a lend, then the key it opens to, or --from")),
             }
         }
+        "borrow" => {
+            let raw = positional
+                .ok_or("borrow wants the link a library sent your group: `svrngs borrow <link>`")?;
+            let not = format!("`{raw}` is not a whole borrow link; copy all of it, to the end. A group's link joins with `svrngs join <link>`");
+            Ok(Verb::Borrow(Box::new(
+                svrngs_node::borrow::Borrow::parse(&raw).ok_or(not)?,
+            )))
+        }
         "approve" => Ok(Verb::Approve(lent("approve")?, pid, token, ask)),
         "room" => {
             let first = positional.ok_or("room wants what to serve: `svrngs room <name>...`")?;
@@ -898,6 +909,11 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
         Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
         Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
+        Verb::Borrow(link) => {
+            let new = svrngs_node::borrow::keep(&root, &link);
+            let new = new.map_err(|e| Unjudged::DataDir(root.join("borrowed"), e))?;
+            Said::Borrowed(link, new).to_string()
+        }
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         Verb::Ask(route, body) => {
@@ -1851,6 +1867,8 @@ pub enum Said {
     /// `trust --from`: the lend, who it is open to now, the group's name,
     /// and the link that lends it to them.
     Lent(LendName, String, String, String),
+    /// `borrow`: the link kept, and whether it was not kept already.
+    Borrowed(Box<svrngs_node::borrow::Borrow>, bool),
     /// `room`: each lend on for the room, and where it is served or why not.
     Room(Vec<room::InRoom>),
     /// `remove` or `handover` (U7): what happened to `person` in `group`.
@@ -2060,6 +2078,11 @@ impl std::fmt::Display for Said {
                 writeln!(f, "{name} is open to {open}.")?;
                 writeln!(f, "{to} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. Anyone they pass the link to can use it too, until you stop it: `svrngs unshare {name} --key \"{to}\"`. Send {to} this link:")?;
                 writeln!(f, "{link}")
+            }
+            Said::Borrowed(link, new) => {
+                let (lend, to, from) = (&link.lend, &link.to, &link.from);
+                let had = if *new { "" } else { "You had this link already. " };
+                writeln!(f, "{had}{lend}, lent to {to} by {from}, opens on this computer now.")
             }
             Said::Untrusted(name, words) => writeln!(f, "A pass from {} no longer opens {name}.", words.join(" or ")),
             Said::Removal {
