@@ -77,7 +77,8 @@ on past 2 s, and L4 and L5 are could-not-judge after it.
 
 This is an automated engineering run with no human participants. One run
 is not a rate. Phones do not borrow; a real library's trial needs its own
-evidence.
+evidence. The run of 2026-11-28 is recorded in
+[runs/lending-club-borrow/2026-11-28/](runs/lending-club-borrow/2026-11-28/README.md).
 
 ## The library's side, through the door
 
