@@ -576,7 +576,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "borrow" => {
             let raw = positional
                 .ok_or("borrow wants the link a library sent your group: `svrngs borrow <link>`")?;
-            let not = format!("`{raw}` is not a whole borrow link; copy all of it, to the end. A group's link joins with `svrngs join <link>`");
+            // Never printed back: what was given may be most of a secret.
+            let not = "That is not a whole borrow link; copy all of it, to the end. A group's link joins with `svrngs join <link>`";
             Ok(Verb::Borrow(Box::new(
                 svrngs_node::borrow::Borrow::parse(&raw).ok_or(not)?,
             )))
@@ -2083,7 +2084,8 @@ impl std::fmt::Display for Said {
             Said::Borrowed(link, new) => {
                 let (lend, to, from) = (&link.lend, &link.to, &link.from);
                 let had = if *new { "" } else { "You had this link already. " };
-                writeln!(f, "{had}{lend}, lent to {to} by {from}, opens on this computer now.")
+                writeln!(f, "{had}This link says it lends {lend} to “{to}” from “{from}”; it opens on this computer now.")?;
+                writeln!(f, "Anyone with the link can use {lend} as “{to}”: pass it only to your group. The page it opens is served by whoever made the link.")
             }
             Said::Untrusted(name, words) => writeln!(f, "A pass from {} no longer opens {name}.", words.join(" or ")),
             Said::Removal {

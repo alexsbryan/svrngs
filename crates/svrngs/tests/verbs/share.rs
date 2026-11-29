@@ -1506,7 +1506,7 @@ async fn trust_from_makes_one_borrow_link_for_a_group_and_lists_its_key() {
     // `borrow` keeps the link where a member's computer opens the lend
     // from (here the library's own data, which any computer's would be).
     let kept = says(&lender, &["borrow", link]).await.unwrap();
-    let opens = "navidrome, lent to Film Club by Elm Street Library, opens on this computer now.";
+    let opens = "This link says it lends navidrome to “Film Club” from “Elm Street Library”; it opens on this computer now.\nAnyone with the link can use navidrome as “Film Club”: pass it only to your group. The page it opens is served by whoever made the link.";
     assert_eq!(kept.trim(), opens);
     let file = dir.join("borrowed").join(made.label().as_str());
     assert_eq!(std::fs::read_to_string(file).unwrap(), link);
@@ -1516,12 +1516,23 @@ async fn trust_from_makes_one_borrow_link_for_a_group_and_lists_its_key() {
     for (args, why) in [
         (&["trust", "navidrome", "--name", "Film Club", "--from", " "][..], "trust wants a lend, then the key"),
         (&["trust", "navidrome", "--from", "Elm Street Library"], "trust wants --name"),
-        (&["join", link], "That link lends navidrome to Film Club from Elm Street Library. It does not join a group."),
-        (&["borrow", &link[..40]], "is not a whole borrow link; copy all of it, to the end"),
+        (&["join", link], "That link says it lends navidrome to “Film Club” from “Elm Street Library”. It does not join a group."),
+        (&["borrow", &link[..40]], "That is not a whole borrow link; copy all of it, to the end"),
         (&["borrow"], "borrow wants the link a library sent your group"),
     ] {
         let argv = std::iter::once("svrngs").chain(args.iter().copied());
         let refused = cli::parse(argv.map(str::to_string)).unwrap_err();
         assert!(refused.contains(why), "{args:?}: {refused}");
+        // A link cut short is most of its secret: never printed back.
+        assert!(!refused.contains(&link[16..40]), "{args:?}: {refused}");
+    }
+    // The help says what the library is told, and that the link is a secret.
+    let help = cli::USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+    for told in [
+        "The library is told this computer's key and its address, never your name.",
+        "The link is a secret: anyone who has it can use what it lends as your group",
+        "The page it opens is served by whoever made the link.",
+    ] {
+        assert!(help.contains(told), "{told}");
     }
 }

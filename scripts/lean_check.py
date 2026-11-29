@@ -1276,10 +1276,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # longer listed (borrow-review-refusals, 2026-11-28): door.rs +2, borrow.rs
 # +3, origin.rs +1 (its branch +5, less an economizing pass of -4). At
 # the queue's envelope's ceiling. 29,497.
+# A borrow link's names are names, said as the link's claim
+# (borrow-review-words, 2026-11-28): the name rule, a kept link that does
+# not read back said as a fault, the words quoted (svrngs-node borrow.rs,
+# +9); the refusal of an unreadable link and the mark's error trace
+# (origin.rs, +6); the borrower told the link is a secret (cli.rs, +1).
+# The operator's raise (2026-11-28): +100 of all code but JavaScript and
+# +80 of JavaScript over the queue's envelope, for this row and the
+# borrower's home page, each landing what it uses. 29,513.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29498,
+    ".": 29514,
 
     "js": 8955,
 

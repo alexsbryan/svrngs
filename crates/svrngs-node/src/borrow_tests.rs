@@ -58,9 +58,50 @@ fn only_a_whole_borrow_link_reads_as_one() {
 fn a_borrow_link_or_a_guests_given_to_join_is_told_what_it_is() {
     let made = film_club();
     let said = joining(&made.encode()).unwrap_err().unwrap();
-    assert_eq!(said, "That link lends model to Film Club & Friends from Elm Street Library. It does not join a group.");
+    assert_eq!(said, "That link says it lends model to “Film Club & Friends” from “Elm Street Library”. It does not join a group.");
     let visit = format!("https://group.example.org/#visit={}", made.token.encode());
     let said = joining(&visit).unwrap_err().unwrap();
     assert!(said.starts_with("That link is for a visit"), "{said}");
     assert_eq!(joining("svrngs://join/cut"), Err(None));
+}
+
+/// A link's two names are read as a person's name is anywhere here
+/// (svrngs_core::Name: at most 64 bytes, no control character), and hold
+/// no character that hides text or turns it around, which could make one
+/// name read as another. Planted: `said` as it was, something with no
+/// control character, took all four.
+#[test]
+fn a_links_names_are_names_and_hide_nothing() {
+    let link = film_club().encode();
+    let long = "L".repeat(65);
+    for hidden in [
+        long.as_str(),
+        "Elm\u{202e}yrarbiL",
+        "Elm\u{200b}Street",
+        "Elm\u{2066}Street",
+    ] {
+        let named = form_urlencoded::byte_serialize(hidden.as_bytes()).collect::<String>();
+        let not = link.replace("from=Elm+Street+Library", &format!("from={named}"));
+        assert_eq!(Borrow::parse(&not), None, "{hidden:?}");
+        assert!(!said(hidden), "{hidden:?}");
+    }
+    assert!(said(&"L".repeat(64)) && said("Elm Street Library"));
+}
+
+/// A link kept for a lend that does not read back is said, never taken
+/// for no link: none kept is none, and a file there that is not the
+/// link for that lend is a fault. Planted: `kept` as it was, which
+/// answered none for both.
+#[test]
+fn a_kept_link_that_does_not_read_back_is_said() {
+    let (root, made) = (tempfile::tempdir().unwrap(), film_club());
+    assert!(kept(root.path(), &made.label()).unwrap().is_none());
+    assert!(keep(root.path(), &made).unwrap());
+    assert_eq!(
+        kept(root.path(), &made.label()).unwrap(),
+        Some(made.clone())
+    );
+    let file = root.path().join(KEPT).join(made.label().as_str());
+    std::fs::write(&file, &made.encode()[..40]).unwrap();
+    assert!(kept(root.path(), &made.label()).is_err());
 }

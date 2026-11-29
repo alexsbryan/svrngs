@@ -152,9 +152,12 @@ after it, and it checks that the new schema.sql only adds to that one's.
 
   svrngs borrow <link>
       Keep a link a library sent your group on this computer, and open
-      what it lends from here as your group, never as you: the library
-      is not told who you are. Run it once on each computer of yours.
-      If the library stops lending it, a new link from them replaces it.
+      what it lends from here as your group. The library is told this
+      computer's key and its address, never your name. The link is a
+      secret: anyone who has it can use what it lends as your group, so
+      pass it only to your group. The page it opens is served by whoever
+      made the link. Run it once on each computer of yours. If the
+      library stops lending it, a new link from them replaces it.
 
   svrngs open [/<local destination>] [--print]
       Open your home page in your browser, as svrngs in your Applications

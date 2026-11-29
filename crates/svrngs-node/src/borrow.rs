@@ -34,10 +34,15 @@ pub struct Borrow {
     pub to: String,
 }
 
-/// Whether `words` are a name a person typed: something, and no control
-/// character, which would break the line the name is said on.
+/// Whether `words` are a name a person typed, as a name is anywhere here
+/// ([`svrngs_core::Name::parse`]: something, at most 64 bytes, and no
+/// control character, which would break the line it is said on), with no
+/// character that hides text or turns it around, which could make one
+/// name read as another.
 pub fn said(words: &str) -> bool {
-    !words.trim().is_empty() && !words.chars().any(char::is_control)
+    let hides = |c| matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    let hides = |c: char| c.is_control() || hides(c);
+    svrngs_core::Name::parse(words).is_ok() && !words.chars().any(hides)
 }
 
 impl Borrow {
@@ -151,10 +156,12 @@ impl Borrow {
         crate::declared::write_secret(&self.mark(root), b"").map_err(|(_, e)| e)
     }
 
-    /// What a member is told of a link its library stopped.
+    /// What a member is told of a link its library no longer takes. The
+    /// names are the link's own, which the library's refusal does not
+    /// vouch for: said as what the link claims.
     pub fn said_stopped(&self) -> String {
         let (from, to) = (&self.from, &self.to);
-        format!("{from} stopped lending this to {to}. A new link from them opens it again.")
+        format!("The library this link names, “{from}”, does not take it for “{to}”: it was stopped, or never lent. Ask them for a new link.")
     }
 }
 
@@ -172,10 +179,16 @@ pub fn keep(root: &Path, link: &Borrow) -> std::io::Result<bool> {
 }
 
 /// The link kept on the computer whose data is `root` for the lend
-/// `label`, if one was pasted there.
-pub(crate) fn kept(root: &Path, label: &Label) -> Option<Borrow> {
-    let text = std::fs::read_to_string(root.join(KEPT).join(label.as_str())).ok()?;
-    Borrow::parse(&text).filter(|b| b.label() == *label)
+/// `label`: none where none was pasted, and the fault where the file kept
+/// there does not read back as that lend's link.
+pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>> {
+    let text = match std::fs::read_to_string(root.join(KEPT).join(label.as_str())) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        text => text?,
+    };
+    let odd = || std::io::Error::other("not this lend's borrow link");
+    let link = Borrow::parse(&text).filter(|b| b.label() == *label);
+    link.map(Some).ok_or_else(odd)
 }
 
 /// The group's link in `raw`, for joining; else the words for a link of
@@ -183,7 +196,9 @@ pub(crate) fn kept(root: &Path, label: &Label) -> Option<Borrow> {
 pub fn joining(raw: &str) -> Result<Link, Option<String>> {
     let visit = Link::parse(&raw.replacen("#visit=", "#", 1)).filter(|_| raw.contains("#visit="));
     let why = match (Borrow::parse(raw), visit) {
-        (Some(b), _) => format!("That link lends {} to {} from {}.", b.lend, b.to, b.from),
+        (Some(Borrow { lend, from, to, .. }), _) => {
+            format!("That link says it lends {lend} to “{to}” from “{from}”.")
+        }
         (None, Some(_)) => "That link is for a visit: open it in a browser.".into(),
         (None, None) => return Link::parse(raw).ok_or(None),
     };

@@ -575,8 +575,11 @@ pub(crate) async fn reach(
                     answer.headers_mut().remove(APPEND_HEADER);
                     return Ok(answer);
                 }
-                let marked = link.stop(at.host.rail.root());
-                tracing::debug!(target: "origin", %label, ?marked, "origin: refused — the library no longer takes the link's key, so it is marked stopped here and asked under no more");
+                tracing::debug!(target: "origin", %label, "origin: refused — the library no longer takes the link's key, so it is marked stopped here and asked under no more");
+                // Said at error, which a person sees with no RUST_LOG set.
+                if let Err(error) = link.stop(at.host.rail.root()) {
+                    tracing::error!(target: "origin", %label, %error, "origin: a borrow link its library no longer takes could not be marked stopped here, so the next open asks again");
+                }
             }
             return Err(LendRefusal::closed(link.said_stopped()));
         }
@@ -785,7 +788,11 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     // group that reaches the computer it names, so a link that computer
     // lists nowhere cannot take that group's lend away.
     let (root, contact) = (at.host.rail.root(), at.host.contact(&key));
-    let link = crate::borrow::kept(root, label).filter(|l| contact.is_none() || !l.stopped(root));
+    let link = crate::borrow::kept(root, label).map_err(|error| {
+        tracing::error!(target: "origin", %label, %error, "origin: refused — the borrow link kept for this lend does not read back");
+        LendRefusal::fault("This computer keeps a borrow link for this lend but cannot read it. Paste the link again on your home page.")
+    })?;
+    let link = link.filter(|l| contact.is_none() || !l.stopped(root));
     tracing::debug!(target: "origin", %label, kept = link.is_some(), contact = contact.is_some(), "origin: a lend a borrow link pasted here opens, or none is kept, or the one kept is stopped and a group held here reaches its computer");
     Ok(match link {
         Some(link) => Serving::Borrowed(Box::new(link)),

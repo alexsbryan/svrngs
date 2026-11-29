@@ -458,7 +458,7 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     c_chunks.release();
     carries(&mut on_c, "chunk 2\n", two).await;
 
-    let words = "Elm Street Library stopped lending this to Film Club.";
+    let words = "The library this link names, “Elm Street Library”, does not take it for “Film Club”: it was stopped, or never lent.";
     let before = asked_unlisted(&heard);
     let (head, body) = at_origin(&b, &label, "GET", "/x").await;
     assert!(
