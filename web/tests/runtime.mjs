@@ -32,6 +32,10 @@ import { join } from 'node:path';
 import { fetched, held, inApp, launch, pageAt, play, serve } from './page.mjs';
 
 const args = JSON.parse(process.argv[2]);
+// A play or a seek is waited 15 s for, to play again and then 2 s on:
+// about 1 MB of the test's film, four of the 256 KiB a seek's first part
+// holds (page.mjs `play`).
+const PLAYED = { within: 15_000, on: 2 };
 
 // In the lend's page: a range of `path` at the lend `lend`'s origin, read
 // whole.
@@ -169,7 +173,7 @@ try {
   // `args.close` fetches it with the window's channel closed part-way
   // through (`closedFetch`, webrtc-page).
   const look = (page) => {
-    if (args.seeks) return page.evaluate(play, { at: null, within: 15_000 });
+    if (args.seeks) return page.evaluate(play, { at: null, ...PLAYED });
     if (args.close) return page.evaluate(closedFetch, { ...args.close, fallback: args.fallback });
     return page.evaluate(fetched, args.film);
   };
@@ -190,7 +194,7 @@ try {
   const trace = args.direct || args.withhold ? await traced() : null;
   const seeks = [];
   for (const at of args.seeks?.slice(0, -1) ?? [])
-    seeks.push(await page.evaluate(play, { at, within: 15_000 }));
+    seeks.push(await page.evaluate(play, { at, ...PLAYED }));
   // Except in the fallback scene, stop the worker; the next range must still
   // answer. Chromium stops it through DevTools, the page left playing.
   // Playwright cannot reach WebKit's worker, so WebKit's browser is closed
@@ -216,11 +220,14 @@ try {
     replayed = await look(page);
   }
   const runsAtStop = [...runs];
-  if (args.seeks) seeks.push(await page.evaluate(play, { at: args.seeks.at(-1), within: 15_000 }));
+  if (args.seeks) seeks.push(await page.evaluate(play, { at: args.seeks.at(-1), ...PLAYED }));
   // Chromium's worker, stopped with the page left open: the film's range
   // asked again starts it again, as a seek's would.
   else if (cdp && !args.fallback) replayed = await look(page);
   const other = args.other ? await page.evaluate(range, args.other) : null;
+  // The worker's trace of a film played: each range asked, answered, run
+  // on and let go of, said with a miss.
+  const played = args.seeks ? await traced() : null;
   console.log(
     JSON.stringify({
       listed,
@@ -233,7 +240,7 @@ try {
       runsAtStop,
       runs,
       other,
-      trace,
+      trace: trace ?? played,
       logs,
     }),
   );

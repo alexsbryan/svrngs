@@ -619,8 +619,12 @@ export async function fetched({ path, range }) {
 
 // In the lend's page: play its `<video>`, or seek it to `at`, and answer
 // how long until it plays on from there — `ms`, or `null` past `within` —
-// with where it stood then, or what the page says when it holds no video.
-export async function play({ at, within }) {
+// and where it stood once it had played `on` seconds past there, not
+// ended: `on`, or `null` when `within` passed first, with where it stood
+// then; or what the page says when it holds no video. `on` is more film
+// than the first part a seek is answered holds (lend.js `FIRST`), so a
+// film that plays that part and ends, or stalls at its end, is a miss.
+export async function play({ at, within, on }) {
   const v = document.querySelector('video');
   if (!v)
     return {
@@ -638,19 +642,24 @@ export async function play({ at, within }) {
   // Where the film stood every quarter second, said with a miss: whether
   // it never moved, played on unseen, or went straight to its end.
   const stood = [];
+  let ms = null;
   return new Promise((done) => {
     const check = () => {
       const t = performance.now() - started;
       if (t >= stood.length * 250)
         stood.push([Math.round(t), v.currentTime, v.seeking, v.paused, v.ended, v.readyState]);
-      if (!v.seeking && !v.paused && v.currentTime > from + 0.25) {
-        done({ ms: Math.round(t), at: v.currentTime });
+      const playing = !v.seeking && !v.paused;
+      if (playing && v.currentTime > from + 0.25) ms ??= Math.round(t);
+      if (ms !== null && playing && v.currentTime >= from + on) {
+        done({ ms, on: v.currentTime });
       } else if (t > within) {
         done({
-          ms: null,
+          ms,
+          on: null,
           at: v.currentTime,
           seeking: v.seeking,
           paused: v.paused,
+          ended: v.ended,
           error: v.error?.message ?? null,
           // Whether the bytes or the decoder stopped: what it holds to play
           // (readyState 2 or less, data short of the next frame), whether

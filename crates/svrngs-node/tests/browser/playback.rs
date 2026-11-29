@@ -37,18 +37,28 @@ in_both_engines!(
     /// Range origin, and the phone, holding bo's key, opens it from its list
     /// at the lend's own origin, whose worker serves the `<video>` every byte
     /// range from ada's door. The film plays, and seeks three times, each
-    /// playing again within five seconds (Demo A's seek bar, `seeks_judged`);
-    /// the browser stops the worker before the third and the film plays on:
+    /// playing again within five seconds (Demo A's seek bar, `seeks_judged`)
+    /// and each, as every play, playing on two seconds past where it
+    /// started, not ended: more film than a seek's first part holds, so one
+    /// that played that part and ended there is a miss (page.mjs `play`).
+    /// The browser stops the worker before the third and the film plays on:
     /// Chromium stops it through DevTools, the page left playing, its worker
     /// running again and its endpoint opened again (`stopped_and_ran_again`);
     /// WebKit, whose worker Playwright cannot reach, is closed and opened
     /// again on its profile, and the film plays again at the lend's address.
     /// Every range the `<video>` asks reaches ada's door as a part of at
-    /// most 2 MiB, naming bo's key: Chromium asks `bytes=N-`, WebKit
-    /// `bytes=N-<the end>`, and WebKit read such a range through before it
-    /// asked for a seek's bytes (ralph/REVIEW_FINDINGS.md #53). Planted: a
-    /// `<video>`'s closed range to the end answered whole (b6ea0ab's); the
-    /// film's ranges answered 200 whole, so no seek plays again in time.
+    /// most 2 MiB, naming bo's key. Chromium asks `bytes=N-`. WebKit asks
+    /// by its media stack: on Linux (GStreamer) no range for the film's
+    /// start, then `bytes=N-` at each seek, and it takes the end of an
+    /// answer as the end of the film, so an answer that stopped at a part's
+    /// end ended the film a quarter second after a seek; on a Mac or a
+    /// phone (AVFoundation) `bytes=N-<the end>`, which it read through
+    /// before it asked for a seek's bytes when it was answered whole
+    /// (ralph/REVIEW_FINDINGS.md #53). Planted: a `<video>`'s closed range
+    /// to the end answered whole (b6ea0ab's); the film's ranges answered
+    /// 200 whole, so no seek plays again in time; an open range answered
+    /// as its first part alone, so WebKit's film ends after each seek and
+    /// Chromium's asks again.
     a_lent_film_plays_and_seeks_under_its_worker
 );
 async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
@@ -86,13 +96,18 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
         "{} lines",
         seen["logs"].as_array().map_or(0, Vec::len)
     ));
+    shown["trace"] = json!(format!(
+        "{} lines",
+        seen["trace"].as_str().map_or(0, |t| t.lines().count())
+    ));
     eprintln!("the film's run: {shown}");
     assert!(at_origin(&seen["opened"], &label(1, "page")), "{shown:#}");
 
     // The first play, the play again after the browser was opened again
-    // (WebKit's), each a `play` that answers its ms within its 15 s; and the
-    // seeks, each within five seconds (`seeks_judged`). Any miss on a host
-    // past `load::BUSY` a core when the film started could not be judged.
+    // (WebKit's), each a `play` that answers its ms within its 15 s; the
+    // seeks, each within five seconds (`seeks_judged`); and each of them
+    // playing on (`on`). Any miss on a host past `load::BUSY` a core when
+    // the film started could not be judged.
     let name = format!(
         "a_lent_film_plays_and_seeks_under_its_worker::{}",
         engine.as_str()
@@ -109,6 +124,9 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
         .filter(|(_, p)| !p["ms"].is_u64())
         .map(|(when, p)| format!("the play {when}: {p}"))
         .collect();
+    // Each play and each seek played on, two seconds past where it started.
+    let stopped = (plays.iter().map(|(_, p)| *p).chain(&seeks)).filter(|p| !p["on"].is_number());
+    missed.extend(stopped.map(|p| format!("a film that did not play on: {p}")));
     match seeks_judged(&seeks, &began, cores) {
         Ok(None) => {}
         Ok(Some(_)) => missed.push("a seek past five seconds".into()),
