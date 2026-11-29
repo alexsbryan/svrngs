@@ -25,6 +25,7 @@
 
 #[path = "../common/as_main.rs"]
 mod as_main;
+mod journey;
 #[path = "../../../svrngs-node/tests/common/signing.rs"]
 mod signing;
 
@@ -149,13 +150,7 @@ impl Drop for Started {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_last_release_updates_to_this_one_whole_with_no_step_more() {
     let last = repo().join(format!("target/last-release/svrngs-{LAST}-test-key"));
-    let keeper = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("svrngs-keeper");
+    let keeper = keeper();
     for (made, what) in [
         (&last, format!("{LAST}'s svrngs")),
         (&keeper, "this build's Keeper".into()),
@@ -166,6 +161,20 @@ async fn the_last_release_updates_to_this_one_whole_with_no_step_more() {
             made.display()
         );
     }
+    legacy_upgrade(last, keeper).await;
+}
+
+fn keeper() -> PathBuf {
+    std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("svrngs-keeper")
+}
+
+async fn legacy_upgrade(last: PathBuf, keeper: PathBuf) {
     let key =
         std::fs::read_to_string(repo().join("crates/svrngs/tests/upgrade/release-key")).unwrap();
     let point = signing::point(&signing::test_key(SEED));
