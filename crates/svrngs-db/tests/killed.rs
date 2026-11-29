@@ -75,8 +75,9 @@ fn synced(from: &Db, to: &Db) {
 
 /// Not a check: computer 2's copy in a process of its own, which the test
 /// below starts and kills. Under `KILLED_DIR`, it takes computer 1's sets a
-/// call of [`BUDGET`] at a time, saying `took <n>` on stdout as call `n` is
-/// taken, and `done` once none is left. Without `KILLED_DIR`, nothing.
+/// call of [`BUDGET`] at a time, each call once a line on stdin lets it,
+/// saying `took <n>` on stdout as call `n` is taken, and `done` once none
+/// is left. Without `KILLED_DIR`, nothing.
 #[test]
 #[ignore = "the copy the kill loop below starts and kills"]
 fn taking_until_killed() {
@@ -84,7 +85,11 @@ fn taking_until_killed() {
         return;
     };
     let (member, mine) = (copy(Path::new(&dir), 1), copy(Path::new(&dir), 2));
+    let mut go = std::io::stdin().lines();
     for n in 0.. {
+        if go.next().is_none() {
+            return;
+        }
         let call = member.missing(&mine.ask().unwrap(), BUDGET).unwrap();
         if call.sets.is_empty() {
             println!("done");
@@ -101,8 +106,10 @@ fn taking_until_killed() {
 /// drawn from [`SEED`]. Computer 2's copy takes its sets in a process of
 /// its own ([`taking_until_killed`]), a few a call, and is killed by
 /// SIGKILL [`KILLS`] times, each after 1 to 8 calls are taken and up to
-/// 2 ms more, drawn from the seed, so a kill lands anywhere in a call, its
-/// commit among them; and started again over its file. Then, here, it syncs
+/// 2 ms into the next, drawn from the seed, so a kill lands anywhere in a
+/// call, its commit among them; and started again over its file. The copy
+/// takes a call only as the loop lets it, one past each `took`, so however
+/// loaded this computer is, it never runs ahead of the loop to the end. Then, here, it syncs
 /// on: its cards equal the member's, the member has nothing left to send
 /// it, its totals are the count over its file, and a newcomer synced from
 /// it alone ends equal to it, so every row it holds has its set kept.
@@ -112,7 +119,7 @@ fn taking_until_killed() {
 #[cfg(unix)]
 #[test]
 fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
-    use std::io::BufRead as _;
+    use std::io::{BufRead as _, Write as _};
     use std::os::unix::process::ExitStatusExt as _;
     use std::sync::mpsc::RecvTimeoutError;
     use std::time::Duration;
@@ -140,11 +147,14 @@ fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "taking_until_killed", "--ignored", "--nocapture"])
             .env("KILLED_DIR", dir.path())
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::fs::File::create(&log).unwrap())
             .spawn()
             .unwrap();
         let out = child.stdout.take().unwrap();
+        let mut go = child.stdin.take().unwrap();
+        let _ = writeln!(go, "go");
         let (said, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
@@ -168,6 +178,9 @@ fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
             };
             if line.starts_with("took ") {
                 taken += 1;
+                // The next call let start; a write to a copy already killed
+                // fails, and nothing is lost.
+                let _ = writeln!(go, "go");
                 if taken == after {
                     std::thread::sleep(Duration::from_micros(wait));
                     let _ = child.kill();
