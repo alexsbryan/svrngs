@@ -137,10 +137,10 @@ export function guideUse(k, draw) {
         (ok ? k.tick(344, y - 5, 7) : k.cross(344, y - 5, 6, C.no)) +
         k.para(362, y, str, { w: 240, size: 16 });
     b += k.arrow(320, 260, 254, 260, { sw: 3, head: 11 });
-    b += btn(60, 420, 'Lend jellyfin to everyone in your groups');
+    b += btn(60, 420, 'Lend jellyfin to House');
     b +=
       k.text(60, 482, 'or', { size: 16 }) +
-      k.text(84, 482, 'svrngs share 8096', { size: 16, mono: true });
+      k.text(84, 482, 'svrngs share 8096 --group House', { size: 14, mono: true });
 
     b += k.rect(622, 296, 88, 28, { fill: C.wire });
     b += k.arrow(708, 310, 624, 310, { sw: 3, head: 11 });
@@ -168,7 +168,7 @@ export function guideUse(k, draw) {
       H,
       b,
       'Lend: lend it once, and your group opens it',
-      'Sam lends Jellyfin, on localhost:8096, with Lend jellyfin to everyone in your groups or svrngs share 8096. Bo opens Sam’s jellyfin from the home page and Ana from a phone. Before Jellyfin answers, Sam’s computer checks who is asking, adds the app’s password, which stays on Sam’s computer, and keeps refused paths closed. Someone not in the group gets nothing. No port is opened on Sam’s router.',
+      'Sam lends Jellyfin, on localhost:8096, with Lend jellyfin to House or svrngs share 8096 --group House. Bo opens Sam’s jellyfin from the home page and Ana from a phone. Before Jellyfin answers, Sam’s computer checks who is asking, adds the app’s password, which stays on Sam’s computer, and keeps refused paths closed. Someone not in the group gets nothing. No port is opened on Sam’s router.',
     );
   }
 

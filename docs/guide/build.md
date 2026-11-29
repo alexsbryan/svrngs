@@ -389,8 +389,8 @@ node hello.mjs &
 
 svrngs asks *"If hello takes a password on each request, paste what it
 takes in its Authorization header, then press Enter (Enter alone for
-none)"*. Press Enter. It says *"You lend hello (port 4400) to everyone in
-your groups, …"*. Bo and Cy now see **Ana’s hello** in the group's list;
+none)"*. Press Enter. It says *"You lend hello (port 4400) to House, …"*,
+naming the group you gave. Bo and Cy now see **Ana’s hello** in the group's list;
 Bo opens it and reads *"Hello, Bo"*. `svrngs unshare hello` stops lending
 it. [Lend anything on a port](lend.md) covers the rest of `share`'s options.
 
