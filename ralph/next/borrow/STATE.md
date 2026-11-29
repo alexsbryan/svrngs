@@ -428,6 +428,14 @@ Carried from borrow-link to the rows after it:
   The seat, 2026-11-28: the check is whole in svrngs-gate on the Fedora
   box, one run there, exit 0 on the head; a run on two machines added
   together is not a verdict. Send the tags with the head.
+  The operator, 2026-11-28: main is merged in (d2067c69) for its upgrade
+  journeys (`crates/svrngs/tests/upgrade/journey.rs`,
+  `web/tests/upgrade-journey.mjs`); they are part of this check. Run
+  them as they are. If one fails, find the cause in the code under test
+  and fix that; never weaken, skip, `ignore` or reroute a journey, and
+  if it cannot run in svrngs-gate, make the image able to run it, as
+  borrow-contain did. A fault in a journey itself stops with
+  `needs-human`, saying what and where.
   - the trust floor and CSP are unchanged, and no route was added;
   - the counts are within CHARTER's envelope, the core's unchanged;
   - B1 to B9 each have a test that names it;
