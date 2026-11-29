@@ -3160,8 +3160,8 @@ on mimalloc, since the malloc of zig's musl kept what svrngs freed
 (`demo/runs/leak/2026-10-17/`) — beside one `SHA256SUMS`. `install.sh`, POSIX `sh`:
 - names the platform and refuses any other;
 - verifies the publisher's manifest by a tool the system ships, so a
-  newcomer installs nothing first: `ssh-keygen` where the system has it (a
-  Mac ships no `gpg`), against the release key as the line pinned in the
+  newcomer installs nothing first: `ssh-keygen` where the system has one that says it
+  verifies (OpenSSH 8.1 or later; a Mac ships no `gpg`), against the release key as the line pinned in the
   script and the release's `SHA256SUMS.sshsig`; else `gpg`, against
   `svrngs-release-key.asc` and `SHA256SUMS.sig`; with neither it refuses,
   saying what to install. It then fetches matching bytes

@@ -971,12 +971,18 @@ fn publisher_key(stubs: &Path, accepted: bool) {
     // The checker install.sh takes first where a system has it, standing
     // in as gpg's does: it accepts the manifest, or refuses it as
     // ssh-keygen refuses one its key did not sign.
+    // Asked what it can do, it says it verifies, as OpenSSH from 8.1 does.
     let verdict = if accepted { 0 } else { 255 };
     executable(
         &stubs.join("ssh-keygen"),
-        &format!("#!/bin/sh\nexit {verdict}\n"),
+        &format!("#!/bin/sh\n[ \"$1\" != '-?' ] || {{ echo 'ssh-keygen -Y verify' >&2; exit 1; }}\nexit {verdict}\n"),
     );
 }
+
+/// An `ssh-keygen` from before OpenSSH 8.1, which has no `-Y`: whatever it
+/// is asked, `-Y verify` and what it can do among it, it says its usage,
+/// with no such line, and fails.
+const OLD_SSH_KEYGEN: &str = "#!/bin/sh\necho 'usage: ssh-keygen [-q] [-b bits] [-t dsa | ecdsa | ed25519 | rsa] [-f output_keyfile]' >&2\nexit 1\n";
 
 /// svrngs's stand-in: install.sh places, keeps and opens it. Run with
 /// nothing, as launchd and systemd run it, it waits to be stopped; `open`
@@ -1391,8 +1397,53 @@ fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neithe
         assert!(!fetched.contains("sshsig"), "{fetched}");
         assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
         if !gpg {
-            let why = "svrngs checks a release before it installs it, with ssh-keygen or gpg, and this computer has neither. Install OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client";
+            let why = NEITHER;
             assert!(said.contains(why), "{said}");
+            assert_eq!(fetched.lines().count(), 1, "{fetched}");
+        }
+    }
+}
+
+/// What the line says where nothing on the computer can check a release.
+const NEITHER: &str = "svrngs checks a release before it installs it, with ssh-keygen from OpenSSH 8.1 or later, or with gpg, and this computer has neither. Install or update OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client";
+
+/// **An `ssh-keygen` too old to verify is passed over for GnuPG, never
+/// taken for a bad signature.** Where the system's `ssh-keygen` is from
+/// before OpenSSH 8.1 and has no `-Y verify`, the line asks it what it can
+/// do, then checks a true release with `gpg` and installs, fetching no SSH
+/// signature; with no `gpg` either, it refuses as a computer with neither,
+/// with what to install, and fetches and installs nothing. Watched
+/// failing: install.sh taking any `ssh-keygen` on `PATH`, so a true release
+/// was refused as "not signed by the svrngs release key".
+#[test]
+fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
+    let site = stand_in_site(None);
+    for gpg in [true, false] {
+        let tools = tempfile::tempdir().unwrap();
+        stock(tools.path(), &["ssh-keygen", "gpg", "gpg2"]);
+        let home = tempfile::tempdir().unwrap();
+        let _started = Started(home.path().to_path_buf());
+        let stubs = stubs(home.path(), None);
+        if gpg {
+            publisher_key(&stubs, true);
+        }
+        executable(&stubs.join("ssh-keygen"), OLD_SSH_KEYGEN);
+        let out = line_on(
+            site.path(),
+            PAGE,
+            "",
+            home.path(),
+            (None, None),
+            Some(tools.path()),
+        );
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.success(), gpg, "{out:?}");
+        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
+        assert!(!fetched.contains("sshsig"), "{fetched}");
+        assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
+        if !gpg {
+            assert!(said.contains(NEITHER), "{said}");
             assert_eq!(fetched.lines().count(), 1, "{fetched}");
         }
     }

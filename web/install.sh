@@ -198,10 +198,12 @@ if [ -z "$archive" ]; then
   # computers have, reading the key as the line pinned here (the same key
   # as svrngs-release-key.asc, its one home; tests/update.rs holds the two
   # equal) and the release's SHA256SUMS.sshsig; else gpg, reading that file
-  # and SHA256SUMS.sig. A release with no signature for the tool here is
-  # refused by name, as any file it lacks is.
+  # and SHA256SUMS.sig. ssh-keygen is asked what it can do, by its usage:
+  # one from before OpenSSH 8.1 has no -Y verify, and is passed over for
+  # gpg, never taken for a signature that failed. A release with no
+  # signature for the tool here is refused by name, as any file it lacks is.
   unsigned='The manifest was not signed by the svrngs release key. Nothing was installed.'
-  if command -v ssh-keygen >/dev/null; then
+  if ssh-keygen '-?' 2>&1 | grep -q -- '-Y verify'; then
     for asset in SHA256SUMS.sshsig SHA256SUMS; do take "$asset"; done
     echo 'svrngs-release ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSRYOlmGjMPC1IV5jeachHsuLSUz8L9led/rV2KoBNI' >"$tmp/signers"
     ssh-keygen -Y verify -f "$tmp/signers" -I svrngs-release -n svrngs-release -s "$tmp/SHA256SUMS.sshsig" <"$tmp/SHA256SUMS" >/dev/null 2>&1 || no "$unsigned"
@@ -212,7 +214,7 @@ if [ -z "$archive" ]; then
     signed=$(gpg --homedir "$tmp/keys" --batch --status-fd 1 --verify "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" 2>/dev/null) || no 'The release manifest has no valid signature. Nothing was installed.'
     printf '%s\n' "$signed" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == "46B4D67C5E6621093BB1AB2B057BF9082AA03CFB" { ok=1 } END { exit !ok }' || no "$unsigned"
   else
-    no 'svrngs checks a release before it installs it, with ssh-keygen or gpg, and this computer has neither. Install OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client; on Fedora, sudo dnf install openssh-clients; on Arch, sudo pacman -S openssh.'
+    no 'svrngs checks a release before it installs it, with ssh-keygen from OpenSSH 8.1 or later, or with gpg, and this computer has neither. Install or update OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client; on Fedora, sudo dnf install openssh-clients; on Arch, sudo pacman -S openssh.'
   fi
   verified() {
     take "$1"
