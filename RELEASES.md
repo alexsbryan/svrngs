@@ -44,6 +44,56 @@ never made gets nothing.
 
 ![Mei's home page keeping Film Club's link, Mei and Eli each typing to the model, Mei's answer ending when the library stops lending while Eli's goes on, a made-up link refused, and Mei's page saying the library stopped the link.](docs/pictures/borrow/members.gif)
 
+**Moving from 1.14.0:** update as you always do, with **Update and
+restart** on your home page or `svrngs update`. What you lend, your groups
+and their apps come through as they were, and the rest of these notes is
+what you'll notice.
+
+**A model you already lend, lent on to a club.** Sam has lent a
+llama-server model to the house since an earlier release. The house uses
+it as before. When Sam also lends it to a club by a link, the club's row
+says the club can open it but can't send to it yet, so its chat won't
+answer them, and one button, **Let them send**, allows it. svrngs asks
+because the same yes lets apps Sam's friends open send to the model too,
+each only after the friend who opened it says yes. The links Sam already
+sent stay the same. From a terminal, `svrngs trust` says it before it
+prints the link, with the line to type. A club member who asks first is
+told what stopped and what to do: *"model can only be read here so far, so
+it can’t answer you yet. Ask whoever lent it to allow sending to it; your
+link stays the same."* See [Lend to a group you're not
+in](docs/guide/borrow.md).
+
+**A link is for a group you're not in.** The new block on each thing you
+lend says so. Type the name of a group you're already in on this computer
+and the page makes no link: it points you to that group's box under **Who
+can open it**, just above.
+
+**`svrngs share <port>` with no `--group`.** Run it again on something you
+already lend, to check on it or change it, and it stays lent to the groups
+it has. On something new it lends to no one yet and says how to open it to
+a group.
+
+**For programs.** Each thing you lend from a port has a new box: "For
+programs, such as a chat app: your friends see its address first." Tick it
+for a model, or anything else friends point a program at. On their group's
+page it then leads with **Play** and the address to copy, in place of a
+page to open.
+
+**Who brought an app.** Each of a group's own apps now says who brought it
+and when, such as "Brought by Ana on 3 Oct.", and describes itself in its
+own line, the one its page declares as any web page does. Apps your groups
+already carry keep a line with no step from anyone: Money says
+"Who owes whom in your group, and for what." Something lent from this
+release on says when it was first lent, under **Address**.
+
+**The Pantry, for a program you write.** Two more things answer on the
+Pantry's address, behind the same key. `GET /pantry/lends` gives what
+`list` prints, as JSON. And a request that names no model goes by its
+path, `/<person>/<lend>/<path>`, to that person's lend as it is. A path
+the Pantry can't follow is refused with what to ask instead, and nothing
+is sent anywhere. See [the Pantry's
+README](apps/pantry/README.md#for-a-program-you-write).
+
 ## V1.14.0, 27 November 2026
 
 V1.14.0 keeps what you lend running after a restart, makes the `svrngs`
