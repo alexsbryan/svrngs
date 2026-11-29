@@ -635,9 +635,14 @@ export async function play({ at, within }) {
     v.currentTime = at;
   }
   const from = at ?? 0;
+  // Where the film stood every quarter second, said with a miss: whether
+  // it never moved, played on unseen, or went straight to its end.
+  const stood = [];
   return new Promise((done) => {
     const check = () => {
       const t = performance.now() - started;
+      if (t >= stood.length * 250)
+        stood.push([Math.round(t), v.currentTime, v.seeking, v.paused, v.ended, v.readyState]);
       if (!v.seeking && !v.paused && v.currentTime > from + 0.25) {
         done({ ms: Math.round(t), at: v.currentTime });
       } else if (t > within) {
@@ -652,6 +657,7 @@ export async function play({ at, within }) {
           // it is fetching, and the ranges it has.
           ready: v.readyState,
           network: v.networkState,
+          stood,
           buffered: Array.from({ length: v.buffered.length }, (_, i) => [
             v.buffered.start(i),
             v.buffered.end(i),

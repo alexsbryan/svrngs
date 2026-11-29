@@ -196,8 +196,10 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
     let text = listed["text"].as_str().unwrap_or_default();
     // Independent exact copy lives in the fast question contract. This check
     // establishes that the real phone renders the shared formatter's result.
+    // Money's one line stands between its name and the consent: this
+    // fixture's page says none, so it is the shelf's (carried.rs `shelved`).
     let consent = in_question(
-        "`Money ${q.agreed({group: 'g', kind: 'Money'}, {name: 'house'})}`",
+        "`Money “Who owes whom in your group, and for what.” ${q.agreed({group: 'g', kind: 'Money'}, {name: 'house'})}`",
         Value::Null,
     );
     assert!(
