@@ -341,7 +341,7 @@ Carried from borrow-link to the rows after it:
   `rings/current/lending-club-diligence/`, and what it asks for fixed or
   sent back as rows. No worker ticks this row.
 
-- [ ] borrow-remove — depends [borrow-home-borrower] — ONE UNIT (the operator, 2026-11-28: "add the basic remove (crud in a UI is kind of table stakes for UX)"): each row of the borrower's "Lent to your group" list has a Remove, on a working link and on a stopped one.
+- [x] borrow-remove f180bff58 — depends [borrow-home-borrower] — ONE UNIT (the operator, 2026-11-28: "add the basic remove (crud in a UI is kind of table stakes for UX)"): each row of the borrower's "Lent to your group" list has a Remove, on a working link and on a stopped one.
   - Remove takes the kept link and its stopped mark off this computer;
     the row goes from the list at once, and the lend no longer opens from
     here. Pasting the link again keeps it as before. Nothing is told to
