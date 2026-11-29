@@ -90,6 +90,9 @@ mod give_move;
 mod give_gone;
 // Magnets (apps/magnets): a sentence in a group of one, kept across a restart.
 mod magnets;
+// Borrow (demo/lending-club.md): a library lends its model to two groups by a
+// link each, and stops one while both use it.
+mod borrow;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
 

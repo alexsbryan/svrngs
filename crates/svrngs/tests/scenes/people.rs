@@ -39,7 +39,7 @@ fn traced() -> String {
 
 /// A wait in a scene that ran out on a host past the load bar: could not
 /// be judged, so the scene ends there, never a pass ([`judged`]).
-pub struct Unjudged(String);
+pub struct Unjudged(pub String);
 
 /// A wait that ran out, `why`, judged against the one load bar (load.rs
 /// `past_busy`), as the browser tests judge a seek, read now: on a host
