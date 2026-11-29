@@ -356,6 +356,12 @@ Carried from borrow-link to the rows after it:
     `needs-human`; it is not trimmed to fit. A worker does not edit the
     caps.
 
+  ANSWERED (the director, 2026-11-28): it fit, +23 and +15 JS, to 29,579
+  and 9,025 under the ceilings 29,597 and 9,034. The seat landed the
+  parked patch as built in c81dd12a with the caps at those counts;
+  `door borrow::` (13 passed) and `borrowed.test.mjs` (7 passed) rerun
+  green at that head.
+
   check: a page test (a row removed is gone and its link no longer kept)
   and `door borrow::` (a removed link's lend no longer opens from this
   computer; a stopped link's mark is gone with it), each planted first.
