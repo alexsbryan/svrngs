@@ -56,21 +56,20 @@ async fn a_share_names_who_can_open_it_and_unshare_takes_one_group_away() {
         let made = made::new_group(&sam.node, name(group), name("Sam"), None, &[]);
         seeds.push(made.await.expect("Sam makes the group").0.id());
     }
-    let (dir, port) = (sam.dir.path(), std::num::NonZeroU16::new(8096).unwrap());
-    let (none, no_names) = cli::audience_of(dir, port, &[]).unwrap();
+    let dir = sam.dir.path();
+    let (none, no_names) = cli::audience_of(dir, &[]).unwrap();
     assert_eq!(none, Audience::Selected(Vec::new()));
     assert!(no_names.is_empty());
     let named = |g: &[&str]| g.iter().map(|g| g.to_string()).collect::<Vec<_>>();
-    let (both, names) = cli::audience_of(dir, port, &named(&["house", "trip"])).unwrap();
+    let (both, names) = cli::audience_of(dir, &named(&["house", "trip"])).unwrap();
     assert_eq!(both, Audience::Selected(seeds.clone()));
-    let (reversed, reversed_names) =
-        cli::audience_of(dir, port, &named(&["trip", "house"])).unwrap();
+    let (reversed, reversed_names) = cli::audience_of(dir, &named(&["trip", "house"])).unwrap();
     assert_eq!(
         reversed,
         Audience::Selected(seeds.iter().rev().cloned().collect())
     );
     assert_eq!(names, reversed_names);
-    let yard = cli::audience_of(dir, port, &named(&["yard"]));
+    let yard = cli::audience_of(dir, &named(&["yard"]));
     assert!(
         matches!(yard, Err(Refusal::Refused(Refused::NoGroup(_)))),
         "{yard:?}"
@@ -116,13 +115,13 @@ async fn two_groups_of_one_name_are_chosen_by_id_never_by_name() {
         let made = made::new_group(&sam.node, name("House"), name("Sam"), None, &[]);
         ids.push(made.await.expect("Sam makes a House").0.id());
     }
-    let (dir, port) = (sam.dir.path(), std::num::NonZeroU16::new(8096).unwrap());
-    let both = cli::audience_of(dir, port, &["House".to_string()]);
+    let dir = sam.dir.path();
+    let both = cli::audience_of(dir, &["House".to_string()]);
     assert!(
         matches!(&both, Err(Refusal::Refused(Refused::Ambiguous { ids: i, .. })) if i.len() == 2),
         "{both:?}"
     );
-    let (second, _) = cli::audience_of(dir, port, &[ids[1][..8].to_string()]).unwrap();
+    let (second, _) = cli::audience_of(dir, &[ids[1][..8].to_string()]).unwrap();
     assert_eq!(second, Audience::Selected(vec![ids[1].clone()]));
 }
 
@@ -1439,6 +1438,31 @@ async fn share_status_says_who_a_lend_is_open_to() {
         .unwrap();
     let groups = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
     assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
+}
+
+/// **A forgotten `--group` closes no lend**: navidrome lent to Lab, then
+/// `share 4533` again with no `--group`, is still lent to Lab, and both the
+/// review and the answer say Lab; a lend never lent to a group is still
+/// lent to no one yet. Planted, watched failing: `share` reading no
+/// `--group` as no group whatever the lend holds.
+#[tokio::test]
+async fn share_again_with_no_group_keeps_the_groups_a_lend_has() {
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    let audience = || lend::read(dir, &nav).unwrap().unwrap().terms.audience;
+    shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    let lab = audience();
+    assert_eq!(lab.ids().map(<[_]>::len), Some(1));
+
+    let plan = shares(&lender, &["4533", "--plan"]).await.unwrap();
+    assert!(plan.contains("Lab can use it"), "{plan}");
+    let again = shares(&lender, &["4533"]).await.unwrap();
+    assert_eq!(audience(), lab, "a share with no --group closed it");
+    let first = "You lend navidrome (port 4533) to Lab, as many at once as want it.";
+    assert!(again.lines().any(|l| l.starts_with(first)), "{again}");
 }
 
 /// **`trust --from` makes a borrow link** (svrn-docs

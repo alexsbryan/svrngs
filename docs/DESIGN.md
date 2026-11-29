@@ -1360,7 +1360,8 @@ On either layout a person can:
   two groups of one name are told apart by who made each; and any key the
   person trusts, added by `svrngs trust` and named on the row
   (`svrngs share <port>` with no `--group` lends to no one yet, and says
-  how to open it);
+  how to open it; on a lend already made it keeps the groups it has, so a
+  forgotten flag closes nothing);
 - bring things to the table: the shelf, svrngs's own apps (Money, Events,
   House rules, Movie Night), listed as data in `crates/svrngs-node/src/shelf.txt` and
   embedded at build so svrngs's code names none, each saying what it is in

@@ -1298,10 +1298,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # raise above. 29,580.
 # Plain words where no link is involved (2026-11-29): one line of
 # JavaScript given back. JavaScript 9,024.
+# A share with no --group keeps the groups a lend has (2026-11-29, +2);
+# inside the operator's raise above. 29,582.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29581,
+    ".": 29583,
 
     "js": 9025,
 

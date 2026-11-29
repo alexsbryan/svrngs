@@ -441,7 +441,8 @@ not written when empty. Its `longest` is `origin::OWN_PASS_FOR`, the pass a
 member's computer signs, set by `lend::trust` and never typed. `svrngs trust
 <lend> <key> --name <words>` adds one, `svrngs unshare <lend> --key <key or
 name>` takes it away, and `svrngs share <port>` with no `--group` lends a
-page to no one yet, until a group is added or a key trusted. How a request was let in is one closed set chosen
+page to no one yet, until a group is added or a key trusted (a lend already
+made keeps its groups, cli.rs `answer`). How a request was let in is one closed set chosen
 once in `lend_for`, `door::Opened { ByGroup(Asker), ByKey(Vouched) }`: on the
 pass holders' protocol `listed` finds the entry whose key signed the pass,
 and that entry alone judges it, never falling through to a group;

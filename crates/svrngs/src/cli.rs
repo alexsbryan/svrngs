@@ -989,10 +989,18 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
         Verb::Share(mut asked, groups, ask, preview) => {
-            let chosen = |port| audience_of(&root, port, &groups);
-            let (audience, names) = chosen(asked.port)?;
-            asked.audience = audience;
             let known = share::well_known_kind(asked.port);
+            // A lend already made keeps its groups where none is named,
+            // so a forgotten flag closes nothing; a new one has none.
+            let kind = || LendName::parse(share::kind_of(&asked, known.clone())?.as_str()).ok();
+            let held = (asked.name.clone().or_else(kind)).filter(|_| groups.is_empty());
+            let held = held.and_then(|n| lend::read(&root, &n).ok()?);
+            let kept = held.and_then(|l| l.terms.audience.ids().map(<[_]>::to_vec));
+            tracing::debug!(target: "cli", port = asked.port, ?kept, "cli: share — the groups a lend already made keeps, where no group is named; none for a new one, lent to no one yet");
+            let groups = kept.unwrap_or(groups);
+            let chosen = || audience_of(&root, &groups);
+            let (audience, names) = chosen()?;
+            asked.audience = audience;
             let claimed = if preview {
                 let path = root.join("lock");
                 match File::open(&path) {
@@ -1066,7 +1074,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 tracing::debug!(target: "cli", lend = %lend.name, ?accounts, "cli: share — no password asked: it signs each person in, with svrngs, with accounts its lender makes (Accounts) or from the door's header (Header), or it is raw");
                 None
             };
-            let current = intent(&lend, chosen(asked.port)?.1);
+            let current = intent(&lend, chosen()?.1);
             let (observed, witness) = current.observe(read)?;
             let secret_header =
                 lend::Credentials::Replace(secret.as_deref().map(|s| (lend::SECRET_HEADER, s)));
@@ -2722,12 +2730,8 @@ fn full_name(user: &str) -> Option<String> {
 /// ID-to-name map.
 pub fn audience_of(
     root: &Path,
-    port: NonZeroU16,
     named: &[String],
 ) -> Result<(Audience, std::collections::BTreeMap<String, String>), Refusal> {
-    if named.is_empty() {
-        tracing::debug!(target: "cli", port, "cli: share — no group named, so it is lent to no one yet");
-    }
     let (mut ids, mut names) = (Vec::new(), std::collections::BTreeMap::new());
     for reference in named {
         let group = group_named(root, reference)?;

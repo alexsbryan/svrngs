@@ -74,8 +74,8 @@ after it, and it checks that the new schema.sql only adds to that one's.
   svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
-      With no --group, nobody can open it yet: add a group on your home
-      page, or open it to a key with `svrngs trust`.
+      With no --group, a lend keeps the groups it has, and a new one opens
+      to nobody yet: add a group on your home page, or `svrngs trust`.
       Each reaches it through this computer, as themselves. It asks for the
       password the service takes on each request, if any; that stays on
       this computer, and nobody you lend it to receives it. For a service
