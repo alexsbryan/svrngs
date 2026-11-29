@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A lend in "What you lend", one line: its name, who can open it, paused
-// when lent to no group and no key and a choice to make when legacy (`null`), and how
+// when lent to no group and no link's key, in the words it had before links, and a choice to make when legacy (`null`), and how
 // many use it now, of how many it lets in at once when that is limited;
 // where friends can't open it, Closed or Not running first, marked (`line`).
 // Folded under that line, since five lends' forms were two screens before
@@ -92,8 +92,7 @@ export const lentTo = (lend, groups) => {
   // Absent is read as legacy, needing selection: never as every group.
   if (!lend.groups) return 'choose which groups can open it';
   const keys = passes(lend);
-  if (lend.groups.length === 0)
-    return keys ? `open to ${keys}` : 'paused, no group or key can open it';
+  if (lend.groups.length === 0) return keys ? `open to ${keys}` : 'paused, no group can open it';
   return `lent to ${groupNames(lend, groups)}${keys && `, and to ${keys}`}`;
 };
 

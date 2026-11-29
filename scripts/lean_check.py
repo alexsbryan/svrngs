@@ -1296,12 +1296,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 2026-11-28): check.sh's `step` says never-ran when a test wrote what it
 # was missing to target/never-ran/<step>.step (+1); inside the operator's
 # raise above. 29,580.
+# Plain words where no link is involved (2026-11-29): one line of
+# JavaScript given back. JavaScript 9,024.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29581,
 
-    "js": 9026,
+    "js": 9025,
 
     "swift": 1,
 }

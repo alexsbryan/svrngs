@@ -280,7 +280,7 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
     // The words each says: what stopped and its fix. What its lender calls
     // a key is said only to a pass whose own rules hold.
     let shelf = "shelf is open only with a current pass; ask whoever gave you yours for a new one";
-    let group = "shelf is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one";
+    let group = "shelf is not open to you here; open it again from your group's page, or ask whoever lent it to you";
     let longer = "shelf takes a pass from Film Club only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner";
     let reads = "shelf is lent to you to read and to send to, nothing else";
     for (what, at, method, path, headers, kind) in refused {
@@ -493,8 +493,9 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
             "{}",
             reply.text
         );
-        // No group page is hers: the fix names whoever gave her the pass.
-        let words = "or ask whoever gave you your pass for a new one";
+        // No group page is hers: the fix names whoever lent it to her,
+        // in words a member who never held a link's pass reads plainly.
+        let words = "or ask whoever lent it to you";
         assert!(reply.text.contains(words), "{}", reply.text);
     }
     eprintln!("the key taken away: Mei's pass is refused, on the connection held and a new one");

@@ -1402,7 +1402,7 @@ async fn holder_of(
     let key = holder.actor();
     let refused = |why: &str| {
         tracing::debug!(target: "door", holder = key, lend = %lend.name, why, "door: refused — a pass that does not open this lend");
-        let words = format!("{} is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one", lend.name);
+        let words = format!("{} is not open to you here; open it again from your group's page, or ask whoever lent it to you", lend.name);
         LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
