@@ -387,7 +387,7 @@ Carried from borrow-link to the rows after it:
   check: the captures are in the commit, made by a command the commit
   names, and `RELEASES.md` renders them.
 
-- [ ] borrow-contain — depends [borrow-scene, borrow-remove] — ONE UNIT, tests and `scripts/gate/` (the operator, 2026-11-28: "These tests should have better containment. It's unacceptable to be this context dependent and call yourself an e2e test suite"): the tests that need a model run wherever the gate container runs, and name no computer.
+- [x] borrow-contain 4306d38d — depends [borrow-scene, borrow-remove] — ONE UNIT, tests and `scripts/gate/` (the operator, 2026-11-28: "These tests should have better containment. It's unacceptable to be this context dependent and call yourself an e2e test suite"): the tests that need a model run wherever the gate container runs, and name no computer.
   What was seen: the closing check could exit 0 on neither machine. `scene borrow` never ran in svrngs-gate on Fedora ("not on this computer: /home/gate/models/qwen2.5-0.5b.gguf, /opt/homebrew/bin/llama-server"), and `keeper e2e` never runs on the Mac outside that container. Reproduce the first before changing anything.
   - No test names a path on somebody's computer. `scene borrow`
     (`crates/svrngs/tests/scenes/borrow.rs`), `door borrow::chat`
@@ -420,6 +420,9 @@ Carried from borrow-link to the rows after it:
   check: in svrngs-gate on Fedora, `scene borrow` and `door borrow::chat`
   pass; planted first: the model's file moved away, and the verdict is
   never-ran naming it, with the check's exit 1.
+  Seat, 2026-11-28: the +1 for check.sh's never-ran branch landed by the
+  seat inside the operator's +100 raise (4306d38d); the Mac-in-podman
+  path is in the worker's report (target/contain/PACKAGE.md), not built.
 
 - [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove, borrow-contain] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
   The seat, 2026-11-28: the check is whole in svrngs-gate on the Fedora
