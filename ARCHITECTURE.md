@@ -457,6 +457,31 @@ exact entry, to removal and to the pass's end; every watch ticks on each
 whole `udp::SWEEP` of the clock (`interval_at`), so taking a key away cuts
 all its uses in one pass, and another key's go on.
 
+A library lends to a group it is not in by a borrow link (`borrow.rs`;
+docs/guide/borrow.md): `borrow::lend_to` draws a link as any is drawn
+(`invite::draw`) and lists the key its secret derives (`Token::key`) on
+the one lend with `lend::trust`, under the group's name. The link is
+`svrngs://borrow/<token>?lend=&from=&to=`, the lend's label and the two
+names the librarian typed (`borrow::said`), so the member's computer asks
+nobody what it is for. `svrngs trust <lend> --name <group> --from
+<library>` and the home page's `POST /lent` `{"borrow": …}` make one; a stop
+is `unshare --key` or the row's Stop lending, and New link is a stop and a
+fresh link. A key may carry `at_once`, the computers it may use the lend
+from at once, absent unless the librarian sets it, counted by `door/limit.rs`
+while an answer is open. A member's computer keeps a pasted link whole at
+`<data>/borrowed/<label>` (`borrow::keep`, 0600), in no group's record and
+handed to no app: `svrngs borrow <link>` and the home page's `POST /join`
+both keep it, and `GET /join` lists what is kept. `origin::Serving::Borrowed`
+is read after this computer's own lend and, unless the link is marked
+stopped, before a lender in a group held here; `reach` signs the pass with the link's key, this computer the holder,
+for `BORROWED_PASS_FOR`, a minute short of the `longest` the library sets,
+and carries it on `Alpn::Lend` through `Net::send`, one connection to the
+library. The library's door judges it as any listed key's. A refusal kind
+`pass` (no such key listed) marks the link stopped
+(`borrowed/stopped-<key>`), and the library is not dialled for it again;
+`unvouched` (a listed key's pass refused, most often a clock) marks nothing.
+No route, listener or ALPN is added; phones do not borrow.
+
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and
 it travels on a protocol of its own, `Alpn::Port` (`svrngs-core`'s

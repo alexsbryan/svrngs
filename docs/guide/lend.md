@@ -208,6 +208,11 @@ For Jellyfin: install Jellyfin's SSO plugin, add an OpenID provider with those t
 - `--reads jellyfin`: for an app you lend that reads other lends. Its pages may open the Jellyfins your groups lend, as whoever opens the app. Beside its Open your friends read *"Reads Sam’s and Bo’s jellyfin. They can see it’s you, and what it asks for."*, and can untick each one. Opening it from the home page is the yes, and names those. A friend's new library joins at the next open from the home page.
 - `--readers`: for something other apps read, such as a Jellyfin that Movie Night searches, the same as **Save the account** on your home page. Make one account in it for your groups, and tick only what they may see. `share` asks for its name and password, signs in once, and keeps what it's given on this computer. A program that takes a key instead, such as Immich or Audiobookshelf, asks you to paste one you made in its settings (or **Save the key** on your home page), and keeps it on this computer. Apps that read it then see what that account sees, and only look: anything else they send is refused before it reaches your computer's program, and they're told to ask you. Without `--readers`, an app that reads it sees what anyone who hasn't signed in sees. A friend who opens it themselves still signs in as themselves. Sharing it again without `--readers`, or `unshare`, forgets the account.
 
+## Lend to a group you're not in
+
+A library can lend to a whole group it isn't part of, by one link the group's
+members each paste once: see [Lend to a group, borrow from a library](borrow.md).
+
 ## Stop lending something
 
 ```
