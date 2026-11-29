@@ -2,7 +2,8 @@
 
 This page explains the few ideas behind svrngs, each with an example. Read
 it once and the rest of the guide makes sense. To get going first, see
-[Start](start.md).
+[Start](start.md). The same ideas as one model, with pictures, are in
+[The svrngs model](../MODEL.md).
 
 ## A group, and its link
 

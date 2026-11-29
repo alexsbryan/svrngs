@@ -6,7 +6,9 @@ running on one person's computer can then be opened by everyone else in the
 group, from a phone or a computer, with no accounts and no passwords.
 
 New here? Read [How it works](how-it-works.md) (five minutes), then
-[Start a group](start.md). Then pick what you came for.
+[Start a group](start.md). Then pick what you came for. The whole model on
+one page, for the curious and for anyone adding to svrngs, is
+[The svrngs model](../MODEL.md).
 
 ## What do you want to do?
 

@@ -32,7 +32,9 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list each under "What acts as you" (§3).
-Sealing is not built yet (PLAN §2).
+Sealing is not built yet (PLAN §2). The same shape in a person's nouns,
+with the layer each feature lands on and each place today's product
+departs from it, is `docs/MODEL.md`.
 
 **For people:** *keep talking where you talk; keep what your group owns —
 money, plans, files, the library — on your own computers, not a platform's.*
