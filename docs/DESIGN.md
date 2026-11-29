@@ -3159,7 +3159,12 @@ static-pie musl binaries with full RELRO
 on mimalloc, since the malloc of zig's musl kept what svrngs freed
 (`demo/runs/leak/2026-10-17/`) — beside one `SHA256SUMS`. `install.sh`, POSIX `sh`:
 - names the platform and refuses any other;
-- verifies the publisher's manifest with GnuPG and fetches matching bytes
+- verifies the publisher's manifest by a tool the system ships, so a
+  newcomer installs nothing first: `ssh-keygen` where the system has it (a
+  Mac ships no `gpg`), against the release key as the line pinned in the
+  script and the release's `SHA256SUMS.sshsig`; else `gpg`, against
+  `svrngs-release-key.asc` and `SHA256SUMS.sig`; with neither it refuses,
+  saying what to install. It then fetches matching bytes
   from the project's GitHub releases; or, given `--archive <file>` before the link or after
   it (and `--give-archive <file>` with `--give`), installs that file as
   given and asks the page for no sums for it. Whoever already checked a

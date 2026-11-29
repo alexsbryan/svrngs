@@ -31,7 +31,9 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 holds, pinned, everything the steps reach past this checkout — Rust and
 cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
 Jellyfin, Redis, podman, a private systemd for `keeper e2e`, and
-llama-server with its model. No test names a path on anyone's computer: a
+llama-server with its model, and OpenSSH's client and GnuPG for the
+release's signatures. An install path is tested with only what each target
+system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's computer: a
 test finds what it needs on `PATH` or by an environment variable the image
 sets. On another computer, a step whose test finds something missing says
 never-ran with what was missing and how to get it, and the check exits 1

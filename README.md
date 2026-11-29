@@ -10,7 +10,7 @@ manages the files and records on the shared computers.
 
 ## Start a group
 
-In Terminal on a Mac or Linux computer with GnuPG (`gpg`) installed:
+In Terminal on a Mac or Linux computer:
 
 ```sh
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- 'https://group.svrnme.sh/'

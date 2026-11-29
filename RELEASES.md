@@ -15,6 +15,10 @@ svrngs's own does ([`packaging/arch`](packaging/arch/README.md)). To check
 one yourself, compare the key's fingerprint with the one above, import it,
 verify `SHA256SUMS.sig` and `install.sh.sig` against that key, and verify
 the archive against the signed sums. Only then run the installer. From
+the release after V1.14.0, `SHA256SUMS` also carries an SSH signature by
+the same key, `SHA256SUMS.sshsig`, and the installer checks the release
+with the tool your system already has: `ssh-keygen` on a Mac and on most
+Linux computers, else `gpg`. Nothing has to be installed first. From
 V1.12.0, the installer installs
 exactly the file you checked, and the link's page only joins:
 `sh install.sh --archive svrngs-<os>-<arch>.tar.gz '<your link>'`. The
@@ -85,6 +89,12 @@ own line, the one its page declares as any web page does. Apps your groups
 already carry keep a line with no step from anyone: Money says
 "Who owes whom in your group, and for what." Something lent from this
 release on says when it was first lent, under **Address**.
+
+**Installing needs nothing first.** The line you paste to install svrngs
+checks the release with a tool your computer already has: `ssh-keygen` on
+a Mac and on most Linux computers, else `gpg`. A Mac ships no `gpg`, so
+before this the line stopped there and asked for it. See [Signed
+releases](#signed-releases).
 
 **The Pantry, for a program you write.** Two more things answer on the
 Pantry's address, behind the same key. `GET /pantry/lends` gives what

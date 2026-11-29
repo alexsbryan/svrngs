@@ -1310,10 +1310,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # page helpers) and found no item product code does not use. It is for two
 # things: a lend its borrowers can't send to yet says so, with one button
 # that allows it in place (+24, +7 JavaScript). 29,606; JavaScript 9,037.
+# And the installer checks a release with a tool the system ships,
+# ssh-keygen, else gpg (+19). 29,625.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29607,
+    ".": 29626,
 
     "js": 9038,
 

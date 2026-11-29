@@ -12,12 +12,15 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 TZ=UTC
 # redis-server (and its redis-cli) for `page integration`'s resolver suite
 # (web/tests/resolver.integration.test.mjs), which without it failed 12 of
 # its 13 tests, "Redis did not start" (demo/runs/flakes/2026-11-12).
+# openssh-client and gnupg for the release's two signatures: install.rs
+# signs a test release with ssh-keygen, and release-steps.test.mjs signs
+# one with gpg and its agent's ssh-keygen.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && echo 'APT::Snapshot "20261020T000000Z";' >/etc/apt/apt.conf.d/50snapshot \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils git build-essential pkg-config clang lld \
-      python3 iproute2 lsof perl procps redis-server \
+      python3 iproute2 lsof perl procps redis-server openssh-client gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 # Jellyfin, the server the films and night scenes lend: 12.0, as the
