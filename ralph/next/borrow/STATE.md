@@ -278,7 +278,7 @@ Carried from borrow-link to the rows after it:
   The a11y output names every control, and the row holds at the large
   fixture.
 
-- [ ] borrow-home-borrower — depends [borrow-reach, borrow-stopped, borrow-limit, borrow-chat, borrow-review-words] — ONE UNIT (design, "What the borrower does" 1 to 4; B7): the borrower's home page.
+- [x] borrow-home-borrower 70db0a070 — depends [borrow-reach, borrow-stopped, borrow-limit, borrow-chat, borrow-review-words] — ONE UNIT (design, "What the borrower does" 1 to 4; B7): the borrower's home page.
   - A borrow link pasted into the box that already takes a link is kept,
     and the page says "model, lent to Film Club by Elm Street Library."
     No question is asked.
