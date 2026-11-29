@@ -51,7 +51,7 @@ const WALLER: &str = "Waller Block";
 /// The most an open answer may run on once its group's link is stopped
 /// (LENDING_CLUB_BORROW.md B5: within about a second).
 const TWO: Duration = Duration::from_secs(2);
-const PROMPT: &str = "Tell me a long story about a lending library, chapter by chapter.";
+const PROMPT: &str = "Describe a day at a small neighborhood library, from opening to closing.";
 
 /// The one error llama-server's own chat page raises, and the scene lets
 /// pass: the page starts its Workbox service worker (`sw.js`), which svrngs
@@ -203,6 +203,7 @@ async fn lends(c: &mut Cast) {
             { "click": "Yes, lend it", "in": at, "until": exact(&format!("Lent to {STAFF}.")) },
             { "unfold": format!("details[aria-label=\"{LEND}\"]"), },
             { "see": "input[name=group]" },
+            { "shot": "lin-offer", "say": "Lin lends Elm Street Library's model from the home page. To lend it to a club the library is not in, Lin types the club's name. The page says first what the club can and cannot do.", "at": "input[name=group]" },
         ]),
     )
     .await;
@@ -221,6 +222,7 @@ async fn lends(c: &mut Cast) {
             { "fill": "input[name=group]", "value": FILM },
             { "fill": "input[name=library]", "value": LIBRARY },
             { "click": "Lend to a group", "until": exact(&format!("Send {FILM} this link: svrngs://borrow/")) },
+            { "shot": "lin-film-link", "say": "Film Club gets a link of its own. Lin sends it in the club's chat.", "at": "input[name=group]" },
         ]),
     )
     .await;
@@ -232,6 +234,7 @@ async fn lends(c: &mut Cast) {
         json!([
             { "fill": "input[name=group]", "value": WALLER },
             { "click": "Lend to a group", "until": exact(&format!("Send {WALLER} this link: svrngs://borrow/")) },
+            { "shot": "lin-two-links", "say": "Waller Block gets another link, its own.", "at": "input[name=group]" },
         ]),
     )
     .await;
@@ -250,9 +253,18 @@ async fn lends(c: &mut Cast) {
 /// other group.
 async fn pastes(c: &mut Cast) {
     let (film, waller) = c.links.clone();
-    for (who, person, link, group, other) in [
-        ("mei", &c.mei, film, FILM, WALLER),
-        ("eli", &c.eli, waller, WALLER, FILM),
+    // The changelog's captions (borrow.mjs `shot`), the member's story.
+    let mei = [
+        "Mei, in Film Club, pastes the club's link into the box on the home page. Nothing is asked.",
+        "Mei opens the model and types. The answer comes from the library's computer.",
+    ];
+    let eli = [
+        "Eli, in Waller Block, pastes that club's own link.",
+        "Eli opens the model and types too.",
+    ];
+    for (who, person, link, group, other, [pasted, typed]) in [
+        ("mei", &c.mei, film, FILM, WALLER, mei),
+        ("eli", &c.eli, waller, WALLER, FILM, eli),
     ] {
         let kept = format!("{LEND}, lent to “{group}” by “{LIBRARY}”. Open it below.");
         let done = steps(
@@ -263,6 +275,7 @@ async fn pastes(c: &mut Cast) {
                 { "see": "input[name=link]" },
                 { "fill": "input[name=link]", "value": link },
                 { "wait": exact(&kept) },
+                { "shot": format!("member-{who}-kept"), "say": pasted, "at": "text=Lent to your group" },
             ]),
         )
         .await;
@@ -285,6 +298,7 @@ async fn pastes(c: &mut Cast) {
                 { "fill": "textarea", "value": PROMPT },
                 { "press": "Enter", "on": "textarea" },
                 { "grows": 60_000 },
+                { "shot": format!("member-{who}-chat"), "say": typed },
             ]),
         )
         .await;
@@ -299,6 +313,7 @@ async fn pastes(c: &mut Cast) {
             { "unfold": format!("details[aria-label=\"{LEND}\"]") },
             { "wait": exact(&format!("{FILM}: used from 1 computer, in use now")), "within": 30_000 },
             { "wait": exact(&format!("{WALLER}: used from 1 computer, in use now")), "within": 30_000 },
+            { "shot": "lin-in-use", "say": "Both clubs use the model now, each from 1 computer. The page names no one.", "at": format!("summary[aria-label=\"Stop lending to {WALLER}\"]") },
         ]),
     )
     .await;
@@ -335,13 +350,29 @@ fn last_after(changed: &[(i64, i64)], from: i64) -> Option<i64> {
 /// Lin's row says what stopped and who is unaffected.
 async fn stops(c: &mut Cast) {
     let stop = format!("details:has(> summary[aria-label=\"Stop lending to {FILM}\"])");
-    steps(&mut c.browsers, "lin", json!([{ "unfold": stop }])).await;
+    let ask = json!([{ "unfold": stop }, { "shot": "lin-ask", "say": "Lin stops lending to Film Club, and is asked once.", "at": stop }]);
+    steps(&mut c.browsers, "lin", ask).await;
     let (before, after) = (1_500, 6_000);
     let cut = c
         .browsers
         .tell(json!({ "do": "cut", "who": "lin", "click": "Yes, stop lending", "in": format!("{FILM}:"), "watch": ["mei", "eli"], "before": before, "after": after }))
         .await;
     let pressed = cut["pressed"].as_i64().expect("the press's time");
+    for (who, shot, say) in [
+        (
+            "lin",
+            "lin-stopped",
+            "Film Club's answer stopped. Waller Block is unaffected.",
+        ),
+        (
+            "mei",
+            "member-mei-stopped",
+            "The library stops lending to Film Club. Mei's answer ends within a second.",
+        ),
+        ("eli", "member-eli-on", "Eli's answer goes on. The demo's tiny model is set never to finish, so it repeats itself."),
+    ] {
+        steps(&mut c.browsers, who, json!([{ "shot": shot, "say": say }])).await;
+    }
     let seen = |who: &str| {
         let lengths = cut["seen"][who]["lengths"].as_array().cloned();
         changes(&lengths.unwrap_or_default(), pressed)
@@ -406,6 +437,7 @@ async fn stranger(c: &mut Cast) {
             { "fill": "input[name=link]", "value": forged },
             { "wait": exact(&format!("{LEND}, lent to “{FILM}” by “{LIBRARY}”.")) },
             { "tab": format!("Open {LEND}"), "until": exact(&stopped()), "within": 60_000 },
+            { "shot": "member-kim-refused", "say": "Kim, in neither club, tries a made-up link. The library does not take it." },
         ]),
     )
     .await;
@@ -427,7 +459,9 @@ async fn after_the_stop(c: &mut Cast) {
     steps(
         &mut c.browsers,
         "mei",
-        json!([{ "reload": true, "until": exact(&stopped()), "within": 60_000 }]),
+        json!([
+            { "reload": true, "until": exact(&stopped()), "within": 60_000 },
+        ]),
     )
     .await;
     eprintln!("L5: Mei's tab, asked again: {:?}", stopped());
@@ -439,6 +473,7 @@ async fn after_the_stop(c: &mut Cast) {
             { "see": "input[name=link]" },
             { "fill": "input[name=link]", "value": c.links.0 },
             { "wait": format!("{}[\\s\\S]*{}", exact(&stopped()), exact(&stopped())) },
+            { "shot": "member-mei-pasted-again", "say": "Mei's page says the library stopped Film Club's link, and what to do: ask for a new one." },
         ]),
     )
     .await;

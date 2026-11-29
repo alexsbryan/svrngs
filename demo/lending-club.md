@@ -80,6 +80,10 @@ is not a rate. Phones do not borrow; a real library's trial needs its own
 evidence. The run of 2026-11-28 is recorded in
 [runs/lending-club-borrow/2026-11-28/](runs/lending-club-borrow/2026-11-28/README.md).
 
+The changelog's pictures of this scene (`docs/pictures/borrow/`, shown in
+`RELEASES.md`) are its own pages, captioned, from one run of
+`sh crates/svrngs/tests/scenes/borrow-pictures.sh`.
+
 ## The library's side, through the door
 
 ### Run it on one Mac

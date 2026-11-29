@@ -26,6 +26,12 @@
 //     {"reload": true, "until": re}             load the page again
 //     {"grows": ms}                             until the page's words grow
 //                                               twice, read every 250 ms
+//     {"shot": name, "say", "at"?: selector}    the page as a person sees it,
+//                                               `at` scrolled to its middle, `say`
+//                                               written across its top, kept
+//                                               as NN-name.png in the folder
+//                                               SVRNGS_PICTURES names; with
+//                                               none named, nothing
 //   {"do": "cut", "who", "click", "in", "watch": [who...], "before", "after"}
 //                                               each watched person's page's
 //                                               words, their length read every
@@ -39,7 +45,12 @@
 // command, said with the words as they were. A page's errors are answered
 // with each command, and its console's last 60 lines.
 //
+// The changelog's pictures are these shots (borrow-pictures.sh): the
+// scene's own pages, taken where its story is told, in the order taken.
+//
 //   node borrow.mjs
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { arrived, launch } from '../../../../web/tests/page.mjs';
 
@@ -52,6 +63,9 @@ const words = async (page) => {
   }
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const pictures = process.env.SVRNGS_PICTURES;
+if (pictures) mkdirSync(pictures, { recursive: true });
+let shots = 0;
 
 /** Until `page`'s words match `re`, read every 200 ms, or `within` ms pass. */
 async function until(page, re, within = 30_000) {
@@ -121,6 +135,44 @@ async function step(person, s) {
       if (now > last) grew += 1;
       last = now;
     }
+    return;
+  }
+  if (s.shot) {
+    if (!pictures) return;
+    if (s.at) {
+      const at = page.locator(s.at).first();
+      await at.waitFor({ timeout: 30_000 });
+      await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    }
+    shots += 1;
+    const name = `${String(shots).padStart(2, '0')}-${s.shot}.png`;
+    // The caption is set by the CSSOM, which a page's policy lets through
+    // where a style attribute would be refused, and taken away after. It
+    // is at the top, and two frames pass before the shot: llama-server's
+    // chat page, scrolling as its answer grows, was caught shifted down,
+    // a caption at the foot cut off.
+    await page.evaluate(async (say) => {
+      const caption = document.createElement('div');
+      caption.id = 'svrngs-picture-caption';
+      caption.textContent = say;
+      Object.assign(caption.style, {
+        position: 'fixed',
+        left: '0',
+        right: '0',
+        top: '0',
+        zIndex: '2147483647',
+        padding: '14px 24px',
+        font: '600 22px/1.35 system-ui, sans-serif',
+        background: 'black',
+        color: 'white',
+      });
+      document.documentElement.append(caption);
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      await frame();
+      await frame();
+    }, s.say);
+    await page.screenshot({ path: join(pictures, name), animations: 'disabled' });
+    await page.evaluate(() => document.getElementById('svrngs-picture-caption')?.remove());
     return;
   }
   if (s.reload) {
