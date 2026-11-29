@@ -91,7 +91,9 @@ sign() {
   local title=V${TAG#v} get=$SITE/get key notes
   # awk reads RELEASES.md to its end: an early exit would end git show by
   # SIGPIPE, which pipefail counts as a failure.
-  notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on')"
+  # A picture's path is the repository's; the release's notes name it at
+  # the tag, where GitHub serves it (web/tests/releases.test.mjs).
+  notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' | sed "s#](docs/#](https://github.com/alexsbryan/svrngs/raw/$TAG/docs/#g")"
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
   # With no such key gpg exits 2, which pipefail would make a silent exit.
   key=$(gpg --list-secret-keys --with-colons "svrngs releases" | awk -F: '/^fpr/ { print $10; exit }') || true

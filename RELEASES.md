@@ -21,6 +21,29 @@ exactly the file you checked, and the link's page only joins:
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
 
+## Next release (not yet released)
+
+**A library lends its model to clubs it is not in.** Lin runs Elm Street
+Library's language model on the library's computer. Film Club and Waller
+Block, two groups the library is not part of, want to use it. On the home
+page, under **What you lend**, Lin makes each club a link of its own and
+sends it in the club's chat. Before anything is lent, the page says what a
+club can and cannot do. Lin sees each club using it, and from how many
+computers, never who. When Lin stops lending to Film Club, Film Club's
+answer ends within a second, and Waller Block's goes on.
+
+![Lin's home page: the model under What you lend, a link for Film Club and one for Waller Block, both clubs using it, then Stop lending to Film Club, and the page saying Film Club can no longer use the model and Waller Block is unaffected.](docs/pictures/borrow/librarian.gif)
+
+**Each member pastes the link once.** Mei, in Film Club, pastes the
+club's link into the box on the home page that already takes links.
+Nothing is asked. The model is then listed under **Lent to your group**,
+and **Open model** opens it, from the library's computer, with no other
+computer of the club's needing to be on. When the library stops lending,
+Mei's page says so, and what to do: ask for a new link. A link the library
+never made gets nothing.
+
+![Mei's home page keeping Film Club's link, Mei and Eli each typing to the model, Mei's answer ending when the library stops lending while Eli's goes on, a made-up link refused, and Mei's page saying the library stopped the link.](docs/pictures/borrow/members.gif)
+
 ## V1.14.0, 27 November 2026
 
 V1.14.0 keeps what you lend running after a restart, makes the `svrngs`
