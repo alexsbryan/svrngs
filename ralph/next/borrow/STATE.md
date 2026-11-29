@@ -387,7 +387,44 @@ Carried from borrow-link to the rows after it:
   check: the captures are in the commit, made by a command the commit
   names, and `RELEASES.md` renders them.
 
-- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+- [ ] borrow-contain — depends [borrow-scene, borrow-remove] — ONE UNIT, tests and `scripts/gate/` (the operator, 2026-11-28: "These tests should have better containment. It's unacceptable to be this context dependent and call yourself an e2e test suite"): the tests that need a model run wherever the gate container runs, and name no computer.
+  What was seen: the closing check could exit 0 on neither machine. `scene borrow` never ran in svrngs-gate on Fedora ("not on this computer: /home/gate/models/qwen2.5-0.5b.gguf, /opt/homebrew/bin/llama-server"), and `keeper e2e` never runs on the Mac outside that container. Reproduce the first before changing anything.
+  - No test names a path on somebody's computer. `scene borrow`
+    (`crates/svrngs/tests/scenes/borrow.rs`), `door borrow::chat`
+    (`crates/svrngs-node/tests/door/borrow.rs`) and `door club::model`
+    find llama-server and the model through one home: one function or
+    one script that says where each is, read by all three.
+  - `scripts/gate/Containerfile` provides both, pinned as everything else
+    there is: a llama.cpp release by its version and hash, the model file
+    by its sha256. Open code only (the ggml family); no Docker, no
+    Ollama. `scripts/gate/README.md` says so in the commit that does it.
+  - In the gate container, `scene borrow` and `door borrow::chat` run and
+    pass; they are not `ignored`, and not never-ran. Where the server or
+    the model is absent, the verdict is never-ran with what is missing
+    and how to get it, and the check fails on it as it does on any
+    never-ran: an absence is never a pass.
+  - A test that asserts what a real model said asserts only what the
+    door did with it (bytes carried, a refusal, a count), never the
+    model's words or a time on a clock under load.
+  - `docs/CHECKS.md` says, in one place, what the whole check needs and
+    that the gate container is where it is whole; `docs/seams.tsv` has
+    the rows.
+  - Rebuild the image on the Fedora box (`ssh alexbryan@fedora`,
+    `podman build -t svrngs-gate -f scripts/gate/Containerfile
+    scripts/gate`) and show `scene borrow` passing in it. Focused runs
+    only; the whole check is REVIEW-audit-borrow's.
+  - Not this row: `keeper e2e` outside the container. Say in the row's
+    report what it would take for the Mac to run the whole check in the
+    same container with podman.
+
+  check: in svrngs-gate on Fedora, `scene borrow` and `door borrow::chat`
+  pass; planted first: the model's file moved away, and the verdict is
+  never-ran naming it, with the check's exit 1.
+
+- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove, borrow-contain] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+  The seat, 2026-11-28: the check is whole in svrngs-gate on the Fedora
+  box, one run there, exit 0 on the head; a run on two machines added
+  together is not a verdict. Send the tags with the head.
   - the trust floor and CSP are unchanged, and no route was added;
   - the counts are within CHARTER's envelope, the core's unchanged;
   - B1 to B9 each have a test that names it;
