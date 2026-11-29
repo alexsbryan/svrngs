@@ -909,15 +909,15 @@ async fn chat_is_a_send_the_shipped_terms_declare() {
 /// llama-server, `--port` free on loopback, its own chat page on, once
 /// `/health` answers; why not, otherwise. Its log goes to `log`.
 async fn llama_with_its_page(
-    gguf: &std::path::Path,
+    model: &crate::model::Model,
     log: &std::path::Path,
 ) -> Result<(tokio::process::Child, u16), String> {
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();
     drop(free);
     let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let child = tokio::process::Command::new("/opt/homebrew/bin/llama-server")
-        .args(["-m", &gguf.to_string_lossy(), "--host", "127.0.0.1"])
+    let child = tokio::process::Command::new(&model.server)
+        .args(["-m", &model.gguf.to_string_lossy(), "--host", "127.0.0.1"])
         .args(["--port", &port.to_string(), "-c", "4096"])
         .stdout(out.try_clone().unwrap())
         .stderr(out)
@@ -953,46 +953,32 @@ fn gunzipped(gz: &[u8]) -> String {
 }
 
 /// **llama-server's own chat page through a borrowed lend, on the real
-/// model (new 5; the trial's Q5).** Qwen2.5-0.5B-Instruct Q4_K_M under the
-/// llama-server at `/opt/homebrew/bin`, its page on, lent as `share
+/// model (new 5; the trial's Q5).** Qwen2.5-0.5B-Instruct Q4_K_M under
+/// llama-server, each where `crate::model::here` finds it, its page on, lent as `share
 /// --program llama-server` lends it, nothing typed; B keeps Film Club's
 /// link. At B's origin, what the page asks: `GET /` in gzip, the bundle it
 /// names, `/props` and `/v1/models` are 200; `GET /slots` is 403, which the
 /// page reads as every slot idle (`programs/llama-server.txt`); and the
-/// page's chat request streams the model's words back. Never-ran, said
-/// with what was missing, where the model or llama-server is not on this
-/// computer. Planted, watched failing: the terms as they were (the chat is
-/// refused).
+/// page's chat request streams back events the model made, counted, never
+/// read for their words. Never-ran, said with what was missing and how to
+/// get it ([`crate::unjudged::never_ran`]), where the model or llama-server
+/// is not here. Planted, watched failing: the terms as they were (the chat
+/// is refused); the model's file moved away (never-ran naming it).
 ///
-/// `cargo test -p svrngs-node --test door borrow::chat -- --include-ignored --nocapture`
-/// (`SVRNGS_CLUB_MODEL` names another `.gguf`).
+/// `cargo test -p svrngs-node --test door borrow::chat -- --nocapture`
 #[tokio::test]
-#[ignore = "a real llama-server and its model; by hand"]
 async fn chat_on_the_real_model_through_a_borrowed_lend() {
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let gguf = std::env::var_os("SVRNGS_CLUB_MODEL")
-        .map(Into::into)
-        .unwrap_or_else(|| home.join("models/qwen2.5-0.5b.gguf"));
-    let server = std::path::Path::new("/opt/homebrew/bin/llama-server");
-    let missing = [
-        (!gguf.is_file()).then(|| gguf.display().to_string()),
-        (!server.is_file()).then(|| server.display().to_string()),
-    ];
-    let missing: Vec<_> = missing.into_iter().flatten().collect();
-    if !missing.is_empty() {
-        eprintln!(
-            "BORROW_CHAT=never-ran: not on this computer: {}",
-            missing.join(", ")
-        );
-        return;
-    }
-    let log = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("borrow-chat-llama.log");
-    let (_model, port) = match llama_with_its_page(&gguf, &log).await {
-        Ok(up) => up,
-        Err(why) => {
-            eprintln!("BORROW_CHAT=never-ran: {why}");
-            return;
+    let up = match crate::model::here() {
+        Ok(model) => {
+            let log =
+                std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("borrow-chat-llama.log");
+            llama_with_its_page(&model, &log).await
         }
+        Err(missing) => Err(missing),
+    };
+    let (_model, port) = match up {
+        Ok(up) => up,
+        Err(why) => return crate::unjudged::never_ran(&format!("door borrow::chat: {why}")),
     };
     let world = World::new(|_| {}).await;
     let made = lent_as_shipped(&world, port);
@@ -1027,22 +1013,25 @@ async fn chat_on_the_real_model_through_a_borrowed_lend() {
     let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
     let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), wait).await;
     let body = String::from_utf8_lossy(&body);
-    let words: String = body
+    // What the door carried, counted: the model's events, each a choice,
+    // and the stream's end. Their words are the model's, not the door's.
+    let events = body
         .lines()
         .filter_map(|l| l.strip_prefix("data: "))
         .filter_map(|d| serde_json::from_str::<serde_json::Value>(d).ok())
-        .filter_map(|v| {
-            v["choices"][0]["delta"]["content"]
-                .as_str()
-                .map(str::to_string)
-        })
-        .collect();
+        .filter(|v| v["choices"].as_array().is_some_and(|c| !c.is_empty()))
+        .count();
     eprintln!(
-        "POST /v1/chat/completions: {} — streamed {words:?}",
-        head.lines().next().unwrap()
+        "POST /v1/chat/completions: {} — {events} events streamed, {} bytes",
+        head.lines().next().unwrap(),
+        body.len()
     );
     assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
-    assert!(!words.trim().is_empty(), "no words streamed: {body}");
+    assert!(events > 0, "no event of the model's streamed: {body}");
+    assert!(
+        body.contains("data: [DONE]"),
+        "the stream did not end: {body}"
+    );
     eprintln!("BORROW_CHAT=passed");
 }
 

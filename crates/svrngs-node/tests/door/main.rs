@@ -29,6 +29,8 @@ mod common;
 mod key;
 mod lists;
 mod live;
+#[path = "../common/model.rs"]
+mod model;
 mod newcomer;
 mod oidc;
 #[path = "../common/on_wire.rs"]
@@ -36,6 +38,8 @@ mod on_wire;
 mod origins;
 mod provider;
 mod refusals;
+#[path = "../common/unjudged.rs"]
+mod unjudged;
 
 use std::net::SocketAddr;
 use std::time::Duration;

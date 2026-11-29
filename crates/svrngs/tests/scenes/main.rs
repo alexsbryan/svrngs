@@ -29,6 +29,9 @@ mod as_main;
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+// Where llama-server and the model are, for the scene that runs one.
+#[path = "../../../svrngs-node/tests/common/model.rs"]
+mod model;
 
 /// A scene played once, judged ([`people::judged`]) in its place,
 /// `target/scenes/<scene>-chromium`, by the name the gate's "scenes" step

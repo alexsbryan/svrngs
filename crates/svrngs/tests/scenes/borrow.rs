@@ -20,12 +20,13 @@
 //! Each bar has one verdict: passed; failed, with the assertion that
 //! failed; could-not-judge, a wait that ran out past the load bar
 //! (people.rs `late`), or a bar after one that did not pass; never-ran,
-//! the model or llama-server not on this computer. The scene prints
+//! the model or llama-server not where `crate::model::here` finds them,
+//! said with what is missing and how to get it. The scene prints
 //! `BORROW_SCENE=passed` only when every bar passed.
 //!
-//! The model is Qwen2.5-0.5B-Instruct Q4_K_M at `~/models/qwen2.5-0.5b.gguf`
-//! (`SVRNGS_CLUB_MODEL` names another) under `/opt/homebrew/bin/
-//! llama-server`, as door borrow::chat runs it. It runs two slots, so both
+//! The model is Qwen2.5-0.5B-Instruct Q4_K_M under llama-server, each
+//! where `crate::model::here` finds it, as door borrow::chat runs it: the
+//! gate image has both (scripts/gate/Containerfile). It runs two slots, so both
 //! groups' answers stream at once, and ignores the end of its answer, so
 //! an answer stops only when it is cut: the fixture's, not a product's.
 
@@ -488,7 +489,7 @@ async fn after_the_stop(c: &mut Cast) {
 /// llama-server on a free port of Lin's computer, its own chat page on,
 /// once `/health` answers; why not, otherwise.
 async fn llama(
-    gguf: &std::path::Path,
+    model: &crate::model::Model,
     log: PathBuf,
 ) -> Result<(tokio::process::Child, u16), String> {
     // Under 49152: the home page's look asks no port above (share.rs
@@ -502,8 +503,8 @@ async fn llama(
         .unwrap()
         .port();
     let out = std::fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let child = tokio::process::Command::new("/opt/homebrew/bin/llama-server")
-        .args(["-m", &gguf.to_string_lossy(), "--host", "127.0.0.1"])
+    let child = tokio::process::Command::new(&model.server)
+        .args(["-m", &model.gguf.to_string_lossy(), "--host", "127.0.0.1"])
         .args([
             "--port",
             &port.to_string(),
@@ -552,21 +553,9 @@ async fn borrow(engine: Engine) {
         "L5 · Film Club's link after the stop says who stopped it",
     ];
     let scene = Scene::new("borrow", engine).await;
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let gguf = std::env::var_os("SVRNGS_CLUB_MODEL")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join("models/qwen2.5-0.5b.gguf"));
-    let server = std::path::Path::new("/opt/homebrew/bin/llama-server");
-    let missing: Vec<String> = [
-        (!gguf.is_file()).then(|| gguf.display().to_string()),
-        (!server.is_file()).then(|| server.display().to_string()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let up = match missing.is_empty() {
-        true => llama(&gguf, scene.scratch("llama-server.log")).await,
-        false => Err(format!("not on this computer: {}", missing.join(", "))),
+    let up = match crate::model::here() {
+        Ok(model) => llama(&model, scene.scratch("llama-server.log")).await,
+        Err(missing) => Err(missing),
     };
     let (_model, port) = match up {
         Ok(up) => up,
