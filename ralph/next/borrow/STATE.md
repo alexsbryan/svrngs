@@ -313,7 +313,7 @@ Carried from borrow-link to the rows after it:
   member's clock a few seconds ahead of its library's, with the key
   listed, marks the link stopped (red at this row's start).
 
-- [ ] borrow-review-words — depends [borrow-review-refusals] — ONE UNIT (the same review, findings 3, 4, 5 and the first two lines of 7):
+- [x] borrow-review-words 65022273b — depends [borrow-review-refusals] — ONE UNIT (the same review, findings 3, 4, 5 and the first two lines of 7):
   - a link's two names are parsed as names are everywhere else (their
     length, and no character that hides or reorders text), and are said as
     what the link claims until its library has answered;
