@@ -1303,12 +1303,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The link block says it is for a group you're not in, and sends a
 # group you are in to its box (2026-11-29, +6 JavaScript); inside the
 # operator's raise above. JavaScript 9,030.
+# The operator's raise of 2026-11-29, +28 lines of code and +3 of
+# JavaScript over the queue's envelope, asked after an economizing pass
+# that cut 21 lines (audience_of's port and trace, a single-use helper,
+# Said::Lent's build, the home route's sends arm, rows joined in Rust, two
+# page helpers) and found no item product code does not use. It is for two
+# things: a lend its borrowers can't send to yet says so, with one button
+# that allows it in place (+24, +7 JavaScript). 29,606; JavaScript 9,037.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29583,
+    ".": 29607,
 
-    "js": 9031,
+    "js": 9038,
 
     "swift": 1,
 }

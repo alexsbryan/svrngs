@@ -787,7 +787,13 @@ borrows it by a link: a pass a link's key signs reads and sends alone
 lender's yes: `svrngs share` asks y at a terminal and, with none, keeps none
 and says so (`cli.rs`, `sends_said`); the home page's first Lend of a
 program whose terms send lends nothing and says where apps would send, and
-the press after is the yes (`home.rs`, `drawn`). A carried app sends to a
+the press after is the yes (`home.rs`, `drawn`). A lend made before its
+terms named a row, or on a no, lacks it (`share::unsent`): its row says its
+borrowers by a link can't send to it yet, and Let them send, its lender's
+yes, adds the rows in place, its keys and so its links kept (`home.rs`,
+`LendChange::Sends`); `svrngs trust --from` says it with the `share` that
+asks again; and the door tells a borrower who sends there what stopped and
+whom to ask (`door.rs`, `READS_SO_FAR`). A carried app sends to a
 kind its `sends.txt` names, a file beside `reads.txt` in the same form, each
 word read too (`Folders::words`), as its files run as the person, never as
 another computer lists it. The open shows a tick apart under each such lend

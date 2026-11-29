@@ -906,6 +906,66 @@ async fn chat_is_a_send_the_shipped_terms_declare() {
     );
 }
 
+/// **A lend from before chat was a send says so, and its lender allows
+/// it in place.** A lends llama-server as v1.14.0 lent it, apps sending to
+/// its embeddings alone, and makes Film Club's link on the home page: the
+/// group's line says where borrowers can't send yet. At B's origin the chat
+/// is refused before the service is asked, in words that say what stopped
+/// and whom to ask; any other write is refused as it was. `POST /lent`
+/// `"sends"`, its lender's yes, adds the sends its shipped terms say, the
+/// link's key left as listed: the line says no more of it, and the same
+/// link's chat reaches the service. Planted, watched failing: no `sends`
+/// change, and the door's one refusal for every write.
+#[tokio::test]
+async fn a_lend_from_before_chat_was_a_send_says_so_and_is_allowed_in_place() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let kind = lend::Program::parse("llama-server").unwrap();
+    let body = serde_json::json!({ "port": origin.port(), "kind": "llama-server", "groups": [],
+        "refused": share::kept_of(&kind, ""), "sends": ["POST /v1/embeddings"] });
+    world.lend("model", body);
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let held = || lend::read(dir, &model).unwrap().unwrap().terms;
+    let borrow = r#"{"lend":"model","to":{"borrow":["Film Club","Elm Street Library",false]}}"#;
+    let (status, made) = lent(&world.a, Some(borrow)).await;
+    assert_eq!(status, 200, "{made:#}");
+    let made = Borrow::parse(made["link"].as_str().unwrap()).expect("a borrow link");
+    let line = async || lent(&world.a, None).await.1["borrowing"]["model"][0].clone();
+    assert_eq!(
+        line().await["unsent"],
+        serde_json::json!(["POST /v1/chat/completions"])
+    );
+    let keys = held().keys;
+
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("model");
+    let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
+    let second = Duration::from_secs(5);
+    let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), second).await;
+    let body = String::from_utf8_lossy(&body).into_owned();
+    assert!(head.starts_with("HTTP/1.1 403"), "the chat: {head}\n{body}");
+    let words = "model can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
+    assert!(body.contains(words), "{body}");
+    let (head, body) = at_origin(&b, &label, "PUT", "/x").await;
+    assert!(head.starts_with("HTTP/1.1 403"), "a write: {head}\n{body}");
+    assert!(
+        body.contains("to read and to send to, nothing else"),
+        "{body}"
+    );
+    assert!(heads.lock().unwrap().is_empty(), "the service was asked");
+
+    let (status, said) = lent(&world.a, Some(r#"{"lend":"model","to":"sends"}"#)).await;
+    assert_eq!(status, 204, "{said:#}");
+    assert_eq!(held().sends, share::sends_of(&kind, ""));
+    assert_eq!(held().keys, keys, "allowing sends changed the link's key");
+    assert_eq!(line().await["unsent"], serde_json::json!([]));
+    let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), second).await;
+    let body = String::from_utf8_lossy(&body);
+    assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
+    assert!(last(&heads).starts_with("POST /v1/chat/completions "));
+}
+
 /// llama-server, `--port` free on loopback, its own chat page on, once
 /// `/health` answers; why not, otherwise. Its log goes to `log`.
 async fn llama_with_its_page(

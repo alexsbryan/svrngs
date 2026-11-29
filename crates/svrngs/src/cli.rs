@@ -1875,8 +1875,9 @@ pub enum Said {
     /// `unshare --key`: the lend, and the words of each key taken away.
     Untrusted(LendName, Vec<String>),
     /// `trust --from`: the lend, who it is open to now, the group's name,
-    /// and the link that lends it to them.
-    Lent(LendName, String, String, String),
+    /// the link that lends it to them, and, where they can't send to it
+    /// yet ([`share::unsent`]), the `share` that asks its lender again.
+    Lent(LendName, String, String, String, Option<String>),
     /// `borrow`: the link kept, and whether it was not kept already.
     Borrowed(Box<svrngs_node::borrow::Borrow>, bool),
     /// `room`: each lend on for the room, and where it is served or why not.
@@ -2084,8 +2085,11 @@ impl std::fmt::Display for Said {
                 writeln!(f, "{name} is open to {open}.")?;
                 writeln!(f, "{words} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. `svrngs unshare {name} --key \"{words}\"` stops them.")
             }
-            Said::Lent(name, open, to, link) => {
+            Said::Lent(name, open, to, link, again) => {
                 writeln!(f, "{name} is open to {open}.")?;
+                if let Some(again) = again {
+                    writeln!(f, "{to} can’t send to {name} yet, so its chat won’t answer them. To let them, open {name} under What you lend on your home page and press Let them send, or run `{again}` again in a terminal and type y at “Let apps send?”. Their link stays the same.")?;
+                }
                 writeln!(f, "{to} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. Anyone they pass the link to can use it too, until you stop it: `svrngs unshare {name} --key \"{to}\"`. Send {to} this link:")?;
                 writeln!(f, "{link}")
             }
@@ -2453,8 +2457,12 @@ pub fn lend_to(
         Err(lend::Trusting::Unlent | lend::Trusting::Added) => return Err(not_lent(root, name)),
     };
     let lend = lend::read(root, name).map_err(unkept(name, "lends to them now"))?;
-    let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
-    Ok(Said::Lent(name.clone(), open, to, link))
+    let lend = lend.ok_or_else(|| not_lent(root, name))?;
+    let again = lend.port().filter(|_| !share::unsent(&lend).is_empty());
+    let again = again.map(|p| format!("svrngs share {p} --program {} --name {name}", lend.kind));
+    tracing::debug!(target: "cli", lend = %name, ?again, "cli: trust --from — whether the group can send to it yet, and the share that asks its lender again if not");
+    let open = open_to(root, &lend);
+    Ok(Said::Lent(name.clone(), open, to, link, again))
 }
 
 /// `svrngs unshare <name> --key`: each key `named`, by its key or its

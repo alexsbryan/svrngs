@@ -432,6 +432,10 @@ enum LendChange {
     /// Whether it is for programs ([`lend::Terms::for_programs`]).
     #[serde(rename = "for-programs")]
     ForPrograms(bool),
+    /// Its lender's yes to the sends its shipped terms say and it lacks
+    /// ([`share::unsent`]), said on its row: added in place, its keys and
+    /// so its links kept.
+    Sends,
     Stop,
     /// Lend to a group, Stop lending and New link (svrn-docs
     /// rings/current/LENDING_CLUB_BORROW.md, "What the librarian does"):
@@ -494,13 +498,14 @@ async fn lent(State(at): State<Asking>) -> Response {
     // Each group a lend's keys let in, by its lender's words, with its
     // limit and its use: how many computers, answers open, seconds since
     // the last; `null` when the door's count can't be read. Never a key or
-    // a computer (B7).
+    // a computer (B7). With them, where the group can't send yet, the paths
+    // its lender has not allowed ([`share::unsent`]), each a `sends:` row.
     let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
     for l in &all {
+        let unsent = share::unsent(l);
         for k in &l.terms.keys {
             let used = at.door.using.used((l.name.clone(), Some(k.since())));
-            let line =
-                serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await });
+            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
             borrowing.entry(&l.name).or_default().push(line);
         }
     }
@@ -526,6 +531,10 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
         LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
+        }),
+        LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
+            tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
+            lend.terms.sends.extend(share::unsent(lend));
         }),
         LendChange::Groups(groups) => {
             chosen(&at, &groups)?;
@@ -635,6 +644,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Key(_) => "key",
         LendChange::Header { .. } => "header",
         LendChange::ForPrograms(_) => "for-programs",
+        LendChange::Sends => "sends",
         LendChange::Stop => "stop",
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",

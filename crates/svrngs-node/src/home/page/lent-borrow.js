@@ -4,7 +4,8 @@
 // "What the librarian does"): Lend to a group, one its lender is not in,
 // which says what they can and cannot do before anything is lent, and
 // gives the link to copy, a group this computer is in sent to its box
-// above instead; then
+// above instead; where borrowers can't send to it yet, that, with the one
+// button that lets them, its lender's yes (home.rs `LendChange::Sends`); then
 // each group on a line of its own, from how many computers it was used
 // and when, never whose (B7), with how many computers at once, empty until
 // its librarian fills it, Stop lending, asked once, and New link, a stop
@@ -21,8 +22,10 @@ import { Copy } from '../ui/copy.js?v=__VERSION__';
  * A group a lend's key lets in, as home.rs `lent` lists it: the librarian's
  * name for it, how many computers at once, and its use, how many computers,
  * the answers open and the seconds since the last, `null` when the door's
- * count can't be read.
- * @typedef {{ name: string, at_once: number | null, used: [number, number, number | null] | null }} Borrower
+ * count can't be read; and `unsent`, where its computers can't send yet:
+ * the `sends:` rows the lend's lender has not allowed, each a method and
+ * a path (share.rs `unsent`).
+ * @typedef {{ name: string, at_once: number | null, used: [number, number, number | null] | null, unsent?: string[] }} Borrower
  */
 
 // `n` of a thing, its plural an s.
@@ -108,6 +111,17 @@ const lendTo = (name, groups, { group = '', library = '' }) => {
   return { type: 'refused', why };
 };
 
+// Where its borrowers can't send to a lend yet (`Borrower.unsent`), that,
+// and the one button that lets them, described by those words: its
+// lender's yes, which makes no link again.
+/** @param {{ name: string, unsent?: string[], doing: { state: string }, send: (message: Message) => void }} props */
+const Unsent = ({ name, unsent = [], doing, send }) =>
+  unsent.length > 0 &&
+  html`
+    <p id=${`unsent-${name}`}>People who borrow ${name} by a link can open it but can’t send to it yet, so its chat won’t answer them. If you let them, apps your friends open can also send to it at ${unsent.map((row) => row.split(' ')[1]).join(' and ')}, each only after the friend who opened it says yes. The links you’ve given out stay the same.</p>
+    <${Act} words="Let them send" aria=${{ 'aria-describedby': `unsent-${name}` }} doing=${doing} on=${{ type: 'change', to: 'sends' }} send=${send} />
+  `;
+
 /** @param {BorrowProps} props */
 export function Borrowing({ lend, groups = [], state, doing, send }) {
   if (lend.raw) return null;
@@ -119,6 +133,7 @@ export function Borrowing({ lend, groups = [], state, doing, send }) {
     <${Field} words="Your name or your library’s, as they will see it: " name="library" value=${state.library ?? ''} send=${send} />
     <${Act} words="Lend to a group" doing=${doing} on=${lendTo(lend.name, groups, state)} send=${send} />
     <${Done} name=${lend.name} done=${state.borrowed} others=${others} />
+    <${Unsent} name=${lend.name} unsent=${lines[0]?.unsent} doing=${doing} send=${send} />
     ${lines.length > 0 && html`<ul aria-label=${`Groups ${lend.name} is lent to by a link`}>${lines.map((group) => html`<${Line} key=${group.name} lend=${lend} k=${group} state=${state} doing=${doing} send=${send} />`)}</ul>`}
   `;
 }

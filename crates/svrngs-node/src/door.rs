@@ -1477,6 +1477,8 @@ const VOUCHED_HEADER: &str = "x-svrngs-vouched";
 const ASK_HEADER: &str = "x-svrngs-ask";
 /// What a request a listed key vouched for may do, said when it asks more.
 const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing else";
+/// What it is told when it sends where the lend's lender has yet to allow.
+const READS_SO_FAR: &str = "can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
 
 /// The entry of `lend`'s listed keys whose key signed the pass `headers`
 /// present, matched as exact text, with the pass: that entry alone judges
@@ -1509,7 +1511,14 @@ fn vouched_by(
         // rules hold (`kind` is Eudoxia's), never to a pass that merely
         // names it.
         let words = match kind {
-            Some(rules::Refusal::ReadsAndSends) => return LendRefusal::closed(format!("{name} {READS_AND_SENDS}")),
+            Some(rules::Refusal::ReadsAndSends) => {
+                // A send its lender has yet to allow is said as that, with
+                // whom to ask, never as a path no one may write.
+                let waits = crate::share::unsent(lend);
+                let waits = waits.iter().any(|s| s.is(req.method().as_str(), path));
+                let words = if waits { READS_SO_FAR } else { READS_AND_SENDS };
+                return LendRefusal::closed(format!("{name} {words}"));
+            }
             Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),

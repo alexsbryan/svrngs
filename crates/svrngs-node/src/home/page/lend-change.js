@@ -36,12 +36,13 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * stopped; or the account apps read it through, its name and password
  * typed on this row and sent once, to this computer alone, or the key
  * pasted there, or a header svrngs adds to each request, an empty value
- * stopping it; or whether it is for programs; or a group's borrow link
+ * stopping it; or whether it is for programs; or its lender's yes to the
+ * sends its borrowers lack (`'sends'`); or a group's borrow link
  * made, stopped, or both, by the group's name, the library's for a link,
  * and whether the one before is stopped, and how many of the group's
  * computers at once (lent-borrow.js). An audience-only change preserves
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
- * @typedef {{ limit: number | null } | { groups: string[] } | 'stop'
+ * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends'
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
  *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }} To

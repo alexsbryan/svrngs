@@ -523,6 +523,16 @@ pub fn sends_of(kind: &Program, terms: &str) -> Vec<SendRow> {
     rows.filter_map(|s| SendRow::parse(s).ok()).collect()
 }
 
+/// The sends the terms svrngs ships say for `lend`'s kind ([`sends_of`])
+/// that its lender has not said yes to, a page's alone: those of a lend
+/// made before its terms named them, or on a no. Until its lender allows
+/// them, whoever borrows it by a link reads it and sends nothing there.
+pub fn unsent(lend: &Lend) -> Vec<SendRow> {
+    let mut rows = sends_of(&lend.kind, "");
+    rows.retain(|r| matches!(lend.source, Source::Port(_)) && !lend.terms.sends.contains(r));
+    rows
+}
+
 /// How a service of `kind` signs each person in, if [`PROGRAMS`] or
 /// `terms` say ([`says`]):
 /// with accounts of its own, each signing in once with one its lender made,

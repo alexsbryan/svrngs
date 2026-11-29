@@ -1440,6 +1440,54 @@ async fn share_status_says_who_a_lend_is_open_to() {
     assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
 }
 
+/// **`trust --from` says when the group can't send yet, and `share` again
+/// allows it in place**: llama-server lent with no yes to apps sending, as
+/// one lent before its chat was a send, is lent to Film Club by a link, and
+/// the command says they can't send to it yet and the line that allows it,
+/// before the link. That line, typed y at a terminal, adds the sends its
+/// terms say and leaves Film Club's key as listed, so the link handed out
+/// still opens it; a link made then says nothing of sending. Planted,
+/// watched failing: `lend_to` saying nothing of what the lend lacks.
+#[tokio::test]
+async fn trust_from_says_the_group_cannot_send_yet_and_share_again_allows_it() {
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let mut lender = Lender::of(&sam, "y");
+    let (dir, model) = (sam.dir.path(), LendName::parse("model").unwrap());
+    let held = || lend::read(dir, &model).unwrap().unwrap().terms;
+    let share = ["4533", "--program", "llama-server", "--name", "model"];
+    shares(&lender, &share).await.unwrap();
+    assert!(held().sends.is_empty(), "sends kept with no yes");
+
+    let link = |to: &'static str| {
+        [
+            "trust",
+            "model",
+            "--name",
+            to,
+            "--from",
+            "Elm Street Library",
+        ]
+    };
+    let said = says(&lender, &link("Film Club")).await.unwrap();
+    let waits = "Film Club can’t send to model yet, so its chat won’t answer them. To let them, open model under What you lend on your home page and press Let them send, or run `svrngs share 4533 --program llama-server --name model` again in a terminal and type y at “Let apps send?”. Their link stays the same.";
+    assert!(said.lines().any(|l| l == waits), "{said}");
+    assert!(
+        said.lines().last().unwrap().starts_with("svrngs://borrow/"),
+        "{said}"
+    );
+    let keys = held().keys;
+
+    lender.terminal = true;
+    shares(&lender, &share).await.unwrap();
+    let kind = LentProgram::parse("llama-server").unwrap();
+    assert_eq!(held().sends, share::sends_of(&kind, ""));
+    assert_eq!(held().keys, keys, "sharing again changed the link's key");
+    let said = says(&lender, &link("Waller Block")).await.unwrap();
+    assert!(!said.contains("can’t send"), "{said}");
+}
+
 /// **A forgotten `--group` closes no lend**: navidrome lent to Lab, then
 /// `share 4533` again with no `--group`, is still lent to Lab, and both the
 /// review and the answer say Lab; a lend never lent to a group is still

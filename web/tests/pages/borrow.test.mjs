@@ -260,6 +260,36 @@ test('a group this computer is in is sent to its box above, and no link is made'
   assert.ok(words(row(page)).includes(said), words(row(page)));
 });
 
+// A lend made before its chat was a send (home.rs `lent`, `unsent`): the
+// row says its borrowers can't send yet, and one button, described by
+// those words, posts its lender's yes; the links are not made again.
+// Planted, watched failing: the row saying nothing of `unsent`.
+test('a lend its borrowers can’t send to yet says so, and one button allows it', async () => {
+  const held = {
+    borrowing: [{ ...line('Film Club', [1, 0, 60]), unsent: ['POST /v1/chat/completions'] }],
+  };
+  const page = await home(
+    ada(held, {
+      'POST /lent': () => {
+        held.borrowing = [line('Film Club', [1, 0, 60])];
+        return null;
+      },
+    }),
+  );
+  const waits =
+    'People who borrow model by a link can open it but can’t send to it yet, so its chat won’t answer them. If you let them, apps your friends open can also send to it at /v1/chat/completions, each only after the friend who opened it says yes. The links you’ve given out stay the same.';
+  assert.ok(words(row(page)).includes(waits), words(row(page)));
+  const button = page.all('button').find((b) => words(b) === 'Let them send');
+  const described = page
+    .all('p')
+    .find((p) => p.attributes.id === button.attributes['aria-describedby']);
+  assert.equal(words(described), waits);
+  await page.press('button', 'Let them send');
+  assert.deepEqual(posted(page), ['sends']);
+  assert.ok(!words(row(page)).includes('can’t send to it yet'), words(row(page)));
+  assert.ok(words(row(page)).includes('Film Club: used from 1 computer'), 'its line is kept');
+});
+
 const within = (el, root) => (!el ? false : el === root ? true : within(el.parentNode, root));
 
 test('at the large fixture, the row’s words outside its list of groups do not grow with it', async () => {
