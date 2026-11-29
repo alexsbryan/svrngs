@@ -1312,10 +1312,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # that allows it in place (+24, +7 JavaScript). 29,606; JavaScript 9,037.
 # And the installer checks a release with a tool the system ships,
 # ssh-keygen, else gpg (+19). 29,625.
+# The operator's raise of 2026-11-29, +6: `svrngs trust --from` makes no
+# link for a group this computer is in, and says the share line to type.
+# The pass before it read the lend through share::shared (-9) and found
+# one more line, not six. 29,631.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29626,
+    ".": 29632,
 
     "js": 9038,
 

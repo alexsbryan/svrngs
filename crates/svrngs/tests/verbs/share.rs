@@ -1488,6 +1488,33 @@ async fn trust_from_says_the_group_cannot_send_yet_and_share_again_allows_it() {
     assert!(!said.contains("can’t send"), "{said}");
 }
 
+/// **`trust --from` makes no link for a group this computer is in**: Sam
+/// is in Lab, so `trust navidrome --name lab --from Sam`, the name in any
+/// case, is refused with the `share` that lends navidrome to Lab, as the
+/// home page sends such a name to the group's box; no key is listed. A
+/// group Sam is not in still gets its link. Planted, watched failing:
+/// `lend_to` making the link whatever group is named.
+#[tokio::test]
+async fn trust_from_makes_no_link_for_a_group_this_computer_is_in() {
+    use svrngs_node::lend::{self, LendName};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    shares(&lender, &["4533"]).await.unwrap();
+    let link = |to: &'static str| ["trust", "navidrome", "--name", to, "--from", "Sam"];
+    let refused = says(&lender, &link(" lab ")).await.unwrap_err();
+    let words = "You’re in Lab on this computer, so it needs no link. To lend navidrome to it, run `svrngs share 4533 --program navidrome --name navidrome --group \"Lab\"`, with a --group for each group that opens it. A link is for a group you’re not in.";
+    assert_eq!(refused.to_string(), words);
+    let keys = lend::read(dir, &nav).unwrap().unwrap().terms.keys;
+    assert!(keys.is_empty(), "a key was listed for a group Sam is in");
+    let made = says(&lender, &link("Film Club")).await.unwrap();
+    assert!(
+        made.lines().last().unwrap().starts_with("svrngs://borrow/"),
+        "{made}"
+    );
+}
+
 /// **A forgotten `--group` closes no lend**: navidrome lent to Lab, then
 /// `share 4533` again with no `--group`, is still lent to Lab, and both the
 /// review and the answer say Lab; a lend never lent to a group is still

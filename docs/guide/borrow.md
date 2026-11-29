@@ -125,6 +125,9 @@ If the group can't send to the model yet, the command says so before the
 link, with the `svrngs share` line that asks you again; type `y` at *"Let
 apps send?"* and the link stays the same.
 
+Name a group you're in on this computer and no link is made: the command
+says so, with the `svrngs share … --group` line that lends it to that group.
+
 `model` is the lend's name: it has to be a page lent from a port. Its
 `share` can have no `--group`: `svrngs share 8080 --program llama-server
 --name model` lends it to no one yet, and `trust` opens it to the group's

@@ -2446,6 +2446,15 @@ pub fn lend_to(
     to: String,
     from: String,
 ) -> Result<Said, Refusal> {
+    // A group this computer is in is lent to by `share --group`, as the
+    // home page sends its name to the group's box: a link is a secret
+    // for a group its lender is not in, so none is made for one it is.
+    let held = group::groups(root);
+    let mine = |s: &&Seed| s.name().to_string().eq_ignore_ascii_case(to.trim());
+    if let (Some(mine), Ok((lend, port))) = (held.iter().find(mine), share::shared(root, name)) {
+        tracing::debug!(target: "cli", lend = %name, group = %mine.name(), "cli: trust --from — refused, the group named is one this computer is in");
+        return Err(Refused::Said(format!("You’re in {0} on this computer, so it needs no link. To lend {name} to it, run `svrngs share {port} --program {1} --name {name} --group \"{0}\"`, with a --group for each group that opens it. A link is for a group you’re not in.", mine.name(), lend.kind)).into());
+    }
     let key = identity::load_or_generate_node_key(root)?;
     let issuer = svrngs_node::iroh::SecretKey::from_bytes(&key.to_bytes()).public();
     let lent = svrngs_node::borrow::lend_to(root, (issuer, relay.build()), name, to.clone(), from);
