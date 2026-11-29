@@ -2049,11 +2049,11 @@ type Told = (
 /// The largest answer the door carries over the build's relay while the
 /// relay has reported this computer's share spent (share-refusal;
 /// RELAY_COMMONS design 3, "The refusal"): a range, or a body over this, is
-/// refused [`LendRefusal::Share`]. The burst the relay grants one computer
-/// is 8 MiB (`crates/svrngs/src/relay.rs` `SHARE_BURST`), which carries an
-/// app's first open whole (Jellyfin's 5.66 MB, CHARTER "Direction") and no
-/// film.
-const OVER_SHARE: u64 = 8 * 1024 * 1024;
+/// refused [`LendRefusal::Share`]. It is the burst the relay grants one
+/// computer, whose one home this is (`crates/svrngs/src/relay.rs`
+/// `SHARE_BURST` is this number): 8 MiB, which carries an app's first open
+/// whole (Jellyfin's 5.66 MB, CHARTER "Direction") and no film.
+pub const OVER_SHARE: u32 = 8 * 1024 * 1024;
 
 /// The words of a share refusal, in the lender's name (RELAY_COMMONS
 /// design 3, "The words"; its "shared relay" said "the public way", the
@@ -2077,7 +2077,7 @@ fn spent_words(lender: Option<Person>) -> String {
 /// ([`OVER_SHARE`]). A body of no known length passes. The range is judged
 /// before its service is asked (`length` none); the line after it answered.
 fn over_share(spent: bool, range: bool, length: Option<u64>) -> bool {
-    spent && (range || length.is_some_and(|l| l > OVER_SHARE))
+    spent && (range || length.is_some_and(|l| l > u64::from(OVER_SHARE)))
 }
 
 /// A large request over the build's relay refused while its share is spent

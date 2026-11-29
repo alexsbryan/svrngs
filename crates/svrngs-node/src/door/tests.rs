@@ -1765,11 +1765,11 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "a range over a direct path or a group's own relay is never refused"
     );
     assert!(
-        over_share(true, false, Some(OVER_SHARE + 1)),
+        over_share(true, false, Some(u64::from(OVER_SHARE) + 1)),
         "a body over the line"
     );
     assert!(
-        !over_share(true, false, Some(OVER_SHARE)),
+        !over_share(true, false, Some(u64::from(OVER_SHARE))),
         "a body at the line passes"
     );
     assert!(
@@ -1777,7 +1777,7 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "a body of no known length passes"
     );
     assert!(
-        !over_share(false, false, Some(OVER_SHARE + 1)),
+        !over_share(false, false, Some(u64::from(OVER_SHARE) + 1)),
         "over a direct path it is never refused"
     );
 

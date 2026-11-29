@@ -58,7 +58,10 @@ pub(crate) const IDLE: Duration = Duration::from_secs(60);
 pub(crate) const AWAITED: Duration = Duration::from_secs(1);
 /// How long a packet's fragments wait for the rest: past it, one was lost.
 pub(crate) const WHOLE_WITHIN: Duration = Duration::from_secs(2);
-/// How often each side looks for what is past its time.
+/// How often each side looks for what is past its time, and the door
+/// whether each open answer's asker is still let in ([`super::withdrawn`]):
+/// what Stop lending waits for, 0.97 s measured for an answer (DESIGN §3,
+/// `tests/door/live.rs`).
 pub(super) const SWEEP: Duration = Duration::from_secs(1);
 /// The largest UDP packet, the bound of what a socket reads.
 const LARGEST: usize = 65_535;

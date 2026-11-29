@@ -1323,10 +1323,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # `ranOn`, `following`). The pass before it cut the memory of where
 # parts ended between requests (-8) and `served`'s tracing branch; the
 # rest is the stream. JavaScript 9,077.
+# One home for the relay share's burst (2026-11-29): a line given back.
+# 29,630.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29632,
+    ".": 29631,
 
     "js": 9078,
 
