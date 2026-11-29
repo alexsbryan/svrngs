@@ -371,7 +371,7 @@ Carried from borrow-link to the rows after it:
   check: the scene under the gate lock, with its plant: the stop not
   reaching the door (Film Club's answer goes on).
 
-- [ ] borrow-record — depends [borrow-scene] — ONE UNIT, evidence:
+- [x] borrow-record 00bbc850c — depends [borrow-scene] — ONE UNIT, evidence:
   `demo/runs/lending-club-borrow/<date>/`. The steps taken, the revision,
   redacted keys and links, the measured cut time, each bar's verdict.
   One run is not a rate, and the record says so.
