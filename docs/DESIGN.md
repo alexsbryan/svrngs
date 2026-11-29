@@ -3326,10 +3326,24 @@ The release's record keeps its verdict.
    asks the browser to keep its storage (§3, "Joining"); whether storage
    kept so is never cleared is not observed yet. Whether a
    lend opened from a Home Screen web app stays in it, or opens in Safari
-   with Safari's storage, is not observed yet. WebKit, every
-   iOS browser's engine, asks a closed range to a film's end where Chromium
-   asks an open one, so the worker asks the door for either in parts of
-   2 MiB (`web/lend.js`, `PART`). A seek waits for what the lender has sent
+   with Safari's storage, is not observed yet. A lend's
+   answer is never less than was asked, left for its asker to ask again:
+   whatever the file and whoever asks, a range runs to the end its asker
+   named, and an answer with no range comes whole, a piece at a time as
+   its service sends it. Only the worker shapes a range (`web/lend.js`,
+   `bounded`, `following`); the door, and a computer's own address for a
+   lend, pass one as it was asked. Chromium asks a film's bytes as an open range,
+   `bytes=N-`, and so does WebKit on Linux, which takes the end of an
+   answer as the end of the film; so an open range's answer runs to the
+   file's end, the door asked for it in parts of at most 2 MiB (`PART`),
+   the first 256 KiB and each next only once the browser has read the
+   last through: a seek let go of costs the lender's link its first part.
+   The one answer shorter than its ask is to WebKit on a phone or a Mac,
+   every iOS browser's engine, which asks a film as a closed range to its
+   end and asks on from wherever an answer stops: its answer is one part,
+   since answered to its end, by a stream that sends nothing ahead of its
+   reading, it still read 15-67 MB of it through and the lender sent half
+   as much again (demo/runs/closed-range/2026-11-29/). A seek waits for what the lender has sent
    ahead of the page's reading, which over a relay queues below QUIC where
    no abort reaches it: the page's dials let a lender queue 256 KiB in all
    (`dial.rs` `QUEUED`), about 2 s at the share. Through a lend, WebKit still reads each short part in serial 64 KiB

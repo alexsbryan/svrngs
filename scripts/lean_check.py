@@ -1316,12 +1316,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # link for a group this computer is in, and says the share line to type.
 # The pass before it read the lend through share::shared (-9) and found
 # one more line, not six. 29,631.
+# The operator's raise of 2026-11-29, +40 of JavaScript: a lend's answer
+# is never less than was asked. The worker answers an open range to its
+# last byte as a stream the reader pulls, each next part asked of the
+# door only when the last is read through (web/lend.js `counted`,
+# `ranOn`, `following`). The pass before it cut the memory of where
+# parts ended between requests (-8) and `served`'s tracing branch; the
+# rest is the stream. JavaScript 9,077.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29632,
 
-    "js": 9038,
+    "js": 9078,
 
     "swift": 1,
 }
