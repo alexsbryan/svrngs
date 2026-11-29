@@ -1292,10 +1292,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and its stopped mark taken off this computer from the home page
 # (borrow.rs +13, home.rs +10; join.js +13, join-form.js +2); inside
 # the operator's raise above. 29,579; JavaScript 9,025.
+# A test that never ran its claim fails the check (borrow-contain,
+# 2026-11-28): check.sh's `step` says never-ran when a test wrote what it
+# was missing to target/never-ran/<step>.step (+1); inside the operator's
+# raise above. 29,580.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29580,
+    ".": 29581,
 
     "js": 9026,
 

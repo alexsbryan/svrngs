@@ -20,7 +20,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
 | That an existing install reaches a complete new one by its usual path | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | The last release's own test binary and its own `svrngs update`, a page on 127.0.0.1 signed by the tests' key (`upgrade/release-key`, pinned in both builds as `SVRNGS_RELEASE_KEY`, this one in `target/upgrade/`), then one start of this build with a node at a relay on 127.0.0.1: Keeper beside svrngs with no restart, both answering |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
-| That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them |
+| That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
 
@@ -34,7 +34,8 @@ Jellyfin, Redis, podman, a private systemd for `keeper e2e`, and
 llama-server with its model. No test names a path on anyone's computer: a
 test finds what it needs on `PATH` or by an environment variable the image
 sets. On another computer, a step whose test finds something missing says
-never-ran with what was missing and how to get it.
+never-ran with what was missing and how to get it, and the check exits 1
+on it: an absence is never a pass.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so

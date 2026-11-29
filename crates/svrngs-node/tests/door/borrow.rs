@@ -962,8 +962,9 @@ fn gunzipped(gz: &[u8]) -> String {
 /// page's chat request streams back events the model made, counted, never
 /// read for their words. Never-ran, said with what was missing and how to
 /// get it ([`crate::unjudged::never_ran`]), where the model or llama-server
-/// is not here. Planted, watched failing: the terms as they were (the chat
-/// is refused); the model's file moved away (never-ran naming it).
+/// is not here, and check.sh fails on it. Planted, watched failing: the
+/// terms as they were (the chat is refused); the model's file moved away
+/// (never-ran naming it, check.sh's `tests` step said never-ran).
 ///
 /// `cargo test -p svrngs-node --test door borrow::chat -- --nocapture`
 #[tokio::test]

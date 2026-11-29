@@ -34,9 +34,9 @@ pub fn unjudged(why: &str) {
 }
 
 /// A claim a test never ran, `why` saying what was missing and how to get
-/// it: said on stderr, and appended to `target/never-ran/<step>.step`,
-/// `<step>` the `SVRNGS_STEP` check.sh runs it under ("tests" otherwise).
-/// An absence is never a pass (AGENTS.md 6).
+/// it: said on stderr, and appended to `target/never-ran/<step>.step`, where
+/// check.sh `step` says the step never-ran and fails the check on it, as on
+/// any never-ran (AGENTS.md 6). An absence is never a pass.
 pub fn never_ran(why: &str) {
     eprintln!("never-ran: {why}");
     let step = std::env::var("SVRNGS_STEP").unwrap_or_else(|_| "tests".into());

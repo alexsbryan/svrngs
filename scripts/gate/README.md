@@ -17,7 +17,8 @@ submodule's commit, can reach it.
 `scene borrow`, `door borrow::chat` and `door club::model` find
 llama-server on `PATH` and the model where `SVRNGS_CLUB_MODEL` names it
 (crates/svrngs-node/tests/common/model.rs), as the image sets both. Outside
-it, set the same two, or the tests say never-ran with what is missing.
+it, set the same two, or the tests say never-ran with what is missing, and
+the check fails on it.
 
 `keeper e2e` starts a private systemd user manager and D-Bus for each case
 inside the container, with a scratch home and a delegated cgroup. Its two
