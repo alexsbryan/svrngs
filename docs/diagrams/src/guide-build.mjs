@@ -468,7 +468,7 @@ export function guideBuild(k, draw) {
     let b = top(W, 'What does your group keep?');
 
     b += T(46, 127, 'Magnets: a shared board', { size: 27, weight: 900 });
-    b += T(46, 152, 'Shared app data · planned', { size: 19 });
+    b += T(46, 152, 'The group’s database · available today', { size: 19 });
     b += screen(left, 168, 'Board copy', C.app) + screen(right, 168, 'Board copy', C.app);
     b += centered(left + 88, 307, 'Jo saves a move');
     b += centered(right + 88, 307, 'Sam saves a move');
@@ -491,7 +491,7 @@ export function guideBuild(k, draw) {
       H,
       b,
       'What does your group keep? A shared board or a running game',
-      'With planned shared app data, Jo and Sam can each save a Magnets move on their own computer. Their board copies merge edits when the computers reconnect. With Give, Factorio runs on Jo’s computer. Sam has a saved copy and can take over from it.',
+      'With the group’s database, Jo and Sam can each save a Magnets move on their own computer. Their board copies merge edits when the computers reconnect. With Give, Factorio runs on Jo’s computer. Sam has a saved copy and can take over from it.',
     );
   }
 }
