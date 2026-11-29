@@ -471,7 +471,9 @@ from at once, absent unless the librarian sets it, counted by `door/limit.rs`
 while an answer is open. A member's computer keeps a pasted link whole at
 `<data>/borrowed/<label>` (`borrow::keep`, 0600), in no group's record and
 handed to no app: `svrngs borrow <link>` and the home page's `POST /join`
-both keep it, and `GET /join` lists what is kept. `origin::Serving::Borrowed`
+both keep it, `GET /join` lists what is kept, and `POST /join` `{"remove":
+<label>}` (Remove on its row) takes the link and its stopped mark off
+(`borrow::remove`), telling the library nothing. `origin::Serving::Borrowed`
 is read after this computer's own lend and, unless the link is marked
 stopped, before a lender in a group held here; `reach` signs the pass with the link's key, this computer the holder,
 for `BORROWED_PASS_FOR`, a minute short of the `longest` the library sets,

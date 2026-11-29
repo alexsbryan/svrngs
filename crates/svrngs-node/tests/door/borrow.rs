@@ -18,6 +18,15 @@
 //! with an answer open at once, and the member's computer past it is told
 //! so in the library's name and the group's, and asks nothing again itself.
 //!
+//! The key (B1): drawn as its link is made, one for each borrow, never the
+//! library's computer's or person's.
+//!
+//! No new listener, route or protocol (B8) is a property of the change, held
+//! by the gate rather than a run here: scripts/trust_check.py holds every
+//! listener and page policy to scripts/trust_floor.txt, the reach rides
+//! `Alpn::Lend`, a closed set in svrngs-core, and surface_list_tests.rs holds
+//! every app route to scripts/surface.txt.
+//!
 //! The chat (new 5): llama-server lent under its shipped terms, nothing
 //! typed, serves its own chat page through a borrowed lend, the chat a send
 //! those terms declare, and `/slots` and the model-loading routes kept back.
@@ -123,6 +132,40 @@ async fn link_opens_the_one_lend_it_was_made_for() {
             !traced.contains(kept),
             "a trace carries the link or its secret: {kept}"
         );
+    }
+}
+
+/// **A link's key is made for its one borrow (B1).** Film Club's links for
+/// `model` and for `shelf` are two links, each with a key of its own, and
+/// neither is the library's computer's key or its person's: each is drawn
+/// as its link is made. Planted, watched failing: `invite::draw` keeping
+/// its secret all zeroes, so both links carry one key.
+#[tokio::test]
+async fn a_links_key_is_made_for_its_one_borrow() {
+    let world = World::new(|_| {}).await;
+    let (origin, _heads) = origins::head_origin().await;
+    for name in ["model", "shelf"] {
+        let body = serde_json::json!({ "port": origin.port(), "kind": "k", "groups": [] });
+        world.lend(name, body);
+    }
+    let made = |name: &str| {
+        let at = (world.a.net().id(), Vec::new());
+        let (to, from) = ("Film Club".to_string(), "Elm Street Library".to_string());
+        let name = LendName::parse(name).unwrap();
+        lend_to(world.dir.path(), at, &name, to, from)
+            .unwrap()
+            .unwrap()
+    };
+    let (model, shelf) = (made("model"), made("shelf"));
+    assert_ne!(model.encode(), shelf.encode(), "one link for two borrows");
+    let (model, shelf) = (model.token.key(), shelf.token.key());
+    assert_ne!(model.to_bytes(), shelf.to_bytes(), "two borrows, one key");
+    let computer = *world.a.net().id().as_bytes();
+    let person = signing(1).verifying_key().to_bytes();
+    for key in [&model, &shelf] {
+        let public = key.verifying_key().to_bytes();
+        assert_ne!(public, computer, "a link carries the computer's key");
+        assert_ne!(public, person, "a link carries the person's key");
     }
 }
 
