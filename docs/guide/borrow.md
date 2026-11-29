@@ -64,6 +64,8 @@ from 6 computers, last used 3 minutes ago."* It never names a person.
   Block's go on. The row says *"Film Club can no longer use model. 1 answer
   was stopped. Waller Block is unaffected."* Film Club's old link stays
   stopped for good.
+  Until you stop it, an answer Film Club has open runs as long as it
+  takes: a long download or a model's long answer isn't cut off part way.
 - **New link.** It stops the old link and makes a fresh one in one press:
   *"Film Club’s old link no longer works. No answer was open. Send Film
   Club this link: …"*

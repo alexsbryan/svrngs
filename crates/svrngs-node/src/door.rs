@@ -933,9 +933,10 @@ enum Watched {
 /// decision that let it in: a member's standing as a raw lend's is
 /// ([`udp::stands`]), a guest's visit by [`guest_admitted`], a listed key's
 /// use by its entry still listed and neither the signer nor the holder
-/// removed by a group held here, as [`vouched_by`] states it, and the time
-/// `until` which the pass, or the link carrying it, opened the lend to its
-/// holder ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
+/// removed by a group held here, as [`vouched_by`] states it, and by no
+/// time; and, for a person's or a guest's pass, the time `until` which the
+/// pass, or the link carrying it, opened the lend to its holder
+/// ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
 /// What an answer streaming to them and an upgraded connection are cut by
 /// (LENDING_SCOPE §"Existing streams and app sessions"). Never for none.
 fn withdrawn(
@@ -1460,13 +1461,14 @@ enum Opened {
     ByKey(Vouched),
 }
 
-/// A request a key the lend lists vouched for: that key's entry, the key
-/// holding the pass, and when the pass lapses. No group and no person, so
-/// nothing here can be told to a service as one.
+/// A request a key the lend lists vouched for: that key's entry and the
+/// key holding the pass. No group and no person, so nothing here can be
+/// told to a service as one. Not when the pass lapses: its time is judged
+/// as the request is let in ([`vouched_by`]) and bounds nothing after
+/// ([`carry_vouched`]).
 struct Vouched {
     by: lend::Key,
     holder: String,
-    until: i64,
 }
 
 /// What a request a key vouched for tells its service: the key, and a mark
@@ -1540,8 +1542,8 @@ fn vouched_by(
     };
     let until = rules::vouch(&door.key, label.as_str(), now, stated)
         .map_err(|why| refused(&why, Some(why)))?;
-    tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, until, "door: a pass a key this lend lists signed opens it to its holder, as nobody, by the community profile's rules");
-    Ok(Vouched { by, holder, until })
+    tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, until, "door: a pass a key this lend lists signed, in time until then, lets this request start, as nobody, by the community profile's rules; its answer is held to no time");
+    Ok(Vouched { by, holder })
 }
 
 /// One request a listed key vouched for, carried to a port's page: a read,
@@ -1590,8 +1592,13 @@ async fn carry_vouched(
         None => return Err(LendRefusal::fault(UNCOUNTED)),
     };
     tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, limit = ?vouched.by.at_once, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, its computer counted under the key's limit if its lender set one, told the key and the ask's mark, no person and no credential");
+    // The pass's time bounded this request's start, judged above, and
+    // bounds nothing of its answer: the watch carries no time. What ends
+    // an answer open under a listed key is its entry no longer listed, or
+    // its signer or holder removed by a group held here, asked every sweep
+    // ([`withdrawn`]); so a long answer is whole, and Stop still ends it.
     let watched = Watched::Vouched(vouched.by.clone(), vouched.holder.clone());
-    let carried = (None, held, Some((watched, Some(vouched.until))), Vec::new());
+    let carried = (None, held, Some((watched, None)), Vec::new());
     forward(door, (lend, port), (holder, told, via), path, req, carried).await
 }
 

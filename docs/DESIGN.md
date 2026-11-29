@@ -296,6 +296,15 @@ within the same bound. What a pass let in, directly or through a link
 sweep after the earlier of the pass's and the link's `until`, read on the
 clock the door read it on (0.35 to 0.86 s after the lapse in three runs on
 loopback, at 5e20d0b3 `tests/door/scope.rs`, now `tests/door/live.rs`).
+A request a key the lend lists vouched for (`carry_vouched`), a borrow
+link's among them, is held to its pass's time only as it starts: the pass
+is judged in time when the request is let in, and the answer then open is
+watched by no time. It ends when its key's entry is no longer listed, or
+its signer or holder is removed by a group held here, at the next sweep,
+so Stop lending ends it within the bound above; a new request on a lapsed
+pass is refused as before. A borrower's computer signs each request a pass
+of four minutes (`origin::BORROWED_PASS_FOR`), which would otherwise end
+every answer longer than that.
 A member's own page's pass only names
 its app (`own_app`); the member stands by dial, and is watched so. An
 owner's are never watched: the owner never loses their own lend. What already reached the app, or an app's own

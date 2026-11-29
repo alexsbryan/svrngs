@@ -122,8 +122,9 @@ impl Appending {
 pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
 /// How long a pass a borrow link's key signs here lasts: a minute short
 /// of what its library accepts, so a clock here up to a minute ahead of
-/// the library's is not refused as one that outlasts it, and an answer
-/// open under it still runs for minutes before the pass lapses.
+/// the library's is not refused as one that outlasts it. It bounds when
+/// the request it is signed for may start, never how long its answer
+/// lasts (door.rs `carry_vouched`).
 pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 60;
 
 /// The suffix every lend's host on this computer ends in.

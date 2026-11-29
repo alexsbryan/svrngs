@@ -363,20 +363,45 @@ async fn a_group_s_request_is_carried_as_before_and_a_listed_member_s_pass_as_no
     world.a.net().close().await;
 }
 
+/// A listed key's pass bounds when a request may start, not how long its
+/// answer lasts. Mei's answer under Film Club's key, opened with a pass
+/// that lapses in 2 s, still carries 5 s on; a new ask with that pass is
+/// refused, lapsed; and the answer ends within 2 s of Film Club's key
+/// being taken away, as `svrngs unshare --key` and Stop lending do.
+///
+/// Planted, each watched failing: the watch given the pass's time, so the
+/// answer ended at the lapse; the watch answering "still let in" for a
+/// listed key, so the answer outlived its key.
 #[tokio::test]
-async fn cut_at_its_end_when_a_listed_key_s_pass_lapses_under_an_open_answer() {
+async fn open_past_its_pass_s_end_and_cut_when_its_key_is_taken_away() {
     let (world, _, label) = lending_by_key().await;
     let mei = world.as_key(MEI, Alpn::Lend).await;
-    let head = format!(
-        "GET /lend/{label}/stream HTTP/1.1\r\n{}",
-        pass_for(FILM, MEI, &label, 2)
-    );
+    let pass = pass_for(FILM, MEI, &label, 2);
+    let head = format!("GET /lend/{label}/stream HTTP/1.1\r\n{pass}");
     let mut answer = opened(mei, &head).await;
     let ended = ends_within(&mut answer, Duration::from_secs(5)).await;
-    eprintln!("a 2 s pass under an open answer: ended after {ended:?}");
+    eprintln!("a 2 s pass under an open answer: ended after {ended:?}, in 5 s");
+    assert!(ended.is_none(), "cut {ended:?} after, at its pass's end");
+    let again = world.as_key(MEI, Alpn::Lend).await;
+    let reply = ask(again, "GET", &format!("/lend/{label}/x"), &pass).await;
+    assert_eq!(
+        (reply.status, header_values(&reply.text, "x-svrngs-refused")),
+        (403, vec!["unvouched"]),
+        "a new ask on the lapsed pass: {}",
+        reply.text
+    );
+    let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
+    let name = LendName::parse("shelf").unwrap();
+    assert!(lend::mutate(world.dir.path(), &name, |l| l
+        .terms
+        .keys
+        .retain(|k| k.key != film_key))
+    .unwrap());
+    let cut = ends_within(&mut answer, Duration::from_secs(2)).await;
+    eprintln!("Film Club's key taken away: the open answer ended {cut:?} after");
     assert!(
-        ended.is_some_and(|d| d <= Duration::from_millis(3500)),
-        "{ended:?}"
+        cut.is_some(),
+        "it carries on 2 s past its key's taking away"
     );
     world.a.net().close().await;
 }
@@ -640,14 +665,15 @@ async fn silent_origin() -> (
 
 /// I5 and I6 before the service's head: a use is watched from admission,
 /// not from the head. Mei's ask under Film Club's key reaches a service
-/// that never answers it; Film Club's key is taken away, or Mei's pass
-/// lapses, and her ask is refused 403 within the sweep and two seconds of
-/// slack, from the removal's return (or the pass's end) on a monotonic
-/// clock, and the door drops its connection to the service.
+/// that never answers it. Her pass lapsing ends nothing: the ask, begun in
+/// time, still waits two seconds past the pass's end. Film Club's key is
+/// taken away, and her ask is refused 403 within the sweep and two seconds
+/// of slack, from the removal's return on a monotonic clock, and the door
+/// drops its connection to the service.
 ///
 /// Planted, watched failing: `forward` awaiting the service's head alone.
 #[tokio::test]
-async fn ended_before_the_service_s_head_when_its_key_is_taken_away_or_its_pass_lapses() {
+async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its_pass_lapses() {
     let bound = Duration::from_secs(3);
     for lapses in [false, true] {
         let world = World::new(|_| {}).await;
@@ -670,19 +696,20 @@ async fn ended_before_the_service_s_head_when_its_key_is_taken_away_or_its_pass_
         tokio::time::timeout(Duration::from_secs(10), heads.recv())
             .await
             .expect("the service has the ask's head");
-        let began = if lapses {
-            // From the pass's last second, on the monotonic clock.
-            let left = (ends - unix_now()).max(0) as u64;
-            Instant::now() + Duration::from_secs(left)
-        } else {
-            let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
-            assert!(lend::mutate(world.dir.path(), &name, |l| l
-                .terms
-                .keys
-                .retain(|k| k.key != film_key))
-            .unwrap());
-            Instant::now()
-        };
+        let mut asked = asked;
+        if lapses {
+            // Two seconds past the pass's last second: the ask still waits.
+            let past = Duration::from_secs((ends - unix_now()).max(0) as u64 + 2);
+            let early = tokio::time::timeout(past, &mut asked).await;
+            assert!(early.is_err(), "the ask ended at its pass's end");
+        }
+        let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
+        assert!(lend::mutate(world.dir.path(), &name, |l| l
+            .terms
+            .keys
+            .retain(|k| k.key != film_key))
+        .unwrap());
+        let began = Instant::now();
         let whole = bound + began.saturating_duration_since(Instant::now());
         let reply = tokio::time::timeout(whole, asked)
             .await
