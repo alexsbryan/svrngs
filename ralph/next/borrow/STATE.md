@@ -22,6 +22,13 @@ most +300 of all code but JavaScript, 0 of the core, +70 of JavaScript
 operator's raise of +300 are given to the queue, when borrow-limit
 found none left).
 
+The operator, 2026-11-28, when borrow-review-words found none left: a
+further +100 of all code but JavaScript and +80 of JavaScript, for that
+row and borrow-home-borrower, each landing only what it uses. The
+ceilings are now the core 3,529, all code but JavaScript 29,597,
+JavaScript 9,034. A worker still does not edit the caps: it parks its
+patch and the seat lands it.
+
 borrow-economize left, as `python3 scripts/lean_check.py` prints them:
 the core 3,529, all code but JavaScript 29,197, JavaScript 8,884 (from
 3,529, 29,201 and 8,885 at `a84efa87`). The envelope's ceilings are
@@ -317,6 +324,10 @@ Carried from borrow-link to the rows after it:
     whoever made the link;
   - a kept file that cannot be read is said, not passed over, and a mark
     that could not be written is traced where a person sees it.
+
+  ANSWERED (the seat, 2026-11-28): the operator raised the envelope
+  ("Baseline"). The seat landed the parked patch as built; confirm it at
+  the head and report done.
 
   check: focused tests of the parse and of the words, each planted first.
 
