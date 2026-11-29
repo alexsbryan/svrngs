@@ -2746,7 +2746,8 @@ async fn a_carried_app_the_policy_blanks_is_listed_with_why() {
 }
 
 /// **A carried app says its own name and line, and who brought it** (a
-/// group's page): Ana brings Money, whose page names no line, and Fridge,
+/// group's page): Ana brings Money, whose page names no line, so the
+/// shelf's is said (the test after this one), and Fridge,
 /// whose page names itself and says what it is. Ana's computer lists each
 /// with what its page says, as the version that runs as her, and who first
 /// placed it and when, by her first key, which the page names "you".
@@ -2790,7 +2791,10 @@ async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
     );
     assert_eq!(
         (&money["title"], &money["about"]),
-        (&json!("Money"), &Value::Null),
+        (
+            &json!("Money"),
+            &json!("Who owes whom in your group, and for what.")
+        ),
         "{seen:#}"
     );
     let ana_key = actor_of(&signing(1));
@@ -2801,6 +2805,44 @@ async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
             .is_some_and(|at| at > 1_700_000_000),
         "{seen:#}"
     );
+    ana.net().close().await;
+}
+
+/// **An app carried since before pages said their own line keeps its
+/// line** (an update from v1.14.0): Money as that release placed it, a
+/// page with a title and no `<meta name="description">`, is listed with the
+/// line the shelf's Money says now, with nothing done by anyone; an app the
+/// shelf does not hold, saying no line, is listed with none. Planted,
+/// watched failing: carried.rs `said` reading the group's own page alone.
+#[tokio::test]
+async fn an_app_carried_since_before_pages_said_their_line_keeps_the_shelf_s() {
+    let (nodes, _dirs) = computers().await;
+    let ana = &nodes[0];
+    let group = found("house", 63, ana, &[]);
+    round(ana).await;
+    let root = tempfile::tempdir().unwrap();
+    let folder = synced_in(ana, root.path(), &group).await;
+    carry(&folder, "Money");
+    carry(&folder, "ledger");
+    let mut seen = lends(ana, &group).await;
+    for _ in 0..30 {
+        if ["ledger", "Money"]
+            .iter()
+            .all(|k| !of_kind(&seen, k).is_empty())
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        seen = lends(ana, &group).await;
+    }
+    let (ledger, money) = (of_kind(&seen, "ledger")[0], of_kind(&seen, "Money")[0]);
+    let line = json!("Who owes whom in your group, and for what.");
+    assert_eq!(
+        (&money["title"], &money["about"]),
+        (&json!("Money"), &line),
+        "{seen:#}"
+    );
+    assert_eq!(ledger["about"], Value::Null, "{seen:#}");
     ana.net().close().await;
 }
 

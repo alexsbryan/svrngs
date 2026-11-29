@@ -1181,7 +1181,10 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   `<meta name="description">` its page declares, as any web page does, read
   from the version that runs as the person looking, as plain text, at most
   32 and 90 characters, and nothing where it says none or says more
-  (`carried.rs` `own`, `said`); its line is in quotes, so it reads as the
+  (`carried.rs` `own`, `said`), but that a page with no line, as the shelf
+  placed its apps before each said its own, is described in the line the
+  shelf's app of that name says now (`shelved`), so a group made earlier
+  keeps its lines; its line is in quotes, so it reads as the
   app's and never svrngs's, before svrngs's own sentence of what opening it
   allows. Its cell then says who brought it and when, "Brought by Ana on
   3 Oct.", from who first placed its files in the record (svrngs-core

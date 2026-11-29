@@ -211,16 +211,18 @@ pub(crate) fn brings(page: &str, file: &str) -> bool {
 }
 
 /// The shelf as the pages list it, beside what a group's people lend: each
-/// app by its name, and what it is in its own page's words ([`own`]), so
-/// the shelf and the app's cell say the one line its page declares.
+/// app by its name, and what it is in its own page's words ([`shelved`]),
+/// so the shelf and the app's cell say the one line its page declares.
 pub(crate) fn shelf() -> Value {
-    let page = |files: &[File]| {
-        (files.iter())
-            .find(|(f, _)| *f == "index.html")
-            .map(|(_, p)| own(p))
-    };
-    let said = |(name, files): &(&str, &[File])| json!({ "name": name, "words": page(files).and_then(|o| o.1) });
+    let said = |(name, _): &(&str, &[File])| json!({ "name": name, "words": shelved(name) });
     SHELF.iter().map(said).collect()
+}
+
+/// The line the shelf's app `name` says of itself in its page ([`own`]);
+/// none where the shelf holds no app by that name.
+fn shelved(name: &str) -> Option<String> {
+    let (_, files) = SHELF.iter().find(|(n, _)| *n == name)?;
+    own(files.iter().find(|(f, _)| *f == "index.html")?.1).1
 }
 
 /// What `text` says as plain text, at most `most` characters: the
@@ -540,7 +542,8 @@ impl Folders {
     /// Each carried app of `lent`, a group's lends as a page is given them,
     /// with what it says of itself, `title` and `about` ([`own`]), from its
     /// page as it runs as the person of the key `asker` (canon-pin), so the
-    /// words are the version they would open; and `brought`, who first
+    /// words are the version they would open, a page that says no line
+    /// said in the shelf's for an app of its name; and `brought`, who first
     /// placed its files and when, by first key, which the page names. Each
     /// app read once, however many computers lend a copy of it.
     pub(crate) async fn said(&self, lent: &mut [Value], groups: &[(String, People)], asker: &str) {
@@ -562,6 +565,9 @@ impl Folders {
                 let (title, about) = text
                     .map(|p| own(&String::from_utf8_lossy(p)))
                     .unwrap_or_default();
+                // An app the shelf brought before its page said a line of
+                // its own is said in the shelf's, as it was by its name.
+                let about = about.or_else(|| shelved(kind));
                 let by =
                     (self.layout(&at.0).ok()).and_then(|r| r.runs.brought_by.get(kind).cloned());
                 let brought = by.map(|(key, _, when)| json!({ "by_key": key, "at": when }));
