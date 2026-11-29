@@ -295,7 +295,7 @@ Carried from borrow-link to the rows after it:
   the flow, planted first: a pasted borrow link treated as a group's
   (the page asks to join). The a11y output names every control.
 
-- [ ] borrow-guide — depends [borrow-home-library, borrow-home-borrower] — ONE UNIT, docs: `docs/guide/` says how a librarian lends to a group and how a group borrows, by the home page, with the commands after for scripts. It says once, plainly: anyone the link is passed to can use the lend until the library stops it, someone a group removes among them, and New link is the cure; and phones do not borrow yet. `ARCHITECTURE.md` and `docs/PLAN.md` §1 say what landed.
+- [x] borrow-guide 35e7e36de — depends [borrow-home-library, borrow-home-borrower] — ONE UNIT, docs: `docs/guide/` says how a librarian lends to a group and how a group borrows, by the home page, with the commands after for scripts. It says once, plainly: anyone the link is passed to can use the lend until the library stops it, someone a group removes among them, and New link is the cure; and phones do not borrow yet. `ARCHITECTURE.md` and `docs/PLAN.md` §1 say what landed.
 
   check: `scripts/check.sh --fast` in the commit hook; every command the
   guide gives is run on a scratch node and its output is as written.
