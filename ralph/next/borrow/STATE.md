@@ -424,7 +424,7 @@ Carried from borrow-link to the rows after it:
   seat inside the operator's +100 raise (4306d38d); the Mac-in-podman
   path is in the worker's report (target/contain/PACKAGE.md), not built.
 
-- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove, borrow-contain] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+- [x] REVIEW-audit-borrow 281a49f27 — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove, borrow-contain] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
   The seat, 2026-11-28: the check is whole in svrngs-gate on the Fedora
   box, one run there, exit 0 on the head; a run on two machines added
   together is not a verdict. Send the tags with the head.
