@@ -25,7 +25,8 @@
 //                     sound a media element plays and seeks by Range, sent
 //                     as it is read
 //   POST /upload      read as it streams; answers `<bytes> <sha-256> <its Content-Length>`
-//   GET  /app-sw.js   its own service worker, answering `sw-probe`, and
+//   GET  /app-sw.js   its own service worker, answering `sw-probe`,
+//                     `sw-pieces` a piece at a time until `sw-pieces-end`, and
 //                     `realm-page.html`, `realm-frame.html` and
 //                     `realm-nested.js` with a probe of its own, under no policy
 //   GET  /sw-probe    `from the server`, when no worker of its own answers
@@ -177,9 +178,20 @@ const STRICT = {
 };
 const worker = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+let pieces;
+const said = (words) => new TextEncoder().encode(words);
 self.addEventListener('fetch', (e) => {
   const path = new URL(e.request.url).pathname;
   if (path.endsWith('/sw-probe')) e.respondWith(new Response("from the app's worker"));
+  // An answer sent a piece at a time: one at once, and two and its end
+  // only once the page asks sw-pieces-end, which it does on reading one.
+  if (path.endsWith('/sw-pieces'))
+    e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue(said('one')); pieces = c; } })));
+  if (path.endsWith('/sw-pieces-end')) {
+    pieces?.enqueue(said('two'));
+    pieces?.close();
+    e.respondWith(new Response('ended'));
+  }
   const page = /\\/realm-(page|frame)\\.html$/.test(path);
   if (page || path.endsWith('/realm-nested.js'))
     e.respondWith(new Response(page ? '<!doctype html><script>' + ${JSON.stringify(probe('app'))} + '</script>' : ${JSON.stringify(probe('app'))}, {

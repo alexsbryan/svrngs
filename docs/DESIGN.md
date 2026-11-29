@@ -640,7 +640,9 @@ svrngs prelude first (and, for a cross-origin isolated page, `require-corp`
 where the script names no embedder policy, which a dedicated worker needs
 and a service worker does not). svrngs's worker hands it, over a port, only
 the subresources the page that started it asks (a fetch, a script, a style,
-an image, media and the like), and takes its answer. Every document and
+an image, media and the like), and takes its answer as a stream, each
+piece passed on as the app's worker sends it and read no faster than its
+asker reads (whole, where a browser hands no stream across a port). Every document and
 worker, a navigation, a frame or a worker's script, comes from the lend,
 under the policy svrngs serves it with and with the session's client in
 it, since an answer's headers set a document's or a worker's policy. With
