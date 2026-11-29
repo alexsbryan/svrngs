@@ -1284,12 +1284,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The operator's raise (2026-11-28): +100 of all code but JavaScript and
 # +80 of JavaScript over the queue's envelope, for this row and the
 # borrower's home page, each landing what it uses. 29,513.
+# The borrower's home page (borrow-home-borrower, 2026-11-28): a pasted
+# borrow link kept at once, the "Lent to your group" list with Open, and a
+# stopped link said in its row; inside the operator's raise above, what
+# is unused given back. 29,556; JavaScript 9,010.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29514,
+    ".": 29557,
 
-    "js": 8955,
+    "js": 9011,
 
     "swift": 1,
 }

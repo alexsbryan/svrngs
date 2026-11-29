@@ -13,10 +13,10 @@ import { counted } from '../ui/door.js?v=__VERSION__';
 
 /** @type {Record<string, readonly string[]>} */
 const VIEWS = {
-  groups: [],
+  groups: ['borrowed'],
   computer: ['acts', 'running', 'lent', 'connection'],
   open: ['open'],
-  join: ['join'],
+  join: ['join', 'borrowed'],
   make: ['make'],
   left: ['left'],
 };

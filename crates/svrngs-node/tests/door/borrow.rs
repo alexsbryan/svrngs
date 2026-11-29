@@ -1006,12 +1006,18 @@ async fn chat_on_the_real_model_through_a_borrowed_lend() {
 /// `body` sent to the home page's `/lent` on `on` as its page sends it,
 /// `GET` with none: the answer's status and its JSON, `null` for none.
 async fn lent(on: &Node, body: Option<&str>) -> (u16, serde_json::Value) {
+    paged(on, "/lent", body).await
+}
+
+/// `body` sent to the home page's `route` on `on` as its page sends it,
+/// `GET` with none, as [`lent`].
+async fn paged(on: &Node, route: &str, body: Option<&str>) -> (u16, serde_json::Value) {
     let browser = Browser::of(on);
     let host = format!("svrngs.localhost:{}", on.api_addr().port());
     let extra =
         format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\n");
     let (method, sent) = body.map_or(("GET", ""), |b| ("POST", b));
-    let path = browser.path(&host, "/lent", &extra);
+    let path = browser.path(&host, route, &extra);
     let proof = browser.proof(method, &host, &path, &extra, sent).await;
     let text = format!(
         "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{extra}{proof}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
@@ -1177,4 +1183,86 @@ async fn the_home_page_lends_stops_and_counts_each_group() {
         .map(|k| (k.name.as_str(), k.key.as_str().to_string()))
         .collect();
     assert_eq!(names, [("Waller Block", actor_of(&fresh.token.key()))]);
+}
+
+/// **The borrower's box, by the home page's own route (svrn-docs
+/// LENDING_CLUB_BORROW.md, "What the borrower does" 2 and 4; B2, B7).**
+/// B, in no group, has nothing kept: `GET /join` with no link lists none.
+/// Film Club's link pasted, `POST /join` keeps it, nothing asked, and
+/// answers its row: the lend's label, its name, the library's and the
+/// group's, nothing stopped; `GET /join` lists it, and it opens at B's
+/// origin. No row carries the link, its key or B's key. A link cut short
+/// is refused as one, not as a join with no name, and never echoed. Once
+/// the library takes the key away, B's next open marks it stopped, and the
+/// row, listed or pasted again, says so in the link's names. Planted,
+/// watched failing: the row's stopped words left out (`None` always).
+#[tokio::test]
+async fn the_home_page_keeps_a_pasted_link_and_lists_it() {
+    let (world, _heads, film) = library(&[]).await;
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let label = world.label("model");
+    let (b, _b_dir) = member(&world, 70, |_| {}).await;
+    let pasted = serde_json::json!({ "link": film.encode() }).to_string();
+
+    assert_eq!(paged(&b, "/join", None).await, (200, serde_json::json!([])));
+    let (status, row) = paged(&b, "/join", Some(&pasted)).await;
+    assert_eq!(status, 200, "{row:#}");
+    let says = serde_json::json!([
+        label.as_str(),
+        "model",
+        "Elm Street Library",
+        "Film Club",
+        null
+    ]);
+    assert_eq!(row, says);
+    assert_eq!(
+        paged(&b, "/join", None).await,
+        (200, serde_json::json!([says]))
+    );
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "the lend opens: {head}\n{body}"
+    );
+    let text = row.to_string();
+    for never in [
+        film.token.encode(),
+        actor_of(&film.token.key()),
+        b.net().id().to_string(),
+    ] {
+        assert!(!text.contains(&never), "on the row: {text}");
+    }
+
+    let cut = film.encode()[..40].to_string();
+    let (status, refused) = paged(
+        &b,
+        "/join",
+        Some(&serde_json::json!({ "link": cut }).to_string()),
+    )
+    .await;
+    assert_eq!(status, 400, "{refused:#}");
+    let said = refused["error"].as_str().unwrap_or_default();
+    assert!(
+        said.contains("not a whole link") && !said.contains(&cut[16..]),
+        "{said}"
+    );
+
+    let taken = lend::mutate(dir, &model, |l| {
+        l.terms.keys.retain(|k| k.name != "Film Club")
+    });
+    assert!(taken.unwrap());
+    let (head, _) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(head.starts_with("HTTP/1.1 403"), "the next open: {head}");
+    let stopped = serde_json::json!([
+        label.as_str(),
+        "model",
+        "Elm Street Library",
+        "Film Club",
+        film.said_stopped()
+    ]);
+    assert_eq!(
+        paged(&b, "/join", None).await,
+        (200, serde_json::json!([stopped]))
+    );
+    assert_eq!(paged(&b, "/join", Some(&pasted)).await, (200, stopped));
 }

@@ -55,7 +55,10 @@ function Done({ name, done = {}, others }) {
   const { to, stop, link, stopped: ended } = done;
   if (!to) return null;
   const gone = link ? `${to}’s old link no longer works.` : `${to} can no longer use ${name}.`;
-  const answers = ended ? ` ${many(ended, 'answer')} ${ended === 1 ? 'was' : 'were'} stopped.` : '';
+  const answers =
+    ended != null && ended > 0
+      ? ` ${many(ended, 'answer')} ${ended === 1 ? 'was' : 'were'} stopped.`
+      : '';
   const said =
     stop && `${gone}${ended === 0 ? ' No answer was open.' : answers}${unaffected(others)} `;
   const copy =
@@ -75,7 +78,7 @@ function Line({ lend, k, state, doing, send }) {
   const borrow = (from) => ({ type: 'change', to: { borrow: [k.name, from, true] } });
   return html`
     <li>
-      <p>${k.name}: ${use(k.used)}${k.at_once ? `, ${many(k.at_once, 'computer')} at once at most` : ''}.</p>
+      <p>${k.name}: ${use(k.used)}${k.at_once != null ? `, ${many(k.at_once, 'computer')} at once at most` : ''}.</p>
       <${Field} words=${`Computers ${k.name} may use it from at once: `} name=${`limit ${k.name}`} value=${typed} attrs=${{ type: 'number', min: 1 }} send=${send} />
       <${Act} words="Set" aria=${{ 'aria-label': `Set how many computers ${k.name} may use it from at once` }} doing=${doing} on=${{ type: 'at-once', to: k.name, value: typed }} send=${send} />
       <details>

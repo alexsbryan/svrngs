@@ -191,6 +191,22 @@ pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>
     link.map(Some).ok_or_else(odd)
 }
 
+/// Every link kept on the computer whose data is `root`, by its lend's
+/// label: none where none was pasted, and the fault of the first kept
+/// file that does not read back ([`kept`]), never a list missing it.
+pub fn all(root: &Path) -> std::io::Result<Vec<Borrow>> {
+    let files = match std::fs::read_dir(root.join(KEPT)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        files => files?,
+    };
+    // A stopped mark's name or a partial write's is no label.
+    let label = |f: std::fs::DirEntry| Label::parse(&f.file_name().to_string_lossy());
+    let labels = files.filter_map(|f| f.map(label).transpose());
+    labels
+        .filter_map(|l| l.and_then(|l| kept(root, &l)).transpose())
+        .collect()
+}
+
 /// The group's link in `raw`, for joining; else the words for a link of
 /// another kind, a borrow link or a guest's, and `None` for no whole link.
 pub fn joining(raw: &str) -> Result<Link, Option<String>> {

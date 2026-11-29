@@ -15,6 +15,8 @@
 //   `unanswered`/`unheard`/`refused` by node.rs `Unlisted`;
 // - GET /lent: `{ lent, signing, readers }`, home.rs `lent` (lent-read.js);
 //   GET /reaching, home.rs `reached`; GET /update, home.rs `update_check`;
+// - GET /join: the borrow links kept here, `[label, lend, from, to, stopped]`
+//   each, home.rs `row`;
 // - GET and POST /v1/room: `InRoom[]`, room/route.rs, its `said` room.rs `Served::said`;
 // - a refusal: its status and `{ error }`, lend.rs `LendRefusal::say`; a
 //   lapsed session's 401, session.rs `refused`.
@@ -206,6 +208,8 @@ export const shown = (el) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const EVERY = { 'GET /run': { rows: [] }, 'GET /join': [] };
+
 let opened = 0;
 
 /**
@@ -240,7 +244,10 @@ export async function open(address, answers) {
   const answer = async (method, path, body) => {
     const key = `${method} ${path}`;
     page.asked.push(body === undefined ? [method, path] : [method, path, body]);
-    let given = answers[key] ?? (key === 'GET /run' ? { rows: [] } : undefined);
+    // Two reads every page makes, answered as a computer with none of
+    // them has them: no job kept, and no library's link kept (home.rs
+    // `borrowed`).
+    let given = answers[key] ?? EVERY[key];
     if (given === undefined) {
       page.unanswered.push(key);
       given = { status: 404, body: { error: `no recorded answer for ${key}` } };

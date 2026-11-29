@@ -34,7 +34,9 @@
 //! (`POST /group`, start-group; the node's group.rs `Asking::found`);
 //! **a group joined** from a link someone sent, as `svrngs join` joins
 //! (`POST /join`, once `GET /join?link=` has said what the link is for;
-//! arch-command (c), the node's join.rs); **the shelf's apps brought**
+//! arch-command (c), the node's join.rs), **or a library's link kept**,
+//! pasted in the same box, as `svrngs borrow` keeps it ([`crate::borrow`];
+//! `GET /join` with no link lists them); **the shelf's apps brought**
 //! (`POST /shelf`) and **the person's yes to a carried app's new version**
 //! (`POST /runs`; canon-pin (c)), each in the group's folder or record; and
 //! **a new svrngs fetched** from the page this computer came from, and this
@@ -73,6 +75,7 @@ use std::time::Duration;
 use svrngs_core::link::{client_link, https_link, Link, Origin};
 use svrngs_core::pass::Label;
 
+use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
 use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
@@ -1194,11 +1197,12 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
     }
 }
 
-/// A link someone sent, and the name the person goes by in its group.
+/// A link someone sent, and the name the person goes by in its group;
+/// no link, on `GET /join`, asks for the borrow links kept here.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Joining {
-    link: String,
+    link: Option<String>,
     #[serde(default)]
     person: String,
 }
@@ -1221,9 +1225,13 @@ fn not_joined(why: NotJoined) -> Response {
 /// `GET /join?link=`: what a link someone sent is for, asked of the
 /// computer that sent it ([`Host::asked`]), for the page to say on its
 /// button before it joins: the group's name, and the person a link to add
-/// a computer of theirs joins as, else none.
+/// a computer of theirs joins as, else none. With no link, the borrow
+/// links kept here ([`borrowed`]).
 async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Response, Response> {
-    let asked = at.host.asked(&link_of(&j.link)?).await;
+    let Some(link) = j.link else {
+        return Ok(borrowed(&at));
+    };
+    let asked = at.host.asked(&link_of(&link)?).await;
     let (asked, seed) = asked.map_err(not_joined)?;
     tracing::debug!(target: "home", group = %seed.id(), person = ?asked.person, "home: what a link is for, asked");
     Ok(Json((seed.name().as_str(), asked.person)).into_response())
@@ -1232,13 +1240,26 @@ async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Res
 /// `POST /join`: the group a link is for joined by the svrngs running
 /// here, as `svrngs join` joins ([`Host::join`], arch-command (c)), and
 /// its folder placed as a joiner's: its name, whom this computer joined
-/// as, none when it was in already, and why its folder was not placed.
+/// as, none when it was in already, and why its folder was not placed. A
+/// library's link is kept, as `svrngs borrow` keeps it, nothing asked:
+/// answered with its row ([`row`]).
 async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Response, Response> {
+    let link = j.link.unwrap_or_default();
+    if let Some(borrow) = Borrow::parse(&link) {
+        let root = at.host.rail.root();
+        let kept = crate::borrow::keep(root, &borrow).map(|_| Json(row(root, &borrow)));
+        tracing::debug!(target: "home", lend = %borrow.lend, kept = kept.is_ok(), "home: a borrow link pasted, kept here or why not");
+        return Ok(kept.map_or_else(
+            |e| unkept("could not keep", &e),
+            IntoResponse::into_response,
+        ));
+    }
+    let joined = link_of(&link)?;
     let name = crate::group::Name::parse(&j.person).map_err(|why| {
         tracing::debug!(target: "home", %why, "home: refused — no name to join as");
         LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why.to_string())
     })?;
-    let entered = at.host.join(&link_of(&j.link)?, &name).await;
+    let entered = at.host.join(&joined, &name).await;
     tracing::debug!(target: "home", ?entered, "home: a group joined by its link, or why not");
     let (seed, person) = match entered.map_err(not_joined)? {
         Entered::In { seed, person } => (seed, Some(person.to_string())),
@@ -1246,6 +1267,31 @@ async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Respon
     };
     let (_, placed) = at.door.folders.place(&seed);
     Ok(Json((seed.name().as_str(), person, placed.err())).into_response())
+}
+
+/// The borrow links kept here, a row each for the page ([`row`]).
+fn borrowed(at: &Asking) -> Response {
+    let root = at.host.rail.root();
+    match crate::borrow::all(root) {
+        Ok(all) => Json(all.iter().map(|b| row(root, b)).collect::<Vec<_>>()).into_response(),
+        Err(e) => unkept("cannot read", &e),
+    }
+}
+
+/// A borrow link kept here, as the page's row says it: the lend's label,
+/// its name, the library's and the group's, as the link names them, and
+/// what is said in place of opening it once its library stopped it.
+fn row(root: &std::path::Path, b: &Borrow) -> Value {
+    let stopped = b.stopped(root).then(|| b.said_stopped());
+    serde_json::json!([b.label(), b.lend, b.from, b.to, stopped])
+}
+
+/// A link a library sent that this computer `could` not keep or read back.
+fn unkept(could: &str, error: &std::io::Error) -> Response {
+    tracing::error!(target: "home", could, %error, "home: refused — a borrow link not kept here, or not read back");
+    LendRefusal::fault(format!(
+        "This computer {could} a link a library sent ({error}). Paste the link again."
+    ))
 }
 
 #[derive(Deserialize)]
