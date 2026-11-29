@@ -287,6 +287,10 @@ Carried from borrow-link to the rows after it:
     sentences, and nothing asked again by itself.
   - The page never says key, pass or another group's name.
 
+  ANSWERED (the seat, 2026-11-28): landed from the parked patch, inside
+  the operator's raise, caps at 29,556 and 9,010. Confirm it at the head
+  and report done.
+
   check: `node web/tests/run.mjs unit`; the home page's browser test for
   the flow, planted first: a pasted borrow link treated as a group's
   (the page asks to join). The a11y output names every control.
