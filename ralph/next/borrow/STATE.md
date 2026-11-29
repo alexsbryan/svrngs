@@ -378,7 +378,7 @@ Carried from borrow-link to the rows after it:
 
   check: the record is in the commit, and each bar's verdict is in it.
 
-- [ ] borrow-pictures — depends [borrow-scene] — ONE UNIT (design, "Size
+- [x] borrow-pictures 8bfdb518a — depends [borrow-scene] — ONE UNIT (design, "Size
   and order" 3): the changelog's pictures. The librarian's story in about
   40 seconds from the scene's real pages, and the borrower's, told as a
   person's story; `RELEASES.md` able to carry them. No release is cut and
