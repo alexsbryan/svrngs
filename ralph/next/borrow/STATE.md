@@ -341,6 +341,25 @@ Carried from borrow-link to the rows after it:
   `rings/current/lending-club-diligence/`, and what it asks for fixed or
   sent back as rows. No worker ticks this row.
 
+- [ ] borrow-remove — depends [borrow-home-borrower] — ONE UNIT (the operator, 2026-11-28: "add the basic remove (crud in a UI is kind of table stakes for UX)"): each row of the borrower's "Lent to your group" list has a Remove, on a working link and on a stopped one.
+  - Remove takes the kept link and its stopped mark off this computer;
+    the row goes from the list at once, and the lend no longer opens from
+    here. Pasting the link again keeps it as before. Nothing is told to
+    the library.
+  - It is a native button, named with what it removes ("Remove model,
+    lent to Film Club"), reachable by keyboard, never shown only on
+    hover. No dialog: the link is still in the group's chat.
+  - The home page only; no command. If `docs/guide/` describes the list,
+    its sentence says Remove too.
+  - Size: inside what the operator's raise leaves (ceilings 29,597 and
+    9,034; "Baseline"). If it does not fit, park the patch and stop with
+    `needs-human`; it is not trimmed to fit. A worker does not edit the
+    caps.
+
+  check: a page test (a row removed is gone and its link no longer kept)
+  and `door borrow::` (a removed link's lend no longer opens from this
+  computer; a stopped link's mark is gone with it), each planted first.
+
 - [ ] borrow-scene — depends [borrow-home-library, borrow-home-borrower] — ONE UNIT, tests and `demo/` (design, "Size and order" 2): the acceptance scene on three scratch computers, by the home pages in a real browser. The librarian lends the model to Film Club and to Waller Block, a link each; a member of each pastes theirs, opens the model and types; with both using it the librarian stops Film Club, whose answer ends inside 2 s while Waller Block's goes on; a stranger with no link gets nothing, and Film Club's link pasted after the stop says who stopped it. One verdict a bar: passed, failed, could-not-judge or never-ran. It is in `docs/seams.tsv` with what it asserts, and `demo/lending-club.md` is its run of show.
 
   check: the scene under the gate lock, with its plant: the stop not
@@ -362,7 +381,7 @@ Carried from borrow-link to the rows after it:
   check: the captures are in the commit, made by a command the commit
   names, and `RELEASES.md` renders them.
 
-- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-review-words, borrow-record, borrow-pictures, borrow-remove] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
   - the trust floor and CSP are unchanged, and no route was added;
   - the counts are within CHARTER's envelope, the core's unchanged;
   - B1 to B9 each have a test that names it;
