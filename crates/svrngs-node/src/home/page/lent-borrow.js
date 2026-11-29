@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The groups a lend is lent to by a link, in its row in "What you lend"
 // (lent-row.js `Lent`; svrn-docs rings/current/LENDING_CLUB_BORROW.md,
-// "What the librarian does"): Lend to a group, which says what they can
-// and cannot do before anything is lent, and gives the link to copy; then
+// "What the librarian does"): Lend to a group, one its lender is not in,
+// which says what they can and cannot do before anything is lent, and
+// gives the link to copy, a group this computer is in sent to its box
+// above instead; then
 // each group on a line of its own, from how many computers it was used
 // and when, never whose (B7), with how many computers at once, empty until
 // its librarian fills it, Stop lending, asked once, and New link, a stop
@@ -68,7 +70,7 @@ function Done({ name, done = {}, others }) {
 }
 
 /**
- * @typedef {{ lend: Lend & { borrowing?: Borrower[] }, state: State, doing: { state: string }, send: (message: Message) => void }} BorrowProps
+ * @typedef {{ lend: Lend & { borrowing?: Borrower[] }, groups?: import('./group-choice.js?v=__VERSION__').Choice[], state: State, doing: { state: string }, send: (message: Message) => void }} BorrowProps
  */
 
 /** @param {BorrowProps & { k: Borrower }} props */
@@ -90,16 +92,32 @@ function Line({ lend, k, state, doing, send }) {
   `;
 }
 
+// What Lend to a group sends: the link asked for the group typed, or, for
+// a group of this computer's, its box said instead, since such a group is
+// lent to by that box and never by a link.
+/**
+ * @param {string} name
+ * @param {import('./group-choice.js?v=__VERSION__').Choice[]} groups
+ * @param {State} state
+ * @returns {Message}
+ */
+const lendTo = (name, groups, { group = '', library = '' }) => {
+  const mine = groups.find((held) => held.name?.toLowerCase() === group.trim().toLowerCase());
+  if (!mine) return { type: 'change', to: { borrow: [group, library, false] } };
+  const why = `You’re in ${mine.name} on this computer. To lend ${name} to it, check ${mine.name} under “Who can open it”, above, and press Save who can open this. A link is for a group you’re not in.`;
+  return { type: 'refused', why };
+};
+
 /** @param {BorrowProps} props */
-export function Borrowing({ lend, state, doing, send }) {
+export function Borrowing({ lend, groups = [], state, doing, send }) {
   if (lend.raw) return null;
   const lines = lend.borrowing ?? [];
   const others = lines.map((group) => group.name).filter((name) => name !== state.borrowed?.to);
   return html`
-    <p>Lend ${lend.name} to a group by a link. They can use ${lend.name} as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.</p>
+    <p>Lend ${lend.name} to a group you’re not in, by a link. They can use ${lend.name} as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.</p>
     <${Field} words="The group’s name: " name="group" value=${state.group ?? ''} send=${send} />
-    <${Field} words="Your library’s name, as they will see it: " name="library" value=${state.library ?? ''} send=${send} />
-    <${Act} words="Lend to a group" doing=${doing} on=${{ type: 'change', to: { borrow: [state.group ?? '', state.library ?? '', false] } }} send=${send} />
+    <${Field} words="Your name or your library’s, as they will see it: " name="library" value=${state.library ?? ''} send=${send} />
+    <${Act} words="Lend to a group" doing=${doing} on=${lendTo(lend.name, groups, state)} send=${send} />
     <${Done} name=${lend.name} done=${state.borrowed} others=${others} />
     ${lines.length > 0 && html`<ul aria-label=${`Groups ${lend.name} is lent to by a link`}>${lines.map((group) => html`<${Line} key=${group.name} lend=${lend} k=${group} state=${state} doing=${doing} send=${send} />`)}</ul>`}
   `;

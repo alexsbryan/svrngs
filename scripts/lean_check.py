@@ -1300,12 +1300,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # JavaScript given back. JavaScript 9,024.
 # A share with no --group keeps the groups a lend has (2026-11-29, +2);
 # inside the operator's raise above. 29,582.
+# The link block says it is for a group you're not in, and sends a
+# group you are in to its box (2026-11-29, +6 JavaScript); inside the
+# operator's raise above. JavaScript 9,030.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29583,
 
-    "js": 9025,
+    "js": 9031,
 
     "swift": 1,
 }

@@ -281,7 +281,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
           send=${send}
         />
         <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
-        <${Borrowing} lend=${lend} state=${state} doing=${doing} send=${send} />
+        <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
         <${Programs} lend=${lend} doing=${doing} send=${send} />
         <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
         <details>

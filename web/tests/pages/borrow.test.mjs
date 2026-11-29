@@ -115,7 +115,7 @@ test('Lend to a group says what they can and cannot do first, then gives the lin
     }),
   );
   const before = words(row(page));
-  assert.ok(before.includes(`Lend model to a group by a link. ${BEFORE}`), before);
+  assert.ok(before.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), before);
   assert.ok(!before.includes('svrngs://'), 'no link before anything is lent');
   await page.type('input[name=group]', 'Film Club');
   await page.type('input[name=library]', 'Elm Street Library');
@@ -240,7 +240,24 @@ test('every control of a group’s line is named, and names its group', async ()
   for (const box of boxes)
     assert.ok(box.parentNode.localName === 'label' && words(box.parentNode), named(box));
   const form = boxes.slice(0, 2).map((box) => words(box.parentNode));
-  assert.deepEqual(form, ['The group’s name:', 'Your library’s name, as they will see it:']);
+  assert.deepEqual(form, [
+    'The group’s name:',
+    'Your name or your library’s, as they will see it:',
+  ]);
+});
+
+// Friction found reading v1.14.0 to this build: nothing said the block is
+// for a group its lender is not in. Planted, watched failing: the button
+// posting whatever name is typed.
+test('a group this computer is in is sent to its box above, and no link is made', async () => {
+  const page = await home(ada({ borrowing: [] }));
+  await page.type('input[name=group]', ' House ');
+  await page.type('input[name=library]', 'Ada');
+  await page.press('button', 'Lend to a group');
+  assert.deepEqual(posted(page), [], 'a link was made for a group this computer is in');
+  const said =
+    'You’re in house on this computer. To lend model to it, check house under “Who can open it”, above, and press Save who can open this. A link is for a group you’re not in.';
+  assert.ok(words(row(page)).includes(said), words(row(page)));
 });
 
 const within = (el, root) => (!el ? false : el === root ? true : within(el.parentNode, root));
@@ -257,6 +274,6 @@ test('at the large fixture, the row’s words outside its list of groups do not 
   const many = await outside(
     Array.from({ length: 28 }, (_, i) => line(`Group ${i}`, [i, 0, 60 * i])),
   );
-  assert.ok(one.includes(`Lend model to a group by a link. ${BEFORE}`), one);
+  assert.ok(one.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), one);
   assert.equal(many, one);
 });

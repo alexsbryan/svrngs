@@ -28,17 +28,22 @@ on for another member to use the lend.
 
 1. Lend the program first, as [Lend what you run](lend.md) says.
 2. On your home page, under **What you lend**, press its line to open it.
-   It says: *"Lend model to a group by a link. They can use model as you
-   lend it. They cannot see your files, your other programs, or who else
-   borrows it. You can stop it any time. Anyone they pass the link to can
-   use it too, until you stop it."*
-3. Type **The group’s name:** `Film Club`, and **Your library’s name, as
-   they will see it:** `Elm Street Library`. Press **Lend to a group**.
+   It says: *"Lend model to a group you’re not in, by a link. They can use
+   model as you lend it. They cannot see your files, your other programs,
+   or who else borrows it. You can stop it any time. Anyone they pass the
+   link to can use it too, until you stop it."*
+3. Type **The group’s name:** `Film Club`, and **Your name or your
+   library’s, as they will see it:** `Elm Street Library`. Press **Lend to
+   a group**.
 4. Press **Copy the link** and send it to someone in Film Club. They post
    it where Film Club talks.
 
-Each group gets a link of its own. Your library's name stays filled in,
-so Waller Block's link is one name and one press away.
+Each group gets a link of its own. Your name stays filled in, so Waller
+Block's link is one name and one press away.
+
+The link is for a group you're not in. For a group you're in on this
+computer, check its box under **Who can open it** instead; if you type
+its name here, the page says so and makes no link.
 
 Each group then has its own line on the row, such as *"Film Club: used
 from 6 computers, last used 3 minutes ago."* It never names a person.
