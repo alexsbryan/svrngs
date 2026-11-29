@@ -69,6 +69,10 @@ from 6 computers, last used 3 minutes ago."* It never names a person.
 Paste it once on each of your computers. It stays there; you don't paste
 it again unless the library sends a new link.
 
+To take it off a computer, press **Remove** beside it. The row goes, and
+the lend no longer opens there. The library isn't told. To bring it
+back, paste the link again.
+
 The library is told your computer's key and its address, as any computer
 it talks to is. It's never told your name or who else is in your group.
 

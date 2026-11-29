@@ -1198,13 +1198,15 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
 }
 
 /// A link someone sent, and the name the person goes by in its group;
-/// no link, on `GET /join`, asks for the borrow links kept here.
+/// no link, on `GET /join`, asks for the borrow links kept here. On `POST
+/// /join`, `remove` names the lend whose kept borrow link Remove takes off.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Joining {
     link: Option<String>,
     #[serde(default)]
     person: String,
+    remove: Option<Label>,
 }
 
 /// `link`, or the page's refusal of what is not a whole one, or is
@@ -1242,15 +1244,24 @@ async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Res
 /// its folder placed as a joiner's: its name, whom this computer joined
 /// as, none when it was in already, and why its folder was not placed. A
 /// library's link is kept, as `svrngs borrow` keeps it, nothing asked:
-/// answered with its row ([`row`]).
+/// answered with its row ([`row`]). Remove takes a kept one off this
+/// computer, nothing told to its library: answered with those left.
 async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Response, Response> {
+    if let Some(label) = j.remove {
+        let removed = crate::borrow::remove(at.host.rail.root(), &label);
+        tracing::debug!(target: "home", %label, ?removed, "home: Remove pressed on a kept borrow link");
+        return Ok(removed.map_or_else(
+            |e| unkept("could not remove", "Press Remove again", &e),
+            |_| borrowed(&at),
+        ));
+    }
     let link = j.link.unwrap_or_default();
     if let Some(borrow) = Borrow::parse(&link) {
         let root = at.host.rail.root();
         let kept = crate::borrow::keep(root, &borrow).map(|_| Json(row(root, &borrow)));
         tracing::debug!(target: "home", lend = %borrow.lend, kept = kept.is_ok(), "home: a borrow link pasted, kept here or why not");
         return Ok(kept.map_or_else(
-            |e| unkept("could not keep", &e),
+            |e| unkept("could not keep", PASTE, &e),
             IntoResponse::into_response,
         ));
     }
@@ -1274,7 +1285,7 @@ fn borrowed(at: &Asking) -> Response {
     let root = at.host.rail.root();
     match crate::borrow::all(root) {
         Ok(all) => Json(all.iter().map(|b| row(root, b)).collect::<Vec<_>>()).into_response(),
-        Err(e) => unkept("cannot read", &e),
+        Err(e) => unkept("cannot read", PASTE, &e),
     }
 }
 
@@ -1286,11 +1297,15 @@ fn row(root: &std::path::Path, b: &Borrow) -> Value {
     serde_json::json!([b.label(), b.lend, b.from, b.to, stopped])
 }
 
-/// A link a library sent that this computer `could` not keep or read back.
-fn unkept(could: &str, error: &std::io::Error) -> Response {
-    tracing::error!(target: "home", could, %error, "home: refused — a borrow link not kept here, or not read back");
+/// The fix for a borrow link not kept here, or not read back.
+const PASTE: &str = "Paste the link again";
+
+/// A link a library sent that this computer `could` not keep, read back
+/// or remove, and the `fix`.
+fn unkept(could: &str, fix: &str, error: &std::io::Error) -> Response {
+    tracing::error!(target: "home", could, %error, "home: refused — a borrow link not kept here, not read back, or not removed");
     LendRefusal::fault(format!(
-        "This computer {could} a link a library sent ({error}). Paste the link again."
+        "This computer {could} a link a library sent ({error}). {fix}."
     ))
 }
 

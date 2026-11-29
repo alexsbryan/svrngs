@@ -1288,12 +1288,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # borrow link kept at once, the "Lent to your group" list with Open, and a
 # stopped link said in its row; inside the operator's raise above, what
 # is unused given back. 29,556; JavaScript 9,010.
+# Remove on each kept borrow link (borrow-remove, 2026-11-28): the link
+# and its stopped mark taken off this computer from the home page
+# (borrow.rs +13, home.rs +10; join.js +13, join-form.js +2); inside
+# the operator's raise above. 29,579; JavaScript 9,025.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29557,
+    ".": 29580,
 
-    "js": 9011,
+    "js": 9026,
 
     "swift": 1,
 }

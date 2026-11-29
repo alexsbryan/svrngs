@@ -1266,3 +1266,79 @@ async fn the_home_page_keeps_a_pasted_link_and_lists_it() {
     );
     assert_eq!(paged(&b, "/join", Some(&pasted)).await, (200, stopped));
 }
+
+/// Remove on the home page takes a kept link off this computer: the list
+/// no longer carries it, the lend no longer opens from here, and the same
+/// link pasted again is kept as before. A stopped link's mark goes with
+/// it, so pasting it again is a fresh paste, judged by its library anew.
+#[tokio::test]
+async fn the_home_page_removes_a_kept_link_and_its_stopped_mark() {
+    let (world, _heads, film) = library(&[]).await;
+    let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
+    let label = world.label("model");
+    let (b, b_dir) = member(&world, 71, |_| {}).await;
+    let pasted = serde_json::json!({ "link": film.encode() }).to_string();
+    let remove = serde_json::json!({ "remove": label.as_str() }).to_string();
+    let kept = b_dir.path().join("borrowed");
+    let files = || {
+        let names = std::fs::read_dir(&kept)
+            .unwrap()
+            .map(|f| f.unwrap().file_name());
+        names
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(paged(&b, "/join", Some(&pasted)).await.0, 200);
+    let (head, _) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(head.starts_with("HTTP/1.1 200"), "the lend opens: {head}");
+    let (status, left) = paged(&b, "/join", Some(&remove)).await;
+    assert_eq!(
+        (status, left),
+        (200, serde_json::json!([])),
+        "Remove answers those left"
+    );
+    assert_eq!(paged(&b, "/join", None).await, (200, serde_json::json!([])));
+    assert_eq!(files(), Vec::<String>::new(), "nothing of the link is kept");
+    let (head, body) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 404"),
+        "no longer opens here: {head}\n{body}"
+    );
+
+    let (status, row) = paged(&b, "/join", Some(&pasted)).await;
+    assert_eq!(
+        (status, &row[4]),
+        (200, &serde_json::Value::Null),
+        "{row:#}"
+    );
+    let (head, _) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "pasted again, it opens: {head}"
+    );
+
+    let taken = lend::mutate(dir, &model, |l| {
+        l.terms.keys.retain(|k| k.name != "Film Club")
+    });
+    assert!(taken.unwrap());
+    let (head, _) = at_origin(&b, &label, "GET", "/x").await;
+    assert!(head.starts_with("HTTP/1.1 403"), "stopped: {head}");
+    let (_, row) = paged(&b, "/join", None).await;
+    assert_eq!(row[0][4], serde_json::json!(film.said_stopped()), "{row:#}");
+    assert_eq!(
+        files().len(),
+        2,
+        "the link and its stopped mark: {:?}",
+        files()
+    );
+    let (status, left) = paged(&b, "/join", Some(&remove)).await;
+    assert_eq!((status, left), (200, serde_json::json!([])));
+    assert_eq!(
+        files(),
+        Vec::<String>::new(),
+        "the stopped mark went with it"
+    );
+    let (_, row) = paged(&b, "/join", Some(&pasted)).await;
+    assert_eq!(row[4], serde_json::Value::Null, "a fresh paste: {row:#}");
+}

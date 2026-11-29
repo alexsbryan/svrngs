@@ -5,10 +5,13 @@
 // rings/current/LENDING_CLUB_BORROW.md, "What the borrower does" 1 to 4,
 // B7). `POST /join`'s row and `GET /join`'s rows are recorded in the shape
 // home.rs `row` writes; tests/door/borrow.rs
-// `the_home_page_keeps_a_pasted_link_and_lists_it` holds the node's half.
+// `the_home_page_keeps_a_pasted_link_and_lists_it` and
+// `the_home_page_removes_a_kept_link_and_its_stopped_mark` hold the node's
+// half.
 //
-// Plant, watched failing in join.js, then put back, named in the commit
-// that brought these laws: a pasted borrow link treated as a group's.
+// Plants, watched failing in join.js, then put back, named in the commits
+// that brought these laws: a pasted borrow link treated as a group's; a
+// Remove that asks nothing of the node.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -73,7 +76,7 @@ for (const layout of ['/', '/?ui=a'])
     );
     assert.equal(page.all('input[name=link]')[0].value, '', 'the box is empty again');
     if (layout === '/') await page.press('a', 'Groups');
-    assert.equal(words(borrowed(page).querySelector('ul')), `${SAYS} Open model`);
+    assert.equal(words(borrowed(page).querySelector('ul')), `${SAYS} Open model Remove`);
     await page.press('#borrowed a', 'Open model');
     assert.deepEqual(page.went.at(-1), ['link', `/to?lend=${LABEL}`, '_blank']);
     assert.deepEqual(page.unanswered, []);
@@ -83,7 +86,7 @@ test('a link its library stopped says so in its Open’s place, pasted or listed
   const stopped = [...ROW.slice(0, 4), STOPPED];
   const kept = { rows: [stopped] };
   const page = await open(`${AT}/?ui=a`, bo(kept, { 'POST /join': () => stopped }));
-  assert.equal(words(borrowed(page).querySelector('ul')), STOPPED);
+  assert.equal(words(borrowed(page).querySelector('ul')), `${STOPPED} Remove`);
   assert.deepEqual(page.all('#borrowed a'), [], 'nothing to open');
   await page.type('input[name=link]', LINK);
   assert.equal(words(page.all('#join p')[1]), STOPPED);
@@ -126,12 +129,61 @@ test('the list names each Open, shows no key, pass, address or other group, and 
   assert.equal(said, 'Lent to your group');
   const links = page.all('#borrowed a');
   assert.equal(links.length, 40);
+  const removes = page.all('#borrowed button');
+  assert.equal(removes.length, 40);
   for (const [i, a] of links.entries()) {
     assert.equal(words(a), `Open thing${i}`);
+    assert.equal(words(removes[i]), 'Remove');
+    assert.equal(removes[i].attributes['aria-label'], `Remove thing${i}, lent to Film Club`);
+    assert.equal(removes[i].attributes.type, 'button');
     const by = page.document.getElementById(a.attributes['aria-describedby']);
     assert.equal(words(by), `thing${i}, lent to “Film Club” by “Elm Street Library”.`);
   }
   const shown = words(borrowed(one));
   for (const never of [BO, LABEL, 'key', 'pass', 'localhost', '://', 'Waller'])
     assert.ok(!shown.toLowerCase().includes(never.toLowerCase()), `${never}: ${shown}`);
+});
+
+test('Remove takes a kept link off this computer, working or stopped, and the row goes at once', async () => {
+  const waller = [`${'c'.repeat(52)}mdl`, 'model', 'Elm Street Library', 'Waller Block', STOPPED];
+  const kept = { rows: [ROW, waller] };
+  const page = await open(
+    `${AT}/?ui=a`,
+    bo(kept, {
+      'POST /join': ({ remove }) => {
+        kept.rows = kept.rows.filter(([label]) => label !== remove);
+        return kept.rows;
+      },
+    }),
+  );
+  const names = page.all('#borrowed button').map((b) => b.attributes['aria-label']);
+  assert.deepEqual(names, [
+    'Remove model, lent to Film Club',
+    'Remove model, lent to Waller Block',
+  ]);
+  const reads = page.asked.length;
+  await page.press('#borrowed button', 'Remove');
+  assert.deepEqual(
+    page.asked.slice(reads),
+    [['POST', '/join', { remove: LABEL }]],
+    'nothing else asked',
+  );
+  assert.equal(words(borrowed(page).querySelector('ul')), `${STOPPED} Remove`);
+  assert.deepEqual(kept.rows, [waller], 'its link no longer kept');
+  await page.press('#borrowed button', 'Remove');
+  assert.equal(borrowed(page), undefined, 'the last one removed, nothing is drawn');
+  assert.deepEqual(kept.rows, []);
+  assert.deepEqual(page.unanswered, []);
+});
+
+test('a link that could not be removed stays listed, and why is said below the list', async () => {
+  const why =
+    'This computer could not remove a link a library sent (disk full). Press Remove again.';
+  const page = await open(
+    `${AT}/?ui=a`,
+    bo({ rows: [ROW] }, { 'POST /join': { status: 500, body: { error: why } } }),
+  );
+  await page.press('#borrowed button', 'Remove');
+  assert.equal(words(borrowed(page).querySelector('ul')), `${SAYS} Open model Remove`);
+  assert.equal(words(page.all('#borrowed p')[0]), why);
 });

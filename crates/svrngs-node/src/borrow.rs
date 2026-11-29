@@ -191,6 +191,23 @@ pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>
     link.map(Some).ok_or_else(odd)
 }
 
+/// The link kept for the lend `label` taken off the computer whose data is
+/// `root`, its stopped mark first: whether one was kept. Nothing is told
+/// to its library, and the same link pasted again is kept as any is.
+pub fn remove(root: &Path, label: &Label) -> std::io::Result<bool> {
+    let gone = |path: std::path::PathBuf| match std::fs::remove_file(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        done => done,
+    };
+    let link = kept(root, label)?;
+    if let Some(link) = &link {
+        gone(link.mark(root))?;
+        gone(root.join(KEPT).join(label.as_str()))?;
+    }
+    tracing::debug!(target: "borrow", %label, kept = link.is_some(), "borrow: a kept link removed from this computer, or none was kept");
+    Ok(link.is_some())
+}
+
 /// Every link kept on the computer whose data is `root`, by its lend's
 /// label: none where none was pasted, and the fault of the first kept
 /// file that does not read back ([`kept`]), never a list missing it.

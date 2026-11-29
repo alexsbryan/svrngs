@@ -162,31 +162,51 @@ export const JOIN = (home) => ({
   },
 });
 
+// The links kept here, as the answer to ask `serial` of the list.
+/** @param {number} serial */
+const answered = (serial) => (/** @type {Borrowed[]} */ rows) => ({
+  type: /** @type {const} */ ('answered'),
+  n: serial,
+  rows,
+  why: `${rows.length} kept`,
+});
+
+// The list read, or read again; its answer clears why a link was not removed.
+const listed = reads({
+  region: 'borrowed',
+  start: 'read',
+  reading: 'reading',
+  done: 'answered',
+  at: 'read',
+  fields: ['rows', 'unremoved'],
+  taker: 'what a library lent',
+});
+
 /**
- * The list's state: where its read is, the links kept here, and why they
- * could not be read.
- * @typedef {{ at: { borrowed: 'reading' | 'read' | 'unread' }, asked?: Record<string, number>, rows?: Borrowed[], why?: string }} Kept
+ * The list's state: where its read is, the links kept here, why they
+ * could not be read, and why one was not removed, until the list is read.
+ * @typedef {{ at: { borrowed: 'reading' | 'read' | 'unread' }, asked?: Record<string, number>, rows?: Borrowed[], why?: string, unremoved?: string }} Kept
  */
 
 /**
  * BORROWED, the machine of "Lent to your group" (join-form.js `Lent`): the
  * links kept here, read by `GET /join` with no link (home.rs `borrowed`),
- * each read counted, so an older answer is refused by name.
- * @type {Machine<Kept, { type: 'read' } | { type: 'answered', n: number, rows: Borrowed[], why: string } | { type: 'unread', n: number, why: string }, { run: 'read', n: number, failed: 'unread' }>}
+ * each read counted, so an older answer is refused by name. Remove on a
+ * row takes its link off this computer (`POST /join {remove}`), answered
+ * as a read is, with the links left.
+ * @type {Machine<Kept, { type: 'read' } | { type: 'remove', label: string } | { type: 'answered', n: number, rows: Borrowed[], why: string } | { type: 'unread' | 'unremoved', n: number, why: string }, { run: 'read', n: number, failed: 'unread' } | { run: 'remove', label: string, n: number, failed: 'unremoved' }>}
  */
 export const BORROWED = {
   states: { borrowed: ['reading', 'read', 'unread'] },
   io: {
-    read: ({ n }) =>
-      get('/join').then((rows) => ({ type: 'answered', n, rows, why: `${rows.length} kept` })),
+    read: ({ n }) => get('/join').then(answered(n)),
+    remove: ({ label, n }) => post('/join', { remove: label }).then(answered(n)),
   },
-  step: reads({
-    region: 'borrowed',
-    start: 'read',
-    reading: 'reading',
-    done: 'answered',
-    at: 'read',
-    fields: ['rows'],
-    taker: 'what a library lent',
-  }),
+  step: (state, message) => {
+    if (message.type === 'unremoved') return go(state, {}, { unremoved: message.why });
+    if (message.type !== 'remove') return listed(state, message);
+    const [asked, serial] = ask(state, 'borrowed');
+    const removing = { run: 'remove', label: message.label, n: serial, failed: 'unremoved' };
+    return go(state, {}, { asked }, removing);
+  },
 };
