@@ -645,7 +645,9 @@ piece passed on as the app's worker sends it and read no faster than its
 asker reads (whole, where a browser hands no stream across a port). Every document and
 worker, a navigation, a frame or a worker's script, comes from the lend,
 under the policy svrngs serves it with and with the session's client in
-it, since an answer's headers set a document's or a worker's policy. With
+it, since an answer's headers set a document's or a worker's policy. The
+client goes in a whole page alone: a part of a page, a 206, is passed on
+as it came, so the bytes it names are the bytes it holds (`wholePage`). With
 no page open the lend answers everything, and the realm's stand-ins for
 `clients`, `registration` and `skipWaiting` do nothing (`home/session.js`
 `realmKept`, `SUBRESOURCES`). svrngs's worker keeps its realms in memory,

@@ -1,4 +1,4 @@
-import { session, proof, hex, Browser, browserAuthority } from '/svrngs-session.js';
+import { session, proof, hex, Browser, browserAuthority, wholePage } from '/svrngs-session.js';
 // An app's own worker's realm, svrngs's side of it.
 import { preluded, realmAnswer, realmKept, realmScript, realmsAsked } from '/svrngs-session.js';
 
@@ -81,11 +81,7 @@ async function served(fetchEvent, url) {
   if (answer) return answer;
   const response = await authenticated(fetchEvent.request, intent);
   if (script) return preluded(response, script);
-  if (
-    url.hostname === 'svrngs.localhost' ||
-    fetchEvent.request.method !== 'GET' ||
-    !response.headers.get('content-type')?.includes('text/html')
-  )
+  if (url.hostname === 'svrngs.localhost' || !wholePage(fetchEvent.request, response))
     return response;
   return withClient(response);
 }

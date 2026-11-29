@@ -109,6 +109,20 @@ const wholeTab = (request) =>
   request.mode === 'navigate' &&
   request.destination === 'document';
 
+/**
+ * Whether `response` to `request` is a whole page, which alone takes
+ * svrngs's script in its head (session-worker.js `withClient`, lend.js
+ * `shimmed`): a GET's text/html that names no part of itself. A part of a
+ * page, a 206, is passed on as it came, so the bytes it names are the
+ * bytes it holds.
+ * @param {Request} request
+ * @param {Response} response
+ */
+export const wholePage = (request, response) =>
+  request.method === 'GET' &&
+  !response.headers.has('content-range') &&
+  (response.headers.get('content-type') ?? '').includes('text/html');
+
 // ── an app's own worker, in a realm of its own ────────────────────────────
 //
 // An app that registers a service worker is given a dedicated worker its

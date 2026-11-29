@@ -66,6 +66,7 @@ import {
   realmKept,
   realmScript,
   realmsAsked,
+  wholePage,
 } from './session.js?v=__VERSION__';
 /** @import { Handoff, Passed } from './authority.js?v=__VERSION__' */
 /** @import { Dialled, Direct, Endpoint } from './wasm/svrngs_web.js?v=__VERSION__' */
@@ -1037,8 +1038,7 @@ function served(asked, res, set) {
   // What its pages may read now, for the shim to take in before the page
   // reads the answer: Immich reads its sign-in's cookie unreloaded.
   if (set) headed.set(PAGE_COOKIES, cookieFor(asked.jar, '/', true));
-  const type = res.headers.get('content-type') ?? '';
-  const html = asked.request.method === 'GET' && type.includes('text/html');
+  const html = wholePage(asked.request, res);
   /** @param {BodyInit | null | undefined} body */
   const asIs = (body) =>
     new Response(body, { status: res.status, statusText: res.statusText, headers: headed });

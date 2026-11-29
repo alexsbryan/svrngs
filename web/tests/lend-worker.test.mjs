@@ -41,6 +41,7 @@ import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ed25519, framing, fromHex, holderMatches, signerFor } from '../authority.js?v=__VERSION__';
 import { silent, unreached } from '../../crates/svrngs-node/src/home/question.js?v=__VERSION__';
+import { wholePage } from '../../crates/svrngs-node/src/home/session.js?v=__VERSION__';
 
 register('./pages/layout.mjs', import.meta.url);
 const { takes: among } = await import('../page/among.js?v=__VERSION__');
@@ -587,6 +588,7 @@ function lendWorker({ lends, door = () => assert.fail('no door asked'), unreache
     },
     trace: (line) => traced.push(line),
     framing,
+    wholePage,
     silent,
     unreached,
     crypto,
@@ -1044,4 +1046,31 @@ test('a lent page is told the lends it reads and who did not answer, never the p
     ],
     unanswered: ['dee'],
   });
+});
+
+// A part of a lend's page, a 206, names the bytes it holds, so it is
+// passed on as it came: the shim goes in a whole page alone (session.js
+// `wholePage`).
+test('a part of a page is passed on as it came, and a whole page takes the shim', async () => {
+  const html = '<!doctype html><html><head><title>t</title></head><body>hello</body></html>';
+  const worker = lendWorker({
+    lends: [page],
+    door: ({ headers }) =>
+      headers.has('range')
+        ? new Response(html.slice(0, 40), {
+            status: 206,
+            headers: { 'content-type': 'text/html', 'content-range': `bytes 0-39/${html.length}` },
+          })
+        : new Response(html, { headers: { 'content-type': 'text/html' } }),
+  });
+  const part = await read(
+    await worker.fetched(`${ORIGIN}/a.html`, { headers: { range: 'bytes=0-39' } }),
+  );
+  assert.equal(part.status, 206);
+  assert.equal(part.contentRange, `bytes 0-39/${html.length}`);
+  assert.equal(new TextDecoder().decode(part.bytes), html.slice(0, 40));
+  const whole = new TextDecoder().decode(
+    (await read(await worker.fetched(`${ORIGIN}/a.html`))).bytes,
+  );
+  assert.match(whole, /<head><script src="\/shim\.js/);
 });
