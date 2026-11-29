@@ -218,15 +218,9 @@ elif reached playback; then echo "never-ran  WebKit's seeks back to back, a rate
 # with why (`step`, above); release.sh is where its silence fails. A
 # failure with it answering is ours.
 step "internet" cargo test -p svrngs --test internet
-# An existing install reaches a complete new one by its usual path
-# (crates/svrngs/tests/upgrade): the last release's own test binary, its
-# own `svrngs update` taking this build from a page on 127.0.0.1 that the
-# tests' key signs, then one start, after which Keeper is beside svrngs and
-# both answer, with no restart and no step more. gate.sh makes the last
-# release once a checkout and builds this one trusting that key in
-# target/upgrade/, so no other step's build does; cold, both builds take
-# minutes.
-step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh
+# First use on the candidate; the previous release's browser update with
+# real group data and a friend still on it; and the V1.13.3 Keeper migration.
+step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 rm -f /tmp/svrngs-check.$$; echo "note       took $SECONDS s in all"
 exit $failed

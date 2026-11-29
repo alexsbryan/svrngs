@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -25,6 +25,8 @@ const CLIENT_KEY = 'pantry-test-interface';
 // This computer's own data dir is never read: a test's pantry asks only
 // the stand-in svrngs it is handed. On a computer whose svrngs wrote its
 // `token`, a friend's lend was sent that real token (2026-11-02).
+// A fresh checkout has no target/ until something builds there.
+mkdirSync(join(process.cwd(), 'target'), { recursive: true });
 process.env.SVRNGS_DIR = mkdtempSync(join(process.cwd(), 'target', 'pantry-home-'));
 const fetch = (url, init = {}) => {
   const key = clients.get(new URL(url).origin);
@@ -96,12 +98,15 @@ function svrngsOf(record) {
 }
 
 /** The record's stand-in; `held(n)` keeps its nth `/v1/lends` answer until it resolves. */
-async function group(lends, unlisted = {}, { held } = {}) {
+async function group(lends, unlisted = {}, { held, older = [] } = {}) {
   let asked = 0;
   const record = await standin(async (req, res) => {
     if (req.url === '/v1/groups') {
       return json(res, 200, {
-        groups: [...new Set(lends.map((l) => l.group))].map((id) => ({ id, name: id })),
+        groups: [
+          ...older.map((id) => ({ id, name: id, older: `${id} was made by an older svrngs` })),
+          ...[...new Set(lends.map((l) => l.group))].map((id) => ({ id, name: id })),
+        ],
       });
     }
     const at = new URL(req.url, 'http://record');
@@ -109,6 +114,8 @@ async function group(lends, unlisted = {}, { held } = {}) {
       asked += 1;
       if (held) await held(asked);
       const namespace = at.searchParams.get('namespace');
+      // svrngs answers 410 for a group an older svrngs made: nothing in it changes.
+      if (older.includes(namespace)) return json(res, 410, { error: 'made by an older svrngs' });
       fsLends(
         res,
         lends.filter((l) => l.group === namespace),
@@ -282,6 +289,27 @@ test('list names each lend by asking it, with whose computer, its address and it
   assert.equal(by.cy.protocol, 'neither');
   assert.match(by.cy.why, /\/v1\/models/);
   assert.match(by.cy.why, /MCP/);
+});
+
+test('a group an older svrngs made lends nothing, and the rest are still listed', async (t) => {
+  const ana = await modelLend({ id: 'coder' });
+  const lend = { group: 'g1', name: 'ana-coder', person: 'ana', origin: ana.origin };
+  const record = await group(
+    [{ ...lend, kind: 'llama-server', limit: null, using: 0 }],
+    {},
+    {
+      older: ['g0'],
+    },
+  );
+  t.after(() => Promise.all([ana.close(), record.close()]));
+
+  const found = await list({ record: record.client });
+
+  assert.deepEqual(
+    found.lends.map((l) => [l.group, l.models[0].as]),
+    [['g1', 'ana/coder']],
+  );
+  assert.ok(!record.requests.some((r) => r.path.includes('namespace=g0')));
 });
 
 // C2: one address, routed by model, every endpoint, everything else untouched.
@@ -989,4 +1017,227 @@ test("a client's Authorization and Cookie never reach a friend's lend", async (t
   assert.equal(heard.headers.authorization, undefined);
   assert.equal(heard.headers.cookie, undefined);
   assert.equal(heard.headers['x-keep-me'], 'yes', 'everything else still passes');
+});
+
+/** A lend that answers no protocol the pantry asks by, only paths of its own. */
+function pathLend() {
+  return standin(async (req, res) => {
+    if (req.url.startsWith('/v1/systemone') || req.url === '/health' || req.url === '/') {
+      res.writeHead(req.url === '/health' ? 204 : 207, {
+        'content-type': 'application/json',
+        'x-lend-own': 'kept',
+      });
+      return res.end(req.url === '/health' ? undefined : JSON.stringify({ path: req.url }));
+    }
+    json(res, 404, { error: 'not me' });
+  });
+}
+
+/** How many requests a lend was sent, the pantry's asks by protocol apart. */
+const sent = (to) => to.requests.filter((r) => r.path !== '/v1/models' && r.path !== '/mcp').length;
+
+const lend = (person, name, at, more = {}) => ({
+  group: 'g',
+  name,
+  person,
+  origin: at.origin,
+  kind: 'x',
+  limit: null,
+  using: 0,
+  ...more,
+});
+
+// What it found, as data: `list`'s own structure, on the address.
+test('GET /pantry/lends is what list found, as data, behind the same key', async (t) => {
+  const ana = await standin((req, res) =>
+    req.url === '/v1/models'
+      ? json(res, 200, {
+          object: 'list',
+          data: [{ id: 'painter', architecture: { output_modalities: ['image'] } }],
+        })
+      : json(res, 404, { error: 'not me' }),
+  );
+  const sam = await toolLend([{ name: 'whoami', annotations: { readOnlyHint: true } }]);
+  const cy = await silent();
+  const record = await group(
+    [lend('ana', 'ana-painter', ana), lend('sam', 'sam-tools', sam), lend('cy', 'cy-odd', cy)],
+    { unanswered: ['fay'] },
+  );
+  let now = 1_000_000;
+  const clock = () => now;
+  const at = await pantry({ record: record.client, clock });
+  t.after(() => Promise.all([ana.close(), sam.close(), cy.close(), record.close(), at.close()]));
+
+  const keyless = await wire(`${at.url}/pantry/lends`);
+  assert.equal(keyless.status, 401, 'the same key as every other route');
+  await keyless.body?.cancel();
+
+  await (await fetch(`${at.url}/pantry/lends`)).body?.cancel();
+  now += 2000;
+  const answer = await fetch(`${at.url}/pantry/lends`);
+  assert.equal(answer.status, 200);
+  assert.match(answer.headers.get('content-type'), /^application\/json/);
+  assert.equal(answer.headers.get('x-pantry-looked'), '2s');
+  const found = await answer.json();
+  assert.deepEqual(
+    found,
+    JSON.parse(JSON.stringify(await list({ record: record.client, clock }))),
+    'the structure list returns, nothing added or dropped',
+  );
+
+  const by = Object.fromEntries(found.lends.map((l) => [l.handle, l]));
+  assert.deepEqual(
+    [by.ana.person, by.ana.group, by.ana.name, by.ana.protocol],
+    ['ana', 'g', 'ana-painter', 'model'],
+  );
+  assert.equal(by.ana.models[0].as, 'ana/painter');
+  assert.deepEqual(
+    by.ana.models[0].architecture,
+    { output_modalities: ['image'] },
+    "the server's own model fields",
+  );
+  assert.equal(by.ana.looked, 2, 'when it last answered');
+  assert.deepEqual(
+    by.sam.tools.map((x) => [x.name, x.effect]),
+    [['whoami', 'read-only']],
+  );
+  assert.equal(by.cy.protocol, 'neither');
+  assert.match(by.cy.why, /\/v1\/models/);
+  assert.deepEqual(found.unlisted, [{ person: 'fay', why: 'asleep', group: 'g' }]);
+});
+
+// A route for a request that names no model: by its path, to that lend's path as is.
+test('a request whose body names no model reaches the lend its path names, as is', async (t) => {
+  const cy = await pathLend();
+  const record = await group([lend('cy', 'megatron', cy)]);
+  const at = await pantry({ record: record.client });
+  t.after(() => Promise.all([cy.close(), record.close(), at.close()]));
+
+  const asked = JSON.stringify({ state: { a: 1 }, files: [], questions: ['what next?'] });
+  const answer = await fetch(`${at.url}/cy/megatron/v1/systemone?trace=1`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie: 'mine=1',
+      'x-svrngs-append': 'sign-this',
+      'x-own': 'kept',
+    },
+    body: asked,
+  });
+  assert.equal(answer.status, 207, "the lend's own status");
+  assert.equal(answer.headers.get('x-lend-own'), 'kept');
+  assert.equal(answer.headers.get('x-pantry-person'), 'cy');
+  assert.equal(answer.headers.get('x-pantry-lend'), 'megatron');
+  assert.match(answer.headers.get('x-pantry-looked'), /^\d+s$/);
+  assert.deepEqual(await answer.json(), { path: '/v1/systemone?trace=1' });
+
+  assert.equal(cy.requests.length, 1, 'asked once, and never by a protocol first');
+  const [seen] = cy.requests;
+  assert.equal(seen.method, 'POST');
+  assert.equal(seen.path, '/v1/systemone?trace=1');
+  assert.equal(seen.body.toString(), asked, 'the body, byte for byte');
+  assert.equal(seen.headers['x-own'], 'kept');
+  assert.equal(seen.headers.cookie, undefined);
+  assert.equal(seen.headers['x-svrngs-append'], undefined);
+  assert.notEqual(
+    seen.headers.authorization,
+    `Bearer ${CLIENT_KEY}`,
+    "the pantry's key stays here",
+  );
+
+  const health = await fetch(`${at.url}/cy/megatron/health`);
+  assert.equal(health.status, 204);
+  assert.deepEqual([cy.requests[1].method, cy.requests[1].path], ['GET', '/health']);
+  assert.equal(cy.requests[1].body.length, 0);
+
+  await (await fetch(`${at.url}/cy/megatron`)).body?.cancel();
+  assert.equal(cy.requests[2].path, '/', 'no path after the lend is its root');
+  await (await fetch(`${at.url}/cy/megatron?x=1`)).body?.cancel();
+  assert.equal(cy.requests[3].path, '/?x=1');
+});
+
+test('a path that names no one lend is refused with what would be right, and reaches nobody', async (t) => {
+  const first = await pathLend();
+  const second = await pathLend();
+  const ana = await pathLend();
+  const record = await group(
+    [
+      lend('sam', 'megatron', first, { key: 'aa'.repeat(32) }),
+      lend('sam', 'megatron', second, { key: 'bb'.repeat(32) }),
+      lend('ana', 'coder', ana),
+      lend('ana', 'images', ana),
+    ],
+    { unanswered: ['fay'] },
+  );
+  const at = await pantry({ record: record.client });
+  t.after(() =>
+    Promise.all([first.close(), second.close(), ana.close(), record.close(), at.close()]),
+  );
+  const ask = async (path) => {
+    const res = await fetch(`${at.url}${path}`, { method: 'POST', body: '{"questions":[]}' });
+    return [res.status, await res.json()];
+  };
+
+  // Two people of one name: the bare name is refused with both handles,
+  // and each handle reaches its own computer.
+  const [twice, both] = await ask('/sam/megatron/v1/systemone');
+  assert.equal(twice, 409);
+  assert.match(both.error, /2 people in your groups are called sam/);
+  assert.equal(both.handles.length, 2);
+  for (const handle of both.handles) assert.match(both.error, new RegExp(handle));
+  assert.equal(sent(first) + sent(second), 0, 'neither is guessed at');
+  const byHandle = Object.fromEntries(
+    (await list({ record: record.client })).lends.map((l) => [l.origin, l.handle]),
+  );
+  assert.equal((await ask(`/${byHandle[first.origin]}/megatron/v1/systemone`))[0], 207);
+  assert.deepEqual([sent(first), sent(second)], [1, 0]);
+  assert.equal((await ask(`/${byHandle[second.origin]}/megatron/v1/systemone`))[0], 207);
+  assert.deepEqual([sent(first), sent(second)], [1, 1]);
+
+  // A lend that person does not lend: their lends are named.
+  const [missing, none] = await ask('/ana/megatron/v1/systemone');
+  assert.equal(missing, 404);
+  assert.match(none.error, /ana lends nothing called megatron/);
+  assert.deepEqual(none.lends, ['coder', 'images']);
+
+  // The second segment is the lend's whole name, never part of a path.
+  assert.equal((await ask('/ana/v1/systemone'))[0], 404);
+  assert.equal((await ask('/ana/coder%2Fv1/systemone'))[0], 404);
+
+  // A person whose computer did not answer is named with why.
+  const [asleep, fay] = await ask('/fay/megatron/v1/systemone');
+  assert.equal(asleep, 503);
+  assert.match(fay.error, /fay's computer did not answer \(asleep\)/);
+
+  // A path that names nobody the record holds, and no model: both forms are said.
+  const [unknown, neither] = await ask('/v1/systemone');
+  assert.equal(unknown, 400);
+  assert.match(neither.error, /names its model in its body, or its lend by its path/);
+  assert.match(neither.error, /\/<person>\/<lend>\/<path>/);
+
+  // The rest of the path stays at the lend.
+  const [away, why] = await ask('/ana/coder//elsewhere.example/v1');
+  assert.equal(away, 400);
+  assert.match(why.error, /never another authority/);
+  assert.equal(sent(ana), 0, 'nothing refused reached a lend');
+});
+
+test('a body that names a model is routed by it, whatever its path', async (t) => {
+  // A person and a lend named as an API path's first two segments take no
+  // request that names its model: the body decides, never a friend's name.
+  const v1 = await pathLend();
+  const ana = await modelLend({ id: 'coder', reply: 'from ana' });
+  const record = await group([lend('v1', 'chat', v1), lend('ana', 'ana-coder', ana)]);
+  const at = await pantry({ record: record.client });
+  t.after(() => Promise.all([v1.close(), ana.close(), record.close(), at.close()]));
+
+  const answer = await (
+    await fetch(`${at.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'ana/coder', messages: [{ role: 'user', content: 'hi' }] }),
+    })
+  ).json();
+  assert.equal(answer.choices[0].message.content, 'from ana');
+  assert.equal(sent(v1), 0, "v1's lend was sent no chat");
 });

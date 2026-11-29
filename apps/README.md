@@ -15,8 +15,9 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 rings, each by its own key; its fixture backend so far).
 
 **Yours alone**: a program on your computer, for you, that asks svrngs.
-`pantry/` (every friend's model behind one address) and `grapevine/` (asks
-carried group to group).
+`pantry/` (every friend's model behind one address), `model-kit/` (eight
+jobs for friends to host, and a page of which answer now, built on the
+pantry) and `grapevine/` (asks carried group to group).
 
 **Kept by the group**: `give/`, which keeps an app on one member's computer
 at a time.

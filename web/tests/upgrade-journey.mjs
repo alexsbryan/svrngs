@@ -1,0 +1,273 @@
+// Real home pages and signed downloads. The login service is simulated:
+// re-exec the installed path on exit 75, and never restart a failed update.
+import assert from 'node:assert/strict';
+import { execFile as exec, spawn } from 'node:child_process';
+import { openSync, closeSync } from 'node:fs';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { arrived, launch } from './page.mjs';
+
+const [archive, world, mode] = process.argv.slice(2);
+const run = promisify(exec);
+const live = new Set();
+const logs = [];
+const limit = { timeout: 30_000 };
+
+async function until(what, read) {
+  const end = Date.now() + limit.timeout;
+  let why;
+  do {
+    try {
+      return await read();
+    } catch (err) {
+      why = err;
+      await delay(200);
+    }
+  } while (Date.now() < end);
+  throw new Error(what, { cause: why });
+}
+
+function computer(name) {
+  const home = join(world, name);
+  const dir = join(home, '.svrngs');
+  const env = {
+    HOME: home,
+    SVRNGS_DIR: dir,
+    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    RUST_LOG: 'home=debug,update=debug',
+  };
+  const program = join(home, 'launcher', 'svrngs');
+  const log = join(home, 'node.log');
+  logs.push(log);
+  const cli = async (...args) => (await run(program, args, { env, timeout: 10_000 })).stdout.trim();
+  let starts = 0;
+  let failure;
+  function start() {
+    starts++;
+    const fd = openSync(log, 'a');
+    const child = spawn(program, { env, stdio: ['ignore', fd, fd] });
+    closeSync(fd);
+    live.add(child);
+    child.on('error', (e) => (failure = e));
+    child.on('close', (code) => {
+      if (!live.delete(child)) return;
+      if (code === 75 && starts === 1) start();
+      else failure = new Error(`${name} exited ${code} after ${starts} starts`);
+    });
+  }
+  const groups = async () => JSON.parse(lastLine(await cli('ask', '/v1/groups'))).groups;
+  start();
+  return {
+    starts: () => starts,
+    assertRunning: () => assert.ifError(failure),
+    release: () => readFile(join(dir, 'release'), 'utf8'),
+    open: async () => {
+      await until(`${name} is ready`, groups);
+      return lastLine(await cli('open', '--print'))
+        .split(' ')
+        .at(-1);
+    },
+    groups,
+  };
+}
+
+function lastLine(text) {
+  // The release test executable prints libtest's header before the real CLI.
+  return text.split('\n').at(-1);
+}
+
+async function fileOn(folder, name, text) {
+  await until(`${name} arrives in ${folder}`, async () =>
+    assert.equal(await readFile(join(folder, name), 'utf8'), text),
+  );
+}
+
+let menuReads = 0;
+const app = http.createServer((req, res) => {
+  // What the actual app receives, independently of what the home page claims.
+  if (req.url === '/' && req.headers['x-svrngs-person'] === 'Bo') menuReads++;
+  res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+  res.end(
+    JSON.stringify({
+      menu: 'Pizza menu',
+      person: req.headers['x-svrngs-person'],
+      key: req.headers['x-svrngs-key'],
+    }),
+  );
+});
+const get = join(world, 'site', 'get');
+const waiting = join(world, 'signed-release');
+await rename(get, waiting);
+const { context, close } = await launch('chromium', { unopened: true, b: true });
+try {
+  // Use a port inside the range scanned by “Already running here”.
+  for (let port = 38000; ; port++) {
+    try {
+      await new Promise((resolve, reject) => {
+        app.once('error', reject);
+        app.listen(port, '127.0.0.1', resolve);
+      });
+      app.removeAllListeners('error');
+      break;
+    } catch (err) {
+      if (err.code !== 'EADDRINUSE' || port >= 38100) throw err;
+    }
+  }
+  const sam = computer('sam');
+  const bo = computer('bo');
+  const host = await context.newPage();
+  const friend = await context.newPage();
+  for (const [person, page] of [
+    [sam, host],
+    [bo, friend],
+  ]) {
+    page.setDefaultTimeout(limit.timeout);
+    await page.goto(await person.open());
+    await arrived(page);
+    assert.deepEqual(await person.groups(), [], 'each computer starts with no groups');
+  }
+
+  console.error('First run: make a group, copy its invitation, join as a friend.');
+  const pizza = (page) => page.getByRole('link', { name: /^Pizza night(?: \(|$)/ });
+  await host.getByRole('link', { name: 'Make a group', exact: true }).click();
+  const make = host.locator('#make');
+  await make.getByLabel('A name for the group:').fill('Pizza night');
+  await make.getByLabel('Your name in it:').fill('Sam');
+  await make.getByRole('button', { name: 'Make a group' }).click();
+  await host.getByText(/You made Pizza night/).waitFor();
+  await host.getByRole('link', { name: 'All your groups', exact: true }).click();
+  await pizza(host).click();
+  await host.getByRole('button', { name: 'Invite people' }).click();
+  const invitation = host.getByRole('button', { name: 'Copy the link', exact: true });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: new URL(host.url()).origin,
+  });
+  await invitation.click();
+  await host.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
+  const link = await host.evaluate(() => navigator.clipboard.readText());
+  assert.match(link, /^http:\/\/127\.0\.0\.1:\d+\/#\S+$/);
+  await friend.getByRole('link', { name: 'Join a group', exact: true }).click();
+  const joining = friend.locator('#join');
+  await joining.getByLabel('The link someone sent you:').fill(link);
+  await joining.getByLabel('Your name in it:').fill('Bo');
+  await joining.getByRole('button', { name: 'Join Pizza night as Bo' }).click();
+  const [s] = await sam.groups();
+  assert.ok(s.folders?.[0], `Sam's group has no folder: ${await host.locator('body').innerText()}`);
+  const [b] = await until('Bo is in the same group', async () => {
+    const groups = await bo.groups();
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].id, s.id);
+    assert.ok(groups[0].folders?.[0], 'Bo’s group has no folder');
+    return groups;
+  });
+  await friend.getByRole('link', { name: 'All your groups', exact: true }).click();
+  await pizza(friend).click();
+  const [ours, theirs] = [s.folders[0], b.folders[0]];
+  await writeFile(join(ours, 'order.txt'), 'mushroom and olives\n');
+  await fileOn(theirs, 'order.txt', 'mushroom and olives\n');
+
+  console.error('First use: find a real localhost app, review the audience, open it as Bo.');
+  await host.getByRole('link', { name: 'This computer', exact: true }).click();
+  await host.getByRole('button', { name: 'Look for programs running on this computer' }).click();
+  const row = host.locator('#running details').filter({
+    has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
+  });
+  await row.locator('summary').click();
+  await row.getByLabel('Its name:').fill('menu');
+  await row.getByLabel('Which program:').fill('menu');
+  const audience = row.getByRole('checkbox', { name: 'Pizza night' });
+  assert.equal(await audience.isChecked(), false, 'no audience preselected');
+  await audience.check();
+  const shared = friend.getByRole('link', { name: /Sam.s menu/i });
+  await row.getByRole('button', { name: 'Lend it to Pizza night' }).click();
+  await row.getByText(/Pizza night can use it/).waitFor();
+  assert.equal(await shared.count(), 0, 'review is not publication');
+  await row.getByRole('button', { name: 'Yes, lend it' }).click();
+  await host.getByText('Lent to Pizza night.', { exact: true }).waitFor();
+  await friend.reload();
+  await shared.waitFor();
+  const menu = await context.newPage();
+  await menu.goto(new URL(await shared.getAttribute('href'), friend.url()).href);
+  await arrived(menu);
+  const first = await menuBody(menu);
+  assert.equal(first.menu, 'Pizza menu');
+  assert.equal(first.person, 'Bo');
+  assert.match(first.key, /^[0-9a-f]{64}$/);
+
+  if (mode === 'update') await update({ sam, bo, host, menu, pizza, s, b, first });
+} catch (err) {
+  for (const log of logs) {
+    const recent = (await readFile(log, 'utf8')).split('\n').slice(-30).join('\n');
+    console.error(`${log}:\n${recent}`);
+  }
+  throw err;
+} finally {
+  for (const child of live) child.kill();
+  live.clear();
+  app.closeAllConnections();
+  app.close();
+  await close();
+}
+
+async function menuBody(menu) {
+  return JSON.parse(await menu.locator('body').innerText({ timeout: 2000 }));
+}
+
+async function update({ sam, bo, host, menu, pizza, s, b, first }) {
+  const [ours, theirs] = [s.folders[0], b.folders[0]];
+  const bookmark = menu.url();
+  console.error('Update: a bad archive is refused; the same page offers a retry.');
+  const installed = await sam.release();
+  await host.getByRole('link', { name: 'All your groups', exact: true }).click();
+  await pizza(host).click();
+  const home = host.url();
+  const realArchive = join(world, archive);
+  await rename(join(waiting, archive), realArchive);
+  await writeFile(join(waiting, archive), 'not the signed archive');
+  await rename(waiting, get);
+  await host.reload();
+  await host.getByRole('button', { name: 'Update and restart' }).click();
+  await host.getByText(/The update did not finish:/).waitFor();
+  const beforeRefusalRead = menuReads;
+  assert.equal((await menu.reload()).status(), 200);
+  assert.deepEqual(await menuBody(menu), first);
+  assert.ok(menuReads > beforeRefusalRead, 'the app still gets requests after the refusal');
+  assert.equal(sam.starts(), 1, 'refusal never restarts the working computer');
+  assert.equal(await sam.release(), installed, 'refusal leaves the installed release alone');
+
+  console.error(
+    'Retry: the signed candidate loads in the same tab and the group and app still work.',
+  );
+  await rename(realArchive, join(get, archive));
+  const reloaded = host.waitForEvent('load', limit);
+  await host.getByRole('button', { name: 'Try again' }).click();
+  await reloaded;
+  await host.getByRole('heading', { name: /^Pizza night(?: \(|$)/ }).waitFor();
+  assert.equal(host.url(), home, 'the original browser tab returns to its home');
+  assert.equal(sam.starts(), 2, 'one supervisor restart');
+  assert.equal(bo.starts(), 1, 'the friend does not have to update');
+  sam.assertRunning();
+  bo.assertRunning();
+  assert.notEqual(await sam.release(), installed);
+  const [after] = await sam.groups();
+  assert.equal(after.id, s.id);
+  assert.equal(after.person, s.person);
+  assert.equal(after.folders[0], ours);
+  await fileOn(ours, 'order.txt', 'mushroom and olives\n');
+  await fileOn(theirs, 'order.txt', 'mushroom and olives\n');
+  await writeFile(join(theirs, 'reply.txt'), 'make that two\n');
+  await fileOn(ours, 'reply.txt', 'make that two\n');
+  const beforeReopen = menuReads;
+  await until(
+    'Bo’s original bookmark works after the upgrade, with the same identity',
+    async () => {
+      const response = await menu.goto(bookmark, { timeout: 5000 });
+      assert.equal(response.status(), 200);
+      assert.deepEqual(await menuBody(menu), first);
+      assert.ok(menuReads > beforeReopen, 'the old bookmark reaches the app, not a cached page');
+    },
+  );
+}

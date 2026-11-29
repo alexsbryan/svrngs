@@ -1,6 +1,6 @@
 #!/bin/sh
 # The last release with no app databases, v1.13.3, as the mixed scene runs
-# it (mixed.rs `last_release`): the tag's tree taken whole from git into
+# it (mixed.rs `last_release`): the tag's checkout and pinned submodules in
 # target/last-release/, its `address` test binary built there, and kept at
 # target/last-release/svrngs-v1.13.3-test-key. That binary names its
 # src/main.rs's `main` in the ignored test `svrngs_here` (its
@@ -9,9 +9,10 @@
 # (SVRNGS_RELEASE_KEY, as a fork pins its own: update/signed.rs
 # `RELEASE_KEYS`), upgrade/release-key, so the upgrade gate's page, which
 # that key signs, is one its own updater takes (upgrade/main.rs). Run once
-# a checkout, a few minutes cold; it prints where the binary is.
+# a checkout, a few minutes cold; it prints where the binary is. The home
+# update journey passes its shipped baseline tag; mixed keeps this default.
 set -eu
-tag=v1.13.3
+tag=${1:-v1.13.3}
 root=$(git rev-parse --show-toplevel)
 at=$root/target/last-release
 made=$at/svrngs-$tag-test-key
@@ -21,12 +22,12 @@ if [ -x "$made" ]; then
 fi
 src=$at/$tag
 rm -rf "$src"
-mkdir -p "$src"
-git -C "$root" archive "$tag" | tar -x -C "$src"
+git clone --quiet --shared --no-checkout "$root" "$src"
+git -C "$src" checkout --quiet --detach "$tag"
+git -C "$src" submodule update --quiet --init
 npm ci --prefix "$src/web" --no-audit --no-fund >&2
 # The tag's commit and its time, as a release says them (build-release.sh),
-# and no git above the tree, so the outer checkout's HEAD is never read as
-# its time (svrngs-node/build.rs `BUILT`).
+# so the outer checkout's HEAD is never read as its time (build.rs `BUILT`).
 SVRNGS_COMMIT=$(git -C "$root" rev-parse --short=8 "$tag^{commit}")
 SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct "$tag")
 SVRNGS_RELEASE_KEY=$(cat "$root/crates/svrngs/tests/upgrade/release-key")

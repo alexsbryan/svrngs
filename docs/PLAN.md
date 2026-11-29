@@ -652,7 +652,6 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 | phones: the pantry's address is on the person's loopback; a phone reaches it through the room or a carried page | a person asks, counted |
 | a pantry page on the home page | a provider or consumer who does not use a terminal asks, counted |
 | the deterministic spread by the person's key (MODELS_ON_THE_RING §3, 5) | two consumers' loads collide on one provider while another sits idle, counted |
-| a wire other than OpenAI's or MCP's (ComfyUI's, SearXNG's own): reachable today at its lend's own address | through the pantry when one is asked for, counted |
 | weights over the ring, budgets, A2A, card signatures, and the rest of MODELS_ON_THE_RING §12 | each with its trigger there |
 | a view of what is lent as last seen, with when, so freshness has one decider (lends are live-only, so a routing app pays a dial per friend) | a second app must show a lend that is asleep without dialling every friend, counted |
 | a readable handle that tells two people of one name apart, so apps stop inventing one (the pantry's `handles` is private to `apps/pantry/`) | a second app must name a person whose name is not unique, counted |
