@@ -38,6 +38,8 @@ mod navigations;
 mod opens;
 
 mod grouped;
+// One home page on a real group of 25, 5 asleep (W6).
+mod group_of_25;
 mod keep_going;
 // A new build reaching the page at an invitation's address.
 mod updated;

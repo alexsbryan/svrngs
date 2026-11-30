@@ -1487,7 +1487,7 @@ async fn ring_wake() {
 // product (node.rs `on_write`, which an ingest that stores an act wakes
 // too). A wait is the product's own (a read's ANSWER_WITHIN, a round's
 // dials): none is a claim. A home page on a group of 25 (W6) needs a
-// browser and is not here.
+// browser, so it is the browser step's (browser/group_of_25.rs).
 
 // N and the asleep, in one home with the browser's home page on this
 // group (common/ring_of_25.rs).

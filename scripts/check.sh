@@ -139,7 +139,7 @@ step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -
 # reading, said here, passed or failed. Every round is one the test runs,
 # each computer's own loop stopped, so C3 counts those, not the rounds a
 # stored act wakes in the product (node.rs `on_write`). A home page on a
-# real group of 25 (W6) needs a browser and is not here.
+# real group of 25 (W6) is the browser step's (browser/group_of_25.rs).
 step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture --test-threads=1 a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
 ! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 5 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not five RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
