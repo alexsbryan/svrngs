@@ -201,7 +201,7 @@ pub async fn check(dir: &Path) -> Result<Check, UpdateError> {
 
 /// The programs a release puts side by side: svrngs and its Keeper, or on
 /// Windows svrngs alone, where Keeper does not run (issue #6).
-const PROGRAMS: &[&str] = if cfg!(windows) {
+pub const PROGRAMS: &[&str] = if cfg!(windows) {
     &["svrngs.exe"]
 } else {
     &["svrngs", KEEPER]

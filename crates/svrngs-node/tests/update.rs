@@ -24,7 +24,7 @@ mod signing;
 use signing::{framed, point, test_key, Packet};
 use svrngs_node::update::{
     apply_at, check_by, fetch, packaged as packaged_words, Check, Get, Outcome, Scope, UpdateError,
-    BUILT, RELEASE_FILE,
+    BUILT, PROGRAMS, RELEASE_FILE,
 };
 
 /// The tarball’s name, as `install.sh` and `scripts/build-release.sh`
@@ -37,18 +37,21 @@ fn tarball_name() -> String {
     format!("svrngs-{os}-{}.tar.gz", std::env::consts::ARCH)
 }
 
-/// `bytes` in a tarball named `name`, as the release’s is.
+/// `bytes` in a tarball named `name`, as the release’s is: svrngs and each
+/// program beside it, as this computer's release holds them (`PROGRAMS`).
 fn tarball(dir: &Path, name: &str, bytes: &[u8]) -> Vec<u8> {
     let src = tempfile::tempdir().unwrap();
-    std::fs::write(src.path().join("svrngs"), bytes).unwrap();
-    std::fs::write(src.path().join("svrngs-keeper"), b"the new keeper").unwrap();
+    std::fs::write(src.path().join(PROGRAMS[0]), bytes).unwrap();
+    for k in &PROGRAMS[1..] {
+        std::fs::write(src.path().join(k), b"the new keeper").unwrap();
+    }
     let at = dir.join(name);
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(&at)
         .arg("-C")
         .arg(src.path())
-        .args(["svrngs", "svrngs-keeper"])
+        .args(PROGRAMS)
         .status()
         .unwrap();
     assert!(made.success());
@@ -80,7 +83,7 @@ fn sums(name: &str, tarball: &[u8]) -> Vec<u8> {
 }
 
 fn exe(dir: &Path) -> std::path::PathBuf {
-    dir.join("svrngs")
+    dir.join(PROGRAMS[0])
 }
 
 /// When the tests' releases are signed, unless one says otherwise: after
@@ -147,7 +150,9 @@ fn page(files: &HashMap<String, Vec<u8>>) -> impl Get + '_ {
 fn installed(dir: &Path) {
     std::fs::write(dir.join(ORIGIN_FILE), PAGE).unwrap();
     std::fs::write(exe(dir), b"the old svrngs").unwrap();
-    std::fs::write(dir.join("svrngs-keeper"), b"the old keeper").unwrap();
+    for k in &PROGRAMS[1..] {
+        std::fs::write(dir.join(k), b"the old keeper").unwrap();
+    }
 }
 
 /// **A page's release is checked and its verified bytes replace the
@@ -179,8 +184,12 @@ async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
     .await;
     assert_eq!(applied.unwrap(), Outcome::Updated);
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the new svrngs");
-    let keeper = dir.path().join("svrngs-keeper");
-    assert_eq!(std::fs::read(&keeper).unwrap(), b"the new keeper");
+    for k in &PROGRAMS[1..] {
+        assert_eq!(
+            std::fs::read(dir.path().join(k)).unwrap(),
+            b"the new keeper"
+        );
+    }
     assert_eq!(
         std::fs::read_to_string(dir.path().join(RELEASE_FILE)).unwrap(),
         format!("{}\n{SIGNED_AT}\n", hex::encode(Sha256::digest(&tarball)))
@@ -200,7 +209,8 @@ async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
 /// the Keeper is missing (update.rs `check`), so Update stays the person's
 /// way to finish it. Planted, watched failing: V1.14.0 as prepared
 /// (689a4985), whose `apply_at` said Updated and put the tarball's svrngs
-/// over the one running.
+/// over the one running. Windows runs no Keeper (issue #6).
+#[cfg(not(windows))]
 #[tokio::test]
 async fn the_release_running_gets_its_missing_keeper_and_is_never_put_over_itself() {
     let dir = tempfile::tempdir().unwrap();
@@ -233,7 +243,9 @@ async fn the_release_running_gets_its_missing_keeper_and_is_never_put_over_itsel
 /// in place with its Keeper; nothing put in place, since a Keeper of another
 /// build is refused by the svrngs running (plan::run `keeper`, 78), and the
 /// person did not ask for the newer svrngs. Planted: the scope not read
-/// (Updated, the newer svrngs put over the running one at start).
+/// (Updated, the newer svrngs put over the running one at start). Windows
+/// runs no Keeper (issue #6).
+#[cfg(not(windows))]
 #[tokio::test]
 async fn at_start_a_newer_release_is_never_put_in_place() {
     let dir = tempfile::tempdir().unwrap();
