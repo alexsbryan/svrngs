@@ -497,7 +497,7 @@ fn not_svrngs_holding(
     answer: &str,
     lock: Option<&Path>,
 ) -> (Child, u16, BufReader<std::process::ChildStdout>) {
-    let script = "import fcntl, os, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nheld and fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    c.close()";
+    let script = "import os, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nif held and os.name == 'nt':\n    import msvcrt; msvcrt.locking(held.fileno(), msvcrt.LK_LOCK, 1)\nelif held:\n    import fcntl; fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    c.close()";
     let (program, rest) = before.split_first().unwrap_or((&"python3", &[]));
     let mut child = Process::new(program)
         .args(rest)
