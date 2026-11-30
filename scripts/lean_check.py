@@ -1356,10 +1356,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # gone, and the opener offers to remove what is left. Measured at +78 as
 # patches, 5 lines leaving web/install.sh among them. The cap is lowered to
 # one past where they land.
+# They landed (2a9f4dc1 the wait, +66; dc4c3bb6 the Mac's entry and
+# opener, +14), after the packaged svrngs's exit (b8fe1a72, +28). 29,867,
+# so the cap is lowered to one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29870,
+    ".": 29868,
 
     "js": 9076,
 
