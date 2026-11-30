@@ -118,12 +118,12 @@ use std::process::Command;
 use std::time::Duration;
 
 use std::num::NonZeroU16;
+use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
 use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
-use svrngs_node::home::WHEN;
-use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE};
+use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
 use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
@@ -815,6 +815,17 @@ impl Refusal {
     }
 }
 
+/// What `update` says of what it did ([`update::apply`]), or none once the
+/// new svrngs is in place, which then restarts svrngs onto itself: the one
+/// decider of both, read with no download (tests/words.rs).
+pub fn updated(outcome: update::Outcome) -> Option<String> {
+    match outcome {
+        update::Outcome::Current => Some("This computer has the latest svrngs.\n".into()),
+        update::Outcome::Updated => None,
+        update::Outcome::Packaged(words) => Some(format!("{words}\n")),
+    }
+}
+
 /// The data dir: `$SVRNGS_DIR`, else `~/.svrngs`.
 pub fn data_dir() -> Result<PathBuf, Refusal> {
     if let Some(dir) = std::env::var_os("SVRNGS_DIR").filter(|d| !d.is_empty()) {
@@ -933,13 +944,12 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         // Updated, the new svrngs restarts svrngs onto itself and says
         // so, as `svrngs restart`: this program, read before it is replaced.
-        Verb::Update => match (program(&root), update::apply(&root, Scope::Release).await?) {
-            (_, update::Outcome::Current) => "This computer has the latest svrngs.\n".into(),
-            (new, update::Outcome::Updated) => {
-                use std::os::unix::process::CommandExt as _;
-                Err(Refused::Stuck(new?.arg("restart").exec().to_string()))?
-            }
-            (_, update::Outcome::Packaged(words)) => format!("{words}\n"),
+        Verb::Update => match (
+            program(&root),
+            updated(update::apply(&root, Scope::Release).await?),
+        ) {
+            (_, Some(said)) => said,
+            (new, None) => Err(Refused::Stuck(new?.arg("restart").exec().to_string()))?,
         },
         Verb::Restart => {
             let started = restart(&root, true).await?;
@@ -1405,7 +1415,7 @@ pub(crate) const LOG: &str = "svrngs.log";
 /// ([`login::step`]): never one launchd or systemd runs, which asks nothing
 /// to start it.
 async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
-    use std::os::unix::{fs::MetadataExt as _, process::CommandExt as _};
+    use std::os::unix::fs::MetadataExt as _;
     let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
     let home = home().unwrap_or_default();
     let (domain, file) = (format!("gui/{uid}"), login::file(&home));
