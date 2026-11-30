@@ -24,8 +24,11 @@ const servers = {};
 // then failed to connect, 15 of 24 scenes. It starts again at the address
 // it had, the one each driver is given: the tests driving it as it
 // crashed fail, and the tests after find it there.
+// On 127.0.0.1, which its address then names: `localhost` reached ::1
+// first on Windows, where the server did not listen (ECONNREFUSED ::1,
+// run 46498345419).
 async function serve(name, at) {
-  const server = await types[name].launchServer({ ...options[name], ...at });
+  const server = await types[name].launchServer({ ...options[name], host: '127.0.0.1', ...at });
   const url = new URL(server.wsEndpoint());
   if (at) console.error(`browsers.mjs: the run's ${name} is back at ${url}`);
   server.on('close', (code, signal) => {

@@ -171,12 +171,15 @@ context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
 // Playwright's `pw_run.sh`, this process's child.
 let memory = [];
 const ours = new Set();
+// macOS's alone: Windows's `ps` (Git's) takes no -axo (run 46498345419).
 const ps = () =>
-  execSync('ps -axo pid=,ppid=,rss=,command=')
-    .toString()
-    .trim()
-    .split('\n')
-    .map((l) => l.trim().split(/\s+/));
+  process.platform !== 'darwin'
+    ? []
+    : execSync('ps -axo pid=,ppid=,rss=,command=')
+        .toString()
+        .trim()
+        .split('\n')
+        .map((l) => l.trim().split(/\s+/));
 const shell = ps().find(
   ([, ppid, , cmd, run]) => ppid === String(process.pid) && `${cmd} ${run}`.includes('pw_run.sh'),
 )?.[0];
