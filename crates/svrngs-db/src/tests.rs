@@ -44,6 +44,9 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         close(restored).unwrap();
         // As a restore does before its moves: the live file's WAL folded in.
         db.conn().execute_batch("PRAGMA journal_mode=DELETE").unwrap();
+        // Windows moves no file SQLite holds open, so a restore closes it first.
+        #[cfg(windows)]
+        drop(db.conn().open.0.take());
         for (step, from, to) in moves(&path, &copy, &old).into_iter().take(made) {
             step(from, to).unwrap();
         }

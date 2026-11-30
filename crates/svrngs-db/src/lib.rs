@@ -381,7 +381,10 @@ impl States {
     /// holder of `db`, a page's subscription among them, has the new file at
     /// its next ask, told it changed. On any failure before the copy opens
     /// in the file's place, the old file stays, open as it was, and the copy
-    /// goes: `db` never holds no connection.
+    /// goes: `db` never holds no connection outside its lock. Windows renames
+    /// no file a handle holds open without `FILE_SHARE_DELETE`, as SQLite's
+    /// VFS opens its files, so there the live connection closes for the moves
+    /// and opens again on the old file where the copy doesn't open.
     fn restored(&self, db: &Db, change: impl FnOnce(&Connection) -> Result<(), Refused>) -> Result<(), Refused> {
         let mut live = db.conn();
         let (names, path) = (
@@ -417,6 +420,8 @@ impl States {
         let moved = made.and_then(|()| {
             live.execute_batch("PRAGMA journal_mode=DELETE").map_err(fault)?;
             let _ = std::fs::remove_file(&old);
+            #[cfg(windows)]
+            drop(live.open.0.take());
             let mut moves = moves(&path, &copy, &old).into_iter();
             moves.try_for_each(|(step, from, to)| step(from, to)).map_err(fault)
         });
@@ -431,6 +436,13 @@ impl States {
                 let _ = std::fs::rename(&old, &path);
             }
             let _ = std::fs::remove_file(&copy);
+            #[cfg(windows)]
+            if live.open.0.is_none() {
+                match Db::open(&path, names, (None, false), self.key.clone()) {
+                    Ok(again) => *live = again.live.into_inner().expect("a lock just made"),
+                    Err(e) => tracing::error!(target: "state", %e, "state: a database's old file did not open again after its restore failed, so its next statement stops svrngs"),
+                }
+            }
         })?;
         let _ = std::fs::remove_file(&old);
         (db.synced).store(new.synced.load(Relaxed), Relaxed);
