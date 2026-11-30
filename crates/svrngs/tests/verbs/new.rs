@@ -282,6 +282,8 @@ async fn the_bare_command_prints_where_apps_reach_the_record() {
         .unwrap_or_else(|| panic!("no address printed: {said:?}"));
     assert!(url.starts_with("127.0.0.1:"), "{url}");
     assert_eq!(url, node.api_addr().to_string(), "where its API is asked");
+    let line = format!("Apps on this computer reach your groups at http://{url}.");
+    assert!(said.lines().any(|l| l == line), "not said: {line}\n{said}");
     let at = "/v1/rail/people?namespace=elsewhere";
     let (status, text) = ask(node, "GET", at, &serde_json::Value::Null).await;
     assert_eq!(status, axum::http::StatusCode::NOT_FOUND, "{text}");

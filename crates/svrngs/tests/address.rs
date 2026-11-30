@@ -217,10 +217,9 @@ fn a_second_bare_command_reminds_without_starting_or_opening() {
     let said = String::from_utf8_lossy(&second.stdout);
     let traced = String::from_utf8_lossy(&second.stderr);
     assert!(second.status.success(), "{said}\n{traced}");
-    assert!(said.contains(&home), "{said}");
-    assert!(
-        said.contains("Run `svrngs open` to open it in your browser."),
-        "{said}"
+    assert_eq!(
+        said,
+        format!("svrngs is already running. Your home page is at {home}\nRun `svrngs open` to open it in your browser.\n")
     );
     assert!(
         traced.contains("cli: run — local home reminder"),
