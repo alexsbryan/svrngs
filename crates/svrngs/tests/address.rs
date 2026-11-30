@@ -761,6 +761,8 @@ async fn asked_until_answered(dir: &Path) -> String {
 /// 588b0abc's process check found no process holding a connection svrngs
 /// hadn't taken within 100 ms, and refused svrngs as "A program of
 /// another account" (exit 1), which aborts install.sh's update.
+// Unix: kill -STOP holds svrngs starting.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn svrngs_starting_is_never_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -1101,6 +1103,8 @@ async fn a_data_dir_with_no_token_is_svrngs_not_running_and_nothing_is_asked() {
 /// terminal, waits for it to answer as this build, and gives the open
 /// alone, one line. Planted, watched failing: 0ba18ef9 said "svrngs is not
 /// running on this computer: start it, then run this again" (exit 3).
+// Unix: lsof finds the svrngs it started, and kill stops it.
+#[cfg(unix)]
 #[test]
 fn open_starts_svrngs_where_none_runs_and_opens_it() {
     let (dir, program) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1146,6 +1150,8 @@ fn holding(dir: &Path) -> String {
 /// end the second. Planted, watched failing: the stop route served without
 /// the token (record_api.rs, every record route); the restart starting
 /// svrngs without waiting for the lock.
+// Unix: lsof finds the svrngs it started, and kill stops it.
+#[cfg(unix)]
 #[test]
 fn restart_stops_svrngs_started_by_hand_and_starts_this_one() {
     let (dir, program) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

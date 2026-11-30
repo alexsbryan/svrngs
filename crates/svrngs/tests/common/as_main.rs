@@ -80,6 +80,16 @@ pub fn installed_at(dir: &Path, relay: &str) -> PathBuf {
 /// v1.13.3's do, whose copy of this file is this one but for this function
 /// (scenes/mixed.rs, the last release).
 pub fn installed_from(dir: &Path, exe: &Path, relay: &str) -> PathBuf {
+    // Windows runs a batch file where Unix runs a shell script.
+    if cfg!(windows) {
+        let path = dir.join("svrngs.cmd");
+        let script = format!(
+            "@set \"{BUILD}={relay}\"\r\n@\"{}\" --exact --ignored --nocapture --quiet {NAME} -- %*\r\n",
+            exe.display()
+        );
+        std::fs::write(&path, script).unwrap();
+        return path;
+    }
     let path = dir.join("svrngs");
     let script = format!(
         "#!/bin/sh\n{BUILD}='{relay}' exec '{}' --exact --ignored --nocapture --quiet {NAME} -- \"$@\"\n",
