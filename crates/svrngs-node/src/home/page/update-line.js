@@ -3,14 +3,15 @@
 // when the page offers a new one, and the page’s word for each answer. It
 // is drawn above the groups, so a new svrngs is seen as the page opens, and
 // says nothing while it is current or before it has asked. A check that
-// could not be judged is said, with Try again.
+// could not be judged is said, with Try again, which stays in place, said
+// busy, while the check it asked for runs, so the focus stays on it.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { START, UPDATE } from './update.js?v=__VERSION__';
 /** @import { State } from './update.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 
-const SHOWN = new Set(['available', 'held', 'updating', 'updated', 'stuck', 'refused', 'unread']);
+const QUIET = new Set(['checking', 'current', 'packaged', 'dismissed']);
 
 /** @param {State} state */
 const said = (state) => {
@@ -29,6 +30,8 @@ const said = (state) => {
       return `The update did not finish: ${(state.why ?? 'the page’s answer could not be used').replace(/\.$/, '')}.`;
     case 'unread':
       return `Couldn’t check for updates: ${state.why ?? 'the page did not answer'}.`;
+    case 'rechecking':
+      return 'Checking for updates…';
     case 'checking':
     case 'current':
     case 'packaged':
@@ -42,11 +45,11 @@ export function Update() {
     machine('UPDATE', UPDATE, { at: { update: 'checking' } }, START),
   );
   const at = state.at.update;
-  if (!SHOWN.has(at)) return false;
+  if (QUIET.has(at)) return false;
   return html`
     <section id="update">
       <h2>This computer’s svrngs</h2>
-      <p>${said(state)}</p>
+      <p aria-live="polite">${said(state)}</p>
       ${
         (at === 'available' || at === 'refused') &&
         html`
@@ -57,8 +60,8 @@ export function Update() {
       `
       }
       ${
-        at === 'unread' &&
-        html`<p><button onClick=${() => send({ type: 'retry' })}>Try again</button></p>`
+        (at === 'unread' || at === 'rechecking') &&
+        html`<p><button aria-disabled=${at === 'rechecking' ? 'true' : 'false'} onClick=${() => send({ type: 'retry' })}>Try again</button></p>`
       }
     </section>
   `;

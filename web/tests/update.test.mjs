@@ -37,8 +37,9 @@ test('a check that cannot be judged is not current, and Try again checks again',
   const retry = step(unread.state, { type: 'retry' });
   assert.deepEqual(
     [retry.state.at.update, retry.effects],
-    ['checking', [{ run: 'check', failed: 'unread' }]],
+    ['rechecking', [{ run: 'check', failed: 'unread' }]],
   );
+  assert.ok(step(retry.state, { type: 'retry' }).refused, 'one check at a time');
 });
 
 test('a svrngs a package updates offers nothing, and runs nothing', () => {

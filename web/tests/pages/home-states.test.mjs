@@ -111,6 +111,37 @@ test('a failed update check says so, with Try again, which checks again', async 
   assert.equal(at.asked.filter(([, path]) => path === '/update').length, 2);
 });
 
+// Try again keeps the line and its button in place while the check it
+// asked for runs, the button said busy (aria-disabled, so it keeps the
+// focus a disabled one would drop), and the answer is said where the
+// person is. Before, the line went while it checked (`checking` is quiet),
+// and the focus with it.
+test('Try again keeps the line and its focus while it checks', async () => {
+  let answer;
+  const checks = [
+    { state: 'unknown', why: 'the page answered 404 Not Found' },
+    new Promise((give) => (answer = give)),
+  ];
+  const at = await page(alone({ 'GET /update': () => checks.shift() }));
+  const [button] = at.all('#update button');
+  button.focus();
+  await at.press('#update button', 'Try again');
+  assert.deepEqual(at.text('#update p'), ['Checking for updates…', 'Try again']);
+  assert.equal(at.all('#update button')[0], button, 'the same button, still on the page');
+  assert.equal(button.attributes['aria-disabled'], 'true');
+  await at.press('#update button', 'Try again');
+  assert.equal(at.asked.filter(([, path]) => path === '/update').length, 2, 'pressed while busy');
+  answer({ state: 'unknown', why: 'the page answered 404 Not Found' });
+  await at.settle();
+  assert.deepEqual(at.text('#update p'), [
+    'Couldn’t check for updates: the page answered 404 Not Found.',
+    'Try again',
+  ]);
+  assert.equal(at.all('#update button')[0], at.document.activeElement, 'the focus is kept');
+  assert.equal(at.all('#update p')[0].attributes['aria-live'], 'polite', 'the answer is read out');
+  assert.equal(button.attributes['aria-disabled'], 'false');
+});
+
 // While it updates, the line says what happens next, with nothing to
 // press; done, that svrngs restarts. Planted, watched failing:
 // update-line.js `updating` said as "Updating." alone.

@@ -7,14 +7,16 @@
 // place is the new binary. The page waits for it and reloads. A svrngs a
 // package updates is `packaged`, and the page offers nothing. A release
 // whose signature is refused is `held`: never offered, its why said.
-import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
+import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { back, epoch, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 
 /**
- * UPDATE's state: where it is, and the last answer's why.
+ * UPDATE's state: where it is, and the last answer's why. `rechecking` is
+ * the check a person's Try again asked for, said while it runs, as the
+ * page's own first check (`checking`) is not.
  * @typedef {object} State
- * @property {{ update: 'checking' | 'current' | 'available' | 'packaged' | 'held' | 'updating' | 'updated' | 'stuck' | 'unread' | 'refused' | 'dismissed' }} at
+ * @property {{ update: 'checking' | 'rechecking' | 'current' | 'available' | 'packaged' | 'held' | 'updating' | 'updated' | 'stuck' | 'unread' | 'refused' | 'dismissed' }} at
  * @property {string} [why]
  */
 
@@ -45,6 +47,7 @@ export const UPDATE = {
   states: {
     update: [
       'checking',
+      'rechecking',
       'current',
       'available',
       'packaged',
@@ -60,7 +63,8 @@ export const UPDATE = {
   step: (state, message) => {
     switch (message.type) {
       case 'retry':
-        return go(state, { update: 'checking' }, {}, { run: 'check', failed: 'unread' });
+        if (state.at.update === 'rechecking') return no(state, 'a check is running already');
+        return go(state, { update: 'rechecking' }, {}, { run: 'check', failed: 'unread' });
       case 'checked':
         if (message.state === 'current') return go(state, { update: 'current' });
         if (message.state === 'available') return go(state, { update: 'available' });
