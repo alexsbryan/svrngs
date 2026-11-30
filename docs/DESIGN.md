@@ -202,7 +202,19 @@ start of their id; with none it is refused with that command, never lent
 to all. `svrngs unshare <lend> --group <group>` takes just those groups
 away, its secret, sign-in and choices kept (on a legacy lend, lent to
 no group yet, it is refused and says so); bare `unshare` stops lending
-it. Every change to a declaration — its groups, its limit, turning on
+it, for good. *A lend is its lender's first* (svrn-docs LENDER_HOLD.md):
+"I'm using it" on its row, or `svrngs mine <lend> [--for 1h | --done]`,
+keeps a hold beside the declaration, `mine/<lend>.json`, never in it, so
+groups, keys and limit are untouched; its end is the lender's pick, an
+hour, a time or until they say, and once it passes the lend is shared
+again with nothing to do, the door reading the hold at each request
+(`lend::mine`). What it does is decided once, from the limit
+(`lend::Held::of`): with none, or 1, others wait, and what they had open
+is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
+one place and others share the rest. Who waits is decided by how the
+door resolved the request: the lender's own person never; a key's and a
+guest's always (`door::mine`). A declaration written where none was
+clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back
 what another narrowed; one made while another holds it is refused, busy
@@ -2115,7 +2127,9 @@ in three homes on Sam's library at once is the normal evening.
   request, with no restart. A person counts while a request of theirs is in
   flight or within 30 s of one (`door/limit.rs`, `WINDOW`); nothing queues.
   Past the limit the door refuses with its reason in a person's words, the
-  figures, and that the number is the lender's to change.
+  figures, and that the number is the lender's to change. While its lender
+  uses it with a limit above 1, the limit others share is one fewer, and a
+  change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
 

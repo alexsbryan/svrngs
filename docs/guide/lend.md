@@ -213,6 +213,24 @@ For Jellyfin: install Jellyfin's SSO plugin, add an OpenID provider with those t
 A library can lend to a whole group it isn't part of, by one link the group's
 members each paste once: see [Lend to a group, borrow from a library](borrow.md).
 
+## Use it yourself for a while
+
+When you want your model or your films to yourself, press **I'm using it**
+on its line under **What you lend**. It says first what will happen, then
+asks until when: **For an hour**, **Until** a time you pick, or **Until I'm
+done**. Or from a terminal:
+
+```
+svrngs mine films --for 1h
+```
+
+With no limit on how many at once, sharing pauses: your friends are told
+you're using it and when it's back, and what they had open gets 30 seconds
+to finish. With a limit of more than one, you keep one place and they share
+the rest. Your groups, links and limit stay as they are, and when the time
+is up it's shared again on its own. **I'm done**, or `svrngs mine films
+--done`, shares it again sooner.
+
 ## Stop lending something
 
 ```
