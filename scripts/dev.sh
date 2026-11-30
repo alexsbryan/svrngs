@@ -12,7 +12,8 @@
 # the installed release may write data that release can't read.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-plist="$HOME/Library/LaunchAgents/sh.svrnme.svrngs.plist"
+label=sh.svrnme.svrngs
+plist="$HOME/Library/LaunchAgents/$label.plist"
 bin="$HOME/.local/bin/svrngs"
 if [[ ${1:-} != off ]]; then
   cargo build -p svrngs -p svrngs-keeper
@@ -24,7 +25,7 @@ if [[ ${1:-} != off ]]; then
   bin="$PWD/target/dev/svrngs"
 fi
 /usr/libexec/PlistBuddy -c "Set :ProgramArguments:0 $bin" "$plist"
-launchctl bootout "gui/$(id -u)/sh.svrnme.svrngs" 2>/dev/null || true
+launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 # bootout returns before the job is gone, and bootstrap fails (5) until it is.
 for _ in {1..50}; do launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null && break; sleep 0.2; done
-launchctl print "gui/$(id -u)/sh.svrnme.svrngs" >/dev/null && echo "Your login svrngs now runs $bin."
+launchctl print "gui/$(id -u)/$label" >/dev/null && echo "Your login svrngs now runs $bin."

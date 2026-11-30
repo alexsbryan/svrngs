@@ -117,15 +117,18 @@ run="$bin/svrngs"
 # What runs at login finds svrngs and Podman (its installer's place, then
 # Homebrew's) here, since launchd and systemd give it no shell's PATH.
 paths="$bin:/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-# $label's (launchd) or $unit's (systemd) file, and stopping it if kept.
+# $label's (launchd) or $unit's (systemd) file, stopping it if kept, and
+# starting what that file keeps, now and at each login.
 if [ "$os" = darwin ]; then
   at() { kept="$HOME/Library/LaunchAgents/$label.plist"; }
   # bootout returns before launchd lets go, and until then a bootstrap fails
   # with 5. No limit: launchd ends a service, and Give (ExitTimeOut 0) finishes.
   stop() { launchctl bootout "gui/$(id -u)/$label" 2>/dev/null && while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; do sleep 0.1; done; }
+  load() { launchctl bootstrap "gui/$(id -u)" "$kept"; }
 else
   at() { kept="$HOME/.config/systemd/user/$unit.service"; }
   stop() { systemctl --user is-active --quiet $unit.service && systemctl --user stop $unit.service; }
+  load() { systemctl --user enable --now "$unit.service"; }
 fi
 stopped() { at && if [ -f "$kept" ] && stop; then restart=yes; say "Stopped $unit, to update it."; fi; }
 # The opener, in the person's Applications on macOS and their applications
@@ -179,8 +182,7 @@ cleanup() {
   trap - EXIT
   if [ -n "$restart" ]; then
     say "Restarting $unit after the interrupted installation. You can retry the same installation line."
-    if [ "$os" = darwin ]; then launchctl bootstrap "gui/$(id -u)" "$kept" || status=1
-    else systemctl --user enable --now "$unit.service" || status=1; fi
+    load || status=1
   fi
   rm -rf "$tmp"
   exit "$status"
@@ -318,7 +320,7 @@ keep() {
   <key>StandardErrorPath</key><string>$dir/$unit.log</string>
 </dict></plist>
 EOF
-    launchctl bootstrap "gui/$(id -u)" "$kept" || no "$unit could not be kept running at login: launchctl refused $kept."
+    load || no "$unit could not be kept running at login: launchctl refused $kept."
   else
     cat >"$kept" <<EOF
 [Unit]
@@ -332,7 +334,7 @@ ${hold:-}
 [Install]
 WantedBy=default.target
 EOF
-    { systemctl --user daemon-reload && systemctl --user enable --now $unit.service; } ||
+    { systemctl --user daemon-reload && load; } ||
       no "$unit could not be kept running at login: systemd refused $kept."
   fi
   restart=""
