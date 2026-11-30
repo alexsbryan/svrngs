@@ -1239,7 +1239,9 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
+            // Named by `/` as the list names them, Windows's walk too.
             let at = path.strip_prefix(&root).unwrap().display().to_string();
+            let at = at.replace('\\', "/");
             // Each attribute, inner or outer, naming the lint or a group
             // holding it: an outer `expect` of the lint alone is named,
             // and any other is refused.
