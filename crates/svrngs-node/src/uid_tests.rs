@@ -395,8 +395,36 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
 /// connection it accepts.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 const SERVE: &str = r#"
-import os, socket, sys, time
+import os, socket, subprocess, sys, time
 how, port = sys.argv[1], int(sys.argv[2] or 0)
+# Windows has no fork: the child is started anew, each socket it holds
+# handed it by WSADuplicateSocket (socket.share), and taken (`1` back)
+# before the parent lets go of its own.
+CHILD = """
+import socket, sys, time
+def take():
+    n = int.from_bytes(sys.stdin.buffer.read(4), "big")
+    held = socket.fromshare(sys.stdin.buffer.read(n))
+    sys.stdout.buffer.write(b"1"); sys.stdout.flush()
+    return held
+s, kept = take() if sys.argv[1] != "handoff" else None, []
+while sys.argv[1] == "handoff":
+    kept.append(take())
+    sys.stdin.buffer.read(1)
+    kept[-1].send(b"!")
+while sys.argv[1] == "prefork":
+    kept.append(s.accept())
+time.sleep(60)
+"""
+def hand(c, sock):
+    data = sock.share(c.pid)
+    c.stdin.write(len(data).to_bytes(4, "big") + data); c.stdin.flush()
+    c.stdout.read(1)
+def spawned(sock):
+    c = subprocess.Popen([sys.executable, "-c", CHILD, how], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    if sock:
+        hand(c, sock)
+    return c
 udp = how in ("udp", "beside", "reused", "shared", "inflight", "dual", "v6only")
 six = how in ("dual", "v6only")
 s = socket.socket(socket.AF_INET6 if six else socket.AF_INET, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM)
@@ -417,7 +445,10 @@ if how == "inflight":
     socket.send_fds(kept, [b"x"], [s.fileno()])
     s.close()
 child = 0
-if how == "two":
+if os.name == "nt" and how in ("two", "handoff", "prefork"):
+    forked = spawned(None if how == "handoff" else s)
+    child = forked.pid
+elif how == "two":
     s.set_inheritable(True)
     ran, done = os.pipe()
     child = os.fork()
@@ -428,7 +459,7 @@ if how == "two":
         os._exit(0)
     os.close(done)
     os.read(ran, 1)
-if how == "handoff":
+elif how == "handoff":
     near, far = socket.socketpair()
     child = os.fork()
     if child == 0:
@@ -437,7 +468,7 @@ if how == "handoff":
             _, fds, _, _ = socket.recv_fds(far, 1, 1)
             far.recv(1)
             os.write(fds[0], b"!")
-if how == "prefork":
+elif how == "prefork":
     child = os.fork()
     while child == 0:
         taken = s.accept()
@@ -459,7 +490,12 @@ while True:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind(("127.0.0.1", bound))
         s.listen(8)
-    if how == "handoff":
+    if how == "handoff" and os.name == "nt":
+        taken = kept.pop()[0]
+        hand(forked, taken)
+        taken.close()
+        forked.stdin.write(b"!"); forked.stdin.flush()
+    elif how == "handoff":
         taken = kept.pop()[0]
         socket.send_fds(near, [b"x"], [taken.fileno()])
         taken.close()
