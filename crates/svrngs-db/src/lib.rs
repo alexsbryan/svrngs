@@ -423,7 +423,10 @@ impl States {
             #[cfg(windows)]
             drop(live.open.0.take());
             let mut moves = moves(&path, &copy, &old).into_iter();
-            moves.try_for_each(|(step, from, to)| step(from, to)).map_err(fault)
+            // Each refusal names its move: Windows denies one (issue #6).
+            moves.try_for_each(|(step, from, to)| {
+                step(from, to).map_err(|e| fault(format!("{} to {}: {e}", from.display(), to.display())))
+            })
         });
         let swapped = moved
             .clone()

@@ -57,7 +57,8 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         let cards = |db: &Db| db.read("SELECT id, title FROM cards", &[]).unwrap()["rows"].clone();
         assert_eq!(cards(&db), card, "after {made} moves");
         let wider = format!("{CARDS}\nCREATE INDEX cards_title ON cards (title);");
-        states.widen(&db, &wider).unwrap();
+        let widened = states.widen(&db, &wider);
+        widened.unwrap_or_else(|e| panic!("the restore after {made} moves: {e:?}"));
         assert_eq!(cards(&db), card, "after {made} moves and a restore");
     }
 }

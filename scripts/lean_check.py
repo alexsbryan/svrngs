@@ -1370,10 +1370,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # far: +478. Left: +322.
 # A walked path under a synced folder named by `/` on Windows too, whose
 # `\` no folder carries (+7). 30,115. Drawn so far: +485. Left: +315.
+# A restore's refused move names its two paths (+2). 30,117. Drawn so
+# far: +487. Left: +313.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30116,
+    ".": 30118,
 
     "js": 9078,
 
