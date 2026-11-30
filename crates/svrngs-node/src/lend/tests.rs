@@ -1011,3 +1011,145 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
         "a key in a file in another spelling"
     );
 }
+
+/// **A lend its lender is using keeps everything it is lent on** (DESIGN
+/// §3, "Yours first"; svrn-docs LENDER_HOLD §3.1): held until an hour, a
+/// time or their say, its declaration is byte for byte what it was, the
+/// end passed reads as shared again with nothing written, a new end keeps
+/// when the hold began, done ends it at once, and withdrawing the lend
+/// takes it too. Planted, each watched failing: `mine` keeping an end that
+/// passed ("its end passed"), `keep_mine` taking `from` from now ("a new
+/// end never moves its grace"), and `withdraw` leaving `mine/<lend>.json`
+/// ("withdrawn whole").
+#[test]
+fn a_lend_its_lender_is_using_keeps_its_terms_and_comes_back_by_itself() {
+    let root = tempfile::tempdir().unwrap();
+    let shelf = lend("shelf", 8096);
+    declare(root.path(), &shelf, Some(("authorization", "s3cret"))).unwrap();
+    let declared = lends_dir(root.path()).join("shelf.json");
+    let before = std::fs::read(&declared).unwrap();
+    let at = |from, back| Some(Mine { from, back });
+
+    assert!(keep_mine(root.path(), &shelf.name, Some(Back::At(1_000)), 900).unwrap());
+    assert_eq!(
+        mine(root.path(), &shelf.name, Some(999)).unwrap(),
+        at(900, Back::At(1_000))
+    );
+    assert_eq!(
+        mine(root.path(), &shelf.name, Some(1_000)).unwrap(),
+        None,
+        "its end passed"
+    );
+    assert_eq!(
+        mine(root.path(), &shelf.name, None).unwrap(),
+        at(900, Back::At(1_000)),
+        "no clock: not passed"
+    );
+    assert_eq!(
+        std::fs::read(&declared).unwrap(),
+        before,
+        "its declaration untouched"
+    );
+    assert_eq!(read(root.path(), &shelf.name).unwrap(), Some(shelf.clone()));
+
+    assert!(keep_mine(root.path(), &shelf.name, Some(Back::Done), 950).unwrap());
+    let kept = std::fs::read_to_string(mine_path(root.path(), &shelf.name)).unwrap();
+    assert_eq!(
+        kept, r#"{"from":900,"back":"done"}"#,
+        "a new end never moves its grace"
+    );
+    assert_eq!(
+        mine(root.path(), &shelf.name, Some(i64::MAX)).unwrap(),
+        at(900, Back::Done)
+    );
+    assert!(keep_mine(root.path(), &shelf.name, None, 960).unwrap());
+    assert_eq!(
+        mine(root.path(), &shelf.name, Some(0)).unwrap(),
+        None,
+        "done, shared again"
+    );
+    assert!(
+        keep_mine(root.path(), &shelf.name, None, 960).unwrap(),
+        "done twice is done"
+    );
+    assert!(keep_mine(root.path(), &shelf.name, Some(Back::Done), 970).unwrap());
+    assert_eq!(
+        mine(root.path(), &shelf.name, None).unwrap(),
+        at(970, Back::Done),
+        "a hold after done begins now"
+    );
+
+    let other = LendName::parse("none").unwrap();
+    assert!(
+        !keep_mine(root.path(), &other, Some(Back::Done), 0).unwrap(),
+        "nothing lent by that name"
+    );
+    assert!(!mine_path(root.path(), &other).exists());
+
+    std::fs::write(
+        mine_path(root.path(), &shelf.name),
+        r#"{"from":1,"back":"done","why":1}"#,
+    )
+    .unwrap();
+    assert!(
+        mine(root.path(), &shelf.name, Some(0)).is_err(),
+        "a field it does not know"
+    );
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
+    assert!(
+        !mine_path(root.path(), &shelf.name).exists(),
+        "withdrawn whole"
+    );
+}
+
+/// **A hold belongs to one lifetime of a lend** (LENDER_HOLD §3.1): one
+/// left behind, as by an older svrngs's unshare, is cleared when a
+/// declaration is written where none was, by `declare` or by `changed`
+/// (a publication), and kept through every edit. Planted, each watched
+/// failing: `declare` not clearing ("declared anew"), `changed` not
+/// clearing ("published anew").
+#[test]
+fn a_hold_left_from_a_lend_before_is_not_the_new_one_s() {
+    let root = tempfile::tempdir().unwrap();
+    let shelf = lend("shelf", 8096);
+    let held = || mine(root.path(), &shelf.name, Some(0)).unwrap().is_some();
+    let left = |dir: &Path| {
+        std::fs::create_dir_all(dir.join("mine")).unwrap();
+        std::fs::write(mine_path(dir, &shelf.name), r#"{"from":1,"back":"done"}"#).unwrap();
+    };
+    left(root.path());
+    declare(root.path(), &shelf, None).unwrap();
+    assert!(!held(), "declared anew");
+    assert!(keep_mine(root.path(), &shelf.name, Some(Back::Done), 5).unwrap());
+    declare(root.path(), &shelf, None).unwrap();
+    assert!(mutate(root.path(), &shelf.name, |l| l.terms.limit = None).unwrap());
+    assert!(held(), "kept through a declaration again and an edit");
+
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
+    left(root.path());
+    publish(
+        root.path(),
+        shelf.clone(),
+        revision(root.path(), &shelf.name).unwrap(),
+        Credentials::Keep,
+    )
+    .unwrap();
+    assert!(!held(), "published anew");
+}
+
+/// **What a hold does to others is decided by the limit, once**
+/// (LENDER_HOLD §3.3): none or 1 is the lender's alone; more keeps them
+/// one place. Planted, watched failing: `Held::of` giving one place of 1.
+#[test]
+fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
+    let n = |n| NonZeroU16::new(n);
+    assert_eq!(Held::of(None), Held::Lock);
+    assert_eq!(Held::of(n(1)), Held::Lock);
+    assert_eq!(Held::of(n(2)), Held::OnePlace(n(1).unwrap()));
+    assert_eq!(Held::of(n(4)), Held::OnePlace(n(3).unwrap()));
+    assert_eq!(
+        serde_json::to_string(&Held::OnePlace(n(3).unwrap())).unwrap(),
+        r#"{"place":3}"#
+    );
+    assert_eq!(serde_json::to_string(&Held::Lock).unwrap(), r#""lock""#);
+}
