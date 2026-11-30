@@ -336,9 +336,9 @@ fn argv(args: &[&str]) -> Vec<String> {
 /// Each verb the command takes, as typed first: the help says each, as
 /// `  svrngs <verb>` at the start of a line. `guide`, `check` and `help`
 /// the help's opening paragraph says instead.
-const VERBS: [&str; 21] = [
-    "new", "join", "link", "keep", "run", "share", "approve", "unshare", "trust", "borrow", "open",
-    "ask", "update", "version", "restart", "room", "remove", "handover", "accept", "leave",
+const VERBS: [&str; 22] = [
+    "new", "join", "link", "keep", "run", "share", "approve", "unshare", "mine", "trust", "borrow",
+    "open", "ask", "update", "version", "restart", "room", "remove", "handover", "accept", "leave",
     "relay",
 ];
 

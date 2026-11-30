@@ -226,7 +226,12 @@ pub enum Verb {
     /// No secret: it is read from a prompt (the module docs). Each
     /// `--group`, a name or the start of an id, as typed: who can open it;
     /// and `--ask-after-restart` ([`share::kept`]).
-    Share(Share, Vec<String>, bool, bool),
+    /// and its lender's yes to a limit that pauses sharing while they use
+    /// it (`--pause`, [`lend::pauses`]).
+    Share(Share, Vec<String>, bool, bool, bool),
+    /// `mine`: its lender using it for so many minutes, until they say
+    /// (`None`), or done (`--done`).
+    Mine(LendName, Option<Option<u64>>),
     /// Each `--group` as typed: only those taken from its audience; else
     /// each `--key`, a key or its name as typed, taken from its keys; with
     /// neither, it is withdrawn.
@@ -339,6 +344,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut open, mut staging, mut here) = (false, false, None);
     let mut joined = None;
     let mut more = Vec::new();
+    let (mut minutes, mut done, mut pause) = (None, false, false);
     while let Some(arg) = it.next() {
         // Every flag taking a value reads it here, and each refusal of
         // one is said the one way, `not`: `--relay` and `--joined` only
@@ -351,6 +357,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
+            "--for" => verb == "mine",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -408,6 +415,15 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--joined" if valued => joined = Some(joined_of(&raw)?),
             "--token" if valued => token = Some(raw),
+            "--for" if valued => {
+                let (n, unit) = raw.split_at(raw.len().saturating_sub(1));
+                let each = [("m", 1), ("h", 60)].into_iter().find(|(u, _)| *u == unit);
+                let n = n.parse::<u64>().ok().filter(|n| *n > 0);
+                let minutes_of = n.zip(each).map(|(n, (_, each))| n * each);
+                minutes = Some(minutes_of.ok_or_else(|| not("a time: 1h, or 90m"))?);
+            }
+            "--done" if verb == "mine" => done = true,
+            "--pause" if verb == "share" => pause = true,
             "--no-run" if verb == "join" => run = false,
             "--device" if verb == "link" => device = true,
             "--print" if verb == "open" => print = true,
@@ -547,8 +563,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 groups,
                 ask,
                 preview,
+                pause,
             ))
         }
+        "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
+        "mine" => Ok(Verb::Mine(lent("mine")?, (!done).then_some(minutes))),
         "leave" => Ok(Verb::Leave(
             positional.ok_or("leave wants a group: `svrngs leave <group>`")?,
         )),
@@ -748,6 +767,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
         Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
+        Verb::Mine(name, minutes) => mine(&root, &name, minutes)?,
         Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
         Verb::Borrow(link) => {
             let new = svrngs_node::borrow::keep(&root, &link);
@@ -826,11 +846,16 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let group = seed.name().clone();
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
-        Verb::Share(mut asked, groups, ask, preview) => {
+        Verb::Share(mut asked, groups, ask, preview, pause) => {
             let known = share::well_known_kind(asked.port);
             // A lend already made keeps its groups where none is named,
             // so a forgotten flag closes nothing; a new one has none.
             let kind = || LendName::parse(share::kind_of(&asked, known.clone())?.as_str()).ok();
+            let pauses = (asked.name.clone().or_else(kind))
+                .and_then(|n| lend::pauses(&root, &n, asked.limit));
+            if let Some(words) = pauses.filter(|_| !pause) {
+                return Err(Refused::Said(format!("{words} Run it again with --pause.")).into());
+            }
             let held = (asked.name.clone().or_else(kind)).filter(|_| groups.is_empty());
             let held = held.and_then(|n| lend::read(&root, &n).ok()?);
             let kept = held.and_then(|l| l.terms.audience.ids().map(<[_]>::to_vec));
@@ -2436,6 +2461,31 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
 }
 
 /// The refusal of a lend this computer does not lend, with what it does.
+/// `svrngs mine`: its lender using `name` for `minutes`, until they say,
+/// or done (svrn-docs rings/current/LENDER_HOLD.md §3.9), said by what the
+/// hold does now ([`lend::Held::of`]), never decided here.
+pub fn mine(root: &Path, name: &LendName, minutes: Option<Option<u64>>) -> Result<String, Refusal> {
+    let still = "is shared as it was";
+    let now = svrngs_node::door::unix_now()
+        .ok_or(Refused::Said("this computer's clock can't be read".into()))?;
+    let back = minutes.map(|m| m.map_or(lend::Back::Done, |m| lend::Back::At(now + 60 * m as i64)));
+    let lent = lend::read(root, name).map_err(unkept(name, still))?;
+    let limit = lent.ok_or_else(|| not_lent(root, name))?.terms.limit;
+    lend::keep_mine(root, name, back, now).map_err(unkept(name, still))?;
+    tracing::debug!(target: "cli", lend = %name, ?back, ?limit, "cli: mine — its lender using it, or done");
+    let until = match minutes {
+        None => return Ok(format!("You’re done with {name}. It’s shared again.\n")),
+        Some(None) => format!("until you say: `svrngs mine {name} --done`"),
+        Some(Some(m)) => format!("for {m} minutes"),
+    };
+    Ok(match lend::Held::of(limit) {
+        lend::Held::Lock => format!("Sharing is paused while you use {name}, {until}.\n"),
+        lend::Held::OnePlace(_) => {
+            format!("You keep one place of {name} {until}. Your group shares the rest.\n")
+        }
+    })
+}
+
 fn not_lent(root: &Path, name: &LendName) -> Refusal {
     let lent = lend::all(root).into_iter().flatten().flatten();
     let (name, lent) = (name.clone(), lent.map(|l| l.name).collect());
