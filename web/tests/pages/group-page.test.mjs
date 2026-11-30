@@ -25,6 +25,8 @@ import { register } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+import { ledger, read } from './owed.mjs';
+
 register('./layout.mjs', import.meta.url);
 register('./phone-core.mjs', import.meta.url);
 const { compose } = await import('../../page/page.js?v=__VERSION__');
@@ -148,10 +150,14 @@ function runtime({ tokens = { TOKEN: ADA }, computers, relayless = false }) {
     return Promise.resolve({
       fetch: async (method, path, headers) => {
         asked.fetched.push([key, method, path, headers]);
-        return new Response(JSON.stringify(body), {
+        const res = new Response(JSON.stringify(body), {
           status,
           headers: refused ? { 'x-svrngs-refused': refused } : {},
         });
+        // Its body, owed the page until read; all else here answers at once.
+        const whole = (as) => () =>
+          read(owe, `${key}'s body`, () => Response.prototype[as].call(res));
+        return Object.assign(res, { json: whole('json'), text: whole('text') });
       },
       close: async () => {},
     });
@@ -193,24 +199,24 @@ const KEY = new Uint8Array(32);
 // The effects held at the edge, never run (see the head of this file).
 const EDGE = ['hand', 'again', 'cold', 'forget'];
 
-// Whether `promise` settles within SETTLE_MS, far short of the page's own
-// clock (dial.js PATIENCE, a minute), so a dial never answered is told from
-// one answered. Every fake here answers at once, but not every read is in
-// turns of this loop: dial.js `wasm` is an import() that the loader hooks
-// (layout.mjs, phone-core.mjs) answer on their own thread, in real time. On
-// Linux a read took up to 25 ms, 4,000 to 6,600 turns, past the 1,000 turns
-// this once allowed, so a computer that answered was said silent.
-const SETTLE_MS = 1000;
+// What the runtime above owes the page, each body by name, so an effect
+// is told answered from never answered (a SILENT dial, a join's
+// connect) by what is owed, never by a time far short of the page's own
+// clock (dial.js PATIENCE, a minute). The import of dial.js `wasm` owes
+// nothing: on the Node the gate runs (.nvmrc) a loader hook's import()
+// blocks this thread until answered, so it is done within the hop it is
+// asked in, however long the loader thread takes (owed.mjs `HOPS`).
+const { owe, settle } = ledger();
+// `promise`'s outcome once the page is settled, or null while it waits on
+// what nobody owes it.
 async function settled(promise) {
-  let done = false;
-  let value;
+  let value = null;
   promise.then(
-    (v) => ((done = true), (value = { v })),
-    (e) => ((done = true), (value = { e })),
+    (v) => (value = { v }),
+    (e) => (value = { e }),
   );
-  const start = performance.now();
-  while (!done && performance.now() - start < SETTLE_MS) await new Promise((r) => setImmediate(r));
-  return done ? value : null;
+  await settle();
+  return value;
 }
 
 /**
@@ -300,7 +306,7 @@ async function opened(fragment, { kept = [house], fine = false, windows = false 
     // A press here steps PAGE through to its last effect (`send`); Copy's
     // own machine answers its write a turn or two on.
     await button.props.onClick();
-    await settled(new Promise((r) => setImmediate(r)));
+    await settle();
   };
   return page;
 }

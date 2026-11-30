@@ -10,9 +10,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { ledger, read } from './pages/owed.mjs';
+
 test('an open whose code was spent says so and to open svrngs from the computer again', async () => {
   const said = { textContent: '' };
   const asked = [];
+  const { owe, settle } = ledger();
   Object.assign(globalThis, {
     document: { getElementById: (id) => (id === 'svrngs-session-state' ? said : null) },
     location: {
@@ -21,13 +24,17 @@ test('an open whose code was spent says so and to open svrngs from the computer 
       hash: '',
       href: 'http://svrngs.localhost:4000/svrngs-open?code=spent',
     },
-    // The node refuses a spent code (session.rs `open`, a 403).
-    fetch: async (to, init) => (asked.push([String(to), init?.method]), { ok: false, status: 403 }),
+    // The node refuses a spent code (session.rs `open`, a 403), owed the
+    // page until answered.
+    fetch: (to, init) =>
+      read(owe, 'the answer to its open', () => {
+        asked.push([String(to), init?.method]);
+        return { ok: false, status: 403 };
+      }),
   });
   try {
     await import('../../crates/svrngs-node/src/home/session.js?spent');
-    for (let turn = 0; turn < 100 && !said.textContent; turn++)
-      await new Promise((resolve) => setImmediate(resolve));
+    await settle();
     assert.deepEqual(asked, [['http://svrngs.localhost:4000/svrngs-open?code=spent', 'POST']]);
     assert.equal(
       said.textContent,

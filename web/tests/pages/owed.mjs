@@ -1,9 +1,13 @@
 // What a page's stand-in owes the page, each debt by name, and the one
 // settle every stand-in here waits on: the home page's twin (twin.mjs),
 // the phone's page (again.test.mjs `phone`), a carried app's page
-// (carried.test.mjs `open`) and a link's dial (join.test.mjs). Settled is
-// one hop with nothing owed; what the page waits on the clock for is not
-// owed, and a law waits for that itself.
+// (carried.test.mjs `open`), a link's dial (join.test.mjs), the group's
+// page on a phone (group-page.test.mjs), a one-use open's page
+// (session-open.test.mjs) and House rules (apps/canon/house-page.test.mjs).
+// Settled is one hop with nothing owed; what the page waits on the clock
+// for is not owed, and a law waits for that itself.
+
+import { readFileSync } from 'node:fs';
 
 // One hop of the loop: every microtask queued before it has run. An
 // immediate, never a timer, so a law holding the clock (again.test.mjs
@@ -11,8 +15,20 @@
 // on it.
 export const hop = () => new Promise((resolve) => setImmediate(resolve));
 // A hang guard, never the condition: a page still owed something this many
-// hops on loops, and `settle` fails naming what it is owed.
+// hops on loops, and `settle` fails naming what it is owed. The most an
+// honest settle took in `node web/tests/run.mjs unit` was 35 hops
+// (2026-11-30). An import() a page asks through a loader hook (dial.js
+// `wasm` through layout.mjs and phone-core.mjs) is owed nothing and costs
+// no hop: on the Node .nvmrc names this thread blocks until the hook's
+// thread answers (node:internal/modules/esm/loader
+// `#resolveAndMaybeBlockOnLoaderThread`), so a hook made to take 25 ms
+// answered before the next immediate on v24.22.3, where v20.20.2 and
+// v23.11.1 hopped about 1,900 times, and a cold Linux run once 4,000 to
+// 6,600 (af7bd697).
 export const HOPS = 10_000;
+// An older Node hops while an import is in flight, which nothing here owes,
+// so a settle there could call a page at rest mid-import: refused, by name.
+const NODE = readFileSync(new URL('../../../.nvmrc', import.meta.url), 'utf8').trim();
 // The timer a stand-in wraps, kept on its wrapper.
 const UNDER = Symbol('the timer under the twin');
 
@@ -22,6 +38,10 @@ const UNDER = Symbol('the timer under the twin');
  * run after it, nothing is owed, or fails at HOPS naming each debt.
  */
 export function ledger() {
+  if (Number(process.versions.node.split('.')[0]) < Number(NODE))
+    throw new Error(
+      `could-not-judge: Node ${process.version} hops while an import is in flight; settle needs Node ${NODE} (.nvmrc)`,
+    );
   const owed = new Set();
   const owe = (what) => {
     const debt = { what };
