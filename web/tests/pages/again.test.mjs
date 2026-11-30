@@ -114,7 +114,8 @@ const refused = (status, error, kind) => ({ status, body: { error, kind } });
 // A clock for the page's long timers, a visit's Stop waiting for its time
 // (home/page/visit.js `wait`) or a screen's next read (on-screen.js
 // `tick`): each of `ms` or more held until `run` lets it go, the shorter,
-// a frame or Preact's effects (vendor/hooks.js, 35 ms), on the real one.
+// a frame or Preact's effects (vendor/hooks.js, 35 ms), on the real one;
+// `run(some)` lets go the oldest `some` alone.
 // `restore` puts the real clock back.
 const clock = (ms = 500) => {
   const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
@@ -128,10 +129,10 @@ const clock = (ms = 500) => {
   globalThis.clearTimeout = (id) => (held.has(id) ? held.delete(id) : real.clearTimeout(id));
   return {
     held: () => [...held.keys()].map((id) => id.wait),
-    run: () => {
-      const due = [...held.values()];
-      held.clear();
-      for (const run of due) run();
+    run: (some = held.size) => {
+      const due = [...held].slice(0, some);
+      for (const [id] of due) held.delete(id);
+      for (const [, run] of due) run();
     },
     restore: () => Object.assign(globalThis, real),
   };
@@ -1005,38 +1006,45 @@ test('the door is judged again when the page is shown again', async () => {
 // has not heard of ada's yet, so what bo lends is "not listed yet"; with
 // nothing done on the page, the group is asked again (GROUP's `later`,
 // held here on `clock`) until bo's has heard, and the line is gone, no
-// read waiting after. Planted: group-reading.js with no `later`, the line
-// stays and nothing waits to ask again. A known failure until GROUP asks
-// again while anyone is unheard: node:test's `todo` runs it and says it,
-// and its failure fails no run.
-test(
-  'a computer that has not heard of yours yet is asked again until it has',
-  {
-    todo: 'known failure: GROUP reads a group once a round, so nothing asks again',
-  },
-  async () => {
-    const time = clock();
-    try {
-      const people = [row('ada', ADA, 'started'), row('bo', BO)];
-      const unheard = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
-      const held = { unheard: [unheard] };
-      const answers = ada({ people });
-      answers['GET /v1/lends?namespace=house'] = () => lends({ unheard: held.unheard });
-      const at = await home(answers);
-      const said = () => at.all('#home p').map(shown).join('\n');
-      assert.match(said(), /bo’s computer has not heard of yours yet/);
-      assert.equal(time.held().length, 1, `asked again later: ${at.lines().join('\n')}`);
-      held.unheard = [];
-      time.run();
-      await at.settle();
-      assert.doesNotMatch(said(), /has not heard of yours yet/);
-      assert.deepEqual(time.held(), [], 'nothing is asked again once every computer has heard');
-      assert.deepEqual([at.went, at.unanswered], [[], []]);
-    } finally {
-      time.restore();
-    }
-  },
-);
+// read waiting after. The page shown again while one wait is held reads
+// at once, and the older wait let go asks nothing; after the page's third
+// read the wait is a minute. Planted: group-reading.js with no `later`,
+// the line stays and nothing waits to ask again; `later` taken before
+// `late`, the older wait reads and two waits are held; its wait always
+// 5000, the fourth read's is not a minute.
+test('a computer that has not heard of yours yet is asked again until it has', async () => {
+  const time = clock();
+  try {
+    const people = [row('ada', ADA, 'started'), row('bo', BO)];
+    const unheard = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
+    const held = { unheard: [unheard] };
+    const answers = ada({ people });
+    answers['GET /v1/lends?namespace=house'] = () => lends({ unheard: held.unheard });
+    const at = await home(answers);
+    const said = () => at.all('#home p').map(shown).join('\n');
+    assert.match(said(), /bo’s computer has not heard of yours yet/);
+    assert.deepEqual(time.held(), [5000], `asked again later: ${at.lines().join('\n')}`);
+    await at.shown();
+    assert.deepEqual(time.held(), [5000, 5000], 'the read on being shown has its own wait');
+    time.run(1);
+    await at.settle();
+    assert.deepEqual(time.held(), [5000], 'the older wait asked nothing');
+    time.run();
+    await at.settle();
+    assert.deepEqual(time.held(), [5000], 'the third read waits as the first');
+    time.run();
+    await at.settle();
+    assert.deepEqual(time.held(), [60000], 'after three reads the next waits a minute');
+    held.unheard = [];
+    time.run();
+    await at.settle();
+    assert.doesNotMatch(said(), /has not heard of yours yet/);
+    assert.deepEqual(time.held(), [], 'nothing is asked again once every computer has heard');
+    assert.deepEqual([at.went, at.unanswered], [[], []]);
+  } finally {
+    time.restore();
+  }
+});
 
 // pages::members::ten_screen_ticks_never_read_asking_again: house on a
 // screen, `/?screen=house`; once its door is drawn, ada lit and bo off,

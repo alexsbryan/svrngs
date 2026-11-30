@@ -4,7 +4,8 @@
 // own, counted, so an older answer is refused by name. Both are asked at
 // once, and the people, answered first, are drawn without waiting for the
 // lends, so a group shows before its slowest computer answers. It reads
-// again on HOME's `again` and `visible`, each a new `round` from HOME.
+// again on HOME's `again` and `visible`, each a new `round` from HOME, and
+// by itself (`later`) while a computer has not heard of this one.
 import { ask, assertNever, go, late, no } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
@@ -39,12 +40,15 @@ import { get } from './routes.js?v=__VERSION__';
 
 /**
  * The messages GROUP takes: a round, each read answered, or unread with why.
- * @typedef {Round | Answered | { type: 'unread', kind: Kind, n: number, why: string }} Message
+ * @typedef {Round | Answered | { type: 'unread', kind: Kind, n: number, why: string }
+ *   | { type: 'later', kind: 'lends', n: number }} Message
  */
 
 /**
- * The effect its step answers: a read of `kind` for the group `id`.
- * @typedef {{ run: 'get', kind: Kind, n: number, id: string, failed: 'unread' }} Effect
+ * The effect its step answers: a read of `kind` for the group `id`, or the
+ * wait after lends read `n` before the next.
+ * @typedef {{ run: 'get', kind: Kind, n: number, id: string, failed: 'unread' }
+ *   | { run: 'later', n: number }} Effect
  */
 
 const ROUTES = { people: '/v1/rail/people', lends: '/v1/lends' };
@@ -82,16 +86,23 @@ export const GROUP = {
       case 'visible':
         return reading(state);
       case 'answered':
-      case 'unread': {
+      case 'unread':
+      case 'later': {
         const old = late(state, message.kind, message.n);
         if (old) return no(state, old);
+        // No read was asked since the wait began: a newer one has its own wait.
+        if (message.type === 'later') return reading(state);
         const read = message.type === 'answered';
+        // A computer that has not heard of this one hears once the record
+        // reaches it, which nothing here is told, so the lends are read again.
+        const later = read && message.kind === 'lends' && message.body.unheard.length > 0;
         return go(
           state,
           /** @type {Partial<State['at']>} */ ({ [message.kind]: read ? 'read' : 'unread' }),
           /** @type {Partial<State>} */ (
             message.type === 'answered' ? { [message.kind]: message.body } : { why: message.why }
           ),
+          .../** @type {Effect[]} */ (later ? [{ run: 'later', n: message.n }] : []),
         );
       }
       default:
@@ -103,6 +114,13 @@ export const GROUP = {
       get(`${ROUTES[kind]}?namespace=${encodeURIComponent(id)}`).then(
         (body) => ({ type: 'answered', kind, n: serial, body, why: `${kind} ${serial}` }),
         (error) => ({ type: 'unread', kind, n: serial, why: error.message }),
+      ),
+    // 5 s after each of a page's first three reads, since the record most
+    // often arrives within one round; a minute after, since each read asks
+    // every computer in the group and the one carrying the record may be off.
+    later: ({ n }) =>
+      new Promise((resolve) =>
+        setTimeout(resolve, n < 4 ? 5000 : 60000, { type: 'later', kind: 'lends', n }),
       ),
   },
 };

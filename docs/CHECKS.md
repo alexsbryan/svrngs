@@ -55,8 +55,7 @@ is right, run and said, never passed: a Node law as node:test's `todo`
 (its failure fails no run, and node prints it under `todo`), a Rust test
 `#[ignore]`d with "known failure" in its reason and its `docs/seams.tsv`
 row `ignored`, run by name with `--ignored`. The fix's commit drops the
-mark. Today: a computer that has not heard of yours
-yet (`pages/again.test.mjs` and `scenes::unheard`).
+mark.
 
 ### The touched tier
 

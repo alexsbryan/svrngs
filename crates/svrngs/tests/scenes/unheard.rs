@@ -15,16 +15,9 @@
 //! so, before the page is judged.
 //!
 //! The page is read with no event sent to it. GROUP reads a group's lends
-//! once a round (home/page/group-reading.js), and a round begins only on
-//! HOME's `read`, `again` (a write on the page) or `visible` (ui/view.js
-//! `onBack`: visibilitychange, blur and focus), so by reading the code the
-//! page keeps the line until Cy acts. The wait for it to clear is a hang
-//! guard, not a bound on the claim: any re-read the page makes by itself
-//! comes long within it.
-//!
-//! A known failure on this commit: ignored, as mixed.rs's recorded run is,
-//! so the gate's scenes step lists it ignored and never runs it, until
-//! GROUP asks again while anyone is unheard. Run by name with `--ignored`.
+//! once a round (home/page/group-reading.js), and while a computer has not
+//! heard of this one it asks again 5 s on (GROUP's `later`). The wait for
+//! the line to clear is a hang guard, not a bound on the claim.
 
 use std::time::Duration;
 
@@ -79,23 +72,13 @@ async fn on_cy(browsers: &mut Browsers, steps: Value) -> Vec<Value> {
     done
 }
 
-/// Its plants: the page as it is on this commit, with no ask again, which
-/// keeps the line after Bo's computer has heard (the known failure); and,
-/// with the fix, `unheard` in index.js `UNLISTED` cut to "is off", which
-/// fails the read of the held state. Each is to be watched failing on the
-/// run that lands the fix.
-#[expect(
-    clippy::module_inception,
-    reason = "named as scene! names a scene's test, <file>::<scene>::<engine>, which docs/seams.tsv and the gate's step read"
-)]
-mod unheard {
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "known failure: the home page never asks again while a computer has not heard of this one; run by name with --ignored"]
-    async fn chromium() {
-        let played = super::unheard(crate::harness::Engine::Chromium);
-        crate::people::judged("unheard-chromium".into(), played).await
-    }
-}
+scene!(
+    /// Planted, watched failing: group-reading.js with no `later`, which
+    /// keeps the line after Bo's computer has heard; and `unheard` in
+    /// index.js `UNLISTED` cut to "is off", which fails the read of the
+    /// held state.
+    unheard
+);
 async fn unheard(engine: Engine) {
     let scene = crate::people::Scene::new("unheard", engine).await;
     let mut browsers = Browsers::driven(

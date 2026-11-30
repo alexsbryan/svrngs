@@ -1369,12 +1369,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 6fb23146 -6, then f7bfaa20 +5, an update reloading only under the new
 # svrngs, and 139fb1d5 +4, Try again keeping its line and focus).
 # JavaScript 9,091, so the cap is lowered to one past it.
+# The operator's raise of 2026-11-30, +8 JavaScript ("Approved", to landing
+# the held page fix with a slower repeat): a group's lends are read again
+# while a computer has not heard of this one, 5 s after each of a page's
+# first three reads and a minute after, an older wait asking nothing. The
+# day's pass over the home page had already cut what it found (6fb23146,
+# -6); this is 8 lines in group-reading.js, counted as landed. 9,099.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29868,
 
-    "js": 9092,
+    "js": 9100,
 
     "swift": 1,
 }
