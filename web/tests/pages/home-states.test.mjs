@@ -1,0 +1,191 @@
+// States of the home page a person reaches when something is wrong or
+// changing, drawn over twin.mjs with no browser, each route answered as
+// the node writes it: a lapsed session while the page reads (session.rs
+// `refused`, a 401 with no body), and its own svrngs's update line
+// (update-line.js, home.rs `update_check`). Each refusal says what
+// stopped, a short why, and the fix.
+//
+// Plants, each watched failing in its product module, then put back:
+// named in the commit that brought these laws.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { open } from './twin.mjs';
+
+const AT = 'http://svrngs.localhost:4000';
+const ADA = 'a1'.repeat(32);
+const ENDED =
+  'this page’s session has ended. Open svrngs from your Applications, or on Linux your applications menu, and it opens here again';
+const alone = (more) => ({
+  'GET /v1/groups': { groups: [], key: ADA },
+  'GET /lent': { lent: [], signing: [], readers: {} },
+  'GET /reaching': {},
+  'GET /v1/room': [],
+  'GET /v1/direct': { on: false, said: 'Direct connections are off for this WiFi.' },
+  'GET /v1/play': [],
+  'GET /update': { state: 'current' },
+  ...more,
+});
+// Ada's computer in house, which she keeps alone.
+const house = (more) =>
+  alone({
+    'GET /v1/groups': {
+      groups: [
+        {
+          id: 'house',
+          name: 'house',
+          person: 'ada',
+          removed: false,
+          removals: [],
+          left: false,
+          keeps: true,
+          made: null,
+          folders: [],
+          waiting: [],
+          visiting: [],
+          fallback: null,
+        },
+      ],
+      key: ADA,
+    },
+    'GET /v1/rail/people?namespace=house': {
+      people: [{ person: 'ada', person_key: ADA, key: ADA, device: 'computer', joined: 'started' }],
+    },
+    'GET /v1/lends?namespace=house': {
+      lent: [],
+      unanswered: [],
+      unheard: [],
+      refused: [],
+      older: [],
+      shelf: [],
+      changed: [],
+    },
+    'GET /publication?group=house': { published: false },
+    ...more,
+  });
+const page = (answers) => open(`${AT}/?ui=a`, answers);
+const text = (at) => at.text().join('\n');
+
+// A read refused for a lapsed session is said as how to open the page
+// again, never as a status number. Planted, watched failing: routes.js
+// `get` without its 401 line, so the page said "answered 401".
+test('the groups read on a lapsed session says how to open the page again', async () => {
+  const at = await page(alone({ 'GET /v1/groups': { status: 401, body: undefined } }));
+  assert.ok(text(at).includes(`This computer cannot read your groups: ${ENDED}`), text(at));
+  assert.ok(!text(at).includes('401'), text(at));
+});
+
+// A new svrngs offered says where it comes from and that it is checked,
+// with Update and restart and Later; Later puts it away for this page.
+// Planted, watched failing: update-line.js `said` without its second
+// sentence; its Later button taken out.
+test('a new svrngs is offered with where it comes from, Update and restart, and Later', async () => {
+  const at = await page(alone({ 'GET /update': { state: 'available' } }));
+  assert.deepEqual(at.text('#update h2'), ['This computer’s svrngs']);
+  assert.equal(
+    at.text('#update p')[0],
+    'A new svrngs is ready. It comes from the page this computer was installed from, and is checked against the svrngs release key’s signature before it replaces this one.',
+  );
+  assert.deepEqual(at.text('#update button'), ['Update and restart', 'Later']);
+  await at.press('#update button', 'Later');
+  assert.deepEqual(at.all('#update'), []);
+  assert.ok(!at.asked.some(([method, path]) => method === 'POST' && path === '/update'));
+});
+
+// While it updates, the line says what happens next, with nothing to
+// press; done, that svrngs restarts. Planted, watched failing:
+// update-line.js `updating` said as "Updating." alone.
+test('while svrngs updates the line says the page restarts it, then that it is restarting', async () => {
+  let done;
+  const at = await page(
+    alone({
+      'GET /update': { state: 'available' },
+      'POST /update': () => new Promise((give) => (done = give)),
+      'GET /svrngs-session-epoch': { status: 503, body: undefined },
+    }),
+  );
+  await at.press('#update button', 'Update and restart');
+  assert.deepEqual(at.text('#update p'), [
+    'Updating svrngs. This page restarts it when the new one is in place.',
+  ]);
+  assert.deepEqual(at.all('#update button'), []);
+  done({ state: 'updated' });
+  await at.settle();
+  assert.deepEqual(at.text('#update p'), ['Updated. Restarting svrngs…']);
+});
+
+// A look that finds nothing says so and what to do; one that cannot be
+// read says why in the node's words. Planted, watched failing:
+// running-here.js `SAID.looked` without "Start a program, then look
+// again."
+test('a look that finds nothing says to start a program and look again', async () => {
+  const at = await page(house({ 'GET /running': { running: [], named: [] } }));
+  assert.deepEqual(at.text('#running h2'), ['Already running here']);
+  await at.press('#running button', 'Look for programs running on this computer');
+  assert.ok(
+    at
+      .text('#running p')
+      .some((p) =>
+        p.startsWith(
+          'Nothing else on this computer is running at an address. Start a program, then look again.',
+        ),
+      ),
+    at.text('#running p').join('\n'),
+  );
+});
+
+// "What you lend" is headed so, and a list this computer cannot read says
+// why in the node's words, never as nothing lent. Planted, watched
+// failing: what-you-lend.js dropping `${state.why}`; its heading renamed.
+test('What you lend is headed so, and a list that cannot be read says why', async () => {
+  const why = 'lends.json could not be read';
+  const at = await page(house({ 'GET /lent': { status: 500, body: { error: why } } }));
+  assert.deepEqual(at.text('#lent h2'), ['What you lend']);
+  assert.ok(
+    at.text('#lent p').includes(`This computer cannot read what you lend: ${why}`),
+    at.text('#lent').join('\n'),
+  );
+  assert.ok(!at.text('#lent').join().includes('You lend nothing yet.'));
+});
+
+// A program svrngs runs is listed with its Stop; while a Stop is answered
+// no second press is taken, and a refusal is said in the node's words.
+// Planted, watched failing: running-here.js `Runs` saying '' for a
+// refusal; its button without `disabled=${busy}`.
+test('a Stop under Already running here is held while answered, and a refusal is said', async () => {
+  const why = 'coder could not be stopped: launchctl did not answer';
+  let answer;
+  const posted = [];
+  const at = await page(
+    alone({
+      'GET /run': {
+        rows: [
+          { name: 'coder', port: 8080, text: 'running', action: 'stop', button: 'Stop coder' },
+        ],
+      },
+      'POST /run/action': (body) => (posted.push(body), new Promise((give) => (answer = give))),
+    }),
+  );
+  assert.deepEqual(at.text('#runs button'), ['Stop coder']);
+  await at.press('#runs button', 'Stop coder');
+  assert.deepEqual(posted, [['coder', 'stop']]);
+  const [stop] = at.all('#runs button');
+  assert.ok('disabled' in stop.attributes && stop.attributes.disabled !== false, 'held');
+  answer({ status: 409, body: { error: why } });
+  await at.settle();
+  assert.deepEqual(at.text('#runs p[role=status]'), [why]);
+});
+
+test('a look that cannot be read says why, in the node’s words', async () => {
+  const why = 'the ports could not be listed';
+  const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
+  await at.press('#running button', 'Look for programs running on this computer');
+  assert.ok(
+    at
+      .text('#running p')
+      .some((p) =>
+        p.startsWith(`You looked, and what runs on this computer cannot be read: ${why}`),
+      ),
+    at.text('#running p').join('\n'),
+  );
+});
