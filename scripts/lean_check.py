@@ -1339,10 +1339,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # on the one line Unix differs by. Its pass inlined the directive check,
 # flattened the archive walk and called CommandExt by path (-17).
 # 29,715. Drawn so far: +85. Left: +715.
+# The bundle's manifest names its crates with forward slashes, which a
+# Windows host's backslashes, escapes in TOML, broke (+1). 29,716. Drawn so
+# far: +86. Left: +714.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29716,
+    ".": 29717,
 
     "js": 9078,
 

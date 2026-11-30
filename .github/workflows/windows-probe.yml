@@ -125,6 +125,8 @@ jobs:
           cargo -V | Tee-Object -Append logs/toolchain.txt
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property catalog_productDisplayVersion
           "MSVC (Visual Studio) $vs" | Tee-Object -Append logs/toolchain.txt
+      - name: cr-sqlite's crates, as the gate and the release fetch them
+        run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
       - name: cargo check, whole workspace
         continue-on-error: true
         run: |

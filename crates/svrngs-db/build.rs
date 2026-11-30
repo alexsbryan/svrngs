@@ -67,7 +67,9 @@ fn main() {
     }
     let manifest = std::fs::read_to_string(rs.join("bundle_static/Cargo.toml"));
     let manifest = manifest.expect("the bundle's manifest is read");
-    let manifest = manifest.replace("path=\"../", &format!("path=\"{}/", rs.display()));
+    // Forward slashes: a Windows path's backslashes are escapes in TOML.
+    let whole = rs.display().to_string().replace('\\', "/");
+    let manifest = manifest.replace("path=\"../", &format!("path=\"{whole}/"));
     std::fs::write(copied.join("Cargo.toml"), manifest + "\n[workspace]\n").expect("written");
     // The bundle, by the cargo and rustc running this build, with none of
     // its wrappers or flags, which are this workspace's (a clippy run's).
