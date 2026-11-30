@@ -142,7 +142,8 @@ pub(crate) struct Share {
 }
 
 /// Until this process is asked to stop: Ctrl-C, or SIGTERM, which a
-/// service manager and `kill` send (syp-6 b). Its caller then closes the
+/// service manager and `kill` send (syp-6 b), or on Windows its console
+/// closed or the computer shutting down. Its caller then closes the
 /// node's endpoint, telling every peer each connection is closed. A
 /// process gone on SIGTERM with it open left each peer's iroh sending to
 /// its dead address alone, the path in use, until that idled out at 15 s
@@ -164,14 +165,28 @@ pub async fn asked_to_stop() {
             }
         }
     };
-    #[cfg(not(unix))]
+    // Windows closing this console, or shutting down.
+    #[cfg(windows)]
+    let term = async {
+        use tokio::signal::windows::{ctrl_close, ctrl_shutdown};
+        match (ctrl_close(), ctrl_shutdown()) {
+            (Ok(mut close), Ok(mut down)) => {
+                tokio::select! { _ = close.recv() => {}, _ = down.recv() => {} }
+            }
+            _ => {
+                tracing::warn!(target: "node", "node: Windows's close and shutdown cannot be waited on, so it stops this process with its endpoint open");
+                std::future::pending::<()>().await
+            }
+        }
+    };
+    #[cfg(not(any(unix, windows)))]
     let term = std::future::pending::<()>();
     tokio::select! {
         said = tokio::signal::ctrl_c() => match said {
             Ok(()) => tracing::debug!(target: "node", "node: asked to stop by Ctrl-C"),
             Err(e) => tracing::warn!(target: "node", error = %e, "node: Ctrl-C cannot be waited on, so stopping now"),
         },
-        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM"),
+        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM, or Windows closing its console or shutting down"),
     }
 }
 

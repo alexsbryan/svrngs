@@ -1355,10 +1355,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # +415. Left: +385.
 # MSVC's quoted /DEFAULTLIB read whole (+1). 30,046. Drawn so far: +416.
 # Left: +384.
+# Windows's home is USERPROFILE, whose ACL `.svrngs` inherits; and the node
+# stops on its console closing or the computer shutting down (+13). 30,059.
+# Drawn so far: +429. Left: +371.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30047,
+    ".": 30060,
 
     "js": 9078,
 

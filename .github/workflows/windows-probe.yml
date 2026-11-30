@@ -157,6 +157,20 @@ jobs:
           & target/x86_64-pc-windows-msvc/release/svrngs.exe --help 2>&1 | Tee-Object logs/run.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/run.txt
           if ($LASTEXITCODE) { exit 1 }
+      - name: what each Windows opener answers, and the data dir's ACL
+        continue-on-error: true
+        run: |
+          $folder = New-Item -ItemType Directory "$env:USERPROFILE\svrngs-opened" -Force
+          foreach ($try in @(@('explorer.exe', 'https://example.com/#a&b'), @('explorer.exe', $folder.FullName),
+                             @('rundll32.exe', 'url.dll,FileProtocolHandler https://example.com/#a&b'),
+                             @('rundll32.exe', "url.dll,FileProtocolHandler $($folder.FullName)"))) {
+            $p = Start-Process -FilePath $try[0] -ArgumentList $try[1] -PassThru
+            Start-Sleep 2
+            "opener $($try[0]) $($try[1]): exited=$($p.HasExited) code=$($p.ExitCode)" | Tee-Object -Append logs/openers.txt
+          }
+          New-Item -ItemType Directory "$env:USERPROFILE\.svrngs-acl" -Force | Out-Null
+          "data dir under USERPROFILE:" | Tee-Object -Append logs/openers.txt
+          icacls "$env:USERPROFILE\.svrngs-acl" | Tee-Object -Append logs/openers.txt
       - name: cargo build --release, the transport and the OS certificate verifier
         continue-on-error: true
         run: |

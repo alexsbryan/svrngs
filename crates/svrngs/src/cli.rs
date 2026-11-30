@@ -828,7 +828,10 @@ pub fn data_dir() -> Result<PathBuf, Refusal> {
 /// the node places each group's folder in its `svrngs` (svrngs-node
 /// folder.rs `places`). None when it is unset or empty.
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
+    // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
+    // Administrators' alone, and which `.svrngs` and its secrets inherit.
+    let named = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(named)
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
 }
