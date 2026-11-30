@@ -214,6 +214,8 @@ test('the flows compose, every flow built, their places web/index.html’s body 
     .slice(page.indexOf('<section id="computer"'), page.indexOf('<pre id="response">'))
     .replace(/>\s*\n\s*</g, '><')
     .trim()
+    // v1's, the name box described by #why since (heard.test.mjs).
+    .replace('id="name"', 'aria-describedby="why" id="name"')
     .replace(/<input([^>]*)>/g, '<input$1></input>')
     .replace(/<(\w+)([^>]*)>/g, (_, t, a) => `<${t}${sorted(a)}>`);
   assert.equal(parts.places.map((P) => out(P({ s: parts.first({}) }))).join(''), body);
