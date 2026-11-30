@@ -1348,10 +1348,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # kept as a promise), inside cuts of 5 made for it: store.js `labelOf` an
 # arrow as its neighbours are, `persist` asking once, and update.js's wait
 # with no try. JavaScript 9,075.
+# The operator's raise of 2026-11-29, +80, so that the first-run step
+# leaves no trap: the wait for a svrngs that was started follows what
+# started it (the child, launchd or systemd), says what it waits on and
+# ends at once with the reason when that has stopped, where a fixed 10 s
+# stood; and on a Mac the login entry stops by itself once its program is
+# gone, and the opener offers to remove what is left. Measured at +78 as
+# patches, 5 lines leaving web/install.sh among them. The cap is lowered to
+# one past where they land.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29790,
+    ".": 29870,
 
     "js": 9076,
 
