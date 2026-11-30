@@ -1262,11 +1262,11 @@ fn advance(path: &Path, rev: u64) -> Result<u64, LendError> {
 }
 
 /// Hold the per-lend lock while a read/modify/write of `name`'s
-/// declaration runs; let it go when the returned [`Held`] drops. The
+/// declaration runs; let it go when the returned [`Locked`] drops. The
 /// standard library's file locks, as `cli::claim` uses them: no new
 /// lock crate (LENDING_SCOPE). A held lock is a visible busy, never a lost
 /// update. A read never creates a lock; absence precedes all versioned writes.
-fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Held>, LendError> {
+fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Locked>, LendError> {
     let path = lock_path(data_dir, name, "lock");
     let file = if writing {
         let dir = path.parent().expect("lock has a folder");
@@ -1286,7 +1286,7 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<H
     } else {
         file.try_lock_shared()
     } {
-        Ok(()) => Ok(Some(Held(file))),
+        Ok(()) => Ok(Some(Locked(file))),
         Err(source) => {
             let source = match source {
                 std::fs::TryLockError::WouldBlock => {
@@ -1306,9 +1306,9 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<H
 /// that program runs, so closing alone left the lock held a moment, and
 /// the next change refused busy (lend/tests.rs
 /// `a_change_let_go_is_never_held_by_a_program_starting_at_the_time`).
-struct Held(std::fs::File);
+struct Locked(std::fs::File);
 
-impl Drop for Held {
+impl Drop for Locked {
     fn drop(&mut self) {
         let unlocked = self.0.unlock();
         tracing::debug!(target: "lend", ?unlocked, "lend: its lock let go");
