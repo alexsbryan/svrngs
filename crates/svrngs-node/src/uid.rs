@@ -1533,7 +1533,7 @@ mod sys {
             let open =
                 |pid| held(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
             let ok = |said: i32| if said == 0 { Err(failed()) } else { Ok(()) };
-            return match ask {
+            match ask {
                 Ask::Table { tcp, v6 } => {
                     let family = u32::from(if v6 { AF_INET6 } else { AF_INET });
                     // u32s, so each row's DWORDs align.
@@ -1655,7 +1655,7 @@ mod sys {
                     }
                     Ok(pairs)
                 }
-            };
+            }
         }
         #[cfg(target_os = "macos")]
         {
