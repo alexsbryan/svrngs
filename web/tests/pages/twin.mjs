@@ -24,6 +24,7 @@
 // in `unanswered`, so a law sees what it did not record.
 
 import { register } from 'node:module';
+import { afterFrame, dueNow, given, ledger, read } from './owed.mjs';
 
 register('./layout.mjs', import.meta.url);
 
@@ -210,16 +211,6 @@ export const shown = (el) =>
 
 const EVERY = { 'GET /run': { rows: [] }, 'GET /join': [] };
 
-// One hop of the loop: every microtask queued before it has run. An
-// immediate, never a timer, so a law holding the clock (again.test.mjs
-// `clock`) holds neither this nor the effects run on it.
-const hop = () => new Promise((resolve) => setImmediate(resolve));
-// A hang guard, never the condition: a page still owed something this many
-// hops on loops, and `settle` fails naming what it is owed.
-const HOPS = 10_000;
-// The timer a page's twin wraps, kept on its wrapper.
-const UNDER = Symbol('the timer under the twin');
-
 let opened = 0;
 
 /**
@@ -254,56 +245,33 @@ export async function open(address, answers) {
   const page = { asked: [], unanswered: [], opened: [], copied: [], went: [] };
   // What the page waits on that the twin owes it, each by name: a request
   // not yet answered, a body not yet read, the effects Preact runs after a
-  // frame. An answer a law holds (a promise it has not given) is the law's
-  // to give, so it is owed again only once given.
-  const owed = new Set();
-  const owe = (what) => {
-    const debt = { what };
-    owed.add(debt);
-    return () => owed.delete(debt);
-  };
+  // frame, a timer due now (owed.mjs).
+  const { owe, settle } = ledger();
   const answer = async (method, path, body) => {
     const key = `${method} ${path}`;
     page.asked.push(body === undefined ? [method, path] : [method, path, body]);
-    let paid = owe(`an answer to ${key}`);
     // Two reads every page makes, answered as a computer with none of
     // them has them: no job kept, and no library's link kept (home.rs
     // `borrowed`).
-    let given = answers[key] ?? EVERY[key];
-    if (given === undefined) {
+    let recorded = answers[key] ?? EVERY[key];
+    if (recorded === undefined) {
       page.unanswered.push(key);
-      given = { status: 404, body: { error: `no recorded answer for ${key}` } };
+      recorded = { status: 404, body: { error: `no recorded answer for ${key}` } };
     }
-    try {
-      if (typeof given === 'function') given = given(body);
-      if (typeof given?.then === 'function') {
-        paid();
-        try {
-          given = await given;
-        } finally {
-          paid = owe(`an answer to ${key}`);
-        }
-      }
-    } finally {
-      // The answer is the page's from here: what it does with it runs in
-      // the microtasks before the next hop.
-      paid();
-    }
+    const answered = await given(owe, `an answer to ${key}`, () =>
+      typeof recorded === 'function' ? recorded(body) : recorded,
+    );
     const { status, body: out } =
-      given && typeof given === 'object' && 'status' in given
-        ? given
-        : { status: 200, body: given };
+      answered && typeof answered === 'object' && 'status' in answered
+        ? answered
+        : { status: 200, body: answered };
     return {
       ok: status >= 200 && status < 300,
       status,
-      json: async () => {
-        const read = owe(`the body of ${key}`);
-        try {
-          return out === undefined ? Promise.reject(new Error('no body')) : out;
-        } finally {
-          read();
-        }
-      },
+      json: () =>
+        read(owe, `the body of ${key}`, () =>
+          out === undefined ? Promise.reject(new Error('no body')) : out,
+        ),
     };
   };
   // Node 21 on gives globalThis a `navigator` with a getter alone, so it is
@@ -316,6 +284,8 @@ export async function open(address, answers) {
     configurable: true,
     writable: true,
   });
+  // A timer the page sets due now, owed until it runs (owed.mjs `dueNow`).
+  const { setTimeout, clearTimeout } = dueNow(owe);
   // The window's own listeners, its focus and blur (ui/view.js `onBack`).
   const windowed = {};
   Object.assign(globalThis, {
@@ -338,50 +308,12 @@ export async function open(address, answers) {
       return answer(init.method ?? 'GET', String(path), body);
     },
   });
-  // Preact runs a render's effects after the next frame (vendor/hooks.js,
-  // its `options.requestAnimationFrame`, the hook preact/test-utils sets):
-  // here on the next hop, owed until run. Set on this page's own Preact,
-  // the module its pages import, before any of them is.
+  // This page's own Preact, the module its pages import, its effects after
+  // a frame owed (owed.mjs `afterFrame`) before any of them is imported.
   const { options } = await import(
     new URL(`../../vendor/preact.js?v=__VERSION__&twin=${twin}`, import.meta.url).href
   );
-  // A timer due now is the page's next turn, owed until it runs or is
-  // cleared: ui/shelf.js `after` at 0 ms reads the group again so, and
-  // visit.js `wait` for a Stop answered with no `ts_unix`. Due now is a
-  // wait that is no number, under 1 ms or past a 32-bit int, which Node
-  // runs at 1 ms. One that waits on the clock is the law's to wait for.
-  // The timers wrapped are the ones on the window as the page opens, a
-  // law's held clock among them (again.test.mjs `clock`), never an
-  // earlier page's twin.
-  const timers = {
-    set: globalThis.setTimeout[UNDER] ?? globalThis.setTimeout,
-    clear: globalThis.clearTimeout[UNDER] ?? globalThis.clearTimeout,
-  };
-  const due = new Map();
-  const setTimeout = (run, wait = 0, ...args) => {
-    const ms = Number(wait);
-    if (ms >= 1 && ms <= 2 ** 31 - 1) return timers.set(run, wait, ...args);
-    const ran = owe('a timer the page set for its next turn');
-    const id = timers.set(() => (ran(), due.delete(id), run(...args)), 0);
-    due.set(id, ran);
-    return id;
-  };
-  const clearTimeout = (id) => {
-    due.get(id)?.();
-    due.delete(id);
-    return timers.clear(id);
-  };
-  Object.assign(globalThis, {
-    setTimeout: Object.assign(setTimeout, { [UNDER]: timers.set }),
-    clearTimeout: Object.assign(clearTimeout, { [UNDER]: timers.clear }),
-  });
-  options.requestAnimationFrame = (run) => {
-    const ran = owe("the effects of Preact's last render");
-    setImmediate(() => {
-      ran();
-      run();
-    });
-  };
+  afterFrame(options, owe);
   // ui/trace.js keeps each line on `window.__lines` and says it at debug,
   // which a law reads, not its output.
   console.debug = () => {};
@@ -400,14 +332,7 @@ export async function open(address, answers) {
     // in microtasks, all run before a hop ends. What it waits on the
     // clock for (a screen's next read, a retry) is not owed: a law waits
     // for that itself.
-    settle: async () => {
-      for (let hops = 0; hops < HOPS; hops++) {
-        await hop();
-        if (!owed.size) return page;
-      }
-      const waits = [...owed].map((debt) => debt.what).join('; ');
-      throw new Error(`the page never came to rest in ${HOPS} hops, still owed: ${waits}`);
-    },
+    settle: async () => (await settle(), page),
     // A button or link pressed, by its selector and the words it holds.
     press: (selector, holding = '') => {
       const el = page.all(selector).find((at) => words(at).includes(holding));

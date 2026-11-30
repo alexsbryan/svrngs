@@ -19,6 +19,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { given, ledger, read } from './owed.mjs';
 
 const APPS = new URL('../../../apps/', import.meta.url);
 
@@ -171,7 +172,11 @@ let loads = 0;
  * across opens as a browser keeps it. Answers once it has come to rest.
  */
 async function open(dir, origin, answer, kept = new Map()) {
-  const page = { asked: [], pending: 0 };
+  const page = { asked: [] };
+  // What the page waits on that this stand-in owes it, each by name
+  // (owed.mjs): an answer not yet given, a body or a file not yet read.
+  // The apps' pages set no timer but Money's look again, stood in for below.
+  const { owe, settle } = ledger();
   const document = { body: body(readFileSync(new URL(`${dir}/index.html`, APPS), 'utf8')) };
   document.getElementById = (id) => document.body.querySelector(`#${id}`);
   document.createElement = (name) => new Element(name);
@@ -190,12 +195,13 @@ async function open(dir, origin, answer, kept = new Map()) {
       const method = init.method ?? 'GET';
       const sent = init.body === undefined ? undefined : JSON.parse(init.body);
       page.asked.push(sent === undefined ? [method, url.href] : [method, url.href, sent]);
-      page.pending++;
-      try {
-        return await answer(method, url, sent);
-      } finally {
-        page.pending--;
+      const key = `${method} ${url.href}`;
+      const res = await given(owe, `an answer to ${key}`, () => answer(method, url, sent));
+      for (const body of ['json', 'text']) {
+        const whole = res[body].bind(res);
+        res[body] = () => read(owe, `the body of ${key}`, whole);
       }
+      return res;
     },
     // Money looks again every 5 s (apps/expenses/index.js, its last line),
     // which a law does by opening the page again, so none is kept running.
@@ -211,17 +217,10 @@ async function open(dir, origin, answer, kept = new Map()) {
     all: (selector) => document.body.querySelectorAll(selector),
     text: (selector) => page.all(selector).map(words),
     said: () => words(document.body),
-    // The page come to rest: no request unanswered, and nothing drawn anew
-    // for ten turns of the loop.
-    settle: async () => {
-      let [last, still] = ['', 0];
-      for (let turn = 0; turn < 2000 && still < 10; turn++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        const now = `${page.pending} ${page.said()}`;
-        [last, still] = [now, now === last && page.pending === 0 ? still + 1 : 0];
-      }
-      return page;
-    },
+    // The page come to rest: after a hop, this stand-in owes it nothing;
+    // what the page does with each answer runs in microtasks, all run
+    // before a hop ends.
+    settle: async () => (await settle(), page),
     // A field filled, as Playwright's `fill` fills it.
     fill: (selector, value) => {
       const [el] = page.all(selector);
@@ -240,7 +239,7 @@ async function open(dir, origin, answer, kept = new Map()) {
     // A file chosen in an `<input type=file>`.
     choose: (selector, text) => {
       const [el] = page.all(selector);
-      el.files = [{ text: async () => text }];
+      el.files = [{ text: () => read(owe, `the file chosen in ${selector}`, () => text) }];
       for (const listener of el.listeners.change ?? []) listener({ type: 'change', target: el });
       return page.settle();
     },

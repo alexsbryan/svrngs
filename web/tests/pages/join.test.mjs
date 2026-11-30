@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
+import { ledger } from './owed.mjs';
 
 register('./layout.mjs', import.meta.url);
 register('./phone-core.mjs', import.meta.url);
@@ -182,8 +183,11 @@ test('a join that fails says why where every failure is said, and asks nothing',
 
 // The runtime as web/src/lib.rs answers a join: the link names a relay
 // unless `relayless`; its computer answers each path with `answers[path]`,
-// `[status, body]`, or never when `silent`.
+// `[status, body]`, or never when `silent`. Answers the ledger that owes
+// the page its dial until the page makes it (owed.mjs).
 function core({ answers = {}, silent = false, relayless = false, refuses } = {}) {
+  const owing = ledger();
+  const dialled = owing.owe('the dial to the link’s computer, set to wait out PATIENCE');
   globalThis.__core = {
     relay_of: () => (relayless ? undefined : 'https://relay.example/'),
     ask: () => '{"ask":1}',
@@ -192,8 +196,10 @@ function core({ answers = {}, silent = false, relayless = false, refuses } = {})
       if (refuses) throw new Error(refuses);
       return JSON.stringify({ person: name });
     },
-    connect_to_join: () =>
-      silent
+    // dial.js `posted` sets its PATIENCE timer as this answers.
+    connect_to_join: () => {
+      dialled();
+      return silent
         ? new Promise(() => {})
         : Promise.resolve({
             fetch: async (method, path) => {
@@ -201,8 +207,10 @@ function core({ answers = {}, silent = false, relayless = false, refuses } = {})
               return new Response(body, { status });
             },
             close: async () => {},
-          }),
+          });
+    },
   };
+  return owing;
 }
 
 test('a link its computer refuses, or no longer lets anyone in by, is said in a person’s words', async (t) => {
@@ -234,10 +242,11 @@ test('a link its computer refuses, or no longer lets anyone in by, is said in a 
 
 test('a link whose computer never answers is said as off, once the page’s patience is spent', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  core({ silent: true });
+  const owing = core({ silent: true });
   const asked = join.io.ask({ token: 'NEW' });
-  // The dial is asked in a later turn (dial.js `wasm`, an import).
-  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  // The dial is asked in a later turn (dial.js `wasm`, an import), its
+  // patience set once it is.
+  await owing.settle();
   t.mock.timers.tick(60_000);
   assert.equal(
     (await asked).said,

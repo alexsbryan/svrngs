@@ -20,6 +20,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { afterFrame, dueNow, given, ledger } from './owed.mjs';
 import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
@@ -134,10 +135,6 @@ const clock = (ms = 500) => {
     },
     restore: () => Object.assign(globalThis, real),
   };
-};
-// Turns of the loop, for a law to read the page while an answer is held.
-const turns = async (n = 50) => {
-  for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 
 // ---- What acts as you (pages/acts.rs) ----
@@ -550,11 +547,11 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
   await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
   await at.press('#lent li [role=group] button', 'Start');
   assert.deepEqual(at.text('#lent li [role=status]'), [busy]);
-  const started = at.press('#lent li [role=group] button', 'Start');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // At rest with the keeper's answer held: the twin owes no answer a law holds.
+  await at.press('#lent li [role=group] button', 'Start');
   assert.deepEqual(at.text('#lent li [role=status]'), ['Starting…']);
   answer('svrngs runs notes now. It comes back when you log in.');
-  await started;
+  await at.settle();
   const body = {
     name: 'notes',
     port,
@@ -1035,7 +1032,8 @@ test('ten screen ticks never read asking again, each read out or landed', async 
     for (let tick = 0; tick < 10; tick++) {
       assert.equal(time.held().length, 1, `tick ${tick}: the next read waits on the clock`);
       time.run();
-      await turns();
+      // At rest with the tick's read out: its answer is held, so not owed.
+      await at.settle();
       assert.equal(gives.length, 1, `tick ${tick}: its read is out`);
       asking.push(at.text('#home').join().includes('asking…'));
       gives.shift()();
@@ -1077,6 +1075,8 @@ const parts = (await import('../../page/page.js?v=__VERSION__')).compose(
 const UI = '../../../crates/svrngs-node/src/home/ui/';
 const { machine } = await import(`${UI}machine.js?v=__VERSION__`);
 const { html, render } = await import(`${UI}view.js?v=__VERSION__`);
+// The Preact ui/view.js draws with, served beside it (layout.mjs).
+const { options } = await import('../../vendor/preact.js?v=__VERSION__');
 const { SHELF, Shelf, drawn } = await import(`${UI}shelf.js?v=__VERSION__`);
 const { Copy } = await import(`${UI}copy.js?v=__VERSION__`);
 const { Ends } = await import('../../page/ends.js?v=__VERSION__');
@@ -1113,20 +1113,36 @@ function phone(state, answers = {}) {
   const lines = [];
   globalThis.__trace = (line) => lines.push(line);
   const ran = [];
+  // What this stand-in owes the page, each by name (owed.mjs): an answer
+  // the law gives, a step not yet drawn, the effects Preact runs after a
+  // frame, a timer due now.
+  const { owe, settle } = ledger();
+  dueNow(owe);
+  const frame = {};
+  afterFrame(frame, owe);
+  const answering = (run, ask) => given(owe, `an answer to ${run}`, ask);
   const io = Object.fromEntries(
     Object.keys(parts.io).map((run) => [
       run,
       (effect) => {
         if (run === 'send') return effect.m;
         ran.push(effect);
-        return answers[run] ? answers[run](effect) : new Promise(() => {});
+        return answers[run] ? answering(run, () => answers[run](effect)) : new Promise(() => {});
       },
     ]),
   );
   const page = machine('PAGE', { states: parts.states, step: parts.step, io }, state);
+  // Page draws on each step (page.js `useStore`): a step is owed a drawing
+  // until drawn, the first state too.
+  const DRAWING = 'a drawing of the page as it stands';
+  let undrawn = owe(DRAWING);
+  const stepped = () => (undrawn ??= owe(DRAWING));
+  page.subscribe(stepped);
   const parents = new Map();
   const real = (Component) => (props) => {
     if (!parents.has(Component)) parents.set(Component, { nodeType: 1, childNodes: [] });
+    // Its effects owed to this phone, the one drawing now.
+    Object.assign(options, frame);
     render(html`<${Component} ...${props} />`, parents.get(Component));
     return [];
   };
@@ -1139,42 +1155,39 @@ function phone(state, answers = {}) {
     [
       Shelf,
       (props) => {
-        shelf ??= machine(
-          'SHELF',
-          SHELF(answers.bring ?? (() => new Promise(() => {})), props.after),
-          SHELF_FIRST,
-        );
+        if (!shelf) {
+          const bring = answers.bring
+            ? (...asked) => answering('bring', () => answers.bring(...asked))
+            : () => new Promise(() => {});
+          shelf = machine('SHELF', SHELF(bring, props.after), SHELF_FIRST);
+          shelf.subscribe(stepped);
+        }
         return tree(drawn(shelf.get(), shelf.dispatch, props), hooked);
       },
     ],
   ]);
-  const draw = () =>
-    tree(
+  const draw = () => {
+    undrawn?.();
+    undrawn = null;
+    return tree(
       parts.places.map(
         (Place) =>
           html`<${Place} s=${page.get()} send=${page.dispatch} acts=${parts.acts(page.get())} />`,
       ),
       hooked,
     );
+  };
   const at = {
     page,
     ran,
     lines: () => [...lines],
     draw,
     heading: () => parts.heading(page.get()),
-    // Drawn again on each turn, as Page draws on each step (page.js
-    // `useStore`), so a hooked part's effect runs, until nothing is traced
-    // or changed for ten turns.
-    settle: async () => {
-      let [last, still] = ['', 0];
-      for (let turn = 0; turn < 2000 && still < 10; turn++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        const now = `${lines.length} ${JSON.stringify(page.get())} ${JSON.stringify(shelf?.get())}`;
-        draw();
-        [last, still] = [now, now === last ? still + 1 : 0];
-      }
-      return at;
-    },
+    // The page come to rest: after a hop, and a drawing of any step not
+    // yet drawn, this stand-in owes it nothing. An answer the law holds
+    // is the law's to give, and what waits on the clock the law's to wait
+    // for (visit.js `over`, ends.js `Ends`).
+    settle: async () => (await settle(() => undrawn && draw()), at),
     send: (message) => (page.dispatch(message), at.settle()),
     // A button pressed by the words it holds, as a browser runs its onClick.
     press: (words) => {
