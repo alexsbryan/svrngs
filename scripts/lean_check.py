@@ -1359,12 +1359,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # They landed (2a9f4dc1 the wait, +66; dc4c3bb6 the Mac's entry and
 # opener, +14), after the packaged svrngs's exit (b8fe1a72, +28). 29,867,
 # so the cap is lowered to one past it.
+# The operator's raise of 2026-11-30, +20 JavaScript ("You can raise the
+# ceiling by 20"), for three fixes of INTERFACE.md's plan, about 15 by its
+# estimate: a home page whose files a restart cut off comes back by itself,
+# a failed check for updates is said, and a refusal on the group's page is
+# read out by a screen reader. The cap is lowered to one past where they
+# land.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29868,
 
-    "js": 9076,
+    "js": 9096,
 
     "swift": 1,
 }
