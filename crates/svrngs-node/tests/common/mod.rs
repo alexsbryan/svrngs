@@ -127,6 +127,18 @@ impl std::io::Write for Said {
     }
 }
 
+/// Every thread's tracing to stderr, as `SVRNGS_TEST_LOG` filters it, where
+/// it is set: a runner's focused run of one test (windows-probe.yml).
+#[allow(dead_code, reason = "each suite calls it where it is looked into")]
+pub fn traced() {
+    if let Ok(filter) = std::env::var("SVRNGS_TEST_LOG") {
+        let fmt = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_ansi(false);
+        let _ = fmt.with_writer(std::io::stderr).try_init();
+    }
+}
+
 /// What `filter` traces while the guards live, kept to be read: one
 /// copy, where three tests in home.rs each wrote it out
 /// (REVIEW-audit-v1ui-auto-2), moved here for carried.rs's (v1ui-polish (c)).

@@ -8,6 +8,13 @@ name: windows-probe
 
 on:
   workflow_dispatch:
+    inputs:
+      focus:
+        description: "One test to run alone, traced: <package> <test target> <name>"
+        default: ""
+      log:
+        description: "SVRNGS_TEST_LOG for it"
+        default: "debug"
   push:
     branches: [windows]
 
@@ -16,6 +23,7 @@ permissions:
 
 jobs:
   probe:
+    if: ${{ !inputs.focus }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -109,6 +117,7 @@ jobs:
           path: C:\probe\*.txt
 
   cargo:
+    if: ${{ !inputs.focus }}
     runs-on: windows-2025
     timeout-minutes: 120
     defaults:
@@ -199,4 +208,34 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-cargo
+          path: logs/
+
+  # One test, alone and traced, dispatched by hand while a failure is
+  # looked into: gh workflow run windows-probe.yml --ref windows -f focus=...
+  focus:
+    if: ${{ inputs.focus }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - name: the test, traced
+        continue-on-error: true
+        env:
+          SVRNGS_TEST_LOG: ${{ inputs.log }}
+          FOCUS: ${{ inputs.focus }}
+        run: |
+          New-Item -ItemType Directory logs | Out-Null
+          $package, $target, $name = $env:FOCUS -split ' ', 3
+          cargo test --locked -p $package --test $target --target x86_64-pc-windows-msvc -- --exact $name --nocapture 2>&1 | Tee-Object logs/focus.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/focus.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-focus
           path: logs/

@@ -3173,6 +3173,7 @@ async fn a_carried_page_is_told_each_lend_it_reads_at_its_own_origin() {
 /// carried in `group`'s folder on `ana`, once she lists it: its origin, and
 /// the folder.
 async fn board(ana: &Node, group: &str) -> (String, PathBuf) {
+    common::traced();
     let root = tempfile::tempdir().unwrap();
     let at_ana = synced_in(ana, root.path(), group).await;
     carry(&at_ana, "Board");
