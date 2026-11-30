@@ -1372,10 +1372,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # `\` no folder carries (+7). 30,115. Drawn so far: +485. Left: +315.
 # A restore's refused move names its two paths (+2). 30,117. Drawn so
 # far: +487. Left: +313.
+# A restore on Windows closes the live connection through Open, so
+# cr-sqlite's statements let it go and its file closes (+5). 30,122.
+# Drawn so far: +492. Left: +308.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30118,
+    ".": 30123,
 
     "js": 9078,
 

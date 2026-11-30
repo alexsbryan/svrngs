@@ -421,7 +421,7 @@ impl States {
             live.execute_batch("PRAGMA journal_mode=DELETE").map_err(fault)?;
             let _ = std::fs::remove_file(&old);
             #[cfg(windows)]
-            drop(live.open.0.take());
+            live.open.shut();
             let mut moves = moves(&path, &copy, &old).into_iter();
             // Each refusal names its move: Windows denies one (issue #6).
             moves.try_for_each(|(step, from, to)| {
@@ -584,6 +584,16 @@ impl std::ops::DerefMut for Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
+        self.shut();
+    }
+}
+
+impl Open {
+    /// Its connection closed now, as it drops. Taken out and dropped bare it
+    /// never closes: cr-sqlite's statements hold it, and its file stays open,
+    /// which on Windows no restore's move renames over (issue #6, run
+    /// 46488398752: `board.db.new to board.db: Access is denied`).
+    pub(crate) fn shut(&mut self) {
         let Some(conn) = self.0.take() else { return };
         let path = conn.path().unwrap_or_default().to_owned();
         let closed = close(conn);
