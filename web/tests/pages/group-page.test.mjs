@@ -701,3 +701,119 @@ test('in two groups, a lend’s address opens in the group that lends it, an ali
     'What that address opens is not lent in club now, nor in house when you last opened it.',
   );
 });
+
+// The large fixture (docs/DESIGN.md "the door", "the index"; the operator,
+// 2026-11-16: judge UI at 28 people and 40 things): on a phone and on a
+// computer, the door draws each of 28 people once, the index each of 40
+// lends a line with its own way in, and on a computer each its own address
+// to keep; the heading is the one line it is for three, and the response
+// says nothing that grows with them.
+test('at 28 people and 40 lends, the door has each person once and the index each lend, the words around them the same', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const keys = Array.from({ length: 28 }, (_, i) => (i + 16).toString(16).repeat(32));
+  const names = keys.map((_, i) => `p${String(i).padStart(2, '0')}`);
+  const people = keys.map((key, i) => row(names[i], key, i === 0 ? 'started' : undefined));
+  // Eight of them lend five things each.
+  const lent = Array.from({ length: 40 }, (_, i) =>
+    lend(names[i % 8], keys[i % 8], `app${String.fromCharCode(97 + Math.floor(i / 8))}`),
+  );
+  runtime({ tokens: { TOKEN: keys[0] }, computers: { [keys[0]]: answer({ people, lent }) } });
+  for (const fine of [false, true]) {
+    const page = await opened('TOKEN', { kept: [{ ...house, person: names[1] }], fine });
+    assert.deepEqual(page.heading(), [`You’re in house, as ${names[1]}`, 'good'], `fine ${fine}`);
+    assert.equal(page.response(), '', 'nothing said that grows with the group');
+    const cells = tagged(page.drawn(GroupDoor), 'li').map((li) => text([li]).split(' ')[0]);
+    assert.deepEqual(cells.toSorted(), names, 'each person once');
+    const rows = tagged(page.drawn(LentIndex), 'tr');
+    assert.equal(rows.length, 40, 'each lend a line');
+    const opens = rows.map((tr) => tagged([tr], 'button').map((b) => text([b])));
+    assert.ok(
+      opens.every((one) => one.length === 1),
+      'each line has one way in',
+    );
+    assert.equal(new Set(opens.flat()).size, 40, 'each named apart');
+    const kept = rows.flatMap((tr) => tagged([tr], 'a').map((a) => a.props.href));
+    assert.equal(kept.length, fine ? 40 : 0, 'an address to keep only on a computer');
+    if (fine) assert.equal(new Set(kept).size, 40, 'each its own address');
+  }
+});
+
+// A lend opened from the index on a phone (web/page/index.js): its line's
+// button hands it, by its label, saying "Opening <it>…" until the page has
+// gone; a second press while it opens hands nothing more; and one that did
+// not open says which and why, in the response, where the index stays. The
+// hand itself, a navigation, is the browser's (hand.js; browser::opens).
+test('a lend pressed in the index is handed by its label, said opening, and said why when it did not open', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer({ lent: [lend('cy', CY, 'shelf')] }) } });
+  const page = await opened('TOKEN');
+  await page.press(LentIndex, 'cy’s shelf (k)');
+  const hands = page.ran.filter((f) => f.run === 'hand');
+  assert.deepEqual(
+    hands.map((f) => [f.label, f.at, f.group.id]),
+    [['shelf0c3c3c3', undefined, 'house']],
+  );
+  assert.equal(page.response(), 'Opening cy’s shelf (k)…');
+  await page.press(LentIndex, 'cy’s shelf (k)');
+  assert.equal(page.ran.filter((f) => f.run === 'hand').length, 1, 'one hand while it opens');
+  assert.ok(
+    page.refused.includes('open: shelf0c3c3c3 is opening already'),
+    page.refused.join('\n'),
+  );
+  await page.send({ type: 'unopened', why: 'its computer did not answer' });
+  assert.equal(page.response(), 'cy’s shelf (k) did not open: its computer did not answer');
+  assert.deepEqual(page.heading(), ['You’re in house, as bo', 'good'], 'the group stays');
+  assert.equal(tagged(page.drawn(LentIndex), 'tr').length, 1, 'and its index');
+});
+
+// Another tab holding the group (enter.js `elsewhere`, one-tab.js): the
+// heading says where it is open, the door says why one tab reaches it and
+// offers Open it here, whose press takes the lock here.
+test('a group open in another tab says so, why, and takes it here at Open it here', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer() } });
+  const page = await opened('TOKEN');
+  const elsewhere = parts.step(
+    parts.step(parts.first({ fine: false }), { type: 'hold', group: house }).state,
+    { type: 'elsewhere' },
+  ).state;
+  page.state = elsewhere;
+  assert.deepEqual(page.heading(), ['You have house open in another tab', 'good']);
+  const door = page.drawn(GroupDoor);
+  assert.equal(
+    text(tagged(door, 'p')),
+    'One tab at a time reaches house. Open it here, and the other tab stops reaching it.',
+  );
+  const [button] = tagged(door, 'button');
+  assert.equal(text([button]), 'Open it here');
+  const taking = parts.step(page.state, { type: 'take' });
+  assert.equal(taking.state.at.tab, 'taking');
+  assert.deepEqual(taking.effects, [{ run: 'lock', id: 'house', steal: true, failed: 'failed' }]);
+});
+
+// A copy the clipboard refuses says what to do instead, on the button
+// (computer-line.js WORDS): the line stays shown to be selected.
+test('a line the clipboard will not take says to select it and copy it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ tokens: { TOKEN: ADA }, computers: {} });
+  const computer = await opened('', { kept: [], fine: true });
+  globalThis.navigator.clipboard.writeText = async () => {
+    throw new Error('NotAllowedError: denied');
+  };
+  await computer.press(ComputerLine, 'Copy');
+  const drawn = computer.drawn(ComputerLine);
+  assert.equal(text([byId(drawn, 'copy')]), 'Select the line and copy it');
+  assert.ok(text([byId(drawn, 'line')]).startsWith('curl -fsSL '), 'the line stays shown');
+});
+
+// Removals the computer could not read are said so, never drawn as none
+// (removals.js).
+test('removals that cannot be read are said so, not drawn as nobody removed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer({ removals: null }) } });
+  const page = await opened('TOKEN');
+  assert.deepEqual(
+    tagged(page.drawn(Removals), 'li').map((li) => text([li])),
+    ['Who was removed from house cannot be read just now.'],
+  );
+});
