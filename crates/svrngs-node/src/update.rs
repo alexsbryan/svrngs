@@ -306,8 +306,9 @@ pub async fn apply_at(
         // Windows runs any .exe.
         #[cfg(not(unix))]
         let runnable = Ok(());
+        // Opened to write: Windows flushes no file opened to read (error 5).
         runnable
-            .and_then(|_| File::open(&file)?.sync_all())
+            .and_then(|_| fs::OpenOptions::new().write(true).open(&file)?.sync_all())
             .map_err(refused("the new release cannot be made runnable"))?;
     }
     for k in &PROGRAMS[1..] {
