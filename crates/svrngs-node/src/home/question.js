@@ -59,7 +59,13 @@
  * @property {boolean} [for_programs] its lender's choice that it is for
  *   programs: its cell leads with Play and the address it copies
  * @property {'udp' | 'tcp' | null} [raw] a port's own bytes, not a page's
+ * @property {{ back: { at: number } | 'done' | null, held: Held }} [mine] its
+ *   lender using it themselves, as the node decided (door/mine.rs `listed`):
+ *   `back` null when that can't be read
+ * @property {Held} [holds] what I'm using it would do now, in `/lent` alone
  */
+
+/** What a lender's hold does to others (lend/mine.rs `Held`). @typedef {'lock' | { place: number }} Held */
 
 /**
  * When someone joined: the group's maker started it, everyone else joined
@@ -599,3 +605,22 @@ export const opens = (lend) =>
  */
 export const notRunning = (lend, words = ' Not running now.') =>
   lend.answering === false ? words : '';
+
+/**
+ * A Unix second as this reader's clock says it: "9:00 PM".
+ * @param {number} at
+ */
+export const clock = (at) =>
+  new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/**
+ * What a member is told of a lend its lender is using (LENDER_HOLD §3.7),
+ * from the node's decision, else nothing.
+ * @param {Pick<Lend, 'mine' | 'person'>} lend
+ */
+export const inUse = ({ mine, person }) => {
+  if (!mine) return '';
+  if (mine.held !== 'lock') return ` ${person} is using one of its ${mine.held.place + 1} places.`;
+  const at = mine.back && mine.back !== 'done' ? mine.back.at : null;
+  return at ? ` ${person} is using it. Try again after ${clock(at)}.` : ` ${person} is using it.`;
+};
