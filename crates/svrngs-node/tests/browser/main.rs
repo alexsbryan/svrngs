@@ -40,6 +40,8 @@ mod opens;
 mod grouped;
 // One home page on a real group of 25, 5 asleep (W6).
 mod group_of_25;
+// I'm using it on a lend's row (LENDER_HOLD §3.7).
+mod hold;
 mod keep_going;
 // A new build reaching the page at an invitation's address.
 mod updated;
