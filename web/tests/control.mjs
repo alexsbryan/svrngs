@@ -7,12 +7,13 @@
 //   node web/tests/control.mjs <engines,> <runs each> >out
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { launch } from './page.mjs';
 const RATE = 16_666_666 / 8,
   DELAY = 150,
   QUEUE = RATE;
 const child = spawn('node', [
-  new URL('../../apps/web-conformance/serve.mjs', import.meta.url).pathname,
+  fileURLToPath(new URL('../../apps/web-conformance/serve.mjs', import.meta.url)),
   'control',
 ]);
 const port = await new Promise((r) => child.stdout.once('data', (d) => r(JSON.parse(d).port)));

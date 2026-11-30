@@ -92,7 +92,9 @@ export const PAGE_HOST = 'group.svrnme.example.com';
 export const pageAt = (server) => `https://${PAGE_HOST}:${server.address().port}/`;
 export const appAt = (label, port) => `https://${label}.${PAGE_HOST}:${port}`;
 export const inApp = (url) => url.hostname.endsWith(`.${PAGE_HOST}`);
-const TLS = new URL('../../target/tls/', import.meta.url).pathname;
+// A path, on Windows too, where a URL's pathname is `/D:/…` and mkdir made
+// `D:\D:\…`, ending the run's browsers.mjs at its first page (run 46516120345).
+const TLS = fileURLToPath(new URL('../../target/tls/', import.meta.url));
 
 // The certificate the proxy ends TLS with, made once a checkout by openssl,
 // which macOS and every Linux carry, in a directory of its own put in
