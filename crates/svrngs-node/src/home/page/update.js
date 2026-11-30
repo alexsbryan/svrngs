@@ -12,12 +12,9 @@ import { back, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 
 /**
- * UPDATE's state: where it is, whether the person asked this time (a check
- * the page made as it opened says nothing when it cannot be judged), and
- * the last answer's why.
+ * UPDATE's state: where it is, and the last answer's why.
  * @typedef {object} State
  * @property {{ update: 'checking' | 'current' | 'available' | 'packaged' | 'held' | 'updating' | 'updated' | 'stuck' | 'unread' | 'refused' | 'dismissed' }} at
- * @property {boolean} [tried]
  * @property {string} [why]
  */
 
@@ -62,12 +59,7 @@ export const UPDATE = {
   step: (state, message) => {
     switch (message.type) {
       case 'retry':
-        return go(
-          state,
-          { update: 'checking' },
-          { tried: true },
-          { run: 'check', failed: 'unread' },
-        );
+        return go(state, { update: 'checking' }, {}, { run: 'check', failed: 'unread' });
       case 'checked':
         if (message.state === 'current') return go(state, { update: 'current' });
         if (message.state === 'available') return go(state, { update: 'available' });

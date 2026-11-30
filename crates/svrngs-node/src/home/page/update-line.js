@@ -2,14 +2,15 @@
 // "This computer’s svrngs": what UPDATE (update.js) says, its one button
 // when the page offers a new one, and the page’s word for each answer. It
 // is drawn above the groups, so a new svrngs is seen as the page opens, and
-// says nothing while it is current or before it has asked.
+// says nothing while it is current or before it has asked. A check that
+// could not be judged is said, with Try again.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { START, UPDATE } from './update.js?v=__VERSION__';
 /** @import { State } from './update.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 
-const SHOWN = new Set(['available', 'held', 'updating', 'updated', 'stuck', 'refused']);
+const SHOWN = new Set(['available', 'held', 'updating', 'updated', 'stuck', 'refused', 'unread']);
 
 /** @param {State} state */
 const said = (state) => {
@@ -41,7 +42,7 @@ export function Update() {
     machine('UPDATE', UPDATE, { at: { update: 'checking' } }, START),
   );
   const at = state.at.update;
-  if (!SHOWN.has(at) && !(at === 'unread' && state.tried)) return false;
+  if (!SHOWN.has(at)) return false;
   return html`
     <section id="update">
       <h2>This computer’s svrngs</h2>
@@ -57,7 +58,6 @@ export function Update() {
       }
       ${
         at === 'unread' &&
-        state.tried &&
         html`<p><button onClick=${() => send({ type: 'retry' })}>Try again</button></p>`
       }
     </section>

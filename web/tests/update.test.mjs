@@ -27,16 +27,16 @@ test('available offers it; update asks, updated waits, back reloads', () => {
   assert.deepEqual(back.effects, [{ run: 'reload', failed: 'stuck' }]);
 });
 
-test('a check that cannot be judged is not current, and says nothing until asked', () => {
+test('a check that cannot be judged is not current, and Try again checks again', () => {
   const unread = step(FIRST, { type: 'unread', why: 'the page did not answer' });
   assert.deepEqual(
-    [unread.state.at.update, unread.state.why, unread.state.tried],
-    ['unread', 'the page did not answer', undefined],
+    [unread.state.at.update, unread.state.why],
+    ['unread', 'the page did not answer'],
   );
   const retry = step(unread.state, { type: 'retry' });
   assert.deepEqual(
-    [retry.state.at.update, retry.state.tried, retry.effects],
-    ['checking', true, [{ run: 'check', failed: 'unread' }]],
+    [retry.state.at.update, retry.effects],
+    ['checking', [{ run: 'check', failed: 'unread' }]],
   );
 });
 

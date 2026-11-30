@@ -92,6 +92,25 @@ test('a new svrngs is offered with where it comes from, Update and restart, and 
   assert.ok(!at.asked.some(([method, path]) => method === 'POST' && path === '/update'));
 });
 
+// A check that cannot be judged as the page opens (home.rs `update_check`,
+// `unknown` and its why) says so, with Try again, which checks again.
+// Before, the line was drawn only after its own Try again (update-line.js
+// `tried`), which it never drew, so a failed check said nothing.
+test('a failed update check says so, with Try again, which checks again', async () => {
+  const checks = [
+    { state: 'unknown', why: 'the page answered 404 Not Found' },
+    { state: 'current' },
+  ];
+  const at = await page(alone({ 'GET /update': () => checks.shift() }));
+  assert.deepEqual(at.text('#update p'), [
+    'Couldn’t check for updates: the page answered 404 Not Found.',
+    'Try again',
+  ]);
+  await at.press('#update button', 'Try again');
+  assert.deepEqual(at.all('#update'), []);
+  assert.equal(at.asked.filter(([, path]) => path === '/update').length, 2);
+});
+
 // While it updates, the line says what happens next, with nothing to
 // press; done, that svrngs restarts. Planted, watched failing:
 // update-line.js `updating` said as "Updating." alone.
