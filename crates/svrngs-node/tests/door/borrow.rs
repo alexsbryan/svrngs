@@ -1435,3 +1435,42 @@ async fn the_home_page_removes_a_kept_link_and_its_stopped_mark() {
     let (_, row) = paged(&b, "/join", Some(&pasted)).await;
     assert_eq!(row[4], serde_json::Value::Null, "a fresh paste: {row:#}");
 }
+
+/// **Film night: a borrow link waits out its library's hold, and the same
+/// link plays after** (svrn-docs rings/current/LENDER_HOLD.md §3.8, §6).
+/// The library's `model` stands in for a film, each segment a request of
+/// its own as a player fetches it (`/videos/1/segN.ts`). B's club, on its
+/// saved link, fetches two; the library's lender says I'm using it, and
+/// the next is refused `using` in words saying the link still works, the
+/// link not marked stopped; once they are done, the same link fetches the
+/// next, nothing pasted again. Planted, watched failing: origin.rs marking
+/// a link stopped on `using` as it does on `pass`.
+#[tokio::test]
+async fn a_film_night_pauses_and_the_same_link_plays_after() {
+    let (world, _heads, made) = library(&[]).await;
+    let (b, dir) = member(&world, 40, |_| {}).await;
+    assert!(borrow::keep(dir.path(), &made).unwrap());
+    let label = world.label("model");
+    for n in 0..2 {
+        let (head, _) = at_origin(&b, &label, "GET", &format!("/videos/1/seg{n}.ts")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "segment {n}: {head}");
+    }
+    let model = LendName::parse("model").unwrap();
+    let back = Some(lend::Back::At(unix_now() + 3600));
+    assert!(lend::keep_mine(world.dir.path(), &model, back, unix_now()).unwrap());
+    let (head, body) = at_origin(&b, &label, "GET", "/videos/1/seg2.ts").await;
+    assert!(head.starts_with("HTTP/1.1 503"), "held: {head}\n{body}");
+    assert!(
+        head.to_lowercase().contains("x-svrngs-refused: using"),
+        "{head}"
+    );
+    assert!(body.contains("Your link still works."), "{body}");
+    assert!(!made.stopped(dir.path()), "the link is kept");
+
+    assert!(lend::keep_mine(world.dir.path(), &model, None, unix_now()).unwrap());
+    let (head, body) = at_origin(&b, &label, "GET", "/videos/1/seg3.ts").await;
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "the same link, after: {head}\n{body}"
+    );
+}
