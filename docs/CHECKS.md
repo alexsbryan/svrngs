@@ -75,7 +75,12 @@ loopback, 5 asleep, in release, each workflow a test in
 constants in `tests/common/ring_of_25.rs`, never read from the
 environment, so every run asserts the
 same counts; times and bytes are printed as `RING` readings and never
-asserted, and the only waits are the product's own. Every round is one the
+asserted, and the only waits are the product's own. A read that names an
+awake computer unanswered, slower than node.rs `ANSWER_WITHIN` (3 s) as
+one is now and then on a loaded host, judges nothing of it: it is read
+again, three reads at most, and then the claim it stands for is said
+could-not-judge (scale.rs `judged_read`), never failed. Unheard, refused
+and older are answers, so a read naming them is judged. Every round is one the
 test runs, each computer's own loop stopped, so a count of exchanges is
 those rounds, not what a stored act wakes in the product (node.rs
 `on_write`). A join with its admitter away right after it (W2) is heard
