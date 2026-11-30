@@ -301,8 +301,7 @@ export async function persist() {
   const storage = /** @type {Keeping | undefined} */ (navigator.storage);
   if (!storage?.persist) return "this browser offers no way to ask it to keep the page's storage";
   if (await storage.persisted()) return "the browser keeps the page's storage already";
-  const granted = await storage.persist();
-  return `asked the browser to keep the page's storage: ${granted ? 'granted' : 'refused'}`;
+  return `asked the browser to keep the page's storage: ${(await storage.persist()) ? 'granted' : 'refused'}`;
 }
 
 // `label`'s origin holds this build's every piece, as its signer was told.
@@ -451,11 +450,9 @@ export const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStar
  */
 export const lendOrigin = (protocol, label, pageHost) => `${protocol}//${label}.${pageHost}`;
 
+// `split` answers one part at least.
 /** @param {string} hostname */
-export function labelOf(hostname) {
-  // `split` answers one part at least.
-  return /** @type {string} */ (hostname.split('.')[0]);
-}
+export const labelOf = (hostname) => /** @type {string} */ (hostname.split('.')[0]);
 
 // ── the runtime's module ────────────────────────────────────────────────
 //
