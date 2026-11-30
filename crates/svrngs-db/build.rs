@@ -10,8 +10,9 @@
 //! other target stops the build, saying so. The build asks no network: a
 //! fresh checkout or worktree runs what [`fetch`] says once.
 
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The shim's name, the one global the object may define (`shim.c`).
@@ -33,8 +34,8 @@ fn fetch() -> String {
 }
 
 /// Where the programs this build runs come from, said when one doesn't start.
-const TOOLS: &str = "git, ld and nm come with Xcode's command line tools on a Mac (xcode-select --install), \
-    and with git and binutils on Linux; rust-lld and rust-objcopy with rustc, as rust-toolchain.toml pins it";
+const TOOLS: &str = "git and ld come with Xcode's command line tools on a Mac (xcode-select --install), \
+    and git with Linux; rust-lld and rust-objcopy with rustc, as rust-toolchain.toml pins it";
 
 fn main() {
     let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("cargo sets {k}"));
@@ -112,10 +113,7 @@ fn main() {
     // A missed localization links without a word and dies at run, the
     // bundle's allocator and panic handler shared with svrngs's
     // (b1-targets.md, failure 4): so any other global stops the build.
-    let defined = run(Command::new("nm").args(["-g", "-U"]).arg(&all));
-    let defined = String::from_utf8_lossy(&defined);
-    let globals: Vec<&str> = defined.lines().filter_map(|l| l.split_whitespace().last()).collect();
-    assert_eq!(globals, [shim.as_str()], "one global, the shim");
+    assert_eq!(globals(&all), BTreeSet::from([shim]), "one global, the shim");
     // Archived by the target's archiver, which cargo-zigbuild names, as
     // Apple's writes an ELF archive no index (b1-targets.md, failure 3); and
     // linked whole, as nothing in Rust names the shim: only SQLite does.
@@ -131,6 +129,19 @@ fn main() {
         .object(&all)
         .link_lib_modifier("+whole-archive")
         .compile(&format!("crsqlite_svrngs_{:016x}", hash.finish()));
+}
+
+/// Every global symbol the object at `path` defines, as `nm -g -U` lists
+/// them, read by the object crate alike for every format and host.
+fn globals(path: &Path) -> BTreeSet<String> {
+    use object::{Object as _, ObjectSymbol as _};
+    let bytes = std::fs::read(path).expect("the object is read");
+    let file = object::File::parse(&*bytes);
+    let file = file.unwrap_or_else(|e| panic!("{} is no object: {e}", path.display()));
+    let defined = file.symbols().filter(|s| s.is_global() && s.is_definition());
+    defined
+        .map(|s| s.name().expect("a symbol's name is UTF-8").to_owned())
+        .collect()
 }
 
 /// What `cmd` printed, or the build stopped with what it said, and [`fetch`].

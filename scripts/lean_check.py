@@ -1325,10 +1325,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # rest is the stream. JavaScript 9,077.
 # One home for the relay share's burst (2026-11-29): a line given back.
 # 29,630.
+# The operator's pool of 2026-11-29 for native Windows x64 (issue #6), +800
+# of all code but JavaScript ("Pool of +800 for #6"). Each slice runs an
+# economizing pass over the files it touches, extends the code each
+# platform shares in place of forking it (the operator, 2026-11-29), draws
+# what it lands at, and the cap comes down to it. svrngs-db's build reads
+# its object's globals by the object crate for every format, in place of
+# the host's nm, which Windows lacks (+8). 29,638. Drawn so far: +8. Left:
+# +792.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29631,
+    ".": 29639,
 
     "js": 9078,
 
