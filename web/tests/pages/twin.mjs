@@ -394,9 +394,10 @@ export async function open(address, answers, cut = '') {
     },
   });
   // Its features' modules load as a browser loads them, off the loop: the
-  // page has started once it has drawn into #home.
+  // page has started once it has drawn into #home. A hang guard: imports
+  // are slow while node --test runs files at once on a loaded host.
   for (let waited = 0; !root.childNodes.length; waited += 5) {
-    if (waited > 10_000) throw new Error('the home page drew nothing in 10 s');
+    if (waited > 60_000) throw new Error('the home page drew nothing in 60 s');
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   return page.settle();

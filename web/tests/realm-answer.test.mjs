@@ -46,51 +46,43 @@ function realm(answer) {
     hand.onmessage({ data: { ...data, mode: 'cors', destination: '' }, ports: [reply] });
 }
 
-test(
-  'an answer an app’s own worker sends a piece at a time is passed on a piece at a time',
-  { timeout: 5000 },
-  async (t) => {
-    let sends;
-    let pulls = 0;
-    let letGo = null;
-    const words = new ReadableStream(
-      {
-        start: (c) => void (sends = c),
-        pull: () => void (pulls += 1),
-        cancel: (why) => void (letGo = why),
-      },
-      { highWaterMark: 0 },
-    );
-    const asked = realm(
-      () => new Response(words, { status: 201, headers: { 'x-app': 'its own' } }),
-    );
-    const { port1, port2 } = new MessageChannel();
-    const came = new Promise((done) => (port1.onmessage = ({ data }) => done(data)));
-    t.after(() => port1.close());
-    asked(port2);
-    const answer = await came;
-    assert.equal(answer.status, 201);
-    assert.deepEqual(
-      answer.headers.filter(([name]) => name === 'x-app'),
-      [['x-app', 'its own']],
-    );
-    await settled();
-    assert.ok(pulls <= 1, `unread, the app is asked for no more than a piece: ${pulls}`);
-    const reader = answer.body.getReader();
-    for (const piece of ['data: one\n\n', 'data: two\n\n']) {
-      sends.enqueue(bytes(piece));
-      assert.equal(
-        text((await reader.read()).value),
-        piece,
-        'as it is sent, the answer still open',
-      );
-    }
-    // Let go of by whoever reads it: the app's worker's answer is let go of.
-    await reader.cancel('the page went');
-    await settled();
-    assert.equal(letGo, 'the page went');
-  },
-);
+test('an answer an app’s own worker sends a piece at a time is passed on a piece at a time', async (t) => {
+  let sends;
+  let pulls = 0;
+  // Let go of across the ports in its own time: awaited, never a timer
+  // guessed long enough (run.mjs's test timeout ends a hang).
+  let letGo;
+  const goes = new Promise((done) => (letGo = done));
+  const words = new ReadableStream(
+    {
+      start: (c) => void (sends = c),
+      pull: () => void (pulls += 1),
+      cancel: (why) => letGo(why),
+    },
+    { highWaterMark: 0 },
+  );
+  const asked = realm(() => new Response(words, { status: 201, headers: { 'x-app': 'its own' } }));
+  const { port1, port2 } = new MessageChannel();
+  const came = new Promise((done) => (port1.onmessage = ({ data }) => done(data)));
+  t.after(() => port1.close());
+  asked(port2);
+  const answer = await came;
+  assert.equal(answer.status, 201);
+  assert.deepEqual(
+    answer.headers.filter(([name]) => name === 'x-app'),
+    [['x-app', 'its own']],
+  );
+  await settled();
+  assert.ok(pulls <= 1, `unread, the app is asked for no more than a piece: ${pulls}`);
+  const reader = answer.body.getReader();
+  for (const piece of ['data: one\n\n', 'data: two\n\n']) {
+    sends.enqueue(bytes(piece));
+    assert.equal(text((await reader.read()).value), piece, 'as it is sent, the answer still open');
+  }
+  // Let go of by whoever reads it: the app's worker's answer is let go of.
+  await reader.cancel('the page went');
+  assert.equal(await goes, 'the page went');
+});
 
 test('where the browser hands no stream across, the app’s answer is passed on whole', async () => {
   const asked = realm(() => new Response('all of it', { headers: { 'x-app': 'its own' } }));

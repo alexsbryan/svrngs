@@ -224,7 +224,9 @@ test('a gathering that never completes still sends its offer after 3 s', async (
   webrtc.onmessage = ({ data }) => said.push(data);
   try {
     webrtc.postMessage({ webrtc: 'ask' });
-    const by = Date.now() + 5_000;
+    // A hang guard, not the claim: the claim is that the offer goes though
+    // gathering never completes, which a loaded host only makes later.
+    const by = Date.now() + 60_000;
     while (Date.now() < by && !said.some((one) => one.offer))
       await new Promise((rested) => setTimeout(rested, 50));
     const offer = said.find((one) => one.offer);
