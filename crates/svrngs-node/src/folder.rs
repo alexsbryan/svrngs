@@ -329,9 +329,9 @@ impl Folders {
                 } else if !meta.is_file() {
                     tracing::debug!(target: "folder", path = %path.display(), "folder: not shared — a link, which may reach outside the folder");
                 } else {
-                    let rel = path.strip_prefix(from).unwrap_or(&path).to_string_lossy();
+                    let rel = as_synced(path.strip_prefix(from).unwrap_or(&path));
                     let rel = match from_rel {
-                        "" => rel.into_owned(),
+                        "" => rel,
                         _ => format!("{from_rel}/{rel}"),
                     };
                     files.push((rel, path, meta));
@@ -361,7 +361,7 @@ impl Folders {
             let Some(rel) = [&real, dir].iter().find_map(|d| path.strip_prefix(d).ok()) else {
                 continue;
             };
-            let rel = rel.to_string_lossy().into_owned();
+            let rel = as_synced(rel);
             match std::fs::symlink_metadata(path) {
                 Ok(m) if m.is_dir() => files.extend(self.walk(path, &rel)?),
                 Ok(m) if m.is_file() => files.push((rel.clone(), path.clone(), m)),
@@ -823,6 +823,19 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .into_iter()
         .filter_map(|((g, _), dir)| (g == group).then_some(dir))
         .collect())
+}
+
+/// `rel`, a path under a synced directory, as the folder names it: its
+/// parts joined by `/` on every system. Windows's walk joins them by `\`,
+/// which [`svrngs_core::SyncPath::parse`] refuses, so no file there
+/// was shared (issue #6, run 46457532951); a `\` in a Unix name stays in its
+/// part, and is refused.
+fn as_synced(rel: &Path) -> String {
+    let parts: Vec<_> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
 }
 
 /// Every directory this computer syncs, for Run, which keeps nothing in

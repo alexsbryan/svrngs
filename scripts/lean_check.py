@@ -1368,10 +1368,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and the running svrngs renamed aside for the new one, put back where the
 # new one doesn't go in, deleted at the next start (+21). 30,108. Drawn so
 # far: +478. Left: +322.
+# A walked path under a synced folder named by `/` on Windows too, whose
+# `\` no folder carries (+7). 30,115. Drawn so far: +485. Left: +315.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30109,
+    ".": 30116,
 
     "js": 9078,
 
