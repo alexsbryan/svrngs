@@ -1233,12 +1233,104 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A failed `trust` or `unshare --key` says the lend still trusts every key
 # it did (the operator's raise, 2026-11-28: "Increase the size limit by 5
 # lines"): +5, four past the queue's envelope. 29,201.
+# The economizing pass before a library's lend is borrowed
+# (borrow-economize, 2026-11-28), where that queue adds: a lend's Groups
+# change refuses by `chosen(..)?`, as `lend_one` does (-3); a carried app's
+# lender read by one `lender_of` after a listing (-1); the link box drawn
+# by its place's props with no wrapper (-1 JavaScript). Core 3,529; 29,197;
+# JS 8,884.
+# The library makes a borrow link (borrow-link, 2026-11-28): a link that
+# says it is one and carries the lend and two names, read back
+# (svrngs-node borrow.rs, +79); `trust --from` makes it and prints it
+# (cli.rs, +32); a borrow link or a guest's given to join is told what it
+# is (home.rs, join.rs, -3); inside the queue's envelope. 29,295.
+# A member's computer keeps a pasted borrow link and opens the lend with
+# it (borrow-reach, 2026-11-28): the link kept and read back by its label
+# (svrngs-node borrow.rs, +26); the borrowed case of `serving`, its pass
+# signed by the link's key, on the connection kept on the lend's protocol
+# (origin.rs, +25); a borrowed lend keeps no choices (home.rs, +4);
+# `svrngs borrow` (cli.rs, +20); inside the queue's envelope. 29,370.
+# A stopped borrow link is said on the member's computer (borrow-stopped,
+# 2026-11-28): the link marked stopped beside it, and the words from the
+# names it carries (svrngs-node borrow.rs, +14); a pass refusal under the
+# link marks it and a marked link asks the library no more (origin.rs,
+# +11); `svrngs borrow` of a stopped link says so (cli.rs, +1); inside the
+# queue's envelope. 29,396. A borrowed pass ends a second short of what
+# its library accepts, so a clock a little ahead is not a stop (origin.rs,
+# +1); at the queue's envelope. 29,397.
+# A key's entry may carry a limit of computers at once (borrow-limit,
+# 2026-11-28): lend.rs +3, door/limit.rs +2, door.rs +12, origin.rs +5,
+# borrow.rs +3; inside the queue's envelope, whose ceiling is 29,497.
+# 29,420.
+# The librarian's row on the home page (borrow-home-library, 2026-11-28):
+# Lend to a group, each group's line with its use, its limit, Stop
+# lending and New link (home.rs +61: the `borrow` and `at-once` changes on
+# `POST /lent`, `borrowing` on `GET /lent`); a key's computers kept past
+# their answers and counted by one `used`, which the lend's people count
+# became (door/limit.rs +8, door.rs +2). JavaScript: lent-borrow.js +60,
+# lend-change.js +8, lent-read.js +4, lent-row.js -2 (the row's command
+# line for a key, now the groups' lines). Inside the queue's envelope, at
+# its JavaScript ceiling. 29,491; JS 8,954.
+# A listed key's refused pass gets a refusal kind of its own, `unvouched`,
+# so a member's computer marks a link stopped only when its key is no
+# longer listed (borrow-review-refusals, 2026-11-28): door.rs +2, borrow.rs
+# +3, origin.rs +1 (its branch +5, less an economizing pass of -4). At
+# the queue's envelope's ceiling. 29,497.
+# A borrow link's names are names, said as the link's claim
+# (borrow-review-words, 2026-11-28): the name rule, a kept link that does
+# not read back said as a fault, the words quoted (svrngs-node borrow.rs,
+# +9); the refusal of an unreadable link and the mark's error trace
+# (origin.rs, +6); the borrower told the link is a secret (cli.rs, +1).
+# The operator's raise (2026-11-28): +100 of all code but JavaScript and
+# +80 of JavaScript over the queue's envelope, for this row and the
+# borrower's home page, each landing what it uses. 29,513.
+# The borrower's home page (borrow-home-borrower, 2026-11-28): a pasted
+# borrow link kept at once, the "Lent to your group" list with Open, and a
+# stopped link said in its row; inside the operator's raise above, what
+# is unused given back. 29,556; JavaScript 9,010.
+# Remove on each kept borrow link (borrow-remove, 2026-11-28): the link
+# and its stopped mark taken off this computer from the home page
+# (borrow.rs +13, home.rs +10; join.js +13, join-form.js +2); inside
+# the operator's raise above. 29,579; JavaScript 9,025.
+# A test that never ran its claim fails the check (borrow-contain,
+# 2026-11-28): check.sh's `step` says never-ran when a test wrote what it
+# was missing to target/never-ran/<step>.step (+1); inside the operator's
+# raise above. 29,580.
+# Plain words where no link is involved (2026-11-29): one line of
+# JavaScript given back. JavaScript 9,024.
+# A share with no --group keeps the groups a lend has (2026-11-29, +2);
+# inside the operator's raise above. 29,582.
+# The link block says it is for a group you're not in, and sends a
+# group you are in to its box (2026-11-29, +6 JavaScript); inside the
+# operator's raise above. JavaScript 9,030.
+# The operator's raise of 2026-11-29, +28 lines of code and +3 of
+# JavaScript over the queue's envelope, asked after an economizing pass
+# that cut 21 lines (audience_of's port and trace, a single-use helper,
+# Said::Lent's build, the home route's sends arm, rows joined in Rust, two
+# page helpers) and found no item product code does not use. It is for two
+# things: a lend its borrowers can't send to yet says so, with one button
+# that allows it in place (+24, +7 JavaScript). 29,606; JavaScript 9,037.
+# And the installer checks a release with a tool the system ships,
+# ssh-keygen, else gpg (+19). 29,625.
+# The operator's raise of 2026-11-29, +6: `svrngs trust --from` makes no
+# link for a group this computer is in, and says the share line to type.
+# The pass before it read the lend through share::shared (-9) and found
+# one more line, not six. 29,631.
+# The operator's raise of 2026-11-29, +40 of JavaScript: a lend's answer
+# is never less than was asked. The worker answers an open range to its
+# last byte as a stream the reader pulls, each next part asked of the
+# door only when the last is read through (web/lend.js `counted`,
+# `ranOn`, `following`). The pass before it cut the memory of where
+# parts ended between requests (-8) and `served`'s tracing branch; the
+# rest is the stream. JavaScript 9,077.
+# One home for the relay share's burst (2026-11-29): a line given back.
+# 29,630.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29202,
+    ".": 29631,
 
-    "js": 8886,
+    "js": 9078,
 
     "swift": 1,
 }

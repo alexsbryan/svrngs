@@ -8,7 +8,7 @@ takes a few minutes. [How it works](how-it-works.md) explains the ideas.
 
 ## Start a group on your computer
 
-On a Mac or Linux computer with GnuPG (`gpg`) installed, open Terminal
+On a Mac or Linux computer, open Terminal
 (on a Mac: Applications, then Utilities), paste this line, and press Enter:
 
 ```

@@ -159,9 +159,7 @@ fn share_tcp(sam: &Computer, port: u16, args: &[&str]) -> Lend {
     let Ok(Verb::Share(mut asked, named, _, _)) = cli::parse(argv.chain(groups)) else {
         panic!("share --tcp parses");
     };
-    asked.audience = cli::audience_of(sam.dir.path(), asked.port, &named)
-        .unwrap()
-        .0;
+    asked.audience = cli::audience_of(sam.dir.path(), &named).unwrap().0;
     assert_eq!(asked.raw, Some(Raw::Tcp));
     // A TCP port answers a connection, so it is lent only when one does.
     let unanswered = share::approve(

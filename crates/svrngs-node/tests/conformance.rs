@@ -224,12 +224,13 @@ impl Way {
 /// stopped and started (`restarted`, Chromium's alone); and a navigation
 /// with no page of the lend's open, which the lend answers, not the app's
 /// worker, whose realm closed with its page.
-const ROUTES: [(&str, &str); 14] = [
+const ROUTES: [(&str, &str); 15] = [
     ("/-absolute paths", "root"),
     ("WebSocket echo, OPEN read", "websocket"),
     ("64 MiB read by Range", "range"),
     ("64 MiB uploaded, its length told", "upload"),
     ("its own service worker", "worker"),
+    ("its worker's answer, a piece at a time", "pieces"),
     ("its worker answers no page or worker", "documents"),
     ("its worker, after svrngs's restarts", "restarted"),
     ("svrngs's worker refuses eval", "realm"),

@@ -2,8 +2,8 @@
 //! The lending club's scene (svrn-docs LENDING_CLUB_FIRST_PROOF, bars C1–C4;
 //! the run of show is `demo/lending-club.md`). The library lends one model,
 //! `apps/club`'s allocator in front of its fixture backend, each a real
-//! `node` process on loopback, to no group: `share --no-group`'s
-//! declaration. It then trusts Film Club's key and Waller Block's, and
+//! `node` process on loopback, to no group: the declaration of `share`
+//! with no `--group`. It then trusts Film Club's key and Waller Block's, and
 //! later takes Film Club's away, by what `svrngs trust` and `svrngs unshare
 //! --key` run (`lend::trust`; `lend::mutate`, which `cli::untrust` calls),
 //! each committed when it returns. Nora, Mei, Eli and Kim ask through the
@@ -22,7 +22,9 @@
 //! passed, and prints `LENDING_CLUB=passed` then.
 //!
 //! Fixture values, the proof's and not a product's: 100 units a key a
-//! window of an hour, two slots, a line of four, a longest pass of 120 s.
+//! window of an hour, two slots, a line of four. Each pass lasts as long
+//! as the one a member's computer signs (`origin::OWN_PASS_FOR`), the
+//! longest `svrngs trust` accepts.
 //! The proof's one live job per ring holds except in C1 and C2: the
 //! allocator's `--per-key` is said at its start, so the library starts it
 //! with 2 for C1 and C2, where C2 lets Film Club take both slots, then
@@ -31,7 +33,6 @@
 //! opens each fresh window from outside its process.
 
 use std::future::Future;
-use std::num::NonZeroU32;
 use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::pin::Pin;
@@ -49,6 +50,7 @@ use super::super::{actor_of, header_values, pass, signing, unix_now};
 use super::one_connection::{Asked, Held};
 use super::rings::{Ring, Rings, ELI, FILM_KEY, KIM, MEI, NORA, WALLER_KEY};
 use svrngs_node::declared;
+use svrngs_node::origin::OWN_PASS_FOR;
 
 const APPS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/club/");
 /// The lend's name on the library's computer.
@@ -56,7 +58,6 @@ const MODEL: &str = "model";
 /// The proof's fixture values.
 const ALLOWANCE: u64 = 100;
 const WINDOW: u64 = 3600;
-const LONGEST: u32 = 120;
 /// A credential of the library's own for its model, which no request a key
 /// lets in may carry (I7).
 const STAFF: &str = "Bearer library-staff-only";
@@ -388,17 +389,16 @@ impl Scene {
         self.rings.dir.path()
     }
 
-    /// `svrngs trust model <key> --name <words> --longest 120`.
+    /// `svrngs trust model <key> --name <words>`.
     pub(super) fn trust(&self, key: u8, words: &str) {
         let key = lend::Signer::parse(&actor_of(&signing(key))).unwrap();
-        let longest = NonZeroU32::new(LONGEST).unwrap();
-        let found = lend::trust(self.root(), &self.name, key, words.into(), longest).unwrap();
+        let found = lend::trust(self.root(), &self.name, key, words.into()).unwrap();
         assert_eq!(
             found,
             lend::Trusting::Added,
             "svrngs trust {MODEL} … --name {words:?}"
         );
-        eprintln!("$ svrngs trust {MODEL} <{words}'s key> --name \"{words}\" --longest {LONGEST}");
+        eprintln!("$ svrngs trust {MODEL} <{words}'s key> --name \"{words}\"");
     }
 
     /// `svrngs unshare model --key <words>`: committed when this returns.
@@ -410,9 +410,11 @@ impl Scene {
         eprintln!("$ svrngs unshare {MODEL} --key \"{words}\"");
     }
 
-    /// `by`'s pass to `holder` for the model, as a request carries it.
+    /// `by`'s pass to `holder` for the model, as a request carries it,
+    /// lasting as long as a member's computer signs one for.
     pub(super) fn pass(&self, by: u8, holder: u8) -> String {
-        pass(by, holder, &self.label, &[], unix_now() + 100)
+        let until = unix_now() + i64::from(OWN_PASS_FOR.get());
+        pass(by, holder, &self.label, &[], until)
     }
 
     /// A streamed chat asking up to `max` units, under `pass`, with `extra`
@@ -573,24 +575,41 @@ async fn c1(s: &mut Scene) {
     // None of these starts a job or reaches the allocator at all.
     let (said, starts) = (s.club.lines().len(), s.starts().await);
     let mut kim = s.dial(KIM).await;
+    // A listed key's pass refused is told apart from an unlisted signer's.
     let refused = [
-        ("Kim, the same reference and no pass", KIM, String::new()),
-        ("Kim, replaying Mei's pass", KIM, s.pass(FILM_KEY, MEI)),
+        (
+            "Kim, the same reference and no pass",
+            KIM,
+            String::new(),
+            "pass",
+        ),
+        (
+            "Kim, replaying Mei's pass",
+            KIM,
+            s.pass(FILM_KEY, MEI),
+            "unvouched",
+        ),
         (
             "Mei, with Nora's pass from Waller Block",
             MEI,
             s.pass(WALLER_KEY, NORA),
+            "unvouched",
         ),
-        ("Mei, a pass her own key signed", MEI, s.pass(MEI, MEI)),
+        (
+            "Mei, a pass her own key signed",
+            MEI,
+            s.pass(MEI, MEI),
+            "pass",
+        ),
     ];
-    for (what, from, pass) in refused {
+    for (what, from, pass, want) in refused {
         let held = if from == KIM { &mut kim } else { &mut mei };
         let request = s.chat(&pass, 30, "");
         let mut answer = s.ask(held, &request).await;
         let got = answer.whole().await;
         let status = got.split_whitespace().nth(1).unwrap_or("");
         let kind = header_values(&got, "x-svrngs-refused");
-        assert_eq!((status, kind), ("403", vec!["pass"]), "{what}: {got}");
+        assert_eq!((status, kind), ("403", vec![want]), "{what}: {got}");
         eprintln!("C1: {what}: refused at the door");
     }
     assert_eq!(s.starts().await, starts, "a refused ask started a job");

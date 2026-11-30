@@ -34,7 +34,9 @@
 //! (`POST /group`, start-group; the node's group.rs `Asking::found`);
 //! **a group joined** from a link someone sent, as `svrngs join` joins
 //! (`POST /join`, once `GET /join?link=` has said what the link is for;
-//! arch-command (c), the node's join.rs); **the shelf's apps brought**
+//! arch-command (c), the node's join.rs), **or a library's link kept**,
+//! pasted in the same box, as `svrngs borrow` keeps it ([`crate::borrow`];
+//! `GET /join` with no link lists them); **the shelf's apps brought**
 //! (`POST /shelf`) and **the person's yes to a carried app's new version**
 //! (`POST /runs`; canon-pin (c)), each in the group's folder or record; and
 //! **a new svrngs fetched** from the page this computer came from, and this
@@ -73,6 +75,7 @@ use std::time::Duration;
 use svrngs_core::link::{client_link, https_link, Link, Origin};
 use svrngs_core::pass::Label;
 
+use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
 use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
 use crate::folder::carried::Handled;
@@ -154,7 +157,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/question.js" "text/javascript" "home/question.js"
         "/look.css" "text/css" "home/look.css"
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
-        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-read" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-read" "lent-row" "link-box" "make" "make-form" "offered" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
+        "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-read" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "offered" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
         "/ui/" "home/ui/" ["acts" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
@@ -429,7 +432,20 @@ enum LendChange {
     /// Whether it is for programs ([`lend::Terms::for_programs`]).
     #[serde(rename = "for-programs")]
     ForPrograms(bool),
+    /// Its lender's yes to the sends its shipped terms say and it lacks
+    /// ([`share::unsent`]), said on its row: added in place, its keys and
+    /// so its links kept.
+    Sends,
     Stop,
+    /// Lend to a group, Stop lending and New link (svrn-docs
+    /// rings/current/LENDING_CLUB_BORROW.md, "What the librarian does"):
+    /// the group's name; the library's, for a link to be made; and whether
+    /// the key listed in the group's name is taken away first ([`borrowing`]).
+    Borrow(Borrowing),
+    /// How many computers holding a group's link may have an answer open
+    /// at once, none for no limit ([`lend::Key::at_once`]; B4).
+    #[serde(rename = "at-once")]
+    AtOnce(String, Option<NonZeroU16>),
 }
 
 /// `GET /lent`: what this computer lends, each with how many it lets in at
@@ -479,11 +495,25 @@ async fn lent(State(at): State<Asking>) -> Response {
         tracing::debug!(target: "home", lend = %l.name, read, by, "home: how apps read a lend, by its groups' terms and svrngs's, or why those can't be read");
         readers.extend(read.then(|| (l.name.to_string(), said)));
     }
+    // Each group a lend's keys let in, by its lender's words, with its
+    // limit and its use: how many computers, answers open, seconds since
+    // the last; `null` when the door's count can't be read. Never a key or
+    // a computer (B7). With them, where the group can't send yet, the paths
+    // its lender has not allowed ([`share::unsent`]), each a `sends:` row.
+    let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for l in &all {
+        let unsent = share::unsent(l);
+        for k in &l.terms.keys {
+            let used = at.door.using.used((l.name.clone(), Some(k.since())));
+            let line = serde_json::json!({ "name": k.name, "at_once": k.at_once, "used": used.await, "unsent": unsent });
+            borrowing.entry(&l.name).or_default().push(line);
+        }
+    }
     let sharing: std::collections::BTreeMap<_, _> = all
         .iter()
         .filter_map(|l| plan::shared_while(l).map(|said| (&l.name, said)))
         .collect();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing }))
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing }))
         .into_response()
 }
 
@@ -502,18 +532,25 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
         }),
-        LendChange::Groups(groups) => match chosen(&at, &groups) {
-            Ok(()) => lend::set_audience(dir, &c.lend, groups),
-            Err(refused) => {
-                tracing::debug!(target: "home", lend = %c.lend, "home: refused — an audience names a group this computer does not hold");
-                return Err(refused);
-            }
-        },
+        LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
+            tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
+            lend.terms.sends.extend(share::unsent(lend));
+        }),
+        LendChange::Groups(groups) => {
+            chosen(&at, &groups)?;
+            lend::set_audience(dir, &c.lend, groups)
+        }
         LendChange::Stop => {
             let off = async |key, name| crate::room::owner::off(&at.room, key, name).await;
             crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
         }
         LendChange::SignIn => return sign_in(&at, &c.lend).await,
+        LendChange::Borrow(asked) => return borrowing(&at, &c.lend, asked).await,
+        LendChange::AtOnce(to, at_once) => lend::mutate(dir, &c.lend, |lend| {
+            tracing::debug!(target: "lend", lend = %c.lend, key = to, ?at_once, "lend: how many computers a key lets in at once changed");
+            let named = lend.terms.keys.iter_mut().filter(|k| k.name == to);
+            named.for_each(|k| k.at_once = at_once);
+        }),
         LendChange::Readers { name, password } => {
             return readers(&at, &c.lend, &name, &password).await
         }
@@ -607,8 +644,65 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Key(_) => "key",
         LendChange::Header { .. } => "header",
         LendChange::ForPrograms(_) => "for-programs",
+        LendChange::Sends => "sends",
         LendChange::Stop => "stop",
+        LendChange::Borrow(..) => "borrow",
+        LendChange::AtOnce(..) => "at-once",
     }
+}
+
+/// `POST /lent`'s Lend to a group, Stop lending and New link for the lend
+/// `name` (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the
+/// librarian does"): with `stop`, the key listed in `to`'s name taken
+/// away, counting the answers open under it, which the door's sweep ends
+/// (door.rs `withdrawn`); then, with `from`, a link drawn for `to` at the
+/// relays this computer is reached at now ([`crate::node::Host::made_at`])
+/// and its key listed ([`crate::borrow::lend_to`]). Answered with `to`,
+/// `stop`, the answers stopped, when it stopped one and the door's count was read,
+/// and the link, if made.
+type Borrowing = (String, Option<String>, bool);
+
+async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) -> Handled {
+    let said = crate::borrow::said;
+    if !said(&to) || from.as_deref().is_some_and(|f| !said(f)) {
+        tracing::debug!(target: "home", lend = %name, "home: refused — a group's or library's name left empty, or with a character no line can show");
+        let why = "Type the group’s name and your library’s.";
+        return Err(LendRefusal::closed(why));
+    }
+    let (dir, mut since, mut stopped) = (&at.door.data_dir, None, None);
+    if stop {
+        let taken = lend::mutate(dir, name, |l| {
+            let keys = &mut l.terms.keys;
+            since = keys.iter().find(|k| k.name == to).map(lend::Key::since);
+            keys.retain(|k| k.name != to);
+        });
+        if !matches!(taken, Ok(true)) {
+            return Err(unchanged_said(name, taken));
+        }
+    }
+    // Counted as the key goes: the door's sweep ends its answers after.
+    if let Some(since) = since {
+        let used = at.door.using.used((name.clone(), Some(since)));
+        stopped = used.await.map(|u| u.1);
+    }
+    let mut link = None;
+    if let Some(from) = from {
+        at.host.online().await;
+        let reached = (at.host.transport.id(), at.host.made_at());
+        let made = crate::borrow::lend_to(dir, reached, name, to.clone(), from);
+        let refused = |why: String| Err(LendRefusal::closed(why));
+        link = Some(match made.map_err(|e| unchanged_said(name, Err(e)))? {
+            Ok(made) => made.encode(),
+            Err(lend::Trusting::Listed) => return refused(format!("{name} has a link for {to} already. To make a fresh one, press New link on their line.")),
+            Err(lend::Trusting::NotAPage) => return refused(format!("{name} is not a page lent from a port here, and only such a page is lent to a group by a link.")),
+            Err(_) => return Err(unchanged_said(name, Ok(false))),
+        });
+    }
+    tracing::debug!(target: "home", lend = %name, stop, ?stopped, linked = link.is_some(), "home: a group's borrow link stopped, made, or both");
+    Ok(
+        Json(serde_json::json!({ "to": to, "stop": stop, "stopped": stopped, "link": link }))
+            .into_response(),
+    )
 }
 
 /// A selected audience names only groups this computer holds, by stable ID
@@ -1113,23 +1207,25 @@ async fn found(State(at): State<Asking>, Json([name, person]): Json<[String; 2]>
     }
 }
 
-/// A link someone sent, and the name the person goes by in its group.
+/// A link someone sent, and the name the person goes by in its group;
+/// no link, on `GET /join`, asks for the borrow links kept here. On `POST
+/// /join`, `remove` names the lend whose kept borrow link Remove takes off.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Joining {
-    link: String,
+    link: Option<String>,
     #[serde(default)]
     person: String,
+    remove: Option<Label>,
 }
 
-/// `link`, or the page's refusal of what is not a whole one.
+/// `link`, or the page's refusal of what is not a whole one, or is
+/// another kind ([`crate::borrow::joining`]).
 fn link_of(link: &str) -> Result<Link, Response> {
-    Link::parse(link).ok_or_else(|| {
-        tracing::debug!(target: "home", "home: refused — not a whole link");
-        LendRefusal::Closed.say(
-            StatusCode::BAD_REQUEST,
-            "That is not a whole link: paste all of it, to its end.",
-        )
+    crate::borrow::joining(link).map_err(|why| {
+        tracing::debug!(target: "home", "home: refused — not a whole group's link");
+        let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
+        LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why)
     })
 }
 
@@ -1141,9 +1237,13 @@ fn not_joined(why: NotJoined) -> Response {
 /// `GET /join?link=`: what a link someone sent is for, asked of the
 /// computer that sent it ([`Host::asked`]), for the page to say on its
 /// button before it joins: the group's name, and the person a link to add
-/// a computer of theirs joins as, else none.
+/// a computer of theirs joins as, else none. With no link, the borrow
+/// links kept here ([`borrowed`]).
 async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Response, Response> {
-    let asked = at.host.asked(&link_of(&j.link)?).await;
+    let Some(link) = j.link else {
+        return Ok(borrowed(&at));
+    };
+    let asked = at.host.asked(&link_of(&link)?).await;
     let (asked, seed) = asked.map_err(not_joined)?;
     tracing::debug!(target: "home", group = %seed.id(), person = ?asked.person, "home: what a link is for, asked");
     Ok(Json((seed.name().as_str(), asked.person)).into_response())
@@ -1152,13 +1252,35 @@ async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Res
 /// `POST /join`: the group a link is for joined by the svrngs running
 /// here, as `svrngs join` joins ([`Host::join`], arch-command (c)), and
 /// its folder placed as a joiner's: its name, whom this computer joined
-/// as, none when it was in already, and why its folder was not placed.
+/// as, none when it was in already, and why its folder was not placed. A
+/// library's link is kept, as `svrngs borrow` keeps it, nothing asked:
+/// answered with its row ([`row`]). Remove takes a kept one off this
+/// computer, nothing told to its library: answered with those left.
 async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Response, Response> {
+    if let Some(label) = j.remove {
+        let removed = crate::borrow::remove(at.host.rail.root(), &label);
+        tracing::debug!(target: "home", %label, ?removed, "home: Remove pressed on a kept borrow link");
+        return Ok(removed.map_or_else(
+            |e| unkept("could not remove", "Press Remove again", &e),
+            |_| borrowed(&at),
+        ));
+    }
+    let link = j.link.unwrap_or_default();
+    if let Some(borrow) = Borrow::parse(&link) {
+        let root = at.host.rail.root();
+        let kept = crate::borrow::keep(root, &borrow).map(|_| Json(row(root, &borrow)));
+        tracing::debug!(target: "home", lend = %borrow.lend, kept = kept.is_ok(), "home: a borrow link pasted, kept here or why not");
+        return Ok(kept.map_or_else(
+            |e| unkept("could not keep", PASTE, &e),
+            IntoResponse::into_response,
+        ));
+    }
+    let joined = link_of(&link)?;
     let name = crate::group::Name::parse(&j.person).map_err(|why| {
         tracing::debug!(target: "home", %why, "home: refused — no name to join as");
         LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why.to_string())
     })?;
-    let entered = at.host.join(&link_of(&j.link)?, &name).await;
+    let entered = at.host.join(&joined, &name).await;
     tracing::debug!(target: "home", ?entered, "home: a group joined by its link, or why not");
     let (seed, person) = match entered.map_err(not_joined)? {
         Entered::In { seed, person } => (seed, Some(person.to_string())),
@@ -1166,6 +1288,35 @@ async fn join(State(at): State<Asking>, Json(j): Json<Joining>) -> Result<Respon
     };
     let (_, placed) = at.door.folders.place(&seed);
     Ok(Json((seed.name().as_str(), person, placed.err())).into_response())
+}
+
+/// The borrow links kept here, a row each for the page ([`row`]).
+fn borrowed(at: &Asking) -> Response {
+    let root = at.host.rail.root();
+    match crate::borrow::all(root) {
+        Ok(all) => Json(all.iter().map(|b| row(root, b)).collect::<Vec<_>>()).into_response(),
+        Err(e) => unkept("cannot read", PASTE, &e),
+    }
+}
+
+/// A borrow link kept here, as the page's row says it: the lend's label,
+/// its name, the library's and the group's, as the link names them, and
+/// what is said in place of opening it once its library stopped it.
+fn row(root: &std::path::Path, b: &Borrow) -> Value {
+    let stopped = b.stopped(root).then(|| b.said_stopped());
+    serde_json::json!([b.label(), b.lend, b.from, b.to, stopped])
+}
+
+/// The fix for a borrow link not kept here, or not read back.
+const PASTE: &str = "Paste the link again";
+
+/// A link a library sent that this computer `could` not keep, read back
+/// or remove, and the `fix`.
+fn unkept(could: &str, fix: &str, error: &std::io::Error) -> Response {
+    tracing::error!(target: "home", could, %error, "home: refused — a borrow link not kept here, not read back, or not removed");
+    LendRefusal::fault(format!(
+        "This computer {could} a link a library sent ({error}). {fix}."
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1232,11 +1383,16 @@ struct Of {
     lend: Label,
 }
 
+/// Why a borrowed lend keeps no choices: its library knows no person here.
+const BORROWED: &str =
+    "a borrowed lend opens the same for everyone in the group: it has no choices";
+
 /// `GET /choices?lend=`: the person's choices on a lend, asked of its door now.
 async fn choices(State(at): State<Asking>, Query(Of { lend }): Query<Of>) -> Response {
     match crate::origin::serving(&at, &lend).await {
         Ok(Serving::Own) => own_choices(&at.door, &lend),
         Ok(Serving::At(contact, _)) => at_door(&at, &contact, &lend, None, None).await,
+        Ok(Serving::Borrowed(..)) => LendRefusal::closed(BORROWED),
         Err(refused) => refused,
     }
 }
@@ -1256,6 +1412,7 @@ pub(crate) async fn say(
     let contact = match crate::origin::serving(at, lend).await {
         Ok(Serving::Own) => return own_choose(&at.door, lend, app, said).await,
         Ok(Serving::At(contact, _)) => contact,
+        Ok(Serving::Borrowed(..)) => return LendRefusal::closed(BORROWED),
         Err(refused) => return refused,
     };
     let body = match pass {

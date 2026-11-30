@@ -33,6 +33,23 @@ pub fn unjudged(why: &str) {
     file.write_all(format!("{why}\n").as_bytes()).unwrap();
 }
 
+/// A claim a test never ran, `why` saying what was missing and how to get
+/// it: said on stderr, and appended to `target/never-ran/<step>.step`, where
+/// check.sh `step` says the step never-ran and fails the check on it, as on
+/// any never-ran (AGENTS.md 6). An absence is never a pass.
+pub fn never_ran(why: &str) {
+    eprintln!("never-ran: {why}");
+    let step = std::env::var("SVRNGS_STEP").unwrap_or_else(|_| "tests".into());
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/never-ran");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(format!("{step}.step")))
+        .unwrap();
+    file.write_all(format!("{why}\n").as_bytes()).unwrap();
+}
+
 /// This host's network, as svrngs reads it (`network::here`, the one
 /// decider), or `None`, unjudged with why and the caller's place, on a host
 /// whose network cannot be read: the gate's Linux container, its router at

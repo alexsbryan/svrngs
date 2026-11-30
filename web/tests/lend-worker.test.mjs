@@ -41,6 +41,7 @@ import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { ed25519, framing, fromHex, holderMatches, signerFor } from '../authority.js?v=__VERSION__';
 import { silent, unreached } from '../../crates/svrngs-node/src/home/question.js?v=__VERSION__';
+import { wholePage } from '../../crates/svrngs-node/src/home/session.js?v=__VERSION__';
 
 register('./pages/layout.mjs', import.meta.url);
 const { takes: among } = await import('../page/among.js?v=__VERSION__');
@@ -61,15 +62,9 @@ const defined = (source, name) => {
   assert.notEqual(at, -1, `declares ${name}`);
   return source.slice(at, source.indexOf('\n}\n', at) + 2);
 };
-// `name`, a constant in `source`, to its first statement's end; `block`,
-// one whose arrow's body is a block.
+// `name`, a constant in `source`, to its first statement's end.
 const constant = (source, name) => {
   const found = new RegExp(`^const ${name} = [^]*?;\\n`, 'm').exec(source)?.[0];
-  assert.ok(found, `declares ${name}`);
-  return found;
-};
-const block = (source, name) => {
-  const found = new RegExp(`^const ${name} = [^]*?\\n\\};\\n`, 'm').exec(source)?.[0];
   assert.ok(found, `declares ${name}`);
   return found;
 };
@@ -477,7 +472,6 @@ const SERVED = [
     'PART',
     'FIRST',
     'SLICE',
-    'ends',
     'baseOf',
     'say',
     'closed',
@@ -485,9 +479,7 @@ const SERVED = [
     'posts',
     'live',
     'cookieFor',
-    'partAt',
   ].map((name) => constant(LEND, name)),
-  block(LEND, 'partAsked'),
   'let walled = null;',
   'const dials = new Map();',
   'const directs = new Map();',
@@ -506,6 +498,8 @@ const SERVED = [
     'bounded',
     'ranged',
     'counted',
+    'ranOn',
+    'following',
     'bodyFor',
     'doorAnswer',
     'sent',
@@ -594,6 +588,7 @@ function lendWorker({ lends, door = () => assert.fail('no door asked'), unreache
     },
     trace: (line) => traced.push(line),
     framing,
+    wholePage,
     silent,
     unreached,
     crypto,
@@ -693,39 +688,181 @@ test('a lend’s ranges are its own lender’s, asked as the page asked them, th
   assert.deepEqual(worker.dialled, ['ada', 'cy'], 'each lender dialled itself');
 });
 
-test('an open range comes back a part, 206, named of the whole, never the rest of the file', async () => {
+// An open-ended range, as a page's fetch asks it and as a `<video>`'s seek
+// does in Chromium and in WebKit on Linux, which takes the end of an
+// answer as the end of the film (browser/playback.rs).
+const K = 1024;
+const openRange = (worker, from) =>
+  worker.fetched(`${SHELF}/title.bin`, { headers: { range: `bytes=${from}-` } });
+const doorRanges = (worker) =>
+  worker.asked.map(({ headers }) => /^bytes=(\d+)-(\d+)$/.exec(headers.range).slice(1).map(Number));
+// The worker's turns after a read, so an ask it would make has been made.
+const settled = () => new Promise((done) => setTimeout(done, 20));
+
+test('an open range is answered to the file’s end, every byte, the door asked in parts of at most 2 MiB', async () => {
   const worker = lendWorker({ lends: [page, shelf], door: ranges });
   const from = 1_000_000;
-  const part = await read(
-    await worker.fetched(`${SHELF}/title.bin`, { headers: { range: `bytes=${from}-` } }),
+  const whole = await read(await openRange(worker, from));
+  assert.equal(whole.status, 206);
+  assert.equal(whole.contentRange, `bytes ${from}-${OTHER - 1}/${OTHER}`);
+  assert.equal(whole.bytes.length, OTHER - from, 'every byte to the end');
+  assert.deepEqual(whole.bytes, FILES['title.bin'].slice(from));
+  // The first part small, each after it twice the last up to PART, the
+  // last to the file's end; each from where the last ended.
+  const parts = doorRanges(worker);
+  assert.deepEqual(
+    parts.slice(0, 5).map(([at, to]) => to + 1 - at),
+    [256 * K, 512 * K, 1024 * K, 2048 * K, 2048 * K],
   );
-  const got = part.bytes.length;
-  assert.equal(part.status, 206);
-  assert.ok(got > 0 && got < OTHER - from, `${got} bytes, not the ${OTHER - from} to the end`);
-  assert.equal(part.contentRange, `bytes ${from}-${from + got - 1}/${OTHER}`);
-  assert.deepEqual(part.bytes, FILES['title.bin'].slice(from, from + got));
-  // Each part that runs on asks twice the last, up to PART (lend.js:454).
-  const sizes = [got];
-  for (let at = from + got; sizes.length < 6; at += sizes.at(-1)) {
-    const next = await read(
-      await worker.fetched(`${SHELF}/title.bin`, { headers: { range: `bytes=${at}-` } }),
-    );
-    sizes.push(next.bytes.length);
-  }
-  const K = 1024;
-  assert.deepEqual(sizes, [256 * K, 512 * K, 1024 * K, 2048 * K, 2048 * K, 2048 * K]);
+  assert.ok(parts.every(([at, to]) => to + 1 - at <= 2048 * K, 'no part over 2 MiB'));
+  assert.deepEqual(
+    parts.map(([at]) => at),
+    [from, ...parts.slice(0, -1).map(([, to]) => to + 1)],
+  );
+  assert.equal(parts.at(-1)[1], OTHER - 1);
   assert.ok(
-    worker.asked.every(({ headers }) => /^bytes=\d+-\d+$/.test(headers.range)),
-    'every range closed at the door',
+    worker.asked.every(({ headers }) => headers['x-svrngs-pass'] === 'PASS'),
+    'each part asked with the pass',
+  );
+  assert.ok(worker.traced.some((line) => /RANGE \d+: runs on: the door asked bytes=/.test(line)));
+});
+
+test('an open range’s next part is asked only once its reader has read the last through', async () => {
+  const worker = lendWorker({ lends: [page, shelf], door: ranges });
+  const answer = await openRange(worker, 0);
+  await settled();
+  assert.equal(worker.asked.length, 1, 'unread, nothing is asked past the first part');
+  const reader = answer.body.getReader();
+  let read = 0;
+  while (read < 256 * K) read += (await reader.read()).value.byteLength;
+  await settled();
+  assert.equal(read, 256 * K);
+  assert.equal(worker.asked.length, 1, 'the first part read, and no more asked for: none fetched');
+  read += (await reader.read()).value.byteLength;
+  await settled();
+  assert.deepEqual(doorRanges(worker), [
+    [0, 256 * K - 1],
+    [256 * K, 768 * K - 1],
+  ]);
+  // A reader that stops: no part is asked after it.
+  await reader.cancel('a seek');
+  await settled();
+  assert.equal(worker.asked.length, 2, 'cancelled, nothing more is asked');
+  assert.ok(
+    worker.traced.some((line) => /cancelled by the browser after \d+ bytes: a seek/.test(line)),
   );
 });
 
-// What a `<video>` asks, which a page's fetch cannot: Chromium's
-// `bytes=N-`, WebKit's `bytes=N-<the end>` (playback.rs). Each reaches the
-// door a part of at most PART, 2 MiB; a closed range within it as asked.
+// A reader that stops while the next part is on its way: the part is let
+// go of when it comes, unread, and nothing is asked after it.
+test('an open range let go of while its next part is asked lets that part go unread', async () => {
+  let came;
+  const coming = new Promise((done) => (came = done));
+  let letGo = null;
+  const slow = async (ask) => {
+    await coming;
+    const part = await ranges(ask);
+    const body = new ReadableStream({
+      pull: (c) => c.enqueue(new Uint8Array(1)),
+      cancel: (why) => void (letGo = why),
+    });
+    return new Response(body, part);
+  };
+  let asks = 0;
+  const worker = lendWorker({
+    lends: [page, shelf],
+    door: (ask) => ((asks += 1) === 2 ? slow(ask) : ranges(ask)),
+  });
+  const reader = (await openRange(worker, 0)).body.getReader();
+  await reader.read();
+  const next = reader.read();
+  await settled();
+  assert.equal(asks, 2, 'the next part is asked');
+  await reader.cancel('a seek');
+  came();
+  await next;
+  await settled();
+  assert.equal(asks, 2, 'nothing asked after it');
+  assert.notEqual(letGo, null, 'the part that came is let go of, unread');
+});
+
+// A next part that is lost, refused or not the part asked: the answer
+// fails where it stands, so its reader asks again; it never ends as if
+// the file ended there.
+test('an open range whose next part does not come fails, and never ends early as if whole', async () => {
+  for (const [what, door] of [
+    ['refused', () => new Response('no', { status: 403 })],
+    ['another part', (ask) => ranges({ ...ask, headers: new Headers({ range: 'bytes=0-9' }) })],
+    [
+      'short',
+      async (ask) => {
+        const part = await ranges(ask);
+        return new Response((await part.arrayBuffer()).slice(0, 100), part);
+      },
+    ],
+  ]) {
+    let asks = 0;
+    const worker = lendWorker({
+      lends: [page, shelf],
+      door: (ask) => ((asks += 1) === 2 ? door(ask) : ranges(ask)),
+    });
+    const answer = await openRange(worker, 0);
+    assert.equal(answer.headers.get('content-range'), `bytes 0-${OTHER - 1}/${OTHER}`);
+    await assert.rejects(answer.arrayBuffer(), `${what}: the reading fails`);
+    assert.ok(
+      worker.traced.some((line) => /RANGE \d+: the body failed after \d+ bytes/.test(line)),
+      `${what}: traced`,
+    );
+  }
+});
+
+// The asks that are not ranges: answered as the lender's service answers
+// them, whole and as it sends them.
+test('a large body asked with no range is answered whole, the door asked once', async () => {
+  const worker = lendWorker({ lends: [page, shelf], door: ranges });
+  const whole = await read(await worker.fetched(`${SHELF}/title.bin`));
+  assert.equal(whole.status, 200);
+  assert.equal(whole.contentRange, null);
+  assert.deepEqual(whole.bytes, FILES['title.bin']);
+  assert.deepEqual(
+    worker.asked.map(({ headers }) => headers.range),
+    [undefined],
+  );
+});
+
+// An answer its lender's service sends a piece at a time and ends when it
+// chooses, a model's words as it writes them: each piece reaches the page
+// when it is sent, with the answer still open, and nothing waits for more.
+// Asked plainly, and as a player asks a stream with no end, `bytes=0-`,
+// which its service answers 200 with no part named.
+test('an answer sent a piece at a time arrives a piece at a time, before it ends', async () => {
+  for (const headers of [{}, { range: 'bytes=0-' }]) {
+    let sends;
+    const events = new ReadableStream({ start: (c) => void (sends = c) });
+    const worker = lendWorker({
+      lends: [page],
+      door: () => new Response(events, { headers: { 'content-type': 'text/event-stream' } }),
+    });
+    const answer = await worker.fetched(`${ORIGIN}/v1/chat/completions`, { headers });
+    assert.equal(answer.status, 200);
+    const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (const piece of ['data: one\n\n', 'data: two\n\n', 'data: three\n\n']) {
+      sends.enqueue(new TextEncoder().encode(piece));
+      assert.deepEqual(await reader.read(), { value: piece, done: false });
+    }
+    sends.close();
+    assert.equal((await reader.read()).done, true);
+    assert.equal(worker.asked.length, 1, 'asked once');
+  }
+});
+
+// What a `<video>` asks, which a page's fetch cannot: `bytes=N-` in
+// Chromium and in WebKit on Linux, `bytes=N-<the end>` in a phone's Safari
+// (playback.rs). Each reaches the door a part of at most PART, 2 MiB; a
+// closed range within it as asked.
 test('a <video>’s every range reaches the door a part of at most 2 MiB', () => {
   const { bounded } = lendWorker({ lends: [page] });
-  const asked = (range) => bounded([['Range', range]], 'video', '/title.mp4')[0][1];
+  const asked = (range) => bounded([['Range', range]], 'video')[0][1];
   const PART = 2 * 1024 * 1024;
   assert.equal(asked('bytes=0-'), `bytes=0-${256 * 1024 - 1}`);
   assert.equal(asked('bytes=5000000-29999999'), `bytes=5000000-${5000000 + PART - 1}`);
@@ -909,4 +1046,31 @@ test('a lent page is told the lends it reads and who did not answer, never the p
     ],
     unanswered: ['dee'],
   });
+});
+
+// A part of a lend's page, a 206, names the bytes it holds, so it is
+// passed on as it came: the shim goes in a whole page alone (session.js
+// `wholePage`).
+test('a part of a page is passed on as it came, and a whole page takes the shim', async () => {
+  const html = '<!doctype html><html><head><title>t</title></head><body>hello</body></html>';
+  const worker = lendWorker({
+    lends: [page],
+    door: ({ headers }) =>
+      headers.has('range')
+        ? new Response(html.slice(0, 40), {
+            status: 206,
+            headers: { 'content-type': 'text/html', 'content-range': `bytes 0-39/${html.length}` },
+          })
+        : new Response(html, { headers: { 'content-type': 'text/html' } }),
+  });
+  const part = await read(
+    await worker.fetched(`${ORIGIN}/a.html`, { headers: { range: 'bytes=0-39' } }),
+  );
+  assert.equal(part.status, 206);
+  assert.equal(part.contentRange, `bytes 0-39/${html.length}`);
+  assert.equal(new TextDecoder().decode(part.bytes), html.slice(0, 40));
+  const whole = new TextDecoder().decode(
+    (await read(await worker.fetched(`${ORIGIN}/a.html`))).bytes,
+  );
+  assert.match(whole, /<head><script src="\/shim\.js/);
 });

@@ -114,6 +114,8 @@ pub mod declared;
 pub mod door;
 pub mod http;
 pub mod lend;
+// A borrow link: the key a group borrows one lend by (borrow-link).
+pub mod borrow;
 
 // The node, U1's (docs/PLAN.md §4): the rail, the endpoint, the accept loop
 // serving the sync route and the round, in place of upstream's `RailsDaemon`.

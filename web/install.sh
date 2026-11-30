@@ -191,14 +191,31 @@ sum=sha256sum && command -v sha256sum >/dev/null 2>&1 || sum="shasum -a 256"
 hash() { $sum "$tmp/$1" | cut -d' ' -f1; }
 listed() { awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS"; }
 if [ -z "$archive" ]; then
-  command -v gpg >/dev/null || no 'GnuPG (gpg) is needed to check releases. Install GnuPG, then run this line again.'
   release=https://github.com/alexsbryan/svrngs/releases/latest/download/
   take() { curl -fsSL --proto '=https' --proto-redir '=https' "$release$1" -o "$tmp/$1" || no "Could not download $1. Nothing was installed."; }
-  for asset in svrngs-release-key.asc SHA256SUMS.sig SHA256SUMS; do take "$asset"; done
-  mkdir -m 700 "$tmp/keys"
-  gpg --homedir "$tmp/keys" --batch --quiet --import "$tmp/svrngs-release-key.asc" || no 'Could not read the release key.'
-  signed=$(gpg --homedir "$tmp/keys" --batch --status-fd 1 --verify "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" 2>/dev/null) || no 'The release manifest has no valid signature. Nothing was installed.'
-  printf '%s\n' "$signed" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == "46B4D67C5E6621093BB1AB2B057BF9082AA03CFB" { ok=1 } END { exit !ok }' || no 'The manifest was not signed by the svrngs release key. Nothing was installed.'
+  # The release key checks the manifest by a tool this system ships, so
+  # nothing is installed first: ssh-keygen, which a Mac and most Linux
+  # computers have, reading the key as the line pinned here (the same key
+  # as svrngs-release-key.asc, its one home; tests/update.rs holds the two
+  # equal) and the release's SHA256SUMS.sshsig; else gpg, reading that file
+  # and SHA256SUMS.sig. ssh-keygen is asked what it can do, by its usage:
+  # one from before OpenSSH 8.1 has no -Y verify, and is passed over for
+  # gpg, never taken for a signature that failed. A release with no
+  # signature for the tool here is refused by name, as any file it lacks is.
+  unsigned='The manifest was not signed by the svrngs release key. Nothing was installed.'
+  if ssh-keygen '-?' 2>&1 | grep -q -- '-Y verify'; then
+    for asset in SHA256SUMS.sshsig SHA256SUMS; do take "$asset"; done
+    echo 'svrngs-release ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSRYOlmGjMPC1IV5jeachHsuLSUz8L9led/rV2KoBNI' >"$tmp/signers"
+    ssh-keygen -Y verify -f "$tmp/signers" -I svrngs-release -n svrngs-release -s "$tmp/SHA256SUMS.sshsig" <"$tmp/SHA256SUMS" >/dev/null 2>&1 || no "$unsigned"
+  elif command -v gpg >/dev/null; then
+    for asset in svrngs-release-key.asc SHA256SUMS.sig SHA256SUMS; do take "$asset"; done
+    mkdir -m 700 "$tmp/keys"
+    gpg --homedir "$tmp/keys" --batch --quiet --import "$tmp/svrngs-release-key.asc" || no 'Could not read the release key.'
+    signed=$(gpg --homedir "$tmp/keys" --batch --status-fd 1 --verify "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" 2>/dev/null) || no 'The release manifest has no valid signature. Nothing was installed.'
+    printf '%s\n' "$signed" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == "46B4D67C5E6621093BB1AB2B057BF9082AA03CFB" { ok=1 } END { exit !ok }' || no "$unsigned"
+  else
+    no 'svrngs checks a release before it installs it, with ssh-keygen from OpenSSH 8.1 or later, or with gpg, and this computer has neither. Install or update OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client; on Fedora, sudo dnf install openssh-clients; on Arch, sudo pacman -S openssh.'
+  fi
   verified() {
     take "$1"
     want=$(listed "$1")

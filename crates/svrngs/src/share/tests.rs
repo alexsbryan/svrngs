@@ -269,7 +269,7 @@ fn a_lend_shared_with_no_limit_lets_a_fourth_in_at_once() {
     let lend = lend_of(&share(8096), Some(jf), "").unwrap();
     let (mut counts, now) = (Counts::default(), Instant::now());
     for who in ["ana", "bo", "cy", "dee"] {
-        let verdict = counts.ask(&lend, who, Whereabouts::Away, now);
+        let verdict = counts.ask((&lend, None), who, Whereabouts::Away, now);
         assert!(matches!(verdict, Verdict::In { .. }), "{who}: {verdict:?}");
     }
 }
@@ -613,7 +613,8 @@ fn a_group_s_sends_row_says_only_what_the_door_holds() {
 }
 
 /// **A lend keeps the sends its terms say, as a page's alone** (CONTRACTS
-/// §2): llama-server's shipped `POST /v1/embeddings`, a group's added row
+/// §2): llama-server's shipped `POST /v1/embeddings` and `POST
+/// /v1/chat/completions`, a group's added row
 /// beside it, kept in the lend's own declaration and read back as rows;
 /// none for a lend as bytes. Whether its lender said yes is its caller's:
 /// the command clears them without one (cli.rs `sends_said`). Planted,
@@ -630,7 +631,8 @@ fn a_lend_keeps_the_sends_its_terms_say() {
         .unwrap()
         .unwrap();
     let rows: Vec<&str> = read.terms.sends.iter().map(|s| s.as_str()).collect();
-    assert_eq!(rows, ["POST /v1/embeddings", "POST /v1/rerank"]);
+    let shipped = ["POST /v1/embeddings", "POST /v1/chat/completions"];
+    assert_eq!(rows, [&shipped[..], &["POST /v1/rerank"]].concat());
     asked.raw = Some(svrngs_node::lend::Raw::Tcp);
     assert!(lend_of(&asked, None, "").unwrap().terms.sends.is_empty());
 }

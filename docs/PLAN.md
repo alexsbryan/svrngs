@@ -46,6 +46,30 @@ answer goes on (`demo/runs/lending-club/2026-11-28/`: the fixture C1–C4
 passed; the real model C1–C3 passed, C4 could-not-judge). It lands by a
 pull request on a whole check that exited 0.
 
+**A group uses what a library lends it, on its own branch** (operator,
+2026-11-28: "a group key per external lend that you consume where you take
+it", and "Let's go with the paste link"): the queue `ralph/next/borrow/` on
+`borrow`, from `club`, the design svrn-docs
+`rings/current/LENDING_CLUB_BORROW.md`. Landed: the library makes a link
+for one group and one lend, its key listed with club's `trust`
+(`svrngs trust <lend> --name <group> --from <library>`, or Lend to a group
+on the home page); each member pastes it once into the home page's link
+box, or runs `svrngs borrow`, and the computer keeps it in a file of
+svrngs's own; the member's computer opens the lend with a pass that key
+signs, on one connection to the library; Stop lending and New link on the
+group's line end its open answers in club's sweep, and the member's page
+says the library stopped it; an optional limit of computers at once;
+llama-server's own chat page through the lend; Remove on a kept link's
+row. The guide is
+`docs/guide/borrow.md`; phones do not borrow. Its demo: the librarian lends
+the model to Film Club and Waller Block from the home page, members of both
+paste their links, open it and type, the librarian stops Film Club while
+both are using it, and Waller Block's answer goes on
+(`demo/runs/lending-club-borrow/2026-11-28/`: L1–L5 passed on the real
+model, one run; the changelog's pictures in `docs/pictures/borrow/`). It
+lands by a pull request on a whole check that exited 0, after the written
+review the link's key asks for.
+
 **Current authority replacement**: Eudoxia owns authority, and every group is
 decided by its interpreter alone; a group an older svrngs made changes nothing
 (release 2). The decision and what follows it are svrn-docs

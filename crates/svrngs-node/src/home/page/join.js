@@ -8,8 +8,10 @@
 // the name box hidden when the link names whom it joins as. Pressed, a
 // second press is refused while it joins; joined, HOME says so and reads
 // the groups again (its `again`, with `?joined=`), and the form is empty
-// again; a refusal is said below, in place of the last.
-import { ask, assertNever, go, late, no } from '../ui/machine.js?v=__VERSION__';
+// again; a refusal is said below, in place of the last. A library's link
+// (borrow.rs `PREFIX`) is kept as it is pasted, nothing asked: what it opens
+// is said below, and HOME reads again, so BORROWED lists it.
+import { ask, assertNever, go, late, no, reads } from '../ui/machine.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
@@ -25,7 +27,7 @@ import { get, post } from './routes.js?v=__VERSION__';
  * The form's state: where its join is, the link and name typed, what the
  * link is for once asked, and what is said below.
  * @typedef {object} State
- * @property {{ join: 'typing' | 'checking' | 'checked' | 'refused' | 'joining' }} at
+ * @property {{ join: 'typing' | 'checking' | 'checked' | 'refused' | 'joining' | 'keeping' }} at
  * @property {Record<string, number>} [asked]
  * @property {string} link
  * @property {string} person
@@ -40,6 +42,7 @@ import { get, post } from './routes.js?v=__VERSION__';
  * @typedef {{ type: 'typed', field: 'link' | 'person', value: string }
  *   | { type: 'checked', n: number, for: For, why: string }
  *   | { type: 'refused', n: number, why: string }
+ *   | { type: 'kept', row: Borrowed, why: string }
  *   | { type: 'join' }
  *   | { type: 'joined', why: string }
  *   | { type: 'unjoined', why: string }} Message
@@ -49,8 +52,20 @@ import { get, post } from './routes.js?v=__VERSION__';
  * The effects its step answers: ask `n` of what `link` is for, and the
  * group joined from it.
  * @typedef {{ run: 'check', link: string, n: number, failed: 'refused' }
- *   | { run: 'join', link: string, person: string, failed: 'unjoined' }} Effect
+ *   | { run: 'join', link: string, person: string, failed: 'unjoined' }
+ *   | { run: 'keep', link: string, failed: 'unjoined' }} Effect
  */
+
+/**
+ * A library's link kept here, as home.rs `row` says it: the lend's label,
+ * its name, the library's and the group's, as the link names them, and
+ * what is said in place of opening it once its library stopped it.
+ * @typedef {[label: string, lend: string, from: string, to: string, stopped: string | null]} Borrowed
+ */
+
+// What a kept link opens, in its own names, said as the link's claim.
+/** @param {Borrowed} row */
+export const lent = ([, lend, from, to]) => `${lend}, lent to “${to}” by “${from}”.`;
 
 // The form as the page draws it first, and again once a join is done.
 /** @type {State} */
@@ -65,7 +80,7 @@ export const who = (state) => state.for?.[1] ?? state.person.trim();
  * @returns {Machine<State, Message, Effect>}
  */
 export const JOIN = (home) => ({
-  states: { join: ['typing', 'checking', 'checked', 'refused', 'joining'] },
+  states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'keeping'] },
   io: {
     check: ({ link, n: serial }) =>
       get(`/join?${new URLSearchParams({ link })}`).then((answer) => ({
@@ -81,6 +96,11 @@ export const JOIN = (home) => ({
         home({ type: 'again', q: { joined, person: joinedAs, unplaced } });
         return { type: 'joined', why: 'said, the groups read again' };
       }),
+    keep: ({ link }) =>
+      post('/join', { link }).then((row) => {
+        home({ type: 'again' });
+        return { type: 'kept', row, why: 'kept, the groups read again' };
+      }),
   },
   // An answer to an ask older than the last is refused by name, before any
   // case takes it.
@@ -93,6 +113,14 @@ export const JOIN = (home) => ({
     switch (message.type) {
       case 'typed': {
         if (message.field === 'person') return go(state, {}, { person: message.value });
+        const link = message.value.trim();
+        if (link.startsWith('svrngs://borrow/'))
+          return go(
+            state,
+            { join: 'keeping' },
+            { link, for: undefined, why: 'Keeping the link on this computer…' },
+            { run: 'keep', link, failed: 'unjoined' },
+          );
         const [asked, serial] = ask(state, 'link');
         return go(
           state,
@@ -121,6 +149,11 @@ export const JOIN = (home) => ({
         );
       case 'joined':
         return go(state, FIRST.at, FIRST);
+      case 'kept': {
+        const [, lend, , to, stopped] = message.row;
+        const why = `${lent(message.row)} Open it below. Anyone with the link can use ${lend} as “${to}”: pass it only to your group.`;
+        return go(state, FIRST.at, { ...FIRST, why: stopped ?? why });
+      }
       case 'unjoined':
         return go(state, { join: 'refused' }, { why: message.why });
       default:
@@ -128,3 +161,52 @@ export const JOIN = (home) => ({
     }
   },
 });
+
+// The links kept here, as the answer to ask `serial` of the list.
+/** @param {number} serial */
+const answered = (serial) => (/** @type {Borrowed[]} */ rows) => ({
+  type: /** @type {const} */ ('answered'),
+  n: serial,
+  rows,
+  why: `${rows.length} kept`,
+});
+
+// The list read, or read again; its answer clears why a link was not removed.
+const listed = reads({
+  region: 'borrowed',
+  start: 'read',
+  reading: 'reading',
+  done: 'answered',
+  at: 'read',
+  fields: ['rows', 'unremoved'],
+  taker: 'what a library lent',
+});
+
+/**
+ * The list's state: where its read is, the links kept here, why they
+ * could not be read, and why one was not removed, until the list is read.
+ * @typedef {{ at: { borrowed: 'reading' | 'read' | 'unread' }, asked?: Record<string, number>, rows?: Borrowed[], why?: string, unremoved?: string }} Kept
+ */
+
+/**
+ * BORROWED, the machine of "Lent to your group" (join-form.js `Lent`): the
+ * links kept here, read by `GET /join` with no link (home.rs `borrowed`),
+ * each read counted, so an older answer is refused by name. Remove on a
+ * row takes its link off this computer (`POST /join {remove}`), answered
+ * as a read is, with the links left.
+ * @type {Machine<Kept, { type: 'read' } | { type: 'remove', label: string } | { type: 'answered', n: number, rows: Borrowed[], why: string } | { type: 'unread' | 'unremoved', n: number, why: string }, { run: 'read', n: number, failed: 'unread' } | { run: 'remove', label: string, n: number, failed: 'unremoved' }>}
+ */
+export const BORROWED = {
+  states: { borrowed: ['reading', 'read', 'unread'] },
+  io: {
+    read: ({ n }) => get('/join').then(answered(n)),
+    remove: ({ label, n }) => post('/join', { remove: label }).then(answered(n)),
+  },
+  step: (state, message) => {
+    if (message.type === 'unremoved') return go(state, {}, { unremoved: message.why });
+    if (message.type !== 'remove') return listed(state, message);
+    const [asked, serial] = ask(state, 'borrowed');
+    const removing = { run: 'remove', label: message.label, n: serial, failed: 'unremoved' };
+    return go(state, {}, { asked }, removing);
+  },
+};

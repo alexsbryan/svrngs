@@ -66,6 +66,7 @@ import {
   realmKept,
   realmScript,
   realmsAsked,
+  wholePage,
 } from './session.js?v=__VERSION__';
 /** @import { Handoff, Passed } from './authority.js?v=__VERSION__' */
 /** @import { Dialled, Direct, Endpoint } from './wasm/svrngs_web.js?v=__VERSION__' */
@@ -505,54 +506,36 @@ async function keepJar(label, jar) {
 
 // ── a request, through the door ─────────────────────────────────────────
 
-// A range that runs on is asked of the door as a part of at most PART: an
-// open-ended `bytes=N-`, and a `<video>`'s closed
-// range longer than a part, WebKit's `bytes=N-<end>`. A page's own fetch
-// of a closed range gets what it asked.
+// The door is asked for a range that runs on in parts of at most PART,
+// and the answer still runs to the end its asker named.
 //
-// An open-ended range's part is FIRST where no part of the file ended just
-// there — a seek, or a first look — and twice the last each time the
-// reading runs on from where the last ended, up to PART. Chromium
-// lets a seek's request go without telling the worker (neither engine
-// aborts its fetch event), and the door sent each one's 2 MiB into a
-// phone's link ahead of the last seek's bytes; each now costs it at most
-// FIRST. A closed range stays a part of PART: WebKit, which asks those,
-// took longer to play again when its parts started smaller, and read them
-// through when they were whole (demo/runs/u5/2026-10-06-seek-stall/).
+// An open-ended `bytes=N-` — Chromium's every seek, and a `<video>`'s in
+// WebKit on Linux — is answered to the file's end (`ranOn`): its first
+// part is FIRST, each after it twice the last up to PART, and none is
+// asked before whoever reads the answer has read the last through. A
+// browser lets a seek's request go without telling the worker (neither
+// engine aborts its fetch event) and cancels the answer once it has it,
+// so a seek let go of costs a phone's link its first part and no more
+// (demo/runs/u5/2026-10-06-seek-stall/). WebKit on Linux takes the end of
+// an answer as the end of the film, whatever its Content-Range says, so
+// an answer that stopped at a part's end ended the film there.
+//
+// A `<video>`'s closed range longer than a part, `bytes=N-<end>` as a
+// phone's Safari asks, is answered as one part of PART, which Safari
+// asks on from: answered to its end it read 15-67 MB of it through, the
+// stream sending nothing ahead of its reading, and its lender sent half
+// as much again (demo/runs/closed-range/2026-11-29/); with smaller parts
+// it took longer to play again (demo/runs/u5/2026-10-06-seek-stall/). A
+// page's own fetch of a closed range gets what it asked.
 const PART = 2 * 1024 * 1024;
 const FIRST = 256 * 1024;
-// Where a part of a file ends, `<path> <offset>`, and that part's size.
-/** @type {Map<string, number>} */
-const ends = new Map();
-// The part a range of `path` asks from `from`: PART for a closed range,
-// else FIRST, or twice the part that ended at `from`, up to PART.
-/**
- * @param {string} path
- * @param {number} from
- * @param {boolean} closed
- */
-const partAt = (path, from, closed) =>
-  closed ? PART : Math.min(PART, 2 * (ends.get(`${path} ${from}`) ?? FIRST / 2));
-// A part of `path` from `from`, of `size` bytes, kept as where the next
-// part runs on from, the oldest let go of past 64.
-/**
- * @param {string} path
- * @param {number} from
- * @param {number} size
- */
-const partAsked = (path, from, size) => {
-  ends.delete(`${path} ${from}`);
-  ends.set(`${path} ${from + size}`, size);
-  if (ends.size > 64) ends.delete(/** @type {string} */ (ends.keys().next().value));
-};
 
 /**
  * @param {Header[]} headers
  * @param {RequestDestination} destination
- * @param {string} path
  * @returns {Header[]}
  */
-function bounded(headers, destination, path) {
+function bounded(headers, destination) {
   return headers.map(
     /** @returns {Header} */ ([name, value]) => {
       const range =
@@ -561,10 +544,9 @@ function bounded(headers, destination, path) {
       const from = Number(range[1]);
       const ended = range[2] !== '';
       const media = destination === 'video' || destination === 'audio';
-      const size = partAt(path, from, ended);
+      const size = ended ? PART : FIRST;
       const longer = media && Number(range[2]) - from + 1 > size;
       if (ended && !longer) return [name, value];
-      partAsked(path, from, size);
       const asker = destination || 'a fetch';
       trace(`RUNTIME: ${value} for ${asker} runs on: asked as a part of ${size} bytes`);
       return [name, `bytes=${from}-${from + size - 1}`];
@@ -597,35 +579,121 @@ function ranged(request, path) {
   return said;
 }
 
-// `body`, its reading traced by `said`.
+// What follows a body read through, given the bytes read so far: the
+// next body, or none at its end (`ranOn`).
+/** @typedef {(read: number) => Promise<ReadableStream<Uint8Array> | null>} Next */
+
+// `body`, and each body `next` gives after it, as one, its reading traced
+// by `said`. Nothing is read, and no next body asked for, but when whoever
+// reads this asks for more than it has had; once cancelled, none is.
 /**
  * @param {ReadableStream<Uint8Array>} body
  * @param {Said} said
+ * @param {Next} next
  */
-function counted(body, said) {
-  const reader = body.getReader();
+function counted(body, said, next) {
+  let reader = body.getReader();
   let bytes = 0;
   let cancelled = false;
-  return new ReadableStream({
-    async pull(controller) {
-      const { value, done } = await reader.read().catch((error) => {
-        said(`the body failed after ${bytes} bytes: ${error}`);
-        return Promise.reject(error);
-      });
-      if (done && !cancelled) {
-        said(`read whole, ${bytes} bytes`);
-        controller.close();
-      }
-      if (done) return;
-      bytes += value.byteLength;
-      controller.enqueue(value);
+  const stopped = () => cancelled;
+  const fell = (/** @type {any} */ error) => {
+    said(`the body failed after ${bytes} bytes: ${error}`);
+    return Promise.reject(error);
+  };
+  return new ReadableStream(
+    {
+      async pull(controller) {
+        for (;;) {
+          const { value, done } = await reader.read().catch(fell);
+          if (!done) {
+            bytes += value.byteLength;
+            return controller.enqueue(value);
+          }
+          if (stopped()) return;
+          const more = await next(bytes).catch(fell);
+          if (stopped()) return void more?.cancel();
+          if (!more) {
+            said(`read whole, ${bytes} bytes`);
+            return controller.close();
+          }
+          reader = more.getReader();
+        }
+      },
+      cancel: (why) => {
+        cancelled = true;
+        said(`cancelled by the browser after ${bytes} bytes: ${why}`);
+        return reader.cancel(why);
+      },
     },
-    cancel: (why) => {
-      cancelled = true;
-      said(`cancelled by the browser after ${bytes} bytes: ${why}`);
-      return reader.cancel(why);
-    },
-  });
+    { highWaterMark: 0 },
+  );
+}
+
+// The door's answer `res` as its asker reads it, the reading traced by
+// `said`: svrngs never answers less than was asked and leaves its asker to
+// ask again. An open-ended range's answer runs to the file's end, never to
+// the end of the part the door was asked (`bounded`).
+/**
+ * @param {Asked} asked
+ * @param {Header[]} headers what the door was asked with
+ * @param {Response} res
+ * @param {Said} said
+ */
+function ranOn(asked, headers, res, said) {
+  if (!res.body) return res;
+  const headed = new Headers(res.headers);
+  const next = following(asked, headers, headed, said);
+  const { status, statusText } = res;
+  return new Response(counted(res.body, said, next), { status, statusText, headers: headed });
+}
+
+// What follows each part of an answer read through. For an open-ended
+// range, whose first part `headed` names and is made to name to the
+// file's last byte: the next part, asked of the door as the first was but
+// for its range and with the pass held then, twice the last up to PART,
+// and none at the file's end. A
+// part that comes short, lost or not as asked fails the answer where it
+// stands, so its asker asks again from there: it never ends early as if
+// whole. Nothing for any other answer, or for one that names no part, a
+// service that answers no ranges or a stream with no end.
+/**
+ * @param {Asked} asked
+ * @param {Header[]} headers
+ * @param {Headers} headed
+ * @param {Said} said
+ * @returns {Next}
+ */
+function following(asked, headers, headed, said) {
+  if (!/^bytes=\d+-$/.test(asked.request.headers.get('range')?.trim() ?? ''))
+    return async () => null;
+  const part = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headed.get('content-range') ?? '');
+  if (!part) {
+    said('an open range answered with no part named, so served as it came');
+    return async () => null;
+  }
+  const [from = 0, to = 0, total = 0] = part.slice(1).map(Number);
+  headed.set('content-range', `bytes ${from}-${total - 1}/${total}`);
+  headed.set('content-length', String(total - from));
+  let size = to + 1 - from;
+  let end = to;
+  return async (read) => {
+    const at = from + read;
+    if (at === total) return null;
+    if (at !== end + 1) throw new Error(`a part ended at ${at}, short of ${end + 1}`);
+    size = Math.min(PART, 2 * size);
+    end = Math.min(total, at + size) - 1;
+    const range = `bytes=${at}-${end}`;
+    said(`runs on: the door asked ${range}`);
+    // As the first was asked but for its range, and the pass held now.
+    const held = await holding();
+    const rest = headers.filter(([name]) => !/^(range|x-svrngs-(pass|link))$/i.test(name));
+    const pass = held ? await passed(held, asked.lend) : [];
+    const more = await doorAnswer(asked, [...rest, ['range', range], ...pass], null);
+    const came = 'lost' in more ? `lost, ${String(more.lost)}` : more.headers.get('content-range');
+    if ('lost' in more || came !== `bytes ${at}-${end}/${total}` || !more.body)
+      throw new Error(`the part from ${at} came as ${came ?? 'no part'}`);
+    return more.body;
+  };
 }
 
 // `blob`'s bytes, a SLICE at a time as the dial takes them, traced when it
@@ -820,7 +888,7 @@ async function proxied(asked, held) {
   if (set) await keepCookies(asked, set);
   if (asked.where.read) return inert(res);
   const turned = (await refusedAppend(asked, res)) ?? redirected(asked, res);
-  return turned ?? served(asked, res, said, set);
+  return turned ?? served(asked, said ? ranOn(asked, headers, res, said) : res, set);
 }
 
 // The headers `asked` goes to the door with: the page's, but its cookies
@@ -837,7 +905,6 @@ async function headersFor({ request, where, lend, jar }, held) {
       ([name]) => !['cookie', 'content-length'].includes(name.toLowerCase()),
     ),
     request.destination,
-    where.path,
   );
   // A browser never shows a worker the `Host` it asked, and a page's
   // `fetch` cannot name one. The door tells the lender's service the
@@ -959,21 +1026,19 @@ function redirected({ request, where, path }, res) {
 }
 
 // The door's answer `res` to `asked`, as the browser takes it: unpacked,
-// with the cookies its pages may read when it `set` some, its reading
-// traced by `said`; a page with the shim in it.
+// with the cookies its pages may read when it `set` some; a page with the
+// shim in it.
 /**
  * @param {Asked} asked
  * @param {Response} res
- * @param {Said | null} said
  * @param {string | null} set
  */
-function served(asked, res, said, set) {
+function served(asked, res, set) {
   const { answer, headed } = unpacked(res);
   // What its pages may read now, for the shim to take in before the page
   // reads the answer: Immich reads its sign-in's cookie unreloaded.
   if (set) headed.set(PAGE_COOKIES, cookieFor(asked.jar, '/', true));
-  const type = res.headers.get('content-type') ?? '';
-  const html = asked.request.method === 'GET' && type.includes('text/html');
+  const html = wholePage(asked.request, res);
   /** @param {BodyInit | null | undefined} body */
   const asIs = (body) =>
     new Response(body, { status: res.status, statusText: res.statusText, headers: headed });
@@ -985,7 +1050,7 @@ function served(asked, res, said, set) {
     return asIs(answer);
   }
   if (html) return shimmed(asked, res, answer, headed);
-  return asIs(said && answer ? counted(answer, said) : answer);
+  return asIs(answer);
 }
 
 // A lend's answer `res` at the page's own origin (origin.rs `inert`), made

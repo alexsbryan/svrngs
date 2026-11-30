@@ -12,12 +12,14 @@
 //! svrngs join <link> [--as N] [--no-run]   join a group by its link, run
 //! svrngs link <group> [--origin U]
 //!                                          a new link to a group, print it, run
-//! svrngs share <port> (--group G... | --no-group) [--name N] [--program P] [--pid I@S] [--replace] [--limit L] [--refuse P]... [--upload M] [--reads P]... [--ask W] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
+//! svrngs share <port> [--group G]... [--name N] [--program P] [--pid I@S] [--replace] [--limit L] [--refuse P]... [--upload M] [--reads P]... [--ask W] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
 //!                                          lend a service on this computer
 //! svrngs unshare <name> [--group G]... [--key K]...
 //!                                          stop lending it, or to G or K only
-//! svrngs trust <name> <key> --name W --longest S
+//! svrngs trust <name> --name G --from L  a link that lends it to the group G, from L
+//! svrngs trust <name> <key> --name W
 //!                                          open it to whoever holds a pass from <key>
+//! svrngs borrow <link>                   keep a library's link to its lend here
 //! svrngs approve <name> [--pid I@S] [--token T] [--ask-after-restart]
 //!                                          say what answers now, and keep lending it
 //!                                          to that on a y, or to what a list showed
@@ -115,7 +117,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use std::num::{NonZeroU16, NonZeroU32};
+use std::num::NonZeroU16;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
@@ -226,9 +228,13 @@ pub enum Verb {
     /// each `--key`, a key or its name as typed, taken from its keys; with
     /// neither, it is withdrawn.
     Unshare(LendName, Vec<String>, Vec<String>),
-    /// `trust`: a key the lend opens to, its lender's words for it, and the
-    /// longest pass from it accepted, in seconds.
-    Trust(LendName, lend::Signer, String, NonZeroU32),
+    /// `trust`: a key the lend opens to, and its lender's words for it.
+    Trust(LendName, lend::Signer, String),
+    /// `trust --from`: a link that lends it to a group, the group's name
+    /// and the library's (svrngs_node::borrow).
+    LendTo(LendName, String, String),
+    /// `borrow`: a borrow link kept on this computer (svrngs_node::borrow).
+    Borrow(Box<svrngs_node::borrow::Borrow>),
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
     /// `--token` what a lend's list showed of it (`Offered::token`), and
@@ -316,7 +322,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let mut upload = None;
     let mut reads = Vec::new();
     let (mut folder, mut groups, mut keys) = (None, Vec::new(), Vec::new());
-    let (mut words, mut longest, mut audience) = (None, None, Audience::Legacy);
+    let (mut words, mut from) = (None, None);
     let mut asks = None;
     let (mut pid, mut token) = (None, None);
     let mut replace = false;
@@ -341,7 +347,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--joined" => matches!(verb.as_str(), "remove" | "handover"),
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
-            "--longest" => verb == "trust",
+            "--from" => verb == "trust",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -366,6 +372,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 relays.push(svrngs_node::relay::parse(&url).map_err(|_| not("a relay's address"))?);
             }
             "--name" if verb == "trust" => words = Some(raw),
+            "--from" if valued => from = Some(raw),
             "--name" => name = Some(lend_name(&raw).map_err(|why| format!("--name {why}"))?),
             "--program" | "--kind" => kind = Some(Program::parse(&raw).map_err(|_| not(A_PROGRAM))?),
             "--pid" => {
@@ -389,10 +396,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--folder" => folder = Some(raw),
             "--group" => groups.push(raw),
-            // Said, none: the Share arm of [`answer`] reads it as no group.
-            "--no-group" if verb == "share" => audience = Audience::Selected(Vec::new()),
             "--key" if valued => keys.push(raw),
-            "--longest" if valued => longest = Some(raw.parse().map_err(|_| not("a number of seconds: 1 or more"))?),
             "--ask" => {
                 if raw.trim().is_empty() || raw.chars().any(char::is_control) {
                     return Err("--ask wants words: what an app receives from it".into());
@@ -500,9 +504,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         }
         "join" => {
             let raw = positional.ok_or("join wants a link: `svrngs join <link>`")?;
-            let link = Link::parse(&raw).ok_or_else(|| {
-                format!("`{raw}` is not a whole link; copy all of it, to the end")
-            })?;
+            let whole = format!("`{raw}` is not a whole link; copy all of it, to the end");
+            let link = svrngs_node::borrow::joining(&raw).map_err(|why| why.unwrap_or(whole))?;
             Ok(Verb::Join {
                 link: Box::new(link),
                 person,
@@ -515,9 +518,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             device,
             relays,
         }),
-        "share" if audience != Audience::Legacy && !groups.is_empty() => {
-            Err("--no-group lends it to no group, and --group to that one: give one of them".into())
-        }
         "share" => {
             if carries.is_some() && (page || asks.is_some() || sign_in) {
                 return Err("--udp and --tcp lend a port as it is, with no paths, upload, reads, ask or sign-in: those are a page's".into());
@@ -536,7 +536,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                     sign_in,
                     readers,
                     raw: carries,
-                    audience,
+                    // Drawn from each `--group` in [`answer`]'s Share arm.
+                    audience: Audience::Legacy,
                     pid,
                     replace,
                 },
@@ -557,18 +558,29 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
         "unshare" => Ok(Verb::Unshare(lent("unshare")?, groups, keys)),
         "trust" => {
             let want = |what| {
-                format!("trust wants {what}: `svrngs trust <lend> <key> --name <words> --longest <seconds>`")
+                format!("trust wants {what}: `svrngs trust <lend> --name <group> --from <library>`, or `svrngs trust <lend> <key> --name <words>`")
             };
-            let (Some(_), [key]) = (&positional, &more[..]) else {
-                return Err(want("a lend, then the key it opens to"));
-            };
-            let key = lend::Signer::parse(key).map_err(|e| e.to_string())?;
-            let said = |w: &String| !w.trim().is_empty() && !w.chars().any(char::is_control);
+            let said = |w: &String| svrngs_node::borrow::said(w);
             let words = words
                 .filter(said)
-                .ok_or_else(|| want("--name, your words for whose key it is"))?;
-            let longest = longest.ok_or_else(|| want("--longest, the longest a pass from this key may run, in seconds, which svrngs never picks for you"))?;
-            Ok(Verb::Trust(lent("trust")?, key, words, longest))
+                .ok_or_else(|| want("--name, whose it is"));
+            match (&positional, &more[..], from.filter(said)) {
+                (Some(_), [key], None) => {
+                    let key = lend::Signer::parse(key).map_err(|e| e.to_string())?;
+                    Ok(Verb::Trust(lent("trust")?, key, words?))
+                }
+                (Some(_), [], Some(from)) => Ok(Verb::LendTo(lent("trust")?, words?, from)),
+                _ => Err(want("a lend, then the key it opens to, or --from")),
+            }
+        }
+        "borrow" => {
+            let raw = positional
+                .ok_or("borrow wants the link a library sent your group: `svrngs borrow <link>`")?;
+            // Never printed back: what was given may be most of a secret.
+            let not = "That is not a whole borrow link; copy all of it, to the end. A group's link joins with `svrngs join <link>`";
+            Ok(Verb::Borrow(Box::new(
+                svrngs_node::borrow::Borrow::parse(&raw).ok_or(not)?,
+            )))
         }
         "approve" => Ok(Verb::Approve(lent("approve")?, pid, token, ask)),
         "room" => {
@@ -676,8 +688,6 @@ pub enum Refused {
     /// An older svrngs made the group: nothing in it changes now.
     #[error("{}", svrngs_node::made_older(.0.as_str()))]
     MadeOlder(Name),
-    #[error("say which groups can open it: `svrngs share {0} --group <group>`, once for each; or, to open it only to keys you trust, `svrngs share {0} --no-group`, then `svrngs trust`")]
-    NoAudience(NonZeroU16),
     #[error("more than one group here is called {name}; say which by the start of its id: {}", ids.join(", "))]
     Ambiguous { name: String, ids: Vec<String> },
     #[error("you are not in {0} on this computer, so you cannot send its link")]
@@ -688,9 +698,11 @@ pub enum Refused {
     Readers(LendName, String),
     #[error("you lend nothing called {name} from this computer{}", lent_now(.lent))]
     NotLent { name: LendName, lent: Vec<LendName> },
-    #[error("{0} trusts that key, or a key by that name, already. To give it another name or longest pass, take it away with `svrngs unshare {0} --key <key>`, then trust it again")]
+    #[error("{0} has a link for {1} already. To make a new one, stop the first with `svrngs unshare {0} --key \"{1}\"`, then run this again")]
+    Linked(LendName, String),
+    #[error("{0} trusts that key, or a key by that name, already. To give it another name, take it away with `svrngs unshare {0} --key <key>`, then trust it again")]
     Listed(LendName),
-    #[error("{0} is not a page lent from a port here (it is lent with --udp or --tcp, or from a group's folder), and a pass from a key opens only such a page: lend the page with `svrngs share <port> --no-group`, then trust the key")]
+    #[error("{0} is not a page lent from a port here (it is lent with --udp or --tcp, or from a group's folder), and a pass from a key opens only such a page: lend the page with `svrngs share <port>`, then trust the key")]
     NotAPage(LendName),
     /// The lend, the key or name as typed, and the names of those it trusts.
     #[error("{0} trusts no key {1}, by its key or its name; it trusts {2}")]
@@ -896,8 +908,13 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             untrust(&root, &name, &keys)?.to_string()
         }
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
-        Verb::Trust(name, key, words, longest) => {
-            trust(&root, &name, key, words, longest)?.to_string()
+        Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
+        Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
+        Verb::Borrow(link) => {
+            let new = svrngs_node::borrow::keep(&root, &link);
+            let new = new.map_err(|e| Unjudged::DataDir(root.join("borrowed"), e))?;
+            let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
+            stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
@@ -972,15 +989,18 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
         Verb::Share(mut asked, groups, ask, preview) => {
-            // `--no-group`: none, said, so it is lent paused until it trusts a key.
-            let none = asked.audience == Audience::Selected(Vec::new());
-            let chosen = |port| match none {
-                true => Ok((Audience::Selected(Vec::new()), Default::default())),
-                false => audience_of(&root, port, &groups),
-            };
-            let (audience, names) = chosen(asked.port)?;
-            asked.audience = audience;
             let known = share::well_known_kind(asked.port);
+            // A lend already made keeps its groups where none is named,
+            // so a forgotten flag closes nothing; a new one has none.
+            let kind = || LendName::parse(share::kind_of(&asked, known.clone())?.as_str()).ok();
+            let held = (asked.name.clone().or_else(kind)).filter(|_| groups.is_empty());
+            let held = held.and_then(|n| lend::read(&root, &n).ok()?);
+            let kept = held.and_then(|l| l.terms.audience.ids().map(<[_]>::to_vec));
+            tracing::debug!(target: "cli", port = asked.port, ?kept, "cli: share — the groups a lend already made keeps, where no group is named; none for a new one, lent to no one yet");
+            let groups = kept.unwrap_or(groups);
+            let chosen = || audience_of(&root, &groups);
+            let (audience, names) = chosen()?;
+            asked.audience = audience;
             let claimed = if preview {
                 let path = root.join("lock");
                 match File::open(&path) {
@@ -1054,7 +1074,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 tracing::debug!(target: "cli", lend = %lend.name, ?accounts, "cli: share — no password asked: it signs each person in, with svrngs, with accounts its lender makes (Accounts) or from the door's header (Header), or it is raw");
                 None
             };
-            let current = intent(&lend, chosen(asked.port)?.1);
+            let current = intent(&lend, chosen()?.1);
             let (observed, witness) = current.observe(read)?;
             let secret_header =
                 lend::Credentials::Replace(secret.as_deref().map(|s| (lend::SECRET_HEADER, s)));
@@ -1854,6 +1874,12 @@ pub enum Said {
     Trusted(LendName, String, String),
     /// `unshare --key`: the lend, and the words of each key taken away.
     Untrusted(LendName, Vec<String>),
+    /// `trust --from`: the lend, who it is open to now, the group's name,
+    /// the link that lends it to them, and, where they can't send to it
+    /// yet ([`share::unsent`]), the `share` that asks its lender again.
+    Lent(LendName, String, String, String, Option<String>),
+    /// `borrow`: the link kept, and whether it was not kept already.
+    Borrowed(Box<svrngs_node::borrow::Borrow>, bool),
     /// `room`: each lend on for the room, and where it is served or why not.
     Room(Vec<room::InRoom>),
     /// `remove` or `handover` (U7): what happened to `person` in `group`.
@@ -1968,7 +1994,9 @@ impl std::fmt::Display for Said {
                     Source::Raw(raw, port) => (&lend.name, (port, format!("{} ", raw.said()))),
                     Source::Carried(..) => return writeln!(f, "{} is carried in its group's folder.", lend.name),
                 };
+                let nobody = lend.terms.keys.is_empty() && lend.terms.audience.ids().is_some_and(<[_]>::is_empty);
                 match lend.terms.limit {
+                    _ if nobody => writeln!(f, "You lend {name} ({raw}port {port}) to no one yet. {}", plan::open_it(name, *port))?,
                     Some(n) => writeln!(f, "You lend {name} ({raw}port {port}) to {open}, up to {n} {} at once.",
                         if n.get() == 1 { "person" } else { "people" })?,
                     None => writeln!(f, "You lend {name} ({raw}port {port}) to {open}, as many at once as want it. \
@@ -2055,7 +2083,21 @@ impl std::fmt::Display for Said {
             Said::Narrowed(name) => writeln!(f, "Those groups cannot open {name}."),
             Said::Trusted(name, open, words) => {
                 writeln!(f, "{name} is open to {open}.")?;
-                writeln!(f, "A request a pass from {words} lets in reaches {name} with no person: {name} is told only which key vouched, in x-svrngs-vouched, so it must never take a request with no x-svrngs-key as yours. `svrngs unshare {name} --key \"{words}\"` takes it away.")
+                writeln!(f, "{words} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. `svrngs unshare {name} --key \"{words}\"` stops them.")
+            }
+            Said::Lent(name, open, to, link, again) => {
+                writeln!(f, "{name} is open to {open}.")?;
+                if let Some(again) = again {
+                    writeln!(f, "{to} can’t send to {name} yet, so its chat won’t answer them. To let them, open {name} under What you lend on your home page and press Let them send, or run `{again}` again in a terminal and type y at “Let apps send?”. Their link stays the same.")?;
+                }
+                writeln!(f, "{to} can use {name}, as lent; they cannot see your files, your other programs, or who else borrows it. Anyone they pass the link to can use it too, until you stop it: `svrngs unshare {name} --key \"{to}\"`. Send {to} this link:")?;
+                writeln!(f, "{link}")
+            }
+            Said::Borrowed(link, new) => {
+                let (lend, to, from) = (&link.lend, &link.to, &link.from);
+                let had = if *new { "" } else { "You had this link already. " };
+                writeln!(f, "{had}This link says it lends {lend} to “{to}” from “{from}”; it opens on this computer now.")?;
+                writeln!(f, "Anyone with the link can use {lend} as “{to}”: pass it only to your group. The page it opens is served by whoever made the link.")
             }
             Said::Untrusted(name, words) => writeln!(f, "A pass from {} no longer opens {name}.", words.join(" or ")),
             Said::Removal {
@@ -2372,17 +2414,16 @@ pub async fn unshare(
 }
 
 /// `svrngs trust`: `key` added to the keys the lend `name` trusts, in
-/// `words`, for passes ending within `longest` seconds, committed when this
-/// returns ([`lend::trust`], which judges it in its locked change).
+/// `words`, committed when this returns ([`lend::trust`], which judges it
+/// in its locked change and sets the longest pass it accepts).
 pub fn trust(
     root: &Path,
     name: &LendName,
     key: lend::Signer,
     words: String,
-    longest: NonZeroU32,
 ) -> Result<Said, Refusal> {
     let not_yet = unkept(name, "trusts no new key");
-    let found = lend::trust(root, name, key, words.clone(), longest).map_err(not_yet)?;
+    let found = lend::trust(root, name, key, words.clone()).map_err(not_yet)?;
     tracing::debug!(target: "cli", lend = %name, ?found, "cli: trust — the key added, or why not");
     match found {
         lend::Trusting::Added => {}
@@ -2393,6 +2434,44 @@ pub fn trust(
     let lend = lend::read(root, name).map_err(unkept(name, "trusts that key now"))?;
     let open = open_to(root, &lend.ok_or_else(|| not_lent(root, name))?);
     Ok(Said::Trusted(name.clone(), open, words))
+}
+
+/// `svrngs trust --from`: a link for `to` to borrow the lend `name` from
+/// `from`, this computer, reached at the build's relays
+/// ([`svrngs_node::borrow::lend_to`]), its key listed when this returns.
+pub fn lend_to(
+    root: &Path,
+    relay: &RelayConfig,
+    name: &LendName,
+    to: String,
+    from: String,
+) -> Result<Said, Refusal> {
+    // A group this computer is in is lent to by `share --group`, as the
+    // home page sends its name to the group's box: a link is a secret
+    // for a group its lender is not in, so none is made for one it is.
+    let held = group::groups(root);
+    let mine = |s: &&Seed| s.name().to_string().eq_ignore_ascii_case(to.trim());
+    if let (Some(mine), Ok((lend, port))) = (held.iter().find(mine), share::shared(root, name)) {
+        tracing::debug!(target: "cli", lend = %name, group = %mine.name(), "cli: trust --from — refused, the group named is one this computer is in");
+        return Err(Refused::Said(format!("You’re in {0} on this computer, so it needs no link. To lend {name} to it, run `svrngs share {port} --program {1} --name {name} --group \"{0}\"`, with a --group for each group that opens it. A link is for a group you’re not in.", mine.name(), lend.kind)).into());
+    }
+    let key = identity::load_or_generate_node_key(root)?;
+    let issuer = svrngs_node::iroh::SecretKey::from_bytes(&key.to_bytes()).public();
+    let lent = svrngs_node::borrow::lend_to(root, (issuer, relay.build()), name, to.clone(), from);
+    let made = lent.map_err(unkept(name, "lends to no one new"))?;
+    let link = match made {
+        Ok(made) => made.encode(),
+        Err(lend::Trusting::Listed) => return Err(Refused::Linked(name.clone(), to).into()),
+        Err(lend::Trusting::NotAPage) => return Err(Refused::NotAPage(name.clone()).into()),
+        Err(lend::Trusting::Unlent | lend::Trusting::Added) => return Err(not_lent(root, name)),
+    };
+    let lend = lend::read(root, name).map_err(unkept(name, "lends to them now"))?;
+    let lend = lend.ok_or_else(|| not_lent(root, name))?;
+    let again = lend.port().filter(|_| !share::unsent(&lend).is_empty());
+    let again = again.map(|p| format!("svrngs share {p} --program {} --name {name}", lend.kind));
+    tracing::debug!(target: "cli", lend = %name, ?again, "cli: trust --from — whether the group can send to it yet, and the share that asks its lender again if not");
+    let open = open_to(root, &lend);
+    Ok(Said::Lent(name.clone(), open, to, link, again))
 }
 
 /// `svrngs unshare <name> --key`: each key `named`, by its key or its
@@ -2439,7 +2518,7 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
         let and = if said.is_empty() { "" } else { ", and to " };
         said += &format!("{and}whoever holds a pass from {}", keys.join(" or "));
     }
-    let paused = "no one until you add a group or trust a key".to_string();
+    let paused = "no one yet".to_string();
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
@@ -2662,18 +2741,14 @@ fn full_name(user: &str) -> Option<String> {
 }
 
 /// The groups `share` lends to, each `--group` the one [`group_named`]
-/// finds: refused with the next command when none is named, never all
-/// groups (`--no-group`, none said, never asks this) (LENDING_SCOPE §"User interface and commands"). The declaration
-/// keeps the selected order; the review uses the canonical ID-to-name map.
+/// finds: none named is none, never all groups (LENDING_SCOPE §"User
+/// interface and commands"), and `share` says how to open it. The
+/// declaration keeps the selected order; the review uses the canonical
+/// ID-to-name map.
 pub fn audience_of(
     root: &Path,
-    port: NonZeroU16,
     named: &[String],
 ) -> Result<(Audience, std::collections::BTreeMap<String, String>), Refusal> {
-    if named.is_empty() {
-        tracing::debug!(target: "cli", port, "cli: share — refused, no group named to lend it to");
-        return Err(Refused::NoAudience(port).into());
-    }
     let (mut ids, mut names) = (Vec::new(), std::collections::BTreeMap::new());
     for reference in named {
         let group = group_named(root, reference)?;

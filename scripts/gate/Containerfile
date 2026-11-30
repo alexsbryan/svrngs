@@ -12,12 +12,15 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 TZ=UTC
 # redis-server (and its redis-cli) for `page integration`'s resolver suite
 # (web/tests/resolver.integration.test.mjs), which without it failed 12 of
 # its 13 tests, "Redis did not start" (demo/runs/flakes/2026-11-12).
+# openssh-client and gnupg for the release's two signatures: install.rs
+# signs a test release with ssh-keygen, and release-steps.test.mjs signs
+# one with gpg and its agent's ssh-keygen.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && echo 'APT::Snapshot "20261020T000000Z";' >/etc/apt/apt.conf.d/50snapshot \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils git build-essential pkg-config clang lld \
-      python3 iproute2 lsof perl procps redis-server \
+      python3 iproute2 lsof perl procps redis-server openssh-client gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 # Jellyfin, the server the films and night scenes lend: 12.0, as the
@@ -75,6 +78,27 @@ RUN set -e; cd /tmp; \
     echo "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489  $f" | sha256sum -c -; \
     mkdir /opt/binaryen; tar -xzf "$f" -C /opt/binaryen --strip-components=1; \
     ln -s /opt/binaryen/bin/wasm-opt /usr/local/bin/wasm-opt; rm -rf /tmp/*
+
+# A real model for the tests that run one (scene borrow, door borrow::chat,
+# door club::model), found where crates/svrngs-node/tests/common/model.rs
+# looks: llama-server on PATH, the model's file named by SVRNGS_CLUB_MODEL.
+# llama.cpp's own CPU build at b10180, the Mac's `llama-server --version`,
+# its sha256 as GitHub's release gives it; Qwen2.5-0.5B-Instruct Q4_K_M from
+# Qwen's own repository at one commit, its sha256 the LFS id Hugging Face
+# serves and the Mac's copy's `shasum -a 256`. Open code only, the ggml
+# family: no Docker, no Ollama. The build runs it once, so a library it
+# lacks fails here and not in a test.
+RUN set -e; cd /tmp; \
+    f=llama-b10180-bin-ubuntu-x64.tar.gz; \
+    curl -fsSLO "https://github.com/ggml-org/llama.cpp/releases/download/b10180/$f"; \
+    echo "e7872142509bf32ad5888b490bfd6abdce08dbf3a0afb3dc73c6f97c5e48daea  $f" | sha256sum -c -; \
+    mkdir /opt/llama.cpp; tar -xzf "$f" -C /opt/llama.cpp --strip-components=1; rm "$f"; \
+    /opt/llama.cpp/llama-server --version; \
+    mkdir /opt/models; m=qwen2.5-0.5b-instruct-q4_k_m.gguf; \
+    curl -fsSLo "/opt/models/$m" "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/$m"; \
+    echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  /opt/models/$m" | sha256sum -c -; \
+    chmod -R a+rX /opt/llama.cpp /opt/models
+ENV PATH=/opt/llama.cpp:$PATH SVRNGS_CLUB_MODEL=/opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
 
 # The gate runs as `gate`, uid 1000, not root: a test that makes a file
 # unreadable and expects it unread would pass as root for the wrong reason.

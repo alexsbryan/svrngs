@@ -19,6 +19,14 @@
 //! to it in flight, or one that ended within [`WINDOW`] — a player between
 //! requests is still watching. A person already counted is never refused.
 //!
+//! **A key's computers** (svrn-docs rings/current/LENDING_CLUB_BORROW.md,
+//! "What is reused, and what is new" 6; B4): a key a lend lists is counted
+//! apart, by the computers that hold a pass it signed, each counted while an
+//! answer of theirs is open and no longer: one computer's several requests
+//! are one, and the next may have the turn the moment the last answer
+//! closes. The limit is the key's entry's own ([`Key::at_once`]), none
+//! unless its lender set one.
+//!
 //! **Who is not**: a viewer whose path ends at a private, link-local or
 //! unique-local address is taken to be in the lender's home, where the
 //! lender's upload is not spent (DESIGN §3, "The local network is guessed").
@@ -30,7 +38,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
-use crate::lend::{Lend, LendName};
+use crate::lend::{Key, Lend, LendName};
 use crate::network::Whereabouts;
 use svrngs_core::pass::Label;
 
@@ -68,23 +76,32 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn counted(&self, now: Instant) -> bool {
-        self.in_flight > 0 || now.saturating_duration_since(self.last) < WINDOW
+    fn counted(&self, now: Instant, window: Duration) -> bool {
+        self.in_flight > 0 || now.saturating_duration_since(self.last) < window
     }
 }
 
-/// Who is using each lend, by person: the door's own state, never in the
-/// record.
+/// What one count is of: a lend's people, or, by the revision its entry
+/// was stamped at ([`Key::since`]), the computers one key it lists lets in.
+pub type Of = (LendName, Option<u64>);
+
+/// What [`Counts::used`] says of one count: how many it counts, the
+/// answers they have open, and the seconds since the last began or ended.
+pub type Used = (u32, usize, Option<u64>);
+
+/// Who is using each lend, by person, and under each key it lists, by
+/// computer: the door's own state, never in the record.
 #[derive(Debug, Default)]
-pub struct Counts(BTreeMap<LendName, BTreeMap<String, Viewer>>);
+pub struct Counts(BTreeMap<Of, BTreeMap<String, Viewer>>);
 
 impl Counts {
-    /// `actor`, at `whereabouts`, asks for `lend` at `now`. Let in, a
-    /// request of theirs begins and they are counted until [`Self::end`]
-    /// ends it and [`WINDOW`] passes; refused, nothing changes.
+    /// `actor`, at `whereabouts`, asks for `lend` at `now`, a person, or
+    /// the computer holding a pass the key `by` signed. Let in, a request
+    /// of theirs begins and they are counted until [`Self::end`] ends it
+    /// and, for a person, [`WINDOW`] passes; refused, nothing changes.
     pub fn ask(
         &mut self,
-        lend: &Lend,
+        (lend, by): (&Lend, Option<&Key>),
         actor: &str,
         whereabouts: Whereabouts,
         now: Instant,
@@ -92,13 +109,18 @@ impl Counts {
         if whereabouts == Whereabouts::Home {
             return Verdict::Home;
         }
-        let viewers = self.0.entry(lend.name.clone()).or_default();
-        viewers.retain(|_, v| v.counted(now));
-        let known = viewers.contains_key(actor);
-        let at_most = |l: &NonZeroU16| !known && viewers.len() >= usize::from(l.get());
-        if let Some(limit) = lend.terms.limit.filter(at_most) {
+        let window = by.map_or(WINDOW, |_| Duration::ZERO);
+        let viewers = (self.0.entry((lend.name.clone(), by.map(Key::since)))).or_default();
+        // A key's computers are kept past their answers, for its lender's
+        // line ([`Self::used`]), and counted only while one is open.
+        viewers.retain(|_, v| by.is_some() || v.counted(now, window));
+        let counted = |v: &Viewer| v.counted(now, window);
+        let using = viewers.values().filter(|v| counted(v)).count();
+        let known = viewers.get(actor).is_some_and(counted);
+        let at_most = |l: &NonZeroU16| !known && using >= usize::from(l.get());
+        if let Some(limit) = by.map_or(lend.terms.limit, |k| k.at_once).filter(at_most) {
             return Verdict::Full {
-                using: u32::try_from(viewers.len()).unwrap_or(u32::MAX),
+                using: u32::try_from(using).unwrap_or(u32::MAX),
                 limit,
             };
         }
@@ -108,7 +130,8 @@ impl Counts {
         });
         viewer.in_flight += 1;
         viewer.last = now;
-        let people = NonZeroU32::new(u32::try_from(viewers.len()).unwrap_or(u32::MAX))
+        let people = viewers.values().filter(|v| counted(v)).count();
+        let people = NonZeroU32::new(u32::try_from(people).unwrap_or(u32::MAX))
             .expect("this person is counted");
         // The upload divided evenly among them, as `fair_share_cap` divides a
         // budget among the active — floored, with no floor of its own: a share
@@ -122,18 +145,27 @@ impl Counts {
 
     /// A request `actor` began on `lend` ended at `now`, its answer whole
     /// or abandoned. One that was never let in is no one's.
-    pub fn end(&mut self, lend: &LendName, actor: &str, now: Instant) {
+    pub fn end(&mut self, lend: &Of, actor: &str, now: Instant) {
         if let Some(v) = self.0.get_mut(lend).and_then(|p| p.get_mut(actor)) {
             v.in_flight = v.in_flight.saturating_sub(1);
             v.last = now;
         }
     }
 
-    /// How many people are counted on `lend` at `now`.
-    pub fn people(&self, lend: &LendName, now: Instant) -> u32 {
-        let viewers = self.0.get(lend);
-        let n = viewers.map_or(0, |p| p.values().filter(|v| v.counted(now)).count());
-        u32::try_from(n).unwrap_or(u32::MAX)
+    /// Who one count counts at `now`: a lend's people, as the door counts
+    /// them, or every computer a key it lists has let in since this door
+    /// started (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the
+    /// librarian does" 2); then the answers they have open, and how many
+    /// seconds before `now` the last began or ended, if one did. Each is a
+    /// count here, never named to its lender.
+    pub fn used(&self, of: &Of, now: Instant) -> Used {
+        let kept = |v: &&Viewer| of.1.is_some() || v.counted(now, WINDOW);
+        let viewers = self.0.get(of).map(BTreeMap::values);
+        let viewers: Vec<_> = viewers.into_iter().flatten().filter(kept).collect();
+        let open = viewers.iter().map(|v| v.in_flight).sum();
+        let ago = |v: &&Viewer| now.saturating_duration_since(v.last).as_secs();
+        let n = u32::try_from(viewers.len()).unwrap_or(u32::MAX);
+        (n, open, viewers.iter().map(ago).min())
     }
 }
 

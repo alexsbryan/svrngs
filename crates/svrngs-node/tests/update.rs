@@ -916,3 +916,28 @@ fn the_pinned_key_is_svrngs_release_key_asc_s() {
     assert_eq!(RELEASE_KEYS[0], key[19..51]);
     assert_eq!(key.len(), 51);
 }
+
+/// **The key install.sh pins for `ssh-keygen` is the release key**: the
+/// line it writes as its allowed signer, base64 of an SSH public key,
+/// `ssh-ed25519` and one 32-byte point, the first of RELEASE_KEYS. So the
+/// installer's check by the tool a system ships and the update's own check
+/// answer to one key, whose home is `svrngs-release-key.asc` (the test
+/// above). Planted, watched failing: one character of the pinned line off.
+#[test]
+fn the_key_install_sh_pins_for_ssh_keygen_is_the_release_key() {
+    use base64::Engine;
+    let installer = include_str!("../../../web/install.sh");
+    let pins: Vec<&str> = installer
+        .lines()
+        .filter_map(|l| l.split("'svrngs-release ssh-ed25519 ").nth(1))
+        .collect();
+    let [pin] = pins[..] else {
+        panic!("install.sh pins one key for ssh-keygen: {pins:?}");
+    };
+    let blob = base64::engine::general_purpose::STANDARD
+        .decode(pin.split('\'').next().unwrap())
+        .unwrap();
+    let kind = [&[0, 0, 0, 11][..], b"ssh-ed25519", &[0, 0, 0, 32]].concat();
+    assert_eq!(blob[..19], kind, "an ed25519 key, its point 32 bytes");
+    assert_eq!(RELEASE_KEYS[0], blob[19..]);
+}

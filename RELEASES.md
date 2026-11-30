@@ -15,11 +15,94 @@ svrngs's own does ([`packaging/arch`](packaging/arch/README.md)). To check
 one yourself, compare the key's fingerprint with the one above, import it,
 verify `SHA256SUMS.sig` and `install.sh.sig` against that key, and verify
 the archive against the signed sums. Only then run the installer. From
+the release after V1.14.0, `SHA256SUMS` also carries an SSH signature by
+the same key, `SHA256SUMS.sshsig`, and the installer checks the release
+with the tool your system already has: `ssh-keygen` on a Mac and on most
+Linux computers, else `gpg`. Nothing has to be installed first. From
 V1.12.0, the installer installs
 exactly the file you checked, and the link's page only joins:
 `sh install.sh --archive svrngs-<os>-<arch>.tar.gz '<your link>'`. The
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
+
+## Next release (not yet released)
+
+**A library lends its model to clubs it is not in.** Lin runs Elm Street
+Library's language model on the library's computer. Film Club and Waller
+Block, two groups the library is not part of, want to use it. On the home
+page, under **What you lend**, Lin makes each club a link of its own and
+sends it in the club's chat. Before anything is lent, the page says what a
+club can and cannot do. Lin sees each club using it, and from how many
+computers, never who. When Lin stops lending to Film Club, Film Club's
+answer ends within a second, and Waller Block's goes on.
+
+![Lin's home page: the model under What you lend, a link for Film Club and one for Waller Block, both clubs using it, then Stop lending to Film Club, and the page saying Film Club can no longer use the model and Waller Block is unaffected.](docs/pictures/borrow/librarian.gif)
+
+**Each member pastes the link once.** Mei, in Film Club, pastes the
+club's link into the box on the home page that already takes links.
+Nothing is asked. The model is then listed under **Lent to your group**,
+and **Open model** opens it, from the library's computer, with no other
+computer of the club's needing to be on. When the library stops lending,
+Mei's page says so, and what to do: ask for a new link. A link the library
+never made gets nothing.
+
+![Mei's home page keeping Film Club's link, Mei and Eli each typing to the model, Mei's answer ending when the library stops lending while Eli's goes on, a made-up link refused, and Mei's page saying the library stopped the link.](docs/pictures/borrow/members.gif)
+
+**Moving from 1.14.0:** update as you always do, with **Update and
+restart** on your home page or `svrngs update`. What you lend, your groups
+and their apps come through as they were, and the rest of these notes is
+what you'll notice.
+
+**A model you already lend, lent on to a club.** Sam has lent a
+llama-server model to the house since an earlier release. The house uses
+it as before. When Sam also lends it to a club by a link, the club's row
+says the club can open it but can't send to it yet, so its chat won't
+answer them, and one button, **Let them send**, allows it. svrngs asks
+because the same yes lets apps Sam's friends open send to the model too,
+each only after the friend who opened it says yes. The links Sam already
+sent stay the same. From a terminal, `svrngs trust` says it before it
+prints the link, with the line to type. A club member who asks first is
+told what stopped and what to do: *"model can only be read here so far, so
+it can’t answer you yet. Ask whoever lent it to allow sending to it; your
+link stays the same."* See [Lend to a group you're not
+in](docs/guide/borrow.md).
+
+**A link is for a group you're not in.** The new block on each thing you
+lend says so. Type the name of a group you're already in on this computer
+and the page makes no link: it points you to that group's box under **Who
+can open it**, just above.
+
+**`svrngs share <port>` with no `--group`.** Run it again on something you
+already lend, to check on it or change it, and it stays lent to the groups
+it has. On something new it lends to no one yet and says how to open it to
+a group.
+
+**For programs.** Each thing you lend from a port has a new box: "For
+programs, such as a chat app: your friends see its address first." Tick it
+for a model, or anything else friends point a program at. On their group's
+page it then leads with **Play** and the address to copy, in place of a
+page to open.
+
+**Who brought an app.** Each of a group's own apps now says who brought it
+and when, such as "Brought by Ana on 3 Oct.", and describes itself in its
+own line, the one its page declares as any web page does. Apps your groups
+already carry keep a line with no step from anyone: Money says
+"Who owes whom in your group, and for what." Something lent from this
+release on says when it was first lent, under **Address**.
+
+**Installing needs nothing first.** The line you paste to install svrngs
+checks the release with a tool your computer already has: `ssh-keygen` on
+a Mac and on most Linux computers, else `gpg`. A Mac ships no `gpg`, so
+before this the line stopped there and asked for it. See [Signed
+releases](#signed-releases).
+
+**The Pantry, for a program you write.** Two more things answer on the
+Pantry's address, behind the same key. `GET /pantry/lends` gives what
+`list` prints, as JSON. And a request that names no model goes by its
+path, `/<person>/<lend>/<path>`, to that person's lend as it is. A path
+the Pantry can't follow is refused with what to ask instead, and nothing
+is sent anywhere. See [the Pantry's
+README](apps/pantry/README.md#for-a-program-you-write).
 
 ## V1.14.0, 27 November 2026
 

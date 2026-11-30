@@ -165,6 +165,24 @@
       const text = await (await fetch('sw-probe')).text();
       return { ok: text === "from the app's worker", saw: text };
     }),
+    // Its own worker's answer sent a piece at a time, open until the page
+    // asks its end: the first piece read while it is open, then the rest.
+    pieces: judged(async () => {
+      await navigator.serviceWorker.register('app-sw.js', { scope: './' });
+      await navigator.serviceWorker.ready;
+      const read = async () => {
+        const reader = (await fetch('sw-pieces')).body.getReader();
+        const first = new TextDecoder().decode((await reader.read()).value);
+        await fetch('sw-pieces-end');
+        const rest = new TextDecoder().decode((await reader.read()).value);
+        return `${first}, then ${rest}, ended ${(await reader.read()).done}`;
+      };
+      const late = new Promise((r) =>
+        setTimeout(r, 10_000, 'no piece in 10 s, its answer still open'),
+      );
+      const saw = await Promise.race([read(), late]);
+      return { ok: saw === 'one, then two, ended true', saw };
+    }),
     // A page it opens, a frame and a worker it starts, each at an address
     // its own worker answers with a probe under no policy: each comes from
     // the lend, under the lend's policy, which refuses `eval`, since an

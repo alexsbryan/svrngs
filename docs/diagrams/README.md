@@ -14,6 +14,9 @@ are `src/guide-build.mjs`'s; they are smaller than the overview's, sized to
 sit inside a page. Those for the start, lend, models, games and tv pages
 are `src/guide-use.mjs`'s, the same size.
 
+The three `model-*.svg` pictures are [`../MODEL.md`](../MODEL.md)'s, from
+`src/model.mjs`, at the overview's size and drawn by the same command.
+
 It needs Node.js and nothing installed. Each SVG carries its own white
 background, so it reads the same on a light or a dark page.
 

@@ -177,7 +177,7 @@ const CHOICES = [
 ];
 
 test('a row’s words read paused from [], legacy needing selection from null, names otherwise', () => {
-  assert.equal(lentTo({ groups: [] }, CHOICES), 'paused, no group or key can open it');
+  assert.equal(lentTo({ groups: [] }, CHOICES), 'paused, no group can open it');
   assert.equal(lentTo({ groups: null }, CHOICES), 'choose which groups can open it');
   assert.equal(
     lentTo({ groups: ['house', 'trip'] }, CHOICES),
@@ -200,7 +200,7 @@ test('a row says who a lend is open to: groups, keys, both, or neither', () => {
     lentTo({ groups: ['house'], trusts: keys }, CHOICES),
     `lent to House, and to ${passes}`,
   );
-  assert.equal(lentTo({ groups: [], trusts: [] }, CHOICES), 'paused, no group or key can open it');
+  assert.equal(lentTo({ groups: [], trusts: [] }, CHOICES), 'paused, no group can open it');
 });
 
 // Who made a group and since when is said only where another of HOME's

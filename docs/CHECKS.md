@@ -20,8 +20,24 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
 | First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real Chromium home pages, two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
+| That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
+
+### What the whole check needs
+
+`scripts/check.sh` is whole only in the gate image, `svrngs-gate`
+(`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
+holds, pinned, everything the steps reach past this checkout — Rust and
+cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
+Jellyfin, Redis, podman, a private systemd for `keeper e2e`, and
+llama-server with its model, and OpenSSH's client and GnuPG for the
+release's signatures. An install path is tested with only what each target
+system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's computer: a
+test finds what it needs on `PATH` or by an environment variable the image
+sets. On another computer, a step whose test finds something missing says
+never-ran with what was missing and how to get it, and the check exits 1
+on it: an absence is never a pass.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
@@ -157,7 +173,7 @@ catalog; the old page-laws glob had not covered it.
 | Isolated phrase/vector, provider-failure and rejected-ingress cases from resolver tests | Direct resolver contract | Original assertions and actual signature bytes; rejected ingress makes zero store calls |
 | Resolver lifecycle/consumption/limits/expiry/restart | Node integration | Actual Redis and original Lua, concurrent races, before/after write faults, AOF restart and timeout behavior |
 | Page server stylesheet check | Node integration | Real HTTP content type and WebKit computed style; not merely a string or stub |
-| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek again within 5 s judged by `seeks_judged`, a miss past `load::BUSY` could-not-judge; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
+| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek again within 5 s judged by `seeks_judged`, and each play and seek playing on 2 s past where it started, not ended; a miss past `load::BUSY` could-not-judge; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
 | Plays in the runtime, the no-store hand-over test and guests.rs (the runtime's own film test retired: its ranges, bounding and refusal marks are `lend-worker.test.mjs`'s laws, its bytes `door::a_range_is_served_206_and_416_through_the_door_sha_exact`'s) | `main.rs::film_answered`: the film's first MiB through the lend's worker, 206, `video/mp4`, its part named, sha-exact, before and after the worker stops | Every non-playback assertion of each test; the hand-over's trace read after the worker has answered |
 | films scene's play, Demo A's seeks and the other's watch | person.mjs `streamed`: each person's own film's stream, 200/206 `video/*`, from their own computer's lend address; seeking's bar is `playback.rs`'s, Demo A's numbers its recorded instrument's (check.sh `pair`) | Signed in as themselves, devices apart, Sam's password in nothing received, the token plant |
 | holyarrs H5's play, `seek(50)` and Jellyfin's now-playing | `streamed` through Bo's lend, by its worker on the phone, not Jellyfin's own address; `/Sessions` names Bo | H1-H4, H6-H8 |

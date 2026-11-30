@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A lend in "What you lend", one line: its name, who can open it, paused
-// when lent to no group and no key and a choice to make when legacy (`null`), and how
+// when lent to no group and no link's key, in the words it had before links, and a choice to make when legacy (`null`), and how
 // many use it now, of how many it lets in at once when that is limited;
 // where friends can't open it, Closed or Not running first, marked (`line`).
 // Folded under that line, since five lends' forms were two screens before
@@ -24,6 +24,7 @@ import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
 import { notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning } from './keep-running.js?v=__VERSION__';
+import { Borrowing } from './lent-borrow.js?v=__VERSION__';
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import { AppsAccount } from './lent-read.js?v=__VERSION__' */
 /** @import { State, Message } from './lend-change.js?v=__VERSION__' */
@@ -36,7 +37,7 @@ import { KeepRunning } from './keep-running.js?v=__VERSION__';
  * groups to lend it to, and HOME's `dispatch`, told to read again once it
  * changes.
  * @typedef {object} LentProps
- * @property {Lend & { sharing?: number }} l
+ * @property {Lend & { sharing?: number, borrowing?: import('./lent-borrow.js?v=__VERSION__').Borrower[] }} l
  * @property {boolean} signs
  * @property {AppsAccount} [account]
  * @property {string[]} [headers]
@@ -80,13 +81,6 @@ const groupNames = (lend, groups) =>
 const passes = (/** @type {Lend} */ { trusts = [] }) =>
   trusts.length > 0 ? `whoever holds a pass from ${trusts.join(' or ')}` : '';
 
-// The keys a lend trusts, under the groups that can open it, with the
-// command that takes one away: a key is listed and taken by command alone.
-/** @param {{ lend: Lend }} props */
-const Trusted = ({ lend }) =>
-  passes(lend) &&
-  html`<p>And ${passes(lend)}. <code>svrngs unshare ${lend.name} --key "${lend.trusts?.[0]}"</code> takes a key away.</p>`;
-
 // Who the row says can open it: the names of the groups it is lent to,
 // then whoever its keys let in, paused when neither, and a choice to make
 // when the answer gave no groups.
@@ -98,8 +92,7 @@ export const lentTo = (lend, groups) => {
   // Absent is read as legacy, needing selection: never as every group.
   if (!lend.groups) return 'choose which groups can open it';
   const keys = passes(lend);
-  if (lend.groups.length === 0)
-    return keys ? `open to ${keys}` : 'paused, no group or key can open it';
+  if (lend.groups.length === 0) return keys ? `open to ${keys}` : 'paused, no group can open it';
   return `lent to ${groupNames(lend, groups)}${keys && `, and to ${keys}`}`;
 };
 
@@ -288,7 +281,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
           send=${send}
         />
         <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
-        <${Trusted} lend=${lend} />
+        <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
         <${Programs} lend=${lend} doing=${doing} send=${send} />
         <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
         <details>

@@ -29,6 +29,9 @@ mod as_main;
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+// Where llama-server and the model are, for the scene that runs one.
+#[path = "../../../svrngs-node/tests/common/model.rs"]
+mod model;
 
 /// A scene played once, judged ([`people::judged`]) in its place,
 /// `target/scenes/<scene>-chromium`, by the name the gate's "scenes" step
@@ -90,6 +93,9 @@ mod give_move;
 mod give_gone;
 // Magnets (apps/magnets): a sentence in a group of one, kept across a restart.
 mod magnets;
+// Borrow (demo/lending-club.md): a library lends its model to two groups by a
+// link each, and stops one while both use it.
+mod borrow;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
 

@@ -27,6 +27,8 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/unjudged.rs"]
+mod unjudged;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
@@ -146,7 +148,11 @@ fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
     let get = site.path().join("get");
     std::fs::create_dir(&get).unwrap();
     std::fs::copy(site.path().join("install.sh"), get.join("install.sh")).unwrap();
-    for name in ["SHA256SUMS.sig", "svrngs-release-key.asc"] {
+    for name in [
+        "SHA256SUMS.sig",
+        "SHA256SUMS.sshsig",
+        "svrngs-release-key.asc",
+    ] {
         std::fs::write(get.join(name), "fixture").unwrap();
     }
     let bin = match stand_in {
@@ -962,7 +968,21 @@ fn publisher_key(stubs: &Path, accepted: bool) {
         "0000000000000000000000000000000000000000"
     };
     executable(&stubs.join("gpg"), &format!("#!/bin/sh\ncase \" $* \" in *' --verify '*) echo '[GNUPG:] VALIDSIG {fingerprint}' ;; esac\n"));
+    // The checker install.sh takes first where a system has it, standing
+    // in as gpg's does: it accepts the manifest, or refuses it as
+    // ssh-keygen refuses one its key did not sign.
+    // Asked what it can do, it says it verifies, as OpenSSH from 8.1 does.
+    let verdict = if accepted { 0 } else { 255 };
+    executable(
+        &stubs.join("ssh-keygen"),
+        &format!("#!/bin/sh\n[ \"$1\" != '-?' ] || {{ echo 'ssh-keygen -Y verify' >&2; exit 1; }}\nexit {verdict}\n"),
+    );
 }
+
+/// An `ssh-keygen` from before OpenSSH 8.1, which has no `-Y`: whatever it
+/// is asked, `-Y verify` and what it can do among it, it says its usage,
+/// with no such line, and fails.
+const OLD_SSH_KEYGEN: &str = "#!/bin/sh\necho 'usage: ssh-keygen [-q] [-b bits] [-t dsa | ecdsa | ed25519 | rsa] [-f output_keyfile]' >&2\nexit 1\n";
 
 /// svrngs's stand-in: install.sh places, keeps and opens it. Run with
 /// nothing, as launchd and systemd run it, it waits to be stopped; `open`
@@ -994,6 +1014,20 @@ fn line(
     uname: Option<&str>,
     shell: Option<&str>,
 ) -> Output {
+    line_on(site, link, more, home, (uname, shell), None)
+}
+
+/// [`line`], with `tools` where its `PATH` looks after the stubs, in place
+/// of this computer's own folders, and then no checker's stand-in added:
+/// what checks the release is what `tools` holds ([`stock`]).
+fn line_on(
+    site: &Path,
+    link: &str,
+    more: &str,
+    home: &Path,
+    (uname, shell): (Option<&str>, Option<&str>),
+    tools: Option<&Path>,
+) -> Output {
     let stubs = stubs(home, uname);
     let curl = format!(
         r#"#!/bin/sh
@@ -1016,14 +1050,16 @@ if [ -n "$out" ]; then cp "$file" "$out"; else cat "$file"; fi
     let exec = std::os::unix::fs::PermissionsExt::from_mode(0o755);
     std::fs::set_permissions(stubs.join("curl"), exec).unwrap();
     let line = format!("curl -fsSL {PAGE}install.sh | sh -s -- '{link}'{more}");
-    let path = format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", stubs.display());
+    let own = "/usr/bin:/bin:/usr/sbin:/sbin".to_string();
+    let after = tools.map_or(own, |t| t.display().to_string());
+    let path = format!("{}:{after}", stubs.display());
     let mut sh = std::process::Command::new("/bin/sh");
     sh.args(["-c", &line])
         .env_clear()
         .env("HOME", home)
         .env("PATH", path)
         .env("USER", "Alex");
-    if !stubs.join("gpg").exists() {
+    if tools.is_none() && !stubs.join("gpg").exists() {
         publisher_key(&stubs, true);
     }
     if let Some(shell) = shell {
@@ -1195,6 +1231,221 @@ fn default_install_takes_the_installer_and_archive_from_the_publisher_manifest()
             "{fetched}"
         );
         assert_eq!(fetched.contains(&format!("{PUBLISHER}{archive}")), accepted);
+    }
+}
+
+/// What each target system ships, and nothing a person installs: every
+/// program in this computer's own folders but those named `without`, by a
+/// link in `dir`, for a `PATH` of the stubs and this alone. So a test says
+/// which checker a newcomer's computer has, whatever this one has.
+fn stock(dir: &Path, without: &[&str]) {
+    for folder in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] {
+        for tool in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = tool.file_name();
+            if !without.iter().any(|w| *w == name) && !dir.join(&name).exists() {
+                std::os::unix::fs::symlink(tool.path(), dir.join(&name)).unwrap();
+            }
+        }
+    }
+}
+
+/// `ssh-keygen <args>`, this computer's own, with `input` on its stdin:
+/// what it wrote.
+fn ssh_keygen(args: &[&str], input: &[u8]) -> Output {
+    use std::io::Write;
+    let mut run = std::process::Command::new("ssh-keygen")
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    run.stdin.take().unwrap().write_all(input).unwrap();
+    run.wait_with_output().unwrap()
+}
+
+/// The pinned line of install.sh that names the release key to ssh-keygen.
+fn pinned(installer: &str) -> &str {
+    let line = installer
+        .lines()
+        .find(|l| l.contains("echo 'svrngs-release ssh-ed25519 "));
+    let line = line.expect("install.sh pins the release key for ssh-keygen");
+    line.split('\'').nth(1).unwrap()
+}
+
+/// **The line installs with what the system ships, and no GnuPG** (the
+/// operator, 2026-11-29: a Mac ships no `gpg`, so a newcomer there could
+/// not use the pasted line). With every stock tool on `PATH` and no `gpg`
+/// anywhere on it, the line checks the manifest with the system's own
+/// `ssh-keygen`, against the key install.sh pins, here a key of the
+/// test's own in the pinned line's place, and installs; it fetches no
+/// OpenPGP file. A manifest the key did not sign, a release with no
+/// `SHA256SUMS.sshsig`, and the true release key's pin against the test
+/// key's signature are each refused, with nothing installed. Watched
+/// failing on install.sh as v1.14.0 has it, which pins no key for
+/// ssh-keygen and refuses a computer with no GnuPG.
+#[test]
+fn the_line_checks_a_release_with_the_system_s_ssh_keygen_and_no_gpg() {
+    let can_sign = std::process::Command::new("ssh-keygen").arg("-?").output();
+    if can_sign.is_err() {
+        unjudged::never_ran("install.rs: this computer has no ssh-keygen to sign a test release with; install OpenSSH's client (the gate image carries it)");
+        return;
+    }
+    let keys = tempfile::tempdir().unwrap();
+    let key = keys.path().join("key");
+    let key = key.to_str().unwrap();
+    let made = ssh_keygen(&["-q", "-t", "ed25519", "-N", "", "-f", key], b"");
+    assert!(made.status.success(), "{made:?}");
+    let public = std::fs::read_to_string(format!("{key}.pub")).unwrap();
+    let public: Vec<&str> = public.split(' ').take(2).collect();
+    let tools = tempfile::tempdir().unwrap();
+    stock(tools.path(), &["gpg", "gpg2"]);
+    assert!(!tools.path().join("gpg").exists());
+
+    let shipped = std::fs::read_to_string(harness::repo().join("web/install.sh")).unwrap();
+    let theirs = pinned(&shipped).to_string();
+    let ours = format!("svrngs-release {}", public.join(" "));
+    // Each case: whose key the installer pins, what the signature is
+    // over (none for a release with no such file), and why it is refused.
+    let cases = [
+        (&ours, Some(""), None),
+        (
+            &ours,
+            Some("changed\n"),
+            Some("not signed by the svrngs release key"),
+        ),
+        (&ours, None, Some("Could not download SHA256SUMS.sshsig")),
+        (
+            &theirs,
+            Some(""),
+            Some("not signed by the svrngs release key"),
+        ),
+    ];
+    for (pin, over, refused) in cases {
+        let site = stand_in_site(None);
+        let installer = shipped.replace(&theirs, pin);
+        std::fs::write(site.path().join("install.sh"), installer).unwrap();
+        let get = site.path().join("get");
+        std::fs::remove_file(get.join("SHA256SUMS.sshsig")).unwrap();
+        if let Some(more) = over {
+            let mut sums = std::fs::read(get.join("SHA256SUMS")).unwrap();
+            sums.extend(more.as_bytes());
+            let signed = ssh_keygen(&["-Y", "sign", "-f", key, "-n", "svrngs-release"], &sums);
+            assert!(signed.status.success(), "{signed:?}");
+            std::fs::write(get.join("SHA256SUMS.sshsig"), signed.stdout).unwrap();
+        }
+        let home = tempfile::tempdir().unwrap();
+        let _started = Started(home.path().to_path_buf());
+        let out = line_on(
+            site.path(),
+            PAGE,
+            "",
+            home.path(),
+            (None, None),
+            Some(tools.path()),
+        );
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(
+            out.status.success(),
+            refused.is_none(),
+            "{pin} {over:?}: {out:?}"
+        );
+        let installed = home.path().join(".local/bin/svrngs-keeper").is_file();
+        assert_eq!(installed, refused.is_none(), "{pin} {over:?}");
+        if let Some(why) = refused {
+            assert!(said.contains(why), "{pin} {over:?}: {said}");
+        }
+        let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
+        assert!(
+            !fetched.contains(".asc") && !fetched.contains("SHA256SUMS.sig"),
+            "{fetched}"
+        );
+    }
+}
+
+/// **The line installs with GnuPG where a system has no `ssh-keygen`, and
+/// says the line to type where it has neither.** With every stock tool but
+/// `ssh-keygen` on `PATH` and `gpg` there, the manifest is checked by `gpg`
+/// against the release key's file, as before, and no SSH signature is
+/// fetched; with neither, nothing is fetched or installed, and the refusal
+/// says what stopped and what to install. Watched failing: install.sh
+/// asking `ssh-keygen` whether or not the system has it.
+#[test]
+fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neither() {
+    let site = stand_in_site(None);
+    for gpg in [true, false] {
+        let tools = tempfile::tempdir().unwrap();
+        stock(tools.path(), &["ssh-keygen", "gpg", "gpg2"]);
+        let home = tempfile::tempdir().unwrap();
+        let _started = Started(home.path().to_path_buf());
+        if gpg {
+            publisher_key(&stubs(home.path(), None), true);
+            std::fs::remove_file(home.path().join("stubs/ssh-keygen")).unwrap();
+        }
+        let out = line_on(
+            site.path(),
+            PAGE,
+            "",
+            home.path(),
+            (None, None),
+            Some(tools.path()),
+        );
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.success(), gpg, "{out:?}");
+        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
+        assert!(!fetched.contains("sshsig"), "{fetched}");
+        assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
+        if !gpg {
+            let why = NEITHER;
+            assert!(said.contains(why), "{said}");
+            assert_eq!(fetched.lines().count(), 1, "{fetched}");
+        }
+    }
+}
+
+/// What the line says where nothing on the computer can check a release.
+const NEITHER: &str = "svrngs checks a release before it installs it, with ssh-keygen from OpenSSH 8.1 or later, or with gpg, and this computer has neither. Install or update OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client";
+
+/// **An `ssh-keygen` too old to verify is passed over for GnuPG, never
+/// taken for a bad signature.** Where the system's `ssh-keygen` is from
+/// before OpenSSH 8.1 and has no `-Y verify`, the line asks it what it can
+/// do, then checks a true release with `gpg` and installs, fetching no SSH
+/// signature; with no `gpg` either, it refuses as a computer with neither,
+/// with what to install, and fetches and installs nothing. Watched
+/// failing: install.sh taking any `ssh-keygen` on `PATH`, so a true release
+/// was refused as "not signed by the svrngs release key".
+#[test]
+fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
+    let site = stand_in_site(None);
+    for gpg in [true, false] {
+        let tools = tempfile::tempdir().unwrap();
+        stock(tools.path(), &["ssh-keygen", "gpg", "gpg2"]);
+        let home = tempfile::tempdir().unwrap();
+        let _started = Started(home.path().to_path_buf());
+        let stubs = stubs(home.path(), None);
+        if gpg {
+            publisher_key(&stubs, true);
+        }
+        executable(&stubs.join("ssh-keygen"), OLD_SSH_KEYGEN);
+        let out = line_on(
+            site.path(),
+            PAGE,
+            "",
+            home.path(),
+            (None, None),
+            Some(tools.path()),
+        );
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.success(), gpg, "{out:?}");
+        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
+        assert!(!fetched.contains("sshsig"), "{fetched}");
+        assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
+        if !gpg {
+            assert!(said.contains(NEITHER), "{said}");
+            assert_eq!(fetched.lines().count(), 1, "{fetched}");
+        }
     }
 }
 

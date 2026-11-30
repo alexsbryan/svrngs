@@ -29,6 +29,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 
+use crate::origin::OWN_PASS_FOR;
+
 pub use eudoxia_community::binding::Approved;
 
 /// A lend's name: the file its declaration is kept in, and the path segment
@@ -364,6 +366,11 @@ pub struct Key {
     pub name: String,
     pub longest: NonZeroU32,
     since: u64,
+    /// How many computers holding its passes may have an answer open at
+    /// once (B4): none unless its lender set it, and absent from the file
+    /// then, so an entry without it reads and writes as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<NonZeroU16>,
 }
 
 impl Key {
@@ -1151,7 +1158,8 @@ pub enum Trusting {
 }
 
 /// Add `key` to the keys the lend `name` trusts, in `words`, for passes
-/// ending no later than `longest` seconds from now, stamped with the
+/// ending no later than [`OWN_PASS_FOR`] from now, the pass a member's
+/// computer signs, so its lender picks no number; stamped with the
 /// revision this change takes ([`Key`]); anything but [`Trusting::Added`]
 /// writes nothing.
 pub fn trust(
@@ -1159,8 +1167,8 @@ pub fn trust(
     name: &LendName,
     key: Signer,
     words: String,
-    longest: NonZeroU32,
 ) -> Result<Trusting, LendError> {
+    let longest = OWN_PASS_FOR;
     let mut found = Trusting::Unlent;
     changed(data_dir, name, None, Credentials::Keep, |had, taking| {
         let mut lend = had?;
@@ -1176,6 +1184,7 @@ pub fn trust(
             name: words,
             longest,
             since: taking,
+            at_once: None,
         };
         (found == Trusting::Added).then(|| lend.terms.keys.push(key))?;
         Some(lend)

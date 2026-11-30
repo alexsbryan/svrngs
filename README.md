@@ -10,7 +10,7 @@ manages the files and records on the shared computers.
 
 ## Start a group
 
-In Terminal on a Mac or Linux computer with GnuPG (`gpg`) installed:
+In Terminal on a Mac or Linux computer:
 
 ```sh
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- 'https://group.svrnme.sh/'
@@ -21,4 +21,4 @@ phone’s browser. Add an example app like **Money** to split the pizza bill,
 or share an app from **This computer → Already running here**.
 [Step-by-step setup](docs/guide/start.md)
 
-[User guide](docs/guide/README.md) · [Local Hosting Inspiration](docs/guide/local-hosting-inspiration.md) · [How it works (diagram)](docs/diagrams/01-group.svg) · [Build an app](docs/guide/build.md) · [Self-host](docs/guide/self-host.md) · [Contribute](CONTRIBUTING.md) · [Release notes](RELEASES.md)
+[User guide](docs/guide/README.md) · [The model](docs/MODEL.md) · [Local Hosting Inspiration](docs/guide/local-hosting-inspiration.md) · [How it works (diagram)](docs/diagrams/01-group.svg) · [Build an app](docs/guide/build.md) · [Self-host](docs/guide/self-host.md) · [Contribute](CONTRIBUTING.md) · [Release notes](RELEASES.md)

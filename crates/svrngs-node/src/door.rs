@@ -230,8 +230,14 @@ pub const LENDS_NOTHING: &str = "the computer you reached lends nothing to you";
 pub enum LendRefusal {
     /// The lender's computer, or the lend's service on it, did not answer.
     Away,
-    /// The pass presented does not open the lend now: ask the page for another.
+    /// The pass presented does not open the lend now: ask the page for
+    /// another. Its signer is no key the lend lists, so to a borrow link
+    /// this says its library stopped it.
     Pass,
+    /// A key the lend lists signed the pass, refused for the pass itself
+    /// (its time against this computer's clock, its app, a removal): the
+    /// key is still listed.
+    Unvouched,
     /// Not open to this asker, or not from where it asks.
     Closed,
     /// Nothing is lent here by that name.
@@ -265,6 +271,7 @@ impl LendRefusal {
         match self {
             LendRefusal::Away => "away",
             LendRefusal::Pass => "pass",
+            LendRefusal::Unvouched => "unvouched",
             LendRefusal::Closed => "closed",
             LendRefusal::Unlent => "unlent",
             LendRefusal::Path => "path",
@@ -469,18 +476,19 @@ pub struct Using(mpsc::UnboundedSender<Use>);
 
 enum Use {
     /// A person, at a guessed whereabouts, asks for a lend, through the
-    /// app reading it, if one is; the verdict is answered with the hold of
-    /// a use let in, which ends it when dropped — so an asker gone before
-    /// hearing ends its own.
+    /// app reading it, if one is, or a computer under a key it lists; the
+    /// verdict is answered with the hold of a use let in, which ends it
+    /// when dropped — so an asker gone before hearing ends its own.
     Ask(
-        Box<Lend>,
+        Box<(Lend, Option<lend::Key>)>,
         String,
         Whereabouts,
         Option<Label>,
         oneshot::Sender<(Verdict, Option<InFlight>)>,
     ),
-    Ended(LendName, String),
-    People(LendName, oneshot::Sender<u32>),
+    Ended(limit::Of, String),
+    /// Who one count counts ([`Counts::used`]).
+    Used(limit::Of, oneshot::Sender<limit::Used>),
     /// A flow's own socket, by its address, opened on a UDP lend, or closed.
     Flow(LendName, std::net::SocketAddr, bool),
     /// The flows a check of a lend names, with the peers of the sockets its
@@ -512,18 +520,18 @@ impl Using {
             while let Some(u) = rx.recv().await {
                 let now = now();
                 match u {
-                    Use::Ask(lend, actor, whereabouts, app, answer) => {
+                    Use::Ask(asked, actor, whereabouts, app, answer) => {
+                        let (lend, by) = (&asked.0, asked.1.as_ref());
                         // An app's read is held to its rate before its person is counted.
                         let at = |app| (lend.name.clone(), actor.clone(), app);
                         let wait = app.and_then(|app| reads.read(at(app), now));
                         let verdict = (wait.map(Verdict::TooFast))
-                            .unwrap_or_else(|| counts.ask(&lend, &actor, whereabouts, now));
+                            .unwrap_or_else(|| counts.ask((lend, by), &actor, whereabouts, now));
+                        let of = (lend.name.clone(), by.map(lend::Key::since));
                         let held = match (verdict, hold.upgrade()) {
-                            (Verdict::In { .. }, Some(using)) => {
-                                Some(InFlight(using, lend.name.clone(), actor))
-                            }
+                            (Verdict::In { .. }, Some(using)) => Some(InFlight(using, of, actor)),
                             (Verdict::In { .. }, None) => {
-                                counts.end(&lend.name, &actor, now);
+                                counts.end(&of, &actor, now);
                                 continue;
                             }
                             _ => None,
@@ -532,8 +540,8 @@ impl Using {
                         let _ = answer.send((verdict, held));
                     }
                     Use::Ended(lend, actor) => counts.end(&lend, &actor, now),
-                    Use::People(lend, answer) => {
-                        let _ = answer.send(counts.people(&lend, now));
+                    Use::Used(of, answer) => {
+                        let _ = answer.send(counts.used(&of, now));
                     }
                     Use::Flow(lend, at, open) => {
                         let since = open.then_some(now);
@@ -563,27 +571,30 @@ impl Using {
     }
 
     /// `actor`, at `whereabouts`, asks for `lend`, through the app `app`
-    /// reading it, if one is: the verdict, and the hold of a use let in;
-    /// `None` when the count's task is gone, which is no verdict at all.
+    /// reading it, if one is, or under the key `by` it lists: the verdict,
+    /// and the hold of a use let in; `None` when the count's task is gone,
+    /// which is no verdict at all.
     async fn ask(
         &self,
-        lend: &Lend,
+        (lend, by): (&Lend, Option<&lend::Key>),
         actor: &str,
         whereabouts: Whereabouts,
         app: Option<&Label>,
     ) -> Option<(Verdict, Option<InFlight>)> {
         let (answer, told) = oneshot::channel();
-        let (lend, actor) = (Box::new(lend.clone()), actor.to_string());
+        let (lend, actor) = (Box::new((lend.clone(), by.cloned())), actor.to_string());
         let asked = Use::Ask(lend, actor, whereabouts, app.cloned(), answer);
         self.0.send(asked).ok()?;
         told.await.ok()
     }
 
-    /// How many people use `lend` now; `None` when the count's task is
-    /// gone, which is not a count of none.
-    pub async fn people(&self, lend: &LendName) -> Option<u32> {
+    /// Who the count `of` counts now, a lend's people or a key's
+    /// computers, how many answers they have open, and how many seconds ago
+    /// the last began or ended ([`Counts::used`]); `None` when the count's
+    /// task is gone, which is not a count of none.
+    pub async fn used(&self, of: limit::Of) -> Option<limit::Used> {
         let (answer, counted) = oneshot::channel();
-        self.0.send(Use::People(lend.clone(), answer)).ok()?;
+        self.0.send(Use::Used(of, answer)).ok()?;
         counted.await.ok()
     }
 
@@ -623,8 +634,8 @@ impl Drop for Flowing {
 }
 
 /// One request's use of a lend, ended when dropped: the count's task told,
-/// the lend, and the person using it.
-struct InFlight(mpsc::UnboundedSender<Use>, LendName, String);
+/// what it is counted in, and the person or computer using it.
+struct InFlight(mpsc::UnboundedSender<Use>, limit::Of, String);
 
 impl Drop for InFlight {
     fn drop(&mut self) {
@@ -699,7 +710,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
         let Ok(lend) = lend.inspect_err(|e| tracing::warn!(target: "door", error = %e, "door: lends — a declaration cannot be read, so it is left out")) else {
             return None;
         };
-        let Some(using) = door.using.people(&lend.name).await else {
+        let Some((using, ..)) = door.using.used((lend.name.clone(), None)).await else {
             tracing::warn!(target: "door", lend = %lend.name, "door: lends — no count of who uses it, so it is left out");
             return None;
         };
@@ -922,9 +933,10 @@ enum Watched {
 /// decision that let it in: a member's standing as a raw lend's is
 /// ([`udp::stands`]), a guest's visit by [`guest_admitted`], a listed key's
 /// use by its entry still listed and neither the signer nor the holder
-/// removed by a group held here, as [`vouched_by`] states it, and the time
-/// `until` which the pass, or the link carrying it, opened the lend to its
-/// holder ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
+/// removed by a group held here, as [`vouched_by`] states it, and by no
+/// time; and, for a person's or a guest's pass, the time `until` which the
+/// pass, or the link carrying it, opened the lend to its holder
+/// ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
 /// What an answer streaming to them and an upgraded connection are cut by
 /// (LENDING_SCOPE §"Existing streams and app sessions"). Never for none.
 fn withdrawn(
@@ -956,7 +968,10 @@ fn withdrawn(
                 }
                 Watched::Vouched(by, holder) => {
                     let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
-                    let listed = udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by));
+                    // By its key and stamp, so its limit changed keeps it.
+                    let same = |k: &lend::Key| k.key == by.key && k.since() == by.since();
+                    let listed =
+                        udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.iter().any(same));
                     *facts.insert((removed(by.key.as_str()), removed(holder), listed))
                         == (false, false, true)
                 }
@@ -1388,7 +1403,7 @@ async fn holder_of(
     let key = holder.actor();
     let refused = |why: &str| {
         tracing::debug!(target: "door", holder = key, lend = %lend.name, why, "door: refused — a pass that does not open this lend");
-        let words = format!("{} is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one", lend.name);
+        let words = format!("{} is not open to you here; open it again from your group's page, or ask whoever lent it to you", lend.name);
         LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
@@ -1446,13 +1461,14 @@ enum Opened {
     ByKey(Vouched),
 }
 
-/// A request a key the lend lists vouched for: that key's entry, the key
-/// holding the pass, and when the pass lapses. No group and no person, so
-/// nothing here can be told to a service as one.
+/// A request a key the lend lists vouched for: that key's entry and the
+/// key holding the pass. No group and no person, so nothing here can be
+/// told to a service as one. Not when the pass lapses: its time is judged
+/// as the request is let in ([`vouched_by`]) and bounds nothing after
+/// ([`carry_vouched`]).
 struct Vouched {
     by: lend::Key,
     holder: String,
-    until: i64,
 }
 
 /// What a request a key vouched for tells its service: the key, and a mark
@@ -1463,6 +1479,8 @@ const VOUCHED_HEADER: &str = "x-svrngs-vouched";
 const ASK_HEADER: &str = "x-svrngs-ask";
 /// What a request a listed key vouched for may do, said when it asks more.
 const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing else";
+/// What it is told when it sends where the lend's lender has yet to allow.
+const READS_SO_FAR: &str = "can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
 
 /// The entry of `lend`'s listed keys whose key signed the pass `headers`
 /// present, matched as exact text, with the pass: that entry alone judges
@@ -1495,12 +1513,19 @@ fn vouched_by(
         // rules hold (`kind` is Eudoxia's), never to a pass that merely
         // names it.
         let words = match kind {
-            Some(rules::Refusal::ReadsAndSends) => return LendRefusal::closed(format!("{name} {READS_AND_SENDS}")),
+            Some(rules::Refusal::ReadsAndSends) => {
+                // A send its lender has yet to allow is said as that, with
+                // whom to ask, never as a path no one may write.
+                let waits = crate::share::unsent(lend);
+                let waits = waits.iter().any(|s| s.is(req.method().as_str(), path));
+                let words = if waits { READS_SO_FAR } else { READS_AND_SENDS };
+                return LendRefusal::closed(format!("{name} {words}"));
+            }
             Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
         };
-        LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
+        LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words)
     };
     let now = unix_now().ok_or_else(|| refused(&"this computer's clock cannot be read", None))?;
     svrngs_core::authority::resolve(&pass, None, &holder, &label, now, || ())
@@ -1517,8 +1542,8 @@ fn vouched_by(
     };
     let until = rules::vouch(&door.key, label.as_str(), now, stated)
         .map_err(|why| refused(&why, Some(why)))?;
-    tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, until, "door: a pass a key this lend lists signed opens it to its holder, as nobody, by the community profile's rules");
-    Ok(Vouched { by, holder, until })
+    tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, until, "door: a pass a key this lend lists signed, in time until then, lets this request start, as nobody, by the community profile's rules; its answer is held to no time");
+    Ok(Vouched { by, holder })
 }
 
 /// One request a listed key vouched for, carried to a port's page: a read,
@@ -1552,9 +1577,28 @@ async fn carry_vouched(
         let mark = svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex();
         told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
     }
-    tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, told the key and the ask's mark, no person and no credential");
+    // Counted by computer under the key's own entry, wherever it is: the
+    // key's limit, if its lender set one, is of computers, not upload (B4).
+    let by = (lend, Some(&vouched.by));
+    let held = match door.using.ask(by, holder, Whereabouts::Away, None).await {
+        Some((Verdict::Full { using, limit }, _)) => {
+            tracing::info!(target: "door", holder, by = vouched.by.name, lend = %lend.name, using, limit, "door: refused — as many computers as its lender lets this key have at once have an answer open under it");
+            // The library's door names no person; the member's computer
+            // says it in the names its link carries.
+            let words = crate::borrow::said_busy("the library", &vouched.by.name, &lend.name);
+            return Err(LendRefusal::Full.say(StatusCode::SERVICE_UNAVAILABLE, words));
+        }
+        Some((_, held)) => held,
+        None => return Err(LendRefusal::fault(UNCOUNTED)),
+    };
+    tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, limit = ?vouched.by.at_once, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, its computer counted under the key's limit if its lender set one, told the key and the ask's mark, no person and no credential");
+    // The pass's time bounded this request's start, judged above, and
+    // bounds nothing of its answer: the watch carries no time. What ends
+    // an answer open under a listed key is its entry no longer listed, or
+    // its signer or holder removed by a group held here, asked every sweep
+    // ([`withdrawn`]); so a long answer is whole, and Stop still ends it.
     let watched = Watched::Vouched(vouched.by.clone(), vouched.holder.clone());
-    let carried = (None, None, Some((watched, Some(vouched.until))), Vec::new());
+    let carried = (None, held, Some((watched, None)), Vec::new());
     forward(door, (lend, port), (holder, told, via), path, req, carried).await
 }
 
@@ -1891,7 +1935,8 @@ pub(crate) async fn lend_for(
     // program with the token, which is theirs, are not an app's reads.
     let reads = matches!(admitted, Ok(Admit::Readers | Admit::Bare));
     let reading = asker.app.as_ref().filter(|_| reads);
-    let Some((verdict, held)) = door.using.ask(&lend, actor, whereabouts, reading).await else {
+    let asked = door.using.ask((&lend, None), actor, whereabouts, reading);
+    let Some((verdict, held)) = asked.await else {
         tracing::warn!(target: "door", lend = %lend.name, "door: refused — no count of who uses the lend, so none can be let in");
         return Err(LendRefusal::fault(UNCOUNTED));
     };
@@ -2004,11 +2049,11 @@ type Told = (
 /// The largest answer the door carries over the build's relay while the
 /// relay has reported this computer's share spent (share-refusal;
 /// RELAY_COMMONS design 3, "The refusal"): a range, or a body over this, is
-/// refused [`LendRefusal::Share`]. The burst the relay grants one computer
-/// is 8 MiB (`crates/svrngs/src/relay.rs` `SHARE_BURST`), which carries an
-/// app's first open whole (Jellyfin's 5.66 MB, CHARTER "Direction") and no
-/// film.
-const OVER_SHARE: u64 = 8 * 1024 * 1024;
+/// refused [`LendRefusal::Share`]. It is the burst the relay grants one
+/// computer, whose one home this is (`crates/svrngs/src/relay.rs`
+/// `SHARE_BURST` is this number): 8 MiB, which carries an app's first open
+/// whole (Jellyfin's 5.66 MB, CHARTER "Direction") and no film.
+pub const OVER_SHARE: u32 = 8 * 1024 * 1024;
 
 /// The words of a share refusal, in the lender's name (RELAY_COMMONS
 /// design 3, "The words"; its "shared relay" said "the public way", the
@@ -2032,7 +2077,7 @@ fn spent_words(lender: Option<Person>) -> String {
 /// ([`OVER_SHARE`]). A body of no known length passes. The range is judged
 /// before its service is asked (`length` none); the line after it answered.
 fn over_share(spent: bool, range: bool, length: Option<u64>) -> bool {
-    spent && (range || length.is_some_and(|l| l > OVER_SHARE))
+    spent && (range || length.is_some_and(|l| l > u64::from(OVER_SHARE)))
 }
 
 /// A large request over the build's relay refused while its share is spent

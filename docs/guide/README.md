@@ -6,7 +6,9 @@ running on one person's computer can then be opened by everyone else in the
 group, from a phone or a computer, with no accounts and no passwords.
 
 New here? Read [How it works](how-it-works.md) (five minutes), then
-[Start a group](start.md). Then pick what you came for.
+[Start a group](start.md). Then pick what you came for. The whole model on
+one page, for the curious and for anyone adding to svrngs, is
+[The svrngs model](../MODEL.md).
 
 ## What do you want to do?
 
@@ -16,6 +18,7 @@ New here? Read [How it works](how-it-works.md) (five minutes), then
 | Understand what's going on underneath | [How it works](how-it-works.md) |
 | Share my Jellyfin, Navidrome, Immich or anything else I run | [Lend what you run](lend.md) |
 | Let my friends use my AI model, or use theirs from a program | [Models](models.md) |
+| Lend to a group I'm not in, or borrow from a library | [Lend to a group, borrow from a library](borrow.md) |
 | Host a set of models with friends, or build on them without running one | [Models: the model kit](models.md#host-a-set-of-models-with-friends-and-build-on-them) |
 | Play Minecraft or Factorio together | [Games](games.md) |
 | Keep a game server running even when my computer is off | [Games: keep a game for the group](games.md) |

@@ -156,7 +156,10 @@ try {
         if (path === '/update') return json({ state: 'current' });
         if (path === '/publication') return json(null);
         if (path === '/group') return json([]);
-        if (path === '/join') return json(['House', null, 'fixture']);
+        // A link is asked of what it is for; no link lists the borrow links
+        // kept here (home.rs `asked`), none in this fixture.
+        if (path === '/join')
+          return json(url.searchParams.has('link') ? ['House', null, 'fixture'] : []);
         return original(input, init);
       };
     },
