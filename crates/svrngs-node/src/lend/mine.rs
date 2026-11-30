@@ -68,7 +68,6 @@ impl Held {
 /// and what it does to others. Never when it began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Using {
-    #[serde(deserialize_with = "Option::deserialize")]
     pub back: Option<Back>,
     pub held: Held,
 }
@@ -79,14 +78,10 @@ pub struct Using {
 /// wouldn't, the other way round included, which just applies.
 pub fn pauses(data_dir: &Path, name: &LendName, limit: Option<NonZeroU16>) -> Option<&'static str> {
     let had = super::read(data_dir, name).ok()??.terms.limit;
-    let held = mine(data_dir, name, crate::door::unix_now()).ok()??;
+    mine(data_dir, name, crate::door::unix_now()).ok()??;
     let turns = matches!(Held::of(had), Held::OnePlace(_)) && Held::of(limit) == Held::Lock;
     tracing::debug!(target: "lend", lend = %name, ?had, ?limit, turns, "lend: a limit change while its lender uses it, asked first when it would pause sharing");
-    let words = match held.back {
-        Back::Done => "This pauses sharing until you’re done.",
-        Back::At(_) => "This pauses sharing while you use it.",
-    };
-    turns.then_some(words)
+    turns.then_some("This pauses sharing while you use it.")
 }
 
 /// Where the lend `name`'s lender keeps that they are using it.
@@ -127,7 +122,7 @@ pub fn keep_mine(
         return Ok(false);
     }
     let Some(back) = back else {
-        return forget(data_dir, name).map(|()| true);
+        return forget_if(data_dir, name, true).map(|()| true);
     };
     let kept = mine(data_dir, name, Some(now)).ok().flatten();
     let from = kept.map_or(now, |k| k.from);
@@ -141,11 +136,14 @@ pub fn keep_mine(
     Ok(true)
 }
 
-/// Its lender done with the lend `name`, or a hold left from a lend of
-/// that name before ([`super::declare`], `changed`): none kept, its lock
-/// held by the caller.
-pub(super) fn forget(data_dir: &Path, name: &LendName) -> Result<(), LendError> {
+/// When `gone`, its lender done with the lend `name`, or a hold left from
+/// a lend of that name before ([`super::declare`], `changed`): none kept,
+/// its lock held by the caller.
+pub(super) fn forget_if(data_dir: &Path, name: &LendName, gone: bool) -> Result<(), LendError> {
     let path = mine_path(data_dir, name);
+    if !gone {
+        return Ok(());
+    }
     let had = removed(std::fs::remove_file(&path), &path)?;
     tracing::debug!(target: "lend", lend = %name, had, "lend: no hold kept by its lender");
     Ok(())

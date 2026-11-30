@@ -83,11 +83,7 @@ fn lender(door: &Door) -> String {
 /// read is said as a fault by [`refused`], never read as none.
 pub(crate) fn held_on(door: &Door, lend: &Lend) -> Result<Option<(Mine, Held)>, lend::LendError> {
     let mine = lend::mine(&door.data_dir, &lend.name, unix_now())?;
-    let held = mine.map(|m| (m, Held::of(lend.terms.limit)));
-    if held.is_some() {
-        tracing::debug!(target: "door", lend = %lend.name, ?held, "door: its lender is using it, what that does to others by its limit");
-    }
-    Ok(held)
+    Ok(mine.map(|m| (m, Held::of(lend.terms.limit))))
 }
 
 /// Whether `person`, asking through `group`, is the person this computer's
@@ -111,11 +107,10 @@ pub(crate) fn past_grace(door: &Door, lend: &Lend, device: Option<&str>) -> bool
     };
     let standing = device.and_then(|d| member_for(&door.rail, &live, d));
     let own = standing.is_some_and(|(g, m)| lenders_own(door, &g, &m.person_key));
-    let ended = mine.map(|m| m.from + WINDOW.as_secs() as i64);
-    let past =
-        !own && held == Held::Lock && (ended.zip(unix_now())).is_none_or(|(e, now)| now >= e);
+    let end = mine.map(|m| m.from + WINDOW.as_secs() as i64);
+    let past = !own && held == Held::Lock && end.zip(unix_now()).is_none_or(|(e, now)| now >= e);
     if past {
-        tracing::debug!(target: "door", lend = %lend.name, device, ?ended, "door: a use past its grace while its lender holds it whole, so it is cut");
+        tracing::debug!(target: "door", lend = %lend.name, device, ?end, "door: a use past its grace while its lender holds it whole, so it is cut");
     }
     past
 }
@@ -130,23 +125,20 @@ pub(crate) fn words(
 ) -> (String, Option<i64>) {
     let (by, name) = (lender(door), &lend.name);
     tracing::debug!(target: "door", lend = %name, mine = ?mine.as_ref().ok(), "door: refused — its lender is using it whole, or whether they are cannot be read");
-    let (when, wait) = match mine {
+    let (when, wait) = match mine.as_ref().map(|m| m.back) {
         Err(e) => {
             tracing::warn!(target: "door", lend = %name, error = %e, "door: whether its lender is using it cannot be read");
             let said = format!("{by}’s computer can’t read whether they are using {name}.");
             return (format!("{said} Try again later."), None);
         }
-        Ok(Mine {
-            back: Back::Done, ..
-        }) => ("until they’re done. Try again later.".into(), None),
-        Ok(Mine {
-            back: Back::At(at), ..
-        }) => {
-            let wait = (at - unix_now().unwrap_or(*at)).max(1);
+        Ok(Back::Done) => ("until they’re done. Try again later.".into(), None),
+        Ok(Back::At(at)) => {
+            let wait = (at - unix_now().unwrap_or(at)).max(1);
             (format!("now. It’s back in {}.", about(wait)), Some(wait))
         }
     };
-    (format!("{by} is using {name} {when}"), wait)
+    let said = format!("{by} is using {name} {when} Your link still works.");
+    (said, wait)
 }
 
 /// [`words`] as the door's answer: `using`, 503, with the hold's end and
@@ -159,10 +151,8 @@ pub(crate) fn refused(door: &Door, lend: &Lend, mine: Result<Mine, lend::LendErr
     };
     let body = serde_json::json!({ "error": error, "back": mine.back, "lender": lender(door) });
     let said = LendRefusal::Using.said(StatusCode::SERVICE_UNAVAILABLE, body);
-    match wait {
-        Some(s) => ([(header::RETRY_AFTER, s.to_string())], said).into_response(),
-        None => said,
-    }
+    let retry = wait.map(|s| [(header::RETRY_AFTER, s.to_string())]);
+    (retry, said).into_response()
 }
 
 /// `secs` from now, as a person says a wait: "about a minute", "about 40

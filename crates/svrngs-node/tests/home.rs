@@ -1226,7 +1226,7 @@ async fn a_limit_that_would_pause_sharing_asks_first() {
         assert_eq!(asked.status, 200, "{to}: {}", asked.body);
         assert_eq!(
             asked.json()["confirm"],
-            "This pauses sharing until you’re done.",
+            "This pauses sharing while you use it.",
             "{to}"
         );
         assert_eq!(limit(), Some(4), "{to}: nothing written before the yes");

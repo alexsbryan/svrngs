@@ -1086,12 +1086,9 @@ pub fn declare(
     advance(&slot, revision_at(&slot)?)?;
     // Declared where none was, it is a new lend: a hold left from one of
     // its name before is not its lender's now (LENDER_HOLD §3.1).
-    if !lends_dir(data_dir)
-        .join(format!("{}.json", lend.name))
-        .exists()
-    {
-        mine::forget(data_dir, &lend.name)?;
-    }
+    let name = &lend.name;
+    let new = !lends_dir(data_dir).join(format!("{name}.json")).exists();
+    mine::forget_if(data_dir, name, new)?;
     replace_secret(data_dir, lend, secret)?;
     write(data_dir, lend)?;
     tracing::debug!(target: "lend", lend = %lend.name, source = ?lend.source, kind = %lend.kind,
@@ -1228,9 +1225,7 @@ fn changed(
     }
     let had = stored(dir, name, Some(rev))?;
     let since = (had.as_ref()).map_or_else(crate::door::unix_now, |l| l.terms.since);
-    if had.is_none() {
-        mine::forget(dir, name)?;
-    }
+    mine::forget_if(dir, name, had.is_none())?;
     // The revision this change takes, which `advance` writes below; at the
     // counter's end `advance` refuses, so nothing is written with it.
     let Some(mut lend) = edit(had, rev.saturating_add(1)) else {
@@ -1407,7 +1402,7 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     removed(std::fs::remove_file(&choices), &choices)?;
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
-    mine::forget(data_dir, name)?;
+    mine::forget_if(data_dir, name, true)?;
     tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn");
     Ok(declared)
 }
