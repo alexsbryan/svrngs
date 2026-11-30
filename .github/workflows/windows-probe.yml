@@ -1,0 +1,134 @@
+# Issue #6, step 1: the socket probe and the native build on a Windows x64
+# runner. Not a gate: each job uploads what it saw, and its verdicts are read
+# from the output (demo/runs/windows-socket-probe/README.md, "What to decide").
+# Runners are elevated admins and the probe refuses an elevated token, so the
+# probe runs under standard local users and LOCAL SERVICE through scheduled
+# tasks. The runner is Windows Server: desktop Windows is separate evidence.
+name: windows-probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: demo/runs/windows-socket-probe
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build the probe with MSVC
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          New-Item -ItemType Directory C:\probe | Out-Null
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl.exe 2>&1 | findstr Version && cl.exe /nologo /std:c17 /W4 /WX /MT /O2 probe.c /Fe:C:\probe\svrngs-socket-probe.exe iphlpapi.lib ws2_32.lib advapi32.lib" | Tee-Object C:\probe\build.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture | Format-List | Out-File C:\probe\os.txt
+          Get-Content C:\probe\os.txt
+      - name: Run the probe as standard users and LOCAL SERVICE
+        run: |
+          # Users (S-1-5-32-545) and LOCAL SERVICE (S-1-5-19) write their output here.
+          icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)M' '*S-1-5-19:(OI)(CI)M' | Out-Null
+          $users = @{}
+          foreach ($u in 'probe-a', 'probe-b') {
+            $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
+            net user $u $pw /add | Out-Null
+            if ($LASTEXITCODE) { throw "net user $u" }
+            $users[$u] = $pw
+          }
+          function Start-As($Name, $User, $ProbeArgs) {
+            $out = "C:\probe\$Name.txt"
+            $action = New-ScheduledTaskAction -Execute cmd.exe -WorkingDirectory C:\probe `
+              -Argument "/c C:\probe\svrngs-socket-probe.exe $ProbeArgs > $out 2>&1"
+            if ($users.ContainsKey($User)) {
+              Register-ScheduledTask -TaskName $Name -Action $action -User $User -Password $users[$User] -RunLevel Limited -Force | Out-Null
+            } else {
+              $p = New-ScheduledTaskPrincipal -UserId $User -LogonType ServiceAccount -RunLevel Limited
+              Register-ScheduledTask -TaskName $Name -Action $action -Principal $p -Force | Out-Null
+            }
+            Start-ScheduledTask -TaskName $Name
+          }
+          function Wait-Task($Name) {
+            Start-Sleep 2
+            while ((Get-ScheduledTask -TaskName $Name).State -in 'Running', 'Queued') { Start-Sleep 1 }
+            $r = (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult
+            "$Name exit: $r" | Tee-Object -Append C:\probe\exits.txt
+            Get-Content "C:\probe\$Name.txt" -ErrorAction SilentlyContinue
+          }
+          function Run-As($Name, $User, $ProbeArgs) { Start-As $Name $User $ProbeArgs; Wait-Task $Name }
+          function Fixtures($Name) {
+            for ($i = 0; $i -lt 30; $i++) {
+              $f = @(Select-String -Path "C:\probe\$Name.txt" -Pattern '^fixture: (inspect .*)$' -ErrorAction SilentlyContinue)
+              if ($f.Count -eq 2) { return $f | ForEach-Object { $_.Matches[0].Groups[1].Value } }
+              Start-Sleep 1
+            }
+            "could-not-judge: $Name printed no fixtures" | Tee-Object -Append C:\probe\exits.txt
+            Get-Content "C:\probe\$Name.txt" -ErrorAction SilentlyContinue
+          }
+          foreach ($i in 1..3) { Run-As "probe-$i" probe-a '' }
+          Run-As missing-canary probe-a --missing-canary
+          # One holder per account; each fixture inspected from both standard users.
+          foreach ($holder in @(@('hold-a', 'probe-a'), @('hold-service', 'NT AUTHORITY\LOCAL SERVICE'))) {
+            Start-As $holder[0] $holder[1] hold
+            $n = 0
+            foreach ($cmd in (Fixtures $holder[0])) {
+              if ($cmd -notmatch '^inspect') { continue }
+              $n++
+              foreach ($observer in 'probe-a', 'probe-b') { Run-As "$($holder[0])-$n-by-$observer" $observer $cmd }
+            }
+            Stop-ScheduledTask -TaskName $holder[0]
+          }
+          "--- exits"; Get-Content C:\probe\exits.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-socket-probe
+          path: C:\probe\*.txt
+
+  cargo:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - name: Toolchain
+        run: |
+          New-Item -ItemType Directory logs | Out-Null
+          rustc -Vv | Tee-Object logs/toolchain.txt
+          cargo -V | Tee-Object -Append logs/toolchain.txt
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property catalog_productDisplayVersion
+          "MSVC (Visual Studio) $vs" | Tee-Object -Append logs/toolchain.txt
+      - name: cargo check, whole workspace
+        continue-on-error: true
+        run: |
+          cargo check --locked --workspace --all-targets --target x86_64-pc-windows-msvc --keep-going 2>&1 | Tee-Object logs/check.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/check.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo build --release, svrngs
+        continue-on-error: true
+        run: |
+          cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/build.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/build.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo build --release, the transport and the OS certificate verifier
+        continue-on-error: true
+        run: |
+          cargo build --locked --release -p iroh -p rustls-platform-verifier --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/transport.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/transport.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-cargo
+          path: logs/
