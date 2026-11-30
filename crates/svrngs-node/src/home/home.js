@@ -4,7 +4,7 @@
 // first read, draws the page (home-page.js `Home`) into
 // home/index.html's #home, keeps the address to the page drawn, and
 // reads the groups again when the page is back in front (ui/view.js
-// `onBack`).
+// `onBack`). Its files cut off by a restart, it reloads once svrngs is back.
 import { trace } from './ui/trace.js?v=__VERSION__';
 import { html, onBack, render } from './ui/view.js?v=__VERSION__';
 import { machine } from './ui/machine.js?v=__VERSION__';
@@ -12,7 +12,14 @@ import { FILES, HOME, first } from './page/home-reading.js?v=__VERSION__';
 import { Home } from './page/home-page.js?v=__VERSION__';
 import { GroupsLeft } from './page/groups-left.js?v=__VERSION__';
 import { address } from './page/grouped.js?v=__VERSION__';
+import { back } from './page/routes.js?v=__VERSION__';
 /** @import { Effect, Flows } from './page/home-reading.js?v=__VERSION__' */
+
+// The epoch of the svrngs this page opened under; a restart draws another
+// (routes.js `back`). Unanswered, it is none, so any answer is another.
+const opened = fetch('/svrngs-session-epoch', { cache: 'no-store' })
+  .then((answer) => answer.text())
+  .catch(() => null);
 
 // Never awaited at the module's top, as the phone's web/app.js is not: a
 // page left while its module still awaited, then opened again, spun
@@ -61,10 +68,16 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
     );
     onBack(() => store.dispatch({ type: 'visible' }));
   })
-  .catch((error) => {
+  .catch(async (error) => {
     trace(`HOME: its files did not load: ${error}`);
     render(
       html`<p>This computer cannot read your groups: ${error.message}</p>`,
       /** @type {HTMLElement} */ (document.getElementById('home')),
+    );
+    // Cut off by a restart, they load once svrngs answers under another
+    // epoch. Under the same one a reload would fail again: the words stay.
+    back(await opened).then(
+      () => location.reload(),
+      () => trace('HOME: svrngs did not restart in a minute, so the words stay'),
     );
   });

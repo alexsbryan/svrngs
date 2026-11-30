@@ -52,6 +52,19 @@ export async function post(path, body) {
   throw refusal(response, answer);
 }
 
+// Once this computer's svrngs answers under an epoch other than `was`: a
+// start draws a new one (session.rs `public`). Asked each half second, for
+// a minute at most; unanswered or refused, the next turn asks again.
+/** @param {string | null} [was] */
+export async function back(was) {
+  for (let i = 0; i < 120; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const answer = await fetch('/svrngs-session-epoch', { cache: 'no-store' }).catch(() => null);
+    if (answer?.ok && (await answer.text()) !== was) return;
+  }
+  throw new Error('this page did not hear from svrngs again');
+}
+
 // An `io` effect that has HOME read the groups again and says so: asked by
 // the sections whose own act changed what the groups' read shows.
 /**

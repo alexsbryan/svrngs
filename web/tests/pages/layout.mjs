@@ -23,5 +23,11 @@ export async function resolve(spec, ctx, next) {
   for (const [served, kept] of KEPT) url.pathname = url.pathname.replace(served, kept);
   const twin = new URL(ctx.parentURL).searchParams.get('twin');
   if (twin) url.searchParams.set('twin', twin);
+  // A twin's `cut` file fails to import, as a browser says a module whose
+  // fetch a restart cut off; every other carries the cut on.
+  const cut = new URL(ctx.parentURL).searchParams.get('cut');
+  if (cut && url.pathname.endsWith(`/page/${cut}.js`))
+    throw new TypeError(`Failed to fetch dynamically imported module: ${url.pathname}`);
+  if (cut) url.searchParams.set('cut', cut);
   return next(url.href, ctx);
 }

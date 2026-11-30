@@ -8,7 +8,7 @@
 // package updates is `packaged`, and the page offers nothing. A release
 // whose signature is refused is `held`: never offered, its why said.
 import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
-import { get, post } from './routes.js?v=__VERSION__';
+import { back, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 
 /**
@@ -105,13 +105,8 @@ export const UPDATE = {
         answer.state === 'current' ? { type: 'current' } : { type: 'updated' },
       ),
     wait: async () => {
-      for (let i = 0; i < 120; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        // Not back yet, unanswered or refused, and the next turn asks again.
-        const back = await fetch('/svrngs-session-epoch', { cache: 'no-store' }).catch(() => null);
-        if (back?.ok) return { type: 'back' };
-      }
-      throw new Error('this page did not hear from svrngs again');
+      await back();
+      return { type: 'back' };
     },
     reload: () => {
       location.reload();

@@ -209,7 +209,12 @@ export const shown = (el) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const EVERY = { 'GET /run': { rows: [] }, 'GET /join': [] };
+const EVERY = {
+  'GET /run': { rows: [] },
+  'GET /join': [],
+  // The epoch of the svrngs the page opened under (home.js `opened`).
+  'GET /svrngs-session-epoch': 'e1',
+};
 
 let opened = 0;
 
@@ -218,8 +223,10 @@ let opened = 0;
  * by `METHOD path` (its query too), a recorded body, `{ status, body }`, or
  * a function of the request's body answering either, or a promise of one,
  * which a law may hold unanswered. Answers once its first reads settle.
+ * `cut`, a feature's file (home-reading.js FILES) whose import fails, as
+ * one a restart cut off does (layout.mjs).
  */
-export async function open(address, answers) {
+export async function open(address, answers, cut = '') {
   const url = new URL(address);
   const twin = ++opened;
   const document = {
@@ -250,9 +257,9 @@ export async function open(address, answers) {
   const answer = async (method, path, body) => {
     const key = `${method} ${path}`;
     page.asked.push(body === undefined ? [method, path] : [method, path, body]);
-    // Two reads every page makes, answered as a computer with none of
+    // The reads every page makes, answered as a computer with none of
     // them has them: no job kept, and no library's link kept (home.rs
-    // `borrowed`).
+    // `borrowed`); and its epoch, as a running svrngs has one.
     let recorded = answers[key] ?? EVERY[key];
     if (recorded === undefined) {
       page.unanswered.push(key);
@@ -271,6 +278,10 @@ export async function open(address, answers) {
       json: () =>
         read(owe, `the body of ${key}`, () =>
           out === undefined ? Promise.reject(new Error('no body')) : out,
+        ),
+      text: () =>
+        read(owe, `the body of ${key}`, () =>
+          out === undefined ? Promise.reject(new Error('no body')) : String(out),
         ),
     };
   };
@@ -318,7 +329,7 @@ export async function open(address, answers) {
   // which a law reads, not its output.
   console.debug = () => {};
   // home.js and every module it imports anew for each page (layout.mjs).
-  await import(new URL(`home.js?v=__VERSION__&twin=${twin}`, HOME).href);
+  await import(new URL(`home.js?v=__VERSION__&twin=${twin}&cut=${cut}`, HOME).href);
   const root = document.getElementById('home');
   Object.assign(page, {
     document,
