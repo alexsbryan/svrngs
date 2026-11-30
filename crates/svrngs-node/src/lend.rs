@@ -33,7 +33,7 @@ use svrngs_core::pass::Label;
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
-pub use mine::{keep_mine, mine, mine_path, Back, Held, Mine, Told};
+pub use mine::{keep_mine, mine, mine_path, pauses, Back, Held, Mine, Using};
 
 mod mine;
 
@@ -736,6 +736,14 @@ pub struct Offered {
     /// member's, and absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusts: Vec<String>,
+    /// Its lender using it themselves ([`Using`]), absent when they aren't:
+    /// what a page says of it, decided by the node, never by the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Using>,
+    /// What "I'm using it" would do now ([`Held::of`]), so its row says so
+    /// before it is pressed: in its lender's own list alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<Held>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).

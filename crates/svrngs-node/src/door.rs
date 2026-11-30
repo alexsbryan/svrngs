@@ -745,6 +745,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             }
             _ => (None, None, None),
         };
+        let held_by_lender = mine::listed(door, &lend);
+        let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
         let (group, groups, raw) = match lend.source {
             Source::Carried(_, group) => (Some(group.clone()), Some(vec![group]), None),
             Source::Port(_) => (None, lend.terms.audience.ids().map(<[String]>::to_vec), None),
@@ -770,6 +772,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             unread,
             token,
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
+            mine: held_by_lender,
+            holds,
         })
     });
     let offered = n0_future::join_all(each).await;

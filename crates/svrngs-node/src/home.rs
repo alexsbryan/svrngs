@@ -404,6 +404,10 @@ async fn update_apply(State(at): State<Asking>) -> Response {
 struct Changing {
     lend: LendName,
     to: LendChange,
+    /// Its lender's yes to a limit that pauses sharing while they use it
+    /// ([`lend::pauses`]), after being asked.
+    #[serde(default)]
+    pauses: bool,
 }
 
 /// A closed set (AGENTS 9): let in this many at once, none for everyone in
@@ -451,6 +455,8 @@ enum LendChange {
     /// at once, none for no limit ([`lend::Key::at_once`]; B4).
     #[serde(rename = "at-once")]
     AtOnce(String, Option<NonZeroU16>),
+    /// Its lender using it themselves until then, or done ([`lend::Mine`]).
+    Mine(Option<lend::Back>),
 }
 
 /// `GET /lent`: what this computer lends, each with how many it lets in at
@@ -529,6 +535,14 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let done = match c.to {
         // Its limit, through `mutate` like every change, so it never
         // restores an audience another narrowed (LENDING_SCOPE).
+        LendChange::Limit(limit) if !c.pauses && lend::pauses(dir, &c.lend, limit).is_some() => {
+            let words = lend::pauses(dir, &c.lend, limit);
+            return Ok(Json(serde_json::json!({ "confirm": words })).into_response());
+        }
+        LendChange::Mine(back) => {
+            let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
+            lend::keep_mine(dir, &c.lend, back, now)
+        }
         LendChange::Limit(limit) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, was = ?lend.terms.limit, now = ?limit, "lend: its limit changed");
             lend.terms.limit = limit;
@@ -653,6 +667,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Stop => "stop",
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",
+        LendChange::Mine(_) => "mine",
     }
 }
 

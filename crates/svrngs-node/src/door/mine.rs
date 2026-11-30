@@ -56,6 +56,24 @@ pub(crate) fn keeps(door: &Door, facing: &Facing) -> Option<String> {
     matches!(facing, Facing::Kept(_)).then(|| lender(door))
 }
 
+/// `lend`'s hold as a list tells it ([`lend::Using`]): one that can't be
+/// read listed as a lock with no end, never left out, so its lender's row
+/// keeps the way out.
+pub(crate) fn listed(door: &Door, lend: &Lend) -> Option<lend::Using> {
+    let held = held_on(door, lend);
+    let using = |(m, held): (Mine, Held)| lend::Using {
+        back: Some(m.back),
+        held,
+    };
+    held.map_or(
+        Some(lend::Using {
+            back: None,
+            held: Held::Lock,
+        }),
+        |h| h.map(using),
+    )
+}
+
 /// Whose lend it is, by name, as the words say it.
 fn lender(door: &Door) -> String {
     lender_of(door).map_or("Its lender".into(), |p| p.to_string())

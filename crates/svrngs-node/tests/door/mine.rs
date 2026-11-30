@@ -66,10 +66,12 @@ fn waits(reply: &super::Reply, why: &str) {
 /// phone) and her TV's computer, which stands as her, are answered (the
 /// room on her own computer opens her lend as its own origin, never
 /// waiting);
-/// Film Club's borrow link, Sam's visit and bo wait, each told why; done,
-/// bo is answered again. Planted, each watched failing: `lenders_own`
-/// answering yes to anyone (bo answered), and the door letting a key's
-/// request past the hold (Film Club answered).
+/// Film Club's borrow link, Sam's visit and bo wait, each told why; bo's
+/// list says it is held, and so when its hold can't be read, which is a
+/// fault, never shared; done, bo is answered again. Planted, each watched failing: `lenders_own`
+/// answering yes to anyone (bo answered), the door letting a key's
+/// request past the hold (Film Club answered), and `mine::listed` leaving
+/// out a hold it can't read.
 #[tokio::test]
 async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
     let world = World::new(with_tv).await;
@@ -112,6 +114,49 @@ async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
         reply.text
     );
     assert!(reply.text.contains("until they’re done"), "{}", reply.text);
+
+    let told = |text: &str| {
+        let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+        let lends: serde_json::Value = serde_json::from_str(body).unwrap();
+        lends["lends"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == "films")
+            .cloned()
+            .unwrap()
+    };
+    let films = told(
+        &ask(bo, "GET", "/lends", "x-svrngs-version: 5\r\n")
+            .await
+            .text,
+    );
+    assert_eq!(
+        films["mine"],
+        serde_json::json!({ "back": "done", "held": "lock" }),
+        "{films}"
+    );
+    assert_eq!(
+        films.get("holds"),
+        None,
+        "what a hold would do is the lender's alone"
+    );
+    let kept = lend::mine_path(world.dir.path(), &LendName::parse("films").unwrap());
+    std::fs::write(&kept, r#"{"from":1,"back":"done","why":1}"#).unwrap();
+    let films = told(
+        &ask(bo, "GET", "/lends", "x-svrngs-version: 5\r\n")
+            .await
+            .text,
+    );
+    assert_eq!(
+        films["mine"],
+        serde_json::json!({ "back": null, "held": "lock" }),
+        "unreadable, listed: {films}"
+    );
+    assert_eq!(
+        kind(&ask(bo, "GET", "/lend/films/x", "").await).as_deref(),
+        Some("fault")
+    );
 
     hold(&world, None, 0);
     assert_eq!(

@@ -63,23 +63,30 @@ impl Held {
     }
 }
 
-/// A hold as a list tells it: its end, or that it can't be read, which the
-/// door takes as a lock ([`Offered::mine`](super::Offered)).
+/// A hold as a list tells it ([`Offered::mine`](super::Offered)): when it
+/// is back, `null` when that can't be read, which the door takes as a lock,
+/// and what it does to others. Never when it began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Told {
-    At(i64),
-    Done,
-    Unread,
+pub struct Using {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub back: Option<Back>,
+    pub held: Held,
 }
 
-impl From<Back> for Told {
-    fn from(back: Back) -> Self {
-        match back {
-            Back::At(at) => Told::At(at),
-            Back::Done => Told::Done,
-        }
-    }
+/// What its lender is asked before setting the lend `name`'s limit to
+/// `limit` (LENDER_HOLD §3.10): words when that would turn the place they
+/// keep while using it into a pause for everyone else; none when it
+/// wouldn't, the other way round included, which just applies.
+pub fn pauses(data_dir: &Path, name: &LendName, limit: Option<NonZeroU16>) -> Option<&'static str> {
+    let had = super::read(data_dir, name).ok()??.terms.limit;
+    let held = mine(data_dir, name, crate::door::unix_now()).ok()??;
+    let turns = matches!(Held::of(had), Held::OnePlace(_)) && Held::of(limit) == Held::Lock;
+    tracing::debug!(target: "lend", lend = %name, ?had, ?limit, turns, "lend: a limit change while its lender uses it, asked first when it would pause sharing");
+    let words = match held.back {
+        Back::Done => "This pauses sharing until you’re done.",
+        Back::At(_) => "This pauses sharing while you use it.",
+    };
+    turns.then_some(words)
 }
 
 /// Where the lend `name`'s lender keeps that they are using it.
