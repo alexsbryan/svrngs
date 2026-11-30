@@ -261,7 +261,8 @@ const nextAt = (typed) => {
 // What a held lend's row says it does now, from the node's decision.
 /** @param {NonNullable<Lend['mine']>} mine */
 const holding = ({ back, held }) => {
-  if (!back) return 'svrngs can’t read whether you’re using it, so nobody else can open it.';
+  if (back === null)
+    return 'svrngs can’t read whether you’re using it, so nobody else can open it.';
   const until = back === 'done' ? 'until you’re done' : `until ${clock(back.at)}`;
   if (held === 'lock') return `You’re using it. Sharing is paused ${until}.`;
   return `You’re using one of its ${held.place + 1} places ${until}. Your group can still use the rest.`;
@@ -269,7 +270,7 @@ const holding = ({ back, held }) => {
 
 /** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Mine({ lend: { name, mine, holds }, state, doing, send }) {
-  if (!mine && !holds) return null;
+  if (mine === undefined && holds === undefined) return null;
   const { at, day } = nextAt(state.until);
   const to = (/** @type {{ at: number } | 'done' | null} */ back) => ({
     type: 'change',

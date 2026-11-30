@@ -170,7 +170,7 @@ export const CHANGE = (lend, home) => ({
     // about first: the node's words, kept until Pause sharing (home.rs `change`).
     change: ({ to, pauses }) =>
       post('/lent', { lend, to, pauses }).then((answer) =>
-        answer?.confirm
+        typeof answer?.confirm === 'string'
           ? { type: 'ask', words: answer.confirm, to }
           : again(home, 'the groups read again')(answer),
       ),

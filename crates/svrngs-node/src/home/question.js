@@ -619,8 +619,10 @@ export const clock = (at) =>
  * @param {Pick<Lend, 'mine' | 'person'>} lend
  */
 export const inUse = ({ mine, person }) => {
-  if (!mine) return '';
+  if (mine === undefined) return '';
   if (mine.held !== 'lock') return ` ${person} is using one of its ${mine.held.place + 1} places.`;
-  const at = mine.back && mine.back !== 'done' ? mine.back.at : null;
-  return at ? ` ${person} is using it. Try again after ${clock(at)}.` : ` ${person} is using it.`;
+  const at = typeof mine.back === 'object' && mine.back !== null ? mine.back.at : null;
+  return at !== null
+    ? ` ${person} is using it. Try again after ${clock(at)}.`
+    : ` ${person} is using it.`;
 };

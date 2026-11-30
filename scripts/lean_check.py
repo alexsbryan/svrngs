@@ -1401,13 +1401,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # lowers each cap to one past where it lands. Its store measured 1.4x
 # its estimate (+94 for +66), so the operator raised the ceiling to +300
 # and +115 the same day, the whole reviewed design kept. It landed at
-# +297 and +70 (30,228; 9,169): the caps one past it.
+# +297 and +70 (30,228; 9,169): the caps one past it. The typed lint's
+# explicit nullish checks then cost 3 JavaScript (9,172), inside +115.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 30229,
 
-    "js": 9170,
+    "js": 9173,
 
     "swift": 1,
 }
