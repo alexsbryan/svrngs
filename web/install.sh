@@ -354,14 +354,9 @@ EOF
 # logs in and puts its opener in their Applications, or their applications
 # menu on Linux, saying so; an entry this line stopped above, it loads
 # (crates/svrngs/src/login.rs, the same code a package's svrngs runs).
-tries=0
-until said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination" 2>"$tmp/open")"; do
-  # 1 is svrngs's refusal, said in its words; else it has not started yet.
-  [ $? -ne 1 ] || { cat "$tmp/open" >&2; exit 1; }
-  tries=$((tries + 1))
-  [ "$tries" -lt 30 ] || no "svrngs did not start within 30 seconds; $dir/svrngs.log says why."
-  sleep 1
-done
+# It waits for svrngs by what svrngs is doing, saying so as it goes, and
+# says why if it stops (cli.rs `up`): the one wait, so none is here.
+said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination")" || exit
 restart=""
 # Give's program, asked for: `give keep` beside svrngs, waited for as it
 # stops, since it copies each app it keeps to the group then (apps/give).

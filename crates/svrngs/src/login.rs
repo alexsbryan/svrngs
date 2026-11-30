@@ -137,6 +137,32 @@ pub fn entry(home: &Path, root: &Path) -> Entry {
     entry
 }
 
+/// Why the svrngs its login entry runs is not running, from what launchd
+/// or systemd `said` of the entry (cli.rs `restart` asks: `launchctl
+/// print`, `systemctl is-active`); none while it runs or is yet to. An
+/// agent runs while it has a pid, and is yet to while it never exited;
+/// else it stopped, though launchd may try it again. A unit stopped once
+/// it is `failed` or `inactive`, never while it starts or between its
+/// restarts.
+pub fn stopped(said: &str) -> Option<String> {
+    let field = |key| said.lines().find_map(|line| line.trim().strip_prefix(key));
+    let (state, exit) = (
+        field("state = ").unwrap_or("not loaded"),
+        field("last exit code = "),
+    );
+    match cfg!(target_os = "macos") {
+        true if field("pid = ").is_some() || exit == Some("(never exited)") => None,
+        true => Some(format!(
+            "launchd says it is {state}, its last exit code {}",
+            exit.unwrap_or("unknown")
+        )),
+        false if matches!(said.trim(), "failed" | "inactive") => {
+            Some(format!("systemd says it is {}", said.trim()))
+        }
+        false => None,
+    }
+}
+
 /// Where what runs at login finds Podman (its installer's place, then
 /// Homebrew's) and the system's tools, after svrngs's own folder: launchd
 /// and systemd give it no shell's `PATH`.

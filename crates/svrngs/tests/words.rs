@@ -101,7 +101,7 @@ fn refused_words(r: &R) -> &'static str {
         R::Unshown(_) => "svrngs approve shows you what answers on wiki's port before it keeps sharing wiki, and there's no terminal here to ask you: run it in a terminal, or press Keep sharing it on your home page",
         R::Unproven(_) => "Something other than your svrngs answers at http://127.0.0.1:1, where svrngs listens, so svrngs sent it none of your token. Stop that program (`lsof -nP -iTCP -sTCP:LISTEN` on a Mac, or `ss -ltnp` on Linux, names each program listening), then start svrngs again with `svrngs restart`",
         R::Unstopped(_) => "The svrngs running here didn't stop when asked, as one older than this one ({build}) can't: stop it with `kill $(lsof -t /home/sam/.svrngs/lock)`, then run this again",
-        R::Stuck(_) => "svrngs couldn't start here (no): run the install line from your group's page again, and it keeps svrngs running whenever you log in",
+        R::Stuck(_) => "svrngs couldn't start here: no",
         R::Newer(_) => "The svrngs running here (99.0.0) is newer than this command ({build}), so it was asked nothing: run `svrngs update`, then this again",
         R::Unrestarted(_) => "svrngs restarted the svrngs your login service runs, and what answers at http://127.0.0.1:1 is still another build than this one ({build}), so svrngs sent it none of your token: your login service runs another svrngs than this one, so update that one, or use it",
         R::Asked(..) => "svrngs refused /v1/groups: 403 no",

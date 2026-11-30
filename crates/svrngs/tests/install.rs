@@ -254,7 +254,10 @@ case "$1" in
     pid=$(cat "$HOME/stubs/pid"); rm "$HOME/stubs/pid"; kill "$pid"
     touch "$HOME/stubs/leaving"
     (while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; sleep 0.3; rm -f "$HOME/stubs/leaving") >/dev/null 2>&1 & ;;
-  print) [ -e "$HOME/stubs/leaving" ] ;;
+  print)
+    pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
+    case "$2" in */sh.svrnme.svrngs) kill -0 "$pid" 2>/dev/null && printf '\tstate = running\n\tpid = %s\n' "$pid" || printf '\tstate = not running\n\tlast exit code = 1\n' ;; esac
+    [ -e "$HOME/stubs/leaving" ] ;;
   kickstart) [ -f "$HOME/stubs/pid" ] ;;
 esac
 "#;
@@ -272,6 +275,9 @@ case "$*" in
     echo $! >"$HOME/stubs/pid" ;;
   "--user cat svrngs.service") cat "$unit" 2>/dev/null ;;
   "--user is-active --quiet svrngs.service") [ -f "$HOME/stubs/pid" ] ;;
+  "--user is-active svrngs.service")
+    pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
+    if kill -0 "$pid" 2>/dev/null; then echo active; else echo failed; fi ;;
   "--user restart svrngs.service") [ -f "$HOME/stubs/pid" ] ;;
   "--user stop svrngs.service")
     pid=$(cat "$HOME/stubs/pid"); rm "$HOME/stubs/pid"; kill "$pid"
@@ -1993,6 +1999,17 @@ fn opens(program: &Path, dir: &Path) -> String {
     }
 }
 
+/// What launchd or systemd says, by the stubs, of an entry whose svrngs
+/// is not running, as `svrngs` says it (login.rs `stopped`).
+const ENTRY_STOPPED: &str = match cfg!(target_os = "macos") {
+    true => "launchd says it is not running, its last exit code 1",
+    false => "systemd says it is failed",
+};
+
+/// How this build's svrngs, started by hand over a key it cannot read,
+/// ended: its own exit for what it could not judge.
+const BY_HAND_STOPPED: &str = "exit status: 3";
+
 /// What asks launchd or systemd to load svrngs's entry, so it runs now and
 /// at each login, as the stubs keep it.
 const LOADED: &str = match cfg!(target_os = "macos") {
@@ -2022,7 +2039,12 @@ fn the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place() {
     let out = line(site.path(), PAGE, "", home.path(), uname, None);
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{err}");
-    assert!(err.contains("svrngs couldn't start here"), "{err}");
+    // svrngs's own wait is the line's: said as it goes, and why it ended.
+    assert!(err.contains("svrngs is starting (0 s)."), "{err}");
+    assert!(
+        err.contains("svrngs couldn't start here: it stopped as it started"),
+        "{err}"
+    );
     let (bin, data) = (home.path().join(".local/bin"), home.path().join(".svrngs"));
     let (kept, opener) = kept_as(home.path());
     let text = |p: &Path| p.display().to_string();
@@ -2068,9 +2090,10 @@ fn packaged(prefix: &Path, marker: bool) -> PathBuf {
 /// for the first time: its `PATH` the stubs, then the program's folder,
 /// then the system's own, as [`line`]'s is, for what the stubs run;
 /// nothing else of this computer's in its environment, and no node started
-/// ([`starts_no_node`]). What it said, and what it asked of launchd or
-/// systemd.
-fn first_run(svrngs: &Path, home: &Path) -> (String, String) {
+/// ([`starts_no_node`]), so `open` says it is starting svrngs and then,
+/// at once, that it `stopped`, how, and the end of its log. What it said,
+/// and what it asked of launchd or systemd.
+fn first_run(svrngs: &Path, home: &Path, stopped: &str) -> (String, String) {
     let stubs = stubs(home, None);
     starts_no_node(home);
     let bin = svrngs.parent().unwrap();
@@ -2088,10 +2111,16 @@ fn first_run(svrngs: &Path, home: &Path) -> (String, String) {
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        err.contains("svrngs couldn't start here"),
-        "nothing starts here: {err}"
+    let log = home.join(".svrngs/svrngs.log");
+    let told = "svrngs is starting (0 s).";
+    let why = format!(
+        "svrngs: svrngs couldn't start here: it stopped as it started ({stopped}). {} ends:\n",
+        log.display()
     );
+    assert!(err.starts_with(told) && err.contains(&why), "{err}");
+    let logged = std::fs::read_to_string(&log).unwrap_or_default();
+    let last = logged.lines().last().unwrap_or_default();
+    assert!(err.trim_end().ends_with(last), "the log's end: {err}");
     let asked = std::fs::read_to_string(stubs.join("said")).unwrap_or_default();
     (String::from_utf8_lossy(&out.stdout).into(), asked)
 }
@@ -2111,7 +2140,7 @@ fn first_run(svrngs: &Path, home: &Path) -> (String, String) {
 fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let svrngs = packaged(prefix.path(), true);
-    let (said, asked) = first_run(&svrngs, home.path());
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
     let data = home.path().join(".svrngs");
     let (kept, opener) = kept_as(home.path());
     let text = |p: &Path| p.display().to_string();
@@ -2132,15 +2161,15 @@ fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     assert_eq!(said, words);
 
     let wrote = std::fs::read(&entry).unwrap();
-    let (said, asked) = first_run(&svrngs, home.path());
-    let starts = match cfg!(target_os = "macos") {
-        true => format!("launchctl kickstart gui/{}/{LOGIN_AGENT}\n", uid()),
-        false => format!("{LOADED}\n{LOADED}\n"),
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    // Its own entry asked to start it: launchd by a kickstart, systemd by
+    // the same ask as the first run's, so twice by now.
+    let kickstart = format!("launchctl kickstart gui/{}/{LOGIN_AGENT}\n", uid());
+    let started = match cfg!(target_os = "macos") {
+        true => asked.contains(&kickstart),
+        false => asked.matches(LOADED).count() == 2,
     };
-    assert!(
-        asked.contains(&starts),
-        "its own entry asked to start it: {asked}"
-    );
+    assert!(started, "its own entry asked to start it: {asked}");
     assert_eq!(said, "", "nothing more to say");
     assert_eq!(std::fs::read(&entry).unwrap(), wrote, "written once");
 }
@@ -2161,7 +2190,7 @@ fn uid() -> String {
 fn a_svrngs_nothing_installed_keeps_nothing_at_login() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let svrngs = packaged(prefix.path(), false);
-    let (said, asked) = first_run(&svrngs, home.path());
+    let (said, asked) = first_run(&svrngs, home.path(), BY_HAND_STOPPED);
     assert_eq!(said, "");
     assert!(!asked.contains(LOADED), "{asked}");
     assert!(!svrngs::login::file(home.path()).exists(), "an entry");
@@ -2191,7 +2220,7 @@ fn an_entry_for_another_data_dir_is_left_as_it_is() {
         false => format!("[Service]\nExecStart=/usr/bin/svrngs\nEnvironment=SVRNGS_DIR={}\n", other.display()),
     };
     std::fs::write(&entry, &theirs).unwrap();
-    let (said, asked) = first_run(&svrngs, home.path());
+    let (said, asked) = first_run(&svrngs, home.path(), BY_HAND_STOPPED);
     assert_eq!(std::fs::read_to_string(&entry).unwrap(), theirs);
     assert_eq!(said, "");
     for ask in ["bootstrap", "kickstart", "enable", "restart"] {
@@ -2253,7 +2282,11 @@ fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
             .unwrap()
     };
     let running = format!("svrngs {} is running.\n", svrngs_node::api::build());
-    // The stand-in install.sh kept answers nothing: said, with where why is.
+    // The stand-in kept at login has stopped, and stays so when asked to
+    // start: said at once, with what launchd or systemd says and the log.
+    let pid = std::fs::read_to_string(home.path().join("stubs/pid")).unwrap();
+    let stopped = std::process::Command::new("kill").arg(pid.trim()).status();
+    assert!(stopped.unwrap().success());
     let kept = restart();
     let said = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
     let asked = match cfg!(target_os = "macos") {
@@ -2263,17 +2296,13 @@ fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
     assert!(said.contains(asked), "{said}");
     let log = home.path().join(".svrngs/svrngs.log");
     let why = String::from_utf8_lossy(&kept.stderr);
-    assert!(
-        why.contains(&format!(
-            "svrngs couldn't start here ({} says why)",
-            log.display()
-        )),
-        "{why}"
+    let says = ENTRY_STOPPED;
+    let words = format!(
+        "svrngs couldn't start here: it stopped as it started ({says}). {} ends:",
+        log.display()
     );
+    assert!(why.contains(&words), "{why}");
 
-    let pid = std::fs::read_to_string(home.path().join("stubs/pid")).unwrap();
-    let stopped = std::process::Command::new("kill").arg(pid.trim()).status();
-    assert!(stopped.unwrap().success());
     std::fs::remove_file(home.path().join("stubs/pid")).unwrap();
     let dir = home.path().join(".svrngs");
     while svrngs::cli::claim(&dir).is_err() {

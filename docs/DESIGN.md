@@ -1139,7 +1139,15 @@ one whose lock and token are this data directory's, as on Ctrl-C, its node
 closed and its lock let go; svrngs signals no program. Once the lock is
 free it starts this program over the data directory apart from its
 terminal, its words in `svrngs.log` as the login service's are. Either way
-it says, once svrngs answers as this build, that it runs. A svrngs too old
+it says, once svrngs answers as this build, that it runs. A svrngs just
+started is waited for by what it is doing, never by a clock alone
+(`cli.rs` `up`): while it is alive and has not answered, the command says
+every five seconds that svrngs is starting, with its log's last line; once
+it has stopped, which a program started by hand says by exiting and a
+login entry by what launchd or systemd says of it (`login.rs` `stopped`),
+the command ends at once with that and the log's last lines. Only a svrngs
+still alive and silent after five minutes ends the wait by the clock, and
+the command says so. The pasted line waits by this alone. A svrngs too old
 to take the ask, with no token or no such route, still holds the lock; the
 command says the one step that stops it.
 

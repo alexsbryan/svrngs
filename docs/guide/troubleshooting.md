@@ -17,9 +17,6 @@ short name.
 - **`svrngs: paste the whole line from your group's page, its link included: it says where svrngs comes from.`**
   The line was cut short. Press **Copy** on the page again and paste the
   whole line.
-- **`svrngs: svrngs did not start within 30 seconds; /Users/<you>/.svrngs/svrngs.log says why.`**
-  Open that file; its last lines say what went wrong. Paste the install
-  line again once you've dealt with it.
 - **`command not found: svrngs`**
   Open a new terminal window, or type the whole path,
   `~/.local/bin/svrngs`.
@@ -43,9 +40,10 @@ short name.
 - **`svrngs: The svrngs running here (…) is newer than this command (…)`**
   The terminal found an older `svrngs` file than the one running. Type
   `svrngs update`, then try again.
-- **`svrngs: svrngs couldn't start here (… says why): …`**
-  Open the file it names; its last lines say what went wrong. Paste the
-  install line again once you've dealt with it.
+- **`svrngs: svrngs couldn't start here: …`**
+  It says what stopped svrngs, and the last lines of its log, which say
+  what went wrong. Once you've dealt with that, type `svrngs` again, or
+  paste the install line again if that is what you were running.
 - **`svrngs: svrngs can't read or write its token, …`**
   svrngs keeps a token in that file to tell your own programs from
   anyone else's. Delete the file, then type `svrngs restart`, which makes

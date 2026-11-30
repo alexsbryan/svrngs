@@ -111,3 +111,69 @@ fn an_entry_the_line_wrote_reads_as_keeping_its_data_dir() {
     std::fs::remove_dir(&default).unwrap();
     assert_eq!(entry(home.path(), &root), Entry::Elsewhere, "unread");
 }
+
+/// **What launchd or systemd says of the entry ends a start's wait only
+/// once its svrngs has stopped** (`stopped`): on macOS what `launchctl
+/// print` says of an agent, as launchd said it on macOS 27.2 of one
+/// running, one loaded and yet to run, one that exited, one it will try
+/// again, and one it does not have; on Linux what `systemctl is-active`
+/// says. Planted, watched failing: an agent yet to run taken for stopped
+/// (no `(never exited)`), which ended the wait on a svrngs just loaded;
+/// a unit between its restarts taken for stopped, which ended it on one
+/// systemd was starting again.
+#[test]
+fn an_entry_s_svrngs_has_stopped_only_when_what_keeps_it_says_so() {
+    let agent = |lines: &[&str]| {
+        format!(
+            "gui/502/sh.svrnme.svrngs = {{\n\t{}\n}}\n",
+            lines.join("\n\t")
+        )
+    };
+    let cases: &[(String, Option<&str>)] = match cfg!(target_os = "macos") {
+        true => &[
+            (
+                agent(&[
+                    "state = running",
+                    "runs = 1",
+                    "pid = 71782",
+                    "last exit code = (never exited)",
+                ]),
+                None,
+            ),
+            (
+                agent(&["state = spawn scheduled", "last exit code = (never exited)"]),
+                None,
+            ),
+            (
+                agent(&[
+                    "state = running",
+                    "pid = 71790",
+                    "last exit code = 75: EX_TEMPFAIL",
+                ]),
+                None,
+            ),
+            (
+                agent(&["state = not running", "last exit code = 0"]),
+                Some("launchd says it is not running, its last exit code 0"),
+            ),
+            (
+                agent(&["state = spawn scheduled", "last exit code = 1"]),
+                Some("launchd says it is spawn scheduled, its last exit code 1"),
+            ),
+            (
+                String::new(),
+                Some("launchd says it is not loaded, its last exit code unknown"),
+            ),
+        ],
+        false => &[
+            ("active\n".into(), None),
+            ("activating\n".into(), None),
+            (String::new(), None),
+            ("failed\n".into(), Some("systemd says it is failed")),
+            ("inactive\n".into(), Some("systemd says it is inactive")),
+        ],
+    };
+    for (said, stopped_as) in cases {
+        assert_eq!(stopped(said).as_deref(), *stopped_as, "{said}");
+    }
+}
