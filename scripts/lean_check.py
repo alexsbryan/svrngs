@@ -1342,10 +1342,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The bundle's manifest names its crates with forward slashes, which a
 # Windows host's backslashes, escapes in TOML, broke (+1). 29,716. Drawn so
 # far: +86. Left: +714.
+# The Mac's one call to its kernel moved out of `mod mac` into `mod sys`,
+# where Windows's will join it in the one function DESIGN §5 allows (+4).
+# 29,720. Drawn so far: +90. Left: +710.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29717,
+    ".": 29721,
 
     "js": 9078,
 

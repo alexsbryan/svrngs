@@ -1068,6 +1068,7 @@ mod record {
 /// This Mac's kernel, asked by libproc.
 #[cfg(target_os = "macos")]
 mod mac {
+    pub(super) use super::sys::{kernel, Ask};
     use super::*;
 
     /// A socket on the port: its address, whether it is dual, whether it
@@ -1180,6 +1181,13 @@ mod mac {
             record::unique(&bsd)?,
         ))
     }
+}
+
+/// What svrngs asks the system's kernel, and its one call to it each
+/// ([`kernel`]): a Mac's libproc and ntstat.
+#[cfg(target_os = "macos")]
+mod sys {
+    use super::*;
 
     /// What this Mac's kernel is asked, one libproc call each ([`kernel`]).
     #[derive(Debug, Clone, Copy)]
