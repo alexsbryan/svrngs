@@ -165,6 +165,8 @@ jobs:
           "SVRNGS_TEST_SITE=$PWD\site" | Out-File -Append $env:GITHUB_ENV
           npm ci --prefix web 2>&1 | Tee-Object logs/browsers.txt
           npx --prefix web playwright install chromium webkit 2>&1 | Tee-Object -Append logs/browsers.txt
+          # The playback tests make their film with ffmpeg, which the image lacks.
+          choco install ffmpeg -y --no-progress 2>&1 | Tee-Object -Append logs/browsers.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/browsers.txt
       - name: cr-sqlite's crates, as the gate and the release fetch them
         run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
