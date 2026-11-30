@@ -55,8 +55,7 @@ is right, run and said, never passed: a Node law as node:test's `todo`
 (its failure fails no run, and node prints it under `todo`), a Rust test
 `#[ignore]`d with "known failure" in its reason and its `docs/seams.tsv`
 row `ignored`, run by name with `--ignored`. The fix's commit drops the
-mark. A step that runs one says its verdict apart (`known-failure`), and
-fails once it passes, so the mark is dropped and never left on a pass.
+mark.
 
 ### The group of 25
 

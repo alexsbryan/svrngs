@@ -1549,7 +1549,7 @@ async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
 /// round, the joiner's among them, every awake computer answers the joiner,
 /// the admitter still away.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "known failure: a join heard by the group with its admitter away; run by name by scripts/check.sh (group of 25)"]
+#[ignore = "known failure: a join heard by the group with its admitter away; run by name with --ignored"]
 async fn a_join_is_heard_by_every_awake_computer_with_its_admitter_away() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (reading, _dirs, nodes, awake) = join_reading(GROUP_OF, ASLEEP_IN_IT, true).await;

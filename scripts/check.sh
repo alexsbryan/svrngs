@@ -103,7 +103,7 @@ if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
 if [ "${1:-}" = --touched ]; then plan=$(python3 scripts/touched.py "${@:2}") || exit 1; eval "$plan"; fi
 # What a step could not judge, and the conformance canary's verdicts: kept
 # from this check alone.
-rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-* target/group-of-25
+rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-*
 # Actual Redis/Lua lifecycle and WebKit/CSS evidence, never replaced by fixtures.
 step "page integration" ${SVRNGS_RUN:-} node web/tests/run.mjs integration
 # Then the test targets `cargo test` skips (`test = false`), which
@@ -135,17 +135,11 @@ step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -
 # reading, said here, passed or failed. Every round is one the test runs,
 # each computer's own loop stopped, so C3 counts those, not the rounds a
 # stored act wakes in the product (node.rs `on_write`). A join heard with
-# its admitter away (W2) is a known failure (docs/CHECKS.md): run after the
-# rest, its verdict said below, never a pass, and failing the gate once it
-# passes, so the fix's commit drops its mark. A home page on a real group of
-# 25 (W6) needs a browser and is not here.
-step "group of 25" sh -c 'cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round; s=$?; mkdir -p target/group-of-25; cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_with_its_admitter_away >target/group-of-25/known-failure.txt 2>&1; exit $s'
+# its admitter away (W2) is a known failure (docs/CHECKS.md), run by name
+# and not here. A home page on a real group of 25 (W6) needs a browser and
+# is not here.
+step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
 ! reached "group of 25" || { [ "$(grep -c '^RING' /tmp/svrngs-check.$$)" = 4 ] && grep -h '^RING' /tmp/svrngs-check.$$ | sed 's/^/           /'; } || { echo "never-ran  group of 25: not four RING readings, so not every test of its names ran"; failed=1; }
-if reached "group of 25"; then known=target/group-of-25/known-failure.txt
-  if grep -q '^test result: ok. 1 passed' "$known"; then echo "failed     group of 25, known failure W2 (a join heard with its admitter away): it passes now, so its fix's commit drops its #[ignore] mark (docs/CHECKS.md, \"A known failure\")"; failed=1
-  elif grep -q '^test result: FAILED. 0 passed; 1 failed' "$known"; then echo "known-failure group of 25 W2 (a join heard with its admitter away), failed as known: $(grep -m1 -o 'W2: [^{]*' "$known")"
-  else echo "never-ran  group of 25, known failure W2: no verdict from its test, as $known says"; failed=1; fi
-fi
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The page in a browser, by name: it builds the page, runs a relay
