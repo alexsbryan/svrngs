@@ -34,11 +34,10 @@ unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
 # `upgrade`, new on 2026-11-27: 33 s warm and 99 s after a product change
 # on the Mac, but cold it builds v1.13.3 (3 min 29 s that day) and this
 # build in target/upgrade/ first, so 240.
-# `group of 25`, new on 2026-11-30, has no passing run yet: its runs summed
-# from the ring's readings at 25 with 5 asleep (svrn-docs rings/current/
-# RING_OF_25_READINGS_2026-11-30.log: a join 16 s, the admitter away 33 s,
-# a wake 22 s) and the lend's and removal's reads and steps, about 3 s and
-# 4 s each, come to about 120 s, so 120 until its first runs set it.
+# `group of 25`, new on 2026-11-30: on the Mac that day four of its tests
+# passed in one run in 73 s and the admitter away took 33 s alone
+# (demo/runs/group-of-25/2026-11-30/README.md), about 106 s, so 120 until
+# a gate's runs set it.
 slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),

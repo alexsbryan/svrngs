@@ -73,7 +73,8 @@ when the admitter is back: until then every awake round moves no act, and
 the admitter's one round on return carries it to all. A home page on a
 group of 25 (W6) needs a browser and is not in it. Its tests cross Q, P
 and C (a read's 3 s for each ask): `fragile`, so the touched tier never
-runs them.
+runs them. Its counts and one day's readings, to compare a run against,
+are in `demo/runs/group-of-25/2026-11-30/README.md`.
 
 ### The interface's record
 
