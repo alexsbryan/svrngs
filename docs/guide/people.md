@@ -97,7 +97,7 @@ in: stop a visit, then send a new link.
 One person decides who is removed from a group: whoever made it, until they
 hand that on. Sam made House, so Sam removes Dee on the home page. Under
 **People**, each person's box can be pressed: it says how they stand
-(*"Dee, on now, joined 3 Oct."*) and what they share in this group, each a
+(**Dee, on now, joined 3 Oct.**) and what they share in this group, each a
 link to where it opens on the page. Sam presses Dee's box, then **Remove
 Dee from House**, which says what it does, then **Remove Dee**: two
 presses, since the page cannot undo it. Pressing your own box says *"This

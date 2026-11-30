@@ -182,7 +182,7 @@ const items = await (await fetch(`${films.address}Items?Recursive=true`)).json()
   version that names another program, is refused `unasked` until the person opens
   your app from their home page, where the line says it's new. Until then
   `GET svrngs-reads` lists it under `new`, with its `kind`, `name` and
-  `lender` and no address, so your page can say *"Bo's films are new. Open
+  `lender` and no address, so your page can say *"Bo’s films are new. Open
   Movie Night from your home page to search them."* `new` is there only when
   something is new, and a phone never has it.
 - **It only reads, unless it sends.** `GET` and `HEAD` go through, with the
@@ -391,7 +391,7 @@ svrngs asks *"If hello takes a password on each request, paste what it
 takes in its Authorization header, then press Enter (Enter alone for
 none)"*. Press Enter. It says *"You lend hello (port 4400) to House, …"*,
 naming the group you gave. Bo and Cy now see **Ana’s hello** in the group's list;
-Bo opens it and reads *"Hello, Bo"*. `svrngs unshare hello` stops lending
+Bo opens it and reads `Hello, Bo`. `svrngs unshare hello` stops lending
 it. [Lend anything on a port](lend.md) covers the rest of `share`'s options.
 
 Bind to `127.0.0.1`, as above. Anything else on your computer can still

@@ -29,10 +29,9 @@ short name.
 - **The home page says *"Open svrngs from your computer"*.**
   Your home page opens only from svrngs on your computer. Open svrngs from
   your Applications (on Linux, your applications menu), or type `svrngs
-  open`. After that, your bookmark works again.
-- ***"This browser didn’t keep what svrngs needs to open this page: it keeps no cookies for sites on localhost."***
-  Your browser blocks cookies for `localhost` sites. Allow them in its
-  settings, then open svrngs again.
+  open`. After that, your bookmark works again. To use another browser,
+  type `svrngs open --print` and open the address it shows in that
+  browser within a minute.
 - **``svrngs: svrngs is not running on this computer: start it with `svrngs`, then run this again``**, or the home page doesn't open at all.
   Type `svrngs`: it starts svrngs and opens your home page. Pasting the
   install line again does too, and keeps svrngs running whenever you log in.
@@ -64,12 +63,12 @@ short name.
   (home page or terminal).
   The link is more than a day old, or a newer link replaced it. Ask for a
   new one.
-- ***"The computer that sent this link did not answer. Try again later."***
+- ***"The computer that sent this link did not answer, so it may be off. Try again later."***
   (phone), *"The computer that sent this link cannot be reached. It may be
   off: try again later."* (home page), or `svrngs: the computer that sent
   this link cannot be reached; it may be off, so try again later`.
-  The computer that made the link is asleep or off. Ask its owner to wake
-  it, then try again.
+  The computer that made the link did not answer. Ask its owner to check
+  it is on and awake, then try again.
 - ***"Someone in Lab already goes by Bo. …"***
   Someone in the group has that name. If it's you, on your computer press
   **Add your phone or another computer** and open that link here.
@@ -89,9 +88,10 @@ short name.
 ## Opening something lent
 
 - ***"☾ Sam’s window is dark"***
-  Sam's computer is asleep or off. It opens again once that computer
-  answers; press **Try again** then. On a phone you may see *"The computer
-  lending this did not answer. Try again later."* instead.
+  Sam's computer did not answer, so it may be off. It opens again once
+  that computer answers; press **Try again** then. On a phone you may see
+  *"The computer lending this did not answer, so it may be off. Try again
+  later."* instead.
 - ***"The computer lending this did not answer, so it may be off. What you
   sent may have gone through, so check before you send it again."***
   You saved or sent something and the answer never came back. The app may
@@ -122,9 +122,10 @@ short name.
 - ***"You have Lab … open in another tab"***
   One tab at a time reaches a group. Press **Open it here**, or close the
   other tab.
-- ***"Sam’s computer did not answer. Try again later."***, when the group's
-  page opens.
-  No computer in the group answered. A phone needs at least one of them on.
+- ***"Sam’s computer did not answer, so it may be off."*** and
+  ***"This page keeps asking."***, when the group's page opens.
+  No computer in the group answered. A phone needs at least one of them
+  on; the page opens by itself once one answers.
 - ***"This could not be opened. Open it again from your group’s page."***
   Open the group's page, from your Home Screen or the chat link, and tap
   the thing again.
