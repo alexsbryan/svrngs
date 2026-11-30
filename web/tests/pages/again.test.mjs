@@ -312,6 +312,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.deepEqual(at.all(`${row} details[open]`), []);
   await at.type(`${row} input[name=name]`, 'notes');
   await at.type(`${row} input[name=kind]`, 'notes');
+  // Who can open it is asked before the boxes that answer it. Planted,
+  // watched failing: running-here.js without "Who can open ${kind}?".
+  assert.ok(
+    at.text(`${row} details > p`).some((p) => p.endsWith('Who can open it?')),
+    at.text(`${row} details > p`).join('\n'),
+  );
   await at.tick(`${row} input[type=checkbox]`);
   await at.press(`${row} button`, 'Lend it to house');
   assert.deepEqual(at.text(`${row} button`), ['Yes, lend it']);
@@ -453,6 +459,13 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     `${offer}${terminal}Didn’t start it in a terminal? Keep it running`,
   ]);
   assert.deepEqual(at.text('#lent li [role=group] code'), [`svrngs keep ${port} --`]);
+  // The offer is a group named by its lend, so its Copy and Keep it
+  // running say which lend they keep. Planted, watched failing:
+  // keep-running.js's `role="group"` with no aria-label.
+  assert.deepEqual(
+    at.all('#lent li [role=group]').map((part) => part.attributes['aria-label']),
+    ['notes'],
+  );
   await at.press('#lent li [role=group] button', 'Copy');
   assert.deepEqual(at.copied, [`svrngs keep ${port} -- `]);
   globalThis.navigator.platform = 'Linux x86_64';

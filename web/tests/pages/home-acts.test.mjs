@@ -587,6 +587,10 @@ test('the screen says what was lent after it opened, marked new, and counts it',
       }));
     const since = () => page.text('#home aside ol li');
     assert.deepEqual(since(), [], 'nothing said of what was there before it opened');
+    // The list is headed with what it holds, so a room reading the screen
+    // knows what is new since when. Planted, watched failing:
+    // group-screen.js's heading renamed.
+    assert.deepEqual(page.text('#home aside h2'), ['Since this screen opened']);
     assert.ok(
       windows().some(({ drawn }) => drawn[1] === 'cy radio on now'),
       page.text().join('\n'),

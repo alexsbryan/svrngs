@@ -446,6 +446,19 @@ test('a native arrival welcomes to its group alone, with its folder, until All y
   );
   assert.deepEqual(page.text('#home h2'), ['Welcome to house']);
   assert.ok(!page.text().join('\n').includes('Invite people'));
+  // The welcome's first step, the shared folder, and what it does.
+  // Planted, watched failing: home-page.js `Arrival` without it.
+  assert.ok(
+    page
+      .text('#group-h1 p')
+      .includes(
+        'Start with your shared folder. What you put there reaches everyone in this group, and what they add reaches you.',
+      ),
+    page.text('#group-h1 p').join('\n'),
+  );
+  // Two ways on, named for where they go: the group's own page, then all.
+  // Planted, watched failing: grouped.js `ArrivalLinks` saying "Continue".
+  assert.deepEqual(page.text('#group-h1 a'), ['Continue to house', 'All your groups']);
   // A first hello any computer can make: Finder makes no empty file, and
   // TextEdit saves rich text (demo/runs/onboarding/2026-11-04-scene/FEDORA.md:32).
   const hello = page.text('#group-h1 p').find((p) => p.includes('say hello')) ?? '';
@@ -479,8 +492,17 @@ test('a native arrival says why it cannot welcome, and never shows a group of it
     [loading, 'Reading your groups…'],
     [unread, 'cannot read your groups'],
     [arrived({}, { missing: true })[0], 'not available on this computer'],
-    [arrived({ folders: null })[0], 'cannot say where'],
-    [arrived({ folders: [] })[0], 'no shared folder'],
+    // Each says what to do next, not only what is missing (the operator's
+    // home page for the afraid). Planted, watched failing: home-page.js
+    // `welcomeFolders` without "Ask the person who invited you for help."
+    [
+      arrived({ folders: null })[0],
+      'This computer cannot say where the shared folder is. Try refreshing this page.',
+    ],
+    [
+      arrived({ folders: [] })[0],
+      'This group has no shared folder on this computer yet. Ask the person who invited you for help.',
+    ],
   ]) {
     const page = await open(`${AT}/#group-h1`, answers);
     assert.ok(page.text().join('\n').includes(said), `${said}: ${page.text().join('\n')}`);
