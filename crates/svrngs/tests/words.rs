@@ -449,6 +449,31 @@ fn update_with_no_page_says_to_run_the_install_line_and_exits_3() {
     assert_eq!(text(&out.stderr), said);
 }
 
+/// **`svrngs update` says what it did, and restarts only onto a new svrngs**
+/// (cli.rs `updated`; INTERFACE §9 item 1): the release already in place
+/// says so, a package's words are said as the package wrote them, and a new
+/// svrngs put in place says nothing itself, as the arm then execs its
+/// `restart`, which says it runs. Each outcome's own arm, so one the
+/// updater adds fails this file's build until it is decided here. Read with
+/// no download (tests/update.rs and upgrade/main.rs run the download).
+#[test]
+fn update_says_what_it_did_and_restarts_only_onto_a_new_svrngs() {
+    use svrngs_node::update::Outcome;
+    for outcome in [
+        Outcome::Current,
+        Outcome::Updated,
+        Outcome::Packaged("pacman updates svrngs.".into()),
+    ] {
+        let said = svrngs::cli::updated(outcome.clone());
+        let want = match outcome {
+            Outcome::Current => Some("This computer has the latest svrngs.\n"),
+            Outcome::Updated => None,
+            Outcome::Packaged(_) => Some("pacman updates svrngs.\n"),
+        };
+        assert_eq!(said.as_deref(), want, "{outcome:?}");
+    }
+}
+
 /// What `remove`/`handover` and `leave`/`accept` say of each outcome the
 /// node answers, Bo in house: each outcome's own arm, so one the node
 /// adds fails this file's build until its words are written here.
