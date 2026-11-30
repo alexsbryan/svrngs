@@ -1216,6 +1216,16 @@ async fn until_heard(
     None
 }
 
+/// The last `k` of `nodes` put to sleep, their endpoints closed (as
+/// `scale`'s asleep): whether each is awake.
+async fn asleep_last(nodes: &[Node], k: usize) -> Vec<bool> {
+    let n = nodes.len();
+    for node in &nodes[n - k..] {
+        node.endpoint().close().await;
+    }
+    (0..n).map(|i| i < n - k).collect()
+}
+
 /// Close every endpoint still open.
 async fn close_awake(nodes: &[Node], awake: &[bool]) {
     for (node, up) in nodes.iter().zip(awake) {
@@ -1232,6 +1242,24 @@ async fn ring_join() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (n, k) = ring_settings();
     let away = setting("SVRNGS_RING_AWAY", 0) == 1;
+    let (reading, _dirs, nodes, awake) = join_reading(n, k, away).await;
+    println!("RING {reading}");
+    close_awake(&nodes, &awake).await;
+}
+
+/// [`ring_join`]'s reading at `n` computers, `k` of them asleep, its
+/// admitter `away` right after the join or not, and the group as it left
+/// it: its dirs, its nodes and whether each is awake.
+async fn join_reading(
+    n: usize,
+    k: usize,
+    away: bool,
+) -> (
+    serde_json::Value,
+    Vec<tempfile::TempDir>,
+    Vec<Node>,
+    Vec<bool>,
+) {
     let (dirs, mut nodes, mut awake) = ring_of(n, k).await;
     let (w, t) = (wire(&nodes), Instant::now());
     let sync = admit_joiner(&nodes).await;
@@ -1267,22 +1295,19 @@ async fn ring_join() {
         };
     }
     let total = |f: &str| steps.iter().map(|s| s[f].as_u64().unwrap()).sum::<u64>();
-    println!(
-        "RING {}",
-        serde_json::json!({
-            "reading": "join", "members": n, "asleep": k,
-            "admitter": if away { "away" } else { "stays" },
-            "sync": sync,
-            "after_sync": after_sync,
-            "steps": steps,
-            "arrived_at_step": arrived,
-            "admitter_back_at_step": back_at.map(|b| b.0),
-            "rounds": total("rounds"), "exchanges": total("reached"),
-            "step_bytes": total("bytes"),
-            "wall_s": t.elapsed().as_secs_f64(),
-        })
-    );
-    close_awake(&nodes, &awake).await;
+    let reading = serde_json::json!({
+        "reading": "join", "members": n, "asleep": k,
+        "admitter": if away { "away" } else { "stays" },
+        "sync": sync,
+        "after_sync": after_sync,
+        "steps": steps,
+        "arrived_at_step": arrived,
+        "admitter_back_at_step": back_at.map(|b| b.0),
+        "rounds": total("rounds"), "exchanges": total("reached"),
+        "step_bytes": total("bytes"),
+        "wall_s": t.elapsed().as_secs_f64(),
+    });
+    (reading, dirs, nodes, awake)
 }
 
 /// Reading 2, the cost of one lends read at N with k asleep, and of a page
@@ -1296,9 +1321,7 @@ async fn ring_lends() {
     let every = Duration::from_secs(setting("SVRNGS_RING_EVERY_S", 5) as u64);
     let ticks = setting("SVRNGS_RING_TICKS", 4);
     let (_dirs, nodes) = stand_up(n, 0).await;
-    for node in &nodes[n - k..] {
-        node.endpoint().close().await;
-    }
+    let awake = asleep_last(&nodes, k).await;
     let mut reads = Vec::new();
     for _ in 0..3 {
         let r = lends_read(&nodes, 0).await.0;
@@ -1346,9 +1369,32 @@ async fn ring_lends() {
             },
         })
     );
-    for node in &nodes[..n - k] {
-        node.endpoint().close().await;
-    }
+    close_awake(&nodes, &awake).await;
+}
+
+/// [`ring_of`]'s group with the joiner let in and the admitter's round
+/// run, so every awake computer has heard the join and the first of the `k`
+/// asleep, member `n - 1 - k`, has not: the group, the admitter's step, and
+/// the joiner's read then, every awake computer answering it.
+async fn slept_through_a_join(
+    n: usize,
+    k: usize,
+) -> (
+    Vec<tempfile::TempDir>,
+    Vec<Node>,
+    Vec<bool>,
+    Vec<serde_json::Value>,
+    serde_json::Value,
+) {
+    let (dirs, nodes, awake) = ring_of(n, k).await;
+    admit_joiner(&nodes).await;
+    let steps = vec![step(&nodes, &awake, &[0], "admitter").await];
+    let before = lends_read(&nodes, n - 1).await.0;
+    assert_eq!(
+        before["unheard"], 0,
+        "could not judge: every awake computer heard the join before the sleeper wakes: {before}"
+    );
+    (dirs, nodes, awake, steps, before)
 }
 
 /// Reading 3, a computer that slept through a join coming back (the module
@@ -1359,14 +1405,7 @@ async fn ring_wake() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (n, k) = ring_settings();
     let k = k.max(1);
-    let (dirs, mut nodes, mut awake) = ring_of(n, k).await;
-    admit_joiner(&nodes).await;
-    let mut steps = vec![step(&nodes, &awake, &[0], "admitter").await];
-    let before = lends_read(&nodes, n - 1).await.0;
-    assert_eq!(
-        before["unheard"], 0,
-        "could not judge: every awake computer heard the join before the sleeper wakes: {before}"
-    );
+    let (dirs, mut nodes, mut awake, mut steps, before) = slept_through_a_join(n, k).await;
     let sleeper = n - 1 - k;
     let p = Person::parse(&format!("p{}", sleeper + 1)).unwrap();
     let t = Instant::now();
