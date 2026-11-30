@@ -1389,10 +1389,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The whole check's first run on them then cut the record's branch for a
 # record not yet committed, dead once it was (-3), and spent 2 on a home
 # page with no page kept offering no update. 29,930, the cap one past it.
+# The operator's raise of 2026-11-30 for the whole check exiting 0 with
+# nothing to set first ("Yes, do it", at what it measures): +1, check.sh
+# taking .nvmrc's Node from nvm where the shell's is another. 29,931.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29931,
+    ".": 29932,
 
     "js": 9100,
 

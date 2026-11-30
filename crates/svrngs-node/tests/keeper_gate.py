@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess as sp
+import sys
 import tempfile
 import time
 
@@ -25,6 +26,15 @@ def built_test(env, *target):
 
 
 def require_gate():
+    # systemd is Linux's. On another system there is nothing here to judge,
+    # which check.sh says apart and does not fail on (its `could-not-judge`);
+    # on Linux the gate image is owed, so there it is never-ran, below.
+    if sys.platform != 'linux':
+        said = Path('target/could-not-judge')
+        said.mkdir(parents=True, exist_ok=True)
+        (said / f"{os.environ.get('SVRNGS_STEP', 'keeper e2e')}.step").write_text(
+            "systemd's units are Linux's and this computer is not: the gate image judges them (scripts/gate/README.md)")
+        raise SystemExit(0)
     if not Path('/run/.containerenv').exists() or Path.cwd() != Path('/work'):
         raise SystemExit('never-ran: keeper tests need the disposable svrngs-gate container')
     if not Path('/run/systemd/system').is_dir():

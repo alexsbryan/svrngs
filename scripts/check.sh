@@ -4,6 +4,10 @@
 # a step that never ran is owed, never counted as a pass.
 set -u
 cd "$(dirname "$0")/.."
+# One Node, .nvmrc's (scripts/tests/test_node.py). A shell whose node is
+# another gets nvm's copy of it, where nvm has one, and is told: the check
+# and the commit hook read the same from any shell, with nothing to set.
+node --version 2>/dev/null | grep -q "^v$(cat .nvmrc)\\." || { bin=$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v"$(cat .nvmrc)".*/bin 2>/dev/null | tail -n 1); [ -z "$bin" ] || { PATH=$bin:$PATH; echo "note       node: $bin, as .nvmrc names, since this shell's is another"; }; }
 git config core.hooksPath .githooks # every clone that runs this gets the hook
 # The conformance canary holds about 250 files open at once (six tests, three
 # nodes each, in one process), so under launchd's soft limit of 256

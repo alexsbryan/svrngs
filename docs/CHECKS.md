@@ -39,6 +39,14 @@ sets. On another computer, a step whose test finds something missing says
 never-ran with what was missing and how to get it, and the check exits 1
 on it: an absence is never a pass.
 
+On a Mac it exits 0 when every step a Mac can judge passes. It takes
+`.nvmrc`'s Node from nvm when the shell's is another, and says so.
+`keeper e2e` judges systemd's units, which are Linux's: on a Mac it is
+said `could-not-judge`, with that reason, and the gate image judges it.
+The model's tests want llama-server on `PATH` and `SVRNGS_CLUB_MODEL`
+naming the model, set once where the shell reads it (`~/.zshenv`);
+without them they are never-ran.
+
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
 there its trust floor step says could-not-judge, and the commit-msg hook
