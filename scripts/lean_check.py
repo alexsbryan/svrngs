@@ -1392,12 +1392,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The operator's raise of 2026-11-30 for the whole check exiting 0 with
 # nothing to set first ("Yes, do it", at what it measures): +1, check.sh
 # taking .nvmrc's Node from nvm where the shell's is another. 29,931.
+# The operator's raise for the lender's hold, "I'm using it" (svrn-docs
+# rings/current/LENDER_HOLD.md §4, 2026-11-30): +208 counted Rust and +81
+# JavaScript at most, after its economizing pass. The pass found little in
+# code there is: the borrow-link and door wording helpers pay only once the
+# hold adds a third case, so they are folded inside it. Raised to that
+# ceiling first so each of its commits passes the hook; the last commit
+# lowers each cap to one past where it lands.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29932,
+    ".": 30140,
 
-    "js": 9100,
+    "js": 9181,
 
     "swift": 1,
 }
