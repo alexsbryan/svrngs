@@ -310,6 +310,7 @@ a browser tab gets a page of the words.
 | `ended` | This guest's visit ended | Nothing; the visit is over |
 | `limit` | Your app wrote, or read a lend, faster than the limits above | Wait the `Retry-After` seconds; look for a loop |
 | `share` | The lending computer has spent its share of the shared relay, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to the shared relay ends; a film plays on the lender's Wi-Fi, through the group's own relay, or in the svrngs app |
+| `using` | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
 
 ## Or lend a server on a port
 

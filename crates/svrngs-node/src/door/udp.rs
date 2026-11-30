@@ -40,6 +40,7 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use super::bound::{Bound, Flow, Unsent};
+use super::mine::Facing;
 use super::{busy_words, find, member_for, now, Door, InFlight, Verdict, LENDS_NOTHING};
 use crate::iroh::{closed_unadmitted, key_actor, Alpn, EndpointAddr, Via, NOT_ADMITTED};
 use crate::lend::{Lend, LendName, Raw, Source};
@@ -183,7 +184,7 @@ pub(super) fn stands(door: &Door, actor: &str, lend: &Lend) -> bool {
 /// When `actor` no longer [`stands`] for `lend`, asked every [`SWEEP`].
 async fn unstood(door: &Door, actor: &str, lend: &Lend) {
     let mut every = tokio::time::interval(SWEEP);
-    while stands(door, actor, lend) {
+    while stands(door, actor, lend) && !super::mine::past_grace(door, lend, Some(actor)) {
         every.tick().await;
     }
 }
@@ -277,17 +278,25 @@ type Opening = mpsc::Sender<Vec<u8>>;
 pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<InFlight>, String> {
     let (door, actor, lend, _, conn) = *lent;
     let live = live(door, lend)?;
-    let Some((_, member)) = member_for(&door.rail, &live, actor) else {
+    let Some((group, member)) = member_for(&door.rail, &live, actor) else {
         tracing::debug!(target: "door", actor, what, lend = %lend.name, "raw: a use refused — the dialer stands in no group this lend is lent to now");
         return Err(LENDS_NOTHING.into());
     };
     let whose = member.person_key;
+    let own = super::mine::lenders_own(door, &group, &whose);
+    let facing = super::mine::facing(door, &live, own);
+    let keeps = super::mine::keeps(door, &facing);
+    let counted = match facing {
+        Facing::Counted(counted) | Facing::Kept(counted) => counted,
+        Facing::Own => return Ok(None),
+        Facing::Waits(held) => return Err(super::mine::words(door, &live, &held).0),
+    };
     let at = crate::network::guess(Via(conn.clone()).observe().and_then(|o| o.addr));
-    match door.using.ask((lend, None), &whose, at, None).await {
+    match door.using.ask((&counted, None), &whose, at, None).await {
         Some((Verdict::Full { using, limit }, _)) => {
             tracing::info!(target: "door", person = whose, lend = %lend.name, what, using, limit,
                 "raw: a use refused — as many people as the lend's limit are using it");
-            Err(busy_words(lend, using, limit))
+            Err(busy_words(lend, using, limit, keeps.as_deref()))
         }
         Some((_, held)) => Ok(held),
         None => Err(super::UNCOUNTED.into()),

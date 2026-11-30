@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! A lender using their own lend, through the door (svrn-docs
+//! rings/current/LENDER_HOLD.md §3.2-3.4): ada (A, key 1) lends `films`
+//! to the house, where bo stands, and to Film Club's key; the yard's cy
+//! is asked where it is lent there too. Who waits is decided by how the
+//! door resolved the request, the lender's own person never waiting; what
+//! a hold does is decided by the limit, a lock with none, one place of
+//! more.
+
+use super::live::{ends_within, opened};
+use super::{actor_of, ask, kind, origins, pass, signing, unix_now, World, NS, SAM};
+use std::time::Duration;
+use svrngs_core::alpn::Alpn;
+use svrngs_node::lend::{self, Back, LendName};
+
+const FILM: u8 = 30;
+/// Ada's other computer, her TV's, which stands in the house as her.
+const TV: u8 = 33;
+
+/// The house as A holds it, ada with her TV's key too, before A starts.
+fn with_tv(dir: &std::path::Path) {
+    let rail = svrngs_runtime::RingRail::new(dir, std::sync::Arc::new(signing(1)));
+    let keys = |k: &[u8]| k.iter().map(|k| actor_of(&signing(*k))).collect();
+    let people = [("ada", keys(&[1, TV])), ("bo", keys(&[2, 6]))];
+    let people = people
+        .into_iter()
+        .map(|(p, k)| (svrngs_node::Person::parse(p).unwrap(), k));
+    rail.set_seed(NS, &svrngs_node::Roster::new(people.collect()))
+        .unwrap();
+}
+
+/// A lending `films` from `port` to `groups`, with `limit` and Film Club's
+/// key listed.
+fn films(world: &World, port: u16, groups: &[&str], limit: Option<u16>) {
+    let club = serde_json::json!({ "key": actor_of(&signing(FILM)), "name": "Film Club", "longest": 120, "since": 1 });
+    let mut body =
+        serde_json::json!({ "port": port, "kind": "k", "groups": groups, "keys": [club] });
+    if let Some(limit) = limit {
+        body["limit"] = limit.into();
+    }
+    world.lend("films", body);
+}
+
+/// Ada holds `films` until `back`, the hold begun `ago` seconds since.
+fn hold(world: &World, back: Option<Back>, ago: i64) {
+    let name = LendName::parse("films").unwrap();
+    assert!(lend::keep_mine(world.dir.path(), &name, None, 0).unwrap());
+    if back.is_some() {
+        assert!(lend::keep_mine(world.dir.path(), &name, back, unix_now() - ago).unwrap());
+    }
+}
+
+/// That `reply` waits on ada's hold, in her name.
+fn waits(reply: &super::Reply, why: &str) {
+    assert_eq!(reply.status, 503, "{why}: {}", reply.text);
+    assert_eq!(kind(reply).as_deref(), Some("using"), "{why}");
+    assert!(
+        reply.text.contains("ada is using films"),
+        "{why}: {}",
+        reply.text
+    );
+}
+
+/// **The lender's phone and TV still work while a friend's pass waits**
+/// (LENDER_HOLD §3.2): held whole, ada's own pass on another key (her
+/// phone) and her TV's computer, which stands as her, are answered (the
+/// room on her own computer opens her lend as its own origin, never
+/// waiting);
+/// Film Club's borrow link, Sam's visit and bo wait, each told why; done,
+/// bo is answered again. Planted, each watched failing: `lenders_own`
+/// answering yes to anyone (bo answered), and the door letting a key's
+/// request past the hold (Film Club answered).
+#[tokio::test]
+async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
+    let world = World::new(with_tv).await;
+    let (origin, _) = origins::head_origin().await;
+    films(&world, origin.port(), &[NS], None);
+    world.visit(&["films"]);
+    let label = world.label("films");
+    let until = unix_now() + 3600;
+    hold(&world, Some(Back::Done), 0);
+
+    let phone = world.as_key(19, Alpn::Lend).await;
+    let own = pass(1, 19, &label, &[], until);
+    let reply = ask(phone, "GET", &format!("/lend/{label}/x"), &own).await;
+    assert_eq!(reply.status, 200, "her phone: {}", reply.text);
+    let tv = world.as_key(TV, Alpn::Member).await;
+    assert_eq!(
+        ask(tv, "GET", "/lend/films/x", "").await.status,
+        200,
+        "her TV"
+    );
+
+    let club = world.as_key(40, Alpn::Lend).await;
+    let link = pass(FILM, 40, &label, &[], unix_now() + 60);
+    waits(
+        &ask(club, "GET", &format!("/lend/{label}/x"), &link).await,
+        "Film Club's link",
+    );
+    let sam = world.as_key(11, Alpn::Lend).await;
+    let visit = pass(SAM, 11, &label, &[], until);
+    waits(
+        &ask(sam, "GET", &format!("/lend/{label}/x"), &visit).await,
+        "Sam's visit",
+    );
+    let bo = world.as_key(2, Alpn::Member).await;
+    let reply = ask(bo, "GET", "/lend/films/x", "").await;
+    waits(&reply, "bo");
+    assert!(
+        reply.text.contains(r#""back":"done""#),
+        "its end, for a page: {}",
+        reply.text
+    );
+    assert!(reply.text.contains("until they’re done"), "{}", reply.text);
+
+    hold(&world, None, 0);
+    assert_eq!(
+        ask(bo, "GET", "/lend/films/x", "").await.status,
+        200,
+        "done, shared again"
+    );
+    world.a.endpoint().close().await;
+}
+
+/// **A held lend with no limit, or a limit of 1, is the lender's alone**
+/// (LENDER_HOLD §3.3-3.4): a new request waits, told when it is back,
+/// with `Retry-After`; an answer already open runs on while the hold is
+/// young and is cut once [`WINDOW`] has passed since it began (the hold
+/// written as begun 31 s ago, so no clock is waited on); the lender is let
+/// in. Planted, watched failing: a limit of 2 on `films` (one place, so
+/// bo is let in and nothing is cut).
+#[tokio::test]
+async fn a_held_lend_with_no_limit_or_a_limit_of_one_is_the_lenders_alone() {
+    let world = World::new(with_tv).await;
+    let (origin, _) = origins::streaming_origin().await;
+    films(&world, origin.port(), &[NS], None);
+    let bo = world.as_key(2, Alpn::Member).await;
+    let mut open = opened(bo, "GET /lend/films/stream HTTP/1.1\r\n").await;
+
+    hold(&world, Some(Back::At(unix_now() + 40 * 60)), 0);
+    let reply = ask(bo, "GET", "/lend/films/x", "").await;
+    waits(&reply, "bo, newly");
+    assert!(
+        reply.text.contains("back in about 40 minutes"),
+        "{}",
+        reply.text
+    );
+    assert!(
+        reply.text.to_lowercase().contains("retry-after: "),
+        "{}",
+        reply.text
+    );
+    let young = ends_within(&mut open, Duration::from_secs(2)).await;
+    assert_eq!(young, None, "work underway runs on while the hold is young");
+
+    hold(&world, Some(Back::Done), 31);
+    let cut = ends_within(&mut open, Duration::from_secs(3)).await;
+    assert!(cut.is_some(), "an answer still open past its grace is cut");
+    let tv = world.as_key(TV, Alpn::Member).await;
+    assert_eq!(
+        ask(tv, "GET", "/lend/films/x", "").await.status,
+        200,
+        "the lender"
+    );
+    world.a.endpoint().close().await;
+}
+
+/// **A held lend of more places keeps the lender one** (LENDER_HOLD §3.3):
+/// lent to the house and the yard, two at once, bo is let in and cy, past
+/// the one left, is told ada is using one place; bo's answer is never cut;
+/// the lender is let in uncounted. Planted, watched failing: `Held::of`
+/// giving a lock for 2 (bo refused).
+#[tokio::test]
+async fn a_held_lend_of_more_places_keeps_the_lender_one() {
+    let world = World::new(with_tv).await;
+    let (origin, _) = origins::streaming_origin().await;
+    films(&world, origin.port(), &[NS, "yard"], Some(2));
+    hold(&world, Some(Back::Done), 31);
+    let bo = world.as_key(2, Alpn::Member).await;
+    let mut open = opened(bo, "GET /lend/films/stream HTTP/1.1\r\n").await;
+    let cy = world.as_key(3, Alpn::Member).await;
+    let reply = ask(cy, "GET", "/lend/films/x", "").await;
+    assert_eq!(reply.status, 503, "{}", reply.text);
+    assert_eq!(kind(&reply).as_deref(), Some("full"));
+    assert!(
+        reply
+            .text
+            .contains("films is lent to 2 people at once. ada is using one place"),
+        "{}",
+        reply.text
+    );
+    let tv = world.as_key(TV, Alpn::Member).await;
+    assert_eq!(
+        ask(tv, "GET", "/lend/films/x", "").await.status,
+        200,
+        "the lender, uncounted"
+    );
+    let kept = ends_within(&mut open, Duration::from_secs(2)).await;
+    assert_eq!(kept, None, "one place cuts nothing");
+    world.a.endpoint().close().await;
+}

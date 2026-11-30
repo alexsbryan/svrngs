@@ -117,6 +117,7 @@ use svrngs_core::token::Group;
 pub mod bound;
 pub mod choices;
 pub mod limit;
+pub(crate) mod mine;
 pub mod tcp;
 pub mod udp;
 
@@ -264,6 +265,8 @@ pub enum LendRefusal {
     /// The lender's computer has spent its share of the public way, so a
     /// large answer over it waits (share-refusal; RELAY_COMMONS design 3).
     Share,
+    /// Its lender is using it whole for now ([`mine`]).
+    Using,
 }
 
 impl LendRefusal {
@@ -283,6 +286,7 @@ impl LendRefusal {
             LendRefusal::Ended => "ended",
             LendRefusal::Limit => "limit",
             LendRefusal::Share => "share",
+            LendRefusal::Using => "using",
         }
     }
 
@@ -976,6 +980,12 @@ fn withdrawn(
                         == (false, false, true)
                 }
             };
+            // A lock held past its grace cuts all but the lender's own.
+            let device = match &watched {
+                Watched::Member(device) => Some(device.as_str()),
+                _ => None,
+            };
+            let let_in = let_in && !mine::past_grace(&door, &lend, device);
             // No clock, no pass judged: as at the door ([`unix_now`]).
             let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
             if !live {
@@ -1825,6 +1835,19 @@ pub(crate) async fn lend_for(
             None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
         },
     };
+    // The lender's own person never waits on their own hold; a key's and a
+    // guest's always do (LENDER_HOLD §3.2).
+    let own = match (&who, &opened) {
+        (Who::Own(_), _) => true,
+        (_, Opened::ByGroup(a)) => {
+            a.host.is_none() && mine::lenders_own(door, &a.group, a.actor.as_str())
+        }
+        (_, Opened::ByKey(_)) => false,
+    };
+    let facing = match mine::facing(door, &lend, own) {
+        mine::Facing::Waits(held) => return Err(mine::refused(door, &lend, held)),
+        facing => facing,
+    };
     let mut asker = match opened {
         Opened::ByKey(by) => return carry_vouched(door, &lend, by, (service_path, via), req).await,
         Opened::ByGroup(asker) => asker,
@@ -1935,7 +1958,13 @@ pub(crate) async fn lend_for(
     // program with the token, which is theirs, are not an app's reads.
     let reads = matches!(admitted, Ok(Admit::Readers | Admit::Bare));
     let reading = asker.app.as_ref().filter(|_| reads);
-    let asked = door.using.ask((&lend, None), actor, whereabouts, reading);
+    // Their own use while they hold it is the lender's place: uncounted, as
+    // the count lets in one at home.
+    let (counted, whereabouts) = match &facing {
+        mine::Facing::Counted(counted) | mine::Facing::Kept(counted) => (counted, whereabouts),
+        _ => (&lend, Whereabouts::Home),
+    };
+    let asked = door.using.ask((counted, None), actor, whereabouts, reading);
     let Some((verdict, held)) = asked.await else {
         tracing::warn!(target: "door", lend = %lend.name, "door: refused — no count of who uses the lend, so none can be let in");
         return Err(LendRefusal::fault(UNCOUNTED));
@@ -1944,7 +1973,7 @@ pub(crate) async fn lend_for(
         Verdict::Full { using, limit } => {
             tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, using, limit,
                 "door: refused — as many people as the lend's limit are using it");
-            return Err(busy(&lend, using, limit));
+            return Err(busy(&lend, using, limit, mine::keeps(door, &facing)));
         }
         Verdict::TooFast(wait) => {
             tracing::info!(target: "door", person = asker.person.as_str(), lend = %lend.name, app = ?reading.map(Label::as_str), ?wait,
@@ -2109,15 +2138,22 @@ fn read_too_fast(lender: Option<Person>, lend: &Lend, wait: Duration) -> Respons
 /// the reason, in a person's words — the number its lender's choice, which
 /// they can change (bash-limit) — and the figures, for an app to turn into
 /// a choice (DESIGN §3, "Too many at once").
-fn busy(lend: &Lend, using: u32, limit: std::num::NonZeroU16) -> Response {
-    let body = serde_json::json!({ "error": busy_words(lend, using, limit), "using": using, "limit": limit });
+fn busy(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<String>) -> Response {
+    let words = busy_words(lend, using, limit, keeps.as_deref());
+    let body = serde_json::json!({ "error": words, "using": using, "limit": limit });
     LendRefusal::Full.said(StatusCode::SERVICE_UNAVAILABLE, body)
 }
 
-/// [`busy`]'s reason, which the UDP door tells a flow it refuses too.
-fn busy_words(lend: &Lend, using: u32, limit: std::num::NonZeroU16) -> String {
+/// [`busy`]'s reason, which the UDP door tells a flow it refuses too; with
+/// the name of a lender who `keeps` one place for themselves while they use
+/// it, `limit` the others' ([`mine`]).
+fn busy_words(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Option<&str>) -> String {
     let people = |n: u32| if n == 1 { "person" } else { "people" };
     let limit = limit.get();
+    if let Some(by) = keeps {
+        let all = limit + 1;
+        return format!("{} is lent to {all} people at once. {by} is using one place and {using} others the rest: try again when one stops.", lend.name);
+    }
     format!(
         "{} is lent to {limit} {} at once, and {using} {} using it now: try again when one stops. \
         That number is the choice of the person who lends it, and they can change it.",

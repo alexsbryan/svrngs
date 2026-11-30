@@ -587,7 +587,7 @@ fn a_list_ask_is_scope_aware_only_marked_at_5_or_later() {
 async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     let shelf = port_lend("shelf", &["house"]);
     let limit = |n| NonZeroU16::new(n).unwrap();
-    let words = busy_words(&shelf, 3, limit(3));
+    let words = busy_words(&shelf, 3, limit(3), None);
     assert!(
         words.starts_with("shelf is lent to 3 people at once, and 3 are using it now"),
         "{words}"
@@ -595,12 +595,12 @@ async fn a_newcomer_past_the_limit_is_told_the_number_and_whose_it_is() {
     assert!(words.ends_with(
         "That number is the choice of the person who lends it, and they can change it."
     ));
-    let one = busy_words(&shelf, 1, limit(1));
+    let one = busy_words(&shelf, 1, limit(1), None);
     assert!(
         one.starts_with("shelf is lent to 1 person at once, and 1 is using it now"),
         "{one}"
     );
-    let answer = busy(&shelf, 3, limit(3));
+    let answer = busy(&shelf, 3, limit(3), None);
     assert_eq!(said(&answer).0, 503);
     assert_eq!(said(&answer).1, Some("full"));
     let body = axum::body::to_bytes(answer.into_body(), usize::MAX)

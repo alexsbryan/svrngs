@@ -29,6 +29,7 @@ mod common;
 mod key;
 mod lists;
 mod live;
+mod mine;
 #[path = "../common/model.rs"]
 mod model;
 mod newcomer;
