@@ -1333,10 +1333,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # new lines of Rust against 8 to 10 leaving web/install.sh. An economizing
 # pass over install.sh's twice-said steps lands first, and the cap is
 # lowered to one past where the work lands.
+# The first-run step landed (c6a5a829): 126 lines of Rust in, 8 out of
+# web/install.sh, and +11 for the names' one home and login.rs before it.
+# The pass before it found the login start and the label each said twice
+# and no line to give back. 29,759, so the cap is lowered to one past it;
+# the packaged keeper's exit is not in it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29761,
+    ".": 29760,
 
     "js": 9078,
 
