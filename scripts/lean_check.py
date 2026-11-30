@@ -1384,10 +1384,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The journal's cursor knows its file on Windows by volume and index, so a
 # read there goes on from where the last stopped (+4). 30,148. Drawn so
 # far: +518. Left: +282.
+# A WebRTC peer on Windows goes on past WSAECONNRESET, a send that reached
+# no port, as ICE judges each candidate (+4). 30,152. Drawn so far: +522.
+# Left: +278.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30149,
+    ".": 30153,
 
     "js": 9078,
 

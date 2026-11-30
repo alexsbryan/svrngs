@@ -366,6 +366,14 @@ fn run(
             Err(x) if matches!(x.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 Input::Timeout(Instant::now())
             }
+            // Windows says a send that reached no port (ICMP) at the next
+            // receive, WSAECONNRESET, which ended every peer there (run
+            // 46493128325, os error 10054): one candidate unreachable, which
+            // ICE judges, not the peer gone.
+            Err(x) if x.kind() == ErrorKind::ConnectionReset => {
+                tracing::debug!(target: "webrtc", peer = %hex::encode(peer), "webrtc: a send reached no port there, said at this receive; the peer goes on");
+                Input::Timeout(Instant::now())
+            }
             Err(x) => return Err(x.to_string()),
         };
         rtc.handle_input(input).map_err(|x| e(&x))?;
