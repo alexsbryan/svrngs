@@ -32,12 +32,16 @@ pub fn ran_from(exe: &Path) -> Option<(PathBuf, (u64, u64))> {
 /// none: the running program holds its own file, so another at its path is
 /// another svrngs, which the package put there. The svrngs started in its
 /// place runs from the file there is, so it is never replaced by this.
+/// None there is another svrngs's doing only on Linux, where a program runs
+/// from its version's own file, which the package removes last; on macOS
+/// it runs from the PATH's name, which is gone only for the moment an
+/// upgrade moves it, or for good, and neither has a svrngs to start.
 pub fn replaced(ran: &Option<(PathBuf, (u64, u64))>) -> bool {
     let now = ran.as_ref().map(|(exe, _)| on_disk(exe));
     tracing::debug!(target: "plan", ?ran, ?now, "plan: the file a packaged svrngs ran from, against the one there now");
-    ran.as_ref()
-        .zip(now)
-        .is_some_and(|((_, was), now)| now != Some(*was))
+    ran.as_ref().zip(now).is_some_and(|((_, was), now)| {
+        now != Some(*was) && (now.is_some() || cfg!(target_os = "linux"))
+    })
 }
 
 fn on_disk(exe: &Path) -> Option<(u64, u64)> {

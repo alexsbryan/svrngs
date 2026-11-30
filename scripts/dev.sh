@@ -24,7 +24,10 @@ if [[ ${1:-} != off ]]; then
   done
   bin="$PWD/target/dev/svrngs"
 fi
-/usr/libexec/PlistBuddy -c "Set :ProgramArguments:0 $bin" "$plist"
+# The program is the entry's last argument: its only one as install.sh wrote
+# it, and after `/bin/sh -c <line>` as svrngs writes it (login.rs `keep`).
+last=$(($(/usr/libexec/PlistBuddy -c "Print :ProgramArguments" "$plist" | wc -l) - 3))
+/usr/libexec/PlistBuddy -c "Set :ProgramArguments:$last $bin" "$plist"
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 # bootout returns before the job is gone, and bootstrap fails (5) until it is.
 for _ in {1..50}; do launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null && break; sleep 0.2; done

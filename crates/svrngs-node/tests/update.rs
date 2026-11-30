@@ -389,7 +389,9 @@ fn a_packaged_svrngs_is_replaced_only_when_another_file_is_at_its_path() {
         "the new one, started, runs from it"
     );
     std::fs::remove_file(&exe).unwrap();
-    assert!(replaced(&ran), "its file gone");
+    // Gone: on Linux its version's folder was removed, the last step of an
+    // upgrade; on macOS its PATH name is down, mid-upgrade or for good.
+    assert_eq!(replaced(&ran), cfg!(target_os = "linux"), "its file gone");
 
     let exe = by_hand.path().join("svrngs");
     std::fs::write(&exe, b"a build run by hand").unwrap();

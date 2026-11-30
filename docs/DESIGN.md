@@ -1125,7 +1125,11 @@ has it, and the opener that runs `svrngs open`, loads the entry, and says
 so (`login.rs`). An entry over this data directory that is not loaded, it
 loads; one over another data directory it never writes over; and a build
 someone runs by hand, with no package's marker and no record of the line,
-keeps nothing. The address
+keeps nothing. The LaunchAgent runs the program only while it is
+there and is started again only after an exit that is not 0, as the
+systemd unit is; with the program gone, as after a package manager
+removed it, launchd stops trying, and the opener offers to remove itself
+and the entry, which only the person's yes does. The address
 alone grants no session; `open` remains the authenticated way into the page.
 A browser with none is refused with what that is and how to let it in:
 `svrngs open --print` shows an open and launches nothing, for a browser that

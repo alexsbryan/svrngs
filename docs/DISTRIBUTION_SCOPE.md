@@ -57,10 +57,18 @@ It put 126 lines of Rust in svrngs against 8 leaving `web/install.sh`
 (`python3 scripts/lean_check.py`, 29,641 to 29,759).
 
 A package manager that removes svrngs leaves the entry and the opener,
-which are in the person's home. On Linux the menu's entry names the
-program by `TryExec`, so a menu shows svrngs only while the program is
-there. A step that takes the entry and the opener away, as the line's
-`--uninstall` does, is not built.
+which are in the person's home, so both hold while the program is gone
+and work again when it is back. On macOS the entry runs the program by a
+line that exits 0 without it, and launchd, told to start svrngs again
+only after another exit, tries no more until the next login or the next
+`svrngs`; the opener says svrngs is not on this Mac and offers to remove
+itself and the entry, which only the person's yes does
+(`crates/svrngs/src/login.rs` `WHILE_THERE`, `opener.sh`; the launchd
+half seen on macOS 27.2 with an agent of another label). On Linux the
+menu's entry names the program by `TryExec`, so a menu shows svrngs only
+while the program is there, and systemd gives a unit whose program is
+gone up after five starts. An entry the pasted line wrote before this
+stays as it is: that line's `--uninstall` removes it.
 
 ## The flow from any package
 

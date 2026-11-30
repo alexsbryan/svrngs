@@ -1950,17 +1950,15 @@ fn kept_as(home: &Path) -> ([String; 3], String) {
         let agent = home.join(format!("Library/LaunchAgents/{LOGIN_AGENT}.plist"));
         let agent: serde_json::Value = plist::from_file(agent).expect("a LaunchAgent");
         let vars = &agent["EnvironmentVariables"];
-        assert_eq!(agent["ProgramArguments"].as_array().unwrap().len(), 1);
+        // The program, by the line that runs it only while it is there.
+        let run = agent["ProgramArguments"].as_array().unwrap();
+        assert_eq!(run[..3], ["/bin/sh", "-c", WHILE_THERE], "{agent}");
+        assert_eq!(run.len(), 4, "{agent}");
         assert_eq!(agent["Label"], LOGIN_AGENT, "{agent}");
-        assert_eq!(
-            (&agent["RunAtLoad"], &agent["KeepAlive"]),
-            (&true.into(), &true.into())
-        );
-        let kept = [
-            &agent["ProgramArguments"][0],
-            &vars["SVRNGS_DIR"],
-            &vars["PATH"],
-        ];
+        assert_eq!(agent["RunAtLoad"], true, "{agent}");
+        let again = serde_json::json!({ "SuccessfulExit": false });
+        assert_eq!(agent["KeepAlive"], again, "{agent}");
+        let kept = [&run[3], &vars["SVRNGS_DIR"], &vars["PATH"]];
         let app = home.join("Applications/svrngs.app/Contents");
         assert!(app.join("Info.plist").is_file(), "the app's Info.plist");
         (
@@ -1987,14 +1985,27 @@ fn kept_as(home: &Path) -> ([String; 3], String) {
     (kept, std::fs::read_to_string(opener).expect("an opener"))
 }
 
-/// What the opener runs, for `program` over `dir`, as install.sh wrote it;
-/// on Linux it also names the program by `TryExec`, so a menu shows svrngs
-/// only while the program is there (the Desktop Entry Specification's key).
-/// Planted, watched failing on Linux: `keep` writing no `TryExec`.
-fn opens(program: &Path, dir: &Path) -> String {
+/// The line a LaunchAgent svrngs wrote runs by `/bin/sh -c`, its program
+/// after it (login.rs `WHILE_THERE`).
+#[cfg(target_os = "macos")]
+const WHILE_THERE: &str = r#"[ -x "$0" ] || exit 0; exec "$0""#;
+
+/// What the opener in `home` is, for `program` over `dir`: on macOS the
+/// line that names them and the entry, then src/opener.sh, which opens
+/// the home page while the program is there; on Linux the menu's entry as
+/// install.sh wrote it, and the program by `TryExec` too, so a menu shows
+/// svrngs only while the program is there (the Desktop Entry
+/// Specification's key). Planted, watched failing on Linux: `keep` writing
+/// no `TryExec`.
+fn opens(program: &Path, dir: &Path, home: &Path) -> String {
     let (program, dir) = (program.display(), dir.display());
+    let entry = svrngs::login::file(home);
     match cfg!(target_os = "macos") {
-        true => format!("#!/bin/sh\nSVRNGS_DIR=\"{dir}\" exec \"{program}\" open\n"),
+        true => format!(
+            "#!/bin/sh\nrun=\"{program}\" dir=\"{dir}\" entry=\"{}\" label={LOGIN_AGENT}\n{}",
+            entry.display(),
+            include_str!("../src/opener.sh")
+        ),
         false => format!("[Desktop Entry]\nType=Application\nName=svrngs\nTryExec={program}\nExec=env \"SVRNGS_DIR={dir}\" \"{program}\" open\n"),
     }
 }
@@ -2053,7 +2064,7 @@ fn the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place() {
         kept[2].starts_with(&format!("{}:/opt/podman/bin:", bin.display())),
         "{kept:?}"
     );
-    assert_eq!(opener, opens(&bin.join("svrngs"), &data));
+    assert_eq!(opener, opens(&bin.join("svrngs"), &data, home.path()));
     let asked = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
     assert_eq!(asked.matches(LOADED).count(), 1, "{asked}");
 }
@@ -2147,7 +2158,7 @@ fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     let fixed = "/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
     let path = format!("{}:{fixed}", prefix.path().join("bin").display());
     assert_eq!(kept, [text(&svrngs), text(&data), path]);
-    assert_eq!(opener, opens(&svrngs, &data));
+    assert_eq!(opener, opens(&svrngs, &data, home.path()));
     assert_eq!(asked.matches(LOADED).count(), 1, "{asked}");
     let entry = svrngs::login::file(home.path());
     let menu = match cfg!(target_os = "macos") {
@@ -2172,6 +2183,76 @@ fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     assert!(started, "its own entry asked to start it: {asked}");
     assert_eq!(said, "", "nothing more to say");
     assert_eq!(std::fs::read(&entry).unwrap(), wrote, "written once");
+}
+
+/// **A LaunchAgent svrngs wrote runs its program only while it is there,
+/// and the opener, its program gone, removes what svrngs left only when
+/// the person says so** (login.rs `WHILE_THERE`, src/opener.sh): a package
+/// manager that removes svrngs takes nothing from the person's home. The
+/// agent's own line, run as launchd runs it, becomes the program while it
+/// is there; with it gone it exits 0, which launchd, told to start svrngs
+/// again only after another exit, does not try again. The opener then
+/// says svrngs is not on this Mac and asks; answered "Leave it", or with
+/// the dialog closed, it removes nothing; answered "Remove", it asks
+/// launchd to let the agent go and removes the agent and itself. Its
+/// `osascript` and `launchctl` are stubs. Planted, watched failing: the
+/// line as `[ -x "$0" ] && exec "$0"`, which exits 1 with the program gone,
+/// where launchd tries forever; the opener removing on any answer.
+#[cfg(target_os = "macos")]
+#[test]
+fn with_its_program_gone_the_agent_stops_and_the_opener_offers_to_remove_what_is_left() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let entry = svrngs::login::file(home.path());
+    let agent: serde_json::Value = plist::from_file(&entry).unwrap();
+    let line: Vec<&str> = agent["ProgramArguments"].as_array().unwrap()[..3]
+        .iter()
+        .map(|word| word.as_str().unwrap())
+        .collect();
+    let stubs = home.path().join("stubs");
+    let there = stubs.join("there");
+    executable(&there, "#!/bin/sh\necho the program\n");
+    let run = |program: &Path| {
+        let ran = std::process::Command::new(line[0])
+            .args(&line[1..])
+            .arg(program)
+            .output();
+        let ran = ran.unwrap();
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    assert_eq!(run(&there), (Some(0), "the program\n".into()));
+    assert_eq!(run(&stubs.join("gone")), (Some(0), String::new()));
+
+    std::fs::remove_file(&svrngs).unwrap();
+    executable(&stubs.join("osascript"), "#!/bin/sh\necho \"osascript $2\" >>\"$HOME/stubs/said\"\n[ -z \"$ANSWER\" ] && exit 1\necho \"button returned:$ANSWER\"\n");
+    let app = home.path().join("Applications/svrngs.app");
+    let open = |answer: &str| {
+        let opened = std::process::Command::new(app.join("Contents/MacOS/svrngs"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", stubs.display()))
+            .env("ANSWER", answer)
+            .status();
+        assert!(opened.unwrap().success(), "the opener, answered {answer:?}");
+        std::fs::read_to_string(stubs.join("said")).unwrap()
+    };
+    for kept in ["Leave it", ""] {
+        let asked = open(kept);
+        assert!(
+            asked.contains("osascript display dialog \"svrngs is not on this Mac any more"),
+            "{asked}"
+        );
+        assert!(entry.exists() && app.exists(), "kept, answered {kept:?}");
+        assert!(!asked.contains("bootout"), "{asked}");
+    }
+    let asked = open("Remove");
+    assert!(!entry.exists() && !app.exists(), "removed");
+    let let_go = format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid());
+    assert!(asked.ends_with(&let_go), "{asked}");
 }
 
 /// This account's id, as launchd names its domain.

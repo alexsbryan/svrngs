@@ -169,6 +169,16 @@ pub fn stopped(said: &str) -> Option<String> {
 const PATHS: &str =
     "/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
+/// What the LaunchAgent runs by `/bin/sh -c`, the program its last word:
+/// the program, while it is there. With the program gone, as after a
+/// package manager removed svrngs, it exits 0, and launchd, told to start
+/// svrngs again only after an exit that is not 0 (`KeepAlive`'s
+/// `SuccessfulExit`, as systemd's `Restart=on-failure`), tries no more
+/// until the next login or the next `svrngs`. Seen on macOS 27.2; with
+/// `[ -x "$0" ] && exec "$0"` it exits 1 and launchd tries forever.
+#[cfg(target_os = "macos")]
+const WHILE_THERE: &str = r#"[ -x "$0" ] || exit 0; exec "$0""#;
+
 /// `path` as an entry spells it: a path that is not UTF-8 is refused, never
 /// written as another.
 fn text(path: &Path) -> Result<&str, Error> {
@@ -197,10 +207,10 @@ pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Er
         let log = format!("{dir}/{}", crate::cli::LOG);
         let login = serde_json::json!({
             "Label": job::LOGIN_AGENT,
-            "ProgramArguments": [run],
+            "ProgramArguments": ["/bin/sh", "-c", WHILE_THERE, run],
             "EnvironmentVariables": { "PATH": paths, DIR: dir },
             "RunAtLoad": true,
-            "KeepAlive": true,
+            "KeepAlive": { "SuccessfulExit": false },
             "StandardOutPath": log,
             "StandardErrorPath": log,
         });
@@ -209,8 +219,15 @@ pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Er
         let script = app.join("MacOS/svrngs");
         std::fs::create_dir_all(app.join("MacOS"))?;
         std::fs::write(app.join("Info.plist"), "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>svrngs</string></dict></plist>\n")?;
-        let opens = format!("#!/bin/sh\n{DIR}=\"{dir}\" exec \"{run}\" open\n");
-        std::fs::write(&script, opens)?;
+        let named = format!(
+            "run=\"{run}\" dir=\"{dir}\" entry=\"{}\" label={}",
+            text(&entry)?,
+            job::LOGIN_AGENT
+        );
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\n{named}\n{}", include_str!("opener.sh")),
+        )?;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
         Ok("Applications")
     }
