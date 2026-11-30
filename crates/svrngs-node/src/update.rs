@@ -60,6 +60,11 @@ pub const UPDATED_BY: &str = "../lib/svrngs/updated-by";
 /// Said when [`UPDATED_BY`] is there but says nothing that can be read.
 const PACKAGED: &str = "svrngs updates with this computer's system updates.";
 
+/// What svrngs exits with when a newer svrngs is in place of it, for what
+/// keeps it running at login to start that one: non-zero, so systemd's
+/// `Restart=on-failure` does, as launchd's `KeepAlive` does on any exit.
+pub const REPLACED: i32 = 75;
+
 const LOCK_FILE: &str = "update.lock";
 const MAX_SUMS: usize = 64 * 1024;
 const MAX_SIG: usize = 4 * 1024;
@@ -167,6 +172,7 @@ pub enum Scope {
 /// warn; the next start tries again, as does the home page's Update.
 /// Neither runs on a timer, so nothing loops.
 pub async fn complete(dir: PathBuf) {
+    std::sync::LazyLock::force(&crate::plan::run::RAN_FROM);
     let missing = !keeper_installed();
     tracing::debug!(target: "update", missing, "update: at start, whether Keeper is missing beside this svrngs");
     if !missing {

@@ -3255,7 +3255,10 @@ checks the release key itself (`packaging/arch`). The updater stages both
 executables before replacing either, installs Keeper first, and records the
 release after both replacements. The daemon's Keeper commands require the
 same release build, so an interrupted replacement can be retried without
-run or lifecycle commands crossing the version boundary. The release
+run or lifecycle commands crossing the version boundary. A package
+replaces both under a svrngs that runs on: that svrngs, its Keeper not
+answering it and another file where it ran from, stops, and what keeps it
+at login starts the new one (`plan/run.rs` `replaced`). The release
 running is never put over itself: when it is the page's and its Keeper is
 missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
 the update puts that Keeper in place alone and nothing restarts. svrngs

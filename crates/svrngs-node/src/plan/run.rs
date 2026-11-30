@@ -11,9 +11,40 @@ use crate::{
     share::{self, Granted, Pid, ShareRefusal},
     uid::{Answering, Unread},
 };
-use std::{collections::BTreeSet, path::Path, process::Stdio};
+use std::path::{Path, PathBuf};
+use std::{collections::BTreeSet, process::Stdio, sync::LazyLock};
 
 pub(crate) const KEEPER: &str = "svrngs-keeper";
+
+/// The file a packaged svrngs runs from, by device and inode, as the disk
+/// had it when svrngs started (update.rs `complete` reads it then); none
+/// for a svrngs no package installed.
+pub(crate) static RAN_FROM: LazyLock<Option<(PathBuf, (u64, u64))>> =
+    LazyLock::new(|| ran_from(&std::env::current_exe().ok()?));
+
+/// [`RAN_FROM`], of the program at `exe`.
+pub fn ran_from(exe: &Path) -> Option<(PathBuf, (u64, u64))> {
+    crate::update::packaged(exe)?;
+    on_disk(exe).map(|file| (exe.to_path_buf(), file))
+}
+
+/// Whether another file is where the packaged svrngs of `ran` ran from, or
+/// none: the running program holds its own file, so another at its path is
+/// another svrngs, which the package put there. The svrngs started in its
+/// place runs from the file there is, so it is never replaced by this.
+pub fn replaced(ran: &Option<(PathBuf, (u64, u64))>) -> bool {
+    let now = ran.as_ref().map(|(exe, _)| on_disk(exe));
+    tracing::debug!(target: "plan", ?ran, ?now, "plan: the file a packaged svrngs ran from, against the one there now");
+    ran.as_ref()
+        .zip(now)
+        .is_some_and(|((_, was), now)| now != Some(*was))
+}
+
+fn on_disk(exe: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let file = std::fs::metadata(exe).ok()?;
+    Some((file.dev(), file.ino()))
+}
 
 /// Run is local only; it takes no share witness or access terms. It keeps
 /// nothing in a folder `data_dir` syncs; the keeper confirms a command a
@@ -59,10 +90,21 @@ pub(crate) async fn keeper<'a>(
     })
     .await;
     tracing::debug!(target: "plan", ?view, status = ?answer.as_ref().map(|out| out.as_ref().map(|o| o.status)), "plan: keeper answered");
+    // A package's own words for how it is installed again, else the line's.
+    let line = "Run the verified svrngs installer again to install both programs.";
+    let again = crate::update::packaged(&at).unwrap_or_else(|| line.into());
+    let said = |what: &str| Err(format!("Keeper is {what}. {again}"));
     match answer {
         Ok(Ok(out)) if out.status.success() => Ok(out.stdout),
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Err("Keeper is missing. Run the verified svrngs installer again to install both programs.".into()),
-        Ok(Ok(out)) if out.status.code() == Some(78) => Err("Keeper is from a different build. Run the verified svrngs installer again to install both programs.".into()),
+        // A package put a newer svrngs where this one ran from, its keeper
+        // with it: this one stops, and what keeps svrngs at login starts
+        // that one.
+        _ if replaced(&RAN_FROM) => {
+            tracing::info!(target: "plan", "plan: a package put another svrngs in place of this one, so this one stops for its login entry to start that one");
+            std::process::exit(crate::update::REPLACED)
+        }
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => said("missing"),
+        Ok(Ok(out)) if out.status.code() == Some(78) => said("from a different build"),
         _ => Err(RUN_UNREAD.into()),
     }
 }
