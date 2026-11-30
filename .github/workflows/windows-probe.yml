@@ -36,6 +36,14 @@ jobs:
         run: |
           # Users (S-1-5-32-545) and LOCAL SERVICE (S-1-5-19) write their output here.
           icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)M' '*S-1-5-19:(OI)(CI)M' | Out-Null
+          # A task stored with a password logs on as a batch job; grant Users the right.
+          wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
+          secedit /export /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $inf = Get-Content C:\sec.inf
+          if ($inf -match '^SeBatchLogonRight') { $inf = $inf -replace '^(SeBatchLogonRight = .*)$', '$1,*S-1-5-32-545' }
+          else { $inf = $inf -replace '^\[Privilege Rights\]$', "[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-545" }
+          $inf | Set-Content C:\sec.inf
+          secedit /configure /db C:\sec.sdb /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
           $users = @{}
           foreach ($u in 'probe-a', 'probe-b') {
             $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
@@ -56,22 +64,29 @@ jobs:
             }
             Start-ScheduledTask -TaskName $Name
           }
+          # 267011 is has-not-run and 267009 is running: neither is the probe's exit.
           function Wait-Task($Name) {
-            Start-Sleep 2
-            while ((Get-ScheduledTask -TaskName $Name).State -in 'Running', 'Queued') { Start-Sleep 1 }
-            $r = (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult
+            for ($i = 0; $i -lt 120; $i++) {
+              Start-Sleep 1
+              $r = (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult
+              if ((Get-ScheduledTask -TaskName $Name).State -eq 'Ready' -and $r -notin 267011, 267009) { break }
+            }
             "$Name exit: $r" | Tee-Object -Append C:\probe\exits.txt
-            Get-Content "C:\probe\$Name.txt" -ErrorAction SilentlyContinue
+            if ($r -eq 267011) {
+              Get-WinEvent -LogName Microsoft-Windows-TaskScheduler/Operational -MaxEvents 8 -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, Id, Message | Out-String | Tee-Object -Append C:\probe\exits.txt
+            }
+            if (Test-Path "C:\probe\$Name.txt") { Get-Content "C:\probe\$Name.txt" }
           }
           function Run-As($Name, $User, $ProbeArgs) { Start-As $Name $User $ProbeArgs; Wait-Task $Name }
           function Fixtures($Name) {
             for ($i = 0; $i -lt 30; $i++) {
-              $f = @(Select-String -Path "C:\probe\$Name.txt" -Pattern '^fixture: (inspect .*)$' -ErrorAction SilentlyContinue)
+              $f = @(if (Test-Path "C:\probe\$Name.txt") { Select-String -Path "C:\probe\$Name.txt" -Pattern '^fixture: (inspect .*)$' })
               if ($f.Count -eq 2) { return $f | ForEach-Object { $_.Matches[0].Groups[1].Value } }
               Start-Sleep 1
             }
             "could-not-judge: $Name printed no fixtures" | Tee-Object -Append C:\probe\exits.txt
-            Get-Content "C:\probe\$Name.txt" -ErrorAction SilentlyContinue
+            if (Test-Path "C:\probe\$Name.txt") { Get-Content "C:\probe\$Name.txt" }
           }
           foreach ($i in 1..3) { Run-As "probe-$i" probe-a '' }
           Run-As missing-canary probe-a --missing-canary
