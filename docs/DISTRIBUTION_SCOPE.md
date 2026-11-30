@@ -1,8 +1,11 @@
 # Package managers — scope for later work
 
-Status: scoped 2026-11-29, not started. The svrngs facts below were read in
-the code that day. What each package manager requires is from memory, not
-checked against its own documentation: check before building.
+Status: scoped 2026-11-29. The svrngs facts below were read in the code that
+day. Homebrew's were checked that day under Homebrew 7.0.16 on Linux, with a
+formula over V1.15.0's release files in a local tap: install, `brew test`,
+`brew style` and `brew audit --strict --online` passed, and a planted
+checksum was refused. Not yet run under Homebrew on a Mac. What the other
+package managers require is from memory: check before building.
 
 ## Why
 
@@ -34,11 +37,18 @@ svrngs writes its own login entry rather than use a package manager's
 service runner: it restarts itself by a fixed name (`sh.svrnme.svrngs` and
 `svrngs.service`, `crates/svrngs/src/cli.rs` `restart`), and a runner such
 as `brew services` would register another. The entry points at the
-package's stable path for the program (Homebrew's `opt` path), so an
-upgrade moves nothing.
+program as the person's PATH has it (Homebrew's `bin/svrngs`, a link
+Homebrew moves to each new version), so an upgrade moves nothing and
+svrngs knows no package manager's layout.
 
-This moves code from shell into svrngs, so it will ask for a size-budget
-raise; it has not been sized.
+It runs only for a svrngs a package installed (the `updated-by` marker) or
+the pasted line did (the `release` record), never for a build run by hand
+or a test. An entry that runs svrngs over another data folder is left as it
+is. On Arch the package's own unit stays, and the first `svrngs` enables it.
+
+This moves code from shell into svrngs: sized at 95 to 130 new lines of
+Rust against 8 to 10 leaving `web/install.sh`, so it asks for a size-budget
+raise.
 
 ## The flow from any package
 
@@ -78,16 +88,22 @@ About a day of work, most of it the first-run step.
 
 | Piece | Size |
 |---|---|
-| The formula: four URLs and checksums, installs `svrngs`, `svrngs-keeper` and the `updated-by` marker | about 40 lines |
-| A public tap repository | the operator creates or approves it, and names it |
-| `scripts/release.sh`: rewrite the formula's version and checksums, push to the tap | small |
+| The formula: four URLs and checksums, installs `svrngs`, `svrngs-keeper` and the `updated-by` marker | 53 lines, written and tested; its one home is the tap |
+| A public tap repository, named `homebrew-<name>` as Homebrew requires | the operator creates or approves it, and names it |
+| The bump at each release: rewrite the formula's four URLs and checksums from the signed `SHA256SUMS`, push the tap. `brew bump-formula-pr` cannot do a formula with a URL per system | a small script in the tap, as `svrngs-omarchy` bumps itself |
 | The first-run step | the real work; a budget raise |
 | Tests | the formula under Homebrew on Linux in the gate container; one run by hand on a clean Mac |
 
-To check while building: after `brew upgrade`, a running older svrngs is
-restarted onto the new one by the next svrngs command a person runs
-(`crates/svrngs/src/help.txt`, `restart`). Find whether anything restarts
-it when no command is run.
+The install line is the whole name, `brew install <owner>/<tap>/svrngs`.
+Homebrew trusts a tap of ours only when told to, and the whole name is how
+a person tells it; `brew upgrade svrngs` then works by the short name.
+
+After `brew upgrade`, nothing restarts a running older svrngs until the
+person runs a svrngs command (`crates/svrngs/src/help.txt`, `restart`) or
+logs in again, and until then it cannot run the newer `svrngs-keeper`
+beside it (`crates/svrngs-node/src/plan/run.rs`). The first-run work
+closes this: a packaged svrngs that finds its keeper from another build
+exits, and its login entry starts the new one.
 
 ## Code signing on macOS
 
