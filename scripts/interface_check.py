@@ -61,9 +61,6 @@ def main():
         print(git("diff", "--stat", "--patch", tag or "4b825dc642cb6eb9a060e54bf8d69288fbee4904", commit, "--", *HELD).stdout or "No change to the interface.")
         return 0
     first = git("log", "--diff-filter=A", "--format=%H", commit, "--", "scripts/interface_check.py").stdout.split()
-    if not first:
-        print("interface: the record is not committed yet, so no commit is judged")
-        return 0
     commits = changes(span, "--not", f"{first[-1]}^@")
     broken = [f"{c} changes a held file and its body gives no `Interface:` line" for c, b in commits if not SAID.search(b)]
     print(f"interface: {len(commits)} commits since {tag or 'the first'} change it" + "".join(f"\nBROKEN  {b}" for b in broken))
