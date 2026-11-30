@@ -602,8 +602,8 @@ connection's code, or at a lend's address by Play (above) (`crates/svrngs-node/s
 code is single-use and gone in a minute. Its GET serves fixed bootstrap
 code; an own-origin POST
 redeems it, and the bootstrap imports the returned HMAC key as a
-nonextractable key in that origin's IndexedDB. `svrngs open`, install.sh's
-opener and the home page's `/to` mint these opens. Cookies authorize nothing:
+nonextractable key in that origin's IndexedDB. `svrngs open`, the opener
+svrngs puts in place and the home page's `/to` mint these opens. Cookies authorize nothing:
 a different port on the same hostname shares cookies, not origin storage.
 
 **An open's code lets in only a browser this account runs.** Any account
@@ -1117,7 +1117,15 @@ holds it, the command succeeds with the home address read from the kept API
 port and says to run `svrngs open`, without launching a browser. A missing
 or unreadable address is refused rather than guessed. `svrngs open` starts
 svrngs where none runs, as `restart` does, and waits for it; so the one
-line a person reads opening svrngs is their page's. The address
+line a person reads opening svrngs is their page's. The first time, a
+svrngs that a package or the pasted line installed, with nothing keeping
+it at login, keeps itself: it writes its LaunchAgent on macOS or its
+`systemd --user` unit on Linux, naming the program as the person's PATH
+has it, and the opener that runs `svrngs open`, loads the entry, and says
+so (`login.rs`). An entry over this data directory that is not loaded, it
+loads; one over another data directory it never writes over; and a build
+someone runs by hand, with no package's marker and no record of the line,
+keeps nothing. The address
 alone grants no session; `open` remains the authenticated way into the page.
 A browser with none is refused with what that is and how to let it in:
 `svrngs open --print` shows an open and launches nothing, for a browser that
@@ -3192,13 +3200,16 @@ on mimalloc, since the malloc of zig's musl kept what svrngs freed
   profile a new terminal window reads, and says so;
 - joins the link as `svrngs join` does, and keeps the page it came from in
   `<data dir>/origin`, so a group made on the home page gets https links;
-- keeps svrngs running at login as the person (a LaunchAgent on macOS, a
-  `systemd --user` unit on Linux), and opens the home page.
+- opens the home page with `svrngs open`. svrngs, installed by the line,
+  then keeps itself running at login as the person (a LaunchAgent on
+  macOS, a `systemd --user` unit on Linux) and puts its opener in place,
+  the same code a package's svrngs runs (`login.rs`).
 
 Run again, it updates in place and joins nothing twice. With `--uninstall`
-where the link goes, it stops and takes away what it kept at login, the
-programs and the opener, and keeps the data dir and the profile's PATH line,
-saying each and how to remove it. Before removing svrngs it points to
+where the link goes, it stops and takes away what was kept at login, the
+programs, the opener and the record of what it installed, and keeps the
+rest of the data dir and the profile's PATH line, saying each and how to
+remove it. Before removing svrngs it points to
 **Stop** on the home page, which shows jobs created by Run even without
 a group; afterward, it points to reinstalling. Stop leaves the app's
 setup and files in place. Uninstall leaves those jobs and their data:

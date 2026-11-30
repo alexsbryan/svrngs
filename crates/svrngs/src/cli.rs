@@ -144,6 +144,7 @@ use svrngs_node::{Joined, Person};
 
 use crate::group::{self, Name, Seed};
 use crate::identity::{self, KeyError};
+use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
 use crate::share::{self, Share, ShareRefusal, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
@@ -1044,7 +1045,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 replace: asked.replace,
                 contract: theirs,
                 door: if availability == Availability::Keep
-                    && crate::login::kept_over(&home().unwrap_or_default(), &root)
+                    && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
                 {
                     run::door_return(None)
                 } else {
@@ -1328,7 +1329,7 @@ async fn within<T>(mut tried: impl AsyncFnMut() -> Option<T>) -> Option<T> {
 
 /// Where svrngs started apart from a terminal writes what it says
 /// ([`restart`]), as the login service's svrngs does.
-const LOG: &str = "svrngs.log";
+pub(crate) const LOG: &str = "svrngs.log";
 
 /// Why svrngs started over `root` never answered: its log says.
 fn unstarted(root: &Path) -> Refusal {
@@ -1340,23 +1341,34 @@ fn unstarted(root: &Path) -> Refusal {
 /// at login over `root`, as at logout and login; else this program
 /// started over it apart from this terminal, which may close, its words in
 /// `svrngs.log` there, as the login service keeps them, once the svrngs
-/// running there, if one, has stopped ([`stopped`]).
+/// running there, if one, has stopped ([`stopped`]). An installed svrngs
+/// that nothing keeps at login keeps itself first, and is started by that
+/// ([`login::step`]): never one launchd or systemd runs, which asks nothing
+/// to start it.
 async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
     use std::os::unix::{fs::MetadataExt as _, process::CommandExt as _};
     let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
-    let gui = format!("gui/{uid}/{LOGIN_AGENT}");
+    let home = home().unwrap_or_default();
+    let (domain, file) = (format!("gui/{uid}"), login::file(&home));
+    let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
+    // The entry loaded, so it runs now and at each login.
+    let load: &[&str] = match cfg!(target_os = "macos") {
+        true => &["bootstrap", &domain, &at],
+        false => &["--user", "enable", "--now", LOGIN_UNIT],
+    };
     let (manager, how): (_, &[&str]) = match (cfg!(target_os = "macos"), stop) {
         (true, true) => ("launchctl", &["kickstart", "-k", &gui]),
         (true, false) => ("launchctl", &["kickstart", &gui]),
         (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
-        (false, false) => ("systemctl", &["--user", "start", LOGIN_UNIT]),
+        (false, false) => ("systemctl", load),
     };
-    let kept = crate::login::kept_over(&home().unwrap_or_default(), root)
-        && Command::new(manager)
-            .args(how)
-            .output()
-            .is_ok_and(|o| o.status.success());
-    tracing::debug!(target: "cli", manager, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
+    let asked = |how: &[&str]| {
+        let did = Command::new(manager).args(how).output();
+        did.is_ok_and(|o| o.status.success())
+    };
+    let entry = login::entry(&home, root);
+    let kept = entry == Entry::Here && asked(how);
+    tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
     if kept {
         return Ok(());
     }
@@ -1369,13 +1381,37 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
             false => return Ok(()),
         }
     }
+    let mut svrngs = program(root)?;
+    // Only svrngs's own binary, in a home, keeps itself: a test's, which
+    // says how it starts one (`STARTS_AS`), is started by hand as before.
+    let exe = PathBuf::from(svrngs.get_program());
+    let own = STARTS_AS.get().is_none() && home.is_absolute();
+    let installed = own.then(|| Installed::of(&exe, root)).flatten();
+    let step = login::step(installed, entry);
+    let kept = match step {
+        Step::ByHand => Ok(false),
+        Step::Load => Ok(asked(load)),
+        Step::Write => {
+            let run = login::stable(&exe, &std::env::var_os("PATH").unwrap_or_default());
+            login::keep(&home, root, &run).map(|opener| {
+                let loaded = asked(load);
+                if loaded {
+                    println!("svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {opener}.", file.display());
+                }
+                loaded
+            })
+        }
+    };
+    tracing::debug!(target: "cli", ?installed, ?step, ?kept, "cli: restart — an installed svrngs nothing keeps at login keeps itself and puts its opener in place, one with an entry over this data dir loads it, and whether that started it; else this program does");
+    if matches!(kept, Ok(true)) {
+        return Ok(());
+    }
     let stuck = |e: std::io::Error| Refusal::from(Refused::Stuck(e.to_string()));
     let log = File::options()
         .create(true)
         .append(true)
         .open(root.join(LOG));
     let log = log.map_err(stuck)?;
-    let mut svrngs = program(root)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
     let started = said
         .stdin(std::process::Stdio::null())

@@ -1,44 +1,201 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What keeps svrngs running at login on this computer: its LaunchAgent on
 //! macOS, its systemd user unit on Linux, by the names svrngs-node's job.rs
-//! keeps (`LOGIN_AGENT`, `LOGIN_UNIT`).
+//! keeps (`LOGIN_AGENT`, `LOGIN_UNIT`). svrngs reads it to restart itself
+//! ([`entry`]), and the first time an installed svrngs is run where there
+//! is none, writes it and the opener beside it ([`step`], [`keep`];
+//! docs/DISTRIBUTION_SCOPE.md, "The prerequisite"), so a package and the
+//! pasted line end the same way, through this code.
 
+use std::io::Error;
 use std::path::{Path, PathBuf};
 
-use svrngs_node::job;
+use svrngs_node::{job, update};
 
-/// Whether what keeps svrngs running at login runs it over `root`: the
-/// `SVRNGS_DIR` its LaunchAgent or systemd unit names, else `~/.svrngs`,
-/// as a package's unit runs it. On Mac only a parsed plist may default.
-/// `svrngs restart` then restarts the svrngs over `root`, and no other.
-pub fn kept_over(home: &Path, root: &Path) -> bool {
-    let resolve = |dir: Option<&str>| {
-        std::fs::canonicalize(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
-    };
+/// How this svrngs came to be on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Installed {
+    /// By a package, whose marker is beside the program (`update::packaged`).
+    Package,
+    /// By the pasted line (web/install.sh), which keeps what it installed
+    /// in the data dir (`update::RELEASE_FILE`) before it opens svrngs.
+    Line,
+}
+
+impl Installed {
+    /// Read once, of the program at `exe` over the data dir `root`: none
+    /// for a build someone runs by hand, which keeps nothing at login.
+    pub fn of(exe: &Path, root: &Path) -> Option<Self> {
+        let line = root
+            .join(update::RELEASE_FILE)
+            .exists()
+            .then_some(Self::Line);
+        update::packaged(exe).map(|_| Self::Package).or(line)
+    }
+}
+
+/// What keeps svrngs running at login here, against one data dir: nothing;
+/// an entry that runs svrngs over that data dir; or an entry that runs it
+/// over another, or that can't be read, which svrngs never writes over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    None,
+    Here,
+    Elsewhere,
+}
+
+/// What a start of svrngs does about its login entry ([`step`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Write the entry and the opener, then load the entry.
+    Write,
+    /// Load the entry there is, as after the pasted line stopped it.
+    Load,
+    /// Neither: svrngs is started by this program, as before.
+    ByHand,
+}
+
+/// The step for a svrngs `installed` so, where `entry` keeps it: only an
+/// installed one keeps itself, and only where nothing keeps another.
+pub fn step(installed: Option<Installed>, entry: Entry) -> Step {
+    match (installed, entry) {
+        (None, _) | (_, Entry::Elsewhere) => Step::ByHand,
+        (Some(_), Entry::None) => Step::Write,
+        (Some(_), Entry::Here) => Step::Load,
+    }
+}
+
+/// `exe` as a login entry names it: the first folder of `path`, the
+/// person's `PATH`, whose `svrngs` is this same program. A package manager
+/// keeps that name on each new version, where the program's own file may
+/// be one version's and gone at the next. Else `exe` itself.
+pub fn stable(exe: &Path, path: &std::ffi::OsStr) -> PathBuf {
+    let real = exe.canonicalize().ok();
+    let same = |at: &PathBuf| at.is_absolute() && real.is_some() && at.canonicalize().ok() == real;
+    let mut named = std::env::split_paths(path).map(|dir| dir.join("svrngs"));
+    let found = named.find(same);
+    tracing::debug!(target: "cli", exe = %exe.display(), ?found, "cli: this program as a login entry names it, by the PATH's name for it, else its own file");
+    found.unwrap_or_else(|| exe.to_path_buf())
+}
+
+/// The entry's file under `home`, where launchd reads this account's
+/// agents and systemd its units.
+pub fn file(home: &Path) -> PathBuf {
+    match cfg!(target_os = "macos") {
+        true => home.join(format!("Library/LaunchAgents/{}.plist", job::LOGIN_AGENT)),
+        false => home.join(".config/systemd/user").join(job::LOGIN_UNIT),
+    }
+}
+
+/// The variable an entry names its data dir by, as svrngs reads it
+/// (cli.rs `data_dir`).
+const DIR: &str = "SVRNGS_DIR";
+
+/// What keeps svrngs running at login, against `root`: the data dir its
+/// entry names by [`DIR`], else `~/.svrngs`, as a package's unit runs it.
+/// The entry is [`file`]; on Linux, with none there, the unit systemd
+/// knows, which is a package's. `svrngs restart` restarts through an entry
+/// only when it is [`Entry::Here`].
+pub fn entry(home: &Path, root: &Path) -> Entry {
+    let at = file(home);
     #[cfg(target_os = "macos")]
-    let kept = {
+    let named = at.exists().then(|| {
         #[derive(serde::Deserialize)]
         struct Login {
             #[serde(rename = "EnvironmentVariables", default)]
             vars: std::collections::BTreeMap<String, plist::Value>,
         }
-        plist::from_file::<_, Login>(
-            home.join(format!("Library/LaunchAgents/{}.plist", job::LOGIN_AGENT)),
-        )
-        .map_err(std::io::Error::other)
-        .and_then(|mut login| match login.vars.remove("SVRNGS_DIR") {
-            Some(plist::Value::String(dir)) => resolve(Some(&dir)),
-            None => resolve(None),
-            _ => Err(std::io::Error::other("SVRNGS_DIR is not a plist string")),
-        })
+        let mut login: Login = plist::from_file(&at).map_err(Error::other)?;
+        match login.vars.remove(DIR) {
+            Some(plist::Value::String(dir)) => Ok(PathBuf::from(dir)),
+            None => Ok(home.join(".svrngs")),
+            _ => Err(Error::other("SVRNGS_DIR is not a plist string")),
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let known = || {
+        let mut systemctl = std::process::Command::new("systemctl");
+        let cat = systemctl.args(["--user", "cat", job::LOGIN_UNIT]).output();
+        let unit = cat.ok().filter(|unit| unit.status.success())?;
+        Some(String::from_utf8_lossy(&unit.stdout).into_owned())
     };
     #[cfg(not(target_os = "macos"))]
-    let kept = resolve(
-        std::fs::read_to_string(home.join(".config/systemd/user").join(job::LOGIN_UNIT))
-            .unwrap_or_default()
-            .split_once("SVRNGS_DIR")
-            .and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next()),
-    );
-    tracing::debug!(target: "cli", ?kept, root = %root.display(), "cli: the data dir svrngs is kept running over at login, against this command's");
-    kept.is_ok_and(|kept| root.canonicalize().is_ok_and(|here| here == kept))
+    let unit = std::fs::read_to_string(&at).ok().or_else(known);
+    #[cfg(not(target_os = "macos"))]
+    let named = unit.map(|unit| {
+        let dir = unit.split_once(DIR);
+        let dir = dir.and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next());
+        Ok::<_, Error>(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
+    });
+    let here = |dir: &PathBuf| dir.canonicalize().ok().zip(root.canonicalize().ok());
+    let entry = match &named {
+        None => Entry::None,
+        Some(Ok(dir)) if here(dir).is_some_and(|(kept, root)| kept == root) => Entry::Here,
+        Some(_) => Entry::Elsewhere,
+    };
+    tracing::debug!(target: "cli", ?named, root = %root.display(), ?entry, "cli: the data dir svrngs is kept running over at login, against this command's");
+    entry
 }
+
+/// Where what runs at login finds Podman (its installer's place, then
+/// Homebrew's) and the system's tools, after svrngs's own folder: launchd
+/// and systemd give it no shell's `PATH`.
+const PATHS: &str =
+    "/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// `path` as an entry spells it: a path that is not UTF-8 is refused, never
+/// written as another.
+fn text(path: &Path) -> Result<&str, Error> {
+    let not = || Error::other(format!("{} is not UTF-8", path.display()));
+    path.to_str().ok_or_else(not)
+}
+
+/// svrngs kept: the entry ([`file`]) that runs `program` over `root`
+/// whenever this person logs in, started again if it fails, its words in
+/// the data dir's log; and the opener, which runs `program`'s `open` over
+/// `root` so the home page opens again with no terminal, an app in the
+/// person's Applications on macOS and an entry in their applications menu
+/// on Linux. Each is what web/install.sh wrote before svrngs did. Where
+/// the opener is, in the person's words.
+pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Error> {
+    let (root, entry) = (std::path::absolute(root)?, file(home));
+    let (dir, run) = (text(&root)?, text(program)?);
+    let paths = format!("{}:{PATHS}", text(program.parent().unwrap_or(program))?);
+    std::fs::create_dir_all(entry.parent().unwrap_or(home))?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let log = format!("{dir}/{}", crate::cli::LOG);
+        let login = serde_json::json!({
+            "Label": job::LOGIN_AGENT,
+            "ProgramArguments": [run],
+            "EnvironmentVariables": { "PATH": paths, DIR: dir },
+            "RunAtLoad": true,
+            "KeepAlive": true,
+            "StandardOutPath": log,
+            "StandardErrorPath": log,
+        });
+        plist::to_file_xml(&entry, &login).map_err(Error::other)?;
+        let app = home.join("Applications/svrngs.app/Contents");
+        let script = app.join("MacOS/svrngs");
+        std::fs::create_dir_all(app.join("MacOS"))?;
+        std::fs::write(app.join("Info.plist"), "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>svrngs</string></dict></plist>\n")?;
+        let opens = format!("#!/bin/sh\n{DIR}=\"{dir}\" exec \"{run}\" open\n");
+        std::fs::write(&script, opens)?;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
+        Ok("Applications")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::fs::write(&entry, format!("[Unit]\nDescription=svrngs\n[Service]\nExecStart={run}\nEnvironment={DIR}={dir}\nEnvironment=PATH={paths}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"))?;
+        let shared = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty());
+        let menu = shared.map_or_else(|| home.join(".local/share"), PathBuf::from);
+        std::fs::create_dir_all(menu.join("applications"))?;
+        std::fs::write(menu.join("applications/svrngs.desktop"), format!("[Desktop Entry]\nType=Application\nName=svrngs\nExec=env \"{DIR}={dir}\" \"{run}\" open\n"))?;
+        Ok("applications menu")
+    }
+}
+
+#[cfg(test)]
+#[path = "login_tests.rs"]
+mod tests;
