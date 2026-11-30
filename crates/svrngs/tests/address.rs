@@ -1271,3 +1271,96 @@ async fn a_connection_nothing_takes_is_waited_for_no_longer_than_a_proof() {
         "{said}"
     );
 }
+
+/// A svrngs of `build` at 127.0.0.1, holding [`TOKEN`]: each connection's
+/// `POST /v1/proof` answered as svrngs answers it (api.rs `proved`), its
+/// proof for that connection's own two ends, the build named and a nonce
+/// given; then all it was sent on that connection, once it closes, sent
+/// to the receiver, one connection a message.
+fn newer_svrngs_here(build: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
+    let ours = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = ours.local_addr().unwrap().port();
+    let (tx, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for c in ours.incoming() {
+            let (mut c, tx) = (c.unwrap(), tx.clone());
+            std::thread::spawn(move || {
+                c.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let (mut got, mut buf, mut answered) = (Vec::new(), [0; 65536], false);
+                while let Ok(n @ 1..) = c.read(&mut buf) {
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).into_owned();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    let length = head.lines().find_map(|l| {
+                        let (name, value) = l.split_once(':')?;
+                        let named = name.eq_ignore_ascii_case("content-length");
+                        named.then(|| value.trim().parse::<usize>().ok())?
+                    });
+                    if answered || body.len() < length.unwrap_or(0) {
+                        continue;
+                    }
+                    let asked: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                    let challenge = serde_json::from_value(asked["challenge"].clone());
+                    let Ok(challenge) = challenge else { break };
+                    let (client, server) = (c.peer_addr().unwrap(), c.local_addr().unwrap());
+                    let proof = svrngs_node::api::proof(TOKEN, &challenge, client, server);
+                    let said = serde_json::json!({"proof": proof, "build": build, "nonce": "b".repeat(64)});
+                    let said = said.to_string();
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{said}",
+                        said.len()
+                    );
+                    answered = c.write_all(answer.as_bytes()).is_ok();
+                }
+                let _ = tx.send(String::from_utf8_lossy(&got).into_owned());
+            });
+        }
+    });
+    (port, heard)
+}
+
+/// **A newer svrngs already running is asked nothing by an older command,
+/// which says so and restarts nothing** (INTERFACE §9 item 6; cli.rs
+/// `Refused::Newer`, decided in `Here::asked`): svrngs at its address
+/// proves it holds the token and names a release after this command's,
+/// 99.0.0, and 1.100.0, newer by its numbers though not as text; and
+/// `svrngs open --print`, as the applications menu runs it, with the login
+/// service running svrngs over this data dir and launchctl and systemctl
+/// stubbed, exits 1 in the Newer words naming that build; the one
+/// connection made is sent `POST /v1/proof` alone, none of the token and
+/// no `authorization` (no code); and nothing is restarted. Planted,
+/// watched failing: the releases compared as text (1.100.0 restarted once
+/// and refused as Unrestarted), the Newer check skipped (the same for
+/// 99.0.0), and api.rs `proven` taking any build's proof (asked as you).
+#[test]
+fn a_newer_svrngs_running_is_asked_nothing_and_nothing_restarts() {
+    for build in ["99.0.0", "1.100.0"] {
+        let (stubs, (port, heard)) = (tempfile::tempdir().unwrap(), newer_svrngs_here(build));
+        let dir = data_dir_at(port);
+        kept_by_login(dir.path(), dir.path());
+        restarting(stubs.path(), "");
+        let (out, asked) = restarted(dir.path(), stubs.path());
+        let told = String::from_utf8_lossy(&out.stderr);
+        let words = format!("svrngs: The svrngs running here ({build}) is newer than this command ({}), so it was asked nothing: run `svrngs update`, then this again\n", svrngs_node::api::build());
+        assert_eq!(
+            (out.status.code(), told.as_ref()),
+            (Some(1), words.as_str()),
+            "{build}"
+        );
+        assert!(out.stdout.is_empty(), "{build}: {out:?}");
+        assert_eq!(asked, Vec::<String>::new(), "{build}: nothing restarted");
+        // Its sockets closed as it exited, so each connection's reader
+        // sees the close and sends what it heard.
+        let seen = heard
+            .recv_timeout(Duration::from_secs(10))
+            .expect("svrngs was asked");
+        sent_none_of_the_token(&seen);
+        assert!(seen.starts_with("POST /v1/proof HTTP/1.1\r\n"), "{seen}");
+        let requests = seen.matches(" HTTP/1.1\r\n").count();
+        assert_eq!(requests, 1, "{build}: asked after the proof: {seen}");
+        let more: Vec<String> = heard.try_iter().collect();
+        assert_eq!(more, Vec::<String>::new(), "{build}: another connection");
+    }
+}
