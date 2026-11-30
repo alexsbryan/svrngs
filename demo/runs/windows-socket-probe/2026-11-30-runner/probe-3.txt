@@ -1,0 +1,105 @@
+probe pid=1384 pointer-bits=64 elevated=0
+process pid=1384 start=134404851157277466
+process pid=1384 image=C:\probe\svrngs-socket-probe.exe
+process pid=1384 token=same-sid
+toolhelp pid=1384 parent=1508 image=svrngs-socket-probe.exe
+row live-canary af=2 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+snapshot live-canary af=2 tcp=0 module=0 match=1 own=1
+row first af=2 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157342654
+snapshot first af=2 tcp=0 module=1 match=1 own=1
+row again af=2 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157342654
+snapshot again af=2 tcp=0 module=1 match=1 own=1
+row second-udp af=2 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157342654
+snapshot second-udp af=2 tcp=0 module=1 match=1 own=1
+timestamp af=2 nonzero=1 stable=1 distinct-live=0
+snapshot bound-not-listening af=2 tcp=1 module=0 match=0 own=0
+snapshot bound-not-listening af=2 tcp=1 module=1 match=0 own=0
+row listening af=2 tcp=1 module=0 pid=1384 expected=1384 state=2 stamp=0
+snapshot listening af=2 tcp=1 module=0 match=1 own=1
+row listening af=2 tcp=1 module=1 pid=1384 expected=1384 state=2 stamp=134404851157357668
+snapshot listening af=2 tcp=1 module=1 match=1 own=1
+row before-accept af=2 tcp=1 module=0 pid=1384 expected=1384 state=5 stamp=0
+snapshot before-accept af=2 tcp=1 module=0 match=1 own=1
+row before-accept af=2 tcp=1 module=1 pid=1384 expected=1384 state=5 stamp=134404851157366684
+snapshot before-accept af=2 tcp=1 module=1 match=1 own=1
+row after-accept af=2 tcp=1 module=0 pid=1384 expected=1384 state=5 stamp=0
+snapshot after-accept af=2 tcp=1 module=0 match=1 own=1
+row after-accept af=2 tcp=1 module=1 pid=1384 expected=1384 state=5 stamp=134404851157366684
+snapshot after-accept af=2 tcp=1 module=1 match=1 own=1
+timing-us af=2 tcp=1 module=0 rows=57 n=500 p50=31.30 p95=33.50 max=93.90
+timing-us af=2 tcp=0 module=0 rows=15 n=500 p50=12.00 p95=13.60 max=41.00
+timing-us af=2 tcp=1 module=1 rows=57 n=500 p50=31.50 p95=33.90 max=67.40
+timing-us af=2 tcp=0 module=1 rows=15 n=500 p50=12.10 p95=13.10 max=43.50
+passed socket-controls af=2
+bind af=2 kind=tcp first=plain second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=tcp first=plain second=reuse bind-error=10013 listen-error=-1
+bind af=2 kind=tcp first=plain second=exclusive bind-error=10048 listen-error=-1
+bind af=2 kind=tcp first=reuse second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=tcp first=reuse second=reuse bind-error=0 listen-error=0
+bind af=2 kind=tcp first=reuse second=exclusive bind-error=10048 listen-error=-1
+bind af=2 kind=tcp first=exclusive second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=tcp first=exclusive second=reuse bind-error=10013 listen-error=-1
+bind af=2 kind=tcp first=exclusive second=exclusive bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=plain second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=plain second=reuse bind-error=10013 listen-error=-1
+bind af=2 kind=udp first=plain second=exclusive bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=reuse second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=reuse second=reuse bind-error=0 listen-error=-1
+row competing-bind af=2 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+row competing-bind af=2 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+snapshot competing-bind af=2 tcp=0 module=0 match=2 own=2
+delivery af=2 first=reuse second=reuse none=0 first-only=16 second-only=0 both=0
+bind af=2 kind=udp first=reuse second=exclusive bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=exclusive second=plain bind-error=10048 listen-error=-1
+bind af=2 kind=udp first=exclusive second=reuse bind-error=10013 listen-error=-1
+bind af=2 kind=udp first=exclusive second=exclusive bind-error=10048 listen-error=-1
+row live-canary af=23 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+snapshot live-canary af=23 tcp=0 module=0 match=1 own=1
+row first af=23 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157857018
+snapshot first af=23 tcp=0 module=1 match=1 own=1
+row again af=23 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157857018
+snapshot again af=23 tcp=0 module=1 match=1 own=1
+row second-udp af=23 tcp=0 module=1 pid=1384 expected=1384 state=0 stamp=134404851157857018
+snapshot second-udp af=23 tcp=0 module=1 match=1 own=1
+timestamp af=23 nonzero=1 stable=1 distinct-live=0
+snapshot bound-not-listening af=23 tcp=1 module=0 match=0 own=0
+snapshot bound-not-listening af=23 tcp=1 module=1 match=0 own=0
+row listening af=23 tcp=1 module=0 pid=1384 expected=1384 state=2 stamp=0
+snapshot listening af=23 tcp=1 module=0 match=1 own=1
+row listening af=23 tcp=1 module=1 pid=1384 expected=1384 state=2 stamp=134404851157864919
+snapshot listening af=23 tcp=1 module=1 match=1 own=1
+row before-accept af=23 tcp=1 module=0 pid=1384 expected=1384 state=5 stamp=0
+snapshot before-accept af=23 tcp=1 module=0 match=1 own=1
+row before-accept af=23 tcp=1 module=1 pid=1384 expected=1384 state=5 stamp=134404851157888269
+snapshot before-accept af=23 tcp=1 module=1 match=1 own=1
+row after-accept af=23 tcp=1 module=0 pid=1384 expected=1384 state=5 stamp=0
+snapshot after-accept af=23 tcp=1 module=0 match=1 own=1
+row after-accept af=23 tcp=1 module=1 pid=1384 expected=1384 state=5 stamp=134404851157888269
+snapshot after-accept af=23 tcp=1 module=1 match=1 own=1
+timing-us af=23 tcp=1 module=0 rows=26 n=500 p50=34.90 p95=43.80 max=76.60
+timing-us af=23 tcp=0 module=0 rows=9 n=500 p50=13.60 p95=14.40 max=59.80
+timing-us af=23 tcp=1 module=1 rows=26 n=500 p50=34.70 p95=36.00 max=96.90
+timing-us af=23 tcp=0 module=1 rows=9 n=500 p50=13.30 p95=14.00 max=42.20
+passed socket-controls af=23
+bind af=23 kind=tcp first=plain second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=tcp first=plain second=reuse bind-error=10013 listen-error=-1
+bind af=23 kind=tcp first=plain second=exclusive bind-error=10048 listen-error=-1
+bind af=23 kind=tcp first=reuse second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=tcp first=reuse second=reuse bind-error=0 listen-error=0
+bind af=23 kind=tcp first=reuse second=exclusive bind-error=10048 listen-error=-1
+bind af=23 kind=tcp first=exclusive second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=tcp first=exclusive second=reuse bind-error=10013 listen-error=-1
+bind af=23 kind=tcp first=exclusive second=exclusive bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=plain second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=plain second=reuse bind-error=10013 listen-error=-1
+bind af=23 kind=udp first=plain second=exclusive bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=reuse second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=reuse second=reuse bind-error=0 listen-error=-1
+row competing-bind af=23 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+row competing-bind af=23 tcp=0 module=0 pid=1384 expected=1384 state=0 stamp=0
+snapshot competing-bind af=23 tcp=0 module=0 match=2 own=2
+delivery af=23 first=reuse second=reuse none=0 first-only=16 second-only=0 both=0
+bind af=23 kind=udp first=reuse second=exclusive bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=exclusive second=plain bind-error=10048 listen-error=-1
+bind af=23 kind=udp first=exclusive second=reuse bind-error=10013 listen-error=-1
+bind af=23 kind=udp first=exclusive second=exclusive bind-error=10048 listen-error=-1

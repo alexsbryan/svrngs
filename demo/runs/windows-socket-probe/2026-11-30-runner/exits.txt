@@ -1,0 +1,12 @@
+probe-1 exit: 0
+probe-2 exit: 0
+probe-3 exit: 0
+missing-canary exit: 1
+hold-a-1-by-probe-a exit: 0
+hold-a-1-by-probe-b exit: 0
+hold-a-2-by-probe-a exit: 0
+hold-a-2-by-probe-b exit: 0
+hold-service-1-by-probe-a exit: 0
+hold-service-1-by-probe-b exit: 0
+hold-service-2-by-probe-a exit: 0
+hold-service-2-by-probe-b exit: 0

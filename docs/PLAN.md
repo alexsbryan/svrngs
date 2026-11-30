@@ -23,6 +23,13 @@ keeps it alive and starts it again; sharing survives its restarts. The queue is
 package of its own in `apps/`; svrngs's half is naming the job and renewing
 its lend. The design is svrn-docs `rings/current/KEEP_IT_RUNNING_RELEASE.md`.
 
+**Native Windows x64, on its own branch** (operator, 2026-11-29: "kick off
+Windows support work in our lean scrappy startup fashion"): issue #6 on
+`windows`. Step 1 ran on a GitHub Windows runner
+(`demo/runs/windows-socket-probe/README.md`); next is a node that builds
+natively, joins and reads, and refuses to lend until `uid.rs` has a Windows
+reader. Its demo is the issue's recorded run from the packaged build.
+
 **Our own relay, on its own branch** (operator, 2026-11-18: "Let's start a
 branch off main and ralph this Plan up"): the queue `ralph/next/relay-commons/`
 on `ralph/relay-commons`. It is the six units of svrn-docs
@@ -588,7 +595,6 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 | the phone's app on the App Store: an organization's developer account, since guideline 5.4 holds a VPN app to one, its data declaration, and TestFlight's external review first (ROAD_TO_IOS_GA §5, §6 v1 and GA); until then the house gets it by TestFlight's internal testers or an ad hoc build | the organization's enrollment (D-U-N-S) completes and the ios queue's recorded run passes |
 | Android: `VpnService`, a foreground service, Doze (svrn-docs `rings/current/PHONE_REPLICA.md` §6) | a group asks for it, counted, once the iPhone app is on the App Store |
 | a chat's own door: a package that posts a group's link for a person, names a group for its channel, or follows a channel's members (E0's, at tag `e0-bot`, DESIGN §3) | a group asks for one that a pasted link cannot answer, counted |
-| Windows | a group asks |
 | automatic failover for an app Give keeps: today a takeover is always a person's yes, offered once the keeper has not copied the app for fifteen minutes (`apps/give/fold`, `GONE`); a house rule in canon would let the group say when a computer takes it over unasked (svrn-docs `rings/current/GIVE.md` §10) | a group asks for it, as a house rule |
 | shipping a kept app's write-ahead log: a copy is minutes old, every 5 minutes and one at each clean stop (`apps/give/src/keep.rs`, `EVERY`), so a takeover loses what was written since the last | a group loses data it cared about to a takeover, counted |
 | members carrying an app's image: a takeover pulls the card's pinned digest from its registry, and members carry state only (GIVE.md §10) | a takeover fails because the registry was down, counted |

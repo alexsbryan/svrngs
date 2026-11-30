@@ -1,10 +1,40 @@
 # Windows x64 socket ownership spike ([#6](https://github.com/alexsbryan/svrngs/issues/6))
 
-Windows runtime: **never ran** as of 2026-11-29. The standalone probe was
-cross-compiled and linked as a Windows x64 executable (Clang 23.1.3,
-Windows SDK 10.0.26100, warnings as errors). On Fedora, x86_64 QEMU and
-`/dev/kvm` are available to the lab user. Both the user and read-only system
-libvirt guest lists were empty. A Windows x64 guest or PC is still needed.
+Windows runtime: **ran** on 2026-11-30, on a GitHub `windows-2025` runner
+(Windows Server 2025 Datacenter 10.0.26100, MSVC 19.52.37029), workflow
+`.github/workflows/windows-probe.yml`, run
+[46350910096](https://github.com/alexsbryan/svrngs/actions/runs/46350910096).
+Its output is in `2026-11-30-runner/`. Server is not desktop Windows: the
+same reads on a Windows 11 PC are still owed.
+
+## Run 2026-11-30: what the output shows
+
+| Observation | Result (`2026-11-30-runner/`) |
+| --- | --- |
+| Controls | default run exited 0 three times, unelevated as standard user `probe-a`; `--missing-canary` saw its live row, then exited 1 (`exits.txt`) |
+| Owning PID from another account | visible: `probe-b` reads `probe-a`'s and LOCAL SERVICE's rows, TCP and UDP, v4 and v6, `OWNER_PID` and `OWNER_MODULE` alike (`hold-*-by-probe-b.txt`) |
+| Process from another account | `OpenProcess` refused, error 5: no start time, no SID. Toolhelp still gives image and parent. Same account reads start, image and `same-sid` (`hold-a-1-by-probe-a.txt`) |
+| UDP create timestamp | nonzero and stable, but **not per socket**: two live UDP sockets share one stamp (`distinct-live=0` in every run), and a holder's v4 and v6 UDP rows share it too. It cannot tell a rebound socket from the first |
+| TCP while bound, not listening | no row in either table |
+| Server row before `accept` | already `ESTABLISHED` (state 5) on the exact tuple, owned by the listener's PID; unchanged after `accept` (one process: a different accepting process is unproven) |
+| Competing binds, one account | only `SO_REUSEADDR` on both succeeds (TCP binds **and** listens; UDP binds). Plain or exclusive first refuses (10048); reuse after plain or exclusive gets 10013. The UDP pair shows as two rows; 16/16 datagrams reached the first socket |
+| One table read, warmed | TCP p50 31-44 us for 55-57 rows (v4); UDP p50 12-14 us for 9-15 rows; max under 200 us. The runner's tables are small |
+
+For `uid.rs` this means: same-account ownership is provable (PID, then
+`GetProcessTimes` and token SID); another account's program is a visible PID
+and a refusal, labelled as another account and never proof; the process birth
+time, not the UDP stamp, is the identity; two `SO_REUSEADDR` rows on one port
+are ambiguous and hold the lend closed.
+
+## Native build, the same run's `cargo` job
+
+Rust 1.95.0, Visual Studio 18.12.1 (`2026-11-30-runner/cargo/`). `cargo check
+--workspace --all-targets` and `cargo build --release -p svrngs` fail on two
+things only: `svrngs-db/build.rs:51` refuses the target (cr-sqlite's partial
+link and symbol localization are ELF and Mach-O), and `svrngs-keeper`'s Unix
+file metadata in `given.rs` and `kept.rs`. `cargo build --release -p iroh -p
+rustls-platform-verifier` passes natively. The same blockers show cross-checked
+from Linux with `cargo xwin`.
 
 ## Run on Windows x64
 

@@ -1,0 +1,12 @@
+probe pid=8892 pointer-bits=64 elevated=0
+row fixture af=2 tcp=1 module=0 pid=7064 expected=7064 state=2 stamp=0
+snapshot fixture af=2 tcp=1 module=0 match=1 own=1
+row fixture af=2 tcp=0 module=0 pid=7064 expected=7064 state=0 stamp=0
+snapshot fixture af=2 tcp=0 module=0 match=1 own=1
+row fixture af=2 tcp=1 module=1 pid=7064 expected=7064 state=2 stamp=134404851392994883
+snapshot fixture af=2 tcp=1 module=1 match=1 own=1
+row fixture af=2 tcp=0 module=1 pid=7064 expected=7064 state=0 stamp=134404851392990067
+snapshot fixture af=2 tcp=0 module=1 match=1 own=1
+process pid=7064 open-error=5
+toolhelp pid=7064 parent=8672 image=svrngs-socket-probe.exe
+passed fixture-pid-visibility
