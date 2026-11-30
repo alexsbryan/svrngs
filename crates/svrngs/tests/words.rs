@@ -260,6 +260,7 @@ fn most(
 fn the_troubleshooting_guide_quotes_what_svrngs_says() {
     let files = [
         "crates/svrngs/src/cli.rs",
+        "crates/svrngs/src/refusal.rs",
         "crates/svrngs/src/share.rs",
         "web/install.sh",
         "crates/svrngs-node/src/api.rs",

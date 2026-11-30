@@ -100,7 +100,7 @@ fn release_signed_by(dir: &Path, seed: u8) -> PathBuf {
 /// **A release the release key did not sign is refused, in words that
 /// name the page and the fix, exit 1, and nothing is replaced**: a page
 /// whose sums are signed by another key. Planted, watched failing:
-/// update.rs `UpdateError::judged` without BadSignature (exit 3, said as
+/// update/refusal.rs `UpdateError::judged` without BadSignature (exit 3, said as
 /// could-not-judge).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_release_the_release_key_did_not_sign_is_refused_and_nothing_replaced() {
