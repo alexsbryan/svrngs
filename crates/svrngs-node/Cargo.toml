@@ -169,9 +169,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 libc = "0.2"
 
 # The same instrument on Windows: GetProcessTimes and the peak working set,
-# by the windows-sys the lock already holds.
+# by the windows-sys the lock already holds; and Ctrl-Break, by which
+# tests/kept.rs asks a member to stop.
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_System_Threading", "Win32_System_ProcessStatus"] }
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Console"] }
 
 [lints.clippy]
 empty_line_after_doc_comments = "allow"

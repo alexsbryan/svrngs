@@ -165,16 +165,19 @@ pub async fn asked_to_stop() {
             }
         }
     };
-    // Windows closing this console, or shutting down.
+    // Windows closing this console, or shutting down; or Ctrl-Break, which
+    // another program sends one it started in a process group of its own
+    // (GenerateConsoleCtrlEvent), as SIGTERM is sent on Unix (operator,
+    // 2026-11-30): Windows has no other ask to stop.
     #[cfg(windows)]
     let term = async {
-        use tokio::signal::windows::{ctrl_close, ctrl_shutdown};
-        match (ctrl_close(), ctrl_shutdown()) {
-            (Ok(mut close), Ok(mut down)) => {
-                tokio::select! { _ = close.recv() => {}, _ = down.recv() => {} }
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+        match (ctrl_close(), ctrl_shutdown(), ctrl_break()) {
+            (Ok(mut close), Ok(mut down), Ok(mut brk)) => {
+                tokio::select! { _ = close.recv() => {}, _ = down.recv() => {}, _ = brk.recv() => {} }
             }
             _ => {
-                tracing::warn!(target: "node", "node: Windows's close and shutdown cannot be waited on, so it stops this process with its endpoint open");
+                tracing::warn!(target: "node", "node: Windows's close, shutdown and Ctrl-Break cannot be waited on, so it stops this process with its endpoint open");
                 std::future::pending::<()>().await
             }
         }
@@ -186,7 +189,7 @@ pub async fn asked_to_stop() {
             Ok(()) => tracing::debug!(target: "node", "node: asked to stop by Ctrl-C"),
             Err(e) => tracing::warn!(target: "node", error = %e, "node: Ctrl-C cannot be waited on, so stopping now"),
         },
-        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM, or Windows closing its console or shutting down"),
+        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM, or Windows's Ctrl-Break, closing its console or shutting down"),
     }
 }
 
