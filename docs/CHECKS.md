@@ -63,7 +63,8 @@ check.sh's `group of 25` holds a group's core size (svrn-docs
 rings/current/RING_OF_25.md §3): 25 real nodes in one process over
 loopback, 5 asleep, in release, each workflow a test in
 `crates/svrngs-node/tests/scale.rs` run by name. N and the asleep are
-constants there, never read from the environment, so every run asserts the
+constants in `tests/common/ring_of_25.rs`, never read from the
+environment, so every run asserts the
 same counts; times and bytes are printed as `RING` readings and never
 asserted, and the only waits are the product's own. Every round is one the
 test runs, each computer's own loop stopped, so a count of exchanges is

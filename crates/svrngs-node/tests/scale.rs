@@ -1489,12 +1489,11 @@ async fn ring_wake() {
 // dials): none is a claim. A home page on a group of 25 (W6) needs a
 // browser and is not here.
 
-/// The group the gate holds: 25 computers.
-const GROUP_OF: usize = 25;
-
-/// Of them asleep, endpoints closed: a group with closed laptops is the
-/// usual one.
-const ASLEEP_IN_IT: usize = 5;
+// N and the asleep, in one home with the browser's home page on this
+// group (common/ring_of_25.rs).
+#[path = "common/ring_of_25.rs"]
+mod ring_of_25;
+use ring_of_25::{ASLEEP_IN_IT, GROUP_OF};
 
 /// Whom `lends`, a read by some computer, named as not saying what they
 /// lend, by any of its four lists.
