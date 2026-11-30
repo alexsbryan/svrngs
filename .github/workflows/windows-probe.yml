@@ -110,7 +110,7 @@ jobs:
 
   cargo:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -142,6 +142,12 @@ jobs:
         run: |
           cargo test --locked -p svrngs-db --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/test-db.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-db.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, the node and the command
+        continue-on-error: true
+        run: |
+          cargo test --locked -p svrngs-node -p svrngs --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-node.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: svrngs.exe runs
         continue-on-error: true

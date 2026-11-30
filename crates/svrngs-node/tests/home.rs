@@ -9,7 +9,11 @@
 //! a test's stub is origins.rs's (`head_on`, harness 2); a key's or an
 //! account's try, the port probe and the resolver still reach a loopback
 //! port, as svrngs asks them there.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 #[path = "common/on_wire.rs"]
@@ -1257,6 +1261,7 @@ async fn a_lend_is_signed_in_with_svrngs_from_the_home_page() {
 /// #103): with Alex's groups unlistable, a lent page's `/svrngs-reads` is
 /// svrngs's `fault`, never "nothing is lent here". Watched failing first,
 /// at 2e6edc7's `shared_with`, which read it as no group: 404 `unlent`.
+#[cfg(unix)]
 #[tokio::test]
 async fn groups_that_cannot_be_read_are_said_so() {
     use std::os::unix::fs::PermissionsExt;

@@ -491,6 +491,7 @@ fn made_by_alex(body: &serde_json::Value) -> serde_json::Value {
 /// so the home page can say
 /// this computer could not read who is in the group. Red at 09e1484,
 /// which read it `removed: false`.
+#[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_not_read_as_not_removed() {
     use std::os::unix::fs::PermissionsExt;

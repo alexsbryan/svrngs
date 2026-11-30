@@ -1,6 +1,7 @@
 //! Every path, including the symlink target, is in a test-owned temporary tree.
 use super::*;
 
+#[cfg(unix)]
 #[tokio::test]
 async fn reads_writes_and_deletes_cannot_follow_a_parent_outside_the_opened_root() {
     let sandbox = tempfile::tempdir().unwrap();

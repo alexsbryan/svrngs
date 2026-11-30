@@ -273,6 +273,7 @@ fn untold(made: &Borrow, heard: &super::common::Said, extra: &str) {
 /// borrowed as is 404. Every request went on one connection to A. No
 /// trace carries the link. Planted, watched failing: the origin signing
 /// with the computer's own key (403).
+#[cfg(unix)]
 #[tokio::test]
 async fn reach_opens_a_borrowed_lend_as_nobody_on_one_connection() {
     let (heard, _heard) = heard("debug");

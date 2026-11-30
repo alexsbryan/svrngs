@@ -17,7 +17,8 @@
 //! it puts `~/.local/bin` on that shell's PATH, once. Where the claim is
 //! install.sh's own, the line runs with no listener: a `curl` stub answers
 //! the page's files, and svrngs is a stand-in that starts no node ([`line`]).
-
+// install.sh is a Unix shell installer; Windows has its own (issue #6, step 3).
+#![cfg(unix)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../svrngs-node/tests/browser/harness.rs"]
 #[macro_use]
@@ -138,6 +139,7 @@ fn site(sums: Option<&str>) -> tempfile::TempDir {
 
 /// [`site`], its svrngs `stand_in`, a script by that name, where one is
 /// given, else this build's.
+#[cfg(unix)]
 fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
     let site = tempfile::tempdir().unwrap();
     std::fs::copy(
@@ -223,6 +225,7 @@ fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
 /// (5 of 5 on real launchd, 2026-11-06). `open` keeps the address; `uname`, when `uname`
 /// is given, names another platform; and `sh` is dash where this computer
 /// has it, Debian's `/bin/sh`, which holds install.sh to POSIX.
+#[cfg(unix)]
 fn stubs(home: &Path, uname: Option<&str>) -> PathBuf {
     let stubs = home.join("stubs");
     std::fs::create_dir_all(&stubs).unwrap();
@@ -956,6 +959,7 @@ async fn joining_places_the_groups_folder() {
 const PAGE: &str = "http://127.0.0.1:4000/";
 const PUBLISHER: &str = "https://github.com/alexsbryan/svrngs/releases/latest/download/";
 
+#[cfg(unix)]
 fn executable(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
     std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -1020,6 +1024,7 @@ fn line(
 /// [`line`], with `tools` where its `PATH` looks after the stubs, in place
 /// of this computer's own folders, and then no checker's stand-in added:
 /// what checks the release is what `tools` holds ([`stock`]).
+#[cfg(unix)]
 fn line_on(
     site: &Path,
     link: &str,
@@ -1238,6 +1243,7 @@ fn default_install_takes_the_installer_and_archive_from_the_publisher_manifest()
 /// program in this computer's own folders but those named `without`, by a
 /// link in `dir`, for a `PATH` of the stubs and this alone. So a test says
 /// which checker a newcomer's computer has, whatever this one has.
+#[cfg(unix)]
 fn stock(dir: &Path, without: &[&str]) {
     for folder in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] {
         for tool in std::fs::read_dir(folder).into_iter().flatten().flatten() {

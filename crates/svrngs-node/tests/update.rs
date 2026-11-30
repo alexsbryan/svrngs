@@ -56,6 +56,7 @@ fn tarball(dir: &Path, name: &str, bytes: &[u8]) -> Vec<u8> {
 }
 
 /// A tarball whose `svrngs` is a symlink, never a file this computer runs.
+#[cfg(unix)]
 fn symlink_tarball(dir: &Path, name: &str) -> Vec<u8> {
     let src = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink("/etc/passwd", src.path().join("svrngs")).unwrap();
@@ -291,6 +292,7 @@ async fn a_tarball_not_the_page_s_is_refused_read_with_no_socket() {
 /// Refused, the binary stays. Planted: the regular-file check skipped
 /// (update.rs `apply_at`); the link followed (`metadata` for
 /// `symlink_metadata`), its target put in place.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_tarball_whose_svrngs_is_a_symlink_is_refused_read_with_no_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -404,6 +406,7 @@ async fn a_svrngs_a_package_updates_never_replaces_itself() {
 /// download** (update.rs `apply_at`): its folder read-only, Refused
 /// naming why, the tarball never asked of the page, the binary kept.
 /// Planted: the write asked only after the download (the tarball asked).
+#[cfg(unix)]
 #[tokio::test]
 async fn a_svrngs_that_cannot_write_beside_itself_is_refused_before_the_download() {
     use std::os::unix::fs::PermissionsExt;

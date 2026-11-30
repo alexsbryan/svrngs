@@ -6,7 +6,11 @@
 //! no pass;
 //! `--open` lets both through; a computer in no group is refused the verb.
 //! Planted: every key let through, as an open relay would.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../svrngs-node/tests/browser/harness.rs"]
 #[macro_use]
@@ -653,6 +657,7 @@ impl std::io::Write for Kept {
 /// computer is reached traces that it could not list them, and a relay for
 /// Sam's groups is refused as their not being readable, not as Sam being in
 /// none. Planted: the directory's error read as no groups, as before.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn groups_that_cannot_be_read_are_said_so_never_taken_as_none() {
     use std::os::unix::fs::PermissionsExt;

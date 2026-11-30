@@ -7,7 +7,11 @@
 //! on one wire (common/on_wire.rs; docs/CHECKS.md, harness 3), no
 //! endpoint, as `folders.rs` stands them up; a lent service still listens
 //! on a loopback port, as a person's does, and the door dials it there.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 use common::heard;

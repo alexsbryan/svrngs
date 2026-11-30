@@ -6,7 +6,11 @@
 //! (`demo/runs/start/2026-10-13/README.md` §3 (a) 5). And another program
 //! holding that address, said in the command's words, never a new one
 //! taken in silence. The program, as a person runs it.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -810,6 +814,7 @@ async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token
 /// command run with [`restarted`] has, so no real one is reached: each
 /// writes what it was asked to `said`, and to a restart of svrngs, as
 /// `svrngs restart` asks it, runs `then`.
+#[cfg(unix)]
 fn restarting(stubs: &Path, then: &str) {
     use std::os::unix::fs::PermissionsExt;
     let said = stubs.join("said");
@@ -888,6 +893,7 @@ fn kept_by_login(home: &Path, dir: &Path) {
 /// over the data dir, at its address. Planted, watched failing: dd2efe63
 /// refused, "the svrngs running here is older than this command: run
 /// `svrngs restart`", and asked for no restart.
+#[cfg(unix)]
 #[test]
 fn an_older_svrngs_is_restarted_once_then_asked() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -937,6 +943,7 @@ fn an_older_svrngs_is_restarted_once_then_asked() {
 /// over it, and the command restarts nothing, sends none of the token and
 /// says something other than svrngs answers there (exit 1). Planted,
 /// watched failing: 4ece5ae5 restarted svrngs for it.
+#[cfg(unix)]
 #[test]
 fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -969,6 +976,7 @@ fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
 /// failing: 4ece5ae5 restarted the login service's svrngs; 0ba18ef9 said
 /// "cannot read or keep this computer's token" with no token, and "stop
 /// that svrngs where it runs (Ctrl-C)" with one.
+#[cfg(unix)]
 #[test]
 fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
     for token in [true, false] {
@@ -1006,6 +1014,7 @@ fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
 /// sends none of the token, and says so (exit 3). Planted, watched failing:
 /// 96ea3da7 read any failure to take the lock as an older svrngs holding
 /// it, and asked for a restart.
+#[cfg(unix)]
 #[test]
 fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

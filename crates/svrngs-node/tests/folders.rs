@@ -6,7 +6,11 @@
 //! loopback, each node reached by the addresses seeded in the others'
 //! lookup. A holder whose bytes and pauses a test scripts (`Held`) is a
 //! key on the wire (`Wire::holder`), answering on in-memory pipes.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 #[path = "common/computers.rs"]
@@ -214,6 +218,7 @@ async fn a_synced_file_is_served_by_a_member_who_did_not_write_it_and_to_no_one_
 /// a link to a file beside it and a file of its own; the file reaches Ben,
 /// the link's target never does. Red with the walk following links (sy-1's
 /// `follow-links`, group folders' B7): the target reaches Ben as `link.bin`.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_link_in_a_synced_directory_is_not_followed() {
     let group = Group::new().await;
@@ -677,6 +682,7 @@ async fn a_synced_folder_is_one_group_s() {
 /// left on his disk. Red with the record read as placing nothing when it
 /// cannot be read (`admission(ns).ok()`, #119): Ben's apply deletes it,
 /// "the record placing nothing there".
+#[cfg(unix)]
 #[tokio::test]
 async fn a_group_whose_record_cannot_be_read_is_said_so_never_read_as_none() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -1041,6 +1047,7 @@ struct Held {
 }
 
 impl Held {
+    #[cfg(unix)]
     async fn new(
         root: &Path,
         held: (iroh_blobs::Hash, u64),
@@ -1130,6 +1137,7 @@ impl Held {
 /// writer with one file, and is empty once the file is on disk. Planted: `waiting`
 /// never recorded in the step (synced.rs `step`); the tally counting
 /// `Unfetched::NotWritten` in `NoHolder`'s place (synced.rs `apply`).
+#[cfg(unix)]
 #[tokio::test]
 async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
     let ra = tempfile::tempdir().unwrap();
@@ -1179,6 +1187,7 @@ async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
 /// directory can be written. Planted: a write failure
 /// answered as `Unfetched::NoHolder` (synced.rs `fetch_placed`); every
 /// unwritten file tallied as waiting on its writer (synced.rs `apply`).
+#[cfg(unix)]
 #[tokio::test]
 async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -1222,6 +1231,7 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
 /// encoding one byte flipped. Ana's fetch refuses it naming Ben and the
 /// mismatch, and her directory never holds the file. Planted: the get's error not said in the refusal (folder.rs
 /// `fetch`); the holder not named in it (folder.rs `hold`).
+#[cfg(unix)]
 #[tokio::test]
 async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
     let (said, _heard) = heard("folder=debug");
@@ -1271,6 +1281,7 @@ async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
 /// part within [`svrngs_node::node::ANSWER_WITHIN`] of the last; Ana's
 /// directory holds the file, byte for byte. Planted: the bound on the whole fetch, not renewed
 /// by a part (folder.rs `fetch`); `ANSWER_WITHIN` under a part's pause.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wire() {
     let ra = tempfile::tempdir().unwrap();
@@ -1299,6 +1310,7 @@ async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wi
 /// directory holds the file within 15 s, with no OS event under it, no act
 /// and no restart (syp-5's S3). Planted: the retry out (synced.rs, the step's `retry`); its first wait,
 /// `RETRY_FIRST`, past the test's 15 s.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wire() {
     let ra = tempfile::tempdir().unwrap();

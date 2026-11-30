@@ -279,7 +279,8 @@ fn key(seed: u8) -> PublicKey {
 
 /// This process's processor time so far, user and system, and its peak
 /// resident memory in bytes as the platform reports it (bytes on macOS,
-/// kilobytes on Linux).
+/// kilobytes on Linux, the peak working set's bytes on Windows).
+#[cfg(unix)]
 fn usage() -> (f64, i64) {
     // SAFETY: `getrusage` writes one `rusage` it is given a valid pointer
     // to; a zeroed `rusage` is a valid value of that plain C struct.
@@ -290,6 +291,33 @@ fn usage() -> (f64, i64) {
     };
     let secs = |tv: libc::timeval| tv.tv_sec as f64 + tv.tv_usec as f64 / 1e6;
     (secs(ru.ru_utime) + secs(ru.ru_stime), ru.ru_maxrss as i64)
+}
+
+#[cfg(windows)]
+fn usage() -> (f64, i64) {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let mut t = [FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    }; 4];
+    let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    // SAFETY: each call writes only the structs it is given valid pointers
+    // to, of the sizes it is told; zeroed counters are a valid plain struct.
+    let (read, m) = unsafe {
+        let mut m: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        let [c, e, k, u] = &mut t;
+        let read = GetProcessTimes(GetCurrentProcess(), c, e, k, u) != 0
+            && K32GetProcessMemoryInfo(GetCurrentProcess(), &mut m, size) != 0;
+        (read, m)
+    };
+    assert!(read, "this process's times and memory are read");
+    let secs =
+        |f: FILETIME| (u64::from(f.dwHighDateTime) << 32 | u64::from(f.dwLowDateTime)) as f64 / 1e7;
+    (secs(t[2]) + secs(t[3]), m.PeakWorkingSetSize as i64)
 }
 
 fn cpu_secs() -> f64 {

@@ -162,6 +162,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
 
+# The same instrument on Windows: GetProcessTimes and the peak working set,
+# by the windows-sys the lock already holds.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading", "Win32_System_ProcessStatus"] }
+
 [lints.clippy]
 empty_line_after_doc_comments = "allow"
 cloned_ref_to_slice_refs = "allow"

@@ -116,11 +116,9 @@ fn taking_until_killed() {
 /// Plant, watched failing: a set kept and committed before its rows are
 /// merged, in a transaction of their own (the copy claims sets whose rows
 /// it lacks, and never equals the member's).
-#[cfg(unix)]
 #[test]
 fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
     use std::io::{BufRead as _, Write as _};
-    use std::os::unix::process::ExitStatusExt as _;
     use std::sync::mpsc::RecvTimeoutError;
     use std::time::Duration;
     let dir = tempfile::tempdir().unwrap();
@@ -190,8 +188,13 @@ fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
         }
         let ended = child.wait().unwrap();
         let log = std::fs::read_to_string(&log).unwrap_or_default();
+        // SIGKILL on Unix; std's kill on Windows is TerminateProcess, exit code 1.
+        #[cfg(unix)]
+        let killed = std::os::unix::process::ExitStatusExt::signal(&ended) == Some(9);
+        #[cfg(windows)]
+        let killed = ended.code() == Some(1);
         assert!(
-            ended.signal() == Some(9) || done && ended.success(),
+            killed || done && ended.success(),
             "run {run} took sets until killed: {ended:?}\n{log}"
         );
         if done {

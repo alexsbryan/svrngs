@@ -9,7 +9,11 @@
 //! a prompt — never the command line — and found in no log line and no file
 //! but its own 0600 store. Nodes in one process, no relay, for the first;
 //! the program, for the second.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
 mod made;
