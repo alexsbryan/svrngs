@@ -34,7 +34,12 @@ unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
 # `upgrade`, new on 2026-11-27: 33 s warm and 99 s after a product change
 # on the Mac, but cold it builds v1.13.3 (3 min 29 s that day) and this
 # build in target/upgrade/ first, so 240.
-slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; *) echo 60 ;; esac; }
+# `group of 25`, new on 2026-11-30, has no passing run yet: its runs summed
+# from the ring's readings at 25 with 5 asleep (svrn-docs rings/current/
+# RING_OF_25_READINGS_2026-11-30.log: a join 16 s, the admitter away 33 s,
+# a wake 22 s) and the lend's and removal's reads and steps, about 3 s and
+# 4 s each, come to about 120 s, so 120 until its first runs set it.
+slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, a directory emptied
@@ -98,7 +103,7 @@ if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
 if [ "${1:-}" = --touched ]; then plan=$(python3 scripts/touched.py "${@:2}") || exit 1; eval "$plan"; fi
 # What a step could not judge, and the conformance canary's verdicts: kept
 # from this check alone.
-rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-*
+rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-* target/group-of-25
 # Actual Redis/Lua lifecycle and WebKit/CSS evidence, never replaced by fixtures.
 step "page integration" ${SVRNGS_RUN:-} node web/tests/run.mjs integration
 # Then the test targets `cargo test` skips (`test = false`), which
@@ -116,6 +121,31 @@ step "canaries" cargo test --quiet --workspace --test canaries
 # ignored instrument. Its reading is printed, passed or failed.
 step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact an_idle_round_is_under_the_ceiling --nocapture
 ! reached "ceiling canary" || grep -h '^CEILING' /tmp/svrngs-check.$$ | sed 's/^/           /' | grep . || { echo "never-ran  ceiling canary: no CEILING reading, so no test of that name ran"; failed=1; }
+# The group of 25 (svrn-docs rings/current/RING_OF_25.md §3; docs/CHECKS.md,
+# "The group of 25"): 25 real nodes in one process over loopback, 5 of them
+# asleep, in release beside the ceiling canary, whose build it shares; each
+# workflow a test in scale.rs, by name. A join heard by every awake computer
+# after its admitter's one round (W1), with C3, its exchanges one per awake
+# computer but the admitter, and C4, an idle step of everyone moving no act;
+# a woken computer listed by every awake one after its own round (W3); a lend
+# read by every awake computer after one round, and its end (W4), with C1, a
+# read's asks N - 1, and C2, its connections 2 an awake computer; a removed
+# member answered by no awake computer after the remover's round (W5).
+# Counts are asserted, never times or bytes: each test prints its RING
+# reading, said here, passed or failed. Every round is one the test runs,
+# each computer's own loop stopped, so C3 counts those, not the rounds a
+# stored act wakes in the product (node.rs `on_write`). A join heard with
+# its admitter away (W2) is a known failure (docs/CHECKS.md): run after the
+# rest, its verdict said below, never a pass, and failing the gate once it
+# passes, so the fix's commit drops its mark. A home page on a real group of
+# 25 (W6) needs a browser and is not here.
+step "group of 25" sh -c 'cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round; s=$?; mkdir -p target/group-of-25; cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_with_its_admitter_away >target/group-of-25/known-failure.txt 2>&1; exit $s'
+! reached "group of 25" || { [ "$(grep -c '^RING' /tmp/svrngs-check.$$)" = 4 ] && grep -h '^RING' /tmp/svrngs-check.$$ | sed 's/^/           /'; } || { echo "never-ran  group of 25: not four RING readings, so not every test of its names ran"; failed=1; }
+if reached "group of 25"; then known=target/group-of-25/known-failure.txt
+  if grep -q '^test result: ok. 1 passed' "$known"; then echo "failed     group of 25, known failure W2 (a join heard with its admitter away): it passes now, so its fix's commit drops its #[ignore] mark (docs/CHECKS.md, \"A known failure\")"; failed=1
+  elif grep -q '^test result: FAILED. 0 passed; 1 failed' "$known"; then echo "known-failure group of 25 W2 (a join heard with its admitter away), failed as known: $(grep -m1 -o 'W2: [^{]*' "$known")"
+  else echo "never-ran  group of 25, known failure W2: no verdict from its test, as $known says"; failed=1; fi
+fi
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The page in a browser, by name: it builds the page, runs a relay

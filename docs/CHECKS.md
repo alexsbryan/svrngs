@@ -55,7 +55,24 @@ is right, run and said, never passed: a Node law as node:test's `todo`
 (its failure fails no run, and node prints it under `todo`), a Rust test
 `#[ignore]`d with "known failure" in its reason and its `docs/seams.tsv`
 row `ignored`, run by name with `--ignored`. The fix's commit drops the
-mark.
+mark. A step that runs one says its verdict apart (`known-failure`), and
+fails once it passes, so the mark is dropped and never left on a pass.
+
+### The group of 25
+
+check.sh's `group of 25` holds a group's core size (svrn-docs
+rings/current/RING_OF_25.md §3): 25 real nodes in one process over
+loopback, 5 asleep, in release, each workflow a test in
+`crates/svrngs-node/tests/scale.rs` run by name. N and the asleep are
+constants there, never read from the environment, so every run asserts the
+same counts; times and bytes are printed as `RING` readings and never
+asserted, and the only waits are the product's own. Every round is one the
+test runs, each computer's own loop stopped, so a count of exchanges is
+those rounds, not what a stored act wakes in the product (node.rs
+`on_write`). A join with its admitter away (W2) is its known failure. A
+home page on a group of 25 (W6) needs a browser and is not in it. Its
+tests cross Q, P and C (a read's 3 s for each ask): `fragile`, so the
+touched tier never runs them.
 
 ### The touched tier
 
