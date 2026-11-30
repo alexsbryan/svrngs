@@ -98,6 +98,8 @@ mod magnets;
 mod borrow;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
+// A group of three: "not listed yet" clears by itself.
+mod unheard;
 
 /// svrngs itself, as each person's computer runs it ([`svrngs`]).
 #[test]

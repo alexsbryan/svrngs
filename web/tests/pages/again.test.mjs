@@ -1001,6 +1001,43 @@ test('the door is judged again when the page is shown again', async () => {
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
+// scenes::unheard::unheard::chromium: bo's computer
+// has not heard of ada's yet, so what bo lends is "not listed yet"; with
+// nothing done on the page, the group is asked again (GROUP's `later`,
+// held here on `clock`) until bo's has heard, and the line is gone, no
+// read waiting after. Planted: group-reading.js with no `later`, the line
+// stays and nothing waits to ask again. A known failure until GROUP asks
+// again while anyone is unheard: node:test's `todo` runs it and says it,
+// and its failure fails no run.
+test(
+  'a computer that has not heard of yours yet is asked again until it has',
+  {
+    todo: 'known failure: GROUP reads a group once a round, so nothing asks again',
+  },
+  async () => {
+    const time = clock();
+    try {
+      const people = [row('ada', ADA, 'started'), row('bo', BO)];
+      const unheard = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
+      const held = { unheard: [unheard] };
+      const answers = ada({ people });
+      answers['GET /v1/lends?namespace=house'] = () => lends({ unheard: held.unheard });
+      const at = await home(answers);
+      const said = () => at.all('#home p').map(shown).join('\n');
+      assert.match(said(), /bo’s computer has not heard of yours yet/);
+      assert.equal(time.held().length, 1, `asked again later: ${at.lines().join('\n')}`);
+      held.unheard = [];
+      time.run();
+      await at.settle();
+      assert.doesNotMatch(said(), /has not heard of yours yet/);
+      assert.deepEqual(time.held(), [], 'nothing is asked again once every computer has heard');
+      assert.deepEqual([at.went, at.unanswered], [[], []]);
+    } finally {
+      time.restore();
+    }
+  },
+);
+
 // pages::members::ten_screen_ticks_never_read_asking_again: house on a
 // screen, `/?screen=house`; once its door is drawn, ada lit and bo off,
 // the screen reads the group ten times more by itself (SCREEN's `tick`, a
