@@ -347,7 +347,13 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
     // The offerer's channel, offered; the node's answer taken; the loop on
     // a thread of its own, as a page's is.
     let node_key = *node.endpoint().id().as_bytes();
-    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    // At the address the node answers from, as a page on the room's network
+    // is: Windows sends nothing from loopback to it (os error 10051, run
+    // 46498345419), where Linux delivers it.
+    let at = svrngs_node::network::here()
+        .address
+        .unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+    let socket = UdpSocket::bind((at, 0)).unwrap();
     let mut rtc = RtcConfig::new().build(Instant::now());
     rtc.add_local_candidate(Candidate::host(socket.local_addr().unwrap(), "udp").unwrap());
     let mut change = rtc.sdp_api();
