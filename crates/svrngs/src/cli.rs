@@ -125,6 +125,7 @@ use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
 use svrngs_node::home::WHEN;
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
+use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
 use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
@@ -1341,12 +1342,12 @@ fn unstarted(root: &Path) -> Refusal {
 async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
     use std::os::unix::{fs::MetadataExt as _, process::CommandExt as _};
     let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
-    let gui = format!("gui/{uid}/sh.svrnme.svrngs");
+    let gui = format!("gui/{uid}/{LOGIN_AGENT}");
     let (manager, how): (_, &[&str]) = match (cfg!(target_os = "macos"), stop) {
         (true, true) => ("launchctl", &["kickstart", "-k", &gui]),
         (true, false) => ("launchctl", &["kickstart", &gui]),
-        (false, true) => ("systemctl", &["--user", "restart", "svrngs.service"]),
-        (false, false) => ("systemctl", &["--user", "start", "svrngs.service"]),
+        (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
+        (false, false) => ("systemctl", &["--user", "start", LOGIN_UNIT]),
     };
     let kept = kept_over(root)
         && Command::new(manager)
@@ -1455,7 +1456,7 @@ fn kept_over(root: &Path) -> bool {
             #[serde(rename = "EnvironmentVariables", default)]
             vars: std::collections::BTreeMap<String, plist::Value>,
         }
-        plist::from_file::<_, Login>(home.join("Library/LaunchAgents/sh.svrnme.svrngs.plist"))
+        plist::from_file::<_, Login>(home.join(format!("Library/LaunchAgents/{LOGIN_AGENT}.plist")))
             .map_err(std::io::Error::other)
             .and_then(|mut login| match login.vars.remove("SVRNGS_DIR") {
                 Some(plist::Value::String(dir)) => resolve(Some(&dir)),
@@ -1465,7 +1466,7 @@ fn kept_over(root: &Path) -> bool {
     };
     #[cfg(not(target_os = "macos"))]
     let kept = resolve(
-        std::fs::read_to_string(home.join(".config/systemd/user/svrngs.service"))
+        std::fs::read_to_string(home.join(".config/systemd/user").join(LOGIN_UNIT))
             .unwrap_or_default()
             .split_once("SVRNGS_DIR")
             .and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next()),

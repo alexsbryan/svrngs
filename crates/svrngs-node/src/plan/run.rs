@@ -196,7 +196,7 @@ pub fn door_return(pid: Option<u32>) -> Return {
     }
     #[cfg(not(target_os = "macos"))]
     match pid {
-        None => service_return("svrngs.service"),
+        None => service_return(job::LOGIN_UNIT),
         Some(pid) => match job::of(pid, crate::uid::mine().ok()) {
             Some(Answer::Job { unit, .. }) => service_return(&unit),
             _ => Return::Unknown,

@@ -48,6 +48,15 @@ pub enum Scope {
 /// A unit read now to renew, or why it can't be.
 pub type Read = Result<Now, &'static str>;
 
+/// What keeps svrngs itself running at login, by the one name each system
+/// knows it by: launchd's label for its agent, and systemd's user unit.
+/// `svrngs restart` asks them by these (svrngs `cli.rs`), a lend kept
+/// through restarts is granted against them (`mac.rs`, plan/run.rs), and
+/// packaging/arch ships the unit by its name; web/install.sh spells both in
+/// shell, and svrngs's tests/install.rs holds the three to these.
+pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
+pub const LOGIN_UNIT: &str = "svrngs.service";
+
 /// The unit of the user manager of `uid` whose cgroup `path` (a `0::`
 /// line of `/proc/<pid>/cgroup`) lies in: the first that isn't a slice
 /// below `user@<uid>.service`, when it is a service; none for a scope (a

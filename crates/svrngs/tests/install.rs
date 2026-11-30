@@ -35,6 +35,7 @@ use std::time::Duration;
 
 use svrngs::group::Name;
 use svrngs_node::invite::ORIGIN_FILE;
+use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::link::Origin;
 use svrngs_node::update::RELEASE_FILE;
 use svrngs_node::RailAct;
@@ -1951,6 +1952,28 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
             "{said}"
         );
     }
+}
+
+/// **One name each for what keeps svrngs running at login** (svrngs-node
+/// job.rs `LOGIN_AGENT`, `LOGIN_UNIT`): install.sh spells both in shell,
+/// and the Arch package ships its unit by the second, so `svrngs restart`
+/// asks the one each wrote. Planted, watched failing: `LOGIN_UNIT` as
+/// "svrngs-door.service", which neither spells.
+#[test]
+fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
+    let repo = harness::repo();
+    let read = |file: &str| std::fs::read_to_string(repo.join(file)).unwrap();
+    let unit = LOGIN_UNIT.strip_suffix(".service").unwrap();
+    let shell = format!("label=\"{LOGIN_AGENT}\"\nunit={unit}\n");
+    assert!(read("web/install.sh").contains(&shell), "not {shell}");
+    let shipped = format!("packaging/arch/{LOGIN_UNIT}");
+    assert!(repo.join(&shipped).is_file(), "no {shipped}");
+    let placed =
+        format!("install -Dm644 {LOGIN_UNIT} \"$pkgdir/usr/lib/systemd/user/{LOGIN_UNIT}\"");
+    assert!(
+        read("packaging/arch/PKGBUILD").contains(&placed),
+        "{placed}"
+    );
 }
 
 /// `svrngs restart` asks what keeps svrngs running to restart it (cli.rs
