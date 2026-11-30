@@ -1387,10 +1387,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A WebRTC peer on Windows goes on past WSAECONNRESET, a send that reached
 # no port, as ICE judges each candidate (+4). 30,152. Drawn so far: +522.
 # Left: +278.
+# A UDP program on IPv6 is refused on Windows, whose tables don't say if
+# it takes IPv4 too, said as UdpUntold (+4). 30,156. Drawn so far: +526.
+# Left: +274.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30153,
+    ".": 30157,
 
     "js": 9078,
 

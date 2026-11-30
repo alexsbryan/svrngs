@@ -968,7 +968,10 @@ fn a_connected_socket_names_a_flow_only_as_this_account_s_in_its_own_cgroup() {
 fn a_udp_socket_on_every_ipv6_address_is_reached_as_it_takes_ipv4_or_not() {
     let dual = Serving::new("dual", None);
     let approved = approved(Raw::Udp, &dual, Some(dual.pid())).unwrap();
-    assert_eq!(approved.at.to_string(), "127.0.0.1", "dual");
+    // Windows's tables don't tell the two apart: each is read as IPv6's
+    // alone (uid.rs `sockets`), which `share` refuses, said.
+    let reached = if cfg!(windows) { "::1" } else { "127.0.0.1" };
+    assert_eq!(approved.at.to_string(), reached, "dual");
     let (read, took) = port(Raw::Udp, dual.1, None).unwrap();
     assert_eq!(binding::check(Some(&approved), &read, &took), Ok(()));
     let alone = Serving::new("v6only", None);

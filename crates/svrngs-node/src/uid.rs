@@ -876,8 +876,12 @@ pub fn mine() -> Result<u32, &'static str> {
 /// held by its pid's process where that is this account's ([`ours`]), else
 /// by none; and for the door's connection, the process holding its server
 /// end, then its parents ([`up`]), as a Mac's. Ids name a socket in this
-/// read alone. A socket on every IPv6 address is taken as dual, so it is
-/// judged for 127.0.0.1 too.
+/// read alone. A TCP socket on every IPv6 address is taken as dual, so it
+/// is judged for 127.0.0.1 too, and its dial says if it isn't. A UDP one is
+/// taken as IPv6's alone: the tables don't say, a socket there takes IPv6
+/// alone unless its program says otherwise, and a datagram sent where it
+/// isn't heard says nothing, so `share` refuses it, said (UdpUntold;
+/// operator, 2026-11-30).
 #[cfg(windows)]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let listed = rows(raw == Raw::Tcp).map_err(Unread::Failed)?;
@@ -889,7 +893,7 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
         cgroup: None,
         holders: ours(r.pid).into_iter().collect(),
         at: r.local.ip(),
-        dual: r.local.is_ipv6() && r.local.ip().is_unspecified(),
+        dual: raw == Raw::Tcp && r.local.is_ipv6() && r.local.ip().is_unspecified(),
         peer: Peer::Unread,
     };
     let sockets = on.enumerate().map(socket).collect();

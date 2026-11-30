@@ -289,6 +289,8 @@ pub enum ShareRefusal {
     Elsewhere(NonZeroU16, std::net::IpAddr),
     #[error("svrngs can't share UDP port {0}: svrngs sends a UDP share's datagrams to 127.0.0.1, and the program there doesn't listen on it. Have it listen on 127.0.0.1, or on every address, then share it again.")]
     UdpOnIpv6(NonZeroU16),
+    #[error("svrngs can't share UDP port {0}: the program there listens on IPv6, and Windows doesn't say whether it also takes datagrams sent to 127.0.0.1, where svrngs sends a UDP share's. Have it listen on 127.0.0.1, or on every IPv4 address, then share it again.")]
+    UdpUntold(NonZeroU16),
     #[error("svrngs can't share UDP port {0}: the program there listens on every address and lets other programs listen on the port beside it, so on a Mac svrngs can't keep the share to it alone. Have it listen on 127.0.0.1 for svrngs, then share it again.")]
     UdpBeside(NonZeroU16),
     #[error("svrngs can't share port {0}: what answers on port {0} changed; choose it again.")]
@@ -379,6 +381,10 @@ pub fn approve(
         Err(Refused::Stopped) => Err(ShareRefusal::Stopped(port)),
         Err(Refused::Another) => Err(ShareRefusal::AlsoListens(port)),
         Err(Refused::Elsewhere(at)) => Err(ShareRefusal::Elsewhere(port, at)),
+        // Windows reads no socket as IPv6-only or dual (uid.rs `sockets`).
+        Ok(a) if raw == Raw::Udp && a.at.is_ipv6() && cfg!(windows) => {
+            Err(ShareRefusal::UdpUntold(port))
+        }
         Ok(a) if raw == Raw::Udp && a.at.is_ipv6() => Err(ShareRefusal::UdpOnIpv6(port)),
         Ok(_) if raw == Raw::Udp && read.beside => Err(ShareRefusal::UdpBeside(port)),
         Ok(a) if shown.is_some_and(|t| t != token(&a)) => Err(ShareRefusal::Changed(port)),
