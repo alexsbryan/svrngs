@@ -1390,10 +1390,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A UDP program on IPv6 is refused on Windows, whose tables don't say if
 # it takes IPv4 too, said as UdpUntold (+4). 30,156. Drawn so far: +526.
 # Left: +274.
+# UdpUntold taken back: Windows lists a dual socket in IPv4's table too,
+# so an IPv6-only one is UdpOnIpv6 there, as elsewhere (-4). 30,152.
+# Drawn so far: +522. Left: +278.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30157,
+    ".": 30153,
 
     "js": 9078,
 

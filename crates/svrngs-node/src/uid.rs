@@ -878,10 +878,10 @@ pub fn mine() -> Result<u32, &'static str> {
 /// end, then its parents ([`up`]), as a Mac's. Ids name a socket in this
 /// read alone. A TCP socket on every IPv6 address is taken as dual, so it
 /// is judged for 127.0.0.1 too, and its dial says if it isn't. A UDP one is
-/// taken as IPv6's alone: the tables don't say, a socket there takes IPv6
-/// alone unless its program says otherwise, and a datagram sent where it
-/// isn't heard says nothing, so `share` refuses it, said (UdpUntold;
-/// operator, 2026-11-30).
+/// each row as it is: a dual one is listed in IPv4's table too, at 0.0.0.0,
+/// and an IPv6-only one in IPv6's alone (run 46498345419), which `share`
+/// refuses, said, as a datagram sent where it isn't heard says nothing
+/// (UdpOnIpv6; operator, 2026-11-30).
 #[cfg(windows)]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let listed = rows(raw == Raw::Tcp).map_err(Unread::Failed)?;
