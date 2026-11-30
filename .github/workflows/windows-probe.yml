@@ -232,7 +232,8 @@ jobs:
         run: |
           New-Item -ItemType Directory logs | Out-Null
           $package, $target, $name = $env:FOCUS -split ' ', 3
-          cargo test --locked -p $package --test $target --target x86_64-pc-windows-msvc -- --exact $name --nocapture 2>&1 | Tee-Object logs/focus.txt
+          $which = if ($target -eq 'lib') { @('--lib') } else { @('--test', $target) }
+          cargo test --locked -p $package @which --target x86_64-pc-windows-msvc -- --exact $name --nocapture 2>&1 | Tee-Object logs/focus.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/focus.txt
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -47,8 +47,8 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         // Windows moves no file SQLite holds open, so a restore closes it first.
         #[cfg(windows)]
         drop(db.conn().open.0.take());
-        for (step, from, to) in moves(&path, &copy, &old).into_iter().take(made) {
-            step(from, to).unwrap();
+        for (n, (step, from, to)) in moves(&path, &copy, &old).into_iter().take(made).enumerate() {
+            step(from, to).unwrap_or_else(|e| panic!("move {n}, {} to {}: {e}", from.display(), to.display()));
         }
         drop((db, states));
         let states = States::new(dir.path(), SigningKey::from_bytes(&[1; 32]));
