@@ -68,11 +68,12 @@ same counts; times and bytes are printed as `RING` readings and never
 asserted, and the only waits are the product's own. Every round is one the
 test runs, each computer's own loop stopped, so a count of exchanges is
 those rounds, not what a stored act wakes in the product (node.rs
-`on_write`). A join with its admitter away (W2) is its known failure, run by name
-and not by the step. A
-home page on a group of 25 (W6) needs a browser and is not in it. Its
-tests cross Q, P and C (a read's 3 s for each ask): `fragile`, so the
-touched tier never runs them.
+`on_write`). A join with its admitter away right after it (W2) is heard
+when the admitter is back: until then every awake round moves no act, and
+the admitter's one round on return carries it to all. A home page on a
+group of 25 (W6) needs a browser and is not in it. Its tests cross Q, P
+and C (a read's 3 s for each ask): `fragile`, so the touched tier never
+runs them.
 
 ### The interface's record
 

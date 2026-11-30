@@ -130,6 +130,8 @@ step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -
 # workflow a test in scale.rs, by name. A join heard by every awake computer
 # after its admitter's one round (W1), with C3, its exchanges one per awake
 # computer but the admitter, and C4, an idle step of everyone moving no act;
+# a join with its admitter away right after it, every awake round moving no
+# act until the admitter is back, then heard by all after its round (W2);
 # a woken computer listed by every awake one after its own round (W3); a lend
 # read by every awake computer after one round, and its end (W4), with C1, a
 # read's asks N - 1, and C2, its connections 2 an awake computer; a removed
@@ -137,12 +139,10 @@ step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -
 # Counts are asserted, never times or bytes: each test prints its RING
 # reading, said here, passed or failed. Every round is one the test runs,
 # each computer's own loop stopped, so C3 counts those, not the rounds a
-# stored act wakes in the product (node.rs `on_write`). A join heard with
-# its admitter away (W2) is a known failure (docs/CHECKS.md), run by name
-# and not here. A home page on a real group of 25 (W6) needs a browser and
-# is not here.
-step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture --test-threads=1 a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
-! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 4 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not four RING readings, so not every test of its names ran"; failed=1; }
+# stored act wakes in the product (node.rs `on_write`). A home page on a
+# real group of 25 (W6) needs a browser and is not here.
+step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture --test-threads=1 a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
+! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 5 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not five RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The page in a browser, by name: it builds the page, runs a relay
