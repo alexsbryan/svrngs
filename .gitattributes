@@ -1,0 +1,6 @@
+# Every file checked out as the bytes committed, on every system: Git on
+# Windows (core.autocrlf, true on GitHub's runners) would write CRLF, and
+# what the build embeds (include_str!, the pages whose hashes a release
+# signs) would differ from Linux's and a Mac's. Diff still tells text by
+# its content.
+* -text
