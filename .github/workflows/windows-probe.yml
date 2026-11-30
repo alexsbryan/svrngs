@@ -174,6 +174,12 @@ jobs:
           cargo check --locked --workspace --all-targets --target x86_64-pc-windows-msvc --keep-going 2>&1 | Tee-Object logs/check.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/check.txt
           if ($LASTEXITCODE) { exit 1 }
+      - name: cargo clippy, the packages Windows ships
+        continue-on-error: true
+        run: |
+          cargo clippy --locked -p svrngs -p svrngs-node -p svrngs-db --all-targets --target x86_64-pc-windows-msvc -- -D warnings 2>&1 | Tee-Object logs/clippy.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/clippy.txt
+          if ($LASTEXITCODE) { exit 1 }
       - name: cargo build --release, svrngs
         continue-on-error: true
         run: |
