@@ -11,6 +11,25 @@
 
 ## 1. Order of work
 
+**One interface, and the behaviors under it, tested** (operator,
+2026-11-30: "let's make this our documented working plan"). Everything a
+person or an app relies on is declared in one directory,
+`crates/svrngs-interface/`: commands, flags, the words a refusal says, exit
+codes, and each route's method, path, request, answer and refusal statuses.
+The rest of svrngs is compiled against it, so changing what a person or an
+app sees means changing that directory, and the operator reads its diff
+before signing the release. The design is svrn-docs
+`rings/current/INTERFACE.md`, in slices, each proven before the next: the
+command first, then `GET`/`POST /update` end to end, then a measure of what
+they cost and what drift now fails, before the rest of the home page; then
+the app surfaces (`svrngs/sql`, `svrngs/acts`, the identity headers, `/v1`,
+OIDC), each with an older client's recording held against this build. Its
+§9 is the behaviors the tests cover next, most harmful first: `svrngs
+update` end to end, a home page across a restart, a group of three, the
+home page in WebKit, and a failed update check. Its demo: a flag renamed in
+the parser alone fails the build; a declared change shows in the release's
+interface diff; and an update with a home page open needs no reload by hand.
+
 **The program now** (operator, 2026-11-09): one extension point, an app is a
 folder and a program is a word, and no beginner's bug does lasting harm to anyone
 else. Its queue is svrn-docs `rings/current/EXTENSION_POINT.md` §10, in order.
