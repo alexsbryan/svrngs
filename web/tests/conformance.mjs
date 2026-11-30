@@ -59,6 +59,7 @@ const ROUTES = [
   'signin',
   'guarded',
   'worker',
+  'pieces',
   'documents',
 ];
 const routes = args.routes ?? ROUTES;

@@ -596,7 +596,10 @@ impl Fetch for OnWire {
                     peer.key.fmt_short()
                 );
             }
-            let (head, body) = self.send(peer, req.map(Into::into)).await?.into_parts();
+            let (head, body) = self
+                .send(peer, Alpn::Member, req.map(Into::into))
+                .await?
+                .into_parts();
             let body = axum::body::to_bytes(body, usize::MAX).await;
             Ok(crate::iroh::Whole::from_parts(
                 head,
@@ -792,9 +795,10 @@ impl Net for OnWire {
     fn send<'a>(
         &'a self,
         peer: &'a Contact,
+        alpn: Alpn,
         req: crate::iroh::Request,
     ) -> crate::iroh::Sent<'a, crate::iroh::Streamed> {
-        Box::pin(self.ask(&peer.key, Alpn::Member, req))
+        Box::pin(self.ask(&peer.key, alpn, req))
     }
     fn dial(
         &self,

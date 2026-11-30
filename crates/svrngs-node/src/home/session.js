@@ -109,6 +109,20 @@ const wholeTab = (request) =>
   request.mode === 'navigate' &&
   request.destination === 'document';
 
+/**
+ * Whether `response` to `request` is a whole page, which alone takes
+ * svrngs's script in its head (session-worker.js `withClient`, lend.js
+ * `shimmed`): a GET's text/html that names no part of itself. A part of a
+ * page, a 206, is passed on as it came, so the bytes it names are the
+ * bytes it holds.
+ * @param {Request} request
+ * @param {Response} response
+ */
+export const wholePage = (request, response) =>
+  request.method === 'GET' &&
+  !response.headers.has('content-range') &&
+  (response.headers.get('content-type') ?? '').includes('text/html');
+
 // ── an app's own worker, in a realm of its own ────────────────────────────
 //
 // An app that registers a service worker is given a dedicated worker its
@@ -215,7 +229,7 @@ export async function realmAnswer(fetched) {
     : await fetched.request.clone().arrayBuffer();
   const { port1, port2 } = new MessageChannel();
   realm.port.postMessage({ url, method, mode, destination, headers: [...headers], body }, [port2]);
-  /** @type {(ResponseInit & { body: ArrayBuffer | null }) | null} */
+  /** @type {(ResponseInit & { body: ReadableStream | ArrayBuffer | null }) | null} */
   const answer = await new Promise((done) => (port1.onmessage = ({ data }) => done(data)));
   return answer ? new Response(answer.body, answer) : undefined;
 }
@@ -310,18 +324,22 @@ function prelude() {
         Object.assign(new CustomEvent('fetch'), { request, respondWith, waitUntil() {} }),
       );
       void Promise.resolve(given)
-        .then(async (response) =>
-          response && response.status > 0
-            ? {
-                body: response.body && (await response.arrayBuffer()),
-                status: response.status,
-                statusText: response.statusText,
-                headers: [...response.headers],
-              }
-            : null,
-        )
-        .catch(() => null)
-        .then((answer) => reply?.postMessage(answer));
+        .catch(() => undefined)
+        .then(async (response) => {
+          if (!response || response.status === 0) return reply?.postMessage(null);
+          const { body: sent, status, statusText } = response;
+          const answer = { body: sent, status, statusText, headers: [...response.headers] };
+          // Its body goes as a stream, so each piece is passed on as the
+          // app sends it, read no faster than svrngs's worker's asker
+          // reads, and let go of when that asker lets go. A browser that
+          // hands no stream across gets it whole, as every browser did.
+          try {
+            reply?.postMessage(answer, sent ? [sent] : []);
+          } catch {
+            const whole = await response.arrayBuffer().catch(() => null);
+            reply?.postMessage(whole && { ...answer, body: whole });
+          }
+        });
     };
     port.postMessage('ready');
   });

@@ -352,9 +352,9 @@ fn a_limit_declared_is_kept_and_one_absent_is_none() {
         let lend = read(root.path(), &name).unwrap().unwrap();
         let mut counts = Counts::default();
         for who in ["ana", "bo", "cy"] {
-            counts.ask(&lend, who, Whereabouts::Away, now);
+            counts.ask((&lend, None), who, Whereabouts::Away, now);
         }
-        counts.ask(&lend, "dee", Whereabouts::Away, now)
+        counts.ask((&lend, None), "dee", Whereabouts::Away, now)
     };
     let before = "{\n  \"port\": 8096,\n  \"kind\": \"k\",\n  \"limit\": 3,\n  \"refused\": []\n}";
     assert!(matches!(fourth(before), Verdict::Full { using: 3, .. }));
@@ -905,16 +905,8 @@ fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build
 }"#;
     assert_eq!(std::fs::read_to_string(&file).unwrap(), today);
 
-    let longest = NonZeroU32::new(120).unwrap();
     assert_eq!(
-        trust(
-            root.path(),
-            &shelf.name,
-            signer('a'),
-            "Film Club".into(),
-            longest
-        )
-        .unwrap(),
+        trust(root.path(), &shelf.name, signer('a'), "Film Club".into()).unwrap(),
         Trusting::Added
     );
     let mut with: serde_json::Map<String, serde_json::Value> =
@@ -922,7 +914,7 @@ fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build
     let keys = with.remove("keys").expect("a key trusted is written");
     assert_eq!(
         keys,
-        serde_json::json!([{"key": "a".repeat(64), "name": "Film Club", "longest": 120, "since": 2}])
+        serde_json::json!([{"key": "a".repeat(64), "name": "Film Club", "longest": 300, "since": 2}])
     );
     let without: serde_json::Value = serde_json::from_str(today).unwrap();
     assert_eq!(
@@ -951,20 +943,12 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     let root = tempfile::tempdir().unwrap();
     let shelf = lend("shelf", 8096);
     declare(root.path(), &shelf, None).unwrap();
-    let longest = NonZeroU32::new(120).unwrap();
     let keys = || read(root.path(), &shelf.name).unwrap().unwrap().terms.keys;
     let at = || revision(root.path(), &shelf.name).unwrap();
     let words = |w: &str| w.to_string();
 
     assert_eq!(
-        trust(
-            root.path(),
-            &shelf.name,
-            signer('a'),
-            words("Film Club"),
-            longest
-        )
-        .unwrap(),
+        trust(root.path(), &shelf.name, signer('a'), words("Film Club")).unwrap(),
         Trusting::Added
     );
     let first = keys();
@@ -974,14 +958,7 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
         (at(), &words("Film Club"))
     );
     assert_eq!(
-        trust(
-            root.path(),
-            &shelf.name,
-            signer('b'),
-            words("Waller Block"),
-            longest
-        )
-        .unwrap(),
+        trust(root.path(), &shelf.name, signer('b'), words("Waller Block")).unwrap(),
         Trusting::Added
     );
     assert_eq!(keys()[1].since(), at(), "each entry its own change's");
@@ -991,14 +968,7 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     })
     .unwrap();
     assert_eq!(
-        trust(
-            root.path(),
-            &shelf.name,
-            signer('a'),
-            words("Film Club"),
-            longest
-        )
-        .unwrap(),
+        trust(root.path(), &shelf.name, signer('a'), words("Film Club")).unwrap(),
         Trusting::Added
     );
     let again = keys().into_iter().find(|k| k.key == signer('a')).unwrap();
@@ -1014,8 +984,7 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
             root.path(),
             &LendName::parse("none").unwrap(),
             signer('c'),
-            words("x"),
-            longest
+            words("x")
         )
         .unwrap(),
         Trusting::Unlent

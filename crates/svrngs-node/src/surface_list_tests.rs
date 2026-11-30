@@ -40,13 +40,13 @@ fn spelled(route: &AppRoute) -> Option<String> {
 /// compile here until it is listed.
 fn words() -> BTreeSet<String> {
     let every = [
-        Away, Pass, Closed, Unlent, Path, Full, Fault, Unasked, Stopped, Removed, Ended, Limit,
-        Share,
+        Away, Pass, Unvouched, Closed, Unlent, Path, Full, Fault, Unasked, Stopped, Removed, Ended,
+        Limit, Share,
     ];
     for r in every {
         match r {
-            Away | Pass | Closed | Unlent | Path | Full | Fault | Unasked | Stopped | Removed
-            | Ended | Limit | Share => {}
+            Away | Pass | Unvouched | Closed | Unlent | Path | Full | Fault | Unasked | Stopped
+            | Removed | Ended | Limit | Share => {}
         }
     }
     every

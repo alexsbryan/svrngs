@@ -1,6 +1,6 @@
 # Lend an AI model, and use a friend's
 
-If you run a model on your computer with llama-server, or pay for one from a provider, your group can chat with it, and their own programs can call it, through your computer. This page covers lending one, spotting your group a provider's model for the night, using a friend's, and the pantry: every friend's model and tool behind one address.
+If you run a model on your computer with llama-server, or pay for one from a provider, your group can chat with it, and their own programs can call it, through your computer. This page covers lending one, spotting your group a provider's model for the night, using a friend's, the pantry: every friend's model and tool behind one address, and the model kit: a set of models friends host together, for anyone to build on.
 
 In the commands below, `svrngs` means `~/.local/bin/svrngs` if your terminal doesn't find it.
 
@@ -14,7 +14,7 @@ llama-server -m my-model.gguf --host 127.0.0.1 --port 8101
 
 When `http://127.0.0.1:8101/` opens llama-server's chat page on your computer, it's ready. (Without `--port`, llama-server uses 8080.)
 
-**From your home page:** under **Already running here**, press **Look for programs running on this computer**. svrngs doesn't know llama-server by its port (its usual 8080 is many programs' port), so its line names the program answering there, *"llama-server, at localhost:8101"*. Open it, type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Lend it to House** (the button names the groups you ticked). The first press lends nothing yet: the row says *"House can use it while it’s running. Apps your friends open can also send it requests, each after that friend says yes."*, with where under **Details** (/v1/embeddings). Press **Yes, lend it** to lend it.
+**From your home page:** under **Already running here**, press **Look for programs running on this computer**. svrngs doesn't know llama-server by its port (its usual 8080 is many programs' port), so its line names the program answering there, *"llama-server, at localhost:8101"*. Open it, type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Lend it to House** (the button names the groups you ticked). The first press lends nothing yet: the row says *"House can use it while it’s running. Apps your friends open can also send it requests, each after that friend says yes."*, with where under **Details** (/v1/embeddings and /v1/chat/completions). Press **Yes, lend it** to lend it.
 
 **From a terminal:**
 
@@ -25,10 +25,10 @@ svrngs share 8101 --program llama-server --name coder --group <group>
 It first asks:
 
 ```
-People in your group can use all of coder that isn't kept back. Apps your friends open on their computers can only read it, unless you let them also send to it at /v1/embeddings; even then, each app sends only after the friend who opened it says yes. Let apps send? Type y, then press Enter:
+People in your group can use all of coder that isn't kept back. Apps your friends open on their computers can only read it, unless you let them also send to it at /v1/embeddings and /v1/chat/completions; even then, each app sends only after the friend who opened it says yes. Let apps send? Type y, then press Enter:
 ```
 
-Your friends chat with coder, and call it from their programs, either way. This is only about an app such as [Taste](examples.md), which sends coder the films in your friends' libraries to make its guesses: type `y` if your group uses one, or press Enter and apps only read coder.
+Your friends chat with coder, and call it from their programs, either way. This is about an app such as [Taste](examples.md), which sends coder the films in your friends' libraries to make its guesses, and about coder's own chat page when you lend it to a group by a link, which sends each question to /v1/chat/completions: type `y` if your group uses such an app or you lend it by a link, or press Enter and apps only read coder.
 
 Then it asks *"If coder takes a password on each request, …"*. Press Enter, unless you started llama-server with `--api-key abc123`; then paste `Bearer abc123`. The key stays on your computer. (Lent from your home page, add it as a header in its line under **What you lend** instead: [Lend something that takes a password on each request](lend.md#lend-something-that-takes-a-password-on-each-request).) Then:
 
@@ -169,6 +169,86 @@ It says *"Point your interface at http://127.0.0.1:8787/v1"* (your number may di
 **Tools.** A friend's tool is any MCP server that speaks Streamable HTTP. On your home page, press **Address** beside it and then **Play**, as for a model, then paste its address with `/mcp` on the end into your app's MCP settings. Your app needs no key for it.
 
 To lend your own model or tool for the pantry, run it on `127.0.0.1` and lend it under any name: `svrngs share 8108 --program mcp --name tools --group <group>`. More recipes (speech, speech to text, a vision bridge) are in [apps/pantry/README.md](../../apps/pantry/README.md).
+
+## Host a set of models with friends, and build on them
+
+No one computer holds every model a group might want, but five friends' computers can. The [model kit](../../apps/model-kit/README.md) is a starter set of eight jobs, such as transcribing a recording, reading text aloud, filling in a form and sorting things into kinds. Each job names its model, what it's good and bad at, and the computer it needs. Each friend hosts the jobs their computer can hold, and then someone who has never run a model can build on all of them.
+
+Here's how it goes. Ana's laptop hosts `transcribe`, `embed` and `voice`. Bo's 32 GB Mac hosts `fast`, Cy hosts `coder`, Dee `images` and Eli `decide`. Fay hosts nothing. She asks her coding agent for "turn a recorded meeting into a filled-in form." The agent reads a page that says which of the group's jobs answer right now and what each is good and bad at. It tells Fay which jobs do which part, Ana's `transcribe` for the words and Bo's `fast` to fill in the fields, and writes the program. It tests the program on a recording it made up, and Fay runs it on a real one. Then she lends it to the group, and Gus opens it from the group page, drops in his own meeting and gets the form back. He installs nothing.
+
+### If you host a job
+
+Open [kit.md](../../apps/model-kit/kit.md) and pick a job your computer can hold: each section's **Hardware** line says what it needs. Its lines are for an Apple silicon Mac and for Linux on x86-64.
+
+1. Open a terminal, paste the job's line 1 for your computer and press Enter. It downloads the program and the model into `~/model-kit/<job>`, and prints `OK` beside each file that is the one the kit means, or `FAILED` beside one that isn't; then nothing else runs. Already have the model? Skip line 1, and put your file's path where line 2 names the downloaded one.
+2. Paste line 2. svrngs shows what it will run; press Enter, and it keeps it running, even after a restart.
+3. On your home page, under **Already running here**, press **Look for programs running on this computer** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Lend it to** your group, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
+
+What your friends send that job comes to your computer and nowhere else. Your computer has to be on for them to use it.
+
+### If you build
+
+You need svrngs's source folder and Node 24 or later; [Run one](examples.md#3-run-one) says how to get both. In a terminal, in that folder, start your Pantry and leave it running:
+
+```
+node apps/pantry/pantry.mjs serve
+```
+
+In a second terminal, in the same folder, ask for the page:
+
+```
+node apps/model-kit/describe.mjs
+```
+
+It sends each model your groups lend one small real request of its job's kind, and prints a line for each: its name, such as `Ana/embed`, whose computer it's on, and one of these.
+
+- **answering**: it did its job just now, and the line says how long it took.
+- **lists a model, didn't answer**: the friend's program is running, but the request failed, and the line says why.
+- **asleep**, or *what it lends can't be seen now*: that friend's computer didn't answer. It comes back when they do.
+- **not in the kit**: a friend lends it, but the kit doesn't describe it, so the page says nothing about it and sends it nothing.
+
+Under each job it prints what the kit says that model is good and bad at, and it ends with the jobs nobody lends now.
+
+Then give your coding agent this, with what you want in its first line:
+
+```
+I want a program that turns a recorded meeting into a filled-in form.
+
+My group's models are behind my Pantry, which is running on this computer.
+In this folder (svrngs's source), run `node apps/model-kit/describe.mjs`
+and read what it prints. Then read apps/model-kit/kit.md, and the section
+"For a program you write" in apps/pantry/README.md.
+
+Before you write any code, tell me which of the models marked "answering"
+would do each part, or what my group is missing and why.
+
+Then write the program:
+- It calls only my Pantry, at the address describe printed, with the key
+  it reads when it starts from the file pantry-token in my svrngs folder
+  (~/.svrngs, or $SVRNGS_DIR if that is set). It names each model by the
+  id describe printed, such as Ana/fast.
+- It is a small web page served on 127.0.0.1 on one port, with Node 24 and
+  nothing to install, so I can lend it to my group.
+- Its page says which friends' computers each step sends my words to.
+- Test it only on data you make up yourself. Never open my own recordings,
+  documents or other files: I run it on real data myself.
+```
+
+That last line is the rule: the agent tests on made-up data, and you run the program on real data. The agent sees the page, which names your friends and what they lend, and the code it writes. Your recordings and documents go only to the friends' computers the program calls, never to the agent.
+
+To hand the program on, leave it and your Pantry running and lend it from your home page as in step 3 above.
+
+### If you use what someone built
+
+Open it from the group page, on a phone or a computer, like anything a friend lends. You install nothing. What you put in goes first to Fay's computer, where her program runs, and from there to each friend's computer whose job it calls; its page says which. Those friends see the requests come from Fay. So trust Fay with what you send, as well as the friends who host. Fay's computer has to be on, and so does each host's. To have no one in between, run your own copy, with your own Pantry, by the steps in [If you build](#if-you-build).
+
+### What each computer sees
+
+- **A host's computer** sees everything sent to its job: Ana's `transcribe` hears the whole recording, and Bo's `fast` reads the whole transcript. A host whose job the program doesn't call sees nothing of it.
+- **The builder's computer**, where the program and its Pantry run, sees all of it pass through.
+- **The coding agent** sees the page, the code and its own made-up test data, never a real recording.
+
+Each job's section in [kit.md](../../apps/model-kit/kit.md) says what it was seen doing on a real computer and what isn't measured yet. How to change the kit or write your own is in [apps/model-kit/README.md](../../apps/model-kit/README.md).
 
 ## Who sees what
 

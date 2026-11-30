@@ -236,13 +236,13 @@ impl Fetch for IrohTransport {
         Box::pin(async move {
             let kept = self.open(peer, Alpn::Member).is_some();
             let again = kept.then(|| req.clone());
-            let answered = whole(self.send(peer, req.map(Into::into))).await;
+            let answered = whole(self.send(peer, Alpn::Member, req.map(Into::into))).await;
             let (Err(Unsent::Failed(failed)), Some(again)) = (&answered, again) else {
                 return answered;
             };
             tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), failed, "iroh: a request failed on the connection kept to it, as one to a computer that restarted does: sent again, once, on one dialled afresh");
             self.close_every(&peer.key);
-            whole(self.send(peer, again.map(Into::into))).await
+            whole(self.send(peer, Alpn::Member, again.map(Into::into))).await
         })
     }
 }
@@ -270,7 +270,8 @@ pub trait Net: Fetch + std::any::Any {
     fn ratelimited(&self) -> u64;
     /// `add` given to the endpoint as relays, and `drop` taken from it.
     fn relays(&self, add: Vec<RelayUrl>, drop: Vec<RelayUrl>) -> Later<'_, ()>;
-    fn send<'a>(&'a self, peer: &'a Contact, req: Request) -> Sent<'a, Streamed>;
+    /// `req` sent to `peer` on `alpn`, on the connection kept to it.
+    fn send<'a>(&'a self, peer: &'a Contact, alpn: Alpn, req: Request) -> Sent<'a, Streamed>;
     /// A connection to `to` on `alpn`, as [`dialled`].
     fn dial(&self, to: EndpointAddr, alpn: Alpn, within: Option<Duration>) -> Sent<'_, Connection>;
     /// `req` asked of `to` on `alpn`, on a connection dialled for it alone,
@@ -360,19 +361,17 @@ impl Net for IrohTransport {
             }
         })
     }
-    /// `req` sent to the member `peer` names, on the members' protocol, on
-    /// a bi-stream of the connection kept to it, or of one dialled within
+    /// `req` sent to `peer` on `alpn`, on a bi-stream of the connection
+    /// kept to it on that protocol, or of one dialled within
     /// [`crate::dial::DIAL_WITHIN`]: its answer's head, its body still to
     /// read, so a stream or a WebSocket is carried whole. A connection that
     /// fails a request is let go, and the next request dials afresh.
-    fn send<'a>(&'a self, peer: &'a Contact, req: Request) -> Sent<'a, Streamed> {
+    fn send<'a>(&'a self, peer: &'a Contact, alpn: Alpn, req: Request) -> Sent<'a, Streamed> {
         Box::pin(async move {
-            let conn = self
-                .kept(peer, Alpn::Member, crate::dial::DIAL_WITHIN)
-                .await?;
+            let conn = self.kept(peer, alpn, crate::dial::DIAL_WITHIN).await?;
             let answered = on_stream(&conn, req).await;
             if answered.is_err() {
-                self.let_go(&peer.key, Alpn::Member);
+                self.let_go(&peer.key, alpn);
             }
             answered
         })

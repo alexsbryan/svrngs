@@ -36,13 +36,14 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::Router;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use svrngs_core::pass::{Label, Pass, Whose};
 
 use crate::door::REFUSED_HEADER;
 use crate::door::{self, choices::Said, Door, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
 use crate::folder::carried::Handled;
-use crate::iroh::Contact;
+use crate::iroh::{Alpn, Contact};
 use crate::lend::{AppName, Offered, Program};
 use crate::node::Asking;
 use crate::oidc::provider::same;
@@ -116,8 +117,15 @@ impl Appending {
 }
 
 /// How long a pass this computer signs for its own page lasts: one
-/// request's, signed afresh for each, so none is kept.
-const OWN_PASS_FOR: i64 = 300;
+/// request's, signed afresh for each, so none is kept. A key a lend
+/// trusts accepts passes this long ([`crate::lend::trust`]).
+pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
+/// How long a pass a borrow link's key signs here lasts: a minute short
+/// of what its library accepts, so a clock here up to a minute ahead of
+/// the library's is not refused as one that outlasts it. It bounds when
+/// the request it is signed for may start, never how long its answer
+/// lasts (door.rs `carry_vouched`).
+pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 60;
 
 /// The suffix every lend's host on this computer ends in.
 const LOCALHOST: &str = ".localhost";
@@ -191,10 +199,17 @@ pub(crate) fn fetch(headers: &HeaderMap) -> ([Option<&str>; 4], bool) {
 /// A pass this computer signs for its own page of `app` to reach `label`
 /// at another computer's door: its key the person and the holder, so that
 /// door, dialled as this key, reads the app from it (`door.rs`'s `own_app`).
-fn own_pass(at: &Asking, app: &Label, label: &Label) -> Option<HeaderValue> {
+/// Or, `by` given, signed by a borrow link's key, this computer the holder,
+/// which the library's door judges by the key it lists (`vouched_by`).
+fn own_pass(
+    at: &Asking,
+    by: Option<&crate::SigningKey>,
+    app: &Label,
+    label: &Label,
+) -> Option<HeaderValue> {
     let reads = Vec::from_iter((app != label).then(|| label.clone()));
-    let until = door::unix_now()? + OWN_PASS_FOR;
-    let (key, actor) = (at.host.rail.signer(), &at.host.actor);
+    let until = door::unix_now()? + i64::from(by.map_or(OWN_PASS_FOR.get(), |_| BORROWED_PASS_FOR));
+    let (key, actor) = (by.unwrap_or(at.host.rail.signer()), &at.host.actor);
     let pass = Pass::sign(key, actor, (app.clone(), reads), until);
     HeaderValue::from_str(&pass.encode()).ok()
 }
@@ -324,7 +339,7 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         }
         AppRoute::Stop(lend) if req.method() == Method::POST => {
             tracing::debug!(target: "origin", %label, %app, %lend, "origin: a page stops its app using a lend");
-            let pass = own_pass(&at, &app, &lend);
+            let pass = own_pass(&at, None, &app, &lend);
             return Ok(crate::home::say(&at, &lend, app, Said::Stop, pass).await);
         }
         _ => {}
@@ -522,18 +537,59 @@ pub(crate) async fn reach(
     let tail = req.uri().path_and_query().map_or("/", |p| p.as_str());
     let target = format!("{LEND_ROUTE}{label}{tail}");
     let door: &Door = &at.door;
-    let Serving::At(contact, lender) = serving(at, &label).await? else {
-        tracing::debug!(target: "origin", %label, "origin: this computer's own lend, through its door's rules");
-        let (mut parts, body) = req.into_parts();
-        parts.uri = uri_of(&target)?;
-        let answer = door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
-        return appended(at, &label, &Serving::Own, answer.await?, appending).await;
+    let (contact, lender) = match serving(at, &label).await? {
+        Serving::At(contact, lender) => (contact, lender),
+        Serving::Own => {
+            tracing::debug!(target: "origin", %label, "origin: this computer's own lend, through its door's rules");
+            let (mut parts, body) = req.into_parts();
+            parts.uri = uri_of(&target)?;
+            let answer =
+                door::lend_for(door, Who::Own(app), None, Request::from_parts(parts, body));
+            return appended(at, &label, &Serving::Own, answer.await?, appending).await;
+        }
+        Serving::Borrowed(link) => {
+            let stopped = link.stopped(at.host.rail.root());
+            tracing::debug!(target: "origin", %label, %app, stopped, "origin: a borrowed lend, on the connection kept to its library on the pass holders' protocol, unless its library stopped it");
+            if !stopped {
+                let pass = own_pass(at, Some(&link.token.key()), &app, &label)
+                    .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
+                req.headers_mut().insert(PASS_HEADER, pass);
+                let mut answer =
+                    carried(at, req, &link.lender(), &target, label.as_str(), Alpn::Lend).await?;
+                // A pass the link's key signed just now, refused as a pass:
+                // the library lists that key no more (B5, B6). Refused as
+                // unvouched, it lists it still, and nothing is marked.
+                let kind = answer.headers().get(REFUSED_HEADER);
+                if kind.is_some_and(|k| k == LendRefusal::Unvouched.as_str()) {
+                    tracing::debug!(target: "origin", %label, "origin: refused — the library lists the link's key but did not take this pass, its clock and this one's apart or another reason of its own; said in the link's names, nothing marked");
+                    let words = crate::borrow::said_unvouched(&link.from, &link.to, &link.lend);
+                    return Err(LendRefusal::Unvouched.say(StatusCode::FORBIDDEN, words));
+                }
+                if kind.is_some_and(|k| k == LendRefusal::Full.as_str()) {
+                    tracing::debug!(target: "origin", %label, "origin: refused — the library's limit of computers at once under the link's key is reached; said in the link's names, not asked again");
+                    let words = crate::borrow::said_busy(&link.from, &link.to, &link.lend);
+                    return Err(LendRefusal::Full.say(StatusCode::SERVICE_UNAVAILABLE, words));
+                }
+                if kind.is_none_or(|k| k != LendRefusal::Pass.as_str()) {
+                    // The library is in no group of this computer's: nothing
+                    // it answers is written as anyone here.
+                    answer.headers_mut().remove(APPEND_HEADER);
+                    return Ok(answer);
+                }
+                tracing::debug!(target: "origin", %label, "origin: refused — the library no longer takes the link's key, so it is marked stopped here and asked under no more");
+                // Said at error, which a person sees with no RUST_LOG set.
+                if let Err(error) = link.stop(at.host.rail.root()) {
+                    tracing::error!(target: "origin", %label, %error, "origin: a borrow link its library no longer takes could not be marked stopped here, so the next open asks again");
+                }
+            }
+            return Err(LendRefusal::closed(link.said_stopped()));
+        }
     };
-    let pass = own_pass(at, &app, &label)
+    let pass = own_pass(at, None, &app, &label)
         .ok_or_else(|| LendRefusal::fault("this computer could not say which app asks"))?;
     req.headers_mut().insert(PASS_HEADER, pass);
     tracing::debug!(target: "origin", %label, %app, lender, "origin: another computer's lend, through the dial to its door, the app in this computer's own pass");
-    let answer = carried(at, req, &contact, &target, label.as_str()).await;
+    let answer = carried(at, req, &contact, &target, label.as_str(), Alpn::Member).await;
     let answer = answer.inspect_err(|_| at.lenders.away(&label, &lender))?;
     appended(at, &label, &Serving::At(contact, lender), answer, appending).await
 }
@@ -688,14 +744,19 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
 pub(crate) enum Serving {
     Own,
     At(Contact, String),
+    /// A lend a borrow link pasted here opens: the link, whose library is
+    /// dialled and whose key signs each pass ([`crate::borrow::keep`]).
+    Borrowed(Box<crate::borrow::Borrow>),
 }
 
 impl Serving {
     /// The contact dialled, none for this computer's own, and the lender's
-    /// key, `own` for this computer's.
+    /// key, `own` for this computer's. A borrowed lend's library stands in
+    /// no group here, so it is as this computer's: whatever is asked of a
+    /// group held here finds no lend by its label.
     pub(crate) fn dialled<'a>(&'a self, own: &'a str) -> (Option<&'a Contact>, &'a str) {
         match self {
-            Self::Own => (None, own),
+            Self::Own | Self::Borrowed(..) => (None, own),
             Self::At(contact, lender) => (Some(contact), lender),
         }
     }
@@ -709,25 +770,35 @@ impl Serving {
 pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Response> {
     let key = match label.whose() {
         Whose::Computer(key) => hex::encode(key),
-        Whose::Carried => match at.lenders.of(label) {
-            Some(keys) => lender_of(at, label, keys)?,
-            None => {
+        Whose::Carried => {
+            if at.lenders.of(label).is_none() {
                 let (groups, own) = at.host.shared_with(&at.host.actor)?;
                 if let Some(own) = own {
                     at.lent(&groups, &own, None, false).await?;
                 }
-                lender_of(at, label, at.lenders.of(label).unwrap_or_default())?
             }
-        },
+            lender_of(at, label, at.lenders.of(label).unwrap_or_default())?
+        }
     };
     if key == at.host.actor {
         return Ok(Serving::Own);
     }
-    let contact = at
-        .host
-        .contact(&key)
-        .ok_or_else(|| refused(at, label, &key))?;
-    Ok(Serving::At(contact, key))
+    // A pasted link first: it opens its lend as nobody whether or not the
+    // library is in a group held here (B3), and the group path would ask
+    // as this computer's person. Once marked stopped it gives way to a
+    // group that reaches the computer it names, so a link that computer
+    // lists nowhere cannot take that group's lend away.
+    let (root, contact) = (at.host.rail.root(), at.host.contact(&key));
+    let link = crate::borrow::kept(root, label).map_err(|error| {
+        tracing::error!(target: "origin", %label, %error, "origin: refused — the borrow link kept for this lend does not read back");
+        LendRefusal::fault("This computer keeps a borrow link for this lend but cannot read it. Paste the link again on your home page.")
+    })?;
+    let link = link.filter(|l| contact.is_none() || !l.stopped(root));
+    tracing::debug!(target: "origin", %label, kept = link.is_some(), contact = contact.is_some(), "origin: a lend a borrow link pasted here opens, or none is kept, or the one kept is stopped and a group held here reaches its computer");
+    Ok(match link {
+        Some(link) => Serving::Borrowed(Box::new(link)),
+        None => Serving::At(contact.ok_or_else(|| refused(at, label, &key))?, key),
+    })
 }
 
 /// The first of `keys` carrying `label` that is this computer or a
@@ -828,6 +899,7 @@ async fn carried(
     contact: &Contact,
     target: &str,
     label: &str,
+    alpn: Alpn,
 ) -> Result<Response, Response> {
     let upgrade = door::upgrade_of(req.headers());
     let asker = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
@@ -840,7 +912,7 @@ async fn carried(
     *request.uri_mut() = uri_of(target)?;
     *request.method_mut() = parts.method;
     *request.headers_mut() = parts.headers;
-    let mut answer = at.host.transport.send(contact, request).await.map_err(|e| {
+    let mut answer = at.host.transport.send(contact, alpn, request).await.map_err(|e| {
         let whose = at.host.rail.standing_anywhere(&hex::encode(contact.key.as_bytes())).map(|(_, m)| m.person);
         tracing::debug!(target: "origin", label, error = %e, whose = ?whose.as_ref().map(|p| p.as_str()), "origin: the lender's computer did not answer, so a tab is shown their window dark, or svrngs's words where no group held here names them");
         let mut away = away();

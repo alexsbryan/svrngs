@@ -71,11 +71,11 @@ after it, and it checks that the new schema.sql only adds to that one's.
       To stop the app, choose Stop under Already running here on your home
       page (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> (--group <group>... | --no-group) [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
-      --no-group lends it to no group: nobody can open it until you trust
-      a key, with `svrngs trust`.
+      With no --group, a lend keeps the groups it has, and a new one opens
+      to nobody yet: add a group on your home page, or `svrngs trust`.
       Each reaches it through this computer, as themselves. It asks for the
       password the service takes on each request, if any; that stays on
       this computer, and nobody you lend it to receives it. For a service
@@ -135,14 +135,29 @@ after it, and it checks that the new schema.sql only adds to that one's.
       only, keeping the rest; with --key, stop trusting that key, by the
       key or the name you gave it.
 
-  svrngs trust <name> <key> --name <words> --longest <seconds>
-      Open <name> also to whoever holds a pass signed by <key> for it,
-      ending no later than <seconds> from when it is used: the key's
-      holder decides who gets one. --name is your words for whose key it
-      is. There is no default for --longest. A request such a pass lets in
-      reaches the app with no person, told only which key vouched, so an
-      app must never take a request with no x-svrngs-key as yours. Only a
-      page lent from a port can trust a key.
+  svrngs trust <name> --name <group> --from <library>
+      Make a link that lends <name> to <group>, from <library>: your
+      library's name, as they will read it. Send them the link. They can
+      use <name>, as lent; they cannot see your files, your other
+      programs, or who else borrows it. Anyone they pass the link to can
+      use it too, until `svrngs unshare <name> --key <group>` stops it.
+      One link for each group; only a page lent from a port lends this way.
+
+  svrngs trust <name> <key> --name <words>
+      Open <name> also to whoever holds <key>: a group outside yours.
+      --name is your words for whose key it is. They can use <name>, as
+      lent; they cannot see your files, your other programs, or who else
+      borrows it. `svrngs unshare <name> --key <words>` stops them.
+      Only a page lent from a port can trust a key.
+
+  svrngs borrow <link>
+      Keep a link a library sent your group on this computer, and open
+      what it lends from here as your group. The library is told this
+      computer's key and its address, never your name. The link is a
+      secret: anyone who has it can use what it lends as your group, so
+      pass it only to your group. The page it opens is served by whoever
+      made the link. Run it once on each computer of yours. If the
+      library stops lending it, a new link from them replaces it.
 
   svrngs open [/<local destination>] [--print]
       Open your home page in your browser, as svrngs in your Applications

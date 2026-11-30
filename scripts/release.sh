@@ -40,7 +40,9 @@
 # commit not on origin/main, since its tag must name what everyone can
 # fetch, and a tag that exists, since a version is signed once. It gives
 # each download, SHA256SUMS and install.sh a detached OpenPGP signature
-# (`<file>.sig`, what a PKGBUILD's validpgpkeys checks), signs the tag, and
+# (`<file>.sig`, what a PKGBUILD's validpgpkeys checks), gives SHA256SUMS an
+# SSH signature by the same key too (`SHA256SUMS.sshsig`, what install.sh
+# checks with ssh-keygen where a system ships no gpg), signs the tag, and
 # keeps the release on GitHub with the signatures and the public key. The
 # operator runs it and types the release key's passphrase in gpg's dialog;
 # no agent signs (RELEASES.md, "Signed releases"). The notes are
@@ -91,11 +93,27 @@ sign() {
   local title=V${TAG#v} get=$SITE/get key notes
   # awk reads RELEASES.md to its end: an early exit would end git show by
   # SIGPIPE, which pipefail counts as a failure.
-  notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on')"
+  # A picture's path is the repository's; the release's notes name it at
+  # the tag, where GitHub serves it (web/tests/releases.test.mjs).
+  notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' | sed "s#](docs/#](https://github.com/alexsbryan/svrngs/raw/$TAG/docs/#g")"
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
   # With no such key gpg exits 2, which pipefail would make a silent exit.
   key=$(gpg --list-secret-keys --with-colons "svrngs releases" | awk -F: '/^fpr/ { print $10; exit }') || true
   [ -n "$key" ] || stop "there is no 'svrngs releases' key here to sign with. Make it once: gpg --quick-generate-key 'svrngs releases' ed25519 sign 2y"
+  # The same key signs the sums once more, as an SSH signature, which
+  # install.sh checks with ssh-keygen on a system that ships no gpg (a
+  # Mac). gpg's agent signs it, so the passphrase is typed in the same
+  # dialog; whether the agent offers the key to ssh is asked before
+  # anything is signed, since a release is signed whole or not at all.
+  local home pub="$WORK/target/release-key.pub" grip
+  home=$(gpgconf --list-dirs homedir) SSH_AUTH_SOCK=$(gpgconf --list-dirs agent-ssh-socket)
+  export SSH_AUTH_SOCK
+  gpg --export-ssh-key "$key!" >"$pub"
+  grip=$(gpg --list-secret-keys --with-keygrip --with-colons "$key" | awk -F: '/^grp/ { print $10; exit }')
+  ssh-add -L 2>/dev/null | grep -qF "$(cut -d' ' -f2 "$pub")" || stop "gpg's agent does not offer the release key to ssh-keygen, so nothing was signed. Once, type these three lines, then scripts/release.sh sign again:
+  echo enable-ssh-support >>$home/gpg-agent.conf
+  echo $grip >>$home/sshcontrol
+  gpgconf --kill gpg-agent"
   say "$TAG ($COMMIT) by $key from $get"
   (cd "$get" && shasum -a 256 -c SHA256SUMS) >&2
   # Bind the installer and both archives to the same signed manifest.
@@ -105,13 +123,15 @@ sign() {
     gpg --yes --local-user "$key" --detach-sign --output "$file.sig" "$file"
     gpg --verify "$file.sig" "$file"
   done
+  ssh-keygen -Y sign -f "$pub" -n svrngs-release <"$get/SHA256SUMS" >"$get/SHA256SUMS.sshsig"
+  ssh-keygen -Y verify -f <(echo "svrngs-release $(cat "$pub")") -I svrngs-release -n svrngs-release -s "$get/SHA256SUMS.sshsig" <"$get/SHA256SUMS" >&2
   gpg --armor --export "$key" >"$get/svrngs-release-key.asc"
   git tag --sign --local-user "$key" --message "svrngs $title" "$TAG" "$COMMIT"
   git push origin "$TAG"
   gh release create "$TAG" --verify-tag --latest --title "$title" --notes "$notes
 
 Signed by the svrngs release key, $key: each file has its \`.sig\`, and \`svrngs-release-key.asc\` is the key." \
-    "$get"/*.tar.gz "$get"/*.tar.gz.sig "$get"/SHA256SUMS "$get"/SHA256SUMS.sig \
+    "$get"/*.tar.gz "$get"/*.tar.gz.sig "$get"/SHA256SUMS "$get"/SHA256SUMS.sig "$get"/SHA256SUMS.sshsig \
     "$get"/install.sh "$get"/install.sh.sig "$get"/svrngs-release-key.asc >&2
   say "$TAG is signed and released on GitHub (gh release download $TAG reads it back). Next, publish its page:"
   echo "  scripts/release.sh page"

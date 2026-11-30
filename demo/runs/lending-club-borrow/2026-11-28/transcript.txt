@@ -1,0 +1,32 @@
+
+running 1 test
+— L1 · The librarian lends to two groups, a link each
+L1: Lin's row, before lending to a group: Lend model to a group by a link. They can use model as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.
+L1: a link for Film Club and one for Waller Block, each 160 characters
+— L2 · Each member pastes the link, opens the model and types
+L2: mei pasted Film Club's link; the page says "model, lent to “Film Club” by “Elm Street Library”. Open it below."
+L2: mei typed, and the model's answer streams
+L2: eli pasted Waller Block's link; the page says "model, lent to “Waller Block” by “Elm Street Library”. Open it below."
+L2: eli typed, and the model's answer streams
+L2: Lin's row says each group uses it from 1 computer, now, and names no one
+— L3 · The librarian stops Film Club while both use it
+L3: Mei's page's words, (ms from the press, length) at each change: [(-1410, 2931), (-1307, 3019), (-1204, 3108), (-1099, 3219), (-995, 3327), (-890, 3423), (-786, 3529), (-683, 3569), (-581, 3670), (-480, 3792), (-377, 3902), (-271, 4025), (-168, 4179), (-64, 4267), (41, 4350), (146, 4504)]
+L3: Eli's: [(-1410, 994), (-1309, 1095), (-1204, 1190), (-1099, 1293), (-996, 1403), (-891, 1496), (-787, 1603), (-685, 1715), (-582, 1826), (-481, 1925), (-378, 2030), (-271, 2131), (-168, 2230), (-64, 2334), (39, 2439), (143, 2543), (248, 2637), (350, 2736), (453, 2839), (555, 2947), (660, 3055), (760, 3156), (861, 3257), (963, 3372), (1066, 3407), (1168, 3504), (1270, 3602), (1373, 3707), (1477, 3795), (1580, 3911), (1682, 4013), (1785, 4115), (1887, 4222), (1991, 4325), (2095, 4429), (2198, 4531), (2302, 4637), (2404, 4746), (2508, 4848), (2611, 4963), (2715, 5067), (2819, 5170), (2923, 5280), (3029, 5379), (3135, 5485), (3239, 5592), (3343, 5697), (3445, 5800), (3550, 5902), (3656, 5999), (3759, 6105), (3863, 6218), (3974, 6321), (4077, 6425), (4179, 6531), (4285, 6628), (4386, 6720), (4489, 6826), (4592, 6926), (4697, 7037), (4802, 7137), (4907, 7241), (5011, 7341), (5112, 7446), (5214, 7553), (5320, 7670), (5437, 7764), (5541, 7874), (5647, 7979), (5752, 8077), (5855, 8171), (5962, 8284)]
+L3: Lin's row says "Film Club can no longer use model. 1 answer was stopped. Waller Block is unaffected."
+L3: Mei's answer last changed 146 ms after Stop was pressed
+L3: Eli's answer still grew 5962 ms after Stop was pressed
+— L4 · A stranger with no link gets nothing
+L4: Kim's link with no secret of the library's: "The library this link names, “Elm Street Library”, does not take it for “Film Club”: it was stopped, or never lent. Ask them for a new link."
+— L5 · Film Club's link after the stop says who stopped it
+L5: Mei's tab, asked again: "The library this link names, “Elm Street Library”, does not take it for “Film Club”: it was stopped, or never lent. Ask them for a new link."
+L5: Film Club's link pasted again: said below the box and on its row
+L1 · The librarian lends to two groups, a link each: passed
+L2 · Each member pastes the link, opens the model and types: passed
+L3 · The librarian stops Film Club while both use it: passed
+L4 · A stranger with no link gets nothing: passed
+L5 · Film Club's link after the stop says who stopped it: passed
+BORROW_SCENE=passed
+test borrow::borrow::chromium ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 24.29s
+

@@ -55,8 +55,9 @@ use crate::identity;
 pub const SHARE_RATE: NonZeroU32 = NonZeroU32::new(125_000).unwrap();
 
 /// The most one may send before [`SHARE_RATE`] holds it: an 8 MiB burst,
-/// which carries a first open whole.
-pub const SHARE_BURST: NonZeroU32 = NonZeroU32::new(8 * 1024 * 1024).unwrap();
+/// which carries a first open whole. The door's number, so the answer a
+/// door refuses over a spent share is the one this burst would not carry.
+pub const SHARE_BURST: NonZeroU32 = NonZeroU32::new(svrngs_node::door::OVER_SHARE).unwrap();
 
 /// What `svrngs relay` logs with no `RUST_LOG` set: warnings, the relay's
 /// own and iroh-relay's, so a host's capped journal keeps what went wrong

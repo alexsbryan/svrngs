@@ -229,6 +229,18 @@ test('sign refuses a commit not on origin/main, and tags nothing', (t) => {
   assert.deepEqual(said.asked('gh'), []);
 });
 
+// The release key's own agent offering it to ssh-keygen, as the operator
+// sets it once (release.sh's refusal says the lines): the key's keygrip in
+// sshcontrol, ssh support on, the agent started again.
+function offersToSsh(f) {
+  const gpg = (...args) => execFileSync('gpg', args, { env: f.env, encoding: 'utf8' });
+  const listed = gpg('--list-secret-keys', '--with-keygrip', '--with-colons', 'svrngs releases');
+  const grip = listed.split('\n').find((line) => line.startsWith('grp:'));
+  writeFileSync(join(f.env.GNUPGHOME, 'sshcontrol'), `${grip.split(':')[9]}\n`);
+  writeFileSync(join(f.env.GNUPGHOME, 'gpg-agent.conf'), 'enable-ssh-support\n');
+  spawnSync('gpgconf', ['--kill', 'gpg-agent'], { env: f.env });
+}
+
 test('sign signs each download, the sums and the installer, tags the commit and makes the release', (t) => {
   const f = fixture(t);
   assert.equal(f.release('build').status, 0);
@@ -249,10 +261,36 @@ test('sign signs each download, the sums and the installer, tags the commit and 
       stdio: 'ignore',
     },
   );
+  const get = join(f.site, 'get');
+  // An agent that does not offer the key to ssh-keygen: nothing is signed,
+  // and the refusal gives the lines that set it, once.
+  const unset = f.release('sign');
+  assert.equal(unset.status, 1, unset.stderr);
+  assert.match(unset.stderr, /does not offer the release key to ssh-keygen, so nothing was signed/);
+  assert.match(unset.stderr, /echo [0-9A-F]{40} >>.*\/sshcontrol\n {2}gpgconf --kill gpg-agent/);
+  assert.ok(!existsSync(join(get, 'SHA256SUMS.sig')), 'signed before the agent was asked');
+  assert.equal(f.git('tag', '-l'), '');
+  offersToSsh(f);
   const said = f.release('sign');
   assert.equal(said.status, 0, said.stderr);
   assert.equal(said.stdout, '  scripts/release.sh page\n');
-  const get = join(f.site, 'get');
+  // The sums' SSH signature, by the same key, as install.sh checks it with
+  // ssh-keygen; sums changed after are refused by it.
+  const listed = execFileSync('gpg', ['--list-keys', '--with-colons', 'svrngs releases'], {
+    env: f.env,
+    encoding: 'utf8',
+  });
+  const fingerprint = listed
+    .split('\n')
+    .find((line) => line.startsWith('fpr:'))
+    .split(':')[9];
+  const pub = execFileSync('gpg', ['--export-ssh-key', `${fingerprint}!`], { env: f.env });
+  writeFileSync(join(f.at, 'signers'), `svrngs-release ${pub}`);
+  const verify = ['-Y', 'verify', '-f', join(f.at, 'signers'), '-I', 'svrngs-release'];
+  verify.push('-n', 'svrngs-release', '-s', join(get, 'SHA256SUMS.sshsig'));
+  const sums = readFileSync(join(get, 'SHA256SUMS'));
+  assert.equal(spawnSync('ssh-keygen', verify, { input: sums }).status, 0);
+  assert.notEqual(spawnSync('ssh-keygen', verify, { input: `${sums}\n` }).status, 0);
   for (const file of ['svrngs-linux-x86_64.tar.gz', 'SHA256SUMS', 'install.sh']) {
     execFileSync('gpg', ['--verify', join(get, `${file}.sig`), join(get, file)], {
       env: f.env,
@@ -284,6 +322,7 @@ test('sign signs each download, the sums and the installer, tags the commit and 
     'svrngs-linux-x86_64.tar.gz.sig',
     'SHA256SUMS',
     'SHA256SUMS.sig',
+    'SHA256SUMS.sshsig',
   ];
   files.push('install.sh', 'install.sh.sig', 'svrngs-release-key.asc');
   assert.deepEqual(

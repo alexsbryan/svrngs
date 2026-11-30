@@ -32,7 +32,9 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list each under "What acts as you" (§3).
-Sealing is not built yet (PLAN §2).
+Sealing is not built yet (PLAN §2). The same shape in a person's nouns,
+with the layer each feature lands on and each place today's product
+departs from it, is `docs/MODEL.md`.
 
 **For people:** *keep talking where you talk; keep what your group owns —
 money, plans, files, the library — on your own computers, not a platform's.*
@@ -167,11 +169,13 @@ web UI — is an app like any other. What the group may do with it is its
 door injects and never lets out, in place of the client's own header of its
 name (a lend with no secret leaves each browser's own), the paths it
 refuses, how many people may use it at once (a request let in by a key is
-nobody and is not counted), and the groups it is lent to.
+nobody and is not counted there, but by computer under the key's own limit,
+if its lender set one), and the groups it is lent to.
 *A lend opens only to who its lender listed* (docs/LENDING_SCOPE.md):
 groups the lender is in, by their stable ids in `groups`, and keys the
 lender trusts, in `keys`, each with the lender's name for it, the longest
-pass it accepts, and the revision of the change that added it. With neither
+pass it accepts (the pass a member's computer signs, which svrngs sets),
+and the revision of the change that added it. With neither
 it is paused; a file with no key is written as before keys, and one with a
 key is refused by an svrngs from before them. A declaration without
 `groups`, written before groups could be chosen, is legacy and paused too,
@@ -294,6 +298,15 @@ within the same bound. What a pass let in, directly or through a link
 sweep after the earlier of the pass's and the link's `until`, read on the
 clock the door read it on (0.35 to 0.86 s after the lapse in three runs on
 loopback, at 5e20d0b3 `tests/door/scope.rs`, now `tests/door/live.rs`).
+A request a key the lend lists vouched for (`carry_vouched`), a borrow
+link's among them, is held to its pass's time only as it starts: the pass
+is judged in time when the request is let in, and the answer then open is
+watched by no time. It ends when its key's entry is no longer listed, or
+its signer or holder is removed by a group held here, at the next sweep,
+so Stop lending ends it within the bound above; a new request on a lapsed
+pass is refused as before. A borrower's computer signs each request a pass
+of four minutes (`origin::BORROWED_PASS_FOR`), which would otherwise end
+every answer longer than that.
 A member's own page's pass only names
 its app (`own_app`); the member stands by dial, and is watched so. An
 owner's are never watched: the owner never loses their own lend. What already reached the app, or an app's own
@@ -629,10 +642,14 @@ svrngs prelude first (and, for a cross-origin isolated page, `require-corp`
 where the script names no embedder policy, which a dedicated worker needs
 and a service worker does not). svrngs's worker hands it, over a port, only
 the subresources the page that started it asks (a fetch, a script, a style,
-an image, media and the like), and takes its answer. Every document and
+an image, media and the like), and takes its answer as a stream, each
+piece passed on as the app's worker sends it and read no faster than its
+asker reads (whole, where a browser hands no stream across a port). Every document and
 worker, a navigation, a frame or a worker's script, comes from the lend,
 under the policy svrngs serves it with and with the session's client in
-it, since an answer's headers set a document's or a worker's policy. With
+it, since an answer's headers set a document's or a worker's policy. The
+client goes in a whole page alone: a part of a page, a 206, is passed on
+as it came, so the bytes it names are the bytes it holds (`wholePage`). With
 no page open the lend answers everything, and the realm's stand-ins for
 `clients`, `registration` and `skipWaiting` do nothing (`home/session.js`
 `realmKept`, `SUBRESOURCES`). svrngs's worker keeps its realms in memory,
@@ -778,11 +795,20 @@ as far as the door's `admit` allows.
 §7). A program's terms may hold `sends: <method> <path>` (`share::fits`): POST,
 PUT, PATCH or DELETE, and a path of `/`-led segments of `[A-Za-z0-9._~-]`, none
 empty, `.` or `..`, to no path its `keeps:` holds back (`lend::SendRow`).
-llama-server ships `POST /v1/embeddings`. A lend keeps its rows only on its
+llama-server ships `POST /v1/embeddings`, and `POST /v1/chat/completions`, where
+its own chat page sends each question, so the page works for a group that
+borrows it by a link: a pass a link's key signs reads and sends alone
+(`door.rs`, `READS_AND_SENDS`). A lend keeps its rows only on its
 lender's yes: `svrngs share` asks y at a terminal and, with none, keeps none
 and says so (`cli.rs`, `sends_said`); the home page's first Lend of a
 program whose terms send lends nothing and says where apps would send, and
-the press after is the yes (`home.rs`, `drawn`). A carried app sends to a
+the press after is the yes (`home.rs`, `drawn`). A lend made before its
+terms named a row, or on a no, lacks it (`share::unsent`): its row says its
+borrowers by a link can't send to it yet, and Let them send, its lender's
+yes, adds the rows in place, its keys and so its links kept (`home.rs`,
+`LendChange::Sends`); `svrngs trust --from` says it with the `share` that
+asks again; and the door tells a borrower who sends there what stopped and
+whom to ask (`door.rs`, `READS_SO_FAR`). A carried app sends to a
 kind its `sends.txt` names, a file beside `reads.txt` in the same form, each
 word read too (`Folders::words`), as its files run as the person, never as
 another computer lists it. The open shows a tick apart under each such lend
@@ -1024,7 +1050,8 @@ alike:**
 - *svrngs's word told from the lend's*: every answer svrngs makes in a
   lend's place — the door's refusals, the lend's worker's and the
   computer's — carries `x-svrngs-refused`, naming which (`away`, `pass`,
-  `closed`, `unlent`, `path`, `full`, `fault`, `unasked`,
+  `unvouched` (a key the lend lists signed the pass, still listed, so a
+  borrow link is not marked stopped on it), `closed`, `unlent`, `path`, `full`, `fault`, `unasked`,
   `stopped`, `removed`, `ended`), and a lend's own answer never does (`door::LendRefusal`). Any
   of svrngs's refusals to a browser's tab, which asks `Accept: text/html`, is
   drawn as a page of its words; a program is given the JSON. A lend whose
@@ -1175,7 +1202,10 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   `<meta name="description">` its page declares, as any web page does, read
   from the version that runs as the person looking, as plain text, at most
   32 and 90 characters, and nothing where it says none or says more
-  (`carried.rs` `own`, `said`); its line is in quotes, so it reads as the
+  (`carried.rs` `own`, `said`), but that a page with no line, as the shelf
+  placed its apps before each said its own, is described in the line the
+  shelf's app of that name says now (`shelved`), so a group made earlier
+  keeps its lines; its line is in quotes, so it reads as the
   app's and never svrngs's, before svrngs's own sentence of what opening it
   allows. Its cell then says who brought it and when, "Brought by Ana on
   3 Oct.", from who first placed its files in the record (svrngs-core
@@ -1350,7 +1380,9 @@ On either layout a person can:
   ticked the lend is refused, so joining a group later never widens it, and
   two groups of one name are told apart by who made each; and any key the
   person trusts, added by `svrngs trust` and named on the row
-  (`svrngs share <port> --no-group` lends to no group, paused until then);
+  (`svrngs share <port>` with no `--group` lends to no one yet, and says
+  how to open it; on a lend already made it keeps the groups it has, so a
+  forgotten flag closes nothing);
 - bring things to the table: the shelf, svrngs's own apps (Money, Events,
   House rules, Movie Night), listed as data in `crates/svrngs-node/src/shelf.txt` and
   embedded at build so svrngs's code names none, each saying what it is in
@@ -3142,7 +3174,12 @@ static-pie musl binaries with full RELRO
 on mimalloc, since the malloc of zig's musl kept what svrngs freed
 (`demo/runs/leak/2026-10-17/`) — beside one `SHA256SUMS`. `install.sh`, POSIX `sh`:
 - names the platform and refuses any other;
-- verifies the publisher's manifest with GnuPG and fetches matching bytes
+- verifies the publisher's manifest by a tool the system ships, so a
+  newcomer installs nothing first: `ssh-keygen` where the system has one that says it
+  verifies (OpenSSH 8.1 or later; a Mac ships no `gpg`), against the release key as the line pinned in the
+  script and the release's `SHA256SUMS.sshsig`; else `gpg`, against
+  `svrngs-release-key.asc` and `SHA256SUMS.sig`; with neither it refuses,
+  saying what to install. It then fetches matching bytes
   from the project's GitHub releases; or, given `--archive <file>` before the link or after
   it (and `--give-archive <file>` with `--give`), installs that file as
   given and asks the page for no sums for it. Whoever already checked a
@@ -3304,10 +3341,24 @@ The release's record keeps its verdict.
    asks the browser to keep its storage (§3, "Joining"); whether storage
    kept so is never cleared is not observed yet. Whether a
    lend opened from a Home Screen web app stays in it, or opens in Safari
-   with Safari's storage, is not observed yet. WebKit, every
-   iOS browser's engine, asks a closed range to a film's end where Chromium
-   asks an open one, so the worker asks the door for either in parts of
-   2 MiB (`web/lend.js`, `PART`). A seek waits for what the lender has sent
+   with Safari's storage, is not observed yet. A lend's
+   answer is never less than was asked, left for its asker to ask again:
+   whatever the file and whoever asks, a range runs to the end its asker
+   named, and an answer with no range comes whole, a piece at a time as
+   its service sends it. Only the worker shapes a range (`web/lend.js`,
+   `bounded`, `following`); the door, and a computer's own address for a
+   lend, pass one as it was asked. Chromium asks a film's bytes as an open range,
+   `bytes=N-`, and so does WebKit on Linux, which takes the end of an
+   answer as the end of the film; so an open range's answer runs to the
+   file's end, the door asked for it in parts of at most 2 MiB (`PART`),
+   the first 256 KiB and each next only once the browser has read the
+   last through: a seek let go of costs the lender's link its first part.
+   The one answer shorter than its ask is to WebKit on a phone or a Mac,
+   every iOS browser's engine, which asks a film as a closed range to its
+   end and asks on from wherever an answer stops: its answer is one part,
+   since answered to its end, by a stream that sends nothing ahead of its
+   reading, it still read 15-67 MB of it through and the lender sent half
+   as much again (demo/runs/closed-range/2026-11-29/). A seek waits for what the lender has sent
    ahead of the page's reading, which over a relay queues below QUIC where
    no abort reaches it: the page's dials let a lender queue 256 KiB in all
    (`dial.rs` `QUEUED`), about 2 s at the share. Through a lend, WebKit still reads each short part in serial 64 KiB

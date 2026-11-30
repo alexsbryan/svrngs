@@ -14,7 +14,7 @@ to.
 The pantry is a template: copy `apps/pantry/` and run it with Node 24 or
 later.
 
-It has no API of its own. A server that answers OpenAI's `/v1/models` is a
+It keeps no list of kinds. A server that answers OpenAI's `/v1/models` is a
 model. A server that answers MCP's `initialize` over Streamable HTTP is a
 tool. There is nothing to register, no card and no matcher: the pantry asks
 each lend its protocol.
@@ -68,6 +68,57 @@ For a friend's tool, open your interface's MCP settings and paste their
 tool's address from `list`, with `/mcp` on the end
 (`http://…/mcp`). The tool runs on their computer as them, not as you.
 
+## For a program you write
+
+Two more things on the same address, behind the same key, for a program
+that builds on what your groups lend.
+
+**What the pantry found, as data.** `GET /pantry/lends` answers what `list`
+prints, as JSON:
+
+    curl -H "Authorization: Bearer $(cat ~/.svrngs/pantry-token)" \
+      http://127.0.0.1:8787/pantry/lends
+
+- `lends`: one entry for each lend. It has whose it is (`person`, and
+  `handle`, which tells two people of one name apart), its `group` and
+  `name`, and its `protocol`: `model`, `tool` or `neither`.
+  - A model lend has `models`. Each is what the server itself said of it,
+    every field kept, with `as`, the id to ask for it by.
+  - A tool lend has `tools`, each with its `effect`.
+  - A lend that is neither has `why`.
+  - `looked` is how many seconds ago the lend last answered.
+- `unlisted`: each person whose computer did not say what it lends, with
+  `why` and the `group`.
+- `looked`: how many seconds ago the record was asked.
+
+**A route by path, for a request that names no model.** Most requests name
+their model in the body, and the pantry routes by it. One that names none
+goes by its path:
+
+    /<person>/<lend>/<path>
+
+`<person>` is the handle `list` and `/pantry/lends` show, `<lend>` is the
+lend's name, and the rest reaches that lend at `<path>` as it is: the
+method, the query, the body and the answer are untouched. For example,
+`POST /cy/megatron/v1/systemone` reaches `/v1/systemone` on Cy's lend
+`megatron`. The lend need not be a model or a tool.
+
+One fact decides the route: whether the body names a model. A body that
+names one is routed by it, whatever its path, so nobody's name can take a
+request meant for a model. A lend's name is always its own whole part of
+the path, never left out.
+`GET /pantry/lends` itself is always the pantry's own.
+
+A path the pantry cannot follow is refused, and nothing is sent anywhere:
+
+| The path | The answer |
+|---|---|
+| names a person two people in your groups share | 409, with each one's handle to ask by |
+| names a lend that person does not lend | 404, with the names of what they lend |
+| names a lend that person lends twice under one name | 409, with what to do |
+| names a person whose computer did not answer | 503, with why |
+| names nobody in your groups, in a request with no model | 400, with both ways to name a lend |
+
 ## Recipes: two shell lines per server
 
 Each row serves on 127.0.0.1, then lends the port. svrngs keeps back the
@@ -78,9 +129,9 @@ not a pantry change.
 
 | What | Serve on your computer | Lent to your groups |
 |---|---|---|
-| Chat and vision (the curated pair) | `llama-server -m Qwen3.6-35B-A3B-UD-IQ4_NL.gguf --jinja --alias ana/coder --host 127.0.0.1 --port 8101 -c 8192 -ngl 99`<br>(vision: add `--mmproj mmproj-F16.gguf`, the Gemma-4-26B projector) | `svrngs share 8101 --program llama-server --name ana-coder --group <group>` |
+| Chat and vision (the curated pair) | `llama-server -m Qwen3.6-35B-A3B-UD-IQ4_NL.gguf --jinja --alias coder --host 127.0.0.1 --port 8101 -c 8192 -ngl 99`<br>(vision: add `--mmproj mmproj-F16.gguf`, the Gemma-4-26B projector) | `svrngs share 8101 --program llama-server --name ana-coder --group <group>` |
 | Speech out (Kokoro v0.9.0) | `podman run --rm -p 127.0.0.1:8107:8880 ghcr.io/remsky/kokoro-fastapi-cpu:v0.9.0` | `svrngs share 8107 --program kokoro --name sam-voice --group <group>` |
-| Speech to text (whisper.cpp + wrapper) | `whisper-server -m ggml-base.en.bin --host 127.0.0.1 --port 8106 -l en` then `node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110` | `svrngs share 8110 --program whisper-server --name sam-stt --group <group>` |
+| Speech to text (whisper.cpp + wrapper) | `whisper-server -m ggml-base.en.bin --host 127.0.0.1 --port 8106 -l en` then `node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110 --model stt` | `svrngs share 8110 --program whisper-server --name sam-stt --group <group>` |
 | Tools (any native MCP Streamable HTTP server) | serve it on `127.0.0.1:8108` with its endpoint at `/mcp` | `svrngs share 8108 --program mcp --name sam-tools --group <group>` |
 
 The curated pair is `unsloth/Qwen3.6-35B-A3B-MTP-GGUF` and

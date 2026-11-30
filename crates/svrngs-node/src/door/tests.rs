@@ -890,7 +890,7 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
     let t0 = now();
     for device in [2, 6] {
         let (_, member) = member_for(&a, &one, &actor(device)).unwrap();
-        let verdict = counts.ask(&one, &member.person_key, Whereabouts::Away, t0);
+        let verdict = counts.ask((&one, None), &member.person_key, Whereabouts::Away, t0);
         assert!(
             matches!(verdict, Verdict::In { .. }),
             "device {device}: {verdict:?}"
@@ -921,7 +921,7 @@ async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again()
     let (mut taken, mut refused) = (0u64, None);
     while refused.is_none() && taken < 2 * u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
-            .ask(&shelf, &actor(7), Whereabouts::Away, Some(&app))
+            .ask((&shelf, None), &actor(7), Whereabouts::Away, Some(&app))
             .await
             .unwrap();
         match verdict {
@@ -940,7 +940,9 @@ async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again()
         panic!("never refused: {taken} taken in {ms} ms")
     };
     assert!(unheld && wait > Duration::ZERO, "{wait:?}");
-    let own = using.ask(&shelf, &actor(7), Whereabouts::Away, None).await;
+    let own = using
+        .ask((&shelf, None), &actor(7), Whereabouts::Away, None)
+        .await;
     assert!(
         matches!(own, Some((Verdict::In { .. }, Some(_)))),
         "a person's own read is not an app's"
@@ -1763,11 +1765,11 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "a range over a direct path or a group's own relay is never refused"
     );
     assert!(
-        over_share(true, false, Some(OVER_SHARE + 1)),
+        over_share(true, false, Some(u64::from(OVER_SHARE) + 1)),
         "a body over the line"
     );
     assert!(
-        !over_share(true, false, Some(OVER_SHARE)),
+        !over_share(true, false, Some(u64::from(OVER_SHARE))),
         "a body at the line passes"
     );
     assert!(
@@ -1775,7 +1777,7 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
         "a body of no known length passes"
     );
     assert!(
-        !over_share(false, false, Some(OVER_SHARE + 1)),
+        !over_share(false, false, Some(u64::from(OVER_SHARE) + 1)),
         "over a direct path it is never refused"
     );
 

@@ -14,7 +14,7 @@ import { ArrivalLinks, Choices, Notice, exposes } from './grouped.js?v=__VERSION
 /** @import { Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
 
 // The page's places after the groups, in the order they are drawn.
-const PLACES = ['acts', 'left', 'open', 'join', 'make', 'running', 'lent'];
+const PLACES = ['acts', 'left', 'borrowed', 'open', 'join', 'make', 'running', 'lent'];
 // The places drawn only once the person is in a group: in none, the page
 // offers joining, then making, alone.
 // `running` is not a member place: Stop and Start are there before a

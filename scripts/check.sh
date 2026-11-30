@@ -40,7 +40,10 @@ slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246
 # writes why to target/could-not-judge/<step>.step, a directory emptied
 # before the slow steps (below): the step is said could-not-judge with it,
 # never passed, and the gate does not fail on it, as the playback step's
-# film past the load bar.
+# film past the load bar. A test that never ran its claim, what it needs
+# not here (a model: crates/svrngs-node/tests/common/model.rs), writes what
+# was missing and how to get it to target/never-ran/<step>.step, emptied with
+# it: that step is said never-ran and the gate fails on it.
 # Each step runs in a process group of its own (set -m), ended whole at its
 # limit and when it ends, so no server or browser it started outlives it
 # (Playwright's browsers close as their driver is told TERM); the loop's
@@ -52,11 +55,12 @@ trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
 reached() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
 step() {  # step <name> <command...>
   reached "$1" || { echo "not run    $1: as scripts/touched.py planned, above"; return; }
-  local name=$1 began=$SECONDS limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step"; shift
+  local name=$1 began=$SECONDS limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
   wait $running; status=$?; { kill -TERM -$watch; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
-  if [ $status = 0 ] && [ -s "$unjudged" ]; then echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
+  if [ $status = 0 ] && [ -s "$unran" ]; then echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
+  elif [ $status = 0 ] && [ -s "$unjudged" ]; then echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
   elif [ $status = 0 ]; then echo "passed     $name ($((SECONDS - began)) s)"
   elif ((SECONDS - began >= limit)); then echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
   else echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
@@ -94,7 +98,7 @@ if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
 if [ "${1:-}" = --touched ]; then plan=$(python3 scripts/touched.py "${@:2}") || exit 1; eval "$plan"; fi
 # What a step could not judge, and the conformance canary's verdicts: kept
 # from this check alone.
-rm -rf target/could-not-judge target/conformance target/playback target/scenes/night_played-*
+rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-*
 # Actual Redis/Lua lifecycle and WebKit/CSS evidence, never replaced by fixtures.
 step "page integration" ${SVRNGS_RUN:-} node web/tests/run.mjs integration
 # Then the test targets `cargo test` skips (`test = false`), which
@@ -214,15 +218,9 @@ elif reached playback; then echo "never-ran  WebKit's seeks back to back, a rate
 # with why (`step`, above); release.sh is where its silence fails. A
 # failure with it answering is ours.
 step "internet" cargo test -p svrngs --test internet
-# An existing install reaches a complete new one by its usual path
-# (crates/svrngs/tests/upgrade): the last release's own test binary, its
-# own `svrngs update` taking this build from a page on 127.0.0.1 that the
-# tests' key signs, then one start, after which Keeper is beside svrngs and
-# both answer, with no restart and no step more. gate.sh makes the last
-# release once a checkout and builds this one trusting that key in
-# target/upgrade/, so no other step's build does; cold, both builds take
-# minutes.
-step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh
+# First use on the candidate; the previous release's browser update with
+# real group data and a friend still on it; and the V1.13.3 Keeper migration.
+step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 rm -f /tmp/svrngs-check.$$; echo "note       took $SECONDS s in all"
 exit $failed

@@ -18,10 +18,26 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a browser decodes a lent film | `cargo test --test browser playback:: && cargo test --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::` (check.sh `playback`) | Actual Chromium and WebKit media decoders, and Jellyfin's player on the night scene's TV through a lend's worker; the one place a test waits on playback |
 | That a film's bytes arrive over the relay after its WebRTC channel closes | `cargo test --quiet --workspace --test browser -- --skip playback::` (check.sh `browser`) | Chromium and WebKit: selected WebRTC path, observed channel close, lender trace switching to the relay, and exact range and digest. Time is logged, with a hang guard on the fetch. |
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
-| That an existing install reaches a complete new one by its usual path | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | The last release's own test binary and its own `svrngs update`, a page on 127.0.0.1 signed by the tests' key (`upgrade/release-key`, pinned in both builds as `SVRNGS_RELEASE_KEY`, this one in `target/upgrade/`), then one start of this build with a node at a relay on 127.0.0.1: Keeper beside svrngs with no restart, both answering |
+| First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real Chromium home pages, two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
+| That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
+
+### What the whole check needs
+
+`scripts/check.sh` is whole only in the gate image, `svrngs-gate`
+(`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
+holds, pinned, everything the steps reach past this checkout — Rust and
+cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
+Jellyfin, Redis, podman, a private systemd for `keeper e2e`, and
+llama-server with its model, and OpenSSH's client and GnuPG for the
+release's signatures. An install path is tested with only what each target
+system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's computer: a
+test finds what it needs on `PATH` or by an environment variable the image
+sets. On another computer, a step whose test finds something missing says
+never-ran with what was missing and how to get it, and the check exits 1
+on it: an absence is never a pass.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
@@ -45,7 +61,9 @@ row of it is fragile. Each skipped test is named in
 passed. A step that runs a script in a test binary's own folder (`upgrade`,
 `sh crates/svrngs/tests/upgrade/gate.sh`) is reached as that binary is and
 never folded, since `tests` would run the binary without what its script
-sets up. Not nextest (no dependency here), nor a binary per kind (moves tests).
+sets up. All of the upgrade tests need those seams, so its script reports
+them could-not-judge in the touched tier without launching the browser.
+Not nextest (no dependency here), nor a binary per kind (moves tests).
 It shares `target/` with the gate, so either warms the other; its own would
 start cold and double the disk.
 
@@ -59,6 +77,40 @@ browser binary's one deterministic test, which builds the page. Before, the
 change reached every slow step, about 25 min.
 
 ## The release tier
+
+### First use and ordinary updates
+
+The core journey starts with the [install line](guide/start.md), gets a friend
+from a chat link into the group, and gets them to something useful: a file and
+an app running on the host's localhost. It still works after a normal update.
+The source audit found these separate checks and field gaps:
+
+| What a newcomer expects | Evidence in the gate | What still needs field evidence |
+|---|---|---|
+| One install line, no `sudo`, the browser opens, and there's a way back | `install.rs`: founder install, browser bootstrap and interrupted join recovery; `web/tests/release*.test.mjs`: signed bootstrap and release handoff | Clean Mac and Linux machines, including a Mac without `gpg`; find and use the launcher in a fresh login session. The audit found the install prerequisite only in the guide; it is now in the README too. |
+| Make the group, paste the invite into chat, and join under your own name | `upgrade/journey.rs`: make, Copy read back from Chromium's clipboard, paste and join as the friend; `install.rs`: computer arrival retries with one admission; `scenes/life.rs`: phone join and first open | Find the right arrival path from the real chat app, especially Safari vs. iPhone Home Screen and computer join vs. browser join. |
+| Lend one running thing to the people you chose; the friend opens it as themselves | The upgrade journey uses discovery, audience review and an actual HTTP app that observes the friend's name and key. `scenes/life.rs` also checks denial after removal; `scenes/films.rs` uses a real media app. | Can a lightly technical host find the right program and recognize who has access? Does a friend know what to do when the host's computer is asleep? |
+| Files and useful addresses survive; friends needn't update in lockstep | The upgrade journey checks file bytes on both disks, then a new file crossing back after one computer updates, and reopens the original bookmark with the same app-observed identity. `scenes/life.rs` separately checks serving files from another member's copy when one computer stops. | Two machines on separate networks, the actual shared directory in the file manager, a physical sleep/wake, and a previously joined phone opening its saved page after the update. |
+| A group keeps state made in its apps | `scenes/money.rs` exercises the shared record; `scenes/magnets.rs` keeps a sentence across a same-build restart; `scenes/mixed.rs` checks the boundary between clients that do and don't support app databases. | A real carried app with saved edits across a candidate update and the old friend still in the group. The first-use journey checks files and lends, not an app database migration. |
+| An update refuses a bad download, says what happened and leaves a retry; a good one reloads home without a second command | Real `/update`, signed manifest with substituted archive followed by the correct archive, restart on exit 75, installed binary hash and automatic reload. The archive/key are fixtures; the native updater and checks are real. Package ownership and rollback protections are covered separately in `svrngs-node/tests/update.rs`. | Exact release artifacts and real launchd/systemd restart; an Arch package tells people who updates it and does not offer self-update; try the failed-download copy with a newcomer. |
+
+The browser journey skips the shell installation itself: the test lays out
+two scratch installs, then uses the home pages. Run it on the exact candidate
+through the complete gate. Its predecessor is the latest reachable release
+tag selected by `upgrade/gate.sh`, not whatever the live download serves on
+the day. Positive control: both browser journeys and the legacy migration
+passed on macOS. Negative control: move the scratch install's `lends/` aside
+between exit 75 and service restart; the group and files returned, but the old
+bookmark failed with HTTP 404. Restore the non-mutating supervisor and rerun.
+
+For the people run, hand a lightly technical host the public start link and a
+friend the resulting chat link. Ask them to share a file and open the host's
+running app, then take the offered update and reopen the same bookmark. Record
+the release, OS/browser, where either person stops, and every hint they need.
+End with both people able to find the same group and open the original app
+address. Confirm the people bar before running, and keep it separate from the
+automated verdict. Use [the onboarding run-of-show](../demo/onboarding-room.md)
+for recording and capability redaction.
 
 Before releasing the keeper, run the field proofs in order against the clean
 candidate checkout. On the Fedora host (from the toolbox, use
@@ -121,7 +173,7 @@ catalog; the old page-laws glob had not covered it.
 | Isolated phrase/vector, provider-failure and rejected-ingress cases from resolver tests | Direct resolver contract | Original assertions and actual signature bytes; rejected ingress makes zero store calls |
 | Resolver lifecycle/consumption/limits/expiry/restart | Node integration | Actual Redis and original Lua, concurrent races, before/after write faults, AOF restart and timeout behavior |
 | Page server stylesheet check | Node integration | Real HTTP content type and WebKit computed style; not merely a string or stub |
-| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek again within 5 s judged by `seeks_judged`, a miss past `load::BUSY` could-not-judge; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
+| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek again within 5 s judged by `seeks_judged`, and each play and seek playing on 2 s past where it started, not ended; a miss past `load::BUSY` could-not-judge; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
 | Plays in the runtime, the no-store hand-over test and guests.rs (the runtime's own film test retired: its ranges, bounding and refusal marks are `lend-worker.test.mjs`'s laws, its bytes `door::a_range_is_served_206_and_416_through_the_door_sha_exact`'s) | `main.rs::film_answered`: the film's first MiB through the lend's worker, 206, `video/mp4`, its part named, sha-exact, before and after the worker stops | Every non-playback assertion of each test; the hand-over's trace read after the worker has answered |
 | films scene's play, Demo A's seeks and the other's watch | person.mjs `streamed`: each person's own film's stream, 200/206 `video/*`, from their own computer's lend address; seeking's bar is `playback.rs`'s, Demo A's numbers its recorded instrument's (check.sh `pair`) | Signed in as themselves, devices apart, Sam's password in nothing received, the token plant |
 | holyarrs H5's play, `seek(50)` and Jellyfin's now-playing | `streamed` through Bo's lend, by its worker on the phone, not Jellyfin's own address; `/Sessions` names Bo | H1-H4, H6-H8 |

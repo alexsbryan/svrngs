@@ -2,7 +2,8 @@
 
 This page explains the few ideas behind svrngs, each with an example. Read
 it once and the rest of the guide makes sense. To get going first, see
-[Start](start.md).
+[Start](start.md). The same ideas as one model, with pictures, are in
+[The svrngs model](../MODEL.md).
 
 ## A group, and its link
 
@@ -59,7 +60,8 @@ sign in once with an account Sam makes them. Some apps, such as
 Navidrome, let each person straight in as themselves, once Sam sets one
 thing in them.
 
-A lend goes to everyone in every group your computer is in, not one group.
+A lend goes only to the groups you chose for it, and joining another group
+adds nothing to it.
 [Lend](lend.md) has the details: passwords, limits, stopping.
 
 ## How a lend reaches a friend, with no port opened
@@ -125,7 +127,7 @@ and you can [host your own](self-host.md) in their place:
 | What | Who sees it |
 |---|---|
 | Your home page | You, on that computer. Nobody else. |
-| What you lend | Everyone in every group your computer is in, while you lend it. |
+| What you lend | Everyone in the groups you chose for it, while you lend it. |
 | The group's record (Money, Events, who's in) | Everyone in the group. |
 | Your name | Everyone in the group, and each app you open. |
 | A guest | What you lend, for up to 48 hours. Never the group's record. See [People](people.md). |

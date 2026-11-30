@@ -51,6 +51,10 @@ already, [lend it to your group](lend.md) and send a friend the link.
 - **[Spot Me a Model](../../apps/spot/README.md).** Give your group a night on
   a paid model. Set a token budget and an end time. Friends can chat without
   getting your provider key.
+- **[The Meeting Desk](models.md#host-a-set-of-models-with-friends-and-build-on-them).**
+  Five friends each host part of the model kit. Ask a coding agent for a
+  program that turns a recorded meeting into a filled-in form, then lend it
+  so anyone in the group can drop in a recording.
 - **[Borrow a Tool](models.md#the-pantry-every-friends-model-behind-one-address).**
   Lend a read-only MCP tool that looks up the workshop inventory. Someone’s
   chat app can ask who has the projector; the lookup runs on your computer.

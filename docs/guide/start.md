@@ -8,7 +8,7 @@ takes a few minutes. [How it works](how-it-works.md) explains the ideas.
 
 ## Start a group on your computer
 
-On a Mac or Linux computer with GnuPG (`gpg`) installed, open Terminal
+On a Mac or Linux computer, open Terminal
 (on a Mac: Applications, then Utilities), paste this line, and press Enter:
 
 ```
@@ -36,14 +36,12 @@ To open it again, open svrngs from your Applications.
 ```
 
 Your browser opens your **home page**. Bookmark it: the address stays the
-same each time svrngs starts. With no group yet, it says *"You’re in no
-group yet. Join one below from the link someone sent you, or make your
-own."*
+same each time svrngs starts. With no group yet, it offers **Join a group**
+and **Make a group**.
 
 The line asks no password and changes none of your computer's settings.
 Everything stays in your own folder: the program in `~/.local/bin`, its
-data in `~/.svrngs`, each group's folder in `~/svrngs`. Run the same line
-again any time to update svrngs in place.
+data in `~/.svrngs`, each group's folder in `~/svrngs`.
 
 In this guide, `svrngs` in a command means `~/.local/bin/svrngs`. In a new
 terminal window the short name works; if it says *command not found*,
@@ -54,11 +52,11 @@ the way a phone does (below).
 
 ## Make a group
 
-On your home page, under **Make a group**, type a name in *A name for the
-group* (`Lab`) and your own in *Your name in it* (`Sam`). Press **Make a
-group**. The page says *"You made Lab. Invite someone to it below."*, and
-shows **Open shared files in Finder** (in your file manager, off a Mac),
-which opens Lab's folder; **Folder location** says where it is.
+On your home page, choose **Make a group**. Type a name in *A name for the
+group* (`Lab`) and your own in *Your name in it* (`Sam`), then press
+**Make a group**. When the page says *"You made Lab"*, open **All your groups**
+and choose **Lab**. Under **Shared files**, open Lab's folder in Finder (or
+your file manager); **Folder location** says where it is.
 
 Under Lab you see who is in it (press a person's box for what they share), **Shared apps** (empty for now), and
 **Add an app**: press it for Money, Events and House rules, which come
@@ -103,10 +101,11 @@ computer, use the line.
 
 ### Already have svrngs? Join from your home page
 
-No terminal needed. On your home page, under **Join a group from a link**,
+No terminal needed. On your home page, choose **Join a group**, then
 paste the link in *The link someone sent you*. The button then says
 **Join Lab**. Type your name in *Your name in it*, and it says **Join Lab
-as Bo**. Press it. The page says *"You’re in Lab, as Bo."*
+as Bo**. Press it. The page says *"You’re in Lab, as Bo."* Open
+**All your groups** and choose **Lab** to see what your friends share.
 
 ## Join on a phone
 
@@ -155,6 +154,14 @@ Everything your group lends has an address that doesn't change.
 - **On a phone:** keep the group's page on your Home Screen. To open one
   thing by name, add `#open=` and its name to the group's page:
   `https://group.svrnme.sh/#open=jellyfin@Sam` opens Sam's jellyfin.
+
+## Update svrngs
+
+Open your home page. When a new release is ready, press **Update and
+restart**. Wait for the page to come back. Your group, files and bookmarks
+stay where they were. If the update doesn't finish, read the reason and
+press **Try again** when you're ready. If a package manager installed
+svrngs, update it through that package manager instead.
 
 ## Uninstall
 

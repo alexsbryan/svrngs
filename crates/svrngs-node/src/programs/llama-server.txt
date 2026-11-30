@@ -27,3 +27,12 @@
 # only on its lender's yes: `svrngs share` asks at a terminal, the home page
 # shows it before Lend is pressed again.
 - llama-server sends: POST /v1/embeddings
+# Its own chat page sends each question to POST ./v1/chat/completions, the
+# answer streamed (llama.cpp 11b068d06, the page's bundle, ChatService), so a
+# group borrowing it by a library's link chats there: a link's pass reads and
+# sends where these rows say, nothing else (door.rs, READS_AND_SENDS). Kept on
+# the same yes as the row above, it also lets an app a member opened and
+# ticked chat as that member, who can already chat with it by hand. The page
+# asks GET ./slots too, before it sends; kept back above, its 403 reads to the
+# page as every slot idle (areAllSlotsIdle), and the chat goes on.
+- llama-server sends: POST /v1/chat/completions

@@ -298,6 +298,7 @@ a browser tab gets a page of the words.
 |---|---|---|
 | `away` | The lending computer, or the service on it, didn't answer | Try again later; say whose computer is off |
 | `pass` | What a phone showed doesn't open the lend now | Open it again from the group's page |
+| `unvouched` | A library didn't take a borrow link's pass, though it still lends to that group | Check that this computer sets its date and time automatically, then try again |
 | `closed` | Not open to this person, or not from where it asks | Ask only your app's own address, as someone in the group |
 | `unlent` | Nothing is lent by that name | Read `svrngs-reads` again for what's lent now |
 | `path` | A path the lend keeps back, or a request svrngs can't read | Ask another path, or send `{op}` or `{corrects, op}` |
@@ -318,7 +319,7 @@ above. What your server does with what it's sent is yours to answer for,
 since svrngs only carries it.
 
 See [Bring a folder or lend a program?](choose-an-app.md) for when to use
-Give or the planned shared app database.
+Give or the group's database.
 
 ![The two shapes: a lent server goes with its lender and opens while that computer is on; a carried folder, an index.html under apps/ in the group's folder, is served by every computer and reads and writes svrngs/acts.](../diagrams/guide/build-shapes.svg)
 
@@ -388,8 +389,8 @@ node hello.mjs &
 
 svrngs asks *"If hello takes a password on each request, paste what it
 takes in its Authorization header, then press Enter (Enter alone for
-none)"*. Press Enter. It says *"You lend hello (port 4400) to everyone in
-your groups, …"*. Bo and Cy now see **Ana’s hello** in the group's list;
+none)"*. Press Enter. It says *"You lend hello (port 4400) to House, …"*,
+naming the group you gave. Bo and Cy now see **Ana’s hello** in the group's list;
 Bo opens it and reads *"Hello, Bo"*. `svrngs unshare hello` stops lending
 it. [Lend anything on a port](lend.md) covers the rest of `share`'s options.
 

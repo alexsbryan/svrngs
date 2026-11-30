@@ -409,7 +409,12 @@ time an argument, in `fair_share_cap`'s shape counted in people: a person is
 counted on a lend while a request of theirs is in flight or within
 `limit::WINDOW` (30 s) of one, a viewer whose path ends at a private,
 link-local or unique-local address is guessed home and not counted, and a
-newcomer past the limit is refused 503 with the reason and `using`. A
+newcomer past the limit is refused 503 with the reason and `using`. Under
+a key a lend lists, each computer holding a pass it signed is counted
+while an answer of theirs is open, against the key's own limit
+(`Key::at_once`), and kept after, with when it last asked, so the lender's
+row on the home page says how many computers used it and how long ago,
+never which (`Counts::used`, home.rs `lent`). A
 person let in is told the lend's declared upload over the people counted,
 in `x-svrngs-declared-share-bps` on the request and on its answer, none
 when the lend declares no upload; each verdict is traced at info with the
@@ -432,10 +437,12 @@ A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens
 only to who its lender listed"): the declaration's `keys`, each a
 `lend::Key { key, name, longest, since }`, made only by `lend::trust` inside
 the lend's locked change, which stamps the revision that change takes, and
-not written when empty. `svrngs trust <lend> <key> --name <words> --longest
-<seconds>` adds one, `svrngs unshare <lend> --key <key or name>` takes it
-away, and `svrngs share <port> --no-group` lends a page to no group, paused
-until a key is trusted. How a request was let in is one closed set chosen
+not written when empty. Its `longest` is `origin::OWN_PASS_FOR`, the pass a
+member's computer signs, set by `lend::trust` and never typed. `svrngs trust
+<lend> <key> --name <words>` adds one, `svrngs unshare <lend> --key <key or
+name>` takes it away, and `svrngs share <port>` with no `--group` lends a
+page to no one yet, until a group is added or a key trusted (a lend already
+made keeps its groups, cli.rs `answer`). How a request was let in is one closed set chosen
 once in `lend_for`, `door::Opened { ByGroup(Asker), ByKey(Vouched) }`: on the
 pass holders' protocol `listed` finds the entry whose key signed the pass,
 and that entry alone judges it, never falling through to a group;
@@ -450,6 +457,33 @@ admission to its end, before the service's head as after it, held to that
 exact entry, to removal and to the pass's end; every watch ticks on each
 whole `udp::SWEEP` of the clock (`interval_at`), so taking a key away cuts
 all its uses in one pass, and another key's go on.
+
+A library lends to a group it is not in by a borrow link (`borrow.rs`;
+docs/guide/borrow.md): `borrow::lend_to` draws a link as any is drawn
+(`invite::draw`) and lists the key its secret derives (`Token::key`) on
+the one lend with `lend::trust`, under the group's name. The link is
+`svrngs://borrow/<token>?lend=&from=&to=`, the lend's label and the two
+names the librarian typed (`borrow::said`), so the member's computer asks
+nobody what it is for. `svrngs trust <lend> --name <group> --from
+<library>` and the home page's `POST /lent` `{"borrow": …}` make one; a stop
+is `unshare --key` or the row's Stop lending, and New link is a stop and a
+fresh link. A key may carry `at_once`, the computers it may use the lend
+from at once, absent unless the librarian sets it, counted by `door/limit.rs`
+while an answer is open. A member's computer keeps a pasted link whole at
+`<data>/borrowed/<label>` (`borrow::keep`, 0600), in no group's record and
+handed to no app: `svrngs borrow <link>` and the home page's `POST /join`
+both keep it, `GET /join` lists what is kept, and `POST /join` `{"remove":
+<label>}` (Remove on its row) takes the link and its stopped mark off
+(`borrow::remove`), telling the library nothing. `origin::Serving::Borrowed`
+is read after this computer's own lend and, unless the link is marked
+stopped, before a lender in a group held here; `reach` signs the pass with the link's key, this computer the holder,
+for `BORROWED_PASS_FOR`, a minute short of the `longest` the library sets,
+and carries it on `Alpn::Lend` through `Net::send`, one connection to the
+library. The library's door judges it as any listed key's. A refusal kind
+`pass` (no such key listed) marks the link stopped
+(`borrowed/stopped-<key>`), and the library is not dialled for it again;
+`unvouched` (a listed key's pass refused, most often a clock) marks nothing.
+No route, listener or ALPN is added; phones do not borrow.
 
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and

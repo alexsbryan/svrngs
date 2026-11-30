@@ -17,10 +17,9 @@
 //! nothing of svrngs reaches the model, needs a backend that says what
 //! headers came; llama-server says none, so it is could-not-judge here and
 //! the fixture's C4 judges it. Never-ran where llama-server or the model is
-//! not on this computer, or llama-server does not come up.
+//! not where `crate::model::here` finds them, or llama-server does not come up.
 //!
 //! `cargo test -p svrngs-node --test door club::model -- --ignored --nocapture`
-//! (`SVRNGS_CLUB_MODEL` names another `.gguf` than `~/models/qwen2.5-0.5b.gguf`).
 
 use std::future::Future;
 use std::pin::Pin;
@@ -146,7 +145,8 @@ async fn c1(s: &mut Scene) {
         let got = s.ask(&mut kim, &request).await.whole().await;
         let kind = header_values(&got, "x-svrngs-refused");
         assert!(
-            got.starts_with("HTTP/1.1 403") && kind == ["pass"],
+            got.starts_with("HTTP/1.1 403")
+                && kind == [if pass.is_empty() { "pass" } else { "unvouched" }],
             "{what}: {got}"
         );
         eprintln!("C1: {what}: refused at the door");
@@ -426,15 +426,15 @@ async fn c3(s: &mut Scene) {
 
 /// llama-server with two slots on a free loopback port, once `/health`
 /// answers: the reason it could not be, otherwise.
-async fn llama(gguf: &std::path::Path, log: &std::path::Path) -> Result<Proc, String> {
+async fn llama(model: &crate::model::Model, log: &std::path::Path) -> Result<Proc, String> {
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();
     drop(free);
     let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let child = tokio::process::Command::new("/opt/homebrew/bin/llama-server")
+    let child = tokio::process::Command::new(&model.server)
         .args([
             "-m",
-            &gguf.to_string_lossy(),
+            &model.gguf.to_string_lossy(),
             "--host",
             "127.0.0.1",
             "--port",
@@ -474,24 +474,15 @@ async fn the_club_lends_a_real_model() {
         "C3 · Remove a ring while it uses the model",
         "C4 · Removal stays local to the club",
     ];
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let gguf = std::env::var_os("SVRNGS_CLUB_MODEL")
-        .map(Into::into)
-        .unwrap_or_else(|| home.join("models/qwen2.5-0.5b.gguf"));
     let log = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("club-model-llama.log");
-    let missing = [
-        (!gguf.is_file()).then(|| gguf.display().to_string()),
-        (!std::path::Path::new("/opt/homebrew/bin/llama-server").is_file())
-            .then(|| "/opt/homebrew/bin/llama-server".to_string()),
-    ];
-    let missing: Vec<_> = missing.into_iter().flatten().collect();
-    let started = if missing.is_empty() {
-        match llama(&gguf, &log).await {
+    let found = crate::model::here();
+    let gguf = found.as_ref().map(|m| m.gguf.clone()).unwrap_or_default();
+    let started = match found {
+        Ok(model) => match llama(&model, &log).await {
             Ok(model) => Scene::lending(model, ALLOWANCE).await,
             Err(why) => Err(why),
-        }
-    } else {
-        Err(format!("not on this computer: {}", missing.join(", ")))
+        },
+        Err(missing) => Err(missing),
     };
     let verdicts: Vec<Verdict> = match started {
         Err(why) => bars

@@ -16,8 +16,8 @@ port, 25565, and lends it to the group:
 ~/.local/bin/svrngs share 25565 --tcp --program minecraft --name minecraft --group <group>
 ```
 
-svrngs says *You lend minecraft (TCP port 25565) to everyone in your
-groups, …*. `--tcp` lends the port as it is, not as a web page. A game port
+svrngs says *You lend minecraft (TCP port 25565) to House, …*, naming the
+group you gave. `--tcp` lends the port as it is, not as a web page. A game port
 needs `--program` to say which program it is; `--name` is what friends see. `--limit`
 works here too, if only so many may play at once.
 

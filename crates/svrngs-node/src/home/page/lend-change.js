@@ -12,6 +12,9 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
+
+// Why a group's computers at once typed is refused.
+const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
@@ -33,17 +36,35 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * stopped; or the account apps read it through, its name and password
  * typed on this row and sent once, to this computer alone, or the key
  * pasted there, or a header svrngs adds to each request, an empty value
- * stopping it; or whether it is for programs. An audience-only change
- * preserves every other setting (SCOPE_PARALLEL.md, `POST /lent`).
- * @typedef {{ limit: number | null } | { groups: string[] } | 'stop'
+ * stopping it; or whether it is for programs; or its lender's yes to the
+ * sends its borrowers lack (`'sends'`); or a group's borrow link
+ * made, stopped, or both, by the group's name, the library's for a link,
+ * and whether the one before is stopped, and how many of the group's
+ * computers at once (lent-borrow.js). An audience-only change preserves
+ * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
+ * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends'
  *   | { readers: { name: string, password: string } } | { key: string }
- *   | { header: { name: string, value: string } } | { 'for-programs': boolean }} To
+ *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
+ *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }} To
  */
 
 /**
- * A lend's row's state: where its change is, the number typed, the group
+ * What a group's borrow link changed answers (home.rs `borrowing`): the
+ * group, whether its link before was stopped, the answers that ended, when
+ * counted, and the link made, if one was.
+ * @typedef {{ to: string, stop: boolean, stopped: number | null, link: string | null }} Borrowed
+ */
+
+/**
+ * A lend's row's state: its fields, and the computers at once typed on
+ * each borrowing group's line, by the group's name.
+ * @typedef {Fields & { [field: `limit ${string}`]: string | undefined }} State
+ */
+
+/**
+ * A lend's row's fields: where its change is, the number typed, the group
  * ids chosen, what was last said, and the app form's fill, once.
- * @typedef {object} State
+ * @typedef {object} Fields
  * @property {{ change: 'idle' | 'changing' | 'refused' }} at
  * @property {Record<string, number>} [asked]
  * @property {string} said
@@ -54,6 +75,9 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * @property {string} [secret]
  * @property {string[]} groups
  * @property {Signed} [shown]
+ * @property {string} [group] the group's name typed for a borrow link
+ * @property {string} [library] the library's, kept for each link after
+ * @property {Partial<Borrowed>} [borrowed] what its last borrow change answered
  */
 
 /**
@@ -64,12 +88,13 @@ import { chosen } from './group-choice.js?v=__VERSION__';
  * why.
  * @typedef {{ type: 'typed', field?: string, value: string }
  *   | { type: 'choose', id: string, on: boolean }
+ *   | { type: 'at-once', to: string, value: string }
  *   | { type: 'change', to: To }
  *   | { type: 'audience' }
  *   | { type: 'sign' }
  *   | { type: 'many', value: string }
  *   | { type: 'approve', shown: Shown }
- *   | { type: 'changed', why: string }
+ *   | { type: 'changed', why: string, answer?: Partial<Borrowed> }
  *   | { type: 'signed', c: Signed, why: string }
  *   | { type: 'refused', why: string }} Message
  */
@@ -84,6 +109,7 @@ import { chosen } from './group-choice.js?v=__VERSION__';
 // What a change made clears: the typed fields, the password among them, and
 // what was said.
 const CLEARED = {
+  group: undefined,
   many: undefined,
   account: undefined,
   password: undefined,
@@ -112,15 +138,15 @@ const changing = (state, effect) => {
 const change = (state, to) => changing(state, { run: 'change', to, failed: 'refused' });
 
 // A change made: HOME told to read the groups and the list again, and
-// `why` it changed said.
+// `why` it changed said, with its answer.
 /**
  * @param {HOME.PlaceProps['home']} home
  * @param {string} why
- * @returns {() => Message}
+ * @returns {(answer: Partial<Borrowed>) => Message}
  */
-const again = (home, why) => () => {
+const again = (home, why) => (answer) => {
   home({ type: 'again' });
-  return { type: 'changed', why };
+  return { type: 'changed', why, answer };
 };
 
 /**
@@ -149,6 +175,10 @@ export const CHANGE = (lend, home) => ({
     switch (message.type) {
       case 'typed':
         return go(state, {}, { [message.field ?? 'many']: message.value });
+      case 'at-once':
+        if (!/^([1-9][0-9]*)?$/.test(message.value))
+          return go(state, { change: 'refused' }, { said: ` ${HOW_MANY}` });
+        return change(state, { 'at-once': [message.to, Number(message.value) || null] });
       case 'choose':
         return go(state, {}, { groups: chosen(state.groups, message) });
       case 'audience':
@@ -163,8 +193,10 @@ export const CHANGE = (lend, home) => ({
         if (!/^[1-9][0-9]*$/.test(message.value))
           return go(state, { change: 'refused' }, { said: ' Say how many: 1 or more.' });
         return change(state, { limit: Number(message.value) });
-      case 'changed':
-        return go(state, { change: 'idle' }, CLEARED);
+      case 'changed': {
+        const borrowed = message.answer?.to ? message.answer : state.borrowed;
+        return go(state, { change: 'idle' }, { ...CLEARED, borrowed });
+      }
       case 'signed':
         return go(state, { change: 'idle' }, { shown: message.c });
       case 'refused':
