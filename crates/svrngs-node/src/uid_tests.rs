@@ -610,10 +610,8 @@ fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
     let one = Serving::new("tcp", None);
     let read = answering(Raw::Tcp, one.1, None).unwrap();
     let shown = format!("{:?}", read.shown);
-    assert!(
-        shown.contains("python3") || shown.contains("Python"),
-        "{shown}"
-    );
+    // python3 on Linux, Python on a Mac, python.exe on Windows.
+    assert!(shown.to_lowercase().contains("python"), "{shown}");
     let approved = approved(Raw::Tcp, &one, Some(one.pid())).unwrap();
     assert_eq!(carried(&approved, &one), Ok(()));
     // A sibling of it, which holds none of its sockets, nor an ancestor of
@@ -701,6 +699,21 @@ fn a_connection_handed_to_a_process_its_program_started_is_carried() {
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_listener_the_approved_process_makes_again_is_held() {
+    // Windows's tables give no socket an id that lasts: its process, by pid
+    // and birth, is the identity (uid.rs, demo/runs/windows-socket-probe/),
+    // so there its new listener is carried as its own, and the prefork half
+    // alone is judged.
+    #[cfg(not(windows))]
+    relistened();
+    let prefork = Serving::new("prefork", None);
+    assert_ne!(prefork.2, 0, "a worker");
+    let parent = super::tests::approved(Raw::Tcp, &prefork, Some(prefork.pid())).unwrap();
+    assert_eq!(carried(&parent, &prefork), Ok(()), "a worker's accept");
+}
+
+/// The listener the approved process makes again, held.
+#[cfg(not(windows))]
+fn relistened() {
     let one = Serving::new("relisten", None);
     let approved = approved(Raw::Tcp, &one, Some(one.pid())).unwrap();
     let mut asked = std::net::TcpStream::connect(("127.0.0.1", one.1)).unwrap();
@@ -716,10 +729,6 @@ fn a_listener_the_approved_process_makes_again_is_held() {
         Err(binding::Held::Another),
         "the same process's new listener"
     );
-    let prefork = Serving::new("prefork", None);
-    assert_ne!(prefork.2, 0, "a worker");
-    let parent = super::tests::approved(Raw::Tcp, &prefork, Some(prefork.pid())).unwrap();
-    assert_eq!(carried(&parent, &prefork), Ok(()), "a worker's accept");
 }
 
 /// **A Mac's TCP sockets are read in this boot** (SHARE_BINDING_REVIEWS §9
