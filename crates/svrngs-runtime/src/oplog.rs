@@ -263,7 +263,7 @@ impl<K: Journaled> Oplog<K> {
             Err(e) => return Err(OplogError::Io(e)),
         };
         let meta = file.metadata().map_err(OplogError::Io)?;
-        let file_id = file_identity(&meta);
+        let file_id = file_identity(&file, &meta);
         let restarted = file_id.is_none() || file_id != cursor.file || meta.len() < cursor.end;
         let start = if restarted { 0 } else { cursor.end };
         file.seek(SeekFrom::Start(start)).map_err(OplogError::Io)?;
@@ -354,17 +354,26 @@ pub struct Tail<K> {
     pub restarted: bool,
 }
 
-/// The file's (device, inode), so a rename over the path is seen. Where the
+/// The file's (device, inode), so a rename over the path is seen; on
+/// Windows its volume's serial and its index there, the same pair, as
+/// svrngs-db's `identity` reads it (std keeps them unstable). Where the
 /// platform has no such pair every read restarts, which is a whole read: the
-/// cost this cursor exists to avoid, never a wrong answer.
+/// cost this cursor exists to avoid, never a wrong answer, and every fold
+/// rebuilt (tests/scale.rs on Windows, run 46458319055).
 #[cfg(unix)]
-fn file_identity(meta: &fs::Metadata) -> Option<(u64, u64)> {
+fn file_identity(_file: &fs::File, meta: &fs::Metadata) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     Some((meta.dev(), meta.ino()))
 }
 
-#[cfg(not(unix))]
-fn file_identity(_meta: &fs::Metadata) -> Option<(u64, u64)> {
+#[cfg(windows)]
+fn file_identity(file: &fs::File, _meta: &fs::Metadata) -> Option<(u64, u64)> {
+    let info = winapi_util::file::information(file).ok()?;
+    Some((info.volume_serial_number(), info.file_index()))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn file_identity(_file: &fs::File, _meta: &fs::Metadata) -> Option<(u64, u64)> {
     None
 }
 

@@ -1381,10 +1381,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # "Already running here" on Windows probes only the ports its TCP table
 # lists listening, since a closed port there answers after a retry (+12).
 # 30,144. Drawn so far: +514. Left: +286.
+# The journal's cursor knows its file on Windows by volume and index, so a
+# read there goes on from where the last stopped (+4). 30,148. Drawn so
+# far: +518. Left: +282.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30145,
+    ".": 30149,
 
     "js": 9078,
 
