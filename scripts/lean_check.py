@@ -1375,10 +1375,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # first three reads and a minute after, an older wait asking nothing. The
 # day's pass over the home page had already cut what it found (6fb23146,
 # -6); this is 8 lines in group-reading.js, counted as landed. 9,099.
+# The operator's raises of 2026-11-30 ("Approve the lean line count
+# raises"), after the pass that withdrew the interface table's +415: +6
+# for cli.rs `updated`, what `svrngs update` says and whether it restarts
+# decided apart from its download, so tests hold it (ef6231e5); and about
+# +58 for the interface's record alone, scripts/interface_check.py, the
+# release's page of what changed and the refusals in files it holds, with
+# no table and no crate, since tests/words.rs already holds the help to
+# the parser. The cap is lowered to one past where they land.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29868,
+    ".": 29932,
 
     "js": 9100,
 
