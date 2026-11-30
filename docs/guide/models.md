@@ -14,7 +14,7 @@ llama-server -m my-model.gguf --host 127.0.0.1 --port 8101
 
 When `http://127.0.0.1:8101/` opens llama-server's chat page on your computer, it's ready. (Without `--port`, llama-server uses 8080.)
 
-**From your home page:** under **Already running here**, press **Look for programs running on this computer**. svrngs doesn't know llama-server by its port (its usual 8080 is many programs' port), so its line names the program answering there, *"llama-server, at localhost:8101"*. Open it, type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Lend it to House** (the button names the groups you ticked). The first press lends nothing yet: the row says *"House can use it while it’s running. Apps your friends open can also send it requests, each after that friend says yes."*, with where under **Details** (/v1/embeddings and /v1/chat/completions). Press **Yes, lend it** to lend it.
+**From your home page:** under **Already running here**, press **Look for programs running on this computer**. svrngs doesn't know llama-server by its port (its usual 8080 is many programs' port), so its line names the program answering there, *"llama-server, at localhost:8101"*. Open it, type a name in **Its name:** (`coder`) and `llama-server` in **Which program:**, tick who can open it, then press **Lend it to House** (the button names the groups you ticked). The first press lends nothing yet: the row says *"House can use it while it’s running."* and *"Apps your friends open can also send it requests, each after that friend says yes."*, with where under **Details** (/v1/embeddings and /v1/chat/completions). Press **Yes, lend it** to lend it.
 
 **From a terminal:**
 
@@ -76,7 +76,7 @@ One part stays open: `/props`, because the chat page needs it. It shows everyone
 
 ## Chat with a friend's model
 
-On your home page, under your group, click *"Sam’s coder (llama-server)"* (*"Sam’s llama-server"* if Sam gave it no other name). llama-server's own chat page opens in a tab. Type in it and press Enter. On a phone, tap it on the group's page.
+On your home page, under your group, click **Sam’s coder (llama-server)** (**Sam’s llama-server** if Sam gave it no other name). llama-server's own chat page opens in a tab. Type in it and press Enter. On a phone, tap it on the group's page.
 
 ## Use a friend's model from a program
 
@@ -142,7 +142,7 @@ When it asks *"If deepseek-flash takes a password on each request, paste what it
 
 Leave Spot running. Each answer prints a line: who, which model, how many tokens. At `--until`, or once the budget is spent, it refuses every chat and its page says why. Ctrl-C stops it and says who used how much; `svrngs unshare deepseek-flash` stops lending it.
 
-**Your friends** tap *"deepseek-flash"* on their home page, or the group's page on a phone. Spot's chat page opens: *"deepseek-flash"*. It tells them their messages go to the provider on your account, and that you see how many tokens they use, not what they write. Their chats stay in their own browser.
+**Your friends** tap **deepseek-flash** on their home page, or the group's page on a phone. Spot's chat page opens, under that name. It tells them their messages go to the provider on your account, and that you see how many tokens they use, not what they write. Their chats stay in their own browser.
 
 **Your key** stays on your computer, with svrngs, which adds it to each of their requests on its way to Spot, in place of any key a friend sends. Neither your friends nor Spot's page ever have it, and Spot never writes it down. Everything your friends send reaches the provider under your account. More in [apps/spot/README.md](../../apps/spot/README.md).
 

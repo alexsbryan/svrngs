@@ -1325,12 +1325,46 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # rest is the stream. JavaScript 9,077.
 # One home for the relay share's burst (2026-11-29): a line given back.
 # 29,630.
+# The operator's ceiling of 2026-11-29 for the first-run step, +130: svrngs
+# a package or the pasted line installed keeps itself running at login and
+# puts its opener in place the first time it runs, and a packaged one whose
+# keeper is from another build exits for its login entry to start the new
+# one (docs/DISTRIBUTION_SCOPE.md, "The prerequisite"). Sized at 95 to 130
+# new lines of Rust against 8 to 10 leaving web/install.sh. An economizing
+# pass over install.sh's twice-said steps lands first, and the cap is
+# lowered to one past where the work lands.
+# The first-run step landed (c6a5a829): 126 lines of Rust in, 8 out of
+# web/install.sh, and +11 for the names' one home and login.rs before it.
+# The pass before it found the login start and the label each said twice
+# and no line to give back. 29,759, so the cap is lowered to one past it;
+# the packaged keeper's exit is not in it.
+# The operator's raise of 2026-11-29, +30, for that exit: a packaged
+# svrngs whose program a package has replaced exits for its login entry to
+# start the new one, and only where the file at its path is no longer the
+# one it started from, so a pair that stays mismatched never spins. A
+# draft measured +29. The cap is lowered to one past where it lands.
+# A page reads again when a computer's window is back in front
+# (ui/view.js `onBack`, +4 JavaScript, -1 as the worker's registration is
+# kept as a promise), inside cuts of 5 made for it: store.js `labelOf` an
+# arrow as its neighbours are, `persist` asking once, and update.js's wait
+# with no try. JavaScript 9,075.
+# The operator's raise of 2026-11-29, +80, so that the first-run step
+# leaves no trap: the wait for a svrngs that was started follows what
+# started it (the child, launchd or systemd), says what it waits on and
+# ends at once with the reason when that has stopped, where a fixed 10 s
+# stood; and on a Mac the login entry stops by itself once its program is
+# gone, and the opener offers to remove what is left. Measured at +78 as
+# patches, 5 lines leaving web/install.sh among them. The cap is lowered to
+# one past where they land.
+# They landed (2a9f4dc1 the wait, +66; dc4c3bb6 the Mac's entry and
+# opener, +14), after the packaged svrngs's exit (b8fe1a72, +28). 29,867,
+# so the cap is lowered to one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29631,
+    ".": 29868,
 
-    "js": 9078,
+    "js": 9076,
 
     "swift": 1,
 }

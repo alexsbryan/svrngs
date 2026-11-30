@@ -144,8 +144,10 @@ answer*. A bookmark of Sam's jellyfin opens a page that says:
 
 > ☾ Sam’s window is dark
 >
-> Sam’s computer didn’t answer, so this can’t open right now. It opens
-> again once that computer answers.
+> Sam’s computer didn’t answer, so this can’t open right now. It may be
+> off, and it opens again once it answers.
+>
+> Goodnight from Sam.
 
 Money, Events and House rules still open from any computer in the group
 that's on. What you write while Sam sleeps reaches Sam's computer when it

@@ -107,12 +107,9 @@ export const UPDATE = {
     wait: async () => {
       for (let i = 0; i < 120; i++) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        try {
-          const response = await fetch('/svrngs-session-epoch', { cache: 'no-store' });
-          if (response.ok) return { type: 'back' };
-        } catch {
-          // Not back yet; the next turn asks again.
-        }
+        // Not back yet, unanswered or refused, and the next turn asks again.
+        const back = await fetch('/svrngs-session-epoch', { cache: 'no-store' }).catch(() => null);
+        if (back?.ok) return { type: 'back' };
       }
       throw new Error('this page did not hear from svrngs again');
     },

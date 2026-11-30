@@ -125,6 +125,7 @@ use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
 use svrngs_node::home::WHEN;
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
+use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
 use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
@@ -143,6 +144,7 @@ use svrngs_node::{Joined, Person};
 
 use crate::group::{self, Name, Seed};
 use crate::identity::{self, KeyError};
+use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
 use crate::share::{self, Share, ShareRefusal, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
@@ -725,7 +727,7 @@ pub enum Refused {
     #[error("The svrngs running here didn't stop when asked, as one older than this one ({}) can't: stop it with `kill $(lsof -t {})`, then run this again", build(), .0.display())]
     Unstopped(PathBuf),
     /// Why [`restart`] started no svrngs.
-    #[error("svrngs couldn't start here ({0}): run the install line from your group's page again, and it keeps svrngs running whenever you log in")]
+    #[error("svrngs couldn't start here: {0}")]
     Stuck(String),
     /// A newer svrngs than this command runs here, the build it names.
     #[error("The svrngs running here ({0}) is newer than this command ({ours}), so it was asked nothing: run `svrngs update`, then this again", ours = build())]
@@ -940,8 +942,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             (_, update::Outcome::Packaged(words)) => format!("{words}\n"),
         },
         Verb::Restart => {
-            restart(&root, true).await?;
-            came_up(here).await?
+            let started = restart(&root, true).await?;
+            came_up(here, started).await?
         }
         Verb::RunApp(name, args) => {
             run::native(&root, &name, Terminal, args.iter().map(String::as_str))
@@ -1042,7 +1044,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
-                door: if availability == Availability::Keep && kept_over(&root) {
+                door: if availability == Availability::Keep
+                    && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
+                {
                     run::door_return(None)
                 } else {
                     plan::Return::Unknown
@@ -1300,15 +1304,79 @@ async fn open(here: &impl Here, at: Option<&str>, print: bool) -> Result<String,
 /// runs ([`Here::asked`]).
 const OPEN_ROUTE: &str = "/v1/open";
 
-/// One line, once svrngs over `here`, just started, answers as this build
-/// ([`Here::asked`]), waited for as long as a proof is; else why not.
-async fn came_up(here: &impl Here) -> Result<String, Refusal> {
-    let up = within(async || match here.asked("/v1/groups", None).await {
+/// One line, once svrngs over `here`, `started` just now, answers as this
+/// build ([`Here::asked`], [`up`]); else why not.
+async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> {
+    let asked = async || match here.asked("/v1/groups", None).await {
         Err(Refusal::Unjudged(Unjudged::NotRunning)) => None,
         asked => Some(asked),
-    });
-    up.await.unwrap_or_else(|| Err(unstarted(here.root())))?;
+    };
+    up(here.root(), started, asked).await??;
     Ok(format!("svrngs {} is running.\n", build()))
+}
+
+/// What [`restart`] left starting, for [`up`] to watch: svrngs's login
+/// entry, asked to run it, with what asks launchd or systemd how it is;
+/// this program, started by hand; or a svrngs that was starting already,
+/// which holds the data dir.
+enum Started {
+    Entry(Command),
+    ByHand(std::process::Child),
+    Already,
+}
+
+/// How long [`up`] waits on a svrngs that is alive and has not answered,
+/// the one wait here that a clock ends: ten times the slowest start seen.
+const START_CEILING: u32 = 300;
+
+/// What `asked` gives once svrngs, `started` over `root`, answers: waited
+/// for by what `started` is doing, never by a clock alone. While it is
+/// alive and has not answered, the wait goes on, and the person is told so
+/// every five seconds with its log's last line. Once it has stopped,
+/// which the program started by hand says by exiting, its login entry by
+/// what launchd or systemd says of it ([`login::stopped`]) and one that
+/// was starting already by letting go of the data dir, the wait ends at
+/// once with that and the log's last lines. [`START_CEILING`] ends it only
+/// for a svrngs still alive then, saying so.
+async fn up<T>(
+    root: &Path,
+    mut started: Started,
+    mut asked: impl AsyncFnMut() -> Option<T>,
+) -> Result<T, Refusal> {
+    let log = root.join(LOG);
+    let last = |lines: usize| {
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        let from = said.lines().count().saturating_sub(lines);
+        said.lines().skip(from).collect::<Vec<_>>().join("\n")
+    };
+    for tick in 0.. {
+        if let Some(answer) = asked().await {
+            return Ok(answer);
+        }
+        let waited = tick / 10;
+        if tick % 50 == 0 {
+            eprintln!("svrngs is starting ({waited} s). {}", last(1));
+        }
+        let said = |how: std::process::Output| String::from_utf8_lossy(&how.stdout).into_owned();
+        let stopped = match &mut started {
+            Started::ByHand(svrngs) => svrngs.try_wait().ok().flatten().map(|s| s.to_string()),
+            Started::Entry(how) => how.output().ok().and_then(|how| login::stopped(&said(how))),
+            Started::Already => claim(root).is_ok().then(|| "it let go of its data".into()),
+        };
+        tracing::debug!(target: "cli", waited, ?stopped, "cli: start — svrngs has not answered yet, and whether what was started is still alive");
+        let pending = match stopped {
+            Some(how) => format!("it stopped as it started ({how})"),
+            None if waited < START_CEILING => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+            None => format!("it is running and had not answered after {waited} seconds"),
+        };
+        return Err(
+            Refused::Stuck(format!("{pending}. {} ends:\n{}", log.display(), last(5))).into(),
+        );
+    }
+    unreachable!("the wait ends by an answer, a stop or its ceiling")
 }
 
 /// `tried` again every 100 ms until it gives something, for as long as a
@@ -1325,37 +1393,52 @@ async fn within<T>(mut tried: impl AsyncFnMut() -> Option<T>) -> Option<T> {
 
 /// Where svrngs started apart from a terminal writes what it says
 /// ([`restart`]), as the login service's svrngs does.
-const LOG: &str = "svrngs.log";
-
-/// Why svrngs started over `root` never answered: its log says.
-fn unstarted(root: &Path) -> Refusal {
-    Refused::Stuck(format!("{} says why", root.join(LOG).display())).into()
-}
+pub(crate) const LOG: &str = "svrngs.log";
 
 /// svrngs over `root` started, or with `stop` restarted, so this works on
 /// any build that is running: by launchd or systemd where it keeps svrngs
 /// at login over `root`, as at logout and login; else this program
 /// started over it apart from this terminal, which may close, its words in
 /// `svrngs.log` there, as the login service keeps them, once the svrngs
-/// running there, if one, has stopped ([`stopped`]).
-async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
+/// running there, if one, has stopped ([`stopped`]). An installed svrngs
+/// that nothing keeps at login keeps itself first, and is started by that
+/// ([`login::step`]): never one launchd or systemd runs, which asks nothing
+/// to start it.
+async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     use std::os::unix::{fs::MetadataExt as _, process::CommandExt as _};
     let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
-    let gui = format!("gui/{uid}/sh.svrnme.svrngs");
+    let home = home().unwrap_or_default();
+    let (domain, file) = (format!("gui/{uid}"), login::file(&home));
+    let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
+    // The entry loaded, so it runs now and at each login.
+    let load: &[&str] = match cfg!(target_os = "macos") {
+        true => &["bootstrap", &domain, &at],
+        false => &["--user", "enable", "--now", LOGIN_UNIT],
+    };
     let (manager, how): (_, &[&str]) = match (cfg!(target_os = "macos"), stop) {
         (true, true) => ("launchctl", &["kickstart", "-k", &gui]),
         (true, false) => ("launchctl", &["kickstart", &gui]),
-        (false, true) => ("systemctl", &["--user", "restart", "svrngs.service"]),
-        (false, false) => ("systemctl", &["--user", "start", "svrngs.service"]),
+        (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
+        (false, false) => ("systemctl", load),
     };
-    let kept = kept_over(root)
-        && Command::new(manager)
-            .args(how)
-            .output()
-            .is_ok_and(|o| o.status.success());
-    tracing::debug!(target: "cli", manager, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
+    let asked = |how: &[&str]| {
+        let did = Command::new(manager).args(how).output();
+        did.is_ok_and(|o| o.status.success())
+    };
+    // How the entry is, asked of what keeps it, while its svrngs starts.
+    let watched = || {
+        let mut how = Command::new(manager);
+        how.args(match cfg!(target_os = "macos") {
+            true => vec!["print", &gui],
+            false => vec!["--user", "is-active", LOGIN_UNIT],
+        });
+        Started::Entry(how)
+    };
+    let entry = login::entry(&home, root);
+    let kept = entry == Entry::Here && asked(how);
+    tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
     if kept {
-        return Ok(());
+        return Ok(watched());
     }
     // One started by hand, which neither keeps, is asked to stop; one
     // starting is left to start.
@@ -1363,8 +1446,33 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         tracing::debug!(target: "cli", stop, "cli: restart — svrngs runs here, started by hand, so it is asked to stop, or, starting it, none is started beside it");
         match stop {
             true => stopped(root, lock).await?,
-            false => return Ok(()),
+            false => return Ok(Started::Already),
         }
+    }
+    let mut svrngs = program(root)?;
+    // Only svrngs's own binary, in a home, keeps itself: a test's, which
+    // says how it starts one (`STARTS_AS`), is started by hand as before.
+    let exe = PathBuf::from(svrngs.get_program());
+    let own = STARTS_AS.get().is_none() && home.is_absolute();
+    let installed = own.then(|| Installed::of(&exe, root)).flatten();
+    let step = login::step(installed, entry);
+    let kept = match step {
+        Step::ByHand => Ok(false),
+        Step::Load => Ok(asked(load)),
+        Step::Write => {
+            let run = login::stable(&exe, &std::env::var_os("PATH").unwrap_or_default());
+            login::keep(&home, root, &run).map(|opener| {
+                let loaded = asked(load);
+                if loaded {
+                    println!("svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {opener}.", file.display());
+                }
+                loaded
+            })
+        }
+    };
+    tracing::debug!(target: "cli", ?installed, ?step, ?kept, "cli: restart — an installed svrngs nothing keeps at login keeps itself and puts its opener in place, one with an entry over this data dir loads it, and whether that started it; else this program does");
+    if matches!(kept, Ok(true)) {
+        return Ok(watched());
     }
     let stuck = |e: std::io::Error| Refusal::from(Refused::Stuck(e.to_string()));
     let log = File::options()
@@ -1372,14 +1480,13 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         .append(true)
         .open(root.join(LOG));
     let log = log.map_err(stuck)?;
-    let mut svrngs = program(root)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
     let started = said
         .stdin(std::process::Stdio::null())
         .process_group(0)
         .spawn();
     tracing::debug!(target: "cli", started = ?started.as_ref().map(|c| c.id()), "cli: restart — this program started over the data dir, apart from this terminal");
-    started.map(drop).map_err(stuck)
+    started.map(Started::ByHand).map_err(stuck)
 }
 
 /// The svrngs holding `lock` asked, as you, to stop ([`STOP_ROUTE`]), and
@@ -1438,41 +1545,6 @@ fn program(root: &Path) -> Result<Command, Refusal> {
 /// test's, starts svrngs: its arguments before a verb's, said once as it
 /// starts ([`program`]).
 pub static STARTS_AS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-
-/// Whether what keeps svrngs running at login runs it over `root`: the
-/// `SVRNGS_DIR` its LaunchAgent or systemd unit names, else `~/.svrngs`,
-/// as a package's unit runs it. On Mac only a parsed plist may default.
-/// A restart ([`restart`]) then restarts the svrngs over `root`, and no other.
-fn kept_over(root: &Path) -> bool {
-    let home = home().unwrap_or_default();
-    let resolve = |dir: Option<&str>| {
-        std::fs::canonicalize(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
-    };
-    #[cfg(target_os = "macos")]
-    let kept = {
-        #[derive(serde::Deserialize)]
-        struct Login {
-            #[serde(rename = "EnvironmentVariables", default)]
-            vars: std::collections::BTreeMap<String, plist::Value>,
-        }
-        plist::from_file::<_, Login>(home.join("Library/LaunchAgents/sh.svrnme.svrngs.plist"))
-            .map_err(std::io::Error::other)
-            .and_then(|mut login| match login.vars.remove("SVRNGS_DIR") {
-                Some(plist::Value::String(dir)) => resolve(Some(&dir)),
-                None => resolve(None),
-                _ => Err(std::io::Error::other("SVRNGS_DIR is not a plist string")),
-            })
-    };
-    #[cfg(not(target_os = "macos"))]
-    let kept = resolve(
-        std::fs::read_to_string(home.join(".config/systemd/user/svrngs.service"))
-            .unwrap_or_default()
-            .split_once("SVRNGS_DIR")
-            .and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next()),
-    );
-    tracing::debug!(target: "cli", ?kept, root = %root.display(), "cli: the data dir svrngs is kept running over at login, against this command's");
-    kept.is_ok_and(|kept| root.canonicalize().is_ok_and(|here| here == kept))
-}
 
 /// A data dir as a verb reaches it, and what answers an ask of svrngs
 /// running over it: whether it answered success, and its body. The one
@@ -1614,12 +1686,18 @@ impl Here for PathBuf {
         let away = asked == Err(Withheld::Away) || tokenless;
         let starts = route == OPEN_ROUTE && away && !held;
         if held || starts {
-            restart(self, held).await?;
-            let again = within(async || match ask().await {
+            let started = restart(self, held).await?;
+            let again = async || match ask().await {
                 Ok((_, Err(Withheld::Away | Withheld::Another(_)))) => None,
                 done => Some(done),
-            });
-            if let Some(done) = again.await {
+            };
+            // A start is waited for by what was started ([`up`]); a restart
+            // onto this build, as long as its proof is.
+            let done = match starts {
+                true => Some(up(self, started, again).await?),
+                false => within(again).await,
+            };
+            if let Some(done) = done {
                 (api, asked) = done?;
             }
         }
@@ -1628,7 +1706,6 @@ impl Here for PathBuf {
         // still, restarted or not; something else there, refused; or
         // nothing proved in time, so the person tries again.
         let (status, text) = asked.map_err(|why| match why {
-            Withheld::Away | Withheld::Another(_) if starts => unstarted(self),
             Withheld::Away => Refusal::from(Unjudged::NotRunning),
             Withheld::Another(_) if tokenless && !held => Unjudged::NotRunning.into(),
             Withheld::Another(_) if held => Refused::Unrestarted(api.trim().into()).into(),

@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { hop } from './pages/owed.mjs';
+
 import {
   ask,
   go,
@@ -54,7 +56,8 @@ function toy(io = {}, start = first, effects = []) {
   m.subscribe(() => told++);
   return { m, lines, told: () => told };
 }
-const settled = () => new Promise((r) => setTimeout(r, 0));
+// One hop, nothing owed: each io here answers at once, and machine.js `run` answers on promises alone.
+const settled = hop;
 
 test('a step answers the next state, tells each subscriber once, and is traced', () => {
   const { m, lines, told } = toy();

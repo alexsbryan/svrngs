@@ -11,7 +11,7 @@
 import init, { trace_iroh } from './wasm/svrngs_web.js?v=__VERSION__';
 import * as store from './store.js?v=__VERSION__';
 import { trace } from './ui/trace.js?v=__VERSION__';
-import { html, render } from './ui/view.js?v=__VERSION__';
+import { html, onBack, render } from './ui/view.js?v=__VERSION__';
 import { machine } from './ui/machine.js?v=__VERSION__';
 import { Page, compose } from './page/page.js?v=__VERSION__';
 import * as acts from './page/acts.js?v=__VERSION__';
@@ -76,9 +76,7 @@ render(
 );
 
 // Back on screen, the group is read again (web/page/enter.js `shown`).
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') page.dispatch({ type: 'shown' });
-});
+onBack(() => page.dispatch({ type: 'shown' }));
 // An address typed or tapped on this page is a new fragment on the same
 // page, which the browser opens without loading it, so it is loaded here.
 window.addEventListener('hashchange', () => {
@@ -89,18 +87,17 @@ if ('serviceWorker' in navigator) {
   // Before the worker registers, so its first `controllerchange` is heard.
   store.reloadsOnUpdate(navigator.serviceWorker, location);
   window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('./sw.js', { type: 'module' })
-      .then((registration) => {
-        // A phone left on this page is resumed, not reloaded, so it never
-        // asks whether a newer build exists. Ask as it comes back on screen:
-        // a worker that installs then has it load again on the build it kept
-        // (store.js `reloadsOnUpdate`).
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState !== 'visible') return;
-          registration.update().catch((error) => trace(`PAGE: no update check: ${error}`));
-        });
-      })
-      .catch((error) => trace(`PAGE: the service worker did not register: ${error}`));
+    const registered = navigator.serviceWorker.register('./sw.js', { type: 'module' });
+    registered.catch((error) => trace(`PAGE: the service worker did not register: ${error}`));
+    // A phone left on this page is resumed, not reloaded, so it never asks
+    // whether a newer build exists. Ask as it comes back on screen, or a
+    // computer's window to the front (ui/view.js `onBack`): a worker that
+    // installs then has it load again on the build it kept (store.js
+    // `reloadsOnUpdate`).
+    onBack(() =>
+      registered
+        .then((registration) => registration.update())
+        .catch((error) => trace(`PAGE: no update check: ${error}`)),
+    );
   });
 }

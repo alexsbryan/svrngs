@@ -217,10 +217,9 @@ fn a_second_bare_command_reminds_without_starting_or_opening() {
     let said = String::from_utf8_lossy(&second.stdout);
     let traced = String::from_utf8_lossy(&second.stderr);
     assert!(second.status.success(), "{said}\n{traced}");
-    assert!(said.contains(&home), "{said}");
-    assert!(
-        said.contains("Run `svrngs open` to open it in your browser."),
-        "{said}"
+    assert_eq!(
+        said,
+        format!("svrngs is already running. Your home page is at {home}\nRun `svrngs open` to open it in your browser.\n")
     );
     assert!(
         traced.contains("cli: run — local home reminder"),
@@ -809,11 +808,12 @@ async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token
 /// `launchctl` and `systemctl` in a folder of their own, the one `PATH` a
 /// command run with [`restarted`] has, so no real one is reached: each
 /// writes what it was asked to `said`, and to a restart of svrngs, as
-/// `svrngs restart` asks it, runs `then`.
+/// `svrngs restart` asks it, runs `then`; asked for the unit systemd knows,
+/// it knows none, a package's being nothing a test's home has.
 fn restarting(stubs: &Path, then: &str) {
     use std::os::unix::fs::PermissionsExt;
     let said = stubs.join("said");
-    let body = format!("#!/bin/sh\necho \"$*\" >>'{}'\ncase \"$*\" in\n  \"kickstart -k \"*|\"--user restart svrngs.service\") {then} ;;\nesac\n", said.display());
+    let body = format!("#!/bin/sh\necho \"$*\" >>'{}'\ncase \"$*\" in\n  \"kickstart -k \"*|\"--user restart svrngs.service\") {then} ;;\n  \"--user cat \"*) exit 1 ;;\nesac\n", said.display());
     for name in ["launchctl", "systemctl"] {
         std::fs::write(stubs.join(name), &body).unwrap();
         std::fs::set_permissions(stubs.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();

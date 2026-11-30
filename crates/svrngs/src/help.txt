@@ -16,6 +16,10 @@ after it, and it checks that the new schema.sql only adds to that one's.
       or restarting it if an older svrngs is. svrngs then runs for every
       group you are in, apart from this terminal. With no terminal, as
       when your login runs it, svrngs runs right there instead.
+      The first time, where a package or the install line put svrngs on
+      this computer, it also keeps svrngs running whenever you log in and
+      adds svrngs to your Applications, or to your applications menu on
+      Linux, to open your home page from there.
 
   svrngs new <name> [--as <your name>] [--origin <url>] [--relay <name>]...
       Make a group called <name> and print its link: send it to the people

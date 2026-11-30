@@ -9,12 +9,15 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
 
+import { hop } from './pages/owed.mjs';
+
 register('./pages/layout.mjs', import.meta.url);
 const { COPY, drawn } = await import('../../crates/svrngs-node/src/home/ui/copy.js?v=__VERSION__');
 const { machine } = await import('../../crates/svrngs-node/src/home/ui/machine.js?v=__VERSION__');
 
 const FIRST = { at: { copy: 'idle' } };
-const settled = () => new Promise((r) => setTimeout(r, 0));
+// One hop, nothing owed: each io here answers at once, and machine.js `run` answers on promises alone.
+const settled = hop;
 // A COPY over `write`, each text it was asked kept, its trace kept.
 function copy(write) {
   const lines = [],

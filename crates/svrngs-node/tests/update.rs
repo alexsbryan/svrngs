@@ -358,6 +358,49 @@ async fn a_page_that_does_not_answer_is_not_current_with_no_socket() {
     );
 }
 
+/// **A packaged svrngs knows when its package put another in its place**
+/// (plan/run.rs `ran_from`, `replaced`): the file it ran from, kept as it
+/// starts, is no longer the file at its path once a package renames a new
+/// one over it, as pacman does, or removes its version's folder, as
+/// Homebrew does; then svrngs, finding its keeper another build's, stops
+/// for what keeps it at login to start the new one. The file it runs from
+/// still there, it is not replaced, so the svrngs started in its place
+/// never stops for this, whatever its keeper; and a svrngs no package
+/// installed keeps no file, and never does. Planted, watched failing:
+/// `replaced` true whenever a file was kept, which stops a svrngs whose
+/// package changed nothing, each time it starts.
+#[test]
+fn a_packaged_svrngs_is_replaced_only_when_another_file_is_at_its_path() {
+    use svrngs_node::plan::run::{ran_from, replaced};
+    let (dir, by_hand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let exe = packaged(dir.path(), "Updated with its package.\n");
+    let ran = ran_from(&exe);
+    assert!(
+        ran.is_some(),
+        "a packaged svrngs keeps the file it ran from"
+    );
+    assert!(!replaced(&ran), "its own file is at its path");
+    let new = dir.path().join("bin/svrngs.new");
+    std::fs::write(&new, b"the new svrngs").unwrap();
+    std::fs::rename(&new, &exe).unwrap();
+    assert!(replaced(&ran), "another file renamed over it");
+    assert!(
+        !replaced(&ran_from(&exe)),
+        "the new one, started, runs from it"
+    );
+    std::fs::remove_file(&exe).unwrap();
+    // Gone: on Linux its version's folder was removed, the last step of an
+    // upgrade; on macOS its PATH name is down, mid-upgrade or for good.
+    assert_eq!(replaced(&ran), cfg!(target_os = "linux"), "its file gone");
+
+    let exe = by_hand.path().join("svrngs");
+    std::fs::write(&exe, b"a build run by hand").unwrap();
+    let ran = ran_from(&exe);
+    assert_eq!(ran, None, "no package installed it");
+    std::fs::remove_file(&exe).unwrap();
+    assert!(!replaced(&ran), "never stopped for a rebuild");
+}
+
 /// `dir/bin/svrngs`, `the old svrngs`, beside a package's `updated-by`
 /// saying `said` (update.rs `UPDATED_BY`), installed from [`PAGE`].
 fn packaged(dir: &Path, said: &str) -> std::path::PathBuf {

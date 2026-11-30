@@ -451,7 +451,7 @@ start time. Share grants it only with the svrngs door's own login
 registration verified too; an approval does not ask that. The CLI parses the
 door's login plist and checks that its `EnvironmentVariables.SVRNGS_DIR`
 names the same canonical data directory; only a parsed plist without that
-key may use `~/.svrngs` (`cli.rs` `kept_over`). The grant pins
+key may use `~/.svrngs` (`login.rs` `kept_over`). The grant pins
 the label and plist hash. The same door check at Share and renewal requires
 every listener holder and the connection taker to trace to the current
 agent PID and start time. The name alone never confers access. Mac
@@ -602,8 +602,8 @@ connection's code, or at a lend's address by Play (above) (`crates/svrngs-node/s
 code is single-use and gone in a minute. Its GET serves fixed bootstrap
 code; an own-origin POST
 redeems it, and the bootstrap imports the returned HMAC key as a
-nonextractable key in that origin's IndexedDB. `svrngs open`, install.sh's
-opener and the home page's `/to` mint these opens. Cookies authorize nothing:
+nonextractable key in that origin's IndexedDB. `svrngs open`, the opener
+svrngs puts in place and the home page's `/to` mint these opens. Cookies authorize nothing:
 a different port on the same hostname shares cookies, not origin storage.
 
 **An open's code lets in only a browser this account runs.** Any account
@@ -1117,7 +1117,19 @@ holds it, the command succeeds with the home address read from the kept API
 port and says to run `svrngs open`, without launching a browser. A missing
 or unreadable address is refused rather than guessed. `svrngs open` starts
 svrngs where none runs, as `restart` does, and waits for it; so the one
-line a person reads opening svrngs is their page's. The address
+line a person reads opening svrngs is their page's. The first time, a
+svrngs that a package or the pasted line installed, with nothing keeping
+it at login, keeps itself: it writes its LaunchAgent on macOS or its
+`systemd --user` unit on Linux, naming the program as the person's PATH
+has it, and the opener that runs `svrngs open`, loads the entry, and says
+so (`login.rs`). An entry over this data directory that is not loaded, it
+loads; one over another data directory it never writes over; and a build
+someone runs by hand, with no package's marker and no record of the line,
+keeps nothing. The LaunchAgent runs the program only while it is
+there and is started again only after an exit that is not 0, as the
+systemd unit is; with the program gone, as after a package manager
+removed it, launchd stops trying, and the opener offers to remove itself
+and the entry, which only the person's yes does. The address
 alone grants no session; `open` remains the authenticated way into the page.
 A browser with none is refused with what that is and how to let it in:
 `svrngs open --print` shows an open and launches nothing, for a browser that
@@ -1131,7 +1143,15 @@ one whose lock and token are this data directory's, as on Ctrl-C, its node
 closed and its lock let go; svrngs signals no program. Once the lock is
 free it starts this program over the data directory apart from its
 terminal, its words in `svrngs.log` as the login service's are. Either way
-it says, once svrngs answers as this build, that it runs. A svrngs too old
+it says, once svrngs answers as this build, that it runs. A svrngs just
+started is waited for by what it is doing, never by a clock alone
+(`cli.rs` `up`): while it is alive and has not answered, the command says
+every five seconds that svrngs is starting, with its log's last line; once
+it has stopped, which a program started by hand says by exiting and a
+login entry by what launchd or systemd says of it (`login.rs` `stopped`),
+the command ends at once with that and the log's last lines. Only a svrngs
+still alive and silent after five minutes ends the wait by the clock, and
+the command says so. The pasted line waits by this alone. A svrngs too old
 to take the ask, with no token or no such route, still holds the lock; the
 command says the one step that stops it.
 
@@ -1157,7 +1177,9 @@ words of her 40 there, and pasted Kim's link into the other box,
 `demo/xenia/findings/wordy-home.md`). Each group is shown as soon as its people are read, and what they lend
 is added once each computer has answered or not, so a computer asleep holds
 back only that list. After a write of its own, and when it comes back on
-screen, it reads your groups again and draws what changed where it is,
+screen, a tab shown again or the browser's window in front again (the
+Terminal a group's line was pasted in says no `visibilitychange` when it
+only covered it), it reads your groups again and draws what changed where it is,
 saying it reads them meanwhile; nothing reloads it (`home.js` `again`,
 `visible`; §5, "The pages draw one way"). Each group is headed by its name, who made it and since
 when this computer has held it, so two of one name are told apart, in a colour
@@ -2588,8 +2610,9 @@ never in a build. The rules, each with what holds it:
   `machine.test.mjs`).
 - Each read is counted (`ask`), and an older answer is refused by name
   (`late`; `machine.test.mjs`).
-- A page reads again after its own write and when it comes back on screen
-  (`visibilitychange`), and nothing reloads to draw again
+- A page reads again after its own write and when it comes back on screen:
+  `visibilitychange`, or on a computer its window focused again
+  (`ui/view.js` `onBack`); nothing reloads to draw again
   (`crates/svrngs/tests/pages/`, in `check.sh`'s step `pages`).
 - A view is a named component, one a file, named for what it draws, with
   its props a `@typedef`; never a template packed into an object literal.
@@ -3192,13 +3215,16 @@ on mimalloc, since the malloc of zig's musl kept what svrngs freed
   profile a new terminal window reads, and says so;
 - joins the link as `svrngs join` does, and keeps the page it came from in
   `<data dir>/origin`, so a group made on the home page gets https links;
-- keeps svrngs running at login as the person (a LaunchAgent on macOS, a
-  `systemd --user` unit on Linux), and opens the home page.
+- opens the home page with `svrngs open`. svrngs, installed by the line,
+  then keeps itself running at login as the person (a LaunchAgent on
+  macOS, a `systemd --user` unit on Linux) and puts its opener in place,
+  the same code a package's svrngs runs (`login.rs`).
 
 Run again, it updates in place and joins nothing twice. With `--uninstall`
-where the link goes, it stops and takes away what it kept at login, the
-programs and the opener, and keeps the data dir and the profile's PATH line,
-saying each and how to remove it. Before removing svrngs it points to
+where the link goes, it stops and takes away what was kept at login, the
+programs, the opener and the record of what it installed, and keeps the
+rest of the data dir and the profile's PATH line, saying each and how to
+remove it. Before removing svrngs it points to
 **Stop** on the home page, which shows jobs created by Run even without
 a group; afterward, it points to reinstalling. Stop leaves the app's
 setup and files in place. Uninstall leaves those jobs and their data:
@@ -3244,7 +3270,10 @@ checks the release key itself (`packaging/arch`). The updater stages both
 executables before replacing either, installs Keeper first, and records the
 release after both replacements. The daemon's Keeper commands require the
 same release build, so an interrupted replacement can be retried without
-run or lifecycle commands crossing the version boundary. The release
+run or lifecycle commands crossing the version boundary. A package
+replaces both under a svrngs that runs on: that svrngs, its Keeper not
+answering it and another file where it ran from, stops, and what keeps it
+at login starts the new one (`plan/run.rs` `replaced`). The release
 running is never put over itself: when it is the page's and its Keeper is
 missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
 the update puts that Keeper in place alone and nothing restarts. svrngs

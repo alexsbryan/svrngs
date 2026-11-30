@@ -314,6 +314,10 @@ test('a person in the door is pressed for what the page holds of them', async ()
       [words(close), close.attributes.popovertarget, close.attributes.popovertargetaction],
       ['Close', pop.id, 'hide'],
     );
+    // Its Close is named with whose it closes, as a screen reader lists
+    // every button on the page. Planted, watched failing: people.js's
+    // Close named "Close" alone.
+    assert.equal(close.attributes['aria-label'], `Close: ${buttons[at].attributes['aria-label']}`);
   }
   const [you, bo, cy] = pops;
   assert.deepEqual(said(you), ['This is you.', 'Close']);
@@ -506,6 +510,9 @@ test('where the group’s folder is on this computer is said', async () => {
   assert.deepEqual(page.text('.folder'), [
     'The group’s folder is on this computer at /home/ada/house',
   ]);
+  // Under the name the guide gives it (docs/guide/start.md, "Make a
+  // group"). Planted, watched failing: group-folder.js's summary renamed.
+  assert.ok(page.text('#home details > summary').includes('Folder location'));
 });
 
 // browser::the_home_page_says_a_refusal_apart_from_no_answer: the
@@ -565,6 +572,12 @@ const served = (id) =>
 // at its top what the page is, at its foot how it opens again; on a
 // computer in no group, joining first, then making one, and nothing else.
 test('the page says what it is for, and in no group offers joining, then making, alone', async () => {
+  // Its tab and its heading name it as the guide does (docs/guide/start.md).
+  // Planted, watched failing: index.html's <title> renamed.
+  assert.deepEqual(
+    [INDEX.match(/<title>(.*?)<\/title>/)?.[1], INDEX.match(/<h1>(.*?)<\/h1>/)?.[1]],
+    ['Your groups', 'Your groups'],
+  );
   assert.equal(
     served('intro')[0],
     'This page is yours, and only this computer opens it: nobody in your groups sees it.',
@@ -577,6 +590,10 @@ test('the page says what it is for, and in no group offers joining, then making,
     'You’re in no group yet. Join one below from the link someone sent you, or make your own.',
   ]);
   assert.deepEqual(page.text('#home h2'), ['Join a group from a link', 'Make a group']);
+  // Each field is labelled as the guide names it (docs/guide/start.md,
+  // "Make a group"). Planted, watched failing: make-form.js's first label
+  // "Group: ".
+  assert.deepEqual(page.text('#make label'), ['A name for the group:', 'Your name in it:']);
   const drawn = page.text().join('\n');
   for (const gone of [
     'Open a link from your group',
@@ -1604,6 +1621,12 @@ test('leaving a group from its page in layout B lands on All your groups', async
   assert.ok(drawn.includes('You left Trip.'), drawn);
   assert.ok(!drawn.includes('not available'), drawn);
   assert.deepEqual(page.text('nav a[aria-current=page]'), ['All your groups']);
+  // The navigation is a landmark named for what it moves among (grouped.js
+  // `Navigation`). Planted, watched failing: its aria-label taken out.
+  assert.deepEqual(
+    page.all('nav.grouped-nav').map((nav) => nav.attributes['aria-label']),
+    ['Your groups'],
+  );
   assert.deepEqual(page.text('.group-list a'), ['House']);
   assert.ok(drawn.includes('Groups you left'), drawn);
   const again = await reloaded(page, '/?group=trip', answers);

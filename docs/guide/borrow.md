@@ -52,8 +52,8 @@ them."* Press **Let them send**. The links you've given out stay the
 same. The trade: apps your friends open can then send to it too, each
 only after the friend who opened it says yes.
 
-Each group then has its own line on the row, such as *"Film Club: used
-from 6 computers, last used 3 minutes ago."* It never names a person.
+Each group then has its own line on the row, such as Film Club's *"used
+from 6 computers, last used 3 minutes ago"*. It never names a person.
 
 - **Limit how many at once.** Type a number in **Computers Film Club may
   use it from at once:** and press **Set**. It counts computers, not
@@ -67,8 +67,8 @@ from 6 computers, last used 3 minutes ago."* It never names a person.
   Until you stop it, an answer Film Club has open runs as long as it
   takes: a long download or a model's long answer isn't cut off part way.
 - **New link.** It stops the old link and makes a fresh one in one press:
-  *"Film Club’s old link no longer works. No answer was open. Send Film
-  Club this link: …"*
+  *"Film Club’s old link no longer works."*, then *"No answer was open."*
+  or how many were stopped, then *"Send Film Club this link: …"*
 
 ## Borrow (each member of the group)
 

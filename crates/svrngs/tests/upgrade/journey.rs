@@ -76,3 +76,83 @@ async fn journey(previous: PathBuf, update: bool) {
         "the friend's computer is still on the previous release"
     );
 }
+
+/// **A friend joins by the group's line, and both their home pages show
+/// the group and its lend with no reload by hand** (web/tests/
+/// upgrade-joined.mjs): the one the line opens, and the one left open from
+/// before, after svrngs is stopped, put in place again, the link joined
+/// and svrngs started, as install.sh does, and the person's window comes
+/// back in front of the Terminal they pasted it in. Red before
+/// ui/view.js `onBack`: the page left open said "You're in no group yet"
+/// until a reload, as it read again only on `visibilitychange`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_joins_by_the_line_and_the_page_left_open_shows_it() {
+    let ours = std::env::current_exe().unwrap();
+    joined("line", &ours, &["opened", "left"]).await;
+}
+
+/// The same line taken from the last release: the page it opens shows the
+/// group and its lend. The page left open runs the last release's script,
+/// which no build after it changes, so it is recorded, not asserted.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_on_the_last_release_joins_by_the_line_with_no_reload() {
+    joined("line", &previous(), &["opened"]).await;
+}
+
+/// **A friend who joined on the last release, from their home page, sees
+/// the group there once their svrngs restarts on this build**, the page
+/// left open across the restart, with no reload by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update() {
+    joined("form", &previous(), &["joined", "left"]).await;
+}
+
+fn previous() -> PathBuf {
+    PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"))
+}
+
+/// Sam on this build makes a group and lends; Bo, on `bo`, joins by
+/// `order`, ending on this build; each page in `pages` shows both.
+async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) {
+    let world = tempfile::tempdir().unwrap();
+    let page = world.path().join("site");
+    std::fs::create_dir_all(page.join("get")).unwrap();
+    let port = host(page).await;
+    let origin = format!("http://127.0.0.1:{port}/");
+    let relay = as_main::build_relay();
+    let ours = std::env::current_exe().unwrap();
+    for (name, exe) in [("sam", ours.as_path()), ("bo", bo)] {
+        let home = world.path().join(name);
+        let bin = home.join(".local/bin");
+        let data = home.join(".svrngs");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::copy(exe, bin.join("svrngs")).unwrap();
+        let launcher = home.join("launcher");
+        std::fs::create_dir(&launcher).unwrap();
+        as_main::installed_from(&launcher, &bin.join("svrngs"), relay);
+        std::fs::write(data.join(ORIGIN_FILE), &origin).unwrap();
+        std::fs::write(data.join(RELEASE_FILE), format!("{}\n", "0".repeat(64))).unwrap();
+    }
+    let ran = tokio::process::Command::new("node")
+        .arg("web/tests/upgrade-joined.mjs")
+        .arg(world.path())
+        .arg(&ours)
+        .arg(order)
+        .current_dir(repo())
+        .kill_on_drop(true)
+        .output();
+    let ran = tokio::time::timeout(Duration::from_secs(240), ran)
+        .await
+        .expect("the joined journey finishes within 240 s")
+        .expect("Node starts the joined journey");
+    let said = String::from_utf8_lossy(&ran.stdout);
+    eprintln!("{said}\n{}", String::from_utf8_lossy(&ran.stderr));
+    let seen: serde_json::Value = serde_json::from_str(said.trim()).expect("one JSON line");
+    for page in pages {
+        assert!(
+            seen[page]["listed"].is_number() && seen[page]["lent"].is_number(),
+            "the {page} page shows the group and its lend with no reload: {seen:#}"
+        );
+    }
+}

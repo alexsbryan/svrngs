@@ -25,6 +25,8 @@ import { register } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+import { ledger, read } from './owed.mjs';
+
 register('./layout.mjs', import.meta.url);
 register('./phone-core.mjs', import.meta.url);
 const { compose } = await import('../../page/page.js?v=__VERSION__');
@@ -148,10 +150,14 @@ function runtime({ tokens = { TOKEN: ADA }, computers, relayless = false }) {
     return Promise.resolve({
       fetch: async (method, path, headers) => {
         asked.fetched.push([key, method, path, headers]);
-        return new Response(JSON.stringify(body), {
+        const res = new Response(JSON.stringify(body), {
           status,
           headers: refused ? { 'x-svrngs-refused': refused } : {},
         });
+        // Its body, owed the page until read; all else here answers at once.
+        const whole = (as) => () =>
+          read(owe, `${key}'s body`, () => Response.prototype[as].call(res));
+        return Object.assign(res, { json: whole('json'), text: whole('text') });
       },
       close: async () => {},
     });
@@ -193,24 +199,24 @@ const KEY = new Uint8Array(32);
 // The effects held at the edge, never run (see the head of this file).
 const EDGE = ['hand', 'again', 'cold', 'forget'];
 
-// Whether `promise` settles within SETTLE_MS, far short of the page's own
-// clock (dial.js PATIENCE, a minute), so a dial never answered is told from
-// one answered. Every fake here answers at once, but not every read is in
-// turns of this loop: dial.js `wasm` is an import() that the loader hooks
-// (layout.mjs, phone-core.mjs) answer on their own thread, in real time. On
-// Linux a read took up to 25 ms, 4,000 to 6,600 turns, past the 1,000 turns
-// this once allowed, so a computer that answered was said silent.
-const SETTLE_MS = 1000;
+// What the runtime above owes the page, each body by name, so an effect
+// is told answered from never answered (a SILENT dial, a join's
+// connect) by what is owed, never by a time far short of the page's own
+// clock (dial.js PATIENCE, a minute). The import of dial.js `wasm` owes
+// nothing: on the Node the gate runs (.nvmrc) a loader hook's import()
+// blocks this thread until answered, so it is done within the hop it is
+// asked in, however long the loader thread takes (owed.mjs `HOPS`).
+const { owe, settle } = ledger();
+// `promise`'s outcome once the page is settled, or null while it waits on
+// what nobody owes it.
 async function settled(promise) {
-  let done = false;
-  let value;
+  let value = null;
   promise.then(
-    (v) => ((done = true), (value = { v })),
-    (e) => ((done = true), (value = { e })),
+    (v) => (value = { v }),
+    (e) => (value = { e }),
   );
-  const start = performance.now();
-  while (!done && performance.now() - start < SETTLE_MS) await new Promise((r) => setImmediate(r));
-  return done ? value : null;
+  await settle();
+  return value;
 }
 
 /**
@@ -300,7 +306,7 @@ async function opened(fragment, { kept = [house], fine = false, windows = false 
     // A press here steps PAGE through to its last effect (`send`); Copy's
     // own machine answers its write a turn or two on.
     await button.props.onClick();
-    await settled(new Promise((r) => setImmediate(r)));
+    await settle();
   };
   return page;
 }
@@ -699,5 +705,121 @@ test('in two groups, a lend’s address opens in the group that lends it, an ali
   assert.equal(
     neither.response(),
     'What that address opens is not lent in club now, nor in house when you last opened it.',
+  );
+});
+
+// The large fixture (docs/DESIGN.md "the door", "the index"; the operator,
+// 2026-11-16: judge UI at 28 people and 40 things): on a phone and on a
+// computer, the door draws each of 28 people once, the index each of 40
+// lends a line with its own way in, and on a computer each its own address
+// to keep; the heading is the one line it is for three, and the response
+// says nothing that grows with them.
+test('at 28 people and 40 lends, the door has each person once and the index each lend, the words around them the same', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const keys = Array.from({ length: 28 }, (_, i) => (i + 16).toString(16).repeat(32));
+  const names = keys.map((_, i) => `p${String(i).padStart(2, '0')}`);
+  const people = keys.map((key, i) => row(names[i], key, i === 0 ? 'started' : undefined));
+  // Eight of them lend five things each.
+  const lent = Array.from({ length: 40 }, (_, i) =>
+    lend(names[i % 8], keys[i % 8], `app${String.fromCharCode(97 + Math.floor(i / 8))}`),
+  );
+  runtime({ tokens: { TOKEN: keys[0] }, computers: { [keys[0]]: answer({ people, lent }) } });
+  for (const fine of [false, true]) {
+    const page = await opened('TOKEN', { kept: [{ ...house, person: names[1] }], fine });
+    assert.deepEqual(page.heading(), [`You’re in house, as ${names[1]}`, 'good'], `fine ${fine}`);
+    assert.equal(page.response(), '', 'nothing said that grows with the group');
+    const cells = tagged(page.drawn(GroupDoor), 'li').map((li) => text([li]).split(' ')[0]);
+    assert.deepEqual(cells.toSorted(), names, 'each person once');
+    const rows = tagged(page.drawn(LentIndex), 'tr');
+    assert.equal(rows.length, 40, 'each lend a line');
+    const opens = rows.map((tr) => tagged([tr], 'button').map((b) => text([b])));
+    assert.ok(
+      opens.every((one) => one.length === 1),
+      'each line has one way in',
+    );
+    assert.equal(new Set(opens.flat()).size, 40, 'each named apart');
+    const kept = rows.flatMap((tr) => tagged([tr], 'a').map((a) => a.props.href));
+    assert.equal(kept.length, fine ? 40 : 0, 'an address to keep only on a computer');
+    if (fine) assert.equal(new Set(kept).size, 40, 'each its own address');
+  }
+});
+
+// A lend opened from the index on a phone (web/page/index.js): its line's
+// button hands it, by its label, saying "Opening <it>…" until the page has
+// gone; a second press while it opens hands nothing more; and one that did
+// not open says which and why, in the response, where the index stays. The
+// hand itself, a navigation, is the browser's (hand.js; browser::opens).
+test('a lend pressed in the index is handed by its label, said opening, and said why when it did not open', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer({ lent: [lend('cy', CY, 'shelf')] }) } });
+  const page = await opened('TOKEN');
+  await page.press(LentIndex, 'cy’s shelf (k)');
+  const hands = page.ran.filter((f) => f.run === 'hand');
+  assert.deepEqual(
+    hands.map((f) => [f.label, f.at, f.group.id]),
+    [['shelf0c3c3c3', undefined, 'house']],
+  );
+  assert.equal(page.response(), 'Opening cy’s shelf (k)…');
+  await page.press(LentIndex, 'cy’s shelf (k)');
+  assert.equal(page.ran.filter((f) => f.run === 'hand').length, 1, 'one hand while it opens');
+  assert.ok(
+    page.refused.includes('open: shelf0c3c3c3 is opening already'),
+    page.refused.join('\n'),
+  );
+  await page.send({ type: 'unopened', why: 'its computer did not answer' });
+  assert.equal(page.response(), 'cy’s shelf (k) did not open: its computer did not answer');
+  assert.deepEqual(page.heading(), ['You’re in house, as bo', 'good'], 'the group stays');
+  assert.equal(tagged(page.drawn(LentIndex), 'tr').length, 1, 'and its index');
+});
+
+// Another tab holding the group (enter.js `elsewhere`, one-tab.js): the
+// heading says where it is open, the door says why one tab reaches it and
+// offers Open it here, whose press takes the lock here.
+test('a group open in another tab says so, why, and takes it here at Open it here', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer() } });
+  const page = await opened('TOKEN');
+  const elsewhere = parts.step(
+    parts.step(parts.first({ fine: false }), { type: 'hold', group: house }).state,
+    { type: 'elsewhere' },
+  ).state;
+  page.state = elsewhere;
+  assert.deepEqual(page.heading(), ['You have house open in another tab', 'good']);
+  const door = page.drawn(GroupDoor);
+  assert.equal(
+    text(tagged(door, 'p')),
+    'One tab at a time reaches house. Open it here, and the other tab stops reaching it.',
+  );
+  const [button] = tagged(door, 'button');
+  assert.equal(text([button]), 'Open it here');
+  const taking = parts.step(page.state, { type: 'take' });
+  assert.equal(taking.state.at.tab, 'taking');
+  assert.deepEqual(taking.effects, [{ run: 'lock', id: 'house', steal: true, failed: 'failed' }]);
+});
+
+// A copy the clipboard refuses says what to do instead, on the button
+// (computer-line.js WORDS): the line stays shown to be selected.
+test('a line the clipboard will not take says to select it and copy it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ tokens: { TOKEN: ADA }, computers: {} });
+  const computer = await opened('', { kept: [], fine: true });
+  globalThis.navigator.clipboard.writeText = async () => {
+    throw new Error('NotAllowedError: denied');
+  };
+  await computer.press(ComputerLine, 'Copy');
+  const drawn = computer.drawn(ComputerLine);
+  assert.equal(text([byId(drawn, 'copy')]), 'Select the line and copy it');
+  assert.ok(text([byId(drawn, 'line')]).startsWith('curl -fsSL '), 'the line stays shown');
+});
+
+// Removals the computer could not read are said so, never drawn as none
+// (removals.js).
+test('removals that cannot be read are said so, not drawn as nobody removed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  runtime({ computers: { [ADA]: answer({ removals: null }) } });
+  const page = await opened('TOKEN');
+  assert.deepEqual(
+    tagged(page.drawn(Removals), 'li').map((li) => text([li])),
+    ['Who was removed from house cannot be read just now.'],
   );
 });

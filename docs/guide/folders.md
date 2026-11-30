@@ -112,8 +112,8 @@ deleted for everyone.
 
 ## If something goes wrong
 
-- *"svrngs is not running on this computer: start it, then run this
-  again"*: open svrngs from your Applications (on Linux, your
+- *"svrngs is not running on this computer: start it with `svrngs`, then
+  run this again"*: type `svrngs`, or open svrngs from your Applications (on Linux, your
   applications menu), then run the line again.
 - *"you are in no group called Band on this computer"*: check the group's
   name as your home page shows it.
