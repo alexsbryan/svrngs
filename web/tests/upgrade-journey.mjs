@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { arrived, launch } from './page.mjs';
 
-const [archive, world, mode] = process.argv.slice(2);
+const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
 const logs = [];
@@ -101,7 +101,37 @@ const app = http.createServer((req, res) => {
 const get = join(world, 'site', 'get');
 const waiting = join(world, 'signed-release');
 await rename(get, waiting);
-const { context, close } = await launch('chromium', { unopened: true, b: true });
+// A computer's browser in `engine`: Chromium as itself, or WebKit as
+// Desktop Safari, the home page a Mac's person opens (computer.mjs
+// `DESKTOP`).
+const DESKTOP = { chromium: undefined, webkit: 'Desktop Safari' };
+
+// The link the page's Copy button puts on the clipboard, pressed on `page`.
+// Chromium's clipboard is granted and read back; WebKit refuses a test's
+// read of it (NotAllowedError, computer.mjs), so there the text is kept as
+// the page hands it to `writeText`, which still writes it.
+async function copiedBy(page, button) {
+  if (engine === 'chromium')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(page.url()).origin,
+    });
+  else
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) => write((window.__written = text));
+    });
+  await button.click();
+  await page.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
+  return page.evaluate(() =>
+    window.__written === undefined ? navigator.clipboard.readText() : window.__written,
+  );
+}
+
+const { context, close } = await launch(engine, {
+  unopened: true,
+  b: true,
+  device: DESKTOP[engine],
+});
 try {
   // Use a port inside the range scanned by “Already running here”.
   for (let port = 38000; ; port++) {
@@ -142,12 +172,7 @@ try {
   await pizza(host).click();
   await host.getByRole('button', { name: 'Invite people' }).click();
   const invitation = host.getByRole('button', { name: 'Copy the link', exact: true });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-    origin: new URL(host.url()).origin,
-  });
-  await invitation.click();
-  await host.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
-  const link = await host.evaluate(() => navigator.clipboard.readText());
+  const link = await copiedBy(host, invitation);
   assert.match(link, /^http:\/\/127\.0\.0\.1:\d+\/#\S+$/);
   await friend.getByRole('link', { name: 'Join a group', exact: true }).click();
   const joining = friend.locator('#join');

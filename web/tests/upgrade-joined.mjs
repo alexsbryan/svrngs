@@ -7,7 +7,7 @@
 // (crates/svrngs/tests/upgrade/journey.rs
 // `a_friend_on_the_last_release_joins_by_the_line_with_no_reload`)
 //
-//   node web/tests/upgrade-joined.mjs <world> <this build's svrngs> <line | form | update>
+//   node web/tests/upgrade-joined.mjs <world> <this build's svrngs> <line | form | update> [chromium | webkit]
 //
 // `update`: Bo, on this build, joins from the page, then takes `svrngs
 // update` in a Terminal from the page the world serves (journey.rs
@@ -25,7 +25,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { arrived, launch } from './page.mjs';
 
-const [world, ours, order = 'line'] = process.argv.slice(2);
+const [world, ours, order = 'line', engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
 const logs = [];
@@ -108,7 +108,37 @@ const app = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
   res.end(JSON.stringify({ menu: 'Pizza menu', person: req.headers['x-svrngs-person'] }));
 });
-const { context, close } = await launch('chromium', { unopened: true, b: true });
+// A computer's browser in `engine`: Chromium as itself, or WebKit as
+// Desktop Safari, the home page a Mac's person opens (computer.mjs
+// `DESKTOP`).
+const DESKTOP = { chromium: undefined, webkit: 'Desktop Safari' };
+
+// The link the page's Copy button puts on the clipboard, pressed on `page`.
+// Chromium's clipboard is granted and read back; WebKit refuses a test's
+// read of it (NotAllowedError, computer.mjs), so there the text is kept as
+// the page hands it to `writeText`, which still writes it.
+async function copiedBy(page, button) {
+  if (engine === 'chromium')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(page.url()).origin,
+    });
+  else
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) => write((window.__written = text));
+    });
+  await button.click();
+  await page.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
+  return page.evaluate(() =>
+    window.__written === undefined ? navigator.clipboard.readText() : window.__written,
+  );
+}
+
+const { context, close } = await launch(engine, {
+  unopened: true,
+  b: true,
+  device: DESKTOP[engine],
+});
 const seen = {};
 let stopAfter;
 try {
@@ -165,12 +195,10 @@ try {
   await host.getByRole('link', { name: 'All your groups', exact: true }).click();
   await pizza(host).click();
   await host.getByRole('button', { name: 'Invite people' }).click();
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-    origin: new URL(host.url()).origin,
-  });
-  await host.getByRole('button', { name: 'Copy the link', exact: true }).click();
-  await host.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
-  const invitation = await host.evaluate(() => navigator.clipboard.readText());
+  const invitation = await copiedBy(
+    host,
+    host.getByRole('button', { name: 'Copy the link', exact: true }),
+  );
 
   // Bo takes the line: svrngs stopped, this build put in place, the link
   // joined, svrngs started, and the home page opened in a new tab.

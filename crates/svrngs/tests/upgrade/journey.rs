@@ -1,21 +1,25 @@
 //! A first group and its first lend survive the normal home-page update.
+//! Each journey runs in both engines (harness.rs `in_both_engines!`): a
+//! computer's home page is Chromium's or, on a Mac, Safari's, so WebKit's
+//! is opened as Desktop Safari (web/tests/page.mjs `launch`'s `device`).
 use super::{as_main, host, keeper, repo, sha256, site, tarball, ORIGIN_FILE, RELEASE_FILE};
+use crate::harness::Engine;
 use std::path::PathBuf;
 use std::time::Duration;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn friends_keep_using_their_first_group_across_a_home_update() {
+in_both_engines!(friends_keep_using_their_first_group_across_a_home_update);
+async fn friends_keep_using_their_first_group_across_a_home_update(engine: Engine) {
     let previous =
         PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"));
-    journey(previous, true).await;
+    journey(previous, true, engine).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn this_build_can_make_join_and_use_a_first_group() {
-    journey(std::env::current_exe().unwrap(), false).await;
+in_both_engines!(this_build_can_make_join_and_use_a_first_group);
+async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
+    journey(std::env::current_exe().unwrap(), false, engine).await;
 }
 
-async fn journey(previous: PathBuf, update: bool) {
+async fn journey(previous: PathBuf, update: bool, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
     let page = if update {
         site(world.path(), &keeper())
@@ -49,6 +53,7 @@ async fn journey(previous: PathBuf, update: bool) {
         .args(["web/tests/upgrade-journey.mjs", &tarball()])
         .arg(world.path())
         .arg(if update { "update" } else { "fresh" })
+        .arg(engine.as_str())
         .current_dir(repo())
         .kill_on_drop(true);
     let ran = tokio::time::timeout(Duration::from_secs(210), browser.output())
@@ -57,7 +62,7 @@ async fn journey(previous: PathBuf, update: bool) {
         .expect("Node starts the first-run update journey");
     assert!(
         ran.status.success(),
-        "first-run journey with {}: {}\n{}",
+        "first-run journey in {engine:?} with {}: {}\n{}",
         previous.display(),
         String::from_utf8_lossy(&ran.stdout),
         String::from_utf8_lossy(&ran.stderr)
@@ -77,49 +82,57 @@ async fn journey(previous: PathBuf, update: bool) {
     );
 }
 
-/// **A friend joins by the group's line, and both their home pages show
-/// the group and its lend with no reload by hand** (web/tests/
-/// upgrade-joined.mjs): the one the line opens, and the one left open from
-/// before, after svrngs is stopped, put in place again, the link joined
-/// and svrngs started, as install.sh does, and the person's window comes
-/// back in front of the Terminal they pasted it in. Red before
-/// ui/view.js `onBack`: the page left open said "You're in no group yet"
-/// until a reload, as it read again only on `visibilitychange`.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_friend_joins_by_the_line_and_the_page_left_open_shows_it() {
+in_both_engines!(
+    /// **A friend joins by the group's line, and both their home pages show
+    /// the group and its lend with no reload by hand** (web/tests/
+    /// upgrade-joined.mjs): the one the line opens, and the one left open from
+    /// before, after svrngs is stopped, put in place again, the link joined
+    /// and svrngs started, as install.sh does, and the person's window comes
+    /// back in front of the Terminal they pasted it in. Red before
+    /// ui/view.js `onBack`: the page left open said "You're in no group yet"
+    /// until a reload, as it read again only on `visibilitychange`.
+    a_friend_joins_by_the_line_and_the_page_left_open_shows_it
+);
+async fn a_friend_joins_by_the_line_and_the_page_left_open_shows_it(engine: Engine) {
     let ours = std::env::current_exe().unwrap();
-    joined("line", &ours, &["opened", "left"]).await;
+    joined("line", &ours, &["opened", "left"], engine).await;
 }
 
-/// The same line taken from the last release: the page it opens shows the
-/// group and its lend. The page left open runs the last release's script,
-/// which no build after it changes, so it is recorded, not asserted.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_friend_on_the_last_release_joins_by_the_line_with_no_reload() {
-    joined("line", &previous(), &["opened"]).await;
+in_both_engines!(
+    /// The same line taken from the last release: the page it opens shows the
+    /// group and its lend. The page left open runs the last release's script,
+    /// which no build after it changes, so it is recorded, not asserted.
+    a_friend_on_the_last_release_joins_by_the_line_with_no_reload
+);
+async fn a_friend_on_the_last_release_joins_by_the_line_with_no_reload(engine: Engine) {
+    joined("line", &previous(), &["opened"], engine).await;
 }
 
-/// **A friend who joined on the last release, from their home page, sees
-/// the group there once their svrngs restarts on this build**, the page
-/// left open across the restart, with no reload by hand.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update() {
-    joined("form", &previous(), &["joined", "left"]).await;
+in_both_engines!(
+    /// **A friend who joined on the last release, from their home page, sees
+    /// the group there once their svrngs restarts on this build**, the page
+    /// left open across the restart, with no reload by hand.
+    a_friend_who_joined_on_the_last_release_sees_it_after_the_update
+);
+async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update(engine: Engine) {
+    joined("form", &previous(), &["joined", "left"], engine).await;
 }
 
-/// **A home page left open across this build's `svrngs update` shows the
-/// group again by itself** (INTERFACE §9 item 1, the browser half): Bo, on
-/// this build, joins from the page, which shows the group; Bo takes `svrngs
-/// update` in a Terminal from the page the world serves (upgrade/main.rs
-/// `site`, signed by the tests' key), which puts the release in place and
-/// execs its `svrngs restart`, stopping the svrngs running and starting
-/// the new one apart from the terminal; the page left open, its window
-/// back in front, lists the group and Sam's menu with no reload by hand,
-/// and `release` keeps the page's tarball's hash.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_home_page_left_open_comes_back_after_svrngs_update() {
+in_both_engines!(
+    /// **A home page left open across this build's `svrngs update` shows the
+    /// group again by itself** (INTERFACE §9 item 1, the browser half): Bo, on
+    /// this build, joins from the page, which shows the group; Bo takes `svrngs
+    /// update` in a Terminal from the page the world serves (upgrade/main.rs
+    /// `site`, signed by the tests' key), which puts the release in place and
+    /// execs its `svrngs restart`, stopping the svrngs running and starting
+    /// the new one apart from the terminal; the page left open, its window
+    /// back in front, lists the group and Sam's menu with no reload by hand,
+    /// and `release` keeps the page's tarball's hash.
+    a_home_page_left_open_comes_back_after_svrngs_update
+);
+async fn a_home_page_left_open_comes_back_after_svrngs_update(engine: Engine) {
     let ours = std::env::current_exe().unwrap();
-    let world = joined("update", &ours, &["joined", "left"]).await;
+    let world = joined("update", &ours, &["joined", "left"], engine).await;
     let page = world.path().join("site/get").join(tarball());
     let release = std::fs::read_to_string(world.path().join("bo/.svrngs").join(RELEASE_FILE));
     let want = sha256(&std::fs::read(page).unwrap());
@@ -135,9 +148,15 @@ fn previous() -> PathBuf {
 }
 
 /// Sam on this build makes a group and lends; Bo, on `bo`, joins by
-/// `order`, ending on this build; each page in `pages` shows both. The
-/// world, whose page serves this build's release where `order` updates.
-async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) -> tempfile::TempDir {
+/// `order`, ending on this build; each page in `pages` shows both, in
+/// `engine`. The world, whose page serves this build's release where
+/// `order` updates.
+async fn joined(
+    order: &str,
+    bo: &std::path::Path,
+    pages: &[&str],
+    engine: Engine,
+) -> tempfile::TempDir {
     let world = tempfile::tempdir().unwrap();
     let page = match order {
         "update" => site(world.path(), &keeper()),
@@ -166,6 +185,7 @@ async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) -> tempfile::
         .arg(world.path())
         .arg(&ours)
         .arg(order)
+        .arg(engine.as_str())
         .current_dir(repo())
         .kill_on_drop(true)
         .output();
@@ -179,7 +199,7 @@ async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) -> tempfile::
     for page in pages {
         assert!(
             seen[page]["listed"].is_number() && seen[page]["lent"].is_number(),
-            "the {page} page shows the group and its lend with no reload: {seen:#}"
+            "the {page} page in {engine:?} shows the group and its lend with no reload: {seen:#}"
         );
     }
     world

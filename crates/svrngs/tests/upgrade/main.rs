@@ -25,6 +25,12 @@
 
 #[path = "../common/as_main.rs"]
 mod as_main;
+// The browser tests' engines and `in_both_engines!`, which each journey
+// runs by: before `journey`, whose tests the macro names.
+#[path = "../../../svrngs-node/tests/browser/harness.rs"]
+#[macro_use]
+#[allow(unused_macros, dead_code)]
+mod harness;
 mod journey;
 #[path = "../common/release.rs"]
 mod release;
