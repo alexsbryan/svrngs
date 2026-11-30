@@ -2582,8 +2582,12 @@ number:
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
   members and 10,000 acts an idle round costs under 0.1 s of processor. The
   round's digest, its signatures and the register are each folded from the
-  journal's tail, never rebuilt from the whole journal on each exchange
-  (`crates/svrngs-node/tests/scale.rs` is the instrument).
+  journal's tail, never rebuilt from the whole journal on each exchange,
+  and the round's account of its folds, which no load moves, holds that
+  exactly. Load only adds processor time, so the time fails only when the
+  cheapest reading after the first is over the line; a median over it is
+  printed as a warning (`crates/svrngs-node/tests/scale.rs` is the
+  instrument).
 
 WebKit's seeks back to back through a lend are a rate, printed beside the
 same seeks straight at the canary, not a gate. Chromium's are a gate, but on

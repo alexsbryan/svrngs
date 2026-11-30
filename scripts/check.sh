@@ -122,9 +122,9 @@ step "tests"    ${SVRNGS_RUN:-} cargo test --quiet --no-fail-fast ${SVRNGS_TESTS
 # The canaries (DESIGN §5), by name: the apps that keep the infra general.
 step "canaries" cargo test --quiet --workspace --test canaries
 # The ceiling's canary (DESIGN §5, "The canaries"; PLAN §4, "The ceiling";
-# ceiling-4), the one scale number held here: at 25 members and 10,000 acts
-# an idle round under 0.1 s of processor, in release, by name from the
-# ignored instrument. Its reading is printed, passed or failed.
+# ceiling-4), the one scale number held here: at 25 x 10,000 an idle round's
+# account exactly, and 0.1 s of processor at its cheapest reading, in release,
+# by name. Its reading is printed, WARNING when load moved its median.
 step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact an_idle_round_is_under_the_ceiling --nocapture
 ! reached "ceiling canary" || grep -h '^CEILING' /tmp/svrngs-check.$$ | sed 's/^/           /' | grep . || { echo "never-ran  ceiling canary: no CEILING reading, so no test of that name ran"; failed=1; }
 # The group of 25 (svrn-docs rings/current/RING_OF_25.md §3; docs/CHECKS.md,
