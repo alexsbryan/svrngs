@@ -3,9 +3,10 @@
 // each feature's file (home-reading.js FILES), starts HOME with the groups'
 // first read, draws the page (home-page.js `Home`) into
 // home/index.html's #home, keeps the address to the page drawn, and
-// reads the groups again when the page is shown again.
+// reads the groups again when the page is back in front (ui/view.js
+// `onBack`).
 import { trace } from './ui/trace.js?v=__VERSION__';
-import { html, render } from './ui/view.js?v=__VERSION__';
+import { html, onBack, render } from './ui/view.js?v=__VERSION__';
 import { machine } from './ui/machine.js?v=__VERSION__';
 import { FILES, HOME, first } from './page/home-reading.js?v=__VERSION__';
 import { Home } from './page/home-page.js?v=__VERSION__';
@@ -58,9 +59,7 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
       html`<${Home} store=${store} flows=${flows} places=${places} />`,
       /** @type {HTMLElement} */ (document.getElementById('home')),
     );
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') store.dispatch({ type: 'visible' });
-    });
+    onBack(() => store.dispatch({ type: 'visible' }));
   })
   .catch((error) => {
     trace(`HOME: its files did not load: ${error}`);

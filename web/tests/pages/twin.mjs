@@ -273,8 +273,11 @@ export async function open(address, answers) {
     configurable: true,
     writable: true,
   });
+  // The window's own listeners, its focus and blur (ui/view.js `onBack`).
+  const windowed = {};
   Object.assign(globalThis, {
     window: globalThis,
+    addEventListener: (type, listener) => (windowed[type] ??= []).push(listener),
     document,
     location: {
       ...Object.fromEntries(
@@ -352,6 +355,13 @@ export async function open(address, answers) {
       el.checked = !el.checked;
       fire(el, 'change');
       fire(el, 'click');
+      return page.settle();
+    },
+    // Its window behind another app's, then in front again, as a computer
+    // says it: a blur and a focus, the tab never hidden.
+    focused: () => {
+      for (const type of ['blur', 'focus'])
+        for (const listener of windowed[type] ?? []) listener({ type });
       return page.settle();
     },
     // Hidden, then shown again, as a person comes back to the tab.

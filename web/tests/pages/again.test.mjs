@@ -872,6 +872,32 @@ test('a group joined by the running svrngs is on the page when it is shown again
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
+// upgrade::journey::a_friend_joins_by_the_line_and_the_page_left_open_shows_it:
+// the same join made from a group's line pasted in the Terminal, the page
+// left open behind it; its window in front again says a blur and a focus
+// and no visibilitychange, and the page reads its groups once and draws
+// Trip, with no reload. Planted: home.js listening for
+// visibilitychange alone (as before ui/view.js `onBack`) drew house alone.
+test('a group joined from the line is on the page when its window is in front again', async () => {
+  const trip = group({ id: 'trip', name: 'Trip', person: 'Dee', keeps: false });
+  const held = { groups: [group()] };
+  const answers = ada({ groups: [group(), trip] });
+  answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
+  const at = await home(answers);
+  const heads = () => at.text('#home section h2');
+  assert.ok(!heads().some((h) => h.includes('Trip')), heads().join('\n'));
+  held.groups = [group(), trip];
+  await at.focused();
+  assert.equal(traced(at, 'HOME: visible:'), 1, at.lines().join('\n'));
+  assert.ok(
+    heads().some((h) => h.includes('Trip')),
+    heads().join('\n'),
+  );
+  await at.shown();
+  assert.equal(traced(at, 'HOME: visible:'), 2, 'a tab shown again reads once more');
+  assert.deepEqual([at.went, at.unanswered], [[], []]);
+});
+
 // ---- The door, visits and the screen (pages/members.rs) ----
 
 // pages::members::a_guest_s_stop_ends_the_visit_with_no_reload: Sam is

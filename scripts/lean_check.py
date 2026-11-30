@@ -1343,12 +1343,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # start the new one, and only where the file at its path is no longer the
 # one it started from, so a pair that stays mismatched never spins. A
 # draft measured +29. The cap is lowered to one past where it lands.
+# A page reads again when a computer's window is back in front
+# (ui/view.js `onBack`, +4 JavaScript, -1 as the worker's registration is
+# kept as a promise), inside cuts of 5 made for it: store.js `labelOf` an
+# arrow as its neighbours are, `persist` asking once, and update.js's wait
+# with no try. JavaScript 9,075.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29790,
 
-    "js": 9078,
+    "js": 9076,
 
     "swift": 1,
 }
