@@ -1364,10 +1364,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A page under localhost is asked by its Host, as RFC 6761 and a browser
 # have it, since Windows resolves no name under it; and an account's full
 # name read on Windows too (+21). 30,087. Drawn so far: +457. Left: +343.
+# Self-update on Windows: its release is windows-x86_64, svrngs.exe alone,
+# and the running svrngs renamed aside for the new one, put back where the
+# new one doesn't go in, deleted at the next start (+21). 30,108. Drawn so
+# far: +478. Left: +322.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30088,
+    ".": 30109,
 
     "js": 9078,
 

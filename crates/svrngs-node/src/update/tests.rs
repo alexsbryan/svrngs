@@ -19,7 +19,12 @@ fn the_release_s_name_is_install_sh_s_for_each_platform() {
         platform_of("linux", "x86_64").as_deref(),
         Some("linux-x86_64")
     );
-    assert_eq!(platform_of("windows", "x86_64"), None);
+    assert_eq!(
+        platform_of("windows", "x86_64").as_deref(),
+        Some("windows-x86_64")
+    );
+    // Windows ARM64 is outside the first Windows release (issue #6).
+    assert_eq!(platform_of("windows", "aarch64"), None);
     assert_eq!(platform_of("linux", "riscv64"), None);
 }
 
