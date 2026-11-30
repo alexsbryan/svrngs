@@ -15,7 +15,7 @@ svrngs's own does ([`packaging/arch`](packaging/arch/README.md)). To check
 one yourself, compare the key's fingerprint with the one above, import it,
 verify `SHA256SUMS.sig` and `install.sh.sig` against that key, and verify
 the archive against the signed sums. Only then run the installer. From
-the release after V1.14.0, `SHA256SUMS` also carries an SSH signature by
+V1.15.0, `SHA256SUMS` also carries an SSH signature by
 the same key, `SHA256SUMS.sshsig`, and the installer checks the release
 with the tool your system already has: `ssh-keygen` on a Mac and on most
 Linux computers, else `gpg`. Nothing has to be installed first. From
@@ -25,7 +25,10 @@ exactly the file you checked, and the link's page only joins:
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
 
-## Next release (not yet released)
+## V1.15.0, 29 November 2026
+
+V1.15.0 lets you lend something to a group you are not in, by a link each
+of its members pastes once, and installs with nothing to install first.
 
 **A library lends its model to clubs it is not in.** Lin runs Elm Street
 Library's language model on the library's computer. Film Club and Waller
