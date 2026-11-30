@@ -577,39 +577,53 @@ async fn timed_round(node: &Node) -> Cost {
     }
 }
 
-/// A converged group of `members` real nodes, `acts` record acts written
-/// in equal shares, with background sync stopped before setup writes.
-async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<Node>) {
-    let dirs: Vec<_> = (0..members).map(|_| tempfile::tempdir().unwrap()).collect();
+/// Member `i`'s computer over `dir`, keyed by seed `i + 1`, no relay, its
+/// own round once now and then a day apart.
+async fn start_node(i: usize, dir: &std::path::Path) -> Node {
     let no_relay = RelayConfig {
         relay_urls: Vec::new(),
         n0_services: false,
         loopback_only: false,
     };
-    let mut nodes = Vec::new();
-    for (i, d) in dirs.iter().enumerate() {
-        nodes.push(
-            Node::start_every(
-                (d.path().to_path_buf(), Some(d.path().join("svrngs"))),
-                signing(i as u8 + 1),
-                &no_relay,
-                &[],
-                |_| Ok(None),
-                "127.0.0.1:0".parse().unwrap(),
-                A_DAY,
-            )
-            .await
-            .expect("a node starts"),
-        );
-        nodes.last().unwrap().stop_sync();
-    }
-    let founded = Roster::new(
+    Node::start_every(
+        (dir.to_path_buf(), Some(dir.join("svrngs"))),
+        signing(i as u8 + 1),
+        &no_relay,
+        &[],
+        |_| Ok(None),
+        "127.0.0.1:0".parse().unwrap(),
+        A_DAY,
+    )
+    .await
+    .expect("a node starts")
+}
+
+/// The group's seed: member 0's key alone, as `p1`.
+fn founded() -> Roster {
+    Roster::new(
         [(Person::parse("p1").unwrap(), vec![actor_of(&signing(1))])]
             .into_iter()
             .collect(),
-    );
+    )
+}
+
+/// Seed `a`'s lookup with `b`'s loopback addresses, `b` being member `k`.
+fn know(a: &Node, k: usize, b: &Node) {
+    a.transport()
+        .add_known_peer(key(k as u8 + 1), loopback_sockets(b.endpoint()));
+}
+
+/// A converged group of `members` real nodes, `acts` record acts written
+/// in equal shares, with background sync stopped before setup writes.
+async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<Node>) {
+    let dirs: Vec<_> = (0..members).map(|_| tempfile::tempdir().unwrap()).collect();
+    let mut nodes = Vec::new();
+    for (i, d) in dirs.iter().enumerate() {
+        nodes.push(start_node(i, d.path()).await);
+        nodes.last().unwrap().stop_sync();
+    }
     for node in &nodes {
-        node.rail().set_seed(GROUP, &founded).unwrap();
+        node.rail().set_seed(GROUP, &founded()).unwrap();
     }
     for i in 2..=members {
         let person = format!("p{i}");
@@ -627,8 +641,7 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     for (i, a) in nodes.iter().enumerate() {
         for (k, b) in nodes.iter().enumerate() {
             if i != k {
-                a.transport()
-                    .add_known_peer(key(k as u8 + 1), loopback_sockets(b.endpoint()));
+                know(a, k, b);
             }
         }
     }
