@@ -141,8 +141,8 @@ step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -
 # its admitter away (W2) is a known failure (docs/CHECKS.md), run by name
 # and not here. A home page on a real group of 25 (W6) needs a browser and
 # is not here.
-step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
-! reached "group of 25" || { [ "$(grep -c '^RING' /tmp/svrngs-check.$$)" = 4 ] && grep -h '^RING' /tmp/svrngs-check.$$ | sed 's/^/           /'; } || { echo "never-ran  group of 25: not four RING readings, so not every test of its names ran"; failed=1; }
+step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture --test-threads=1 a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
+! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 4 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not four RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The page in a browser, by name: it builds the page, runs a relay
