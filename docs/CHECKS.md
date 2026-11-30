@@ -44,8 +44,9 @@ On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `keeper e2e` judges systemd's units, which are Linux's: on a Mac it is
 said `could-not-judge`, with that reason, and the gate image judges it.
 The model's tests want llama-server on `PATH` and `SVRNGS_CLUB_MODEL`
-naming the model, set once where the shell reads it (`~/.zshenv`);
-without them they are never-ran.
+naming the model: set once for a computer in `.cargo/local.toml`, which
+git ignores (`.cargo/config.toml` says how); without them they are
+never-ran.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so

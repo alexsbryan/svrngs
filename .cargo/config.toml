@@ -1,3 +1,12 @@
+# A computer's own settings: .cargo/local.toml beside this file, which git
+# ignores, is read when it is there. Its one use so far is the model the
+# check's chat tests run (docs/CHECKS.md), so no shell has to name it:
+#   [env]
+#   SVRNGS_CLUB_MODEL = { value = "/path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf", force = false }
+# With `force = false` the variable set in the environment wins, as the
+# gate image's does.
+include = [{ path = "local.toml", optional = true }]
+
 # SQLite, as rusqlite bundles it in svrngs-db, calls svrngs-db's shim as it
 # opens each connection, with its own built-in extensions
 # (SQLITE_EXTRA_AUTOEXT), so cr-sqlite is part of every open, from any thread,
