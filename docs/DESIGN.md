@@ -451,7 +451,7 @@ start time. Share grants it only with the svrngs door's own login
 registration verified too; an approval does not ask that. The CLI parses the
 door's login plist and checks that its `EnvironmentVariables.SVRNGS_DIR`
 names the same canonical data directory; only a parsed plist without that
-key may use `~/.svrngs` (`cli.rs` `kept_over`). The grant pins
+key may use `~/.svrngs` (`login.rs` `kept_over`). The grant pins
 the label and plist hash. The same door check at Share and renewal requires
 every listener holder and the connection taker to trace to the current
 agent PID and start time. The name alone never confers access. Mac

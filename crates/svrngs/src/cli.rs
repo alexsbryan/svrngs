@@ -1043,7 +1043,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
-                door: if availability == Availability::Keep && kept_over(&root) {
+                door: if availability == Availability::Keep
+                    && crate::login::kept_over(&home().unwrap_or_default(), &root)
+                {
                     run::door_return(None)
                 } else {
                     plan::Return::Unknown
@@ -1349,7 +1351,7 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
         (false, false) => ("systemctl", &["--user", "start", LOGIN_UNIT]),
     };
-    let kept = kept_over(root)
+    let kept = crate::login::kept_over(&home().unwrap_or_default(), root)
         && Command::new(manager)
             .args(how)
             .output()
@@ -1439,41 +1441,6 @@ fn program(root: &Path) -> Result<Command, Refusal> {
 /// test's, starts svrngs: its arguments before a verb's, said once as it
 /// starts ([`program`]).
 pub static STARTS_AS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-
-/// Whether what keeps svrngs running at login runs it over `root`: the
-/// `SVRNGS_DIR` its LaunchAgent or systemd unit names, else `~/.svrngs`,
-/// as a package's unit runs it. On Mac only a parsed plist may default.
-/// A restart ([`restart`]) then restarts the svrngs over `root`, and no other.
-fn kept_over(root: &Path) -> bool {
-    let home = home().unwrap_or_default();
-    let resolve = |dir: Option<&str>| {
-        std::fs::canonicalize(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
-    };
-    #[cfg(target_os = "macos")]
-    let kept = {
-        #[derive(serde::Deserialize)]
-        struct Login {
-            #[serde(rename = "EnvironmentVariables", default)]
-            vars: std::collections::BTreeMap<String, plist::Value>,
-        }
-        plist::from_file::<_, Login>(home.join(format!("Library/LaunchAgents/{LOGIN_AGENT}.plist")))
-            .map_err(std::io::Error::other)
-            .and_then(|mut login| match login.vars.remove("SVRNGS_DIR") {
-                Some(plist::Value::String(dir)) => resolve(Some(&dir)),
-                None => resolve(None),
-                _ => Err(std::io::Error::other("SVRNGS_DIR is not a plist string")),
-            })
-    };
-    #[cfg(not(target_os = "macos"))]
-    let kept = resolve(
-        std::fs::read_to_string(home.join(".config/systemd/user").join(LOGIN_UNIT))
-            .unwrap_or_default()
-            .split_once("SVRNGS_DIR")
-            .and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next()),
-    );
-    tracing::debug!(target: "cli", ?kept, root = %root.display(), "cli: the data dir svrngs is kept running over at login, against this command's");
-    kept.is_ok_and(|kept| root.canonicalize().is_ok_and(|here| here == kept))
-}
 
 /// A data dir as a verb reaches it, and what answers an ask of svrngs
 /// running over it: whether it answered success, and its body. The one
