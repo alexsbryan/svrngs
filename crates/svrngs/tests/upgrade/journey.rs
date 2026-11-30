@@ -107,15 +107,42 @@ async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update() {
     joined("form", &previous(), &["joined", "left"]).await;
 }
 
+/// **A home page left open across this build's `svrngs update` shows the
+/// group again by itself** (INTERFACE §9 item 1, the browser half): Bo, on
+/// this build, joins from the page, which shows the group; Bo takes `svrngs
+/// update` in a Terminal from the page the world serves (upgrade/main.rs
+/// `site`, signed by the tests' key), which puts the release in place and
+/// execs its `svrngs restart`, stopping the svrngs running and starting
+/// the new one apart from the terminal; the page left open, its window
+/// back in front, lists the group and Sam's menu with no reload by hand,
+/// and `release` keeps the page's tarball's hash.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_home_page_left_open_comes_back_after_svrngs_update() {
+    let ours = std::env::current_exe().unwrap();
+    let world = joined("update", &ours, &["joined", "left"]).await;
+    let page = world.path().join("site/get").join(tarball());
+    let release = std::fs::read_to_string(world.path().join("bo/.svrngs").join(RELEASE_FILE));
+    let want = sha256(&std::fs::read(page).unwrap());
+    assert_eq!(
+        release.unwrap().lines().next(),
+        Some(want.as_str()),
+        "the release put in place is kept"
+    );
+}
+
 fn previous() -> PathBuf {
     PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"))
 }
 
 /// Sam on this build makes a group and lends; Bo, on `bo`, joins by
-/// `order`, ending on this build; each page in `pages` shows both.
-async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) {
+/// `order`, ending on this build; each page in `pages` shows both. The
+/// world, whose page serves this build's release where `order` updates.
+async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) -> tempfile::TempDir {
     let world = tempfile::tempdir().unwrap();
-    let page = world.path().join("site");
+    let page = match order {
+        "update" => site(world.path(), &keeper()),
+        _ => world.path().join("site"),
+    };
     std::fs::create_dir_all(page.join("get")).unwrap();
     let port = host(page).await;
     let origin = format!("http://127.0.0.1:{port}/");
@@ -155,4 +182,5 @@ async fn joined(order: &str, bo: &std::path::Path, pages: &[&str]) {
             "the {page} page shows the group and its lend with no reload: {seen:#}"
         );
     }
+    world
 }

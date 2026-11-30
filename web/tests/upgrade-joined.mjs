@@ -7,7 +7,13 @@
 // (crates/svrngs/tests/upgrade/journey.rs
 // `a_friend_on_the_last_release_joins_by_the_line_with_no_reload`)
 //
-//   node web/tests/upgrade-joined.mjs <world> <this build's svrngs> <line | form>
+//   node web/tests/upgrade-joined.mjs <world> <this build's svrngs> <line | form | update>
+//
+// `update`: Bo, on this build, joins from the page, then takes `svrngs
+// update` in a Terminal from the page the world serves (journey.rs
+// `a_home_page_left_open_comes_back_after_svrngs_update`): the new svrngs
+// put in place restarts svrngs onto itself, and the page left open must
+// show the group again with no reload by hand.
 //
 // Exit 0 with a JSON line of what each page showed, and when; 1 else.
 import { execFile as exec, spawn } from 'node:child_process';
@@ -76,6 +82,15 @@ function computer(name) {
       renameSync(join(bin, 'svrngs.new'), join(bin, 'svrngs'));
     },
     start,
+    // `svrngs update` as a person types it: put in place, it execs its own
+    // `svrngs restart`, which asks the svrngs running to stop and starts
+    // itself apart from this terminal; what it said.
+    update: async () => {
+      live.delete(child);
+      return (await run(program, ['update'], { env, timeout: 120_000 })).stdout.trim();
+    },
+    // The svrngs the update started, which no child here holds, asked to stop.
+    stopped: () => cli('ask', '/v1/stop', '{}').catch((e) => `not stopped: ${e.message}`),
     open: async (...at) => {
       await until(`${name} is ready`, groups);
       return lastLine(await cli('open', '--print', ...at))
@@ -95,6 +110,7 @@ const app = http.createServer((req, res) => {
 });
 const { context, close } = await launch('chromium', { unopened: true, b: true });
 const seen = {};
+let stopAfter;
 try {
   for (let port = 38100; ; port++) {
     try {
@@ -171,9 +187,10 @@ try {
     await after.goto(await bo.open());
     await arrived(after);
   }
-  if (order === 'form') {
+  if (order === 'form' || order === 'update') {
     // Bo joins on the last release, from the home page left open, then
-    // its svrngs restarts on this build, as an update does.
+    // its svrngs restarts on this build, as an update does; or, on this
+    // build, takes `svrngs update`.
     await before.getByRole('link', { name: 'Join a group', exact: true }).click();
     const joining = before.locator('#join');
     await joining.getByLabel('The link someone sent you:').fill(invitation);
@@ -189,9 +206,14 @@ try {
     // Drawn whole before svrngs stops: a page still loading its modules
     // as it stops is another case (svrn-docs SW_UPDATES_2026-11-29.md).
     await pizza(before).first().waitFor();
-    await bo.stop();
-    bo.put(ours);
-    bo.start();
+    if (order === 'update') {
+      stopAfter = bo.stopped;
+      seen.updated = await bo.update();
+    } else {
+      await bo.stop();
+      bo.put(ours);
+      bo.start();
+    }
     await until('Bo is back', bo.groups);
   }
   // What a page shows with no reload by hand, read for 20 s: the group
@@ -257,6 +279,7 @@ try {
       .slice(-60)
       .join('\n'),
   );
+  if (stopAfter) console.error(`after the update: ${await stopAfter()}`);
   for (const child of live) child.kill();
   app.closeAllConnections();
   app.close();

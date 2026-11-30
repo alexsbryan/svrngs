@@ -95,6 +95,89 @@ fn keeper() -> PathBuf {
         .join("svrngs-keeper")
 }
 
+/// **This build's `svrngs update` puts a signed release in place and runs
+/// it** (INTERFACE §9 item 1; svrn-docs CONTRACT_COVERAGE_CLI_2026-11-29.md,
+/// `cli.update.restarts-onto-new`): this build's shipped binary in a folder
+/// of its own, as install.sh puts it, trusting the tests' key alone
+/// (gate.sh), updates from a page on 127.0.0.1 whose release, signed by
+/// that key, holds a `svrngs` that writes down how it was run. The
+/// download is checked against the signed sums, both files are put in
+/// place, `release` keeps the tarball's hash and the signature's time, and
+/// the new svrngs runs as `svrngs restart` over the same data dir, in the
+/// update's own process (the exit is the new one's). What a refused
+/// release and a silent page do: tests/updating.rs.
+#[tokio::test(flavor = "multi_thread")]
+async fn this_build_s_update_puts_the_release_in_place_and_runs_it() {
+    let point = signing::point(&signing::test_key(SEED));
+    assert_eq!(
+        RELEASE_KEYS,
+        [point],
+        "this build trusts the tests' key alone, as gate.sh builds it"
+    );
+    let world = tempfile::tempdir().unwrap();
+    let (home, data, bin, made) = (
+        world.path().join("home"),
+        world.path().join("data"),
+        world.path().join("bin"),
+        world.path().join("made"),
+    );
+    for dir in [&home, &data, &bin, &made] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let exe = bin.join("svrngs");
+    std::fs::copy(env!("CARGO_BIN_EXE_svrngs"), &exe).unwrap();
+    // The release's svrngs: how it was run, beside itself, as `$0.ran`.
+    let (new, keeper) = (made.join("svrngs"), made.join("svrngs-keeper"));
+    std::fs::write(
+        &new,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" \"$SVRNGS_DIR\" >\"$0.ran\"\n",
+    )
+    .unwrap();
+    std::fs::write(&keeper, "the release's Keeper").unwrap();
+    let port = host(release::signed(world.path(), &new, &keeper, SEED)).await;
+    std::fs::write(data.join(ORIGIN_FILE), format!("http://127.0.0.1:{port}/")).unwrap();
+    std::fs::write(data.join(RELEASE_FILE), format!("{}\n", "0".repeat(64))).unwrap();
+
+    let updated = tokio::process::Command::new(&exe)
+        .arg("update")
+        .env_clear()
+        .env("HOME", &home)
+        .env("SVRNGS_DIR", &data)
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .unwrap();
+    assert!(updated.status.success(), "{updated:?}");
+    let ran = std::fs::read_to_string(bin.join("svrngs.ran"));
+    let ran = ran.unwrap_or_else(|e| panic!("the new svrngs never ran ({e}): {updated:?}"));
+    assert_eq!(
+        ran,
+        format!("restart\n{}\n", data.display()),
+        "run as `svrngs restart` over the data dir"
+    );
+    for (put, from) in [(&exe, &new), (&bin.join("svrngs-keeper"), &keeper)] {
+        assert_eq!(
+            std::fs::read(put).unwrap(),
+            std::fs::read(from).unwrap(),
+            "{} is the release's",
+            put.display()
+        );
+    }
+    let sums = std::fs::read_to_string(world.path().join("site/get/SHA256SUMS")).unwrap();
+    let kept = std::fs::read_to_string(data.join(RELEASE_FILE)).unwrap();
+    let kept: Vec<&str> = kept.lines().collect();
+    assert_eq!(
+        kept.first().copied(),
+        sums.split_whitespace().next(),
+        "the release kept is the tarball's hash"
+    );
+    assert!(
+        kept.get(1).is_some_and(|t| t.parse::<u32>().is_ok()),
+        "and the signature's time: {kept:?}"
+    );
+}
+
 async fn legacy_upgrade(last: PathBuf, keeper: PathBuf) {
     let key =
         std::fs::read_to_string(repo().join("crates/svrngs/tests/upgrade/release-key")).unwrap();
