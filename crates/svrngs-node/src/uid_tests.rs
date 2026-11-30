@@ -5,6 +5,126 @@ fn at(addr: &str) -> SocketAddr {
     addr.parse().unwrap()
 }
 
+/// A `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID` as IP Helper writes it: its count,
+/// then each row's DWORDs little-endian, its addresses and ports in network
+/// order, as the probe read them on Windows Server 2025
+/// (`demo/runs/windows-socket-probe/2026-11-30-runner/`).
+fn table(tcp: bool, rows: &[(SocketAddr, Option<SocketAddr>, u32, u32)]) -> Vec<u8> {
+    let mut t = (rows.len() as u32).to_le_bytes().to_vec();
+    let port = |a: SocketAddr| [&a.port().to_be_bytes()[..], &[0, 0]].concat();
+    for &(local, peer, state, pid) in rows {
+        match (local.ip(), tcp) {
+            (IpAddr::V4(ip), true) => {
+                let IpAddr::V4(to) = peer.unwrap().ip() else {
+                    unreachable!()
+                };
+                t.extend(state.to_le_bytes());
+                t.extend(
+                    [
+                        &ip.octets()[..],
+                        &port(local),
+                        &to.octets(),
+                        &port(peer.unwrap()),
+                    ]
+                    .concat(),
+                );
+            }
+            (IpAddr::V6(ip), true) => {
+                let IpAddr::V6(to) = peer.unwrap().ip() else {
+                    unreachable!()
+                };
+                t.extend(
+                    [
+                        &ip.octets()[..],
+                        &[0; 4],
+                        &port(local),
+                        &to.octets(),
+                        &[0; 4],
+                        &port(peer.unwrap()),
+                    ]
+                    .concat(),
+                );
+                t.extend(state.to_le_bytes());
+            }
+            (IpAddr::V4(ip), false) => t.extend([&ip.octets()[..], &port(local)].concat()),
+            (IpAddr::V6(ip), false) => t.extend([&ip.octets()[..], &[0; 4], &port(local)].concat()),
+        }
+        t.extend(pid.to_le_bytes());
+    }
+    t
+}
+
+#[test]
+fn ip_helper_s_tables_are_read_where_they_hold_it() {
+    let (listening, end) = (at("127.0.0.1:8096"), Some(at("0.0.0.0:0")));
+    let (server, door) = (at("127.0.0.1:8096"), at("127.0.0.1:51001"));
+    let four = table(
+        true,
+        &[
+            (listening, end, win::LISTEN, 4100),
+            (server, Some(door), 5, 4100),
+        ],
+    );
+    let rows = win::rows(&four, true, false).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        (rows[0].local, rows[0].state, rows[0].pid),
+        (listening, win::LISTEN, 4100)
+    );
+    assert_eq!((rows[1].peer, rows[1].state), (Some(door), 5));
+    let six = table(true, &[(at("[::1]:8096"), Some(at("[::1]:51002")), 5, 77)]);
+    let rows = win::rows(&six, true, true).unwrap();
+    assert_eq!(
+        (rows[0].local, rows[0].peer, rows[0].pid),
+        (at("[::1]:8096"), Some(at("[::1]:51002")), 77)
+    );
+    let udp = table(
+        false,
+        &[
+            (at("127.0.0.1:34197"), None, 0, 9),
+            (at("0.0.0.0:34197"), None, 0, 10),
+        ],
+    );
+    let rows = win::rows(&udp, false, false).unwrap();
+    assert_eq!(
+        (rows[1].local, rows[1].peer, rows[1].pid),
+        (at("0.0.0.0:34197"), None, 10)
+    );
+    let udp6 = table(false, &[(at("[::]:34197"), None, 0, 11)]);
+    assert_eq!(
+        win::rows(&udp6, false, true).unwrap()[0].local,
+        at("[::]:34197")
+    );
+    // A table shorter than its count is refused, never read in part.
+    assert!(win::rows(&four[..four.len() - 1], true, false).is_err());
+    assert!(win::rows(&[1, 0], false, false).is_err());
+    assert_eq!(win::rows(&0u32.to_le_bytes(), false, true), Ok(vec![]));
+}
+
+#[test]
+fn a_sid_s_rid_and_toolhelp_s_parents_are_read_where_they_hold_them() {
+    // S-1-5-21-1-2-3-1001: revision 1, five sub-authorities.
+    let mut sid = vec![1, 5, 0, 0, 0, 0, 0, 5];
+    for a in [21u32, 1, 2, 3, 1001] {
+        sid.extend(a.to_le_bytes());
+    }
+    assert_eq!(win::rid(&sid), Some(1001));
+    assert_eq!(win::rid(&sid[..sid.len() - 1]), None, "short");
+    assert_eq!(
+        win::rid(&[1, 0, 0, 0, 0, 0, 0, 5]),
+        None,
+        "no sub-authority"
+    );
+    let pairs: Vec<u8> = [(4100u32, 900u32), (900, 4)]
+        .iter()
+        .flat_map(|(p, q)| [p.to_le_bytes(), q.to_le_bytes()].concat())
+        .collect();
+    assert_eq!(
+        win::parents(&pairs),
+        BTreeMap::from([(4100, 900), (900, 4)])
+    );
+}
+
 /// One `inet_diag_msg` as sock_diag answers it, `family` 2 or 10, its
 /// local and remote ports and addresses, cookie, uid and inode, then a
 /// `INET_DIAG_CGROUP_ID` attribute when `cgroup` is given, behind an
@@ -192,13 +312,20 @@ fn libproc_s_records_are_read_where_they_hold_it() {
 /// this account's. Read as this computer reads them, so it passes on each
 /// only with its reader right. Planted on the Mac, watched failing: one
 /// scan, no look again (the late accept not this account's).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
-    use std::os::unix::fs::MetadataExt as _;
-    let dir = tempfile::tempdir().unwrap();
-    let uid = std::fs::metadata(dir.path()).unwrap().uid();
-    assert_eq!(mine(), Ok(uid));
+    #[cfg(unix)]
+    let uid = {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let uid = std::fs::metadata(dir.path()).unwrap().uid();
+        assert_eq!(mine(), Ok(uid));
+        uid
+    };
+    // Windows names this account by its SID's RID, compared only with itself.
+    #[cfg(windows)]
+    let uid = mine().unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let dialled = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let _accepted = listener.accept().unwrap();
@@ -266,7 +393,7 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
 /// workers do; on the port its second argument names, else
 /// any. It prints its port and its child's pid (0 for none), and keeps each
 /// connection it accepts.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 const SERVE: &str = r#"
 import os, socket, sys, time
 how, port = sys.argv[1], int(sys.argv[2] or 0)
@@ -345,21 +472,23 @@ while True:
 
 /// A running [`SERVE`], its port and its child's pid; its group killed
 /// when dropped, its child with it.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 struct Serving(std::process::Child, u16, u32);
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 impl Serving {
     fn new(how: &str, port: Option<u16>) -> Self {
         use std::io::BufRead as _;
-        use std::os::unix::process::CommandExt as _;
         let port = port.map(|p| p.to_string()).unwrap_or_default();
-        let mut python = std::process::Command::new("python3")
+        let mut python =
+            std::process::Command::new(if cfg!(windows) { "python" } else { "python3" });
+        let python = python
             .args(["-c", SERVE, how, &port])
-            .stdout(std::process::Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .expect("python3 runs here");
+            .stdout(std::process::Stdio::piped());
+        // Its own group, killed whole when it drops; Windows kills its tree.
+        #[cfg(unix)]
+        let python = std::os::unix::process::CommandExt::process_group(python, 0);
+        let mut python = python.spawn().expect("python3 runs here");
         let mut said = String::new();
         let out = python.stdout.take().unwrap();
         std::io::BufReader::new(out).read_line(&mut said).unwrap();
@@ -373,19 +502,25 @@ impl Serving {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 impl Drop for Serving {
     fn drop(&mut self) {
-        let group = format!("-{}", self.0.id());
-        let _ = std::process::Command::new("kill")
-            .args(["-9", "--", &group])
+        let id = self.0.id().to_string();
+        #[cfg(unix)]
+        let kill = std::process::Command::new("kill")
+            .args(["-9", "--", &format!("-{id}")])
             .status();
+        #[cfg(windows)]
+        let kill = std::process::Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &id])
+            .status();
+        let _ = kill;
         let _ = self.0.wait();
     }
 }
 
 /// What `answering` reads of `at`'s port approved, with `pid` when given.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn approved(
     raw: Raw,
     at: &Serving,
@@ -403,13 +538,13 @@ fn approved(
 
 /// `at`'s TCP port dialled and read as the door reads it, then checked
 /// against `approved`.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn carried(approved: &binding::Approved, at: &Serving) -> Result<(), binding::Held> {
     carried_at(approved, at.1)
 }
 
 /// [`carried`], to `port`.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn carried_at(approved: &binding::Approved, port: u16) -> Result<(), binding::Held> {
     let dialled = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     let conn = Conn {
@@ -433,7 +568,7 @@ fn carried_at(approved: &binding::Approved, port: u16) -> Result<(), binding::He
 /// skipped in `binding::approve` (the sibling's pid approved); on the Fedora
 /// box, the cgroup check skipped in `binding::check` (an accept in another
 /// cgroup carried, uid_tests.rs `a_listener_joined_by_reuseport...`).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
     let one = Serving::new("tcp", None);
@@ -500,7 +635,7 @@ fn a_share_s_port_is_approved_as_it_answers_and_held_once_it_changes() {
 /// it once its parent has let go, and the check made then finds the child
 /// alone holding it, and carries it. Planted on this Mac, watched failing:
 /// the acceptor alone compared, not its parents (held).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_connection_handed_to_a_process_its_program_started_is_carried() {
     use std::io::Read as _;
@@ -527,7 +662,7 @@ fn a_connection_handed_to_a_process_its_program_started_is_carried() {
 /// accepts on, approved by its parent's pid, carries what the child
 /// accepts. Planted, watched failing on this Mac: a Mac's TCP read not
 /// lasting (the new listener carried, as the same process's).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_listener_the_approved_process_makes_again_is_held() {
     let one = Serving::new("relisten", None);
@@ -647,7 +782,7 @@ fn a_new_container_behind_podman_s_forwarder_is_held() {
 /// `idiag_dport`, so a server's socket for one of svrngs's flows is known by
 /// it, and one connected to nothing is read so; a Mac's read can't tell.
 /// Planted, watched failing on the Fedora box: `peer` left unread on Linux.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_connected_udp_socket_is_read_with_its_peer() {
     let far = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -783,7 +918,7 @@ fn a_connected_socket_names_a_flow_only_as_this_account_s_in_its_own_cgroup() {
 /// carried. Planted, each watched failing: on this Mac, the approval's
 /// libproc read skipped (the IPv6-only one reached at 127.0.0.1); on the
 /// Fedora box, `INET_DIAG_SKV6ONLY` not read (the same).
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn a_udp_socket_on_every_ipv6_address_is_reached_as_it_takes_ipv4_or_not() {
     let dual = Serving::new("dual", None);
@@ -1106,7 +1241,7 @@ fn another_account_s_listener_is_approved_by_its_cookie() {
 /// does before and after each, at 60 and 200 datagrams a second for five
 /// seconds each: the time each read takes, and the share of a processor
 /// they use. Printed, not asserted: run with `--nocapture`.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 #[ignore = "measures for seconds: run by hand with --nocapture"]
 #[expect(clippy::disallowed_methods, reason = "a measurement's own clock")]

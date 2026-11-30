@@ -247,7 +247,7 @@ pub struct Share {
 
 /// A process its lender chose, by its id and its start, as `--pid
 /// <pid>@<start>` names it: Linux's `/proc/<pid>/stat` field 22, a Mac's
-/// start in microseconds ([`crate::uid::start`]).
+/// start in microseconds, Windows's creation time ([`crate::uid::start`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pid {

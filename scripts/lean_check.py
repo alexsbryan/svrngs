@@ -1345,10 +1345,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The Mac's one call to its kernel moved out of `mod mac` into `mod sys`,
 # where Windows's will join it in the one function DESIGN §5 allows (+4).
 # 29,720. Drawn so far: +90. Left: +710.
+# Windows's reader of whose a socket is (+325, the reader's ~300 the
+# estimate gave): IP Helper's tables, a process proven this account's by
+# its token's SID and named by its creation time, Toolhelp's parents for
+# the door's connection, as a Mac's lineage; its calls Windows arms of the
+# one `sys::kernel`, its answers read in safe Rust (uid.rs `win`). Its pass
+# took windows-sys by globs, a table sized then filled as libproc's are,
+# and one row reader over a table of offsets (-33). 30,045. Drawn so far:
+# +415. Left: +385.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29721,
+    ".": 30046,
 
     "js": 9078,
 

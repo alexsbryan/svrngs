@@ -101,7 +101,10 @@ pub fn now(unit: &str) -> Read {
         // `INET_DIAG_CGROUP_ID` names it. Without Unix, no systemctl said a
         // ControlGroup (`show`), so this is never reached.
         #[cfg(unix)]
-        cgroups.extend(std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m)));
+        let id = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m));
+        #[cfg(not(unix))]
+        let id = Err::<u64, _>(std::io::ErrorKind::Unsupported);
+        cgroups.extend(id);
         let subs = std::fs::read_dir(&dir).into_iter().flatten().flatten();
         stack.extend(subs.filter_map(|e| e.file_type().ok()?.is_dir().then(|| e.path())));
     }

@@ -129,6 +129,12 @@ version = "3"
 # caller no socket can be, its transport, a round now.
 test-support = []
 
+# Windows's reader of whose a socket is (uid.rs `sys::kernel`): IP Helper's
+# tables, a process's times, token and image, and Toolhelp, by the
+# windows-sys the lock already holds.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
 [dev-dependencies]
 # The browser tests' relay front ends a page's TLS (tests/browser/harness.rs
 # `relay`): rustls with ring, as the product uses it, and a certificate made

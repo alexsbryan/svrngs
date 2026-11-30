@@ -2492,8 +2492,9 @@ open journals sits behind a `Mutex`, which an actor per journal replaces.
 No `unsafe` but one function's: every product crate root, Keeper's
 included, denies `unsafe_code`, so the compiler refuses any other, and the
 one function allowed it asks a Mac's libproc whose sockets this account's
-processes hold (`svrngs-node` `uid.rs`, `kernel`), each condition of each
-call said beside it; `lean_check` refuses an exemption anywhere else. This
+processes hold, and Windows's IP Helper, process and token calls and
+Toolhelp the same (`svrngs-node` `uid.rs`, `sys::kernel`), each condition of
+each call said beside it; `lean_check` refuses an exemption anywhere else. This
 holds svrngs's own code, not its dependencies.
 
 | Invariant | Held by | State |
