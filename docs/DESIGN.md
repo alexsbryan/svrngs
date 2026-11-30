@@ -17,13 +17,13 @@
 ## 1. What svrngs is
 
 **The architecture, in one breath:** a mesh of nodes addressed by their
-keys, where any node can play any of a few roles: a replica of a group's
-log, a lender of an endpoint, a client, or a relay. Only two things cross a
-connection: entries in a group's log, gossiped among its replicas and sealed
-to some keys when they're private, and requests to a node's endpoint with
-the asker's key attached. Every shared state is each replica folding the same
-log, and anything a node or code does for someone (read an entry, append
-one, reach an endpoint) is a capability that someone's key granted.
+keys. A group's computers exchange signed entries and derive membership
+from the record. They also sync folder bytes and, among the computers that
+keep an app's database, exchange its changesets. A node answers authorized
+requests from that state or forwards them to a local service its lender
+approved. The group decides standing, the person grants use in their name,
+and the lender sets the terms of their own service. A relay carries traffic
+without making those decisions.
 
 Every rule below follows from that. An entry's author is its signer;
 replicas only carry: a phone signs its own acts and a computer its own
@@ -32,9 +32,9 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list each under "What acts as you" (§3).
-Sealing is not built yet (PLAN §2). The same shape in a person's nouns,
-with the layer each feature lands on and each place today's product
-departs from it, is `docs/MODEL.md`.
+Sealing group entries to selected keys is not built yet (PLAN §2).
+[`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
+through examples.
 
 **For people:** *keep talking where you talk; keep what your group owns —
 money, plans, files, the library — on your own computers, not a platform's.*

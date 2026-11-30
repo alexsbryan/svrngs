@@ -572,6 +572,13 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 
 ## 2. Later, each with the trigger that brings it back
 
+The [former model's edge list](https://github.com/alexsbryan/svrngs/blob/0e9a937076a77bab17d6d3ae11aeb3c0030c07a8/docs/MODEL.md#part-3-the-edges)
+is the inventory for later packaging and wording cleanup: Give's installer,
+the bundled shelf, the Keeper's placement, and consistent language for
+help, invites, lends, approvals, reachability and Stop. Return to an item
+when the corresponding surface is next changed. The model now states the
+database, temporary bytes and port-approval contracts as they are.
+
 | Waits | Trigger |
 |---|---|
 | The milestone economizing's stages 5-6 (svrn-docs `rings/current/ECONOMIZING_PLAN.md`; stages 1-4 are in §1); and where state must be explicit, most critical first (svrn-docs `rings/current/STATE_AND_INVARIANTS.md`). Read from code and history. | The operator places them in §1. |
@@ -590,6 +597,9 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 | a chat's own door: a package that posts a group's link for a person, names a group for its channel, or follows a channel's members (E0's, at tag `e0-bot`, DESIGN §3) | a group asks for one that a pasted link cannot answer, counted |
 | Windows | a group asks |
 | automatic failover for an app Give keeps: today a takeover is always a person's yes, offered once the keeper has not copied the app for fifteen minutes (`apps/give/fold`, `GONE`); a house rule in canon would let the group say when a computer takes it over unasked (svrn-docs `rings/current/GIVE.md` §10) | a group asks for it, as a house rule |
+| one saved address for a Give game across a move: Give's web-app card already follows the recorded host; raw TCP and UDP still open the current host's lend. Check that the same saved address reaches the new host after handover and reports unavailable if that host cannot answer. | a group needs to reconnect after a move without pressing Play on a new row |
+| library borrowing on phones and listing a borrowed lend with the corresponding group's things; today's link is kept per computer and names a shareable grant, not membership. | a group needs that page on a phone or needs to find the lend on its group page |
+| adding and withdrawing a named shared folder from the group page; the older `share --folder` syncs on computers that opted in to the same name and has no withdrawal control. | a group needs to manage a shared folder other than its default one |
 | shipping a kept app's write-ahead log: a copy is minutes old, every 5 minutes and one at each clean stop (`apps/give/src/keep.rs`, `EVERY`), so a takeover loses what was written since the last | a group loses data it cared about to a takeover, counted |
 | members carrying an app's image: a takeover pulls the card's pinned digest from its registry, and members carry state only (GIVE.md §10) | a takeover fails because the registry was down, counted |
 | holders of a kept app's copies who opt in: every member holds every copy, through the group's folder | a kept app's state too large for every member to hold |

@@ -8,7 +8,6 @@ import { fileURLToPath } from 'url';
 import * as k from './kit.mjs';
 import { guideBuild } from './guide-build.mjs';
 import { guideUse } from './guide-use.mjs';
-import { model } from './model.mjs';
 const { C } = k;
 
 const OUT = process.env.OUT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -345,4 +344,3 @@ door();
 record();
 guideBuild(k, draw);
 guideUse(k, draw);
-model(k, draw);
