@@ -52,15 +52,24 @@ export async function post(path, body) {
   throw refusal(response, answer);
 }
 
-// Once this computer's svrngs answers under an epoch other than `was`: a
-// start draws a new one (session.rs `public`). Asked each half second, for
-// a minute at most; unanswered or refused, the next turn asks again.
-/** @param {string | null} [was] */
+// This computer's svrngs's epoch, 16 random bytes each start draws
+// (session.rs `Sessions::new`, once per node.rs `start_on`): none where it
+// does not answer, or refuses.
+/** @returns {Promise<string | null>} */
+export const epoch = () =>
+  fetch('/svrngs-session-epoch', { cache: 'no-store' })
+    .then((answer) => (answer.ok ? answer.text() : null))
+    .catch(() => null);
+
+// Once this computer's svrngs answers under an epoch other than `was`, read
+// before it stopped, so the old one's last answers never count. Asked each
+// half second, for a minute at most; unanswered, the next turn asks again.
+/** @param {string | null} was */
 export async function back(was) {
   for (let i = 0; i < 120; i++) {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const answer = await fetch('/svrngs-session-epoch', { cache: 'no-store' }).catch(() => null);
-    if (answer?.ok && (await answer.text()) !== was) return;
+    const now = await epoch();
+    if (now !== null && now !== was) return;
   }
   throw new Error('this page did not hear from svrngs again');
 }

@@ -21,8 +21,9 @@ test('available offers it; update asks, updated waits, back reloads', () => {
   assert.equal(available.state.at.update, 'available');
   const updating = step(available.state, { type: 'update' });
   assert.deepEqual(updating.effects, [{ run: 'update', failed: 'refused' }]);
-  const updated = step(updating.state, { type: 'updated' });
-  assert.deepEqual(updated.effects, [{ run: 'wait', failed: 'stuck' }]);
+  // It waits on an epoch other than the one read before the post.
+  const updated = step(updating.state, { type: 'updated', was: 'e1' });
+  assert.deepEqual(updated.effects, [{ run: 'wait', failed: 'stuck', was: 'e1' }]);
   const back = step(updated.state, { type: 'back' });
   assert.deepEqual(back.effects, [{ run: 'reload', failed: 'stuck' }]);
 });

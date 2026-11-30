@@ -8,7 +8,7 @@
 // package updates is `packaged`, and the page offers nothing. A release
 // whose signature is refused is `held`: never offered, its why said.
 import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
-import { back, get, post } from './routes.js?v=__VERSION__';
+import { back, epoch, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 
 /**
@@ -23,7 +23,7 @@ import { back, get, post } from './routes.js?v=__VERSION__';
  * answer. The page's first check is no message: it runs `START`.
  * @typedef {{ type: 'retry' | 'update' | 'later' }
  *   | { type: 'checked', state: string, why?: string }
- *   | { type: 'updated' }
+ *   | { type: 'updated', was: string | null }
  *   | { type: 'current' }
  *   | { type: 'unread' | 'refused' | 'stuck', why: string }
  *   | { type: 'back' }} Message
@@ -31,8 +31,9 @@ import { back, get, post } from './routes.js?v=__VERSION__';
 
 /**
  * The effect its step answers: the page's answer, the update's, the wait
- * for the restarted svrngs, or the reload.
- * @typedef {{ run: 'check' | 'update' | 'wait' | 'reload', failed: 'unread' | 'refused' | 'stuck' }} Effect
+ * for the restarted svrngs under an epoch other than `was`, or the reload.
+ * @typedef {{ run: 'check' | 'update' | 'reload', failed: 'unread' | 'refused' | 'stuck' }
+ *   | { run: 'wait', failed: 'stuck', was: string | null }} Effect
  */
 
 /** The effect the page runs as it opens. */
@@ -72,8 +73,10 @@ export const UPDATE = {
         return go(state, { update: message.type }, { why: message.why });
       case 'update':
         return go(state, { update: 'updating' }, {}, { run: 'update', failed: 'refused' });
-      case 'updated':
-        return go(state, { update: 'updated' }, {}, { run: 'wait', failed: 'stuck' });
+      case 'updated': {
+        const { was } = message;
+        return go(state, { update: 'updated' }, {}, { run: 'wait', failed: 'stuck', was });
+      }
       case 'current':
         return go(state, { update: 'current' }, {}, { run: 'reload', failed: 'stuck' });
       case 'back':
@@ -92,12 +95,15 @@ export const UPDATE = {
         state: answer.state,
         why: answer.why,
       })),
-    update: () =>
-      post('/update', {}).then((/** @type {{ state: string }} */ answer) =>
-        answer.state === 'current' ? { type: 'current' } : { type: 'updated' },
-      ),
-    wait: async () => {
-      await back();
+    // The epoch read before the post, as the svrngs that answers it stops.
+    update: async () => {
+      const was = await epoch();
+      /** @type {{ state: string }} */
+      const answer = await post('/update', {});
+      return answer.state === 'current' ? { type: 'current' } : { type: 'updated', was };
+    },
+    wait: async ({ was }) => {
+      await back(was);
       return { type: 'back' };
     },
     reload: () => {

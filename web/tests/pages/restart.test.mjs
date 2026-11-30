@@ -82,3 +82,33 @@ test('a page whose files fail with svrngs still running keeps its words, never r
     clock.restore();
   }
 });
+
+// An update waits for the new svrngs, never the old one: the old node may
+// answer once more before it stops (home.rs `update_apply` exits 250 ms
+// after its answer), under the epoch read before the update was posted, and
+// the page waits on; under a new one, the new svrngs, it reloads (update.js
+// `update`, `wait`).
+test('an update reloads under the new svrngs, never on the old one’s last answer', async () => {
+  const clock = held();
+  try {
+    let epoch = 'old';
+    const answers = alone({
+      'GET /update': { state: 'available' },
+      'POST /update': { state: 'updated' },
+      'GET /svrngs-session-epoch': () => epoch,
+    });
+    const at = await open(`${AT}/?ui=a`, answers);
+    await at.press('#update button', 'Update and restart');
+    for (let turn = 0; turn < 3; turn++) {
+      clock.run();
+      await at.settle();
+    }
+    assert.deepEqual(at.went, [], 'the old svrngs answered');
+    epoch = 'new';
+    clock.run();
+    await at.settle();
+    assert.deepEqual(at.went, [['reload']]);
+  } finally {
+    clock.restore();
+  }
+});

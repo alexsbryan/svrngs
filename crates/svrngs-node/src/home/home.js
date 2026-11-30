@@ -12,14 +12,12 @@ import { FILES, HOME, first } from './page/home-reading.js?v=__VERSION__';
 import { Home } from './page/home-page.js?v=__VERSION__';
 import { GroupsLeft } from './page/groups-left.js?v=__VERSION__';
 import { address } from './page/grouped.js?v=__VERSION__';
-import { back } from './page/routes.js?v=__VERSION__';
+import { back, epoch } from './page/routes.js?v=__VERSION__';
 /** @import { Effect, Flows } from './page/home-reading.js?v=__VERSION__' */
 
 // The epoch of the svrngs this page opened under; a restart draws another
 // (routes.js `back`). Unanswered, it is none, so any answer is another.
-const opened = fetch('/svrngs-session-epoch', { cache: 'no-store' })
-  .then((answer) => answer.text())
-  .catch(() => null);
+const opened = epoch();
 
 // Never awaited at the module's top, as the phone's web/app.js is not: a
 // page left while its module still awaited, then opened again, spun
