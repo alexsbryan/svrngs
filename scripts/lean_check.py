@@ -1398,13 +1398,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # code there is: the borrow-link and door wording helpers pay only once the
 # hold adds a third case, so they are folded inside it. Raised to that
 # ceiling first so each of its commits passes the hook; the last commit
-# lowers each cap to one past where it lands.
+# lowers each cap to one past where it lands. Its store measured 1.4x
+# its estimate (+94 for +66), so the operator raised the ceiling to +300
+# and +115 the same day, the whole reviewed design kept.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30140,
+    ".": 30232,
 
-    "js": 9181,
+    "js": 9215,
 
     "swift": 1,
 }
