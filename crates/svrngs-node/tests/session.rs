@@ -295,6 +295,14 @@ async fn enroll(api: SocketAddr, name: &str) -> Vec<u8> {
     assert!(reply.header("set-cookie").is_none());
     let replay = ask(api, "POST", &host, &path, &headers, "").await;
     assert_eq!(replay.status, 401);
+    // Said in the person's words, why it stopped (session.rs `redeem`).
+    assert!(
+        replay
+            .body
+            .contains("<p>This open was spent or expired.</p>"),
+        "{}",
+        replay.body
+    );
     let json: serde_json::Value = serde_json::from_str(&reply.body).unwrap();
     URL_SAFE_NO_PAD
         .decode(json["key"].as_str().unwrap())

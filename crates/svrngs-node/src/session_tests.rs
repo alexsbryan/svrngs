@@ -226,6 +226,8 @@ async fn a_browser_never_opened_is_told_to_open_svrngs_from_its_computer() {
         "<title>Open svrngs from your computer</title>",
         "<p>This browser was not opened by svrngs.</p>",
         opener,
+        // The fix for this browser itself: the line that opens it here.
+        "<code>svrngs open --print</code>",
     ] {
         assert!(page.contains(said), "{said}: {page}");
     }
