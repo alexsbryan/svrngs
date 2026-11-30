@@ -57,8 +57,10 @@ It put 126 lines of Rust in svrngs against 8 leaving `web/install.sh`
 (`python3 scripts/lean_check.py`, 29,641 to 29,759).
 
 A package manager that removes svrngs leaves the entry and the opener,
-which are in the person's home. A step that takes them away, as the
-line's `--uninstall` does, is not built.
+which are in the person's home. On Linux the menu's entry names the
+program by `TryExec`, so a menu shows svrngs only while the program is
+there. A step that takes the entry and the opener away, as the line's
+`--uninstall` does, is not built.
 
 ## The flow from any package
 

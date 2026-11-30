@@ -1981,12 +1981,15 @@ fn kept_as(home: &Path) -> ([String; 3], String) {
     (kept, std::fs::read_to_string(opener).expect("an opener"))
 }
 
-/// What the opener runs, for `program` over `dir`, as install.sh wrote it.
+/// What the opener runs, for `program` over `dir`, as install.sh wrote it;
+/// on Linux it also names the program by `TryExec`, so a menu shows svrngs
+/// only while the program is there (the Desktop Entry Specification's key).
+/// Planted, watched failing on Linux: `keep` writing no `TryExec`.
 fn opens(program: &Path, dir: &Path) -> String {
     let (program, dir) = (program.display(), dir.display());
     match cfg!(target_os = "macos") {
         true => format!("#!/bin/sh\nSVRNGS_DIR=\"{dir}\" exec \"{program}\" open\n"),
-        false => format!("[Desktop Entry]\nType=Application\nName=svrngs\nExec=env \"SVRNGS_DIR={dir}\" \"{program}\" open\n"),
+        false => format!("[Desktop Entry]\nType=Application\nName=svrngs\nTryExec={program}\nExec=env \"SVRNGS_DIR={dir}\" \"{program}\" open\n"),
     }
 }
 

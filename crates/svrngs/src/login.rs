@@ -155,8 +155,11 @@ fn text(path: &Path) -> Result<&str, Error> {
 /// the data dir's log; and the opener, which runs `program`'s `open` over
 /// `root` so the home page opens again with no terminal, an app in the
 /// person's Applications on macOS and an entry in their applications menu
-/// on Linux. Each is what web/install.sh wrote before svrngs did. Where
-/// the opener is, in the person's words.
+/// on Linux. Each is what web/install.sh wrote before svrngs did, but that
+/// the menu's entry names the program by `TryExec` too, so a menu shows it
+/// only while the program is there: a package manager that removes svrngs
+/// takes nothing from the person's home. Where the opener is, in the
+/// person's words.
 pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Error> {
     let (root, entry) = (std::path::absolute(root)?, file(home));
     let (dir, run) = (text(&root)?, text(program)?);
@@ -191,7 +194,7 @@ pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Er
         let shared = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty());
         let menu = shared.map_or_else(|| home.join(".local/share"), PathBuf::from);
         std::fs::create_dir_all(menu.join("applications"))?;
-        std::fs::write(menu.join("applications/svrngs.desktop"), format!("[Desktop Entry]\nType=Application\nName=svrngs\nExec=env \"{DIR}={dir}\" \"{run}\" open\n"))?;
+        std::fs::write(menu.join("applications/svrngs.desktop"), format!("[Desktop Entry]\nType=Application\nName=svrngs\nTryExec={run}\nExec=env \"{DIR}={dir}\" \"{run}\" open\n"))?;
         Ok("applications menu")
     }
 }
