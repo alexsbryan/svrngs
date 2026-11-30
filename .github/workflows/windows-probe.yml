@@ -39,8 +39,9 @@ jobs:
           $users = @{}
           foreach ($u in 'probe-a', 'probe-b') {
             $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
-            net user $u $pw /add | Out-Null
-            if ($LASTEXITCODE) { throw "net user $u" }
+            # A standard user: in Users only, never Administrators.
+            New-LocalUser -Name $u -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -ErrorAction Stop | Out-Null
+            if (-not (Get-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction SilentlyContinue)) { Add-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction Stop }
             $users[$u] = $pw
           }
           function Start-As($Name, $User, $ProbeArgs) {
