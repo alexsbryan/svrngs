@@ -117,9 +117,20 @@ pub fn repo() -> PathBuf {
 
 /// The page, built once into this test process's own directory. Another
 /// scene's build must not delete assets while this process serves them.
+/// Where `SVRNGS_TEST_SITE` names a build of it, that one, said: a Windows
+/// runner, which runs no bash build, is handed the one Linux built
+/// (windows-probe.yml `site`), the bytes every computer loads from the
+/// page's host, whose own system serves no part of it.
 pub fn site() -> &'static Path {
     static SITE: OnceLock<PathBuf> = OnceLock::new();
     SITE.get_or_init(|| {
+        if let Some(given) = std::env::var_os("SVRNGS_TEST_SITE") {
+            eprintln!(
+                "the page: the build SVRNGS_TEST_SITE names, {}",
+                given.display()
+            );
+            return given.into();
+        }
         let out = repo().join(format!("target/web/site-{}", std::process::id()));
         let built = std::process::Command::new(repo().join("scripts/build-web.sh"))
             .arg("--out")
