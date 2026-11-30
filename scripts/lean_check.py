@@ -1378,10 +1378,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Windows reads its router's hardware address as netdev resolved it by
 # SendARP, where Linux and a Mac read theirs from their ARP state (+10).
 # 30,132. Drawn so far: +502. Left: +298.
+# "Already running here" on Windows probes only the ports its TCP table
+# lists listening, since a closed port there answers after a retry (+12).
+# 30,144. Drawn so far: +514. Left: +286.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30133,
+    ".": 30145,
 
     "js": 9078,
 

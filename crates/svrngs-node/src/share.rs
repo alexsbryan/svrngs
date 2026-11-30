@@ -764,7 +764,20 @@ fn answers(port: &NonZeroU16) -> bool {
 /// past which it hands ports to its own connections (IANA's dynamic
 /// range, RFC 6335 §6), so what is offered is what a person started.
 pub fn listening() -> Vec<NonZeroU16> {
-    let ports: Vec<NonZeroU16> = (1024..=49151).filter_map(NonZeroU16::new).collect();
+    let range = 1024..=49151;
+    // Windows answers a closed port only after it has tried again, so each
+    // of the range's probes took its 500 ms and the look more than 30 s
+    // (tests/home.rs, run 46458319055): there the probes ask only what its
+    // table lists listening, or, the table unread, every port, said.
+    #[cfg(windows)]
+    let range: Vec<u16> = match crate::uid::listening() {
+        Ok(listed) => listed.into_iter().filter(|p| range.contains(p)).collect(),
+        Err(why) => {
+            tracing::warn!(target: "share", why, "share: the listening table can't be read, so every port is probed");
+            range.collect()
+        }
+    };
+    let ports: Vec<NonZeroU16> = range.into_iter().filter_map(NonZeroU16::new).collect();
     let found: Vec<NonZeroU16> = std::thread::scope(|s| {
         let asked: Vec<_> = (ports.chunks(1000))
             .map(|c| s.spawn(|| c.iter().copied().filter(answers).collect::<Vec<_>>()))

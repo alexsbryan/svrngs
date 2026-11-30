@@ -811,6 +811,14 @@ fn rows(tcp: bool) -> Result<Vec<win::Row>, &'static str> {
     Ok(all)
 }
 
+/// The ports a TCP socket listens on, as IP Helper's tables list them now:
+/// what share.rs `listening` probes on Windows.
+#[cfg(windows)]
+pub(crate) fn listening() -> Result<std::collections::BTreeSet<u16>, &'static str> {
+    let rows = rows(true)?.into_iter().filter(|r| r.state == win::LISTEN);
+    Ok(rows.map(|r| r.local.port()).collect())
+}
+
 /// Process `pid` by its id and creation time, when its token's account is
 /// this process's own. Another account's process Windows opens to none but
 /// it (error 5): no proof either way, so it is none.
