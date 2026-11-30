@@ -56,6 +56,78 @@
 //! and before it is dialled, whose every number is counted from the code by
 //! hand beside it.
 //!
+//! **The ring** (ring25): three more instruments over the same harness, at
+//! a group's core size, asking what a join, a lends read and a wake cost
+//! at N computers, and how many rounds each takes to land. They read
+//! counts first — rounds, exchanges, asks, connections, bytes — and times
+//! only as readings. Each prints one line, `RING {json}`. Debug builds
+//! answer the same counts; release is for the times:
+//!
+//! ```sh
+//! SVRNGS_RING_MEMBERS=25 SVRNGS_RING_ASLEEP=5 SVRNGS_RING_AWAY=0 \
+//!   cargo test --release -p svrngs-node --test scale ring_join -- --ignored --exact --nocapture
+//! ```
+//!
+//! - `ring_join`: a converged group of N - 1 (`stand_up`), the last
+//!   `SVRNGS_RING_ASLEEP` of them asleep (never member 0, the admitter),
+//!   and an N-th computer let in by member 0 and synced once from it, as
+//!   join.rs `join` does. With `SVRNGS_RING_AWAY=1` the admitter's
+//!   endpoint closes right after that sync. Then steps until every other
+//!   awake computer answers the joiner's lends ask (`arrived_at_step`), at
+//!   most [`RING_STEPS`] at a time: first the admitter's own round alone,
+//!   which its write wakes in the product (node.rs `on_write`), when it is
+//!   up; then every awake computer's round at once, the joiner's
+//!   included. When it never arrives with the admitter away, the admitter
+//!   comes back (its node restarted over its own data dir) and its round on
+//!   starting is the next step (`admitter_back_at_step`). Fields: `sync`,
+//!   what the joiner's one exchange pulled and pushed; `after_sync`, the
+//!   joiner's first read, the scene's (every field of a read below); each
+//!   step's `who`, `rounds`, and summed over them `reached` (exchanges),
+//!   `refused`, `unreachable` (an asleep computer, and every dial by the
+//!   joiner of a computer that has not heard of it, which closes it as
+//!   not admitted), `acts_moved`, `holders` (computers but the joiner whose
+//!   register names the joiner), `holders_awake`, `bytes` and `conns` (see
+//!   below), `wall_s`, `cpu_s`, and `read`, the joiner's read after it;
+//!   totals `rounds`, `exchanges`, `step_bytes`, and `wall_s` from the
+//!   admission.
+//! - `ring_lends`: a converged group of N, the last k asleep, member 0
+//!   reading. `reads`, three single reads, each: `asks` (computers dialled,
+//!   one per other key standing), `answered`, `unheard`, `unanswered`,
+//!   `refused`, `older`, `lent`, `bytes`, `conns`, `wall_s`, `cpu_s`; their
+//!   medians `wall_s` and `cpu_s`; `polled`, a page asking every
+//!   `SVRNGS_RING_EVERY_S` (5) for `SVRNGS_RING_TICKS` (4) ticks without
+//!   waiting on its last answer, each read's start and end from the first
+//!   tick, and `in_flight_max`, the most reads running at once; and
+//!   `group_tick`, every awake computer reading at once: `readers`,
+//!   `asks`, `bytes`, `conns`, `wall_s`, `cpu_s`.
+//! - `ring_wake`: `ring_join`'s group, at least one asleep, the admitter up
+//!   and its round run, so every awake computer has heard the join
+//!   (`before`, the joiner's read then). The first sleeper comes back,
+//!   restarted (`woke_s`); `reads`, each reader's reads — `member`, member
+//!   0, and `joiner` — until the sleeper is in none of its lists, the first
+//!   before any round, the second after the woken computer's round on
+//!   starting (step `woken`), each after that after a step of everyone;
+//!   `listed_at_read`, the read of each reader that listed it; `steps`.
+//!
+//! `bytes` is every endpoint's bytes sent over IP and `conns` the
+//! connections each opened (iroh's counters, summed over the process, so
+//! both sides of every exchange), over the reading's window: whatever else
+//! the endpoints sent in it is counted too. `cpu_s` is the whole
+//! process's, every computer's side included. A step's rounds run at once,
+//! one exchange per member each, so a step is a round of the group, not of
+//! one computer. The joiner's addresses are seeded in every lookup before
+//! the join, as a relay or the record would tell them; a woken computer's
+//! loop is stopped as it starts, so its round on starting runs as a step.
+//!
+//! First run, at N = 3 in debug, 2026-11-30, branch `ring25`: the join
+//! arrived at step 1 with the admitter up, its read after sync 1 unheard;
+//! with the admitter away it never arrived in three steps (the joiner's
+//! read 1 unheard, the one other computer holding nothing), and arrived at
+//! the admitter's round on its return. One read with one asleep took 3.00
+//! s (ANSWER_WITHIN), and a page asking every 5 s never had two in flight.
+//! The woken computer was unheard to the joiner until its own round, and
+//! listed by member 0 at once.
+//!
 //! Its record: first run 2026-10-05 at `15a9de7` (svrn-docs
 //! `rings/runs/size-2026-10-05/`). Fitted on points up to 100 members, its
 //! cost line predicted the 150-member idle round at 188 CPU-seconds before
@@ -254,7 +326,8 @@ use tracing_subscriber::Layer;
 
 use svrngs_core::tests_support::Batch;
 use svrngs_node::iroh::{PublicKey, RelayConfig};
-use svrngs_node::node::Node;
+use svrngs_node::node::{Lends, Node};
+use svrngs_node::ring_sync::RoundOutcome;
 use svrngs_node::{actor_of, Digest, Payload, Person, RailAct, Roster, SigningKey};
 
 const GROUP: &str = "scale";
@@ -961,4 +1034,383 @@ async fn the_account_matches_a_hand_count() {
     for node in &nodes[..3] {
         node.endpoint().close().await;
     }
+}
+
+// ── The ring instrument: a join, a lends read and a wake at N (ring25) ──
+
+/// How many steps of rounds a join is given to reach everyone awake before
+/// the reading says it did not.
+const RING_STEPS: usize = 3;
+
+/// N and k from the environment, k capped at the members neither
+/// admitting nor joining.
+fn ring_settings() -> (usize, usize) {
+    let n = setting("SVRNGS_RING_MEMBERS", 3);
+    assert!(
+        (3..=250).contains(&n),
+        "a ring needs an admitter, a joiner and one more"
+    );
+    (n, setting("SVRNGS_RING_ASLEEP", 0).min(n - 2))
+}
+
+/// Bytes every endpoint has sent over IP, and the connections each has
+/// opened, summed over `nodes`: the group's wire, both sides of every
+/// exchange, from iroh's own counters (iroh 1.4.2
+/// `socket/transports/ip.rs:343`, `socket/remote_map/remote_state.rs:393`).
+fn wire(nodes: &[Node]) -> (u64, u64) {
+    (nodes.iter()).fold((0, 0), |(b, c), n| {
+        let m = &n.endpoint().metrics().socket;
+        (
+            b + m.send_ipv4.get() + m.send_ipv6.get(),
+            c + m.num_conns_opened.get(),
+        )
+    })
+}
+
+/// Where `node` is dialled on loopback.
+fn addr_of(node: &Node) -> svrngs_node::iroh::EndpointAddr {
+    let mut at = svrngs_node::iroh::EndpointAddr::new(node.endpoint().id());
+    for sock in loopback_sockets(node.endpoint()) {
+        at = at.with_ip_addr(sock);
+    }
+    at
+}
+
+/// One lends read by `reader`: its lists counted, its wall and processor
+/// time, and the group's wire it cost. `asks` is the computers it dialled,
+/// one per other key standing (node.rs `lends_in`); `answered`, those in
+/// no list.
+async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends) {
+    let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
+    let lends = nodes[reader].lends().await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
+    let u = &lends.unlisted;
+    let standings = nodes[reader].rail().standings().unwrap_or_default();
+    let asks = (standings.iter()).find_map(|(ns, m)| (ns == GROUP).then(|| m.len() - 1));
+    let unlisted = u.unanswered.len() + u.unheard.len() + u.refused.len() + u.older.len();
+    let read = serde_json::json!({
+        "asks": asks,
+        "answered": asks.map(|a| a - unlisted),
+        "unheard": u.unheard.len(), "unanswered": u.unanswered.len(),
+        "refused": u.refused.len(), "older": u.older.len(),
+        "lent": lends.lent.len(),
+        "bytes": after.0 - w.0, "conns": after.1 - w.1,
+        "wall_s": wall_s, "cpu_s": cpu_s,
+    });
+    (read, lends)
+}
+
+/// One step: the rounds of `who`, all at once, as each computer's own clock
+/// would run them; what they cost together, and how many computers but the
+/// joiner (the last) hold its admission after it, `holders`, of which
+/// `holders_awake` are up.
+async fn step(nodes: &[Node], awake: &[bool], who: &[usize], name: &str) -> serde_json::Value {
+    let joiner = actor_of(&signing(nodes.len() as u8));
+    let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
+    let outs = n0_future::join_all(who.iter().map(|&i| nodes[i].round())).await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
+    let sum = |f: fn(&RoundOutcome) -> usize| outs.iter().map(f).sum::<usize>();
+    let holds = |i: &usize| nodes[*i].rail().standing_anywhere(&joiner).is_some();
+    let holders: Vec<usize> = (0..nodes.len() - 1).filter(holds).collect();
+    serde_json::json!({
+        "who": name, "rounds": who.len(),
+        "reached": sum(|o| o.peers_reached),
+        "refused": sum(|o| o.peers_refused),
+        "unreachable": sum(|o| o.peers_unreachable),
+        "acts_moved": sum(|o| o.ops_pulled + o.ops_pushed),
+        "holders": holders.len(),
+        "holders_awake": holders.iter().filter(|&&i| awake[i]).count(),
+        "bytes": after.0 - w.0, "conns": after.1 - w.1,
+        "wall_s": wall_s, "cpu_s": cpu_s,
+    })
+}
+
+/// [`step`], then the joiner's read, which the step carries as `read`;
+/// whether the join has arrived: every other awake computer answered it,
+/// so none is unheard and none awake is unanswered.
+async fn step_and_read(
+    nodes: &[Node],
+    awake: &[bool],
+    who: &[usize],
+    name: &str,
+) -> (serde_json::Value, bool) {
+    let mut s = step(nodes, awake, who, name).await;
+    s["read"] = lends_read(nodes, nodes.len() - 1).await.0;
+    let others = awake[..nodes.len() - 1].iter().filter(|&&a| a).count();
+    let heard = s["read"]["answered"] == others;
+    (s, heard)
+}
+
+/// A group of `n - 1` converged members (`stand_up`), the last `k` of them
+/// asleep (endpoint closed, as `scale`'s asleep) and never member 0, and
+/// member `n - 1`'s computer, the joiner: holding the group's seed, knowing
+/// every member's address and known by each, standing nowhere yet. Whether
+/// each is awake.
+async fn ring_of(n: usize, k: usize) -> (Vec<tempfile::TempDir>, Vec<Node>, Vec<bool>) {
+    let (mut dirs, mut nodes) = stand_up(n - 1, 0).await;
+    dirs.push(tempfile::tempdir().unwrap());
+    let joiner = start_node(n - 1, dirs[n - 1].path()).await;
+    joiner.stop_sync();
+    joiner.rail().set_seed(GROUP, &founded()).unwrap();
+    for (i, node) in nodes.iter().enumerate() {
+        know(&joiner, i, node);
+        know(node, n - 1, &joiner);
+    }
+    nodes.push(joiner);
+    let mut awake = vec![true; n];
+    for i in n - 1 - k..n - 1 {
+        nodes[i].endpoint().close().await;
+        awake[i] = false;
+    }
+    (dirs, nodes, awake)
+}
+
+/// Member 0 lets the joiner in, and the joiner syncs once from it, as
+/// join.rs `join` does after its redemption: what that exchange moved.
+async fn admit_joiner(nodes: &[Node]) -> serde_json::Value {
+    let j = nodes.len() - 1;
+    let person = format!("p{}", j + 1);
+    svrngs_core::tests_support::let_in_by(GROUP, &signing(j as u8 + 1), &person, |act| {
+        let said = nodes[0].rail().commit(GROUP, &Batch(vec![act]));
+        said.unwrap().unwrap().lines()[0].id.clone()
+    });
+    let synced = nodes[j].host().sync_with(GROUP, &addr_of(&nodes[0])).await;
+    assert!(
+        synced.stop.is_none(),
+        "could not judge: the joiner was let in and synced from its admitter: {synced:?}"
+    );
+    serde_json::json!({"pulled": synced.pulled, "pushed": synced.pushed})
+}
+
+/// Member `i` back: its node dropped and started again over its own data
+/// dir, every awake computer told its new address and it theirs, its own
+/// loop stopped so that its round on starting is the step that follows.
+async fn wake(dirs: &[tempfile::TempDir], nodes: &mut Vec<Node>, awake: &mut [bool], i: usize) {
+    drop(nodes.remove(i));
+    let back = start_node(i, dirs[i].path()).await;
+    back.stop_sync();
+    nodes.insert(i, back);
+    awake[i] = true;
+    for k in (0..nodes.len()).filter(|&k| k != i && awake[k]) {
+        know(&nodes[i], k, &nodes[k]);
+        know(&nodes[k], i, &nodes[i]);
+    }
+}
+
+/// Steps of every awake computer's round, the joiner's included, each with
+/// the joiner's read after it, until the join has arrived or
+/// [`RING_STEPS`] are spent: the step it arrived at, counted in `steps`.
+async fn until_heard(
+    nodes: &[Node],
+    awake: &[bool],
+    steps: &mut Vec<serde_json::Value>,
+) -> Option<usize> {
+    let everyone: Vec<usize> = (0..nodes.len()).filter(|&i| awake[i]).collect();
+    for _ in 0..RING_STEPS {
+        let (s, heard) = step_and_read(nodes, awake, &everyone, "all").await;
+        steps.push(s);
+        if heard {
+            return Some(steps.len());
+        }
+    }
+    None
+}
+
+/// Close every endpoint still open.
+async fn close_awake(nodes: &[Node], awake: &[bool]) {
+    for (node, up) in nodes.iter().zip(awake) {
+        if *up {
+            node.endpoint().close().await;
+        }
+    }
+}
+
+/// Reading 1, a join reaching the group (the module docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_join() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (n, k) = ring_settings();
+    let away = setting("SVRNGS_RING_AWAY", 0) == 1;
+    let (dirs, mut nodes, mut awake) = ring_of(n, k).await;
+    let (w, t) = (wire(&nodes), Instant::now());
+    let sync = admit_joiner(&nodes).await;
+    if away {
+        nodes[0].endpoint().close().await;
+        awake[0] = false;
+    }
+    let after_sync = lends_read(&nodes, n - 1).await.0;
+    let mut steps = Vec::new();
+    // The admitter's write wakes its own round at once (node.rs
+    // `on_write`): the first step is that round alone, when it is up.
+    let mut arrived = None;
+    if !away {
+        let (s, heard) = step_and_read(&nodes, &awake, &[0], "admitter").await;
+        steps.push(s);
+        arrived = heard.then_some(1);
+    }
+    if arrived.is_none() {
+        arrived = until_heard(&nodes, &awake, &mut steps).await;
+    }
+    let mut back_at = None;
+    if away && arrived.is_none() {
+        // Does it ever arrive? The admitter comes back; its round on
+        // starting is the next step, then every awake computer's.
+        let bytes_before = wire(&nodes).0 - w.0;
+        wake(&dirs, &mut nodes, &mut awake, 0).await;
+        let (s, heard) = step_and_read(&nodes, &awake, &[0], "admitter back").await;
+        steps.push(s);
+        back_at = Some((steps.len(), bytes_before));
+        arrived = match heard {
+            true => Some(steps.len()),
+            false => until_heard(&nodes, &awake, &mut steps).await,
+        };
+    }
+    let total = |f: &str| steps.iter().map(|s| s[f].as_u64().unwrap()).sum::<u64>();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "join", "members": n, "asleep": k,
+            "admitter": if away { "away" } else { "stays" },
+            "sync": sync,
+            "after_sync": after_sync,
+            "steps": steps,
+            "arrived_at_step": arrived,
+            "admitter_back_at_step": back_at.map(|b| b.0),
+            "rounds": total("rounds"), "exchanges": total("reached"),
+            "step_bytes": total("bytes"),
+            "wall_s": t.elapsed().as_secs_f64(),
+        })
+    );
+    close_awake(&nodes, &awake).await;
+}
+
+/// Reading 2, the cost of one lends read at N with k asleep, and of a page
+/// asking every `SVRNGS_RING_EVERY_S` (the module docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_lends() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let n = setting("SVRNGS_RING_MEMBERS", 3);
+    let k = setting("SVRNGS_RING_ASLEEP", 0).min(n - 1);
+    let every = Duration::from_secs(setting("SVRNGS_RING_EVERY_S", 5) as u64);
+    let ticks = setting("SVRNGS_RING_TICKS", 4);
+    let (_dirs, nodes) = stand_up(n, 0).await;
+    for node in &nodes[n - k..] {
+        node.endpoint().close().await;
+    }
+    let mut reads = Vec::new();
+    for _ in 0..3 {
+        let r = lends_read(&nodes, 0).await.0;
+        assert_eq!(
+            (r["unanswered"].as_u64(), r["answered"].as_u64()),
+            (Some(k as u64), Some((n - 1 - k) as u64)),
+            "could not judge: every asleep computer unanswered, every awake one answered: {r}"
+        );
+        reads.push(r);
+    }
+    // A page asking on a timer that never waits for its last answer: each
+    // read's start and end from the first tick, and the most in flight.
+    let t = Instant::now();
+    let spans = n0_future::join_all((0..ticks).map(|i| {
+        let reader = &nodes[0];
+        async move {
+            tokio::time::sleep(every * i as u32).await;
+            let s = t.elapsed().as_secs_f64();
+            reader.lends().await;
+            (s, t.elapsed().as_secs_f64())
+        }
+    }))
+    .await;
+    let in_flight = (spans.iter())
+        .map(|(s, _)| spans.iter().filter(|(a, b)| a <= s && s < b).count())
+        .max();
+    // Every awake computer's page asking at once: the group's tick.
+    let (w, c, t) = (wire(&nodes), cpu_secs(), Instant::now());
+    n0_future::join_all(nodes[..n - k].iter().map(|node| node.lends())).await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(&nodes));
+    let wall = |r: &serde_json::Value| r["wall_s"].as_f64().unwrap();
+    let cpu = |r: &serde_json::Value| r["cpu_s"].as_f64().unwrap();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "lends", "members": n, "asleep": k,
+            "reads": reads,
+            "wall_s": median(reads.iter().map(wall).collect()),
+            "cpu_s": median(reads.iter().map(cpu).collect()),
+            "every_s": every.as_secs(), "polled": spans, "in_flight_max": in_flight,
+            "group_tick": {
+                "readers": n - k, "asks": (n - k) * (n - 1),
+                "bytes": after.0 - w.0, "conns": after.1 - w.1,
+                "wall_s": wall_s, "cpu_s": cpu_s,
+            },
+        })
+    );
+    for node in &nodes[..n - k] {
+        node.endpoint().close().await;
+    }
+}
+
+/// Reading 3, a computer that slept through a join coming back (the module
+/// docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_wake() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (n, k) = ring_settings();
+    let k = k.max(1);
+    let (dirs, mut nodes, mut awake) = ring_of(n, k).await;
+    admit_joiner(&nodes).await;
+    let mut steps = vec![step(&nodes, &awake, &[0], "admitter").await];
+    let before = lends_read(&nodes, n - 1).await.0;
+    assert_eq!(
+        before["unheard"], 0,
+        "could not judge: every awake computer heard the join before the sleeper wakes: {before}"
+    );
+    let sleeper = n - 1 - k;
+    let p = Person::parse(&format!("p{}", sleeper + 1)).unwrap();
+    let t = Instant::now();
+    wake(&dirs, &mut nodes, &mut awake, sleeper).await;
+    let woke_s = t.elapsed().as_secs_f64();
+    // Each reader reads after each step until the sleeper is in no list
+    // of its: read 1 before any round, read 2 after the woken computer's
+    // round on starting, each after that after a step of every awake one.
+    let mut reads: BTreeMap<&str, Vec<serde_json::Value>> = BTreeMap::new();
+    let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
+    for r in 0..2 + RING_STEPS {
+        if r == 1 {
+            steps.push(step(&nodes, &awake, &[sleeper], "woken").await);
+        } else if r > 1 {
+            let everyone: Vec<usize> = (0..n).filter(|&i| awake[i]).collect();
+            steps.push(step(&nodes, &awake, &everyone, "all").await);
+        }
+        for (of, reader) in [("member", 0), ("joiner", n - 1)] {
+            if listed.contains_key(of) {
+                continue;
+            }
+            let (mut read, lends) = lends_read(&nodes, reader).await;
+            read["since_wake_s"] = t.elapsed().as_secs_f64().into();
+            let u = &lends.unlisted;
+            let lists = [&u.unanswered, &u.unheard, &u.refused, &u.older];
+            let named = lists.iter().any(|l| l.iter().any(|x| x.person == p));
+            let theirs = reads.entry(of).or_default();
+            theirs.push(read);
+            if !named {
+                listed.insert(of, theirs.len());
+            }
+        }
+        if listed.len() == 2 {
+            break;
+        }
+    }
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "wake", "members": n, "asleep": k,
+            "before": before, "woke_s": woke_s,
+            "reads": reads, "steps": steps,
+            "listed_at_read": listed,
+        })
+    );
+    close_awake(&nodes, &awake).await;
 }
