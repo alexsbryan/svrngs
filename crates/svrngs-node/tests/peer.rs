@@ -141,9 +141,35 @@ fn header_values<'a>(head: &'a str, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// Every TCP port this process listens on, as `netstat -ano` lists them on
+/// Windows, which has no lsof: each LISTENING row whose PID is this one.
+/// It missing or failing panics, as lsof's does.
+#[cfg(windows)]
+fn listening() -> Vec<u16> {
+    let out = std::process::Command::new("netstat")
+        .args(["-ano", "-p", "TCP"])
+        .output()
+        .expect("netstat runs: the test lists this process's ports by it");
+    assert!(out.status.success(), "netstat: {out:?}");
+    let pid = std::process::id().to_string();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let rows = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>());
+    let mine = rows.filter(|r| r.len() == 5 && r[3] == "LISTENING" && r[4] == pid);
+    let mut ports: Vec<u16> = mine
+        .filter_map(|r| r[1].rsplit_once(':')?.1.parse().ok())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    assert!(!ports.is_empty(), "netstat listed no port: {out:?}");
+    ports
+}
+
 /// Every TCP port this process listens on, as `lsof` lists them. `lsof`
 /// missing or failing panics, so a listing that could not be made is never
 /// read as no port.
+#[cfg(not(windows))]
 fn listening() -> Vec<u16> {
     let out = std::process::Command::new("lsof")
         .args(["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-Fn", "-p"])

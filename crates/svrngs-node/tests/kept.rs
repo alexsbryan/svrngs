@@ -251,12 +251,23 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
     assert!(kept(&ana_dir, "fetched.bin").await, "Ana's step holds it");
 
     let mut said = Vec::new();
-    for sig in ["TERM", "KILL"] {
+    // Windows sends a program no TERM: Task Scheduler's End and a logoff
+    // end it as KILL does, TerminateProcess, which is `Child::kill` there.
+    let sigs: &[&str] = if cfg!(windows) {
+        &["KILL"]
+    } else {
+        &["TERM", "KILL"]
+    };
+    for &sig in sigs {
         let pid = ana.0.id().to_string();
-        let kill = Command::new("kill")
-            .args([&format!("-{sig}"), &pid])
-            .status();
-        assert!(kill.unwrap().success());
+        if cfg!(windows) {
+            ana.0.kill().unwrap();
+        } else {
+            let kill = Command::new("kill")
+                .args([&format!("-{sig}"), &pid])
+                .status();
+            assert!(kill.unwrap().success());
+        }
         ana.0.wait().unwrap();
         (ana, ana_addr) = spawn(&ana_dir, 0).await;
         tell(
@@ -292,7 +303,10 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
 /// at 15 s (iroh-1.0.2 `remote_state.rs:799`, `socket.rs:117`), so the ask
 /// is not answered — syp-5's S3, Ana dialling Ben's last process
 /// (`demo/runs/syp/2026-10-10/rerun/README.md` §6, item 3). The failure
-/// says the addresses Cy's iroh holds for Ana.
+/// says the addresses Cy's iroh holds for Ana. Not on Windows, where no
+/// other program can ask a node to stop as SIGTERM does: it stops on its
+/// console's close or the computer's shutdown (node.rs `asked_to_stop`).
+#[cfg(not(windows))]
 #[tokio::test]
 async fn a_member_restarted_is_answered_at_once() {
     let root = tempfile::tempdir().unwrap();
