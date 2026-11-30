@@ -17,8 +17,11 @@ use svrngs_node::SigningKey;
 /// would: `id -F` on macOS, the GECOS field of `getent passwd` up to its
 /// first comma elsewhere; empty when it shows none.
 fn full_name_shown(user: &str) -> String {
+    let local = format!("(Get-LocalUser -Name '{user}').FullName");
     let (cmd, args) = if cfg!(target_os = "macos") {
         ("id", vec!["-F", user])
+    } else if cfg!(windows) {
+        ("powershell", vec!["-NoProfile", "-Command", &local])
     } else {
         ("getent", vec!["passwd", user])
     };
@@ -27,7 +30,7 @@ fn full_name_shown(user: &str) -> String {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    match cfg!(target_os = "macos") {
+    match !cfg!(target_os = "linux") {
         _ if !out.status.success() => String::new(),
         true => text,
         false => text
@@ -54,7 +57,7 @@ async fn founded_as(user: &str) -> String {
     else {
         panic!("`new house` parses with no person");
     };
-    std::env::set_var("USER", user);
+    std::env::set_var(if cfg!(windows) { "USERNAME" } else { "USER" }, user);
     let person = cli::user_name().expect("a name, from the account or USER");
     let dir = tempfile::tempdir().unwrap();
     let key = SigningKey::from_bytes(&[4; 32]);
@@ -84,7 +87,8 @@ async fn founded_as(user: &str) -> String {
 /// changed (both cli.rs).
 #[tokio::test]
 async fn new_with_no_name_takes_the_accounts_full_name() {
-    let user = std::env::var("USER").expect("the test runs as an account");
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" })
+        .expect("the test runs as an account");
     let full = full_name_shown(&user);
     let want = if full.is_empty() { user.clone() } else { full };
     assert_eq!(

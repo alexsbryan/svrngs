@@ -1361,10 +1361,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A restore on Windows closes the live connection for its two moves, under
 # its lock, and opens the old file again where the copy doesn't open (+7).
 # 30,066. Drawn so far: +436. Left: +364.
+# A page under localhost is asked by its Host, as RFC 6761 and a browser
+# have it, since Windows resolves no name under it; and an account's full
+# name read on Windows too (+21). 30,087. Drawn so far: +457. Left: +343.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30067,
+    ".": 30088,
 
     "js": 9078,
 

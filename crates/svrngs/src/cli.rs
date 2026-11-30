@@ -1748,10 +1748,14 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
             tracing::debug!(target: "cli", error, "cli: not judged — no client to ask the page's host with");
             unjudged()
         })?;
-    let get = |url: String| {
+    let get = |url: String, host: Option<String>| {
         let client = &client;
         async move {
             let ask = client.get(&url).timeout(Duration::from_secs(10));
+            let ask = match host {
+                Some(host) => ask.header("host", host),
+                None => ask,
+            };
             let got = match ask.send().await {
                 Ok(r) if r.status().is_success() => r.bytes().await.map_err(|e| format!("{e:?}")),
                 Ok(r) => Err(r.status().to_string()),
@@ -1761,10 +1765,26 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
             got.ok()
         }
     };
-    let ours = get(page.as_str().to_string()).await.ok_or_else(unjudged)?;
+    let ours = get(page.as_str().to_string(), None)
+        .await
+        .ok_or_else(unjudged)?;
     let mut nobodys = [0u8; 16];
     getrandom::fill(&mut nobodys).expect("failed to draw a name nobody made");
-    let theirs = get(format!("{scheme}://{}.{authority}/", hex::encode(nobodys))).await;
+    let nobody = format!("{}.{authority}", hex::encode(nobodys));
+    // Every name under localhost is this computer (RFC 6761), which
+    // Windows's resolver answers for no name but localhost: so one is asked
+    // of localhost by its Host, as a browser asks it.
+    let port = authority
+        .split_once(':')
+        .map_or(String::new(), |(_, p)| format!(":{p}"));
+    let theirs = match authority
+        .split(':')
+        .next()
+        .is_some_and(|h| h == "localhost" || h.ends_with(".localhost"))
+    {
+        true => get(format!("{scheme}://localhost{port}/"), Some(nobody)).await,
+        false => get(format!("{scheme}://{nobody}/"), None).await,
+    };
     if theirs.as_ref() != Some(&ours) {
         tracing::debug!(target: "cli", page = page.as_str(), served = ?theirs.map(|b| b.len()), "cli: refused — a name nobody made under the page's host does not serve the page");
         return Err(no());
@@ -2735,7 +2755,7 @@ async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<St
 /// what people read of each other, Demo C's dry run, finding 4). `new` and
 /// `join` print it, so it is never silent.
 pub fn user_name() -> Option<Name> {
-    let user = std::env::var("USER").ok()?;
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok()?;
     let full = full_name(&user);
     let taken =
         (full.as_deref().and_then(|f| Name::parse(f).ok())).or_else(|| Name::parse(&user).ok());
@@ -2744,19 +2764,24 @@ pub fn user_name() -> Option<Name> {
 }
 
 /// The full name the system shows for the account `user`, if it shows
-/// one: macOS's (`id -F`), or Linux's GECOS up to its first comma
-/// (`getent passwd`).
+/// one: macOS's (`id -F`), Linux's GECOS up to its first comma
+/// (`getent passwd`), or a Windows local account's `FullName`, which
+/// `Get-LocalUser` reads alike in every language, unlike `net user`.
 fn full_name(user: &str) -> Option<String> {
-    let mac = cfg!(target_os = "macos");
-    let (cmd, args) = match mac {
-        true => ("id", ["-F", user]),
-        false => ("getent", ["passwd", user]),
+    let local = format!(
+        "(Get-LocalUser -Name '{}').FullName",
+        user.replace('\'', "''")
+    );
+    let (cmd, args) = match (cfg!(target_os = "macos"), cfg!(windows)) {
+        (true, _) => ("id", vec!["-F", user]),
+        (_, true) => ("powershell", vec!["-NoProfile", "-Command", &local]),
+        _ => ("getent", vec!["passwd", user]),
     };
     let out = std::process::Command::new(cmd).args(args).output().ok();
     let text = String::from_utf8(out.filter(|o| o.status.success())?.stdout).ok()?;
-    let name = match mac {
-        true => text.trim(),
-        false => text.split(':').nth(4)?.split(',').next()?.trim(),
+    let name = match cfg!(target_os = "linux") {
+        true => text.split(':').nth(4)?.split(',').next()?.trim(),
+        false => text.trim(),
     };
     (!name.is_empty()).then(|| name.to_string())
 }
