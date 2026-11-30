@@ -1338,10 +1338,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The pass before it found the login start and the label each said twice
 # and no line to give back. 29,759, so the cap is lowered to one past it;
 # the packaged keeper's exit is not in it.
+# The operator's raise of 2026-11-29, +30, for that exit: a packaged
+# svrngs whose program a package has replaced exits for its login entry to
+# start the new one, and only where the file at its path is no longer the
+# one it started from, so a pair that stays mismatched never spins. A
+# draft measured +29. The cap is lowered to one past where it lands.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29760,
+    ".": 29790,
 
     "js": 9078,
 
