@@ -1403,10 +1403,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and +115 the same day, the whole reviewed design kept. It landed at
 # +297 and +70 (30,228; 9,169): the caps one past it. The typed lint's
 # explicit nullish checks then cost 3 JavaScript (9,172), inside +115.
+# Asking whose a request is only of a held lend then cost 1 (30,229),
+# inside +300.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30229,
+    ".": 30230,
 
     "js": 9173,
 

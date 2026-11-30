@@ -283,7 +283,7 @@ pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<In
         return Err(LENDS_NOTHING.into());
     };
     let whose = member.person_key;
-    let own = super::mine::lenders_own(door, &group, &whose);
+    let own = || super::mine::lenders_own(door, &group, &whose);
     let facing = super::mine::facing(door, &live, own);
     let keeps = super::mine::keeps(door, &facing);
     let counted = match facing {

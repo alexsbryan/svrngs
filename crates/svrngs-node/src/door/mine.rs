@@ -34,8 +34,10 @@ pub(crate) enum Facing {
 
 /// How a request for `lend`, the lender's own (`own`) or not, meets its
 /// hold, if it has one.
-pub(crate) fn facing(door: &Door, lend: &Lend, own: bool) -> Facing {
+pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Facing {
     let held = held_on(door, lend);
+    // Whose it is is asked only of a held lend (the register walked, door.rs).
+    let own = !matches!(held, Ok(None)) && own();
     tracing::debug!(target: "door", lend = %lend.name, own, held = ?held.as_ref().ok(), "door: how this request meets its lender's hold: counted (one fewer while they keep a place), the lender's own place uncounted, or waiting");
     match (held, own) {
         (Ok(None), _) => Facing::Counted(lend.clone()),

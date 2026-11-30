@@ -1841,7 +1841,7 @@ pub(crate) async fn lend_for(
     };
     // The lender's own person never waits on their own hold; a key's and a
     // guest's always do (LENDER_HOLD §3.2).
-    let own = match (&who, &opened) {
+    let own = || match (&who, &opened) {
         (Who::Own(_), _) => true,
         (_, Opened::ByGroup(a)) => {
             a.host.is_none() && mine::lenders_own(door, &a.group, a.actor.as_str())
