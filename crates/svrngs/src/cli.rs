@@ -934,8 +934,17 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Update => match (program(&root), update::apply(&root, Scope::Release).await?) {
             (_, update::Outcome::Current) => "This computer has the latest svrngs.\n".into(),
             (new, update::Outcome::Updated) => {
-                use std::os::unix::process::CommandExt as _;
-                Err(Refused::Stuck(new?.arg("restart").exec().to_string()))?
+                let mut new = new?;
+                new.arg("restart");
+                // Windows replaces no running program: the new one's restart
+                // is waited on. Unreached until it has a release (`platform_of`).
+                #[cfg(unix)]
+                let ran = std::os::unix::process::CommandExt::exec(&mut new).to_string();
+                #[cfg(not(unix))]
+                let ran = new
+                    .status()
+                    .map_or_else(|e| e.to_string(), |s| s.to_string());
+                Err(Refused::Stuck(ran))?
             }
             (_, update::Outcome::Packaged(words)) => format!("{words}\n"),
         },
@@ -1339,8 +1348,11 @@ fn unstarted(root: &Path) -> Refusal {
 /// `svrngs.log` there, as the login service keeps them, once the svrngs
 /// running there, if one, has stopped ([`stopped`]).
 async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
-    use std::os::unix::{fs::MetadataExt as _, process::CommandExt as _};
-    let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
+    // launchd's domain, the data dir's owner's; asked only on a Mac.
+    #[cfg(unix)]
+    let uid = std::fs::metadata(root).map_or(0, |dir| std::os::unix::fs::MetadataExt::uid(&dir));
+    #[cfg(not(unix))]
+    let uid = 0;
     let gui = format!("gui/{uid}/sh.svrnme.svrngs");
     let (manager, how): (_, &[&str]) = match (cfg!(target_os = "macos"), stop) {
         (true, true) => ("launchctl", &["kickstart", "-k", &gui]),
@@ -1374,10 +1386,16 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
     let log = log.map_err(stuck)?;
     let mut svrngs = program(root)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
-    let started = said
-        .stdin(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
+    let said = said.stdin(std::process::Stdio::null());
+    // In a group of its own, so the terminal's hangup or Ctrl-C does not
+    // reach it; on Windows with no console either (DETACHED_PROCESS,
+    // CREATE_NEW_PROCESS_GROUP).
+    #[cfg(unix)]
+    let said = std::os::unix::process::CommandExt::process_group(said, 0);
+    #[cfg(windows)]
+    let said =
+        std::os::windows::process::CommandExt::creation_flags(said, 0x0000_0008 | 0x0000_0200);
+    let started = said.spawn();
     tracing::debug!(target: "cli", started = ?started.as_ref().map(|c| c.id()), "cli: restart — this program started over the data dir, apart from this terminal");
     started.map(drop).map_err(stuck)
 }

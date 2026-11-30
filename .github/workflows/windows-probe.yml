@@ -137,6 +137,18 @@ jobs:
           cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/build.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/build.txt
           if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, svrngs-db (cr-sqlite renamed private on COFF)
+        continue-on-error: true
+        run: |
+          cargo test --locked -p svrngs-db --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/test-db.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-db.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: svrngs.exe runs
+        continue-on-error: true
+        run: |
+          & target/x86_64-pc-windows-msvc/release/svrngs.exe --help 2>&1 | Tee-Object logs/run.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/run.txt
+          if ($LASTEXITCODE) { exit 1 }
       - name: cargo build --release, the transport and the OS certificate verifier
         continue-on-error: true
         run: |

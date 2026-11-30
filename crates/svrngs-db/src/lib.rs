@@ -1031,12 +1031,19 @@ fn new_tables(conn: &mut Connection, (schema, root): (&str, bool), names: (&str,
 /// the filesystem keeps one, so a copy, a restore that makes a new file or a
 /// move is a file of its own. A file overwritten in place, a disk's clone or
 /// a rolled-back snapshot keeps both, and is found by what it writes
-/// (`sync.rs`, `take`).
+/// (`sync.rs`, `take`). Windows's inode is the volume's serial and the
+/// file's index on it, which std keeps unstable (`windows_by_handle`): a
+/// copy is a new index, a rename on the volume, as svrngs swaps one in, not.
 fn identity(path: &Path) -> Result<String, Refused> {
-    use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::metadata(path).map_err(fault)?;
     let born = meta.created().map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default());
-    Ok(format!("{}:{}", meta.ino(), born.unwrap_or_default().as_nanos()))
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(&meta).to_string();
+    #[cfg(windows)]
+    let inode = winapi_util::file::information(&std::fs::File::open(path).map_err(fault)?)
+        .map(|f| format!("{}-{}", f.volume_serial_number(), f.file_index()))
+        .map_err(fault)?;
+    Ok(format!("{inode}:{}", born.unwrap_or_default().as_nanos()))
 }
 
 /// A nonce for a database made, or made again, drawn where it is made.

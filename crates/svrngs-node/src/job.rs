@@ -97,10 +97,11 @@ pub fn now(unit: &str) -> Read {
     let mut stack = vec![format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?).into()];
     let mut cgroups = BTreeSet::new();
     while let Some(dir) = stack.pop() {
-        use std::os::unix::fs::MetadataExt as _;
         // A cgroup's id is its directory's inode (kernfs), as sock_diag's
-        // `INET_DIAG_CGROUP_ID` names it.
-        cgroups.extend(std::fs::metadata(&dir).map(|m| m.ino()));
+        // `INET_DIAG_CGROUP_ID` names it. Without Unix, no systemctl said a
+        // ControlGroup (`show`), so this is never reached.
+        #[cfg(unix)]
+        cgroups.extend(std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::ino(&m)));
         let subs = std::fs::read_dir(&dir).into_iter().flatten().flatten();
         stack.extend(subs.filter_map(|e| e.file_type().ok()?.is_dir().then(|| e.path())));
     }

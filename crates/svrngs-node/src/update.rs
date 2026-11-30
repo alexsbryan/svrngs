@@ -286,7 +286,13 @@ pub async fn apply_at(
                 "the new {name} is not a regular file"
             )));
         }
-        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        #[cfg(unix)]
+        let runnable =
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+        // Windows runs any .exe; unreached until it has a release (`platform_of`).
+        #[cfg(not(unix))]
+        let runnable = Ok(());
+        runnable
             .and_then(|_| File::open(&file)?.sync_all())
             .map_err(refused("the new release cannot be made runnable"))?;
     }

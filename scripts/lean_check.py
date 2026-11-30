@@ -1332,11 +1332,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # what it lands at, and the cap comes down to it. svrngs-db's build reads
 # its object's globals by the object crate for every format, in place of
 # the host's nm, which Windows lacks (+8). 29,638. Drawn so far: +8. Left:
-# +792.
+# +792. A node that builds for Windows and keeps every lend shut (+77): on
+# COFF, which has no partial link, cr-sqlite's globals renamed private
+# (svrngs-db build.rs, `Format`, `private`); Windows's inode for a
+# database's identity; and restart, update and a job's cgroups each a cfg
+# on the one line Unix differs by. Its pass inlined the directive check,
+# flattened the archive walk and called CommandExt by path (-17).
+# 29,715. Drawn so far: +85. Left: +715.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29639,
+    ".": 29716,
 
     "js": 9078,
 
