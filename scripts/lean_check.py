@@ -1353,10 +1353,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # took windows-sys by globs, a table sized then filled as libproc's are,
 # and one row reader over a table of offsets (-33). 30,045. Drawn so far:
 # +415. Left: +385.
+# MSVC's quoted /DEFAULTLIB read whole (+1). 30,046. Drawn so far: +416.
+# Left: +384.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30046,
+    ".": 30047,
 
     "js": 9078,
 

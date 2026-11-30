@@ -186,7 +186,8 @@ fn private(objects: &[PathBuf], bundle: &Path, shim: &str, objcopy: &Path) {
             .unwrap_or_default();
         let said = String::from_utf8_lossy(said)
             .to_ascii_lowercase()
-            .replace(['\0', '"'], " ");
+            .replace('"', "")
+            .replace('\0', " ");
         let ours = |d: &&str| d.ends_with("export:sqlite3_crsqlite_init") || d.contains("defaultlib:");
         let other: Vec<&str> = said.split_whitespace().filter(|d| !ours(d)).collect();
         assert!(other.is_empty(), "{} directs {other:?}", object.display());
