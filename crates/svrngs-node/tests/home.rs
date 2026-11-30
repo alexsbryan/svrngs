@@ -2078,9 +2078,11 @@ async fn looking_for_what_runs_here_says_which_read_failed_and_traces_why() {
     let log = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
     let traced = (log.lines()).find(|l| l.contains("home: refused — "));
     let traced = traced.unwrap_or_else(|| panic!("the refusal traced: {log}"));
+    // In this system's words: "Not a directory", or Windows's own.
+    let why = std::fs::read_dir(&lends).unwrap_err();
     assert!(
         traced.contains("it cannot read what you lend already")
-            && traced.contains("cannot be read: Not a directory"),
+            && traced.contains(&format!("cannot be read: {why}")),
         "which read, and its error: {traced}"
     );
     alex.net().close().await;
