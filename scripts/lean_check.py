@@ -1375,10 +1375,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A restore on Windows closes the live connection through Open, so
 # cr-sqlite's statements let it go and its file closes (+5). 30,122.
 # Drawn so far: +492. Left: +308.
+# Windows reads its router's hardware address as netdev resolved it by
+# SendARP, where Linux and a Mac read theirs from their ARP state (+10).
+# 30,132. Drawn so far: +502. Left: +298.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30123,
+    ".": 30133,
 
     "js": 9078,
 

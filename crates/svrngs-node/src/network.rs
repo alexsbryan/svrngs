@@ -170,8 +170,11 @@ pub fn here() -> Here {
     let listed: Vec<IpAddr> =
         face.map_or(vec![], |f| f.ipv4.iter().map(|n| n.addr().into()).collect());
     let tunnel = chosen.as_ref().ok().and_then(|(_, t)| t.map(String::from));
-    let read = |f: &Face| hardware_in(&routers(&f.name)?, router_of(f)?);
-    let network = chosen.and_then(|(f, _)| read(f).map(Network).ok_or(Unread::NoHardwareAddress));
+    let network = chosen.and_then(|(f, _)| {
+        router_hardware(f)
+            .map(Network)
+            .ok_or(Unread::NoHardwareAddress)
+    });
     tracing::debug!(target: "network", error = ?default.err(), ?network, ?listed, ?tunnel, "network: read by its router's hardware address, or why not");
     Here {
         network,
@@ -188,6 +191,20 @@ pub async fn now() -> Here {
         address: None,
         tunnel: None,
     })
+}
+
+/// `face`'s router's hardware address, from where this computer keeps it
+/// ([`routers`], [`hardware_in`]); on Windows, which keeps no ARP file, the
+/// one netdev resolved for the gateway by IP Helper's SendARP
+/// (netdev-0.45.0 `os/windows/interface.rs:233`), all zeros unresolved.
+#[cfg(windows)]
+fn router_hardware(face: &Face) -> Option<HardwareAddress> {
+    let mac = face.gateway.as_ref()?.mac_addr.octets();
+    (mac != [0; 6]).then_some(HardwareAddress(mac))
+}
+#[cfg(not(windows))]
+fn router_hardware(face: &Face) -> Option<HardwareAddress> {
+    hardware_in(&routers(&face.name)?, router_of(face)?)
 }
 
 /// Where this computer keeps its router's hardware address for `iface`:
@@ -209,7 +226,7 @@ fn routers(iface: &str) -> Option<String> {
     };
     service_on(iface, scutil)
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn routers(_iface: &str) -> Option<String> {
     std::fs::read_to_string("/proc/net/arp").ok()
 }
