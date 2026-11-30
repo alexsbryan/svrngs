@@ -1325,10 +1325,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # rest is the stream. JavaScript 9,077.
 # One home for the relay share's burst (2026-11-29): a line given back.
 # 29,630.
+# The operator's ceiling of 2026-11-29 for the first-run step, +130: svrngs
+# a package or the pasted line installed keeps itself running at login and
+# puts its opener in place the first time it runs, and a packaged one whose
+# keeper is from another build exits for its login entry to start the new
+# one (docs/DISTRIBUTION_SCOPE.md, "The prerequisite"). Sized at 95 to 130
+# new lines of Rust against 8 to 10 leaving web/install.sh. An economizing
+# pass over install.sh's twice-said steps lands first, and the cap is
+# lowered to one past where the work lands.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29631,
+    ".": 29761,
 
     "js": 9078,
 
