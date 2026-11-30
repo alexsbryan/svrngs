@@ -1365,12 +1365,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # a failed check for updates is said, and a refusal on the group's page is
 # read out by a screen reader. The cap is lowered to one past where they
 # land.
+# They landed with two more the work found (4e1eed7c +1, 98d40d06 +12,
+# 6fb23146 -6, then f7bfaa20 +5, an update reloading only under the new
+# svrngs, and 139fb1d5 +4, Try again keeping its line and focus).
+# JavaScript 9,091, so the cap is lowered to one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 29868,
 
-    "js": 9096,
+    "js": 9092,
 
     "swift": 1,
 }
