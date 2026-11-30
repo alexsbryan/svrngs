@@ -43,7 +43,9 @@
 # (`<file>.sig`, what a PKGBUILD's validpgpkeys checks), gives SHA256SUMS an
 # SSH signature by the same key too (`SHA256SUMS.sshsig`, what install.sh
 # checks with ssh-keygen where a system ships no gpg), signs the tag, and
-# keeps the release on GitHub with the signatures and the public key. The
+# keeps the release on GitHub with the signatures and the public key. First
+# it shows what changed in the interface since the last tag
+# (scripts/interface_check.py --page), to read before the passphrase. The
 # operator runs it and types the release key's passphrase in gpg's dialog;
 # no agent signs (RELEASES.md, "Signed releases"). The notes are
 # RELEASES.md's section for the version, as the tagged commit has it.
@@ -97,6 +99,9 @@ sign() {
   # the tag, where GitHub serves it (web/tests/releases.test.mjs).
   notes="$(git show "$COMMIT:RELEASES.md" | awk -v head="## $title," 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' | sed "s#](docs/#](https://github.com/alexsbryan/svrngs/raw/$TAG/docs/#g")"
   [ -n "$notes" ] || stop "RELEASES.md at ${COMMIT:0:8} has no section headed \"## $title,\", which is the release's notes. Add it, push it, then scripts/release.sh build again"
+  # The interface's changes since the last tag and each commit's `Interface:`
+  # line, on stderr since stdout is only the next command, read before signing.
+  python3 scripts/interface_check.py --page "$COMMIT" >&2 || stop "the interface since the last release could not be read, so nothing was signed"
   # With no such key gpg exits 2, which pipefail would make a silent exit.
   key=$(gpg --list-secret-keys --with-colons "svrngs releases" | awk -F: '/^fpr/ { print $10; exit }') || true
   [ -n "$key" ] || stop "there is no 'svrngs releases' key here to sign with. Make it once: gpg --quick-generate-key 'svrngs releases' ed25519 sign 2y"

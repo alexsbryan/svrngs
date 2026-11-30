@@ -814,7 +814,8 @@ target, how it runs, terms and revision; the terminal uses this fold
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code
 (`Refusal`, `Refused`, `Unjudged`), as the node's `update/refusal.rs` is
-`update`'s (`UpdateError`).
+`update`'s (`UpdateError`); both, and `help.txt`, are held by the
+interface's record (`scripts/interface_check.py`, docs/CHECKS.md).
 `identity.rs` is the device key, commonwealth-transport's `identity.rs`
 :1-126 at `e1a43bcd2`, its join proof and dial-info signing left behind, its
 `node_pubkey` answering hex until svrngs-core's `actor_of`, the one hex

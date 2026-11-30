@@ -75,6 +75,9 @@ step "lean and RUST_ARCH" python3 scripts/lean_check.py
 # What a page or a socket may do, held to its one home, scripts/trust_floor.txt
 # (svrn-docs rings/current/WHAT_RUNS_AS_YOU.md §4; canon-floor).
 step "trust floor"        python3 scripts/trust_check.py
+# What a person types and reads of the command, each change since the last
+# release on the record (docs/CHECKS.md, "The interface's record").
+step "interface"          python3 scripts/interface_check.py
 step "advisories"         python3 scripts/advisories.py
 step "app nouns gate"   python3 scripts/vocab_check.py --self-test
 step "app nouns"        python3 scripts/vocab_check.py
@@ -93,8 +96,8 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi

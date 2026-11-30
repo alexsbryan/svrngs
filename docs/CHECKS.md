@@ -68,10 +68,39 @@ same counts; times and bytes are printed as `RING` readings and never
 asserted, and the only waits are the product's own. Every round is one the
 test runs, each computer's own loop stopped, so a count of exchanges is
 those rounds, not what a stored act wakes in the product (node.rs
-`on_write`). A join with its admitter away (W2) is its known failure. A
+`on_write`). A join with its admitter away (W2) is its known failure, run by name
+and not by the step. A
 home page on a group of 25 (W6) needs a browser and is not in it. Its
 tests cross Q, P and C (a read's 3 s for each ask): `fragile`, so the
 touched tier never runs them.
+
+### The interface's record
+
+A commit that changes what a person types or reads of the command says so
+on a line of its message, `Interface: <what changes, for whom>`. The
+commit-msg hook refuses one without it, the `interface` step holds every
+commit since the last release's tag to it, and `scripts/release.sh sign`
+prints the changes and their lines before the passphrase
+(`scripts/interface_check.py --page`). History starts at the commit that
+made the check: what came before is shown on the page, never broken.
+
+What is held is three files, `HELD` in the script, each narrow enough that
+a change to it is a change a person sees:
+
+- `crates/svrngs/src/help.txt`, the verbs and flags `svrngs --help` says,
+  which `tests/words.rs` holds the parser to.
+- `crates/svrngs/src/refusal.rs`, why the command stops, in a person's
+  words, and each stop's exit code.
+- `crates/svrngs-node/src/update/refusal.rs`, why `svrngs update` stops,
+  and whether that is exit 1 or 3.
+
+cli.rs and update.rs are not held: their refusals moved out so the rest,
+hundreds of commits to the parser and the updater, needs no line. So the
+record does not see a flag the parser takes and the help never names, a
+verb `tests/words.rs`'s list leaves out, what a verb prints when it
+succeeds (cli.rs `Said`), refusals in other files (share.rs, the node's
+api.rs, `install.sh`), or the node's routes and pages that apps rely on.
+Those change with no line.
 
 ### The touched tier
 

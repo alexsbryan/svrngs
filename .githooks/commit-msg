@@ -5,6 +5,9 @@
 # (scripts/trust_check.py rule 7); the history check judges every commit after.
 git diff --cached --quiet -- scripts/trust_floor.txt ||
 grep -q '^Trust floor: [^[:space:]]' "$1" || { echo "trust floor: this commit changes scripts/trust_floor.txt, and its message has no 'Trust floor: <the reason, and what was tried first>' line" >&2; exit 1; }
+# So does a commit that changes the interface, on an `Interface:` line
+# (scripts/interface_check.py, whose history check judges every commit after).
+python3 scripts/interface_check.py --staged "$1" || exit 1
 # A change to a permission file (.opencode/, ralph/claude-settings.json,
 # .githooks/) is never a worker's: from a ralph session (RALPH_QUEUE is set,
 # even empty, by ralph.py session_env) it is refused outright; otherwise its

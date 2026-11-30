@@ -1383,6 +1383,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # release's page of what changed and the refusals in files it holds, with
 # no table and no crate, since tests/words.rs already holds the help to
 # the parser. The cap is lowered to one past where they land.
+# They landed (ae20463a +6; 0233f6dd the refusals' files, +12; the record
+# with this line, +44), and check.sh's group of 25 step with them, +2,
+# which no raise named: paid from the 58. 29,931, the cap one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
