@@ -428,6 +428,29 @@ declarations at each ask, and how many people use each now: `door::Using`,
 a task owning `limit::Counts` and the clock, told by messages, the answer's
 body holding a use until it ends.
 
+A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens
+only to who its lender listed"): the declaration's `keys`, each a
+`lend::Key { key, name, longest, since }`, made only by `lend::trust` inside
+the lend's locked change, which stamps the revision that change takes, and
+not written when empty. `svrngs trust <lend> <key> --name <words> --longest
+<seconds>` adds one, `svrngs unshare <lend> --key <key or name>` takes it
+away, and `svrngs share <port> --no-group` lends a page to no group, paused
+until a key is trusted. How a request was let in is one closed set chosen
+once in `lend_for`, `door::Opened { ByGroup(Asker), ByKey(Vouched) }`: on the
+pass holders' protocol `listed` finds the entry whose key signed the pass,
+and that entry alone judges it, never falling through to a group;
+`vouched_by` checks the pass through `authority::resolve` and states the
+facts to Eudoxia's `lend::vouch` (the pass's app and end, the entry's
+longest, the read/send/write sort, and whether a group held here removed
+the signer or the holder, `removed_anywhere`). `carry_vouched` carries it
+as nobody: not counted, without the lend's secret, never to a refused path
+or the sign-in, the service told only `x-svrngs-vouched`, `x-svrngs-ask`
+and `x-svrngs-label`. The use is watched as `Watched::Vouched` from
+admission to its end, before the service's head as after it, held to that
+exact entry, to removal and to the pass's end; every watch ticks on each
+whole `udp::SWEEP` of the clock (`interval_at`), so taking a key away cuts
+all its uses in one pass, and another key's go on.
+
 A lend may be a port, not a page (give-udp, give-tcp): its declaration's
 `"raw": "udp"` or `"raw": "tcp"` makes its source `lend::Source::Raw`, and
 it travels on a protocol of its own, `Alpn::Port` (`svrngs-core`'s
@@ -989,6 +1012,14 @@ the phone's hosted page in WebKit. `check/plants.py` requires each broken scene
 to fail at its named bar. Account advice alone ships in
 `crates/svrngs-node/src/programs/holyarrs.txt`; the run-of-show is
 `demo/holyarrs.md`.
+**`apps/club/`**: the lending club, a library's one model opened to whole
+rings by their keys. `server.mjs` is the allocator in front of the model,
+keying each key's slots, allowance and line by `x-svrngs-vouched` and
+refusing a request without it; `backend.mjs` is the fixture model its tests
+start, hold, feed and end. It links no svrngs crate. `tests/door/club/`
+runs the proof's bars C1–C4 through the door (`club::scene`, on the
+fixture) and against llama-server (`club::model`, ignored), recorded in
+`demo/runs/lending-club/`.
 **`apps/tap/`**: only Tap's `nouns.txt`. Tap is a canary PLAN §4 plans,
 after U3, and is not built: nothing runs it (#196).
 **`apps/give/`**: Give (DESIGN §3, "Give"), a crate of the workspace that

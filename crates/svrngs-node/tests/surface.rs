@@ -297,6 +297,17 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
         8097,
         Some(30_000_000),
     );
+    // A key Sam trusts is Sam's alone to see (door.rs `offered`).
+    let (films, film) = (lend::LendName::parse("films").unwrap(), "a".repeat(64));
+    let film = lend::Signer::parse(&film).unwrap();
+    let trusted = lend::trust(
+        house.sam_dir.path(),
+        &films,
+        film,
+        "Film Club".into(),
+        120.try_into().unwrap(),
+    );
+    assert_eq!(trusted.unwrap(), lend::Trusting::Added);
     let (alex, sam) = (actor_of(&signing(1)), actor_of(&signing(2)));
     let entry = |person: &str, key: &str, name: &str, upload| {
         (
@@ -325,6 +336,12 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
             .unwrap()
             .contains_key("upload_bps"),
         "an upload none declared is said, null, not left out: {body:#}"
+    );
+    let told = |l: &serde_json::Value| l.as_object().unwrap().contains_key("trusts");
+    let lent = body["lent"].as_array().unwrap();
+    assert!(
+        !lent.iter().any(told),
+        "a member is told no key its lender trusts: {body:#}"
     );
     assert_eq!(body["unanswered"], serde_json::json!([]), "{body:#}");
 

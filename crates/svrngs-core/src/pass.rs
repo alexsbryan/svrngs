@@ -21,7 +21,9 @@
 //! lend's origin; a computer signs one for itself, naming the app its page
 //! is (sup-1). The door checks it ([`crate::authority::resolve`]) and then
 //! sets the person as it would for the person's own key, and the app from
-//! `app`.
+//! `app`. Where a lend lists the signer as a key its lender trusts, the same
+//! signed bytes mean "I vouch for this key": the holder is carried as
+//! nobody, told only which key vouched.
 //! Pure: the time is an argument.
 
 use alloc::string::String;

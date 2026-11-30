@@ -106,7 +106,8 @@ header_named!(
     LendName: crate::declared::valid_header_name, NotAName, "lend: not a lend's name";
     Program: crate::declared::valid_header_name, NotAProgram, "lend: not a program's name";
     AppName: crate::declared::valid_header_name, NotAProgram, "lend: not an app's name";
-    SendRow: SendRow::fits, NotASend, "lend: not a sends: row"
+    SendRow: SendRow::fits, NotASend, "lend: not a sends: row";
+    Signer: Signer::fits, NotAKey, "lend: not a key"
 );
 
 impl AppName {
@@ -300,9 +301,9 @@ pub enum Audience {
     /// (ARCH 6): an old broad declaration is paused, not inherited.
     #[default]
     Legacy,
-    /// The groups the lender explicitly chose, by their stable IDs. Empty
-    /// is paused to groups; a carried app's own group is separate and never
-    /// stored here ([`Source::Carried`]).
+    /// The groups the lender explicitly chose, by their stable IDs. Empty,
+    /// with no key in [`Terms::keys`], is paused; a carried app's own group
+    /// is separate and never stored here ([`Source::Carried`]).
     Selected(Vec<String>),
 }
 
@@ -332,6 +333,42 @@ impl Audience {
             Audience::Legacy => None,
             Audience::Selected(ids) => Some(ids),
         }
+    }
+}
+
+/// A key as a pass names its signer: 64 lowercase hex, parsed as it is
+/// read, so a key's entry is found by exact text and one typed in another
+/// spelling is refused, never listed to match nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Signer(String);
+
+impl Signer {
+    fn fits(raw: &str) -> bool {
+        raw.len() == 64 && raw.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    }
+}
+
+/// A key its lender trusts to open a lend (DESIGN §3, "A lend opens only
+/// to who its lender listed"): whoever holds a pass it signed for this
+/// lend, ending no later than `longest` seconds from now. `since` is the
+/// lend's revision when the key was added, stamped by [`trust`] in the
+/// change that adds it and never typed, so a key taken away and added
+/// again is another entry, and a use let in under the first is not let in
+/// under the second.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Key {
+    pub key: Signer,
+    /// Its lender's own words for whose key it is.
+    pub name: String,
+    pub longest: NonZeroU32,
+    since: u64,
+}
+
+impl Key {
+    pub fn since(&self) -> u64 {
+        self.since
     }
 }
 
@@ -366,6 +403,13 @@ pub struct Terms {
     /// for legacy, so every file this build writes is refused by an old one.
     #[serde(default, rename = "groups")]
     pub audience: Audience,
+    /// The keys its lender trusts, beside its groups ([`Key`]): none
+    /// written when there are none, so such a file is byte for byte what
+    /// an svrngs from before keys writes, and one that holds a key is
+    /// refused by it (`deny_unknown_fields`), lent to nobody. Added only by
+    /// [`trust`], and kept through a declaration published again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<Key>,
     /// How many people may use it at once (DESIGN §3, "Too many at once"):
     /// none when its lender names no number, and then everyone in its
     /// selected groups (bash-limit; the operator, 2026-10-12).
@@ -676,6 +720,11 @@ pub struct Offered {
     /// by this alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// Its lender's words for each key it trusts ([`Terms::keys`]), so its
+    /// row says who can open it: in its lender's own list alone, never a
+    /// member's, and absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusts: Vec<String>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).
@@ -783,6 +832,8 @@ pub enum LendError {
     NotAPath(String),
     #[error("{0:?} is not a send: POST, PUT, PATCH or DELETE, a space, then a path such as /v1/embeddings, of letters, digits, . _ ~ and - between its slashes")]
     NotASend(String),
+    #[error("{0:?} is not a key: a key is 64 characters of 0-9 and a-f, as svrngs prints one")]
+    NotAKey(String),
     #[error("{path} cannot be read: {source}")]
     Unreadable {
         path: PathBuf,
@@ -1058,7 +1109,7 @@ pub fn mutate(
     name: &LendName,
     edit: impl FnOnce(&mut Lend),
 ) -> Result<bool, LendError> {
-    changed(data_dir, name, None, Credentials::Keep, |had| {
+    changed(data_dir, name, None, Credentials::Keep, |had, _| {
         had.map(|mut lend| {
             edit(&mut lend);
             lend
@@ -1075,10 +1126,61 @@ pub(crate) fn publish(
     if_rev: u64,
     secret: Credentials<'_>,
 ) -> Result<u64, LendError> {
-    changed(dir, &lend.name.clone(), Some(if_rev), secret, |_| {
+    let mut lend = lend;
+    changed(dir, &lend.name.clone(), Some(if_rev), secret, |had, _| {
+        // A key is added and taken away by its own command, never by a
+        // declaration published again.
+        lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
         Some(lend)
     })
     .map(|rev| rev.expect("publication supplies a declaration"))
+}
+
+/// What [`trust`] found, judged inside the change that adds the key, so
+/// two at once never list one key twice, nor two keys by one name, so a
+/// key is taken away by its name without a guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trusting {
+    Added,
+    /// This computer lends nothing by that name.
+    Unlent,
+    /// The lend lists that key, or a key by those words, already.
+    Listed,
+    /// Not a page's port: a request a key lets in is carried as a page's.
+    NotAPage,
+}
+
+/// Add `key` to the keys the lend `name` trusts, in `words`, for passes
+/// ending no later than `longest` seconds from now, stamped with the
+/// revision this change takes ([`Key`]); anything but [`Trusting::Added`]
+/// writes nothing.
+pub fn trust(
+    data_dir: &Path,
+    name: &LendName,
+    key: Signer,
+    words: String,
+    longest: NonZeroU32,
+) -> Result<Trusting, LendError> {
+    let mut found = Trusting::Unlent;
+    changed(data_dir, name, None, Credentials::Keep, |had, taking| {
+        let mut lend = had?;
+        let listed = (lend.terms.keys.iter()).any(|k| k.key == key || k.name == words);
+        found = match (&lend.source, listed) {
+            (Source::Port(_), false) => Trusting::Added,
+            (Source::Port(_), true) => Trusting::Listed,
+            _ => Trusting::NotAPage,
+        };
+        tracing::debug!(target: "lend", lend = %name, %key, longest, since = taking, ?found, "lend: a key it trusts added, or why not");
+        let key = Key {
+            key,
+            name: words,
+            longest,
+            since: taking,
+        };
+        (found == Trusting::Added).then(|| lend.terms.keys.push(key))?;
+        Some(lend)
+    })?;
+    Ok(found)
 }
 
 fn changed(
@@ -1086,7 +1188,7 @@ fn changed(
     name: &LendName,
     if_rev: Option<u64>,
     secret: Credentials<'_>,
-    edit: impl FnOnce(Option<Lend>) -> Option<Lend>,
+    edit: impl FnOnce(Option<Lend>, u64) -> Option<Lend>,
 ) -> Result<Option<u64>, LendError> {
     let _held = lock_lend(dir, name, true)?;
     let slot = lock_path(dir, name, "rev");
@@ -1097,7 +1199,9 @@ fn changed(
     }
     let had = stored(dir, name, Some(rev))?;
     let since = (had.as_ref()).map_or_else(crate::door::unix_now, |l| l.terms.since);
-    let Some(mut lend) = edit(had) else {
+    // The revision this change takes, which `advance` writes below; at the
+    // counter's end `advance` refuses, so nothing is written with it.
+    let Some(mut lend) = edit(had, rev.saturating_add(1)) else {
         return Ok(None);
     };
     tracing::debug!(target: "lend", %name, ?since, "lend: when it was first lent, kept, or now for a new one");

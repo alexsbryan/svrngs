@@ -133,6 +133,7 @@ fn lend(name: &str, port: u16) -> Lend {
             since: None,
             for_programs: false,
             audience: Audience::Selected(vec!["house".to_string()]),
+            keys: Vec::new(),
             limit: NonZeroU16::new(3),
             refused: vec![refused("/admin")],
             upload: None,
@@ -496,6 +497,7 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     let house = |g: &str| g == "house";
     let offered = |groups: Option<Vec<String>>, carried: Option<&str>| Offered {
         token: None,
+        trusts: Vec::new(),
         since: None,
         for_programs: false,
         name: LendName::parse("jellyfin").unwrap(),
@@ -871,4 +873,172 @@ fn declarations_that_cannot_be_read_are_an_error_never_none() {
     assert!(all(dir.path()).unwrap().is_empty(), "none declared");
     std::fs::write(lends_dir(dir.path()), "not a directory").unwrap();
     assert!(matches!(all(dir.path()), Err(LendError::Unreadable { .. })));
+}
+
+/// A key as a pass names its signer, 64 lowercase hex, and nothing else.
+fn signer(byte: char) -> Signer {
+    Signer::parse(&byte.to_string().repeat(64)).unwrap()
+}
+
+/// **A file with no key is byte for byte today's; one with a key is
+/// refused by an older build** (I14): the lend `lend` writes, its file
+/// exactly as before keys, then, a key trusted, the same file but for its
+/// `keys`, the one field an svrngs from before keys does not know, which
+/// its `Terms`, refusing a field it does not know as this one does, would
+/// refuse. Planted, watched failing: `keys: []` written when empty.
+#[test]
+fn a_file_with_no_key_is_today_s_and_one_with_a_key_is_refused_by_an_older_build() {
+    let root = tempfile::tempdir().unwrap();
+    let shelf = lend("shelf", 8096);
+    declare(root.path(), &shelf, None).unwrap();
+    let file = lends_dir(root.path()).join("shelf.json");
+    let today = r#"{
+  "port": 8096,
+  "kind": "k",
+  "groups": [
+    "house"
+  ],
+  "limit": 3,
+  "refused": [
+    "/admin"
+  ]
+}"#;
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), today);
+
+    let longest = NonZeroU32::new(120).unwrap();
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            "Film Club".into(),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
+    let mut with: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let keys = with.remove("keys").expect("a key trusted is written");
+    assert_eq!(
+        keys,
+        serde_json::json!([{"key": "a".repeat(64), "name": "Film Club", "longest": 120, "since": 2}])
+    );
+    let without: serde_json::Value = serde_json::from_str(today).unwrap();
+    assert_eq!(
+        serde_json::Value::Object(with.clone()),
+        without,
+        "keys is all that changed"
+    );
+    with.insert("keyz".into(), keys);
+    std::fs::write(&file, serde_json::to_string(&with).unwrap()).unwrap();
+    assert!(
+        matches!(
+            read(root.path(), &shelf.name),
+            Err(LendError::Malformed { .. })
+        ),
+        "a field the reader does not know is refused, as an older build refuses keys"
+    );
+}
+
+/// **A key's entry is stamped in the change that adds it** (DESIGN §3):
+/// its `since` is the revision that change takes, read back as written; a
+/// key taken away and added again is another entry; published again, the
+/// lend keeps its keys. A key in another spelling is refused, as a word
+/// and in a file. Planted, watched failing: `since` stamped a constant.
+#[test]
+fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let shelf = lend("shelf", 8096);
+    declare(root.path(), &shelf, None).unwrap();
+    let longest = NonZeroU32::new(120).unwrap();
+    let keys = || read(root.path(), &shelf.name).unwrap().unwrap().terms.keys;
+    let at = || revision(root.path(), &shelf.name).unwrap();
+    let words = |w: &str| w.to_string();
+
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            words("Film Club"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
+    let first = keys();
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        (first[0].since(), &first[0].name),
+        (at(), &words("Film Club"))
+    );
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('b'),
+            words("Waller Block"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
+    assert_eq!(keys()[1].since(), at(), "each entry its own change's");
+
+    mutate(root.path(), &shelf.name, |l| {
+        l.terms.keys.retain(|k| k.key != signer('a'))
+    })
+    .unwrap();
+    assert_eq!(
+        trust(
+            root.path(),
+            &shelf.name,
+            signer('a'),
+            words("Film Club"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Added
+    );
+    let again = keys().into_iter().find(|k| k.key == signer('a')).unwrap();
+    assert_eq!(again.since(), at());
+    assert_ne!(again, first[0], "added again, another entry");
+
+    let before = keys();
+    let rev = revision(root.path(), &shelf.name).unwrap();
+    publish(root.path(), shelf.clone(), rev, Credentials::Keep).unwrap();
+    assert_eq!(keys(), before, "published again, its keys are kept");
+    assert_eq!(
+        trust(
+            root.path(),
+            &LendName::parse("none").unwrap(),
+            signer('c'),
+            words("x"),
+            longest
+        )
+        .unwrap(),
+        Trusting::Unlent
+    );
+
+    for spelled in [
+        "A".repeat(64),
+        "a".repeat(63),
+        "g".repeat(64),
+        format!(" {}", "a".repeat(63)),
+    ] {
+        assert!(
+            matches!(Signer::parse(&spelled), Err(LendError::NotAKey(_))),
+            "{spelled:?}"
+        );
+    }
+    let file = lends_dir(root.path()).join("shelf.json");
+    let text = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace(&"b".repeat(64), &"B".repeat(64));
+    std::fs::write(&file, text).unwrap();
+    assert!(
+        read(root.path(), &shelf.name).is_err(),
+        "a key in a file in another spelling"
+    );
 }

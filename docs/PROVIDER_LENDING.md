@@ -34,7 +34,7 @@ provider directory, group-to-group synchronization, or search fan-out.
 | Address | [`Label::of` / `whose`](../crates/svrngs-core/src/pass.rs#L85-L146) round-trip the lender key and distinguish a computer's lend from a carried app. | Reuse the label for an exact offer and give the client the provider's dial hint from an intentionally obtained reference. A relay hint is routing, not a claim about the provider's name. |
 | Transport | [`admit_dialer`](../crates/svrngs-node/src/node.rs#L1228-L1259) already lets an outsider reach `Alpn::Lend`. [`holders_router`](../crates/svrngs-node/src/door.rs#L453-L461) is the narrow HTTP router. Member, blob and raw protocols still require standing at ingress. | Reuse authenticated iroh and the lend ingress. No new ALPN, relay role, member protocol or general unauthenticated router. |
 | Relay admission | The [group-only relay](../crates/svrngs/src/relay.rs#L102-L157) admits a member or a pass whose signer stands in a held group; an open relay admits either endpoint without this relationship. | Use a direct dial in the seam test and a reachable open relay for the first cross-network demo. A provider grant opens a service, not a group's relay. |
-| Admission | [`reached`](../crates/svrngs-node/src/door.rs#L422-L439) needs the lender's standing; `member_for` needs the caller's. [`holder_of`](../crates/svrngs-node/src/door.rs#L1276-L1338) checks a `Pass`, then resolves its issuer in an eligible held group or a scoped visit. [`standing`](../crates/svrngs-runtime/src/register.rs#L218-L247) is a local fold, not a remote proof. | `groups: []` is paused, not public. A valid pass only represents its signer; it cannot give them rights the provider never gave. A visit is a particular group's grant, not a provider-local grant. |
+| Admission | [`reached`](../crates/svrngs-node/src/door.rs#L422-L439) needs the lender's standing; `member_for` needs the caller's. [`holder_of`](../crates/svrngs-node/src/door.rs#L1276-L1338) checks a `Pass`, then resolves its issuer in an eligible held group or a scoped visit. [`standing`](../crates/svrngs-runtime/src/register.rs#L218-L247) is a local fold, not a remote proof. | A lend with no group and no key is paused. With a key it is open to that key's pass holders, never to the public. A valid pass only represents its signer; it cannot give them rights the provider never gave. A visit is a particular group's grant, not a provider-local grant. |
 | Effects after admission | [`Asker`](../crates/svrngs-node/src/door.rs#L1194-L1207) assumes a group person. [`lend_for`](../crates/svrngs-node/src/door.rs#L1575-L1645) handles sign-in and selects credentials; Eudoxia's `lend::admit` gives `Admit::Own` when no other app is named. [`forward`](../crates/svrngs-node/src/door.rs#L1943-L1988) supplies identity and group-page headers. | A foreign holder cannot just become an `Asker` with an empty group or unnamed app. That can inject the lender's own credential, claim the caller is a group person, or pick the wrong origin behavior. Model the admitted use explicitly. |
 | Lifetime and target | [`withdrawn` / `cut_by`](../crates/svrngs-node/src/door.rs#L841-L925) recheck member or visit evidence and cut streams independently of the reader. [`door::bound`](../crates/svrngs-node/src/door/bound.rs#L94-L139) checks what the provider approved on its port. | Keep the approved localhost target and one upstream forwarder. Extend the evidence the recheck consumes; don't use group standing to recheck a provider lease. |
 
@@ -96,8 +96,8 @@ admitted use    = current approved interface + live grant for that label and key
   without the [`share` group selection](../crates/svrngs/src/cli.rs#L1977-L1987).
   Validate the mode at load and write. Keep `groups: []` paused, existing
   group and visit rules intact, and provider-mode files closed on downgrade.
-  Don't overload `Offered.group` or mix the two kinds of audience in one
-  interface in the first slice.
+  A lend's list may hold groups and keys. Each request is carried by the
+  kind of entry that let it in, a closed set chosen at admission.
 - Resolve verified group/visit versus provider evidence at the existing
   lend door. One resource decision selects the operation, forwarding
   identity/headers, credential and recheck provenance. Reuse the community
@@ -165,8 +165,9 @@ The fast gate stopped on the shared worktree's non-JavaScript ceiling
    approved localhost origin. Two granted keys from separate groups each
    open it. An ungranted key, a copied referral, an expired or withdrawn
    grant, a replay from another key, or a grant for another label cannot
-   make the protected origin count a request. An ordinary member pass is
-   not an alternative way into provider mode. Revoke one key on an open
+   make the protected origin count a request. A pass opens a lend by key
+   only when the key that signed it is one the lend lists. Any other pass
+   is refused as before. Revoke one key on an open
    connection; it cannot make another request and its live response ends
    within a measured bound, while the other key continues. Use the door's
    counting origin and live-answer fixture; plant a dropped key/label bind

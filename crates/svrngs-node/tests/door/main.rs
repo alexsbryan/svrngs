@@ -22,8 +22,10 @@
 //! secret ([`clean`]).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+mod club;
 #[path = "../common/mod.rs"]
 mod common;
+mod key;
 mod lists;
 mod live;
 mod newcomer;

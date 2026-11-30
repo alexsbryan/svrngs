@@ -209,6 +209,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
         terms: svrngs_node::lend::Terms {
             // Lent once Sam has made house, below (LENDING_SCOPE).
             audience: svrngs_node::lend::Audience::Legacy,
+            keys: Vec::new(),
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             upload: None,
@@ -534,6 +535,7 @@ async fn phone_joins_through(
         terms: svrngs_node::lend::Terms {
             // Lent to the group Sam's computer keeps (LENDING_SCOPE).
             audience: svrngs_node::lend::Audience::Selected(sam.rail().namespaces().unwrap()),
+            keys: Vec::new(),
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             upload: None,

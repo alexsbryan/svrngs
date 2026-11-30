@@ -10,8 +10,9 @@ open up, run and change one: [Examples](../docs/guide/examples.md).
 - Copied into a group's folder: `taste/` (Taste).
 
 **Lent**: a program on your computer, opened by your group through svrngs.
-`spot/` (a provider's model for a night, your key kept by svrngs) and
-`doc/` (a document written together).
+`spot/` (a provider's model for a night, your key kept by svrngs),
+`doc/` (a document written together) and `club/` (one model lent to whole
+rings, each by its own key; its fixture backend so far).
 
 **Yours alone**: a program on your computer, for you, that asks svrngs.
 `pantry/` (every friend's model behind one address), `model-kit/` (eight

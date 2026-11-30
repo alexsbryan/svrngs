@@ -47,7 +47,10 @@ pub enum Runs {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Terms {
-    /// Stable group id to the name shown at review. Order of selection isn't consent.
+    /// Stable group id to the name shown at review. Order of selection isn't
+    /// consent. Empty only as `share --no-group` says it: lent paused, until
+    /// its lender trusts a key; the home page and `share` without it refuse
+    /// no group before a plan is drawn.
     pub groups: BTreeMap<String, String>,
     pub limit: Option<NonZeroU16>,
     pub availability: Availability,
@@ -125,10 +128,6 @@ pub fn plan(state: &State) -> Option<Plan<'_>> {
         tracing::debug!(target: "plan", "plan: incomplete observation");
         return None;
     };
-    if terms.groups.is_empty() {
-        tracing::debug!(target: "plan", "plan: no groups chosen");
-        return None;
-    }
     let proposed = match (nature.raw, &nature.runs) {
         (Some(Raw::Udp), _) => Err(Reason::Udp),
         (_, Runs::Kept(job) | Runs::OwnService(job)) => Ok(Method::Reuse(job)),

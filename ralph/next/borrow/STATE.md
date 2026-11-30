@@ -1,0 +1,249 @@
+# borrow — a group uses what a library lends it
+
+The operator, 2026-11-28: "a group key per external lend that you consume
+where you take it (or however many the lender allows) and have to put it
+back when you're done", and, of how the key reaches a group's members:
+"Let's go with the paste link".
+
+The design is svrn-docs `rings/current/LENDING_CLUB_BORROW.md`
+(`ce1ce32`): "The model", what the librarian and the borrower each do,
+"What is reused, and what is new" (new 1 to 6), "What must stay true"
+(B1 to B9), "What was dropped, and why" and "What the trial found". The
+trial is `lending-club-diligence/BORROW_SPIKE.md` and its diff, of which
+Q1 and Q5 still stand. Each row below names its part there; read it
+before the row.
+
+## Baseline
+
+Branch `borrow`, from `club` at its audited head. borrow-economize writes
+the counts it leaves here; CHARTER's envelope is counted from them: at
+most +200 of all code but JavaScript, 0 of the core, +70 of JavaScript.
+
+## Estimates
+
+Counted lines as `scripts/lean_check.py` counts them. "Measured" is the
+trial's figure, split afterwards by putting files back one at a time.
+
+| Row | Counted in svrngs | Basis |
+|---|---|---|
+| borrow-economize | below zero | estimated |
+| borrow-commands | below zero | estimated: two flags and a paragraph go |
+| borrow-send-alpn | +5 | estimated |
+| borrow-link | +25 | estimated |
+| borrow-reach | +65 | 50 measured (Q1), 15 estimated for the file and the kept connection |
+| borrow-stopped | +15 | estimated |
+| borrow-limit | +20 | estimated |
+| borrow-home-library | +15, +30 JavaScript | estimated |
+| borrow-home-borrower | +15, +30 JavaScript | estimated |
+| every other row | 0 | tests, terms, `demo/`, docs |
+
+About +160 and +60 JavaScript before the pass's cuts, against an envelope
+of +200, 0 core and +70 JavaScript over what borrow-economize leaves. A
+row that would cross the envelope stops with `needs-human`, as CHARTER
+says, and is not trimmed to fit.
+
+## Rows
+
+`door` below is `cargo test -p svrngs-node --test door`.
+
+- [ ] borrow-economize — depends [] — ONE UNIT, behaviour kept: an
+  economizing pass where this queue is about to add: `origin.rs` (`reach`,
+  `own_pass`, `carried`, `serving`), `lend.rs`'s key entries, `cli.rs`'s
+  `trust` and `unshare`, `home.rs`'s lend routes, and the home page's
+  lend rows and link box (`lent-row.js`, `what-you-lend.js`,
+  `running-here.js`, `link-box.js`, `open-link.js`).
+  - Each cut is its own commit and changes no behaviour.
+  - The last commit lowers each cap in `scripts/lean_check.py` to one past
+    where the cuts land, and writes the counts it leaves into this file's
+    "Baseline".
+  - No cut is made by joining lines or by loosening a test.
+
+  check: `python3 scripts/lean_check.py`; `door`;
+  `cargo test -p svrngs-node --lib`; `node web/tests/run.mjs unit`.
+
+- [ ] borrow-commands — depends [borrow-economize] — ONE UNIT (design,
+  "What was dropped" 4, 5 and 8; the trial's Q1 "Found"): what `club`
+  built loses what only added friction.
+  - `trust` loses `--longest`. svrngs sets the longest pass a key's entry
+    accepts itself, from the one constant the member's computer signs
+    with (`OWN_PASS_FOR`), which keeps its one home.
+  - `share` loses `--no-group`: a lend is shared, and who it is open to is
+    added after. A lend open to nobody yet says so, with the command and
+    the home page's control that open it.
+  - `trust`'s help loses its how-it-works paragraph. It says what
+    borrowers can and cannot do.
+  - Club's scene, its run of show (`demo/lending-club.md`) and the guide
+    change in this commit to the commands as they now are.
+
+  check: `cargo test -p svrngs --test verbs share::`; `door key::`; `door
+  club::`, planted first: a key added with a longest shorter than the
+  pass a member's computer signs (every request is refused as outlasting).
+
+- [ ] borrow-send-alpn — depends [borrow-economize] — ONE UNIT, a move
+  (Q1, "A real build must"): `Net::send` takes the ALPN, in both `Net`
+  implementations, and every caller passes the one it used. No behaviour
+  changes.
+
+  check: `door`; `cargo test -p svrngs-node --lib`, each passing unchanged.
+
+- [ ] borrow-link — depends [borrow-commands] — ONE UNIT (new 1; B1, B2,
+  B8, B9): the library makes the link. One act draws a link
+  (`invite::draw`), lists the key it carries (`Token::key`) on the one
+  lend under the name the librarian typed, with `lend::trust`, and gives
+  the link. Nothing is kept of the link's secret at the library but the
+  key's public half, as for any key it lists.
+  - The link says it is a borrow link, and carries the lend's label and
+    the two names the borrower's page shows (the library's, and the
+    group's as typed), so the borrower's computer asks nobody what it is.
+    A group's link and a guest's still read as before, and each of the
+    three kinds pasted where another belongs is told so in a sentence.
+  - No route, listener or ALPN is added: nothing is presented to the
+    library or claimed from it.
+  - A second link for the same name is refused with what to do (stop the
+    first, or New link).
+  - `svrngs` has the command for it, for scripts, printing the link and
+    nothing else of the key. Each branch traces at debug, and no trace
+    carries the link or its secret.
+
+  check: `cargo test -p svrngs --test verbs trust`; `door borrow::link`,
+  planted first: the key listed on a second lend as well (B9: a pass
+  under the link opens only the lend it was made for). A link decodes
+  back to its label and names.
+
+- [ ] borrow-reach — depends [borrow-send-alpn, borrow-link] — ONE UNIT
+  (new 2 and 3; B2, B3; Q1): a member's computer keeps a pasted borrow
+  link and opens the lend with it.
+  - Keeping: the link goes into a file of svrngs's own on that computer,
+    readable by that person alone, in no group's record and no line an
+    app or a program is handed. Pasting it again changes nothing.
+  - `serving` gains the borrowed case as a closed set's variant, read
+    before the case that needs the lender in a group held here; `reach`
+    signs the pass with the link's key, this computer the holder; the
+    request goes on one held connection on the lend's ALPN, not a fresh
+    one each time.
+  - The library is told the key, a mark and the lend's label, never a
+    person.
+  - When the library is also in one of the member's groups, the row
+    decides the order, says why in the commit, and tests it.
+  - `svrngs` has the command to keep a link, for scripts.
+
+  check: `door borrow::reach`, planted first: the origin signs with the
+  computer's own key (403). Read and a declared send pass, a write is
+  refused in the lend's words, a label nothing was borrowed as is 404,
+  two requests share one connection, two computers holding one link both
+  get in, and no debug trace or `/v1/rail/log` line carries the link.
+
+- [ ] borrow-stopped — depends [borrow-reach] — ONE UNIT (B5, B6): the
+  stop, said on the borrower's side, and a new link. The cut itself is
+  club's and is not changed. A request under a key the library took away
+  is refused by the door as it is today; the borrower's computer, which
+  knows which library and group the link named, says "Elm Street Library
+  stopped lending this to Film Club", asks no more under that link, and
+  keeps saying so for a link pasted after. The library's door remembers
+  nothing of a key it removed. A new link is a stop and a fresh link in
+  one act; pasting it replaces the stopped one. `svrngs` has both, for
+  scripts.
+
+  check: `door borrow::stopped`, planted first: the borrower's computer
+  asking again after the refusal. The open answer ends inside 2 s on a
+  monotonic clock, another key's answer goes on, and the stopped link's
+  next open says the library's name and the group's.
+
+- [ ] borrow-limit — depends [borrow-reach] — ONE UNIT (new 6; B4): a
+  limit the librarian may set for a group, of computers at once. A key's
+  entry may carry it; nothing sets it unless the librarian does. The door
+  counts the computers with an answer open under the key, by the people
+  limit it already has (`door/limit.rs`) wherever that fits, so one
+  computer's several requests are one. Over the limit the door refuses
+  with svrngs's busy kind of refusal, and the borrower reads "Everyone Elm
+  Street Library lets Film Club have at once is using model. Try again in
+  a moment." Nothing waits in a line and nothing asks again by itself.
+
+  check: `door borrow::limit`, planted first: requests counted (one
+  computer's second request is refused under a limit of 1). A second
+  computer is refused under a limit of 1 and let in when the first's
+  answer closes; a key with no limit is never refused as busy.
+
+- [ ] borrow-chat — depends [borrow-reach] — ONE UNIT (new 5; Q5):
+  llama-server's own chat page works through a lend to a borrowing
+  group, with nothing written by hand. Its terms
+  (`programs/llama-server.txt`) gain the chat request for a key-admitted
+  use. If the terms cannot say that without also opening chat to every
+  app on a group's path, stop with `needs-human` and say what the terms
+  would need. `/slots` and the model-loading routes stay kept back, and
+  the page's handling of that refusal is checked.
+
+  check: `door borrow::chat` on the real model (PROMPT.addendum), planted
+  first: the terms as they were (the chat request is refused). Never-ran,
+  said with what was missing, if the model or llama-server is absent.
+
+- [ ] borrow-home-library — depends [borrow-link, borrow-stopped, borrow-limit, borrow-chat] — ONE UNIT (design, "What the librarian does" 1 to 4; B7): the home page's row for a lend gains, in the design's words:
+  - "Lend to a group": the group's name, the link to copy, and before
+    anything is lent what they can and cannot do, the sentence about
+    passing the link on among it;
+  - a line for each borrowing group ("Film Club: used from 6 computers,
+    last used 3 minutes ago"), with Stop lending and New link. Never a
+    person's name;
+  - Stop asks once, then says what stopped, how many answers ended, and
+    who is unaffected;
+  - the limit, on the group's line, empty until the librarian fills it.
+
+  check: `node web/tests/run.mjs unit`; the home page's browser test for
+  the row, planted first: a computer's key or address shown on the row.
+  The a11y output names every control, and the row holds at the large
+  fixture.
+
+- [ ] borrow-home-borrower — depends [borrow-reach, borrow-stopped, borrow-limit, borrow-chat] — ONE UNIT (design, "What the borrower does" 1 to 4; B7): the borrower's home page.
+  - A borrow link pasted into the box that already takes a link is kept,
+    and the page says "model, lent to Film Club by Elm Street Library."
+    No question is asked.
+  - The lend is on the home page from then on; they open it and type.
+  - At the library's limit, and when the library stops: the design's two
+    sentences, and nothing asked again by itself.
+  - The page never says key, pass or another group's name.
+
+  check: `node web/tests/run.mjs unit`; the home page's browser test for
+  the flow, planted first: a pasted borrow link treated as a group's
+  (the page asks to join). The a11y output names every control.
+
+- [ ] borrow-guide — depends [borrow-home-library, borrow-home-borrower] — ONE UNIT, docs: `docs/guide/` says how a librarian lends to a group and how a group borrows, by the home page, with the commands after for scripts. It says once, plainly: anyone the link is passed to can use the lend until the library stops it, someone a group removes among them, and New link is the cure; and phones do not borrow yet. `ARCHITECTURE.md` and `docs/PLAN.md` §1 say what landed.
+
+  check: `scripts/check.sh --fast` in the commit hook; every command the
+  guide gives is run on a scratch node and its output is as written.
+
+- [ ] HUMAN-borrow-review — depends [borrow-reach, borrow-stopped] — the
+  seat: the written security review of the link and the borrower's file
+  (CHARTER, "Landing"), filed in svrn-docs
+  `rings/current/lending-club-diligence/`, and what it asks for fixed or
+  sent back as rows. No worker ticks this row.
+
+- [ ] borrow-scene — depends [borrow-home-library, borrow-home-borrower] — ONE UNIT, tests and `demo/` (design, "Size and order" 2): the acceptance scene on three scratch computers, by the home pages in a real browser. The librarian lends the model to Film Club and to Waller Block, a link each; a member of each pastes theirs, opens the model and types; with both using it the librarian stops Film Club, whose answer ends inside 2 s while Waller Block's goes on; a stranger with no link gets nothing, and Film Club's link pasted after the stop says who stopped it. One verdict a bar: passed, failed, could-not-judge or never-ran. It is in `docs/seams.tsv` with what it asserts, and `demo/lending-club.md` is its run of show.
+
+  check: the scene under the gate lock, with its plant: the stop not
+  reaching the door (Film Club's answer goes on).
+
+- [ ] borrow-record — depends [borrow-scene] — ONE UNIT, evidence:
+  `demo/runs/lending-club-borrow/<date>/`. The steps taken, the revision,
+  redacted keys and links, the measured cut time, each bar's verdict.
+  One run is not a rate, and the record says so.
+
+  check: the record is in the commit, and each bar's verdict is in it.
+
+- [ ] borrow-pictures — depends [borrow-scene] — ONE UNIT (design, "Size
+  and order" 3): the changelog's pictures. The librarian's story in about
+  40 seconds from the scene's real pages, and the borrower's, told as a
+  person's story; `RELEASES.md` able to carry them. No release is cut and
+  nothing is published.
+
+  check: the captures are in the commit, made by a command the commit
+  names, and `RELEASES.md` renders them.
+
+- [ ] REVIEW-audit-borrow — depends [borrow-guide, HUMAN-borrow-review, borrow-record, borrow-pictures] — the unchanged full `scripts/check.sh`, under the gate lock (PROMPT.addendum), exit 0. It also checks:
+  - the trust floor and CSP are unchanged, and no route was added;
+  - the counts are within CHARTER's envelope, the core's unchanged;
+  - B1 to B9 each have a test that names it;
+  - `ARCHITECTURE.md` and `docs/PLAN.md` §1 say what landed.
+
+## Not in this queue
+
+CHARTER, "What this queue does not build".

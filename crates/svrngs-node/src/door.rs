@@ -150,7 +150,7 @@ pub const DEVICE_HEADER: &str = "x-svrngs-device";
 pub const USER_HEADER: &str = "x-svrngs-user";
 
 /// What the door tells a lend of who asks.
-pub type Identity = [(HeaderName, HeaderValue); 4];
+pub type Identity = Vec<(HeaderName, HeaderValue)>;
 
 /// The account name for `person` asking with `key`: their name kept to
 /// ASCII letters, digits, `-` and `.`, or `person` if none is left, then
@@ -754,6 +754,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             answers,
             unread,
             token,
+            trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
         })
     });
     let offered = n0_future::join_all(each).await;
@@ -910,12 +911,18 @@ pub(crate) fn splice<H: Send + 'static>(
 enum Watched {
     Member(String),
     Guest(String),
+    /// The lend's entry for the key that vouched, whole: a key taken away
+    /// and added again is another entry ([`lend::Key`]); and the holder's
+    /// key, which a group held here may remove as it may the signer's.
+    Vouched(lend::Key, String),
 }
 
 /// When the use `watched` would no longer be let in, the live declaration
 /// asked every [`udp::SWEEP`] whether or not the asker reads, by the one
 /// decision that let it in: a member's standing as a raw lend's is
-/// ([`udp::stands`]), a guest's visit by [`guest_admitted`], and the time
+/// ([`udp::stands`]), a guest's visit by [`guest_admitted`], a listed key's
+/// use by its entry still listed and neither the signer nor the holder
+/// removed by a group held here, as [`vouched_by`] states it, and the time
 /// `until` which the pass, or the link carrying it, opened the lend to its
 /// holder ([`holder_of`]), read on [`unix_now`], the clock it was judged by.
 /// What an answer streaming to them and an upgraded connection are cut by
@@ -930,18 +937,34 @@ fn withdrawn(
         let Some((watched, until)) = watched else {
             return std::future::pending().await;
         };
-        let mut every = tokio::time::interval(udp::SWEEP);
+        // Every watch asks on one instant, each whole SWEEP of the clock, so
+        // a removed key's answers are cut in one pass: its live answer cut
+        // alone frees a slot its own waiting ask could take before that
+        // ask's recheck (door club::model, C3).
+        let clock = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let into = Duration::from_nanos((clock.as_nanos() % udp::SWEEP.as_nanos()) as u64);
+        let first = tokio::time::Instant::now() + (udp::SWEEP - into);
+        let mut every = tokio::time::interval_at(first, udp::SWEEP);
         loop {
+            // A listed key's use, each fact by name: (its signer removed by a
+            // group held here, its holder removed, its entry still listed).
+            let mut facts = None;
             let let_in = match &watched {
                 Watched::Member(device) => udp::stands(&door, device, &lend),
                 Watched::Guest(key) => {
                     udp::live(&door, &lend).is_ok_and(|l| guest_admitted(&door.rail, key, &l))
                 }
+                Watched::Vouched(by, holder) => {
+                    let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
+                    let listed = udp::live(&door, &lend).is_ok_and(|l| l.terms.keys.contains(by));
+                    *facts.insert((removed(by.key.as_str()), removed(holder), listed))
+                        == (false, false, true)
+                }
             };
             // No clock, no pass judged: as at the door ([`unix_now`]).
             let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
             if !live {
-                return tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, "door: a use no longer let in — its standing or visit gone, or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+                return tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
             }
             every.tick().await;
         }
@@ -1208,7 +1231,8 @@ fn drop_echoed_secret(
 }
 
 /// Who asks for a lend through the door: a closed set (AGENTS 9), each
-/// shown to be a person in a group held here its own way.
+/// shown to be a person in a group held here its own way, or, for a pass a
+/// key the lend lists signed, as nobody ([`Opened`]).
 #[derive(Debug, Clone)]
 pub(crate) enum Who {
     /// A dialer on the members' protocol, whose key is the person's; the
@@ -1269,6 +1293,23 @@ struct Asker {
     /// When the pass, or the link carrying it, stops opening the lend to
     /// its holder ([`holder_of`]); none for a key let in without one.
     until: Option<i64>,
+}
+
+impl Asker {
+    /// A person let in as themselves, no one's guest and held to no pass's
+    /// end; [`holder_of`] sets both for a pass's holder.
+    fn new(actor: PersonKey, device: String, joined: (String, Person), app: Option<Label>) -> Self {
+        let (group, person) = joined;
+        Self {
+            actor,
+            device: DeviceKey(device),
+            group,
+            person,
+            app,
+            host: None,
+            until: None,
+        }
+    }
 }
 
 /// One request through the door on the pass holders' protocol.
@@ -1347,8 +1388,7 @@ async fn holder_of(
     let key = holder.actor();
     let refused = |why: &str| {
         tracing::debug!(target: "door", holder = key, lend = %lend.name, why, "door: refused — a pass that does not open this lend");
-        let name = &lend.name;
-        let words = format!("{name} is not open to you here; open it again from your group's page");
+        let words = format!("{} is not open to you here: open it again from your group's page, or ask whoever gave you your pass for a new one", lend.name);
         LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
     };
     let pass = (headers.get(PASS_HEADER)).and_then(|v| Pass::decode(v.to_str().ok()?));
@@ -1391,14 +1431,131 @@ async fn holder_of(
     tracing::debug!(target: "door", holder = key, person = person.as_str(), lend = %lend.name, until,
         "door: a pass opens this lend until the earlier of its and its link's time, so its holder asks as the person who signed it");
     Ok(Asker {
-        app: Some(app),
-        device: DeviceKey(issuer),
-        actor,
-        group,
-        person,
         host,
         until: Some(until),
+        ..Asker::new(actor, issuer, (group, person), Some(app))
     })
+}
+
+/// How a request was let in (AGENTS 9), chosen once at admission, and all
+/// the service is told follows from it: by a group, as the person the
+/// door resolves it to ([`Asker`]), or by a key the lend lists, as nobody
+/// ([`Vouched`]).
+enum Opened {
+    ByGroup(Asker),
+    ByKey(Vouched),
+}
+
+/// A request a key the lend lists vouched for: that key's entry, the key
+/// holding the pass, and when the pass lapses. No group and no person, so
+/// nothing here can be told to a service as one.
+struct Vouched {
+    by: lend::Key,
+    holder: String,
+    until: i64,
+}
+
+/// What a request a key vouched for tells its service: the key, and a mark
+/// of the ask ([`ASK_HEADER`]).
+const VOUCHED_HEADER: &str = "x-svrngs-vouched";
+/// The holder, the lend and the client's `Idempotency-Key`, hashed: a retry
+/// is told as the same ask whichever listed key's pass it comes with.
+const ASK_HEADER: &str = "x-svrngs-ask";
+/// What a request a listed key vouched for may do, said when it asks more.
+const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing else";
+
+/// The entry of `lend`'s listed keys whose key signed the pass `headers`
+/// present, matched as exact text, with the pass: that entry alone judges
+/// the request, win or lose, so a listed signer never falls to a group.
+fn listed(lend: &Lend, headers: &HeaderMap) -> Option<(lend::Key, Pass)> {
+    let pass = Pass::decode(headers.get(PASS_HEADER)?.to_str().ok()?)?;
+    let keys = &lend.terms.keys;
+    let Some(by) = keys.iter().find(|k| k.key.as_str() == pass.person) else {
+        tracing::debug!(target: "door", signer = pass.person, lend = %lend.name, "door: the pass's signer is no key this lend lists, so the pass is judged as a group member's");
+        return None;
+    };
+    Some((by.clone(), pass))
+}
+
+/// Whether the pass a listed key `by` signed opens `lend` to `holder` for
+/// `req`: the pass's own rules (signed, held by the key dialling, for this
+/// lend, not lapsed), then the facts stated to Eudoxia's `lend::vouch`.
+fn vouched_by(
+    door: &Door,
+    dialer: &Dialer,
+    (by, pass): (lend::Key, Pass),
+    (req, path): (&Request, &str),
+    lend: &Lend,
+) -> Result<Vouched, Response> {
+    let (holder, label) = (dialer.actor(), lend.label(&door.key));
+    let refused = |why: &dyn std::fmt::Display, kind: Option<rules::Refusal>| {
+        tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, %why, "door: refused — a listed key's pass that does not open this lend");
+        let (name, whose) = (&lend.name, &by.name);
+        // A key is named by its lender's words only once the pass's own
+        // rules hold (`kind` is Eudoxia's), never to a pass that merely
+        // names it.
+        let words = match kind {
+            Some(rules::Refusal::ReadsAndSends) => return LendRefusal::closed(format!("{name} {READS_AND_SENDS}")),
+            Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
+            Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
+            _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
+        };
+        LendRefusal::Pass.say(StatusCode::FORBIDDEN, words)
+    };
+    let now = unix_now().ok_or_else(|| refused(&"this computer's clock cannot be read", None))?;
+    svrngs_core::authority::resolve(&pass, None, &holder, &label, now, || ())
+        .map_err(|fault| refused(&fault, None))?;
+    let removed = |k: &str| door.rail.removed_anywhere(k).is_some();
+    let stated = rules::Vouch {
+        listed: true,
+        app: pass.app.as_str(),
+        linked: req.headers().contains_key(LINK_HEADER),
+        until: pass.until,
+        longest: by.longest.get(),
+        asked: asked(lend, req, path),
+        removed: (removed(&pass.person), removed(&holder)),
+    };
+    let until = rules::vouch(&door.key, label.as_str(), now, stated)
+        .map_err(|why| refused(&why, Some(why)))?;
+    tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, until, "door: a pass a key this lend lists signed opens it to its holder, as nobody, by the community profile's rules");
+    Ok(Vouched { by, holder, until })
+}
+
+/// One request a listed key vouched for, carried to a port's page: a read,
+/// or a send its lender named, never its sign-in or a path it refuses;
+/// with none of the lender's credential, counted as no person, and told
+/// only the key that vouched and the ask's mark.
+async fn carry_vouched(
+    door: &Door,
+    lend: &Lend,
+    vouched: Vouched,
+    (path, via): (String, Option<Via>),
+    req: Request,
+) -> Result<Response, Response> {
+    let holder = vouched.holder.as_str();
+    let closed = |why: &str| {
+        tracing::debug!(target: "door", holder, lend = %lend.name, path, why, "door: refused — a request a listed key vouched for asks what it may not");
+        LendRefusal::closed(format!("{} {READS_AND_SENDS}", lend.name))
+    };
+    let Source::Port(port) = lend.source else {
+        return Err(closed("not a port's page"));
+    };
+    if lend.refusing(&path).is_some() || path == crate::oidc::AUTHORIZE_PATH {
+        return Err(closed("a path the lend refuses, or its sign-in"));
+    }
+    let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
+    let by = said(vouched.by.key.as_str());
+    let mut told = vec![(HeaderName::from_static(VOUCHED_HEADER), by)];
+    if let Some(retry) = req.headers().get("idempotency-key") {
+        let (label, retry) = (lend.label(&door.key), retry.as_bytes());
+        let parts = [holder.as_bytes(), label.as_str().as_bytes(), retry];
+        let mark = svrngs_core::ContentHash::of(&parts.join(&0u8)).to_hex();
+        told.push((HeaderName::from_static(ASK_HEADER), said(&mark)));
+    }
+    tracing::debug!(target: "door", holder, by = vouched.by.name, lend = %lend.name, method = %req.method(), path, marked = told.len() > 1, "door: carrying a request a listed key vouched for, told the key and the ask's mark, no person and no credential");
+    let watched = Watched::Vouched(vouched.by.clone(), vouched.holder.clone());
+    let carried = (None, None, Some((watched, Some(vouched.until))), Vec::new());
+    forward(door, (lend, port), (holder, told, via), path, req, carried).await
 }
 
 /// The pass a WebRTC offer presents (webrtc-page; RELAY_COMMONS design 4):
@@ -1598,7 +1755,7 @@ pub(crate) async fn lend_for(
     // explicit audience (LENDING_SCOPE). The audience is read from the
     // declaration just read, so a narrowing takes effect at the next
     // request (RUST_ARCH 8; LENDING_SCOPE §"Raw admission and sweep").
-    let mut asker = match &who {
+    let opened = match &who {
         // The lender's own page at its own origin is not a group grant:
         // its administration stays its own (LENDING_SCOPE). It is let
         // in as this computer's person, as before.
@@ -1607,15 +1764,8 @@ pub(crate) async fn lend_for(
                 tracing::debug!(target: "door", actor, "door: refused — the lender stands in no group held here");
                 return Err(LendRefusal::closed(LENDS_NOTHING));
             };
-            Asker {
-                actor: whose,
-                device: DeviceKey(actor),
-                group,
-                person,
-                app: Some(label.clone()),
-                host: None,
-                until: None,
-            }
+            let app = Some(label.clone());
+            Opened::ByGroup(Asker::new(whose, actor, (group, person), app))
         }
         Who::Member(_) => {
             let Some((group, member)) = member_for(&door.rail, &lend, &actor) else {
@@ -1623,17 +1773,17 @@ pub(crate) async fn lend_for(
                     "door: refused — the dialer stands in no group this lend is lent to");
                 return Err(LendRefusal::closed(LENDS_NOTHING));
             };
-            Asker {
-                actor: PersonKey(member.person_key),
-                device: DeviceKey(actor),
-                group,
-                person: member.person,
-                app: None,
-                host: None,
-                until: None,
-            }
+            let whose = PersonKey(member.person_key);
+            Opened::ByGroup(Asker::new(whose, actor, (group, member.person), None))
         }
-        Who::Holder(dialer) => holder_of(door, dialer, req.headers(), &lend).await?,
+        Who::Holder(dialer) => match listed(&lend, req.headers()) {
+            Some(by) => Opened::ByKey(vouched_by(door, dialer, by, (&req, &service_path), &lend)?),
+            None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
+        },
+    };
+    let mut asker = match opened {
+        Opened::ByKey(by) => return carry_vouched(door, &lend, by, (service_path, via), req).await,
+        Opened::ByGroup(asker) => asker,
     };
     let actor = asker.actor.as_str();
     let port = match &lend.source {
@@ -1706,12 +1856,7 @@ pub(crate) async fn lend_for(
             req.uri().query(),
         ));
     }
-    let row = |m: &str| lend.terms.sends.iter().any(|s| s.is(m, &service_path));
-    let asked = match (upgrade_of(req.headers()), req.method().as_str()) {
-        (None, "GET" | "HEAD") => Asked::Read,
-        (None, m) if row(m) && req.uri().query().is_none() => Asked::Send,
-        _ => Asked::Write,
-    };
+    let asked = asked(&lend, &req, &service_path);
     let readers = secret_headers(&lend::readers_dir(&door.data_dir, &lend.name), &lend.name);
     let (own, named) = (lend.label(&door.key), asker.app.as_ref().map(Label::as_str));
     // Attenuation (CAPABILITY_CONNECTIONS_PLAN §2, CONTRACTS §7): the
@@ -1784,15 +1929,59 @@ pub(crate) async fn lend_for(
         (_, Some(_)) => Some((Watched::Guest(asker.device.to_string()), asker.until)),
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
+    let told = person_headers(door, &lend, &asker)?;
     forward(
         door,
         (&lend, port),
-        (&asker, via),
+        (actor, told, via),
         service_path,
         req,
         (share, held, watched, secret),
     )
     .await
+}
+
+/// What `req` asks of `lend`'s service at `path`: a read, one of the sends
+/// its lender named, exactly, or anything else.
+fn asked(lend: &Lend, req: &Request, path: &str) -> Asked {
+    let row = |m: &str| lend.terms.sends.iter().any(|s| s.is(m, path));
+    match (upgrade_of(req.headers()), req.method().as_str()) {
+        (None, "GET" | "HEAD") => Asked::Read,
+        (None, m) if row(m) && req.uri().query().is_none() => Asked::Send,
+        _ => Asked::Write,
+    }
+}
+
+/// What a service is told of a person asking: who they are, the app asking
+/// for them, and the pages of the groups they stand in that the lend reaches.
+fn person_headers(door: &Door, lend: &Lend, asker: &Asker) -> Result<Identity, Response> {
+    let actor = asker.actor.as_str();
+    // A guest is told as their host's guest, with an account of their own: a
+    // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
+    let (told, user) = told_as(&asker.person, asker.host.as_ref(), actor);
+    // A name may be any UTF-8, so it goes as bytes; the keys and the
+    // account ([`user_name`]) are ASCII, so as text.
+    let identity = [
+        (PERSON_HEADER, HeaderValue::from_bytes(told.as_bytes())),
+        (KEY_HEADER, HeaderValue::from_str(actor)),
+        (USER_HEADER, HeaderValue::from_str(&user)),
+        (DEVICE_HEADER, HeaderValue::from_str(asker.device.as_str())),
+    ];
+    let identity = identity.map(|(name, value)| value.map(|v| (HeaderName::from_static(name), v)));
+    let Ok(identity) = identity.into_iter().collect::<Result<Identity, _>>() else {
+        tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
+        return Err(LendRefusal::fault(
+            "the computer that lends this cannot tell it who you are",
+        ));
+    };
+    tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
+    let app = asker.app.as_ref().map(|a| {
+        let said = HeaderValue::from_str(a.as_str()).expect("a label is base32, so a header");
+        (HeaderName::from_static(APP_HEADER), said)
+    });
+    let pages =
+        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
+    Ok(identity.into_iter().chain(app).chain(pages).collect())
 }
 
 /// The words a person is told when the count of who uses a lend is gone.
@@ -2011,12 +2200,11 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
 async fn forward(
     door: &Door,
     (lend, port): (&Lend, NonZeroU16),
-    (asker, via): (&Asker, Option<Via>),
+    (actor, told, via): (&str, Identity, Option<Via>),
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
 ) -> Result<Response, Response> {
-    let actor = asker.actor.as_str();
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
     let spent = over_build && door.folders.host.share.borrow().limited;
@@ -2035,27 +2223,6 @@ async fn forward(
     let upgrade = upgrade_of(req.headers());
     let asker_side = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
-    // A guest is told as their host's guest, with an account of their own: a
-    // member's ends in 16 hex ([`user_name`]), and `.guest` in none (GUESTS §3.5).
-    let (told, user) = told_as(&asker.person, asker.host.as_ref(), actor);
-    let (Ok(person_value), Ok(key_value), Ok(user_value), Ok(device_value)) = (
-        HeaderValue::from_bytes(told.as_bytes()),
-        HeaderValue::from_str(actor),
-        HeaderValue::from_str(&user),
-        HeaderValue::from_str(asker.device.as_str()),
-    ) else {
-        tracing::warn!(target: "door", actor, "door: refused — the person's name cannot be a header");
-        return Err(LendRefusal::fault(
-            "the computer that lends this cannot tell it who you are",
-        ));
-    };
-    let identity = [
-        (HeaderName::from_static(PERSON_HEADER), person_value),
-        (HeaderName::from_static(KEY_HEADER), key_value),
-        (HeaderName::from_static(USER_HEADER), user_value),
-        (HeaderName::from_static(DEVICE_HEADER), device_value),
-    ];
-    tracing::debug!(target: "door", actor, user = ?identity[2].1, "door: the account the lend is told");
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
     let named = lender.as_ref().map(|p| p.as_str());
@@ -2064,17 +2231,9 @@ async fn forward(
     let label = lend.label(&door.key);
     let query = parts.uri.query();
     let target = query.map_or(path.clone(), |q| format!("{path}?{q}"));
-    let displaced = rewrite_headers(&mut parts.headers, identity, &secret);
-    let said =
-        |l: &Label| HeaderValue::from_str(l.as_str()).expect("a label is base32, so a header");
-    let app = asker
-        .app
-        .as_ref()
-        .map(|a| (HeaderName::from_static(APP_HEADER), said(a)));
-    let pages =
-        pages(&door.rail, &asker.device, lend).map(|p| (HeaderName::from_static(PAGES_HEADER), p));
-    parts.headers.insert(LABEL_HEADER, said(&label));
-    parts.headers.extend(app.into_iter().chain(pages));
+    let displaced = rewrite_headers(&mut parts.headers, told, &secret);
+    let said = HeaderValue::from_str(label.as_str()).expect("a label is base32, so a header");
+    parts.headers.insert(LABEL_HEADER, said);
     if displaced > 0 {
         tracing::info!(target: "door", actor, lend = %lend.name, displaced,
             "door: dropped headers the client typed in the door's or the secret's name before setting them");
@@ -2098,9 +2257,16 @@ async fn forward(
     tell_share(&mut parts.headers, share);
     *request.headers_mut() = parts.headers;
     // The use began when the person was let in, and lasts until the member
-    // has the whole answer or leaves it: the answer's body holds it.
-
-    let mut answer = match send_to((door, lend), request).await {
+    // has the whole answer or leaves it: the answer's body holds it. One
+    // watch from here: a use withdrawn before the service's head ends the
+    // ask, the dropped send closing the service's connection.
+    let watching = watched.is_some();
+    let mut cut = Box::pin(withdrawn(door, lend, watched));
+    let sent = tokio::select! {
+        sent = send_to((door, lend), request) => sent,
+        () = &mut cut => return Err(LendRefusal::Closed.say(StatusCode::FORBIDDEN, "this is no longer lent to you")),
+    };
+    let mut answer = match sent {
         Ok(answer) => answer,
         Err(unsent) => {
             let words = match unsent {
@@ -2117,15 +2283,14 @@ async fn forward(
     let service_side = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
     let (mut parts, body) = answer.into_parts();
     strip_hop_by_hop(&mut parts.headers);
-    let (held, watched) = match (asker_side, service_side, switched) {
+    let (held, cut) = match (asker_side, service_side, switched) {
         (Some(asker), Some(service), Some(protocol)) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, ?protocol, "door: the service switched protocols; splicing the two");
             keep_upgrade(&mut parts.headers, protocol);
-            let cut = withdrawn(door, lend, watched);
             splice(asker, service, held, lend.name.to_string(), cut);
             (None, None)
         }
-        _ => (held, watched),
+        _ => (held, watching.then_some(cut)),
     };
     let sent = (parts.headers.get(header::LOCATION)).and_then(|l| l.to_str().ok());
     match sent.map(|l| LendPath::parse(l, port, None)) {
@@ -2165,8 +2330,8 @@ async fn forward(
         carried.sent += frame.data_ref().map_or(0, |d| d.len() as u64);
         frame
     });
-    let body = match watched {
-        Some(_) => cut_by(body, withdrawn(door, lend, watched), lend.name.to_string()),
+    let body = match cut {
+        Some(cut) => cut_by(body, cut, lend.name.to_string()),
         None => Body::new(body),
     };
     Ok((parts.status, parts.headers, body).into_response())

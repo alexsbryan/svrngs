@@ -172,3 +172,25 @@ async fn keep_takes_the_command_as_typed_and_refuses_a_port_nothing_is_lent_on()
         "Nothing is lent on port 8102 here. Lend it first on your home page (`svrngs open`), under Already running here, then run this again."
     );
 }
+
+/// **`unshare` and `approve` each read the lend they name first**: none
+/// named is refused with the verb's own usage, a name no lend can have
+/// with what a name is, and a name is read as that lend.
+#[test]
+fn unshare_and_approve_each_want_a_lend_named() {
+    for verb in ["unshare", "approve"] {
+        let usage = format!("{verb} wants a name: `svrngs {verb} <name>`");
+        assert_eq!(cli::parse(argv(&[verb])).err(), Some(usage), "{verb}");
+        let bad = cli::parse(argv(&[verb, "a/b"])).err();
+        let what = "`a/b` is not a name: letters, digits, - and _ only";
+        assert_eq!(bad.as_deref(), Some(what), "{verb}");
+    }
+    let named = |args: &[&str]| match cli::parse(argv(args)) {
+        Ok(cli::Verb::Unshare(name, groups, _)) => format!("unshare {name} {groups:?}"),
+        Ok(cli::Verb::Approve(name, ..)) => format!("approve {name}"),
+        other => format!("{other:?}"),
+    };
+    let film = named(&["unshare", "film", "--group", "house"]);
+    assert_eq!(film, r#"unshare film ["house"]"#);
+    assert_eq!(named(&["approve", "film"]), "approve film");
+}

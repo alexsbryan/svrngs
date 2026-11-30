@@ -14,7 +14,7 @@ use svrngs_core::alpn::Alpn;
 
 /// A request through the bridge at `at` whose answer's head has come: the
 /// socket, its body still to come.
-async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream {
+pub(super) async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream {
     let mut sock = tokio::net::TcpStream::connect(at).await.unwrap();
     sock.write_all(format!("{head}Host: local\r\n\r\n").as_bytes())
         .await
@@ -37,7 +37,10 @@ async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream {
 }
 
 /// How long `sock` carries on before it ends, read as it comes, up to `within`.
-async fn ends_within(sock: &mut tokio::net::TcpStream, within: Duration) -> Option<Duration> {
+pub(super) async fn ends_within(
+    sock: &mut tokio::net::TcpStream,
+    within: Duration,
+) -> Option<Duration> {
     let began = std::time::Instant::now();
     let mut buf = [0u8; 4096];
     let ended = async { while sock.read(&mut buf).await.is_ok_and(|n| n > 0) {} };

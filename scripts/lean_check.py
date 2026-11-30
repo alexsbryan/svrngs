@@ -1198,13 +1198,47 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Startup, AfterUnlock, Container and Platform (-20), and the shelf
 # parameter threaded through `agreed`; the CLI-only Share fields and
 # test-only `lend::declare` are reshapes left for their own work.
-# Core 3,529; 28,908; JS 8,877.
+# The economizing pass before a lend can name a key it trusts (2026-11-27),
+# where that work adds: one constructor for the door's asker let in as
+# themselves (-5), forward's identity headers as one list of name and value
+# (-4), and unshare's and approve's lend name read by one helper (-2). Core
+# 3,529; 28,897; JS 8,877.
+# The move that lets a lend's door tell a service other headers than a
+# person's (club-forward-move, 2026-11-28): `forward` takes the headers it
+# tells, built by `person_headers`, and the read/send/write sort is `asked`
+# (+7, inside the queue's envelope). 28,904.
+# A lend's declaration holds the keys its lender trusts (club-keys,
+# 2026-11-28): `lend::Key`, its `Signer`, and `lend::trust`, which stamps
+# each entry in the locked change that adds it (+37, inside the queue's
+# envelope). 28,941.
+# A lend's keys by command (club-commands, 2026-11-28): `share --no-group`,
+# `trust` and `unshare --key`, each refusal with its fix, and `open_to`,
+# the sentence saying who a lend is open to (+147, inside the queue's
+# envelope). 29,088.
+# Admission by a listed key (club-admit, 2026-11-28): `Opened`, a closed
+# set chosen once; `vouched_by` through Eudoxia's `lend::vouch`;
+# `carry_vouched`, as nobody with no credential; and the watch's arm for
+# the entry that let it in (+98, inside the queue's envelope). 29,186.
+# Removal wins on the key path (club-removed, 2026-11-28): the watch holds
+# a listed key's answer to neither its signer nor its holder removed by a
+# group held here (+5, inside the queue's envelope). 29,191.
+# Who a lend is open to, said truly (club-words, 2026-11-28): `share`'s
+# lines through `open_to`, and a lender's own list naming the keys each
+# lend trusts, so the home page's row says it (+2, and +8 JavaScript,
+# inside the queue's envelope). 29,193; JS 8,885.
+# One recheck instant for every watch (club-model, 2026-11-28): each
+# answer's watch asks on the clock's whole sweep, so a removed key's
+# answers are cut in one pass and its waiting ask cannot take the slot its
+# live answer's cut frees (+3, inside the queue's envelope). 29,196.
+# A failed `trust` or `unshare --key` says the lend still trusts every key
+# it did (the operator's raise, 2026-11-28: "Increase the size limit by 5
+# lines"): +5, four past the queue's envelope. 29,201.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 28909,
+    ".": 29202,
 
-    "js": 8878,
+    "js": 8886,
 
     "swift": 1,
 }

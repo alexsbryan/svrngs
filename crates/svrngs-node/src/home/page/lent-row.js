@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A lend in "What you lend", one line: its name, who can open it, paused
-// when lent to no group and a choice to make when legacy (`null`), and how
+// when lent to no group and no key and a choice to make when legacy (`null`), and how
 // many use it now, of how many it lets in at once when that is limited;
 // where friends can't open it, Closed or Not running first, marked (`line`).
 // Folded under that line, since five lends' forms were two screens before
@@ -75,8 +75,21 @@ const groupNames = (lend, groups) =>
     })
     .join(' and ');
 
+// Whoever a lend's trusted keys let in, by its lender's words for each
+// (`Lend.trusts`), as `svrngs share` says it (cli.rs `open_to`); '' for none.
+const passes = (/** @type {Lend} */ { trusts = [] }) =>
+  trusts.length > 0 ? `whoever holds a pass from ${trusts.join(' or ')}` : '';
+
+// The keys a lend trusts, under the groups that can open it, with the
+// command that takes one away: a key is listed and taken by command alone.
+/** @param {{ lend: Lend }} props */
+const Trusted = ({ lend }) =>
+  passes(lend) &&
+  html`<p>And ${passes(lend)}. <code>svrngs unshare ${lend.name} --key "${lend.trusts?.[0]}"</code> takes a key away.</p>`;
+
 // Who the row says can open it: the names of the groups it is lent to,
-// none when paused, and a choice to make when the answer gave none.
+// then whoever its keys let in, paused when neither, and a choice to make
+// when the answer gave no groups.
 /**
  * @param {Lend} lend
  * @param {Choice[]} groups
@@ -84,8 +97,10 @@ const groupNames = (lend, groups) =>
 export const lentTo = (lend, groups) => {
   // Absent is read as legacy, needing selection: never as every group.
   if (!lend.groups) return 'choose which groups can open it';
-  if (lend.groups.length === 0) return 'paused, no group can open it';
-  return `lent to ${groupNames(lend, groups)}`;
+  const keys = passes(lend);
+  if (lend.groups.length === 0)
+    return keys ? `open to ${keys}` : 'paused, no group or key can open it';
+  return `lent to ${groupNames(lend, groups)}${keys && `, and to ${keys}`}`;
 };
 
 /**
@@ -197,7 +212,7 @@ const answering = ({ answers = [], unread }) => {
 const line = (lend, to, using) => {
   const [state, why] = lend.held
     ? ['Closed', `${HELD[lend.held]} ${answering(lend)}`]
-    : ['Not running', notRunning(lend, 'Start it, and the groups you chose can open it again.')];
+    : ['Not running', notRunning(lend, 'Start it, and who you chose can open it again.')];
   if (!why) return `${lend.name}: ${to}, ${using} using it now.`;
   return html`${lend.name}: <strong class="bad">${state}</strong>. ${why} ${to.charAt(0).toUpperCase()}${to.slice(1)}.`;
 };
@@ -273,6 +288,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
           send=${send}
         />
         <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
+        <${Trusted} lend=${lend} />
         <${Programs} lend=${lend} doing=${doing} send=${send} />
         <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
         <details>

@@ -449,6 +449,7 @@ async fn a_group_only_relay_admits_a_guest_s_pass_as_the_lend_s_door_does() {
             kind: Program::parse("k").unwrap(),
             terms: Terms {
                 audience: Audience::Selected(vec![house.clone()]),
+                keys: Vec::new(),
                 ..Terms::default()
             },
         };

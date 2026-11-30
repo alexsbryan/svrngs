@@ -42,6 +42,8 @@
  * @property {string[] | null} [groups] the stable ids of the groups that may
  *   open it, in the owner's own `/lent` answer: `[]` paused, `null` legacy
  *   and needing selection (SCOPE_PARALLEL.md, owner `GET /lent`)
+ * @property {string[]} [trusts] its lender's words for each key it trusts, in
+ *   its lender's own `/lent` alone (door.rs `offered`)
  * @property {string} [called] its lender, as `called` tells namesakes apart
  * @property {boolean} [yours] whether its lender is the person looking (`lentBy`)
  * @property {string | null} [check] what `svrngs check` finds in a carried

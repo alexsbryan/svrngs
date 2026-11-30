@@ -1,0 +1,72 @@
+running 1 test
+  club| club: in front of http://127.0.0.1:65191, at http://127.0.0.1:65209/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+model| ~/models/qwen2.5-0.5b.gguf under llama-server, two slots, its log ~/dev/svrngs-club/target/tmp/club-model-llama.log
+— C1 · One model, two agreements
+$ svrngs trust model <Film Club's key> --name "Film Club" --longest 120
+$ svrngs trust model <Waller Block's key> --name "Waller Block" --longest 120
+  club| club: a87b8a99, slot 0, reserved 48
+  club| club: a87b8a99, slot 0, settled at 2: 2 spent of 1000
+  club| club: a87b8a99, slot 0 free, the answer ended
+C1: Nora under Film Club: the model answered in 2 tokens; Film Club spent 2
+  club| club: 5b8649c0, slot 0, reserved 48
+  club| club: 5b8649c0, slot 0, settled at 2: 2 spent of 1000
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C1: Nora under Waller Block: the model answered in 2 tokens; Waller Block spent 2
+C1: Film Club Some(2) spent, Waller Block Some(2): each debit in the ring chosen
+C1: Kim, the same reference and no pass: refused at the door
+C1: Kim, replaying Mei's pass: refused at the door
+C1: the model predicted no token for either
+— C2 · An allowance is a cap
+  club| club: test clock stepped 3600 s
+$ echo 'step 3600' > the allocator's standard input: a fresh window
+  club| club: a87b8a99, slot 0, reserved 600
+  club| club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T13:02:08.618Z: 0 spent and 600 reserved of 1000, so 600 more does not fit
+  club| club: a87b8a99, slot 0, settled at 600: 600 spent of 1000
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: two 600s against 1000 with both slots free: one ran, the other refused 429; settled at the model's 600
+  club| club: a87b8a99, refused: this ring's allowance is used up until 2026-11-28T13:02:08.618Z: 600 spent and 0 reserved of 1000, so 401 more does not fit
+C2: 401 asked with 400 left: 429, retry-after ["3598"]
+  club| club: a87b8a99, slot 0, reserved 400
+  club| club: a87b8a99, slot 0, settled at 2: 602 spent of 1000
+  club| club: a87b8a99, slot 0 free, the answer ended
+C2: 400 asked with 400 left ran, and settled at the model's 2
+  club| club: 5b8649c0, refused: this ask was already answered, under the ring that first sent it: a retry starts no second job and is charged nothing; to ask again, send a new Idempotency-Key
+C2: that ask retried under Waller Block's pass: 409, nothing charged and nothing predicted
+  club| club: 5b8649c0, slot 0, reserved 1000
+  club| club: 5b8649c0, slot 0, settled at 2: 2 spent of 1000
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C2: Waller Block reserved its whole 1000, settled at Some(2)
+— C3 · Remove a ring while it uses the model
+  club| club: in front of http://127.0.0.1:65191, at http://127.0.0.1:65209/
+  club| club: test clock on: "step <seconds>" on standard input moves it forward
+$ svrngs approve model   (the allocator started again, --per-key 1)
+  club| club: 5b8649c0, slot 0, reserved 900
+  club| club: a87b8a99, slot 1, reserved 900
+  club| club: a87b8a99, waits in line, 0 ahead: this ring already runs 1 of its 1 at once
+C3: the model writes for Mei under Film Club (slot 1) and Eli under Waller Block; Nora under Film Club waits in line, her head 407.001542ms after Mei's
+$ svrngs unshare model --key "Film Club"
+C3: on a monotonic clock from the removal's return, Mei's live answer ended: Some(412.441583ms) at 412.443375ms; Nora's place in line: Some(667ns) at 412.444792ms
+C3: Mei's answer was cut mid-answer: no usage and no [DONE] reached her
+C3: Eli's already-open answer carried 4096 more bytes after the cut
+  club| club: a87b8a99, slot 1, cut, charged all 900: 900 spent of 1000
+  club| club: a87b8a99, slot 1 stopping, held until the model says it stopped
+  club| club: a87b8a99, left the line before it started
+  club| club: a87b8a99, slot 1 free, the model says it stopped
+C3: slot 1 freed when the model's /slots said it stopped; it stays idle, and Film Club's waiting ask never started
+C3: Mei under Film Club's pass, on the connection held: refused at the door
+C3: Mei under Film Club's pass, on a new connection: refused at the door
+  club| club: 5b8649c0, slot 0, settled at 900: 900 spent of 1000
+  club| club: 5b8649c0, slot 0 free, the answer ended
+  club| club: 5b8649c0, slot 0, reserved 48
+  club| club: 5b8649c0, slot 0, settled at 2: 902 spent of 1000
+  club| club: 5b8649c0, slot 0 free, the answer ended
+C3: Eli's answer ended at the model's 900, charged 900; Waller Block started another job
+C1 · One model, two agreements: passed
+C2 · An allowance is a cap: passed
+C3 · Remove a ring while it uses the model: passed
+C4 · Removal stays local to the club: could-not-judge: llama-server does not say what headers came with a job; the fixture's C4 judges what reaches the model, and the rings' records need no model
+CLUB_MODEL=passed
+test club::model::the_club_lends_a_real_model ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 7.21s

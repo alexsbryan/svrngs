@@ -24,6 +24,7 @@ fn shelf(upload: Option<u64>) -> Lend {
             since: None,
             for_programs: false,
             audience: Audience::Selected(vec!["house".to_string()]),
+            keys: Vec::new(),
             limit: NonZeroU16::new(3),
             refused: Vec::new(),
             // Read as a declaration's `upload_bps` is.

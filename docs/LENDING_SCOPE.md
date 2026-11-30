@@ -19,8 +19,11 @@ behavior.
 
 Keep the audience on the lender's existing declaration, as an explicit set
 of stable group IDs. Enforce it at the lender on every new use. Joining a
-new group never edits or expands that set. Use current membership to admit
-the people of selected groups; do not freeze a list of their device keys.
+new group never edits or expands that set. A trusted key is the one entry
+whose people the lender cannot see: its holder decides who gets a pass. The
+lender bounds it by the longest pass it accepts and by removing the key.
+Use current membership to admit the people of selected groups; do not
+freeze a list of their device keys.
 
 This needs no hosted service, database, new dependency, journal act, group
 vote, new iroh endpoint, or new cryptographic grant. It does need coordinated
@@ -72,7 +75,8 @@ Do not store group display names or use their prefixes as identities.
 
 - New lend: require explicit selection. From a group's own page, that group
   may be visibly preselected, but only the person's lending action commits it.
-- Empty set: paused to groups; show that plainly, retaining configuration.
+- No group and no key: paused; show that plainly, retaining configuration.
+  No group and a key: open to that key's pass holders; say so.
 - Legacy missing field: on start, a snapshot of the groups its lender's
   computer stands in then, never "all groups I might join later"
   (§"Updates, migration and mixed versions"). In no group: needs selection.

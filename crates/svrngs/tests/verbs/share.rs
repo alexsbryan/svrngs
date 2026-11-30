@@ -58,7 +58,7 @@ async fn a_share_names_who_can_open_it_and_unshare_takes_one_group_away() {
     }
     let (dir, port) = (sam.dir.path(), std::num::NonZeroU16::new(8096).unwrap());
     let none = cli::audience_of(dir, port, &[]).unwrap_err();
-    let next = "say which groups can open it: `svrngs share 8096 --group <group>`, once for each";
+    let next = "say which groups can open it: `svrngs share 8096 --group <group>`, once for each; or, to open it only to keys you trust, `svrngs share 8096 --no-group`, then `svrngs trust`";
     assert_eq!((none.to_string().as_str(), none.exit_code()), (next, 1));
     let named = |g: &[&str]| g.iter().map(|g| g.to_string()).collect::<Vec<_>>();
     let (both, names) = cli::audience_of(dir, port, &named(&["house", "trip"])).unwrap();
@@ -828,6 +828,7 @@ async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
     let pad = share_of(9010, "pad");
     let lend = share::lend_of(&pad, None, "").unwrap();
     let said = Said::Shared {
+        open: "House".into(),
         lend: Box::new(lend),
         answers: Vec::new(),
         secret: false,
@@ -1157,4 +1158,333 @@ async fn a_name_shared_from_another_port_moves_only_when_asked() {
     let unkept = "navidrome can't be changed on this computer: ";
     assert!(refused.starts_with(unkept), "{refused}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "not a lend");
+}
+
+/// `svrngs <args>` as Sam types it, asked of `lender`: what it says.
+async fn says(lender: &Lender<'_>, args: &[&str]) -> Result<String, Refusal> {
+    let argv = std::iter::once("svrngs").chain(args.iter().copied());
+    let verb = cli::parse(argv.map(str::to_string)).expect("it parses");
+    cli::answer(verb, lender, &no_relay()).await
+}
+
+/// **A lend in no group trusts a key until `unshare --key` takes it
+/// away** (DESIGN §3, "A lend opens only to who its lender listed"):
+/// `share 4533 --no-group` lends navidrome paused, said so; `trust` adds a
+/// key, its change committed when it returns, and says who navidrome is
+/// open to and that such a request reaches it with no person; the same key
+/// again, a raw port, and a lend not lent are each refused with the fix and
+/// change nothing; `--longest` has no default; a name already listed is
+/// refused, so `unshare --key` takes a key away by its name or by itself,
+/// and refuses one it does not trust. Planted, watched failing:
+/// `unshare --key` leaving the entry.
+#[tokio::test]
+async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
+    use svrngs_node::lend::{self, Audience, LendName, Raw, Signer};
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    let keys = || lend::read(dir, &nav).unwrap().unwrap().terms.keys;
+    let (film, waller) = ("a".repeat(64), "b".repeat(64));
+
+    let paused = shares(&lender, &["4533", "--no-group", "--plan"])
+        .await
+        .unwrap();
+    shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        paused.contains(
+            "No group can open it, only a pass from a key it trusts: `svrngs trust navidrome"
+        ),
+        "{paused}"
+    );
+    let held = lend::read(dir, &nav).unwrap().unwrap();
+    assert_eq!(held.terms.audience, Audience::Selected(Vec::new()));
+    assert!(held.terms.keys.is_empty());
+
+    let trust = |key: &str, words: &str| {
+        let args = [
+            "trust",
+            "navidrome",
+            key,
+            "--name",
+            words,
+            "--longest",
+            "120",
+        ];
+        args.map(str::to_string)
+    };
+    let said = says(
+        &lender,
+        &trust(&film, "Film Club").each_ref().map(String::as_str),
+    )
+    .await
+    .unwrap();
+    let open = "navidrome is open to whoever holds a pass from Film Club.";
+    assert!(said.starts_with(open), "{said}");
+    assert!(said.contains("reaches navidrome with no person"), "{said}");
+    assert_eq!(keys().len(), 1, "committed when it returns");
+    assert_eq!(keys()[0].longest.get(), 120);
+
+    let again = says(
+        &lender,
+        &trust(&film, "Films").each_ref().map(String::as_str),
+    )
+    .await;
+    assert!(
+        matches!(&again, Err(Refusal::Refused(Refused::Listed(n))) if *n == nav),
+        "{again:?}"
+    );
+    assert_eq!(
+        keys().len(),
+        1,
+        "a key listed twice is refused, nothing written"
+    );
+
+    for (args, why) in [
+        (
+            &["trust", "navidrome", &film, "--name", "Film Club"][..],
+            "trust wants --longest",
+        ),
+        (
+            &["trust", "navidrome", &film, "--longest", "120"],
+            "trust wants --name",
+        ),
+        (
+            &["trust", "navidrome", "--name", "x", "--longest", "120"],
+            "trust wants a lend, then the key",
+        ),
+        (
+            &[
+                "trust",
+                "navidrome",
+                &film.to_uppercase(),
+                "--name",
+                "x",
+                "--longest",
+                "120",
+            ],
+            "is not a key",
+        ),
+        (
+            &["trust", "navidrome", &film, "--name", "x", "--longest", "0"],
+            "is not a number of seconds",
+        ),
+        (
+            &["unshare", "navidrome", "--key", "x", "--group", "Lab"],
+            "--group takes groups away",
+        ),
+        (
+            &["share", "4533", "--no-group", "--group", "Lab"],
+            "--no-group lends it to no group",
+        ),
+    ] {
+        let argv = std::iter::once("svrngs").chain(args.iter().copied());
+        let refused = cli::parse(argv.map(str::to_string)).unwrap_err();
+        assert!(refused.contains(why), "{args:?}: {refused}");
+    }
+
+    let gone = says(
+        &lender,
+        &["trust", "pad", &waller, "--name", "x", "--longest", "1"],
+    )
+    .await;
+    assert!(
+        matches!(gone, Err(Refusal::Refused(Refused::NotLent { .. }))),
+        "{gone:?}"
+    );
+    let game = Share {
+        raw: Some(Raw::Udp),
+        audience: Audience::Selected(Vec::new()),
+        ..share_of(9020, "game")
+    };
+    let mut game = share::lend_of(&game, None, "").unwrap();
+    svrngs_node::node::approve(&mut game);
+    lend::declare(dir, &game, None).unwrap();
+    let key = Signer::parse(&waller).unwrap();
+    let raw = cli::trust(
+        dir,
+        &game.name,
+        key,
+        "Waller Block".into(),
+        120.try_into().unwrap(),
+    );
+    assert!(
+        matches!(raw, Err(Refusal::Refused(Refused::NotAPage(_)))),
+        "{raw:?}"
+    );
+    assert!(lend::read(dir, &game.name)
+        .unwrap()
+        .unwrap()
+        .terms
+        .keys
+        .is_empty());
+
+    says(
+        &lender,
+        &trust(&waller, "Waller Block")
+            .each_ref()
+            .map(String::as_str),
+    )
+    .await
+    .unwrap();
+    let nope = says(&lender, &["unshare", "navidrome", "--key", "Book Club"]).await;
+    let words = "navidrome trusts no key Book Club, by its key or its name; it trusts Film Club, Waller Block";
+    assert_eq!(nope.unwrap_err().to_string(), words);
+    let taken = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    assert_eq!(
+        taken.unwrap(),
+        "A pass from Film Club no longer opens navidrome.\n"
+    );
+    let left: Vec<String> = keys().iter().map(|k| k.name.clone()).collect();
+    assert_eq!(left, ["Waller Block"], "the entry is gone");
+    says(&lender, &["unshare", "navidrome", "--key", &waller])
+        .await
+        .unwrap();
+    assert!(keys().is_empty(), "taken away by the key itself");
+
+    let paused = cli::open_to(dir, &lend::read(dir, &nav).unwrap().unwrap());
+    assert_eq!(paused, "no one until you add a group or trust a key");
+    let trusts = async |key: &str, words: &str| {
+        let args = trust(key, words);
+        says(&lender, &args.each_ref().map(String::as_str)).await
+    };
+    trusts(&film, "Club").await.unwrap();
+    let two = trusts(&waller, "Club").await;
+    assert!(
+        matches!(two, Err(Refusal::Refused(Refused::Listed(_)))),
+        "{two:?}"
+    );
+    assert_eq!(
+        keys().len(),
+        1,
+        "no two keys go by one name, so a name is one key"
+    );
+    trusts(&waller, "Waller Block").await.unwrap();
+    let mut mixed = lend::read(dir, &nav).unwrap().unwrap();
+    let lab = svrngs::group::groups(dir)[0].id();
+    mixed.terms.audience = Audience::Selected(vec![lab, "trip-id".into()]);
+    let open = "Lab, trip-id, and to whoever holds a pass from Club or Waller Block";
+    assert_eq!(cli::open_to(dir, &mixed), open);
+}
+
+/// **A failed `unshare --key` says the key is still trusted.** A change
+/// to navidrome's settings under way elsewhere (its lock held shared, as a
+/// read holds it) lets `unshare --key` read the lend and refuses its
+/// change: the key is still listed, and no trace says it was taken away.
+/// Planted, watched failing: the trace said before the change.
+#[tokio::test]
+async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
+    use svrngs_node::lend::{self, LendName};
+    let (heard, _heard) = crate::node_common::heard("cli=debug");
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let (dir, nav) = (sam.dir.path(), LendName::parse("navidrome").unwrap());
+    shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    let film = "a".repeat(64);
+    let trust = [
+        "trust",
+        "navidrome",
+        &film,
+        "--name",
+        "Film Club",
+        "--longest",
+        "120",
+    ];
+    says(&lender, &trust).await.unwrap();
+
+    let lock = std::fs::File::open(dir.join("locks/navidrome.lock")).unwrap();
+    lock.try_lock_shared().unwrap();
+    let failed = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    let words = failed.unwrap_err().to_string();
+    assert_eq!(
+        lend::read(dir, &nav).unwrap().unwrap().terms.keys.len(),
+        1,
+        "{words}"
+    );
+    let busy = "navidrome still trusts every key it did: svrngs could not read or change its settings just then (";
+    assert!(
+        words.starts_with(busy) && words.ends_with("). Run it again"),
+        "{words}"
+    );
+    let said = traced(&heard);
+    assert!(!said.contains("those keys taken away"), "{said}");
+    assert!(said.contains("the lend cannot be changed"), "{said}");
+    // Held whole, as a change holds it: neither read nor change, still trusted.
+    drop(lock);
+    let lock = std::fs::File::open(dir.join("locks/navidrome.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let failed = says(&lender, &["unshare", "navidrome", "--key", "Film Club"]).await;
+    assert!(failed.unwrap_err().to_string().starts_with(busy));
+    let waller = "b".repeat(64);
+    let more = [
+        "trust",
+        "navidrome",
+        &waller,
+        "--name",
+        "Waller Block",
+        "--longest",
+        "120",
+    ];
+    let refused = says(&lender, &more).await.unwrap_err().to_string();
+    assert!(
+        refused.starts_with("navidrome trusts no new key: svrngs could not read or change"),
+        "{refused}"
+    );
+    drop(lock);
+    assert_eq!(lend::read(dir, &nav).unwrap().unwrap().terms.keys.len(), 1);
+}
+
+/// **`share` says who a lend is open to** (LENDING_CLUB_BUILD I15), through
+/// `cli::open_to`, for groups only, keys only, both and neither: a lend in
+/// no group is paused only while it trusts no key, and once it trusts one
+/// `share` names whoever holds that key's pass, never "the groups you
+/// chose". Its closing line holds for each. Planted, watched failing:
+/// `open_to` saying paused for a lend in no group whatever its keys.
+#[tokio::test]
+async fn share_status_says_who_a_lend_is_open_to() {
+    let wire = Wire::default();
+    let (sam, _held) = sams_lab(&wire).await;
+    let lender = Lender::of(&sam, SECRET);
+    let first = |said: &str| {
+        said.lines()
+            .find(|l| l.starts_with("You lend"))
+            .unwrap_or(said)
+            .to_string()
+    };
+    let lent =
+        |to: &str| format!("You lend navidrome (port 4533) to {to}, as many at once as want it.");
+    let neither = shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        first(&neither).starts_with(&lent("no one until you add a group or trust a key")),
+        "{neither}"
+    );
+    assert!(
+        neither.contains("svrngs is running here already, so this is in effect now."),
+        "{neither}"
+    );
+    let film = "a".repeat(64);
+    let trust = [
+        "trust",
+        "navidrome",
+        &film,
+        "--name",
+        "Film Club",
+        "--longest",
+        "120",
+    ];
+    says(&lender, &trust).await.unwrap();
+    let keys = shares(&lender, &["4533", "--no-group"]).await.unwrap();
+    assert!(
+        first(&keys).starts_with(&lent("whoever holds a pass from Film Club")),
+        "{keys}"
+    );
+    let both = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    let to = "Lab, and to whoever holds a pass from Film Club";
+    assert!(first(&both).starts_with(&lent(to)), "{both}");
+    says(&lender, &["unshare", "navidrome", "--key", "Film Club"])
+        .await
+        .unwrap();
+    let groups = shares(&lender, &["4533", "--group", "Lab"]).await.unwrap();
+    assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
 }
