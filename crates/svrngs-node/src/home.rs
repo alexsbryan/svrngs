@@ -350,13 +350,18 @@ fn update_state(state: &str) -> Response {
 /// it does not run; `unknown` when that cannot be judged, never `current`;
 /// `held` when the page's release is refused (its signature missing, not a
 /// release key's, or older than the svrngs running), said where the offer
-/// would be; `packaged` when a package updates this one.
+/// would be; `packaged` when a package updates this one, or it keeps no
+/// page.
 async fn update_check(State(at): State<Asking>) -> Response {
     match crate::update::check(&at.door.data_dir).await {
         Ok(crate::update::Check::Current) => update_state("current"),
         Ok(crate::update::Check::Available) => update_state("available"),
-        // A package updates this svrngs: the page offers nothing.
-        Ok(crate::update::Check::Packaged(_)) => update_state("packaged"),
+        // A package updates this svrngs, or no page is kept to update it
+        // from (one built from source; update.rs `page` traces it): the
+        // page offers nothing and has nothing to try again.
+        Ok(crate::update::Check::Packaged(_)) | Err(crate::update::UpdateError::NoPage) => {
+            update_state("packaged")
+        }
         Err(e) => {
             let state = if e.judged() { "held" } else { "unknown" };
             tracing::debug!(target: "home", error = %e, state, "home: an update cannot be judged, or the page's release was refused");

@@ -1386,10 +1386,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # They landed (ae20463a +6; 0233f6dd the refusals' files, +12; the record
 # with this line, +44), and check.sh's group of 25 step with them, +2,
 # which no raise named: paid from the 58. 29,931, the cap one past it.
+# The whole check's first run on them then cut the record's branch for a
+# record not yet committed, dead once it was (-3), and spent 2 on a home
+# page with no page kept offering no update. 29,930, the cap one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 29932,
+    ".": 29931,
 
     "js": 9100,
 
