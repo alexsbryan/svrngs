@@ -209,13 +209,32 @@ jobs:
       # Every suite but the three the gate runs by name (Cargo.toml
       # `test = false`), each of which has a step of its own below, so a
       # browser suite that runs long hides no other.
+      # Each suite alone, bounded at 10 minutes: one test that never ended
+      # held the step to its cap, and every suite after it went unrun (runs
+      # 46579519201, 46607549033 in peer.rs; 46627990209 in carried.rs). One
+      # past its bound is said timed out, its tree killed, and the next runs.
       - name: cargo test, the node, its suites
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 75
         run: |
-          cargo test --locked -p svrngs-node --tests --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-node-suites.txt
-          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-suites.txt
-          if ($LASTEXITCODE) { exit 1 }
+          $log = 'logs/test-node-suites.txt'
+          cargo test --locked -p svrngs-node --tests --target x86_64-pc-windows-msvc --no-run 2>&1 | Tee-Object $log
+          $alone = 'browser', 'conformance', 'canaries'
+          $files = Get-ChildItem crates/svrngs-node/tests -Filter *.rs | ForEach-Object BaseName
+          $dirs = Get-ChildItem crates/svrngs-node/tests -Directory | Where-Object { Test-Path (Join-Path $_.FullName main.rs) } | ForEach-Object Name
+          $failed = @()
+          foreach ($t in @($files) + @($dirs) | Where-Object { $_ -notin $alone }) {
+            $out = "logs/suite-$t.txt"
+            $p = Start-Process cargo -ArgumentList "test --locked -p svrngs-node --target x86_64-pc-windows-msvc --test $t" -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(600000)) {
+              taskkill /T /F /PID $p.Id | Out-Null
+              $failed += "$t (timed out after 10 minutes)"
+            } elseif ($p.ExitCode) { $failed += $t }
+            Get-Content "$out.err", $out | Tee-Object -Append $log
+          }
+          "failed: $($failed -join ', ')" | Tee-Object -Append $log
+          if ($failed) { exit 1 }
       # Each by name, uncaptured, so each failure is said as it happens,
       # its step's cap ending it or not.
       - name: cargo test, the node, browser
