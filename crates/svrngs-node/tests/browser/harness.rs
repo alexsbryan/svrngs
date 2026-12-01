@@ -250,23 +250,17 @@ pub fn trace_log() -> PathBuf {
 /// in the clear, as before.
 pub async fn relay() -> Server {
     traced();
-    let mut config = ServerConfig::default();
-    let mut relay = RelayServer::new(([127, 0, 0, 1], 0));
-    relay.access = std::sync::Arc::new(Presented);
-    config.relay = Some(relay);
-    let server = Server::spawn(config)
-        .await
-        .expect("a relay starts on 127.0.0.1");
+    let server = spawned().await;
     let inner = server.http_addr().expect("the relay serves HTTP");
     let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    FRONTS
-        .lock()
-        .unwrap()
-        .insert(inner, front.local_addr().unwrap());
+    let at = front.local_addr().unwrap();
+    FRONTS.lock().unwrap().insert(inner, at);
+    ROUTES.lock().unwrap().insert(at, inner);
     let ended = tokio_rustls::TlsAcceptor::from(tls());
     tokio::spawn(async move {
         while let Ok((mut asked, _)) = front.accept().await {
             let ended = ended.clone();
+            let inner = ROUTES.lock().unwrap()[&at];
             tokio::spawn(async move {
                 let (mut first, mut relay) =
                     ([0u8; 1], tokio::net::TcpStream::connect(inner).await?);
@@ -282,6 +276,39 @@ pub async fn relay() -> Server {
     });
     server
 }
+
+/// A relay [`relay`] started, stopped, started again at the address
+/// [`relay_url`] gave it: a new server behind the same front. Not at its old
+/// port: Windows held it for longer than a minute after the shutdown
+/// ("Only one usage of each socket address", os error 10048, run
+/// 46596187921), where Linux and the Mac take it again at once.
+pub async fn relay_again(gone: std::net::SocketAddr) -> Server {
+    let at = *FRONTS
+        .lock()
+        .unwrap()
+        .get(&gone)
+        .expect("a relay this file started");
+    let server = spawned().await;
+    let inner = server.http_addr().expect("the relay serves HTTP");
+    FRONTS.lock().unwrap().insert(inner, at);
+    ROUTES.lock().unwrap().insert(at, inner);
+    server
+}
+
+/// The relay server [`relay`] runs: on 127.0.0.1, letting [`Presented`] in.
+async fn spawned() -> Server {
+    let mut config = ServerConfig::default();
+    let mut relay = RelayServer::new(([127, 0, 0, 1], 0));
+    relay.access = std::sync::Arc::new(Presented);
+    config.relay = Some(relay);
+    Server::spawn(config)
+        .await
+        .expect("a relay starts on 127.0.0.1")
+}
+
+/// The relay each front passes a new connection to, by the front's address.
+static ROUTES: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAddr>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Who [`relay`] lets through: everyone, as iroh's relay does by default,
 /// each connection's token kept by the key that presented it ([`TOKENS`]).
