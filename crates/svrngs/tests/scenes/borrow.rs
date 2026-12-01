@@ -56,6 +56,9 @@ const TWO: Duration = Duration::from_secs(2);
 /// (borrow.mjs `cut`), to say it streams: before Stop, each answer; after
 /// it, Eli's past Mei's last, so hers ended while his went on.
 const CHANGES: usize = 10;
+/// How many of a page's last reads before Stop are looked at for a change,
+/// to say its answer still streams as Lin presses (100 ms apart).
+const STILL: usize = 5;
 const PROMPT: &str = "Describe a day at a small neighborhood library, from opening to closing.";
 
 /// The one error llama-server's own chat page raises, and the scene lets
@@ -345,6 +348,7 @@ async fn stops(c: &mut Cast) {
     let stop = format!("details:has(> summary[aria-label=\"Stop lending to {FILM}\"])");
     let ask = json!([{ "unfold": stop }, { "shot": "lin-ask", "say": "Lin stops lending to Film Club, and is asked once.", "at": stop }]);
     steps(&mut c.browsers, "lin", ask).await;
+    let from = crate::grapevine::mark(&c.lin);
     let cut = c
         .browsers
         .tell(json!({ "do": "cut", "who": "lin", "click": "Yes, stop lending", "in": format!("{FILM}:"), "watch": ["mei", "eli"], "ends": "mei", "changes": CHANGES }))
@@ -381,10 +385,44 @@ async fn stops(c: &mut Cast) {
         before(&mei) >= CHANGES && before(&eli) >= CHANGES,
         "both answers stream before Stop, {CHANGES} changes each"
     );
-    // Mei's answer ended: past its last change, Eli's changed CHANGES
-    // times while hers did not (the driver read until it did, or the hang
-    // guard): a count, so a slow host only makes it later. How soon after
-    // the press it ended is a reading against B5's bar.
+    // Still streaming as Lin pressed, so neither had ended by itself: each
+    // page's words changed among its last reads before the press.
+    for who in ["mei", "eli"] {
+        let lengths = cut["seen"][who]["lengths"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let last: Vec<i64> = (lengths.iter())
+            .filter(|l| l[0].as_i64().is_some_and(|t| t <= pressed))
+            .map(|l| l[1].as_i64().unwrap_or(0))
+            .collect();
+        let last = &last[last.len().saturating_sub(STILL)..];
+        assert!(
+            last.windows(2).any(|w| w[0] != w[1]),
+            "{who}'s answer still streams as Lin presses Stop: its last {STILL} reads before it {last:?}"
+        );
+    }
+    // Mei's answer ended BY THE STOP: the door on Lin's computer cut a use
+    // of the lend (door.rs `withdrawn`, "so it is cut"), waited for in its
+    // log inside the hang guard; an answer the model ended by itself leaves
+    // no such line. And it ended while Eli's went on: past Mei's last
+    // change, Eli's changed CHANGES times while hers did not (the driver
+    // read until it did, or the hang guard). Counts and states, no clock:
+    // how soon after the press it ended is a reading against B5's bar.
+    let mut cuts = door_cuts(&c.lin, from);
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        if !cuts.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        cuts = door_cuts(&c.lin, from);
+    }
+    assert!(
+        !cuts.is_empty(),
+        "the stop cut Mei's open answer: Lin's door cut no use of {LEND} within the hang guard; her log is {}",
+        c.lin.log().display()
+    );
+    eprintln!("L3: Lin's door: {cuts:#?}");
     let ended = last_after(&mei, 0).unwrap_or(0);
     let on = eli.iter().filter(|c| c.0 > ended).count();
     assert!(
@@ -396,6 +434,21 @@ async fn stops(c: &mut Cast) {
     );
     let ended = Duration::from_millis(u64::try_from(ended).unwrap_or(0));
     crate::timing::timing("film-club-answer-ended", ended, Some(TWO));
+}
+
+/// The door's cuts of a use of [`LEND`] in `lin`'s log past `from`: each
+/// line door.rs `withdrawn` traces as it cuts one (target `door`, at
+/// debug, as people.rs `TRACED` keeps it).
+fn door_cuts(lin: &Person, from: u64) -> Vec<String> {
+    let log = std::fs::read(lin.log()).unwrap_or_default();
+    let past = log
+        .get(usize::try_from(from).unwrap_or(0)..)
+        .unwrap_or_default();
+    let lend = format!("lend={LEND}");
+    (String::from_utf8_lossy(past).lines())
+        .filter(|l| l.contains("so it is cut") && l.contains(&lend))
+        .map(str::to_string)
+        .collect()
 }
 
 /// L4. Kim, in no group, pastes a link naming the library, its lend and
