@@ -1406,10 +1406,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A fetched file's copy out of the store and its sync each timed in their
 # trace, since Windows took 28 s to export 100 MiB (+4). 30,163. Drawn so
 # far: +533. Left: +267.
+# A fetched file copied out of the store as one export, in 1 MiB writes,
+# not by BlobReader, which started an export again at each pause: Windows
+# took 29 s for 100 MiB, Linux 0.4 s, now 0.06 s (+10; its pass took the
+# item type in with the store's import and the copy's range as one line).
+# 30,173. Drawn so far: +543. Left: +257.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30164,
+    ".": 30174,
 
     "js": 9077,
 

@@ -64,7 +64,8 @@ impl Root {
         let mut options = cap_std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         let file = self.0.open_with(&partial, &options)?;
-        let mut file = tokio::fs::File::from_std(file.into_std());
+        let file = tokio::fs::File::from_std(file.into_std());
+        let mut file = tokio::io::BufWriter::with_capacity(1 << 20, file);
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut reader =
             tokio::io::BufReader::with_capacity(1024 * 1024, reader.take(size.saturating_add(1)));
@@ -73,7 +74,7 @@ impl Root {
         let copy_ms = began.elapsed().as_millis();
         let wrote = match copied {
             Ok(n) if n == size => match file.flush().await {
-                Ok(()) => file.sync_all().await,
+                Ok(()) => file.get_ref().sync_all().await,
                 Err(e) => Err(e),
             },
             Ok(n) => {

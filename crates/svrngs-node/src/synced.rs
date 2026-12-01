@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use iroh_blobs::api::TempTag;
+use iroh_blobs::api::{proto::ExportRangesItem as Item, TempTag};
 use iroh_blobs::Hash;
 use n0_future::{BufferedStreamExt as _, StreamExt as _};
 use notify::event::{AccessKind::Close, AccessMode, EventKind::Access};
@@ -721,6 +721,21 @@ impl Folders {
         (hold, unwritten, waiting)
     }
 
+    /// Blob `hash` as one export of the store, `size` bytes and one past, so
+    /// a longer blob is told: not iroh-blobs' `BlobReader`, which starts an
+    /// export again whenever its stream pauses, so on Windows a 100 MiB file
+    /// took 29 s to copy out (focus run 46601295961, `copy_ms=29045`).
+    /// Fused: a reader may ask past the end, which its generator panics on.
+    fn exported(&self, hash: Hash, size: u64) -> impl tokio::io::AsyncRead + Unpin {
+        let all = 0..size.saturating_add(1);
+        let items = self.store.blobs().export_ranges(hash, all).stream().fuse();
+        tokio_util::io::StreamReader::new(Box::pin(items.filter_map(|item| match item {
+            Item::Data(leaf) => Some(Ok(leaf.data)),
+            Item::Size(_) => None,
+            Item::Error(e) => Some(Err(std::io::Error::other(e))),
+        })))
+    }
+
     /// `p`'s version fetched from a member standing in the group, its
     /// writer first, and written at `at`; held from the store's sweep by
     /// the tag it answers with, or why not, said ([`Unfetched`]).
@@ -752,7 +767,7 @@ impl Folders {
         let wrote = root
             .copy(
                 Path::new(p.path.as_str()),
-                self.store.blobs().reader(hash),
+                self.exported(hash, p.size),
                 expected,
                 p.size,
             )
