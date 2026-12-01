@@ -325,6 +325,8 @@ jobs:
           "SVRNGS_TEST_SITE=$PWD\site" | Out-File -Append $env:GITHUB_ENV
           npm ci --prefix web
           npx --prefix web playwright install chromium webkit
+          # The playback tests make their film with ffmpeg, which the image lacks.
+          choco install ffmpeg -y --no-progress
       - name: the test, traced
         continue-on-error: true
         env:
