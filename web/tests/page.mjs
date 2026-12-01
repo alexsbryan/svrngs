@@ -338,7 +338,7 @@ function longPage() {
 // context keeps what the page stores there, so a browser closed and
 // launched again on it finds the page's store and worker as a phone's
 // does when it opens the browser again. With `device`, one of
-// Playwright's by name, the engine is that device in place of its own
+// Playwright's by name or a descriptor, the engine is that device in place of its own
 // (Demo B's Android phones: Chromium as a Pixel 7). With `args`, the
 // browser's own flags (arch-peer (a): Chromium told a page is public).
 // `unopened`: a context svrngs opened no host in, as a browser no open
@@ -385,7 +385,7 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
     process.exit(3);
   }
   const named = as ?? ENGINES[engine];
-  const device = named ? pw.devices[named] : {};
+  const device = typeof named === 'object' ? (named ?? {}) : named ? pw.devices[named] : {};
   let made;
   try {
     const flags = engine === 'chromium' ? [...IGNORING, ...(args ?? [])] : args;

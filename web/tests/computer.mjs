@@ -17,10 +17,15 @@ const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
 const origin = pageAt(server);
 const link = `${origin}#${args.token}`;
-// A Mac or Linux computer, which the line is for. Chromium as itself, as the
-// host it runs on: Playwright's 'Desktop Chrome' says Windows NT 10.0 in its
-// user agent, and Windows is offered no line (computer.js `lines`).
-const DESKTOP = { chromium: null, webkit: 'Desktop Safari' };
+// A Mac or Linux computer, which the line is for, and Windows is offered
+// none (computer.js `lines`): Chromium said to be a Mac's, since as itself it
+// is its host's, which on Windows was offered no line (run 46579519201), and
+// Playwright's 'Desktop Chrome' says Windows NT 10.0 in its user agent.
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
+const DESKTOP = {
+  chromium: { userAgent: `${MAC} (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36` },
+  webkit: 'Desktop Safari',
+};
 const logs = [];
 const requests = [];
 
@@ -28,15 +33,16 @@ const requests = [];
 // whether it is in, and what copying the line put on the clipboard.
 async function opened(device) {
   const { context, close } = await launch(args.engine, { device });
+  const who = typeof device === 'string' ? device : 'computer';
   try {
     if (args.engine === 'chromium')
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     context.on('request', (r) =>
       requests.push({ url: r.url(), headers: r.headers(), body: r.postData() }),
     );
-    context.on('console', (m) => logs.push(`${device} ${m.type()}: ${m.text()}`));
+    context.on('console', (m) => logs.push(`${who} ${m.type()}: ${m.text()}`));
     const page = await context.newPage();
-    page.on('pageerror', (e) => logs.push(`${device} pageerror: ${e}`));
+    page.on('pageerror', (e) => logs.push(`${who} pageerror: ${e}`));
     await page.goto(link);
     await page.waitForSelector('#status.good, #status.bad, #join:not([hidden])', {
       timeout: 90_000,
