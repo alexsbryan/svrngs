@@ -72,10 +72,9 @@ const ROW: &str = "#lent li:has(> details[aria-label=\"model\"])";
 const FOLD: &str = "details[aria-label=\"model\"]";
 const HOLD: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
 const CHANGE: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(> summary:text-is(\"Change end time\"))";
-/// What the door traces when a use outlives a lock's grace and is cut
-/// (svrngs-node door/mine.rs `past_grace`).
-/// door/mine.rs `past_grace`'s trace, which says `past=true` only when it
-/// cuts.
+/// What the door traces as it decides whether a use outlives a lock's
+/// grace (svrngs-node door/mine.rs `past_grace`), on every sweep: it cuts
+/// only where the trace says `own=false`, `held=Lock` and `past=true`.
 const CUT: &str = "a use cut once its lender's lock is past its grace";
 
 /// The grace a lock gives what was open: the door's own measure of "a
@@ -369,7 +368,12 @@ fn log_between(person: &Person, from: usize, to: Option<usize>) -> String {
 fn cuts<'a>(log: &'a str, lend: &str) -> Vec<&'a str> {
     let of = format!("lend={lend} ");
     log.lines()
-        .filter(|l| l.contains(CUT) && l.contains(" past=true") && l.contains(&of))
+        .filter(|l| l.contains(CUT) && l.contains(&of))
+        .filter(|l| {
+            [" own=false", " held=Lock", " past=true"]
+                .iter()
+                .all(|w| l.contains(w))
+        })
         .collect()
 }
 
@@ -877,13 +881,15 @@ async fn expires(c: &mut Cast) {
 /// Lin's home is never counted (door/limit.rs), so where Sam's or Bo's was,
 /// the refusal could not be judged here.
 async fn one_place(c: &mut Cast) {
-    let number = format!("{FOLD} input[type=number]");
+    // More settings' own field: Film Club's link has one of its own above it.
+    let more = format!("{FOLD} details:has(> summary:text-is(\"More settings\"))");
+    let number = format!("{more} input[type=number]");
     steps(
         &mut c.browsers,
         "lin",
         json!([
             { "unfold": FOLD },
-            { "unfold": format!("{FOLD} details:has(> summary:text-is(\"More settings\"))") },
+            { "unfold": more },
             { "fill": number, "value": "2" },
             { "click": "Let in this many", "at": FOLD },
         ]),
@@ -892,7 +898,16 @@ async fn one_place(c: &mut Cast) {
     let end = now() + 30.0;
     while limit(&c.lin, LEND).map(|l| l.get()) != Some(2) {
         if now() > end {
-            late("Lin's limit of 2 is not kept 30 s after Let in this many").await;
+            let said = steps(
+                &mut c.browsers,
+                "lin",
+                json!([{ "wait": ".", "within": 1_000 }]),
+            )
+            .await;
+            late(format!(
+                "Lin's limit of 2 is not kept 30 s after Let in this many; her page: {said:?}"
+            ))
+            .await;
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
