@@ -139,6 +139,8 @@ async function main() {
   };
   const want = {
     host: 'sam',
+    // The post an event keeps is its first, Sam's in this group (events.js `original`).
+    post: posted,
     what: 'dinner',
     when: 'Friday 7',
     where: 'the house',
