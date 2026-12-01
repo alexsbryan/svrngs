@@ -37,7 +37,9 @@ system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's 
 test finds what it needs on `PATH` or by an environment variable the image
 sets. On another computer, a step whose test finds something missing says
 never-ran with what was missing and how to get it, and the check exits 1
-on it: an absence is never a pass.
+on it: an absence is never a pass. A step's time short of its limit is
+none of these verdicts: it is a row on the scoreboard ("The scoreboard", below), which warns
+and never fails.
 
 On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `.nvmrc`'s Node from nvm when the shell's is another, and says so.
@@ -187,6 +189,39 @@ a developer runs it (incremental on; cheap steps 27 s, clippy 12 s, tests
 one after another is most of `tests`: 104 s at a load of 35, of which 41 s the
 browser binary's one deterministic test, which builds the page. Before, the
 change reached every slow step, about 25 min.
+
+### The scoreboard
+
+A time is logged, not asserted (the operator, 2026-11-30: "If we need
+timings we log them throughout the whole suite and look at them like a
+scoreboard with percentiles. Failures are significant; under load we can hit
+warnings; most of the time we should be green."). Every step check.sh runs,
+`--fast` included, appends a row to `target/scoreboard/runs.tsv`, which git
+ignores: when the run began (UTC), the commit, the host, the 1-minute load
+at the step's end, the step, its verdict and its seconds. Beside it goes a
+`reading` row for each line of the step's output of the form `TIMING <test>
+<what> <seconds>s (line <bar>s)`, which a test prints for a time it no
+longer asserts (the line part is optional), and for the ceiling canary's
+`CEILING idle round` reading.
+
+A whole or `--touched` run ends with `python3 scripts/scoreboard.py`, the
+board: each step and reading of that run, its seconds beside the p50 and p95
+of the same host's earlier passing rows of that name, n, and the load. A row
+past p95, or a reading past its own line, says `WARNING`; under 5 earlier
+rows it says `no history` and judges nothing against p95. Run it by hand for
+the last run, or with `--all` for every name's percentiles on this host.
+
+A warning fails nothing: the board always exits 0 with a file to read. It
+is a question for a person (was the host loaded? did this commit slow
+it?), and a run that is green most of the time is the bar. A failure is a
+claim the code broke, so a time belongs in a test's assertion only when
+missing it is a fault whatever the host's load; otherwise it is a reading
+here. A step's limit (`slowest` in check.sh) is still a constant, since a
+fresh clone has no history. When a person sets a limit or a test's line from
+the board, they copy what they read (`scoreboard.py --all`, and the rows it
+rests on) into `demo/runs/scoreboard/<date>/README.md` with the host and
+why, and cite it where the number lives, as the step limits cite
+`demo/runs/step-limit/`.
 
 ## The release tier
 

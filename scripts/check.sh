@@ -58,20 +58,36 @@ slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246
 # TERM, or a Ctrl-C, is passed on to the step running.
 set -m
 trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
+# Each verdict a row of target/scoreboard/runs.tsv, which git ignores, and
+# each reading a row beside it: a test's `TIMING <test> <what> <s>s (line
+# <bar>s)`, for a time it no longer asserts, as its helper keeps it in
+# target/timings/<step>.txt (a passing Rust test's output is not shown),
+# and the ceiling canary's CEILING line from the step's output. Its columns: the run's start (UTC), the
+# commit, the host, the 1-minute load at the step's end, the name, the
+# verdict or `reading`, the seconds, and a reading's own line if it gives
+# one. scripts/scoreboard.py reads it (docs/CHECKS.md, "The scoreboard").
+run_began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+rm -rf target/timings; mkdir -p target/scoreboard
 # A step the touched tier leaves out (`--touched`, below) is said so, and
 # scripts/touched.py says why: untouched, or folded into `tests`.
 reached() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
 step() {  # step <name> <command...>
   reached "$1" || { echo "not run    $1: as scripts/touched.py planned, above"; return; }
-  local name=$1 began=$SECONDS limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
   wait $running; status=$?; { kill -TERM -$watch; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
-  if [ $status = 0 ] && [ -s "$unran" ]; then echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
-  elif [ $status = 0 ] && [ -s "$unjudged" ]; then echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
-  elif [ $status = 0 ]; then echo "passed     $name ($((SECONDS - began)) s)"
-  elif ((SECONDS - began >= limit)); then echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
-  else echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
+  if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
+  elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
+  elif [ $status = 0 ]; then verdict=passed; echo "passed     $name ($((SECONDS - began)) s)"
+  elif ((SECONDS - began >= limit)); then verdict=failed; echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
+  else verdict=failed; echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
+  awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) '
+    BEGIN { print run, commit, host, load, name, verdict, took, "" }
+    FILENAME != ARGV[1] && /^TIMING / { s = $0; sub(/^TIMING /, "", s); sub(/ WARNING.*/, "", s); bar = ""
+      if (match(s, / \(line [0-9.]+s\)$/)) { bar = substr(s, RSTART + 7, RLENGTH - 9); s = substr(s, 1, RSTART - 1) }
+      if (match(s, / [0-9.]+s$/)) print run, commit, host, load, substr(s, 1, RSTART - 1), "reading", substr(s, RSTART + 1, RLENGTH - 2), bar }
+    sub(/^CEILING idle round at 25 x 10,000: /, "") { print run, commit, host, load, "ceiling idle round", "reading", $0 + 0, "" }' /tmp/svrngs-check.$$ "target/timings/$name.txt" 2>/dev/null >>target/scoreboard/runs.tsv
 }
 step "principles pinned"  python3 scripts/principles_check.py
 step "lean and RUST_ARCH" python3 scripts/lean_check.py
@@ -99,8 +115,8 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -253,4 +269,6 @@ step "internet" cargo test -p svrngs --test internet
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 rm -f /tmp/svrngs-check.$$; echo "note       took $SECONDS s in all"
+# This run beside this host's earlier ones; a warning there fails nothing.
+python3 scripts/scoreboard.py
 exit $failed

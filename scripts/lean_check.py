@@ -1405,10 +1405,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # explicit nullish checks then cost 3 JavaScript (9,172), inside +115.
 # Asking whose a request is only of a held lend then cost 1 (30,229),
 # inside +300.
+# The operator's raise of 2026-11-30 ("approve", to about +37), for the
+# scoreboard their ruling of that day asks for (.canon, can-831cdf60283f):
+# no test fails on a time load can move, so times are logged across the
+# suite and read with percentiles. +40 as built: 9 in check.sh, each
+# verdict and reading a row of target/scoreboard/runs.tsv, and 31 in
+# scripts/scoreboard.py, the board. The 3 past 37 say where the file is
+# written when there is none. It replaces no code: slowest() stays, since
+# a fresh clone has no history. 30,269, the cap one past it.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30230,
+    ".": 30270,
 
     "js": 9173,
 
