@@ -45,22 +45,33 @@ async function serve(name, at) {
   return server;
 }
 // What an engine lacks of what the page needs, asked of a blank page in
-// it: Ed25519 in WebCrypto, which the page signs with, and
-// RTCPeerConnection, its direct path's. Playwright's WebKit on Windows
-// refused the page's every signature ("SIGN: refused: The operation is not
-// supported", run 46579519201) and had no RTCPeerConnection (run
-// 46550434905); a test needing one there says it could not judge
-// (harness.rs `unable`). Only NotSupportedError counts as lacking: a key
-// refused otherwise, or no `crypto.subtle` here, lacks nothing, and the
-// tests run.
+// it: Ed25519 signing in WebCrypto, a private key imported as a JWK and a
+// message signed, as the page signs (web/sign.js), and RTCPeerConnection,
+// its direct path's. Playwright's WebKit on Windows refused the page's
+// every signature ("SIGN: refused: The operation is not supported", run
+// 46579519201), though it imports a public key to verify (run 46596187921),
+// and has no RTCPeerConnection (run 46550434905); a test needing one there
+// says it could not judge (harness.rs `unable`). Only NotSupportedError
+// counts as lacking: a key refused otherwise, or no `crypto.subtle`, lacks
+// nothing, and the tests run. The key's seed is 32 sevens.
 async function lacking(name) {
   const browser = await types[name].connect(servers[name].wsEndpoint());
   try {
     const page = await browser.newPage();
     return await page.evaluate(async () => {
       const lacks = typeof RTCPeerConnection === 'function' ? [] : ['RTCPeerConnection'];
-      const jwk = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
-      const refused = await crypto.subtle?.importKey('jwk', jwk, 'Ed25519', false, ['verify']).then(
+      const d = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc';
+      const jwk = {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        d,
+        x: '6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw',
+      };
+      const signed = async () => {
+        const key = await crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['sign']);
+        await crypto.subtle.sign('Ed25519', key, new Uint8Array([1]));
+      };
+      const refused = await (crypto.subtle ? signed() : Promise.resolve()).then(
         () => null,
         (/** @type {Error} */ e) => e.name,
       );
