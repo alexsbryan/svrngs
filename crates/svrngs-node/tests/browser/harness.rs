@@ -155,7 +155,7 @@ static FRONTS: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAdd
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// The relay's, the doors' and the nodes' debug lines, every test's that
-/// this binary runs, kept in `target/traces/<binary>.log`, so a miss in a
+/// this binary runs, kept in `target/traces/<binary>[-<step>].log`, so a miss in a
 /// full check can be read after (bash-film-load): which ranges reached a
 /// door, and whether the relay dropped a browser's socket; and the
 /// record's, the folders' and the round's, so a line carried to one
@@ -177,8 +177,15 @@ fn traced() {
     });
 }
 
+/// `target/traces/<binary>[-<step>].log`: one a step, so a binary two
+/// steps run (conformance: its canary, then playback) keeps both.
 pub fn trace_log() -> PathBuf {
-    repo().join(format!("target/traces/{}.log", env!("CARGO_CRATE_NAME")))
+    let step =
+        std::env::var("SVRNGS_STEP").map_or(String::new(), |s| format!("-{}", s.replace(' ', "-")));
+    repo().join(format!(
+        "target/traces/{}{step}.log",
+        env!("CARGO_CRATE_NAME")
+    ))
 }
 
 /// iroh's relay server on 127.0.0.1, plain HTTP: no TLS, no QUIC, behind a

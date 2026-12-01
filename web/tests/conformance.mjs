@@ -226,9 +226,26 @@ try {
     if (response && !response.ok())
       throw new Error(`the lend's document at ${at} answered ${response.status()}`);
   };
-  const ready = () => page.waitForFunction(() => window.conformance, null, { timeout: 60_000 });
+  // The lend's own scripts answered 404 end `ready` at once, by address:
+  // the canary's checks would never run, and waiting says nothing more.
+  let lost = () => {};
+  let label = '';
+  context.on('response', (r) => {
+    if (r.status() === 404 && r.request().resourceType() === 'script' && r.url().includes(label))
+      lost(
+        new Error(
+          `the lend's script ${r.url()} answered 404, ${r.fromServiceWorker() ? 'by' : 'not by'} the worker`,
+        ),
+      );
+  });
+  const ready = () =>
+    Promise.race([
+      page.waitForFunction(() => window.conformance, null, { timeout: 60_000 }),
+      new Promise((_, no) => (lost = no)),
+    ]);
   const out = {};
   for (const lend of args.lends) {
+    label = lend.label;
     if (phone) {
       await page.goto('about:blank');
       await page.goto(`${pageOrigin}#${args.token}`);
@@ -297,7 +314,7 @@ try {
   // What the browser asked and was answered since the last lend's checks
   // began, beside its console: the request that failed is the evidence.
   console.error(
-    `the page did not finish: ${e}\nrequests:\n${sent.join('\n')}\nconsole:\n${logs.join('\n')}`,
+    `the page did not finish: ${e}\nrequests:\n${sent.join('\n')}\nmemory:\n${memory.join('\n')}\nthe page's host was asked:\n${(server?.asked ?? []).join('\n')}\nconsole:\n${logs.join('\n')}`,
   );
   process.exitCode = 1;
 } finally {

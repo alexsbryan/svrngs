@@ -29,6 +29,8 @@ mod harness;
 #[path = "browser/load.rs"]
 #[allow(dead_code)]
 mod load;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 
 use std::path::Path;
 use std::process::Stdio;
@@ -553,6 +555,14 @@ fn opens(way: Way, g: &Group) -> Value {
 /// The browser half run with `args`, opened as `opens` says: what it saw,
 /// its one JSON line.
 async fn browse(args: &Value, opens: &Value) -> Value {
+    browsed(args, opens)
+        .await
+        .unwrap_or_else(|why| panic!("the browser half failed {why}"))
+}
+
+/// [`browse`], or why the browser half failed: its exit and its stderr,
+/// which names the request that failed (web/tests/conformance.mjs `sent`).
+async fn browsed(args: &Value, opens: &Value) -> Result<Value, String> {
     let out = tokio::process::Command::new("node")
         .arg(repo().join("web/tests/conformance.mjs"))
         .arg(args.to_string())
@@ -561,31 +571,133 @@ async fn browse(args: &Value, opens: &Value) -> Value {
         .output()
         .await
         .expect("node runs: the browser tests need Node 24 or later");
-    assert!(
-        out.status.success(),
-        "the browser half failed ({}):\n{}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr)
-    );
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("({}):\n{stderr}", out.status));
+    }
     let stdout = String::from_utf8_lossy(&out.stdout);
-    serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap()
+    Ok(serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap())
+}
+
+/// One WebKit run at a time: both ways share one Playwright WebKit
+/// (web/tests/page.mjs `launch`, SVRNGS_BROWSERS), and each moves 64 MiB
+/// bodies, so two at once put the Mac under memory pressure, and WebKit
+/// ended their workers (a whole check of 2026-11-30). Its log of WebKit's
+/// lines is then this run's alone.
+static ONE_WEBKIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The line in `log`, WebKit's own (macOS `log stream` of its subsystem),
+/// that says Playwright's WebKit ended a page or worker process for memory
+/// pressure: `Suspended WebProcess is exiting due to memory pressure`, from
+/// a `WebContent.Development` process, Playwright's build, never Safari's
+/// or another app's on this Mac. A worker ended so ends the request it was
+/// answering (`ServiceWorkerFetchTask::contextClosed`) and WebKit sends it
+/// to the network: a run with this line could not judge the lend; one
+/// without it failed.
+fn ended_for_memory(log: &str) -> Option<&str> {
+    log.lines().find(|l| {
+        l.contains("com.apple.WebKit.WebContent.Development")
+            && l.contains("exiting due to memory pressure")
+    })
+}
+
+/// WebKit's lines in `log` that say what it did with its workers and its
+/// memory, to print beside a failure.
+fn webkit_said(log: &str) -> String {
+    let said = [
+        "memory pressure",
+        "contextClosed",
+        "didNotHandle",
+        "cannotHandle",
+    ];
+    let lines: Vec<&str> = (log.lines())
+        .filter(|l| said.iter().any(|s| l.contains(s)))
+        .collect();
+    lines[lines.len().saturating_sub(40)..].join("\n")
+}
+
+/// A WebKit run's log of WebKit's own lines, `log stream` of its subsystem
+/// into `at`, for as long as the stream is held.
+fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
+    tokio::process::Command::new("/usr/bin/log")
+        .args(["stream", "--style", "compact", "--predicate"])
+        .arg("subsystem == \"com.apple.WebKit\"")
+        .stdout(std::fs::File::create(at).unwrap())
+        .kill_on_drop(true)
+        .spawn()
+        .ok()
+}
+
+mod ended_for_memory {
+    use super::*;
+    /// Lines of the run of 2026-11-30 01:15Z, as `log stream` printed them.
+    const ENDED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.WebContent.Development[40534:44f5e26] [com.apple.WebKit:Process] 0x10c058100 - [sessionID=9223372036854775811] WebProcess::initializeWebProcess: Suspended WebProcess is exiting due to memory pressure";
+    const CLOSED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.Networking.Development[40506:44f5cd1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=549] ServiceWorkerFetchTask::contextClosed: (m_isDone=0, m_wasHandled=0)";
+    const WARNED: &str = "2026-11-30 17:15:33.081 Df Messages[1275:297b] [com.apple.WebKit:MemoryPressure] Received memory pressure event: 2, system vm pressure critical: 0";
+
+    #[test]
+    fn a_worker_ended_for_memory_is_the_line_that_says_so() {
+        let log = [WARNED, ENDED, CLOSED].join("\n");
+        assert_eq!(ended_for_memory(&log), Some(ENDED));
+    }
+
+    #[test]
+    fn a_request_closed_with_no_process_ended_for_memory_is_no_evidence() {
+        assert_eq!(ended_for_memory(&[WARNED, CLOSED].join("\n")), None);
+        let safari = ENDED.replace("WebContent.Development", "WebContent");
+        assert_eq!(ended_for_memory(&safari), None);
+    }
 }
 
 async fn conformance(way: Way, engine: Engine) {
     // Every door's `carriage` lines (u5-11) are kept with the relay's, in
-    // `target/traces/conformance.log`, by the harness's `relay()`: one
-    // subscriber a binary, so this binary sets none of its own.
+    // `target/traces/conformance-<step>.log`, by the harness's `relay()`:
+    // one subscriber a binary, so this binary sets none of its own.
+    let webkit = matches!(engine, Engine::Webkit);
+    let _alone = if webkit {
+        Some(ONE_WEBKIT.lock().await)
+    } else {
+        None
+    };
+    let kept = repo().join("target/conformance");
+    std::fs::create_dir_all(&kept).unwrap();
+    let logged = kept.join(format!("{}-webkit.log", way.as_str()));
+    let _stream = webkit.then(|| webkit_log(&logged)).flatten();
     let began = load::load().await;
     let relay = relay().await;
     let g = group(&relay).await;
     let api = g.alex.api_addr();
-    let ran = browse(
+    let ran = browsed(
         &browser_args(way, engine, &g, &relay).await,
         &opens(way, &g),
     )
     .await;
-    let kept = repo().join("target/conformance");
-    std::fs::create_dir_all(&kept).unwrap();
+    // A failure is judged on evidence: WebKit's own line that it ended a
+    // worker for memory pressure in this run says could-not-judge, quoted;
+    // without it, the failure stands, WebKit's lines printed beside it.
+    let judged = |why: String| {
+        if !webkit {
+            panic!("{why}");
+        }
+        // `log stream` writes as it reads: a second for its last lines.
+        std::thread::sleep(Duration::from_secs(1));
+        let log = std::fs::read_to_string(&logged).unwrap_or_default();
+        match ended_for_memory(&log) {
+            Some(line) => unjudged::unjudged(&format!(
+                "conformance {} webkit: WebKit ended a worker for memory pressure: {line}",
+                way.as_str()
+            )),
+            None => panic!(
+                "{why}\nWebKit's own lines ({}):\n{}",
+                logged.display(),
+                webkit_said(&log)
+            ),
+        }
+    };
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(why) => return judged(format!("the browser half failed {why}")),
+    };
     std::fs::write(
         kept.join(format!("{}-{}.json", way.as_str(), engine.as_str())),
         format!("{ran:#}"),
@@ -634,11 +746,17 @@ async fn conformance(way: Way, engine: Engine) {
         &table,
     )
     .unwrap();
-    assert!(
-        failed.is_empty(),
-        "routes failed, the host at {began} on {cores} cores:\n{}\n{shown:#}",
-        failed.join("\n")
-    );
+    if !failed.is_empty() {
+        // Each lend's samples and what the page's host was asked, whole.
+        let lends = ["sam", "bo"].map(|who| {
+            let lend = &ran["lends"][who];
+            json!({ "who": who, "memory": lend["memory"], "asked": lend["asked"] })
+        });
+        return judged(format!(
+            "routes failed, the host at {began} on {cores} cores:\n{}\n{shown:#}\n{lends:#?}",
+            failed.join("\n")
+        ));
+    }
 
     // Neither lend's cookie reaches the other's requests; Bo's door names
     // Alex's key, the computer's or the phone's; the secret is the
