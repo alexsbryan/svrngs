@@ -2283,6 +2283,10 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let ada = node(ada_dir.path(), &relay, &signing(7)).await;
     let bo = standing(bo_dir.path(), &relay, &ada, 7, "bo").await;
     let row = |port: u16| format!("#running li:has-text('localhost:{port}')");
+    // Kept running where a Keeper runs (plan/words.rs `shared_while`: Linux
+    // and the Mac), and offered only there: Windows has none yet, and its
+    // run waited for the offer (run 46596187921).
+    let keeps = cfg!(any(target_os = "linux", target_os = "macos"));
     let press = |port: u16| json!([format!("{} button", row(port)), null, true]);
     let fill = |port: u16, n: &str, v: &str| json!([format!("{} input[name={n}]", row(port)), v]);
     // A person ticks who can open it before lending it (SCOPE_PARALLEL.md:
@@ -2309,7 +2313,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
             // row, by its fold's name, offers to keep it running: lent by
             // hand, it is shared only while it runs (plan/words.rs
             // `shared_while`).
-            "after": ["#lent li:has(> details[aria-label='chores'])", "Keep it running"],
+            "after": ["#lent li:has(> details[aria-label='chores'])", if keeps { "Keep it running" } else { "Lent to this group." }],
             "text": true,
         }),
     )
@@ -2380,10 +2384,11 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         "a found row runs nothing; its lend's row offers that:\n{page}"
     );
     let offered = seen["later"][0].as_str().unwrap_or_default();
+    let keep =
+        "can open it only while it’s running. svrngs can keep it running, even after a restart.";
     assert!(
-        offered.starts_with("chores: lent to ")
-            && offered.contains("can open it only while it’s running. svrngs can keep it running, even after a restart."),
-        "chores' row offers to keep it running:\n{seen:#}"
+        offered.starts_with("chores: lent to ") && offered.contains(keep) == keeps,
+        "chores' row offers to keep it running where a Keeper runs, and only there:\n{seen:#}"
     );
     for lent in ["jellyfin", "chores"] {
         assert!(
