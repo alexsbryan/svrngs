@@ -8,6 +8,8 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 use on_wire::http;
 
 use std::path::PathBuf;
@@ -151,13 +153,16 @@ async fn the_keeper_removes_and_the_removed_computer_is_told() {
 
     assert_eq!(ask(&sam, REMOVALS_ROUTE, "bo").await, (200, Outcome::Out));
     assert!(!stands(&sam, 3), "Bo is out on Sam's copy");
-    let told = tokio::time::timeout(Duration::from_secs(10), async {
+    let told = tokio::time::timeout(timing::HANG_GUARD, async {
         while stands(&bo, 3) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
     .await;
-    assert!(told.is_ok(), "Bo's computer was told its cut within 10 s");
+    assert!(
+        told.is_ok(),
+        "Bo's computer was told its cut within the hang guard"
+    );
     assert!(bo
         .rail()
         .register(NS)
@@ -450,8 +455,9 @@ mod leave_race {
         outcome
     }
 
-    /// Whether `node`'s copy holds `seed`'s key cut, polled for up to 10 s:
-    /// the cut was already sent, by the wake its write made.
+    /// Whether `node`'s copy holds `seed`'s key cut, polled inside the hang
+    /// guard (common/timing.rs): the cut was already sent, by the wake its
+    /// write made, and load only makes it later.
     async fn holds_cut(node: &Node, seed: u8) -> bool {
         let cut = || {
             node.rail()
@@ -460,7 +466,7 @@ mod leave_race {
                 .removed
                 .contains_key(&actor_of(&signing(seed)))
         };
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(super::timing::HANG_GUARD, async {
             while !cut() {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }

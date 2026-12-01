@@ -20,6 +20,8 @@ use on_wire::{bridge_as, http, start, Answer};
 // A lent service keeping what it is sent.
 #[path = "common/keeping.rs"]
 mod keeping;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -3758,8 +3760,13 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
         (200, json!({ "count": 1 }))
     );
     let card = json!({ "rows": [{ "id": "c1", "title": "milk" }], "more": false });
+    // Waited for under the round's own interval, three quarters of it, so
+    // a card carried by the next timed round instead of the woken one is
+    // not taken for it; how soon is a reading (common/timing.rs).
+    let within = svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL * 3 / 4;
+    let began = std::time::Instant::now();
     let mut seen = Value::Null;
-    for _ in 0..100 {
+    while began.elapsed() < within {
         seen = sql(ben, &origin_b, read.clone()).await.1;
         if seen == card {
             break;
@@ -3768,8 +3775,9 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
     }
     assert_eq!(
         seen, card,
-        "Ana's card on Ben's copy within 10 s, by the round her write woke"
+        "Ana's card on Ben's copy within {within:?}, by the round her write woke"
     );
+    timing::timing("woken-round-carried", began.elapsed(), None);
     for node in &nodes {
         node.net().close().await;
     }

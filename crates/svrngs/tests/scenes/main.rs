@@ -32,6 +32,8 @@ mod common;
 // Where llama-server and the model are, for the scene that runs one.
 #[path = "../../../svrngs-node/tests/common/model.rs"]
 mod model;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 /// A scene played once, judged ([`people::judged`]) in its place,
 /// `target/scenes/<scene>-chromium`, by the name the gate's "scenes" step

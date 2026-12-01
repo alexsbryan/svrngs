@@ -190,7 +190,8 @@ async fn ports(engine: Engine) {
         seen["all"].to_string().contains(line),
         "Bo's page lists Ana's walkie as acting as him: {seen:#}"
     );
-    let free = tokio::time::timeout(Duration::from_secs(10), async {
+    // A hang guard (common/timing.rs): load only makes the port free later.
+    let free = tokio::time::timeout(crate::timing::HANG_GUARD, async {
         while UdpSocket::bind(walkie).await.is_err() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
