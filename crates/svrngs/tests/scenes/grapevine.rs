@@ -256,25 +256,28 @@ async fn grapevine(engine: Engine) {
     .await;
 
     // 12. Jo's svrngs restarts, as an upgrade or a crash restarts it, and
-    // Sam asks again at once: the ask reaches Jo's copy by the round it
-    // woke, not at Sam's next timed round (`DEFAULT_RING_SYNC_INTERVAL`);
-    // how soon is a reading against a restart's bound.
+    // Sam asks again at once: the ask reaches Jo's copy by a round it woke,
+    // never a timed one (`DEFAULT_RING_SYNC_INTERVAL`), as each computer's
+    // log says ([`no_timed_round`]); how soon is a reading against a
+    // restart's bound.
+    let marks = [mark(&sam), mark(&jo), mark(&kim)];
     let jo = scene.again(jo, &[]).await;
     tell(&mut browsers, json!({ "do": "press", "who": "sam", "within": [["section", "Ask your groups"], ["div.kind", "tool"]],
         "fill": { "What": "ladder", "When": "Sunday" }, "select": { "In": "1400 Page", "How far": "One ring away" }, "button": "Ask" })).await;
     let t0 = std::time::Instant::now();
     while !record(&jo, &page).await.contains("ladder") {
-        if t0.elapsed() >= BEFORE_THE_ROUND {
+        if t0.elapsed() >= crate::timing::HANG_GUARD {
             let log = sam.log();
-            panic!("Sam's ask is not in Jo's copy {BEFORE_THE_ROUND:?} after Jo restarted, before Sam's next timed round; Sam's log is {}", log.display());
+            panic!("Sam's ask is not in Jo's copy within the hang guard after Jo restarted; Sam's log is {}", log.display());
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
-    crate::timing::timing(
-        "redialed-after-a-restart",
-        t0.elapsed(),
-        Some(RESTARTED_WITHIN),
+    let took = t0.elapsed();
+    no_timed_round(
+        &[(&sam, marks[0]), (&jo, marks[1]), (&kim, marks[2])],
+        "Sam's ask",
     );
+    crate::timing::timing("redialed-after-a-restart", took, Some(RESTARTED_WITHIN));
     drop((running, sam, jo, kim));
 }
 
@@ -287,11 +290,54 @@ pub(crate) const RESTARTED_WITHIN: std::time::Duration = std::time::Duration::fr
     2 * svrngs_node::dial::DIAL_WITHIN.as_secs() + svrngs_node::iroh::ANSWERED_WITHIN.as_secs(),
 );
 
-/// How long a scene waits for an append to reach a member whose svrngs
-/// restarted: three quarters of the round's interval, so the round the
-/// append woke carries it, never the next timed one (ring_sync.rs
-/// `spawn_ring_sync_loop` sleeps the interval anew after each round), as
-/// carried.rs `a_write_that_seals_a_set_wakes_the_round` waits.
-pub(crate) const BEFORE_THE_ROUND: std::time::Duration = std::time::Duration::from_secs(
-    svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL.as_secs() * 3 / 4,
-);
+/// Where `who`'s `svrngs.log` ends now: what [`no_timed_round`] reads
+/// past. Its svrngs writes each line as it traces it (stderr, no buffer),
+/// and a restart appends to the same file (people.rs `Scene::start`).
+pub(crate) fn mark(who: &Person) -> u64 {
+    std::fs::metadata(who.log()).map_or(0, |m| m.len())
+}
+
+/// How many rounds each of `who`'s computers began, in its log past its
+/// mark up to now, that neither an append woke nor its start ran: timed
+/// rounds, by ring_sync.rs `spawn_ring_sync_loop`'s own lines. Each round
+/// begins with "ring sync: round membership" (info); the loop runs one at
+/// once after "ring sync: loop started" (info), and one an append or an
+/// ask wakes after "ring sync: woken by a journal change or explicit ask
+/// rather than the interval" (debug, as people.rs `TRACED` keeps
+/// `svrngs_node::ring_sync`); a round with neither line since the round
+/// before was begun by the interval. The log is read from its first line,
+/// so a round woken just before the mark is not taken for timed.
+fn timed_rounds(who: &Person, from: u64) -> Vec<String> {
+    let log = std::fs::read(who.log()).unwrap_or_default();
+    let (mut at, mut asked, mut timed) = (0u64, false, Vec::new());
+    for line in String::from_utf8_lossy(&log).lines() {
+        if line.contains("ring sync: loop started") || line.contains("ring sync: woken by") {
+            asked = true;
+        } else if line.contains("ring sync: round membership") {
+            if !asked && at >= from {
+                timed.push(line.to_string());
+            }
+            asked = false;
+        }
+        at += line.len() as u64 + 1;
+    }
+    timed
+}
+
+/// `what` arrived, read now, by a round an append woke or a restart ran,
+/// on every computer that could carry it, `(who, mark)` each: none of them
+/// began a timed round past its mark. One that did could have carried it,
+/// the minute a restart's redial (iroh.rs `fetch`: "sent again, once, on
+/// one dialled afresh") exists not to wait. A load slow enough to let a
+/// round's 60 s pass first fails it too; the hang guard is not this.
+pub(crate) fn no_timed_round(each: &[(&Person, u64)], what: &str) {
+    for (who, from) in each {
+        let timed = timed_rounds(who, *from);
+        assert!(
+            timed.is_empty(),
+            "{what} arrived after a timed round of {}'s began, not by the round it woke: {timed:#?}; its log is {}",
+            who.name,
+            who.log().display()
+        );
+    }
+}
