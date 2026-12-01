@@ -149,7 +149,7 @@ async function realm(page) {
   const n = policies.push(policy) - 1;
   const probe = await context.newPage();
   await probe.goto(`http://127.0.0.1:${realms.address().port}/${n}/`);
-  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: 30_000 });
+  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: HANG_GUARD_MS });
   const said = await probe.title();
   await probe.close();
   return { ok: said === 'EvalError', saw: `${said} under ${policy}` };

@@ -4,7 +4,8 @@
 // opens their group twice. Tab one opens the link and lists the group; tab
 // two then opens it too. For `args.for` ms after, each tab in turn asks
 // "What apps use" of the lend that asks, so each dials its lender through
-// its page's own endpoint, as a person's tap there does. Each answer is
+// its page's own endpoint, as a person's tap there does, and on until four
+// asks are kept, however long each took. Each answer is
 // kept with its tab, its time since tab two opened, and its words; with
 // each tab's heading at the start and the end, and its trace. When tab two
 // then offers to open the group here, it is pressed (groups-tabs (b)), and
@@ -25,10 +26,15 @@ const { context, close } = await launch(args.engine);
 const logs = [];
 context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
 const out = { asks: [] };
-const watchdog = setTimeout(() => {
-  console.error(`the tabs hung after ${JSON.stringify(out)}\n${logs.join('\n')}`);
-  process.exit(1);
-}, args.for + 240_000);
+// A hang guard on the whole run, past `args.for` and the waits in it, each
+// its own hang guard (timing.mjs): load only makes a run longer.
+const watchdog = setTimeout(
+  () => {
+    console.error(`the tabs hung after ${JSON.stringify(out)}\n${logs.join('\n')}`);
+    process.exit(1);
+  },
+  args.for + 8 * HANG_GUARD_MS,
+);
 
 // What a tab says: its heading, whether good, and all its words.
 const said = (page) =>
@@ -74,7 +80,9 @@ try {
   await two.waitForSelector('#status.good, #status.bad', { timeout: 90_000 });
   const began = Date.now();
   out.two = await said(two);
-  while (Date.now() - began < args.for) {
+  // For `args.for`, and on until four asks are kept: a loaded host's slow
+  // asks still give the test the count it judges.
+  while (Date.now() - began < args.for || out.asks.length < 4) {
     for (const [tab, page] of [
       ['one', one],
       ['two', two],
@@ -99,7 +107,8 @@ try {
       .waitForFunction(
         () => /another tab/.test(document.getElementById('status')?.textContent),
         null,
-        { timeout: 30_000 },
+        // A hang guard (timing.mjs): what tab one says is asserted after.
+        { timeout: HANG_GUARD_MS },
       )
       .catch(() => {});
     out.taken = {

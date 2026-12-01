@@ -35,7 +35,7 @@ const stateKey = `${PREFIX}:reservations`;
 function cli(...args) {
   const child = spawnSync('redis-cli', ['-s', socket, '--json', ...args.map(String)], {
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: HANG_GUARD_MS,
   });
   if (child.status !== 0) throw new Error(child.stderr);
   const value = JSON.parse(child.stdout);
@@ -148,7 +148,7 @@ async function localFetch(_url, options) {
     const { stdout } = await execute(
       'redis-cli',
       ['-s', socket, '--json', ...command.map(String)],
-      { timeout: 5000 },
+      { timeout: HANG_GUARD_MS },
     );
     const result = JSON.parse(stdout);
     if (result?.error) throw new Error(result.error);

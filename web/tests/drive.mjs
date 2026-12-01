@@ -79,15 +79,19 @@ async function httpChecks(a) {
     ...(await drain(res)),
   });
   // Each step's answer, or why it failed or hung: one step's failure never
-  // keeps the next from being judged. Each with its time, `ms`, so a run
-  // shows how near its 60 s it came (v1ui-lend-ask (b)).
+  // keeps the next from being judged. Each with its time, `ms`, a reading
+  // (v1ui-lend-ask (b)). Each is cut at twice `a.hang`, the hang guard
+  // (passed in, the page having no import of it), past the waits inside
+  // it, the upload's stall among them, so theirs are the words said.
   // A step whose body began and never ended says what it had drained.
   const step = (run, t = performance.now()) => (
     (drained = null),
     (stepAt = t),
     Promise.race([
       run(),
-      new Promise((_, no) => setTimeout(() => no(new Error('no answer within 60 s')), 60_000)),
+      new Promise((_, no) =>
+        setTimeout(() => no(new Error(`no answer within ${(2 * a.hang) / 1000} s`)), 2 * a.hang),
+      ),
     ])
       .catch((e) => ({ error: String(e), ...(drained && { drained: { ...drained } }) }))
       .then((r) => ({ ...r, ms: Math.round(performance.now() - t) }))
@@ -131,7 +135,7 @@ async function httpChecks(a) {
       timer = setTimeout(() => {
         stall = `the computer had no byte of the upload while the page held ${made} bytes of it`;
         no(new Error(stall));
-      }, 30_000);
+      }, a.hang);
     });
   const body = new ReadableStream(
     {
@@ -216,6 +220,7 @@ try {
     result.http = await page.evaluate(httpChecks, {
       key: args.key,
       token: args.token,
+      hang: HANG_GUARD_MS,
       ...args.http,
     });
     result.lines = await page.evaluate(() => window.__lines);

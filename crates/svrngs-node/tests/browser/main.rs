@@ -22,7 +22,9 @@ mod origins;
 // joining test (crates/svrngs/tests/join_page.rs).
 #[macro_use]
 mod harness;
-// The host's load and the seek bar's, the conformance canary's too.
+// The film's seeks judged (playback.rs); the host's load in it is the
+// conformance canary's and the scenes'.
+#[allow(dead_code)]
 mod load;
 use load::seeks_judged;
 use svrngs_node::iroh::Net as _;
@@ -54,6 +56,9 @@ mod webrtc_page;
 // A claim not judged, said as scripts/check.sh `step` reads it.
 #[path = "../common/unjudged.rs"]
 mod unjudged;
+// How long a thing took, a reading; how long a test waits, a hang guard.
+#[path = "../common/timing.rs"]
+mod timing;
 // A browser half run and its JSON read: the demo scenes' too
 // (crates/svrngs/tests/scenes).
 mod drive;
@@ -185,7 +190,7 @@ async fn computer_on(
             .id
             .clone()
     });
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
         .await
         .expect("the node reaches the relay on 127.0.0.1");
     node
@@ -238,7 +243,7 @@ async fn standing_on(
 }
 
 async fn sync_standing(node: &Node, ns: &str, ada: &Node, person: &str) {
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
         .await
         .expect("the node reaches the relay on 127.0.0.1");
     let synced = node.host().sync_with(ns, &ada.endpoint().addr()).await;
@@ -302,7 +307,7 @@ async fn house(dir: &Path, relay: &Server, admitted: &SigningKey) -> (Node, Stri
         },
         |redeem| drop(rail.commit(&ns, redeem).unwrap().unwrap()),
     );
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
         .await
         .expect("the node reaches the relay on 127.0.0.1");
     (node, seed.id())
@@ -541,13 +546,15 @@ async fn a_page_speaks_http_through_the_door_streaming_both_ways(engine: Engine)
     eprintln!("streaming::{}: {http}", engine.as_str());
 
     let range = &http["range"];
-    // Its time against drive.mjs's 60 s, passed or failed, for a run to read
-    // (`-- --nocapture`; v1ui-lend-ask (b)).
-    eprintln!(
-        "streaming::{}: the 9 MB range in {} ms of its 60,000",
-        engine.as_str(),
-        range["ms"]
-    );
+    // Its time, a reading against the minute a page waits on a lend
+    // (web/page/dial.js `PATIENCE`; v1ui-lend-ask (b)).
+    if let Some(ms) = range["ms"].as_u64() {
+        timing::timing(
+            "range-9mb",
+            Duration::from_millis(ms),
+            Some(Duration::from_secs(60)),
+        );
+    }
     assert_eq!(
         range["status"], 206,
         "the range must come back 206:\n{http:#}"
@@ -1641,6 +1648,13 @@ async fn a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped(eng
         );
     }
     assert_eq!(seen["unlent"], UNLENT, "{seen:#}");
+    // The frame read once it settled, loaded or refused (ask.mjs, step 4),
+    // so an empty read is no quiet window that ran out.
+    assert!(
+        seen["frame"].is_string(),
+        "the lent page's frame of the group's page neither loaded nor was refused within the \
+         hang guard:\n{seen:#}"
+    );
     assert_eq!(
         seen["framed"],
         json!([]),
@@ -1838,16 +1852,29 @@ async fn the_home_page_opens_the_group_s_folder(engine: Engine) {
 /// every computer it knows at once and so never waits that cap out, where
 /// dialling one after another it waited all of it before asking the next,
 /// and missed 15 s by 347 and 705 ms in a full check
-/// (`demo/runs/v1ui-voice/2026-10-15/check-1.out`). Missed on a host past
-/// `load::BUSY`, it is could-not-judge, as the film's seeks are.
-const REACHED_WITHIN: u64 = svrngs_node::dial::LINK_WITHIN.as_millis() as u64;
+/// (`demo/runs/v1ui-voice/2026-10-15/check-1.out`). The line a reach's time
+/// is read against, never a verdict (the operator's ruling, 2026-11-30: no
+/// test fails on a time load can move): that the page dials every computer
+/// at once is judged with no clock run, by
+/// web/tests/pages/group-page.test.mjs 'with the link’s computer silent,
+/// the page goes through whoever answers, at once, and says whose'.
+const REACHED_WITHIN: Duration = svrngs_node::dial::LINK_WITHIN;
+
+/// How long the phone took from the address given to `what` shown, as
+/// reach.mjs timed it (`opened.ms`): a `TIMING` reading against
+/// [`REACHED_WITHIN`], said when the page answered one.
+fn reached_in(what: &str, seen: &Value) {
+    if let Some(ms) = seen["opened"]["ms"].as_u64() {
+        timing::timing(what, Duration::from_millis(ms), Some(REACHED_WITHIN));
+    }
+}
 
 /// Bo's phone opens ada's group while every computer answers, then again
 /// once each of ada's and cy's that `stops` names is stopped: reach.mjs's
-/// run, with the host's load at its start. Ada's computer made bo's link;
+/// run. Ada's computer made bo's link;
 /// cy's lends a shelf. What the relay carried over the second visit is
 /// said, the dials' cost (v1ui-race (a)).
-async fn with_stopped(engine: Engine, stops: [bool; 2]) -> (Value, String) {
+async fn with_stopped(engine: Engine, stops: [bool; 2]) -> Value {
     let site = site();
     let relay = relay().await;
     let bo = signing(7);
@@ -1870,7 +1897,6 @@ async fn with_stopped(engine: Engine, stops: [bool; 2]) -> (Value, String) {
         "open": "shelf",
         "title": "cy's shelf",
     });
-    let start = load::load().await;
     let phone = tokio::spawn(drive(engine, "reach.mjs", args, Some(release)));
     tokio::time::timeout(Duration::from_secs(120), async {
         while !ready.exists() {
@@ -1906,24 +1932,24 @@ async fn with_stopped(engine: Engine, stops: [bool; 2]) -> (Value, String) {
         seen["listed"]["status"]
     );
     drop(awake);
-    (seen, start)
+    seen
 }
 
 in_webkit!(
     /// The phone reaches whoever's awake (v1ui-reach (b)-(c); V1_UI_BUILD
     /// §3.3). Ada's computer made bo's link; cy's lends a shelf. Bo's phone
     /// opens the group while ada's answers, then again once ada's is
-    /// stopped: within the bar it lists cy's shelf through cy's computer,
-    /// says so and says ada's did not answer, and opens the shelf; past the
-    /// bar on a busy host, could-not-judge, never a pass. Planted:
-    /// the page dialling only the link's computer, as before this row,
-    /// which waits as iroh does, 30 s, then says it did not answer; and the
-    /// page dialling the others only once the link's cap ran out, as before
-    /// v1ui-race, past [`REACHED_WITHIN`].
+    /// stopped: it lists cy's shelf through cy's computer, says so and says
+    /// ada's did not answer, and opens the shelf; how long that took is a
+    /// reading against [`REACHED_WITHIN`]. Planted: the page dialling only
+    /// the link's computer, as before this row, which waits as iroh does,
+    /// 30 s, then says it did not answer. The page dialling the others only
+    /// once the link's cap ran out, as before v1ui-race, is the law's
+    /// ([`REACHED_WITHIN`]).
     the_phone_reaches_whoever_s_awake
 );
 async fn the_phone_reaches_whoever_s_awake(engine: Engine) {
-    let (seen, start) = with_stopped(engine, [true, false]).await;
+    let seen = with_stopped(engine, [true, false]).await;
     assert_eq!(
         seen["first"]["status"], "You’re in house, as bo",
         "{seen:#}"
@@ -1939,20 +1965,11 @@ async fn the_phone_reaches_whoever_s_awake(engine: Engine) {
             .is_some_and(|s| s.contains("ada’s computer did not answer")),
         "{seen:#}"
     );
-    let opened = &seen["opened"];
-    assert_eq!(opened["title"], "cy's shelf", "{seen:#}");
-    let ms = opened["ms"].as_u64().unwrap_or(u64::MAX);
-    if ms > REACHED_WITHIN {
-        let missed = format!("cy's shelf opened in {ms} ms, past the bar's {REACHED_WITHIN}");
-        match load::past_busy(&start, load::cores()) {
-            Some(why) => could_not_judge(&format!(
-                "the_phone_reaches_whoever_s_awake::{}: {missed}; {why}; {start} … {}",
-                engine.as_str(),
-                load::load().await
-            )),
-            None => panic!("{missed}, at {start}:\n{seen:#}"),
-        }
-    }
+    reached_in("shelf-opened", &seen);
+    assert_eq!(
+        seen["opened"]["title"], "cy's shelf",
+        "cy's shelf never opened within reach.mjs's hang guard:\n{seen:#}"
+    );
 }
 
 /// What the page's dials cost with every computer awake (v1ui-race (a)):
@@ -2260,9 +2277,11 @@ in_chromium!(
 );
 async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let _held = JELLYFIN.lock().await;
-    // The other engine's run lets 8096 go as its runtime ends, after the lock.
+    // The other engine's run lets 8096 go as its runtime ends, after the
+    // lock: waited for under the hang guard, as load only makes it later.
     let mut bound = tokio::net::TcpListener::bind("127.0.0.1:8096").await;
-    for _ in 0..50 {
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while std::time::Instant::now() < by {
         if bound.is_ok() {
             break;
         }

@@ -1,11 +1,10 @@
-//! The host's load, and the bar past which a seek that missed is not
-//! judged: one home for the binaries that time seeks and other bars, the
-//! playback step's two (browser/playback.rs; conformance.rs
-//! `seeks_back_to_back`; bash-film-load; AGENTS.md 8) and the scenes'
-//! timing bars (crates/svrngs/tests/scenes/people.rs `late`), each
-//! including this file by path.
+//! The host's load, said beside a run's readings (conformance.rs `rate`),
+//! the bar past which the scenes' timing bars are not judged
+//! (crates/svrngs/tests/scenes/people.rs `late`), and the seeks judged
+//! (`seeks_judged`): one home for the binaries that include this file by
+//! path (AGENTS.md 8).
 
-/// The load per core past which a seek that missed is not judged (chk-1;
+/// The load per core past which a scene's timing bar is not judged (chk-1;
 /// operator, 2026-10-10, "Could-not-judge above a load bar"): sup-4's
 /// check, sy-1's three on the branch `folders` and REVIEW-audit-sup-auto-2's
 /// each failed only `on_a_phone_with_the_wildcard::chromium`'s seeks, at
@@ -45,25 +44,20 @@ pub fn past_busy(load: &str, cores: usize) -> Option<String> {
         .then(|| format!("could-not-judge, load {first} on {cores} cores, past {BUSY} a core"))
 }
 
-/// Demo A's seek bar on the film's seeks, each playing again within five
-/// seconds, judged as the conformance canary judges it (`past_busy`): `Ok(None)`
-/// when each did; when one missed, on a host whose load at the run's start
-/// was past `load::BUSY` a core, `Ok(Some(could-not-judge …))`, never a
-/// pass; and on a host under it, `Err` naming the misses, which fails.
-pub fn seeks_judged(
-    seeks: &[serde_json::Value],
-    load: &str,
-    cores: usize,
-) -> Result<Option<String>, String> {
+/// The film's seeks judged (browser/playback.rs): each played again,
+/// within the wait runtime.mjs gives it, its hang guard. `Err` names each
+/// that did not, which fails; how long each took is a reading (the
+/// operator's ruling, 2026-11-30: no test fails on a time load can move),
+/// said by the test against Demo A's 5 s, never judged here.
+pub fn seeks_judged(seeks: &[serde_json::Value]) -> Result<(), String> {
     let missed: Vec<String> = seeks
         .iter()
-        .filter(|s| s["ms"].as_u64().is_none_or(|ms| ms > 5_000))
+        .filter(|s| !s["ms"].is_u64())
         .map(serde_json::Value::to_string)
         .collect();
     if missed.is_empty() {
-        return Ok(None);
+        Ok(())
+    } else {
+        Err(missed.join(", "))
     }
-    past_busy(load, cores)
-        .map(Some)
-        .ok_or_else(|| missed.join(", "))
 }

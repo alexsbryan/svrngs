@@ -60,7 +60,7 @@ async fn group_of(n: usize, relay: &Server) -> (Vec<tempfile::TempDir>, Vec<Node
             |redeem| drop(rail.commit(&ns, redeem).unwrap().unwrap()),
         );
     }
-    tokio::time::timeout(Duration::from_secs(20), founder.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, founder.endpoint().online())
         .await
         .expect("p1's computer reaches the relay on 127.0.0.1");
     let mut nodes = vec![founder];
@@ -260,7 +260,7 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
     )
     .await;
     joiner.stop_sync();
-    tokio::time::timeout(Duration::from_secs(20), joiner.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, joiner.endpoint().online())
         .await
         .expect("p26's computer reaches the relay on 127.0.0.1");
     for node in awake {

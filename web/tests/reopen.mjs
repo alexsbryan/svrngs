@@ -85,7 +85,9 @@ const readiness = async ({ label, name }) => {
   };
 };
 const shown = (page, line) =>
-  page.waitForFunction((said) => document.body.innerText.includes(said), line, { timeout: 30_000 });
+  page.waitForFunction((said) => document.body.innerText.includes(said), line, {
+    timeout: HANG_GUARD_MS,
+  });
 // In a lend's page: what this origin's caches hold, by the file's name.
 const pieces = async () => {
   const held = {};
