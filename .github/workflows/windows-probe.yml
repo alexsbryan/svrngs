@@ -140,7 +140,7 @@ jobs:
     if: ${{ !inputs.focus }}
     needs: site
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 180
     defaults:
       run:
         shell: pwsh
@@ -203,12 +203,38 @@ jobs:
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-lib.txt
           if ($LASTEXITCODE) { exit 1 }
       # Each apart, timed: a test that hangs ends its step, not the job.
+      # Every suite but the three the gate runs by name (Cargo.toml
+      # `test = false`), each of which has a step of its own below, so a
+      # browser suite that runs long hides no other.
       - name: cargo test, the node, its suites
         continue-on-error: true
         timeout-minutes: 30
         run: |
-          cargo test --locked -p svrngs-node --test '*' --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-node-suites.txt
+          cargo test --locked -p svrngs-node --tests --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-node-suites.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-suites.txt
+          if ($LASTEXITCODE) { exit 1 }
+      # Each by name, uncaptured, so each failure is said as it happens,
+      # its step's cap ending it or not.
+      - name: cargo test, the node, browser
+        continue-on-error: true
+        timeout-minutes: 50
+        run: |
+          cargo test --locked -p svrngs-node --test browser --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-browser.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-browser.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, the node, conformance
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          cargo test --locked -p svrngs-node --test conformance --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-conformance.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-conformance.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, the node, canaries
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          cargo test --locked -p svrngs-node --test canaries --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-canaries.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-canaries.txt
           if ($LASTEXITCODE) { exit 1 }
       # Each apart, timed: a test that hangs ends its step, not the job.
       - name: cargo test, the command
