@@ -47,8 +47,7 @@ slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, a directory emptied
 # before the slow steps (below): the step is said could-not-judge with it,
-# never passed, and the gate does not fail on it, as the playback step's
-# film past the load bar. A test that never ran its claim, what it needs
+# never passed, and the gate does not fail on it. A test that never ran its claim, what it needs
 # not here (a model: crates/svrngs-node/tests/common/model.rs), writes what
 # was missing and how to get it to target/never-ran/<step>.step, emptied with
 # it: that step is said never-ran and the gate fails on it.
@@ -139,8 +138,8 @@ step "tests"    ${SVRNGS_RUN:-} cargo test --quiet --no-fail-fast ${SVRNGS_TESTS
 step "canaries" cargo test --quiet --workspace --test canaries
 # The ceiling's canary (DESIGN §5, "The canaries"; PLAN §4, "The ceiling";
 # ceiling-4), the one scale number held here: at 25 x 10,000 an idle round's
-# account exactly, and 0.1 s of processor at its cheapest reading, in release,
-# by name. Its reading is printed, WARNING when load moved its median.
+# account exactly, in release, by name. Its processor time is a reading
+# against 0.1 s, printed, WARNING when its median or cheapest is over.
 step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact an_idle_round_is_under_the_ceiling --nocapture
 ! reached "ceiling canary" || grep -h '^CEILING' /tmp/svrngs-check.$$ | sed 's/^/           /' | grep . || { echo "never-ran  ceiling canary: no CEILING reading, so no test of that name ran"; failed=1; }
 # The group of 25 (svrn-docs rings/current/RING_OF_25.md §3; docs/CHECKS.md,
@@ -205,21 +204,18 @@ step "pages" cargo test --quiet --workspace --test pages
 # not a scene's). A scene whose
 # third-party app is not installed here writes never-ran and why in its
 # place, target/scenes/<scene>-<engine>/never-ran.txt (each place is
-# emptied as its scene starts), and the gate fails on it. A scene that
-# passed all it could judge but one timing bar on a host past load.rs
-# `BUSY` a core (people.rs `late`) writes could-not-judge.txt there: said
-# so, never a pass, and the gate does not fail on it, as the playback
-# step's film. No scene here waits on a film playing: night's TV playing,
-# paused and sought from a phone is the playback step's (night.rs
+# emptied as its scene starts), and the gate fails on it. A scene's waits
+# are hang guards and its times TIMING readings: it passes or fails on what
+# happened, never on how long. No scene here waits on a film playing:
+# night's TV playing, paused and sought from a phone is the playback step's (night.rs
 # `night_played`; the operator, 2026-11-12, demo/runs/flakes/2026-11-12).
 # Two scenes at a time, the operator's choice (2026-10-23, "2 at a time")
 # from what capability-scenes-found (f) measured on this host (12 cores,
-# about 10 of load from elsewhere; load.rs's bar, 3 a core; sampled each
-# 5 s): 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak
-# 66, 28 of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none. At 2
-# a timing is now and then could-not-judge, never a false failure.
+# about 10 of load from elsewhere; samples past 3 load a core, each 5 s):
+# 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak 66, 28
+# of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none.
 step "scenes" cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::
-! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} FILENAME ~ /could-not-judge/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/could-not-judge.txt$/, "", k); if (s[k] == "passed") {s[k] = "could-not-judge"; w[k] = ": " $0}} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt target/scenes/*/could-not-judge.txt 2>/dev/null) || failed=1
+! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt 2>/dev/null) || failed=1
 # The conformance canary (DESIGN §5; u5-2): apps/web-conformance, lent by
 # two computers, opened from a computer and from a phone, each app at an
 # address of its own (DESIGN §7), in both engines; and, with accounts of its
@@ -237,22 +233,22 @@ step "conformance canary" cargo test --quiet --workspace --test conformance -- -
 # and sought from her phone (night.rs `night_played`, a scene: its
 # never-ran said here). Every other test asserts a film's bytes instead.
 # Decoding is what varies with the host's load and media stack, so it is
-# judged here alone: a miss on a host past load.rs `BUSY` a core is
-# could-not-judge, said apart and never a pass; WebKit's seeks back to
-# back are a rate. Each half must run a test: a filter that matched none
+# played here alone: a miss is a film that never played again within the hang
+# guard, and how long each took a TIMING reading; WebKit's seeks back to
+# back are a rate. Each part must run a test: a filter that matched none
 # is never-ran.
 step "playback" sh -c 'cargo test --workspace --test browser playback:: && cargo test --workspace --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::'
 ! reached playback || { [ "$(grep -cE '^test result: ok\. [1-9]' /tmp/svrngs-check.$$)" = 3 ] && ! cat target/scenes/night_played-*/never-ran.txt 2>/dev/null; } || grep -q '^test result: FAILED' /tmp/svrngs-check.$$ || { echo "never-ran  playback: a part ran no test (browser playback::, conformance seeks_back_to_back::, scenes night_played::), or the scene never ran, as above"; failed=1; }
-# What the browser and playback steps could not judge (a miss past the load
-# bar; acts.rs's read rate, read slower than the rate): said apart, never a
-# pass, each test's line in target/could-not-judge/<step>.txt.
-! reached browser && ! reached playback || cat target/could-not-judge/*.txt target/scenes/night_played-*/could-not-judge.txt 2>/dev/null | sed 's/^/could-not-judge /'
+# What the browser step could not judge (main.rs `could_not_judge`: a port
+# this host holds, group_of_25.rs's): said apart, never a pass, each test's
+# line in target/could-not-judge/browser.txt.
+! reached browser || cat target/could-not-judge/*.txt 2>/dev/null | sed 's/^/could-not-judge /'
 # WebKit's seeks back to back, a rate and not a gate (u5-11): this run's,
 # beside the same seeks straight at the canary, then every run's here.
 if reached playback && [ -s target/seeks-webkit.log ] && ls target/playback/seeks-*.tsv >/dev/null 2>&1; then
-  echo "rate       WebKit seeks back to back (u5-11): way, lend; through the lend and straight at the canary, the ms the last took to play again and its verdict"
+  echo "rate       WebKit seeks back to back (u5-11): way, lend; through the lend and straight at the canary, the ms the last took to play again and whether it played again"
   cut -f1,2,4,5,7,8 target/playback/seeks-*.tsv | sed 's/^/           /'
-  awk -F'\t' -v cores="$(getconf _NPROCESSORS_ONLN)" '{n++; l+=$5=="failed"; s+=$8=="failed"; split($10, a, "averages?: "); hot+=a[2]+0>cores} END {printf "           of %d here since %s: %d missed 5 s through a lend, %d straight; %d ended at a load above %d cores\n", n, f, l, s, hot, cores} NR==1 {f=substr($9,1,20)}' target/seeks-webkit.log
+  awk -F'\t' -v cores="$(getconf _NPROCESSORS_ONLN)" '{n++; l+=$4=="none"||$4+250>5000; s+=$7=="none"||$7+250>5000; split($10, a, "averages?: "); hot+=a[2]+0>cores} END {printf "           of %d here since %s: %d missed 5 s through a lend, %d straight; %d ended at a load above %d cores\n", n, f, l, s, hot, cores} NR==1 {f=substr($9,1,20)}' target/seeks-webkit.log
 elif reached playback; then echo "never-ran  WebKit's seeks back to back, a rate: nothing kept"; failed=1; fi
 # The shipped svrngs met at svrngs's relay (tests/internet.rs; docs/CHECKS.md,
 # seam R), the one test that meets a relay on the internet: every other
