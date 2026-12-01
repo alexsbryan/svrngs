@@ -81,7 +81,8 @@ pub struct AppName(String);
 /// Text held whole once `$fits` says it fits, parsed once, each refused by
 /// its own name: [`LendName`], [`Program`] and [`AppName`], a declared
 /// header's rule's name, the same bytes and bound — both become a file name
-/// under the data dir and a token on the wire — and [`SendRow`].
+/// under the data dir and a token on the wire — [`SendRow`] and
+/// [`DropHeader`].
 macro_rules! header_named {
     ($($name:ident: $fits:path, $refused:ident, $not:literal);+) => {$(
         impl $name {
@@ -113,6 +114,7 @@ header_named!(
     Program: crate::declared::valid_header_name, NotAProgram, "lend: not a program's name";
     AppName: crate::declared::valid_header_name, NotAProgram, "lend: not an app's name";
     SendRow: SendRow::fits, NotASend, "lend: not a sends: row";
+    DropHeader: DropHeader::fits, NotADrop, "lend: not a drops: header";
     Signer: Signer::fits, NotAKey, "lend: not a key"
 );
 
@@ -228,6 +230,27 @@ impl SendRow {
     /// Its path, as a person is told where an app sends.
     pub fn path(&self) -> &str {
         self.0.split_once(' ').map_or("", |(_, path)| path)
+    }
+}
+
+/// A header a lend's `drops:` row takes off every request to it, whoever
+/// asks (CONTRACTS §2): one a service would act on to do what its lender
+/// keeps back, such as llama-server's `x-conversation-id`. Its name in lower
+/// case, as a request's headers are compared, and never one svrngs sets or
+/// relies on: the door's `x-svrngs-` headers, the pass and the link among
+/// them, a hop-by-hop one, `host`, `cookie` or `content-length`, the one
+/// list a header its lender adds is held to ([`crate::share::key_header_fits`]).
+/// Parsed where a programs file is read and again as a lend's file is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct DropHeader(String);
+
+impl DropHeader {
+    fn fits(raw: &str) -> bool {
+        let lower = !raw.bytes().any(|b| b.is_ascii_uppercase());
+        let fits = lower && crate::share::key_header_fits(raw);
+        tracing::debug!(target: "lend", raw, fits, "lend: a drops: header, read or refused");
+        fits
     }
 }
 
@@ -464,6 +487,13 @@ pub struct Terms {
     /// sends nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendRow>,
+    /// Its `drops:` headers from its groups' own terms, copied as it is
+    /// lent (the lend is the yes); the shipped table's are read as each
+    /// request is ([`crate::share::dropped_of`]). Each parsed as it is read
+    /// ([`DropHeader`]); an svrngs from before drops refuses a file that
+    /// holds one, never reading it as a lend that drops nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drops: Vec<DropHeader>,
     /// What its lender approved on its port (svrn-docs SHARE_BINDING §5.1):
     /// the door carries a connection only to that ([`crate::door::bound`]).
     /// None for a carried app, which svrngs serves itself, and for one lent
@@ -851,6 +881,8 @@ pub enum LendError {
     NotAPath(String),
     #[error("{0:?} is not a send: POST, PUT, PATCH or DELETE, a space, then a path such as /v1/embeddings, of letters, digits, . _ ~ and - between its slashes")]
     NotASend(String),
+    #[error("{0:?} is not a header to drop: one header's name in lower case, such as x-conversation-id, and none svrngs sets or relies on (x-svrngs-…, host, cookie, content-length, connection and the like)")]
+    NotADrop(String),
     #[error("{0:?} is not a key: a key is 64 characters of 0-9 and a-f, as svrngs prints one")]
     NotAKey(String),
     #[error("{path} cannot be read: {source}")]

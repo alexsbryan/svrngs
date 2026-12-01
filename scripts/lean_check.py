@@ -1528,10 +1528,20 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # packaged svrngs ran from none on Windows, where no package installs it,
 # so main's `on_disk` builds there (plan/run.rs, +3). Drawn so far: +547.
 # Left: +253. The caps one past.
+# The operator's raise for drops: as a group's clause (2026-12-01, "Raise
+# by 22"): a group's own terms file may add the headers the door drops,
+# as it adds keeps: and sends:, so whatever people lend needs no row
+# svrngs ships. The pass cut 14 (the door removes each by name, no
+# conversion type; dropped_of's dedup loop and a group_drops helper gone);
+# what is left is the clause's parser, its error, the field and the door's
+# wiring. The cap one past.
+# main merged into `windows` again (2026-12-01, the operator's "Main
+# should be fixed"): main's raise for drops beside (+22). Merged,
+# 30,972, their sum; JavaScript as it was. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30951,
+    ".": 30973,
 
     "js": 9183,
 

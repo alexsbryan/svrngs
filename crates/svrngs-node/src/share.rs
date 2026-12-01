@@ -49,8 +49,8 @@ pub(crate) type On = SendRequest<String>;
 use crate::door::bound::{Bound, Unsent};
 use crate::job::Keep;
 use crate::lend::{
-    self, Answer, Approved, Audience, Lend, LendError, LendName, Program, Raw, RefusedPath,
-    SendRow, Source, Upload,
+    self, Answer, Approved, Audience, DropHeader, Lend, LendError, LendName, Program, Raw,
+    RefusedPath, SendRow, Source, Upload,
 };
 use crate::uid::{Answering, Unread};
 use eudoxia_community::binding::{self, Chosen, Held, Refused, Took};
@@ -148,7 +148,9 @@ fn row(l: &str) -> Option<(At, Program, &str)> {
 
 /// The clauses a program's file may hold (CONTRACTS §2), the one list: a
 /// set closed, so a term svrngs can't enforce can't be written ([`fits`]).
-const CLAUSES: [&str; 6] = ["keeps", "readers", "carries", "accounts", "header", "sends"];
+const CLAUSES: [&str; 7] = [
+    "keeps", "readers", "carries", "accounts", "header", "sends", "drops",
+];
 
 /// A group's own `programs/<word>.txt` that [`fits`], empty for none: kept
 /// as long as the terms svrngs ships, by the one `share` that reads it.
@@ -162,12 +164,14 @@ pub type Key<'a> = Option<(&'a str, &'a str, &'a str)>;
 /// `word` (CONTRACTS §2, §6.2, §6.3), or what in it does not, in words its
 /// writer can act on: each line a row of `word`, its clause one of
 /// [`CLAUSES`] and said the way its reader reads it. For a word svrngs ships
-/// terms for, `keeps:` and `sends:` alone, so a group's file only adds to
-/// what ships and no member opens `/slots` by writing a shorter file. A
-/// `readers:` holds the `{}` its credential goes in, its sign-in a path on
-/// the lender's own service ([`readers_in`]). A `sends:` is one [`SendRow`],
-/// to a path no `keeps:` holds back. `carries:` is never beside `keeps:`,
-/// `readers:` or `sends:`: a lend of bytes has no door to hold them to.
+/// terms for, `keeps:`, `sends:` and `drops:` alone, so a group's file only
+/// adds to what ships and no member opens `/slots` or keeps a shipped
+/// header by writing a shorter file. A `readers:` holds the `{}` its
+/// credential goes in, its sign-in a path on the lender's own service
+/// ([`readers_in`]). A `sends:` is one [`SendRow`], to a path no `keeps:`
+/// holds back. A `drops:` is one [`DropHeader`]. `carries:` is never beside
+/// `keeps:`, `readers:`, `sends:` or `drops:`: a lend of bytes has no door
+/// to hold them to.
 pub fn fits(word: &Program, text: &str) -> Result<(), String> {
     let shipped = rows().any(|(_, k, _)| k == *word);
     let mut said = Vec::new();
@@ -178,13 +182,14 @@ pub fn fits(word: &Program, text: &str) -> Result<(), String> {
         let what = what.trim();
         let why = match clause {
             _ if kind != *word => "is another program's",
-            c if !CLAUSES.contains(&c) => "is no term svrngs holds anyone to: those are keeps:, readers:, sends:, carries:, accounts: and header:",
-            c if shipped && !["keeps", "sends"].contains(&c) => "changes the terms svrngs ships for it: a group's file may only add keeps: paths and sends: rows",
+            c if !CLAUSES.contains(&c) => "is no term svrngs holds anyone to: those are keeps:, readers:, sends:, drops:, carries:, accounts: and header:",
+            c if shipped && !["keeps", "sends", "drops"].contains(&c) => "changes the terms svrngs ships for it: a group's file may only add keeps: paths, sends: rows and drops: headers",
             _ if what.is_empty() => "says nothing after its colon",
             "keeps" if what.split_whitespace().any(|p| RefusedPath::parse(p).is_err()) => "keeps something that is not a path: each starts with /",
             "readers" if key_in(what).is_none() && readers_in(what).is_none() => "is neither `key <header>` nor a sign-in on its own service: a path starting with /, and {} where its token goes",
             "carries" if !matches!(what, "tcp" | "udp") => "carries tcp or udp, nothing else",
             "sends" if SendRow::parse(what).is_err() => "sends one method that writes, POST, PUT, PATCH or DELETE, to one exact path: `sends: POST /v1/embeddings`",
+            "drops" if DropHeader::parse(what).is_err() => "drops one header by its name in lower case, `drops: x-conversation-id`, and never one svrngs sets or relies on: x-svrngs-…, host, cookie, content-length, connection and the like",
             _ => {
                 said.push(clause);
                 continue;
@@ -193,7 +198,7 @@ pub fn fits(word: &Program, text: &str) -> Result<(), String> {
         tracing::debug!(target: "share", %word, row = how, why, "share: a group's programs file refused, its row named");
         return Err(format!("`{kind} {how}` {why}"));
     }
-    let door = ["keeps", "readers", "sends"];
+    let door = ["keeps", "readers", "sends", "drops"];
     let bytes = said.contains(&"carries") && said.iter().any(|c| door.contains(c));
     let kept = kept_of(word, text);
     let covered = |s: &SendRow| kept.iter().any(|k| k.covers(s.path()));
@@ -204,8 +209,9 @@ pub fn fits(word: &Program, text: &str) -> Result<(), String> {
             "`{word} sends: {row}` sends to a path its keeps: holds back from everyone"
         ));
     }
-    let mixed =
-        format!("`carries:` lends {word} as bytes, with no door for keeps:, readers: or sends:");
+    let mixed = format!(
+        "`carries:` lends {word} as bytes, with no door for keeps:, readers:, sends: or drops:"
+    );
     (!bytes).then_some(()).ok_or(mixed)
 }
 
@@ -523,21 +529,25 @@ pub fn sends_of(kind: &Program, terms: &str) -> Vec<SendRow> {
     rows.filter_map(|s| SendRow::parse(s).ok()).collect()
 }
 
-/// The headers [`PROGRAMS`]' `drops:` rows say the door takes off a request
-/// to a lend of `kind`, whoever asks: a header that would have its service
-/// do what svrngs keeps back
-/// (why, beside its row). The shipped table's alone, read as each request
-/// is, so a lend made before a row was written is held to it too: a
-/// group's file has no `drops:` ([`CLAUSES`]). One header a row, its name
-/// in lower case, or `from_static` panics, as the table's test reads each.
-pub fn dropped_of(kind: &Program) -> impl Iterator<Item = axum::http::HeaderName> {
-    says(kind, "drops", "").map(axum::http::HeaderName::from_static)
+/// The headers [`PROGRAMS`] and `terms` ([`says`]) say the door takes off a
+/// request to a lend of `kind`, whoever asks, its lender too: a header that
+/// would have its service do what its lender keeps back (why, beside its
+/// row), shipped first. One header a row, a [`DropHeader`]. The door reads
+/// the table's as each request is, `terms` empty, so a lend made before a
+/// row was written is held to it too, and a group's own from the lend's
+/// declaration, where [`lend_of`] copies those the table does not say.
+pub fn dropped_of(kind: &Program, terms: &str) -> Vec<DropHeader> {
+    let drops = says(kind, "drops", terms).filter_map(|h| DropHeader::parse(h).ok());
+    let drops: Vec<DropHeader> = drops.collect();
+    tracing::debug!(target: "share", kind = %kind, drops = drops.len(), group = !terms.is_empty(), "share: the headers the files drop of the kind");
+    drops
 }
 
 /// The sends the terms svrngs ships say for `lend`'s kind ([`sends_of`])
 /// that its lender has not said yes to, a page's alone: those of a lend
 /// made before its terms named them, or on a no. Until its lender allows
-/// them, whoever borrows it by a link reads it and sends nothing there.
+/// them, an app a member opens sends nothing there; a link is held to no
+/// row (door.rs `carry_vouched`).
 pub fn unsent(lend: &Lend) -> Vec<SendRow> {
     let mut rows = sends_of(&lend.kind, "");
     rows.retain(|r| matches!(lend.source, Source::Port(_)) && !lend.terms.sends.contains(r));
@@ -851,9 +861,13 @@ pub fn lend_of(
     }
     let sends = sends_of(&kind, terms).into_iter().filter(|_| raw.is_none());
     let sends: Vec<SendRow> = sends.collect();
+    let (shipped, drops) = (dropped_of(&kind, ""), dropped_of(&kind, terms));
+    let drops: Vec<DropHeader> = (drops.into_iter())
+        .filter(|h| raw.is_none() && !shipped.contains(h))
+        .collect();
     tracing::debug!(target: "share", lend = %name, kind = %kind, port = share.port, limit = ?share.limit, refused = refused.len(),
         named = share.name.is_some(), kind_given = share.kind.is_some(), limit_given = share.limit.is_some(), sends = sends.len(),
-        "share: the lend decided");
+        drops = drops.len(), "share: the lend decided");
     Ok(Lend {
         name,
         source: raw.map_or(Source::Port(share.port), |r| Source::Raw(r, share.port)),
@@ -866,6 +880,7 @@ pub fn lend_of(
             reads: share.reads.clone(),
             asks: share.asks.clone(),
             sends,
+            drops,
             ..lend::Terms::default()
         },
     })

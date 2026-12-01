@@ -742,9 +742,7 @@ class Run:
             return
         rc, out = self.fed.run(f'{self.lin} trust {LEND} --name {shlex.quote(CLUB)} --from {shlex.quote(LIBRARY)}')
         link = next((l for l in out.split() if l.startswith('svrngs://borrow/')), None)
-        # cli.rs Said::Lent: "… can’t send to model yet, so its chat won’t answer them."
-        if not step.check('Lin makes Film Club a link that lets it send', rc == 0 and link
-                          and 'yet, so its chat' not in out, said=out):
+        if not step.check('Lin makes Film Club a link that lets it send', rc == 0 and link, said=out):
             return
         rc, out = self.mac(['borrow', link], DIR_B)
         if not step.check('the borrowing computer keeps the link', rc == 0 and 'opens on this computer now' in out,

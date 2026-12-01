@@ -295,6 +295,7 @@ fn port_lend(name: &str, groups: &[&str]) -> Lend {
             sign_in_with_svrngs: None,
             asks: None,
             sends: Vec::new(),
+            drops: Vec::new(),
             approved: None,
             keep: None,
             revision: None,

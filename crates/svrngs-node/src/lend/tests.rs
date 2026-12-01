@@ -141,6 +141,7 @@ fn lend(name: &str, port: u16) -> Lend {
             sign_in_with_svrngs: None,
             asks: None,
             sends: Vec::new(),
+            drops: Vec::new(),
             approved: None,
             keep: None,
             revision: None,

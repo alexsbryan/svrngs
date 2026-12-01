@@ -1240,7 +1240,7 @@ dependencies = [
 [[package]]
 name = "eudoxia"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=33fb5c883be241529fca07f5498c7f2a224bd4d7#33fb5c883be241529fca07f5498c7f2a224bd4d7"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=869b1a4352c07809d866dc3c6401dd9bb222160f#869b1a4352c07809d866dc3c6401dd9bb222160f"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "serde",
@@ -1251,7 +1251,7 @@ dependencies = [
 [[package]]
 name = "eudoxia-community"
 version = "0.1.0"
-source = "git+https://github.com/alexsbryan/eudoxia?rev=33fb5c883be241529fca07f5498c7f2a224bd4d7#33fb5c883be241529fca07f5498c7f2a224bd4d7"
+source = "git+https://github.com/alexsbryan/eudoxia?rev=869b1a4352c07809d866dc3c6401dd9bb222160f#869b1a4352c07809d866dc3c6401dd9bb222160f"
 dependencies = [
  "eudoxia",
  "serde",
@@ -4659,7 +4659,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "svrngs"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4694,7 +4694,7 @@ dependencies = [
 
 [[package]]
 name = "svrngs-core"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4711,7 +4711,7 @@ dependencies = [
 
 [[package]]
 name = "svrngs-db"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "base64 0.22.1",
  "cc",
@@ -4750,7 +4750,7 @@ dependencies = [
 
 [[package]]
 name = "svrngs-node"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4809,7 +4809,7 @@ dependencies = [
 
 [[package]]
 name = "svrngs-runtime"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "serde",
  "serde_json",

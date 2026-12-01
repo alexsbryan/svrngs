@@ -12,8 +12,8 @@ description = "A group's record: signed acts, admission into one total order, me
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 blake3 = { workspace = true }
 ed25519-dalek = { workspace = true }
-eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "33fb5c883be241529fca07f5498c7f2a224bd4d7", default-features = false }
-eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "33fb5c883be241529fca07f5498c7f2a224bd4d7" }
+eudoxia = { git = "https://github.com/alexsbryan/eudoxia", rev = "869b1a4352c07809d866dc3c6401dd9bb222160f", default-features = false }
+eudoxia-community = { git = "https://github.com/alexsbryan/eudoxia", rev = "869b1a4352c07809d866dc3c6401dd9bb222160f" }
 hex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
