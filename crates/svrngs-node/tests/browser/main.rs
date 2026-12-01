@@ -43,6 +43,8 @@ mod group_of_25;
 // I'm using it on a lend's row (LENDER_HOLD §3.7).
 mod hold;
 mod keep_going;
+// A page left while it streams lets go of its service (left.rs).
+mod left;
 // A new build reaching the page at an invitation's address.
 mod updated;
 // The one place a lent film is played (scripts/check.sh `playback`).
