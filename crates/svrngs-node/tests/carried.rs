@@ -4359,11 +4359,22 @@ const SUBSCRIPTIONS_MOST: usize = 8;
 /// refill (a loop never refused).
 #[tokio::test]
 async fn a_person_s_subscriptions_and_reads_are_bounded() {
+    // Each phase said with its time on stderr, past libtest's capture: on
+    // Windows this test once ran past its suites step's 30 minutes, saying
+    // nothing (run 46627990209), where Linux takes 2 s.
+    common::traced();
+    let began = std::time::Instant::now();
+    let said = |what: &str| {
+        use std::io::Write;
+        let line = format!("subscriptions: {:.1?} {what}", began.elapsed());
+        let _ = writeln!(std::io::stderr(), "{line}");
+    };
     let (nodes, _dirs) = computers().await;
     let ana = &nodes[0];
     let group = found("house", 81, ana, &[]);
     round(ana).await;
     let (origin, _folder) = board(ana, &group).await;
+    said("Board carried");
     let started = std::time::Instant::now();
     let host = origin.trim_start_matches("http://").trim_end_matches('/');
     let q = "SELECT%20id%20FROM%20cards%20ORDER%20BY%20id";
@@ -4376,6 +4387,7 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         let mut events = ask.asked_as_you().sent().await.unwrap().into_body();
         assert_eq!(next_event(&mut events).await["rows"], json!([]));
         streams.push(events);
+        said(&format!("subscription {} open", streams.len()));
     }
     use http_body_util::BodyExt;
     let ended = tokio::time::timeout(Duration::from_secs(10), streams[0].frame()).await;
@@ -4386,11 +4398,15 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         next_event(&mut streams[1]).await["rows"],
         json!([{ "id": "c1" }])
     );
+    said("the second subscription pushed the card");
 
     let origin = origin.as_str();
-    let one = |_| async move {
+    let one = |l| async move {
         let read = json!({ "sql": "SELECT count(*) AS n FROM cards" });
         for n in 0.. {
+            if n % 100 == 0 {
+                said(&format!("loop {l} at read {n}"));
+            }
             let answer = at(ana, origin, "POST", "/svrngs/sql", Some(read.clone())).await;
             if !answer.status().is_success() {
                 let after = answer
@@ -4404,6 +4420,7 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         unreachable!()
     };
     let loops = n0_future::join_all((0..8).map(one)).await;
+    said("every loop refused");
     let read = SUBSCRIPTIONS_MOST + 1 + loops.iter().map(|(n, ..)| n).sum::<usize>();
     let most = READS_AN_HOUR + started.elapsed().as_secs() as usize + 1;
     assert!(
