@@ -46,6 +46,8 @@ class Element {
       dataset: {},
       listeners: {},
     });
+    // An input nobody has typed in reads as the empty string.
+    if (name === 'input') this.value = '';
   }
   get id() {
     return this.attributes.id ?? '';
@@ -105,7 +107,44 @@ class Element {
   querySelector(selector) {
     return this.querySelectorAll(selector)[0] ?? null;
   }
+  contains(other) {
+    return other === this || under(this).includes(other);
+  }
+  // A form's fields as they were drawn.
+  reset() {
+    for (const field of under(this)) if (field.localName === 'input') field.value = '';
+  }
 }
+
+// A form's named fields as a browser's FormData reads them: each input's
+// value, a box only while it is ticked. `new FormData()` holds nothing.
+class Fields {
+  constructor(form) {
+    this.all = (form ? under(form) : [])
+      .filter((el) => el.name && (el.type !== 'checkbox' || el.checked))
+      .map((el) => [el.name, el.value ?? '']);
+  }
+  entries() {
+    return this.all.values();
+  }
+  values() {
+    return this.all.map(([, value]) => value).values();
+  }
+  get(name) {
+    return this.all.find(([key]) => key === name)?.[1] ?? null;
+  }
+  getAll(name) {
+    return this.all.filter(([key]) => key === name).map(([, value]) => value);
+  }
+}
+
+// The form a button submits: the one it is in, unless it is `type=button`.
+const submits = (el) => {
+  if (el.localName !== 'button' || el.type === 'button') return null;
+  let at = el.parentNode;
+  while (at && at.localName !== 'form') at = at.parentNode;
+  return at;
+};
 
 // Every element under `root`, in the order a reader meets them.
 const under = (root) =>
@@ -185,6 +224,8 @@ async function open(dir, origin, answer, kept = new Map()) {
   Object.assign(globalThis, {
     document,
     window,
+    location: new URL(origin),
+    FormData: Fields,
     localStorage: {
       getItem: (key) => kept.get(key) ?? null,
       setItem: (key, value) => kept.set(key, String(value)),
@@ -234,6 +275,7 @@ async function open(dir, origin, answer, kept = new Map()) {
       const event = { type: 'click', target: el, preventDefault() {} };
       el.onclick?.(event);
       for (const listener of el.listeners.click ?? []) listener(event);
+      submits(el)?.onsubmit?.({ type: 'submit', target: submits(el), preventDefault() {} });
       return page.settle();
     },
     // A file chosen in an `<input type=file>`.
@@ -320,9 +362,9 @@ test('Events, carried, posts ada’s party as hers and says she’s coming', asy
   page.fill('#when', 'Saturday');
   page.fill('#where', 'Elm Street');
   await page.press('#post');
-  assert.ok(page.said().includes('Saturday, at Elm Street. You host it.'), page.said());
+  assert.ok(page.said().includes('Saturday · Elm StreetYou host it.'), page.said());
   assert.ok(page.said().includes('Nobody has said they’re coming yet.'), page.said());
-  await page.press('button', 'Say you’re coming');
+  await page.press('button', 'I’m coming');
   assert.ok(page.said().includes('Coming: you.'), page.said());
   const posted = page.asked.filter(([method]) => method === 'POST').map(([, , sent]) => sent.op);
   assert.deepEqual(
