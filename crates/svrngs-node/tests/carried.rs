@@ -4475,8 +4475,13 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
             "{said}"
         );
     }
-    for node in &nodes {
+    // Each node's close said too: on Windows the test once held past its
+    // suite's 10 minutes after "every loop refused" (run 46742608901), its
+    // subscriptions' streams still open as the nodes close.
+    said("judged; closing the nodes");
+    for (i, node) in nodes.iter().enumerate() {
         node.net().close().await;
+        said(&format!("node {i} closed"));
     }
 }
 
