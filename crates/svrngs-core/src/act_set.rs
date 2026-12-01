@@ -48,5 +48,5 @@ impl ActSet {
 fn line_key(op: &Op<SignedOp>) -> ContentHash {
     let line: String =
         serde_json::to_string(op).expect("a journal line serialises: it was read from or for one");
-    ContentHash::of_str(&line)
+    ContentHash::of(line.as_bytes())
 }
