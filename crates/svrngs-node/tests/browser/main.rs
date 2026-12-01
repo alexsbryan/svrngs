@@ -2375,8 +2375,11 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         "jellyfin and chores each say they are lent: {seen:#}"
     );
     let page = seen["text"].as_str().unwrap_or_default();
+    // The command's words, `svrngs share <port>`: not "svrngs shares", which
+    // Windows's word on keeping it running says (plan/words.rs
+    // `RUN_NOT_HERE`; run 46627990209).
     assert!(
-        !page.contains("svrngs share"),
+        !page.contains("svrngs share "),
         "the terminal's line is gone:\n{page}"
     );
     assert!(
