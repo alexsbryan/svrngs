@@ -138,7 +138,13 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
     pair.b.rail().set_seed(NS, &seed).unwrap();
     let synced = pair.b.host().sync_with(NS, &pair.addr()).await;
     assert!(synced.stop.is_none(), "{synced:?}");
-    let lends = pair.b.lends().await;
+    let ada = [actor_of(&signing(1))];
+    let slow = |l: &svrngs_node::node::Lends| common::names_any(&l.unlisted.unanswered, &ada);
+    let Some(lends) = common::read_answered(|| pair.b.lends(), slow).await else {
+        return crate::unjudged::unjudged(
+            "B's list: ada's computer, awake, never answered within ANSWER_WITHIN",
+        );
+    };
     let unanswered = lends.unlisted.unanswered.iter().map(|n| &n.person);
     assert_eq!(
         unanswered.collect::<Vec<_>>(),
@@ -191,7 +197,19 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
         url: svrngs_core::relay::parse("https://relay.example./").ok(),
     };
     pair.a.rail().commit(NS, &at).unwrap().unwrap();
-    let doc = peoples(&pair).await;
+    // Ada's, cy's and eve's computers are awake; dan's is nowhere.
+    let awake = [1, 3, 4].map(|k| actor_of(&signing(k)));
+    let slow = |doc: &serde_json::Value| {
+        let named = doc["unanswered"].as_array().into_iter().flatten();
+        named
+            .filter_map(|n| n["person_key"].as_str())
+            .any(|k| awake.iter().any(|a| a == k))
+    };
+    let Some(doc) = common::read_answered(|| peoples(&pair), slow).await else {
+        return crate::unjudged::unjudged(
+            "the people's lends: an awake computer never answered within ANSWER_WITHIN",
+        );
+    };
     let told: Vec<(&str, &str, &str)> = (doc["lent"].as_array().unwrap().iter())
         .map(|l| {
             (

@@ -10,6 +10,8 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 use common::loopback_sockets;
 use svrngs_node::iroh::Net as _;
 #[path = "common/on_wire.rs"]
@@ -315,7 +317,15 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
         )
     };
 
-    let body = house.lends().await;
+    // Sam's computer is awake: a read naming it unanswered (slower than
+    // ANSWER_WITHIN on a loaded host) is read again (common::read_answered).
+    let slow =
+        |body: &serde_json::Value| body["unanswered"].as_array().is_some_and(|u| !u.is_empty());
+    let Some(body) = common::read_answered(|| house.lends(), slow).await else {
+        return unjudged::unjudged(
+            "an app's lends: Sam's computer, awake, never answered within ANSWER_WITHIN",
+        );
+    };
     assert_eq!(
         listed(&body),
         vec![

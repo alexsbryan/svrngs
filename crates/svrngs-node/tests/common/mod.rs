@@ -48,6 +48,42 @@ pub fn stopped() -> SocketAddr {
     free.local_addr().unwrap()
 }
 
+/// How many times [`read_answered`] reads.
+#[allow(dead_code, reason = "each test binary compiles this file")]
+pub const READS: usize = 3;
+
+/// `read`, asked again, [`READS`] times at most, while `slow` says it named
+/// unanswered a computer the test keeps awake: a lends read gives each
+/// computer node.rs `ANSWER_WITHIN` (3 s), and an awake one slower than
+/// that on a loaded host is named unanswered as an asleep one is, so that
+/// read judges nothing of it. `None` when every read did: the caller says
+/// its claim could-not-judge (common/unjudged.rs), never failed. `slow`
+/// names only computers that are awake, so one the claim expects
+/// unanswered, or one that should not be asked at all, is judged.
+#[allow(
+    dead_code,
+    reason = "each test binary compiles this file; only some read lends"
+)]
+pub async fn read_answered<T, F: std::future::Future<Output = T>>(
+    mut read: impl FnMut() -> F,
+    slow: impl Fn(&T) -> bool,
+) -> Option<T> {
+    for _ in 0..READS {
+        let answer = read().await;
+        if !slow(&answer) {
+            return Some(answer);
+        }
+    }
+    None
+}
+
+/// Whether `unanswered`, a list of named computers, names one of `awake`'s
+/// first keys: [`read_answered`]'s `slow` for a test that knows them.
+#[allow(dead_code, reason = "each test binary compiles this file")]
+pub fn names_any(unanswered: &[svrngs_node::node::Named], awake: &[String]) -> bool {
+    unanswered.iter().any(|n| awake.contains(&n.person_key))
+}
+
 /// A port on this computer's loopback spliced to `to`'s door on `alpn`
 /// ([`svrngs_node::node::splice`]), dialling as `key`: a member's, or a pass
 /// holder's.

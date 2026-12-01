@@ -98,7 +98,11 @@ awake computer unanswered, slower than node.rs `ANSWER_WITHIN` (3 s) as
 one is now and then on a loaded host, judges nothing of it: it is read
 again, three reads at most, and then the claim it stands for is said
 could-not-judge (scale.rs `judged_read`), never failed. Unheard, refused
-and older are answers, so a read naming them is judged. Every round is one the
+and older are answers, so a read naming them is judged. So with a lone
+round that reached fewer awake computers than it dialled, a dial past
+dial.rs `DIAL_WITHIN` (scale.rs `dials_missed`; each recorded one read
+`unreachable` exactly its asleep), and with the browser's home page,
+shown again while it draws an awake person "did not answer". Every round is one the
 test runs, each computer's own loop stopped, so a count of exchanges is
 those rounds, not what a stored act wakes in the product (node.rs
 `on_write`). A join with its admitter away right after it (W2) is heard

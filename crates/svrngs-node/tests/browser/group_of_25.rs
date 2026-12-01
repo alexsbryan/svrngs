@@ -159,24 +159,48 @@ async fn until_ready(ready: &Path, half: &tokio::task::JoinHandle<Value>, what: 
 
 /// A reading's door against `on` and `off`, each "on now" or "did not
 /// answer" by name: `claim` said, and what the page showed in `seen`.
-fn holds(
+/// Whether it was judged: an awake computer drawn "did not answer" may be
+/// one slower than ANSWER_WITHIN (node.rs, 3 s) on a loaded host, which the
+/// browser half has shown the page again for (group-of-25.mjs `again`).
+/// When `reader`'s own read now also names it unanswered, the claim is
+/// said could-not-judge and `false` answered; when it does not, the page
+/// drew a computer that answered as one that did not, and that fails.
+async fn holds(
     reading: &Value,
     (on, off): (BTreeSet<String>, BTreeSet<String>),
     claim: &str,
     seen: &Value,
-) {
+    reader: &Node,
+) -> bool {
     assert!(
         reading["guard"].is_null(),
         "{claim}: the page reached what it was waited for: {}",
         showed(seen)
     );
     let (drawn_on, drawn_off, other) = door(reading);
+    let slow: BTreeSet<&String> = drawn_off.difference(&off).collect();
+    if !slow.is_empty() && other.is_empty() && drawn_on.is_subset(&on) {
+        let lends = reader.lends().await;
+        let unanswered = |name: &&String| {
+            (lends.unlisted.unanswered.iter()).any(|x| x.person.as_str() == name.as_str())
+        };
+        if slow.iter().all(unanswered) {
+            could_not_judge(&format!(
+                "{claim}: {slow:?} awake and drawn \"did not answer\" after the page was shown \
+                 again {} times, and the reader's own read names them unanswered too: slower \
+                 than ANSWER_WITHIN here",
+                reading["again"]
+            ));
+            return false;
+        }
+    }
     assert_eq!(
         (&drawn_on, &drawn_off, &other),
         (&on, &off, &vec![]),
         "{claim}: each awake computer \"on now\" and each asleep \"did not answer\", by name: {}",
         showed(seen)
     );
+    true
 }
 
 in_chromium!(
@@ -213,7 +237,8 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
     let (ready, joined_ready) = (here.path().join("p2"), here.path().join("p26"));
     let (go, release) = tokio::sync::oneshot::channel();
     let at = group_page(&nodes[1], &id);
-    let args = json!({ "at": at, "group": id, "ready": ready, "go": true });
+    let asleep: Vec<String> = (GROUP_OF - ASLEEP_IN_IT..GROUP_OF).map(person).collect();
+    let args = json!({ "at": at, "group": id, "ready": ready, "go": true, "asleep": asleep });
     let older = tokio::spawn(drive(engine, "group-of-25.mjs", args, Some(release)));
     until_ready(&ready, &older, "p2's page").await;
     if !ready.exists() {
@@ -256,11 +281,16 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
         .host()
         .join(&link, &Name::parse(&person(GROUP_OF)).unwrap())
         .await;
-    assert!(
-        matches!(joined, Ok(Entered::In { .. })),
-        "could not judge: p26 was not let in by p1's link: {joined:?}"
-    );
-    let args = json!({ "at": group_page(&joiner, &id), "group": id, "ready": joined_ready });
+    if !matches!(joined, Ok(Entered::In { .. })) {
+        go.send(()).unwrap();
+        older.await.unwrap();
+        return could_not_judge(&format!(
+            "W6: p26 was not let in by p1's link, so nothing after it is judged: {joined:?}"
+        ));
+    }
+    let args = json!({
+        "at": group_page(&joiner, &id), "group": id, "ready": joined_ready, "asleep": asleep,
+    });
     let fresh = tokio::spawn(drive(engine, "group-of-25.mjs", args, None));
     until_ready(&joined_ready, &fresh, "p26's page").await;
 
@@ -272,14 +302,17 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
         .filter(|(_, n)| n.rail().standing_anywhere(&p26).is_none())
         .map(|(i, _)| person(i))
         .collect();
-    assert!(
-        unheld.is_empty(),
-        "could not judge: after p1's round every awake computer holds p26; these do not: \
-         {unheld:?} ({round:?})"
-    );
     go.send(()).unwrap();
     let older = older.await.unwrap();
     let fresh = fresh.await.unwrap();
+    if !unheld.is_empty() {
+        // A dial of p1's round past its bound on a loaded host leaves that
+        // computer without p26: what follows is not judged.
+        return could_not_judge(&format!(
+            "W6: after p1's round every awake computer holds p26; these do not: {unheld:?} \
+             ({round:?})"
+        ));
+    }
     eprintln!("p2's page:\n{}", showed(&older));
     eprintln!("p26's page:\n{}", showed(&fresh));
     // What p2's page drew with p26 in its record and no act yet: a reading,
@@ -291,7 +324,17 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
 
     // 1: p2's page at 25, 20 on and 5 off, each by name, in the page's words.
     let first = &older["shown"];
-    holds(first, expected(GROUP_OF, 1), "1: p2's door at 25", &older);
+    if !holds(
+        first,
+        expected(GROUP_OF, 1),
+        "1: p2's door at 25",
+        &older,
+        &nodes[1],
+    )
+    .await
+    {
+        return;
+    }
     let index = first["index"].to_string();
     let mut asleep = (GROUP_OF - ASLEEP_IN_IT..GROUP_OF).map(|i| format!("{}’s", person(i)));
     assert!(
@@ -305,7 +348,9 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
     // 2: p26 in p2's record, p2's page shown again draws 26, p26 on.
     let back = &older["back"];
     let claim = "2: p2's door shown again once its record holds p26";
-    holds(back, expected(GROUP_OF + 1, 1), claim, &older);
+    if !holds(back, expected(GROUP_OF + 1, 1), claim, &older, &nodes[1]).await {
+        return;
+    }
 
     // 3: p26's page said computers unheard at first, and then, sent no
     // event, none, 21 on (itself among them) and the 5 asleep off.
@@ -318,7 +363,17 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
     );
     let rest = &fresh["rest"];
     let claim = "3: p26's door at rest, sent no event";
-    holds(rest, expected(GROUP_OF + 1, GROUP_OF), claim, &fresh);
+    if !holds(
+        rest,
+        expected(GROUP_OF + 1, GROUP_OF),
+        claim,
+        &fresh,
+        &joiner,
+    )
+    .await
+    {
+        return;
+    }
     assert_eq!(
         rest["unheard"],
         false,

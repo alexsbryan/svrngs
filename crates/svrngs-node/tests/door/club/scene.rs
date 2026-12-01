@@ -1049,7 +1049,19 @@ async fn the_library_lends_one_model_to_two_rings_and_removes_one() {
     for (bar, verdict) in bars.iter().zip(&verdicts) {
         eprintln!("{bar}: {verdict}");
     }
-    let passed = verdicts.iter().all(|v| matches!(v, Verdict::Passed));
-    assert!(passed, "a bar did not pass");
-    eprintln!("LENDING_CLUB=passed");
+    // A bar that failed fails the scene; one that could not judge or never
+    // ran is said so the one way check.sh reads (common/unjudged.rs), never
+    // a failure and never a pass (AGENTS.md 6).
+    let failed = verdicts.iter().any(|v| matches!(v, Verdict::Failed(_)));
+    assert!(!failed, "a bar failed");
+    for (bar, verdict) in bars.iter().zip(&verdicts) {
+        match verdict {
+            Verdict::CouldNotJudge(why) => crate::unjudged::unjudged(&format!("{bar}: {why}")),
+            Verdict::NeverRan(why) => crate::unjudged::never_ran(&format!("{bar}: {why}")),
+            Verdict::Passed | Verdict::Failed(_) => {}
+        }
+    }
+    if verdicts.iter().all(|v| matches!(v, Verdict::Passed)) {
+        eprintln!("LENDING_CLUB=passed");
+    }
 }

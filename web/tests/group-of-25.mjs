@@ -4,7 +4,8 @@
 // No event is sent to the page but where `go` says.
 //
 //   node web/tests/group-of-25.mjs '{"engine": "chromium", "at": "<url>",
-//     "group": "<id>", "ready": "<file>", "go"?: true, "guard"?: <ms>}'
+//     "group": "<id>", "ready": "<file>", "go"?: true, "guard"?: <ms>,
+//     "asleep"?: ["<name>", ...]}'
 //
 // The page is read (`shown`) once it has first drawn the group's door
 // judged (no person's cell "asking…") from GROUP's first answered read of
@@ -28,8 +29,12 @@
 // of the group's section but those in its lists' cells, the door's and the
 // index's; and `guard`, set only when the page did not reach what it was
 // waited for within the hang guard, read anyway so the Rust half says what
-// it showed. It answers the readings, `lines` (window.__lines, every
-// machine's trace) and `logs`.
+// it showed; and `again`, how many times the page was shown again because
+// it drew a computer not in `asleep` "did not answer": one slower than the
+// page's read waits (node.rs ANSWER_WITHIN, 3 s) on a loaded host, read
+// again so the Rust half judges what it answers, never the host's load
+// (AGAIN times at most). It answers the readings, `lines` (window.__lines,
+// every machine's trace) and `logs`.
 //
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
@@ -39,6 +44,8 @@ import { launch } from './page.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const guard = args.guard ?? 150_000;
+const asleep = new Set(args.asleep ?? []);
+const AGAIN = 3;
 const { context, close } = await launch(args.engine, { b: true });
 const logs = [];
 context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
@@ -80,13 +87,33 @@ const read = (page) =>
     return { cells, index, unheard, outside };
   }, args.group);
 
-// Read once `drawn` holds, or once the hang guard is spent, said so.
+// Hidden, then visible, as a person comes back to its tab (ui/view.js
+// `onBack`): the page reads again.
+const showAgain = async (page) => {
+  for (const state of ['hidden', 'visible']) {
+    await page.evaluate((v) => {
+      Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  }
+};
+
+// Read once `drawn` holds, or once the hang guard is spent, said so; shown
+// again while an awake computer is drawn "did not answer", AGAIN at most.
 const once = async (page, after, still) => {
-  const why = await page
-    .waitForFunction(drawn, [args.group, after, still], { timeout: guard })
-    .then(() => null)
-    .catch((e) => `not reached within ${guard} ms: ${e.message.split('\n')[0]}`);
-  return { ...(await read(page)), guard: why };
+  for (let again = 0; ; again += 1) {
+    const why = await page
+      .waitForFunction(drawn, [args.group, after, still], { timeout: guard })
+      .then(() => null)
+      .catch((e) => `not reached within ${guard} ms: ${e.message.split('\n')[0]}`);
+    const seen = { ...(await read(page)), guard: why, again };
+    const slow = seen.cells.some(
+      (c) => c.drawn === 'off' && c.name !== 'you' && !asleep.has(c.name),
+    );
+    if (why || !slow || again === AGAIN) return seen;
+    after = await answeredSoFar(page);
+    await showAgain(page);
+  }
 };
 
 try {
@@ -105,12 +132,7 @@ try {
     await go;
     said.still = await read(page);
     const before = await answeredSoFar(page);
-    for (const state of ['hidden', 'visible']) {
-      await page.evaluate((v) => {
-        Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      }, state);
-    }
+    await showAgain(page);
     said.back = await once(page, before, true);
   } else said.rest = await once(page, 0, true);
   const lines = await page.evaluate(() => window.__lines ?? null);
