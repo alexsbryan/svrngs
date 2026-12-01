@@ -44,6 +44,9 @@ computers that lend: *join once from the chat link; everything your group
 lends has an address that never changes; bookmark it on your phone or your
 laptop, and it opens* (svrn-docs `rings/current/IN_THE_BROWSER.md`; §3,
 "Lent apps", call 1). Nothing is installed on a phone.
+Twenty-five is the design point; the
+[group-scale run](../demo/runs/group-scale/2026-12-01/README.md) records the
+measurements at 25 and above.
 
 **For developers:** *anything you can run on localhost, you can share with
 your group.* The group is the platform. An app gets three things and needs
