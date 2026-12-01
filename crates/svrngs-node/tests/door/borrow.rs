@@ -965,6 +965,94 @@ async fn a_lend_from_before_chat_was_a_send_answers_a_link_and_allows_apps_in_pl
 /// does, whose `Authorization` is svrngs's own, so it names the other.
 const JELLYFIN_SIGN_IN: &str = "Content-Type: application/json\r\nX-Emby-Authorization: MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\"\r\n";
 
+/// The web page's own: its client and, once signed in, its token, in
+/// `Authorization`, as Jellyfin Web 10.10 sends each request.
+const JELLYFIN_PAGE_AUTH: &str = "MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\", Token=\"mei-session-1\"";
+
+/// `method path` of the lend `label` at `on`'s origin as a page there sends
+/// it, with the session svrngs opened at that origin and `extra` headers
+/// and `body`: the answer's head.
+async fn as_page(
+    on: &Node,
+    label: &Label,
+    (method, path, extra): (&str, &str, &str),
+    body: &str,
+) -> String {
+    let browser = Browser::of(on);
+    let host = format!("{label}.localhost:{}", on.api_addr().port());
+    let page = format!(
+        "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\n{extra}"
+    );
+    let proof = browser.proof(method, &host, path, &page, body).await;
+    assert!(!proof.is_empty(), "no session opened at {host}");
+    let text = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{page}{proof}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
+    sock.write_all(text.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
+    read.await.expect("an answer").unwrap();
+    let got = String::from_utf8_lossy(&got).into_owned();
+    got.split_once("\r\n\r\n")
+        .map_or(got.clone(), |(h, _)| h.to_string())
+}
+
+/// **A browser on a link signs in to Jellyfin, its own `Authorization` as
+/// sent.** A lends Jellyfin as shipped, keeping an account for apps that
+/// read it, and B keeps Film Club's link. At the lend's origin on B, the
+/// page's `POST /Users/AuthenticateByName` and then `GET /Users/Me`, each
+/// with Jellyfin Web's `Authorization: MediaBrowser Client=…, Token=…`,
+/// reach the service with that header exactly as sent, one value, and
+/// none of the lender's: not its readers' account. Planted, watched
+/// failing: the door before links used a lend fully, the sign-in refused
+/// (403 closed), the service never asked.
+#[tokio::test]
+async fn a_browser_on_a_link_signs_in_to_jellyfin_its_header_as_sent() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let kind = lend::Program::parse("jellyfin").unwrap();
+    let body = serde_json::json!({ "port": origin.port(), "kind": "jellyfin", "groups": [],
+        "refused": share::kept_of(&kind, ""), "sends": share::sends_of(&kind, "") });
+    world.lend("jellyfin", body);
+    let (dir, name) = (world.dir.path(), LendName::parse("jellyfin").unwrap());
+    let readers = lend::readers_dir(dir, &name);
+    let lenders = r#"MediaBrowser Token="the-readers-token""#;
+    svrngs_node::declared::write_declared_in(&readers, "authorization", lenders).unwrap();
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    let made = lend_to(dir, at, &name, film, library).unwrap().unwrap();
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("jellyfin");
+    let auth = format!("Authorization: {JELLYFIN_PAGE_AUTH}\r\n");
+    let json = format!("Content-Type: application/json\r\n{auth}");
+    let asks = [
+        (
+            "POST",
+            "/Users/AuthenticateByName",
+            json.as_str(),
+            r#"{"Username":"mei","Pw":"popcorn"}"#,
+        ),
+        ("GET", "/Users/Me", auth.as_str(), ""),
+    ];
+    for (method, path, extra, body) in asks {
+        let head = as_page(&b, &label, (method, path, extra), body).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{method} {path}: {head}");
+        let seen = last(&heads);
+        assert!(seen.starts_with(&format!("{method} {path} ")), "{seen}");
+        assert_eq!(
+            header_values(&seen, "authorization"),
+            [JELLYFIN_PAGE_AUTH],
+            "{seen}"
+        );
+        assert!(!seen.contains("the-readers-token"), "{seen}");
+        assert!(header_values(&seen, "x-svrngs-person").is_empty(), "{seen}");
+        eprintln!("{method} {path}: the service saw Authorization: {JELLYFIN_PAGE_AUTH}");
+    }
+}
+
 /// **A link signs in to Jellyfin with an account its lender made.** A
 /// lends Jellyfin as `share --program jellyfin` does, nothing typed, and B
 /// keeps Film Club's link. At B's origin Jellyfin's sign-in, `POST
