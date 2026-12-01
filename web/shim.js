@@ -91,11 +91,8 @@
         );
       });
       const name = pair.slice(0, equals).trim();
-      if (gone) {
-        jar.delete(name);
-      } else {
-        jar.set(name, pair.slice(equals + 1).trim());
-      }
+      if (gone) jar.delete(name);
+      else jar.set(name, pair.slice(equals + 1).trim());
       worker()?.postMessage({ cookie: String(line) });
     },
   });
