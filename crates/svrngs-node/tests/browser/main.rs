@@ -23,7 +23,7 @@ mod origins;
 #[macro_use]
 mod harness;
 // The film's seeks judged (playback.rs); the host's load in it is the
-// conformance canary's and the scenes'.
+// conformance canary's.
 #[allow(dead_code)]
 mod load;
 use load::seeks_judged;
