@@ -41,8 +41,10 @@ unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
 # `group of 25`, new on 2026-11-30: on the Mac that day four of its tests
 # passed in one run in 73 s and the admitter away took 33 s alone
 # (demo/runs/group-of-25/2026-11-30/README.md), about 106 s, so 120 until
-# a gate's runs set it.
-slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
+# a gate's runs set it. A limit covers the step's build in a fresh checkout:
+# 2026-12-01 on the Mac three ended at theirs still building (the release
+# build, the stock relay, v1.15.0), so 240, 240 and 480 for those.
+slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, a directory emptied
