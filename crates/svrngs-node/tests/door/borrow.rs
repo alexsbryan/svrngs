@@ -1276,6 +1276,45 @@ async fn a_chat_reaches_llama_server_without_its_conversation_id_its_lenders_own
     );
 }
 
+/// **A group's drop is taken off every request, as the table's** (`drops:`
+/// in a group's own `programs/<word>.txt`, copied into the lend as it is
+/// lent): A lends `notes`, a word svrngs ships no terms for, its group's
+/// file dropping `x-session`; the request through Film Club's link and the
+/// lender's own at the lend's origin each reach the service without it,
+/// another header kept. Planted, watched failing: the door reading the
+/// table's drops alone (both carry it).
+#[tokio::test]
+async fn a_group_s_drop_is_taken_off_every_request() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let body = serde_json::json!({ "port": origin.port(), "kind": "notes", "groups": [],
+        "drops": ["x-session"] });
+    world.lend("notes", body);
+    let (dir, name) = (world.dir.path(), LendName::parse("notes").unwrap());
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    let made = lend_to(dir, at, &name, film, library).unwrap().unwrap();
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("notes");
+    let ask = (
+        "POST",
+        "/save",
+        "X-Session: keep-going\r\nX-Other: kept\r\n",
+    );
+    let wait = Duration::from_secs(5);
+    for (on, whose) in [(&b, "a friend's"), (&world.a, "its lender's own")] {
+        let (head, _) = sent(on, &label, ask, b"{}", wait).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{whose}: {head}");
+        let seen = last(&heads);
+        assert!(
+            header_values(&seen, "x-session").is_empty(),
+            "{whose}: {seen}"
+        );
+        assert_eq!(header_values(&seen, "x-other"), ["kept"], "{whose}: {seen}");
+    }
+}
+
 /// What llama-server's log at `log` says once it says one of `said`, waited
 /// for inside the hang guard; it never saying one is a failure.
 async fn logged(log: &std::path::Path, said: &[&str]) -> String {

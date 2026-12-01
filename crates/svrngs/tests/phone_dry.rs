@@ -92,6 +92,7 @@ async fn sam_through_a_relay_on_this_computer() {
             sign_in_with_svrngs: None,
             asks: None,
             sends: Vec::new(),
+            drops: Vec::new(),
             approved: None,
             keep: None,
             revision: None,

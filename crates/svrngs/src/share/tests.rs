@@ -75,7 +75,11 @@ fn the_well_known_table_reads_whole() {
         let kind = Program::parse(rest.split_whitespace().next().unwrap()).expect(row);
         assert!(super::rows().any(|(_, k, _)| k == kind), "{row}");
         let _ = kept_of(&kind, "");
-        let _ = dropped_of(&kind).count();
+        // Every shipped `drops:` row a header, none passed over unread.
+        let said = format!(" {kind} drops: ");
+        let lines = PROGRAMS.iter().flat_map(|(_, file)| file.lines());
+        let drops = lines.filter(|l| l.split('#').next().unwrap().contains(&said));
+        assert_eq!(dropped_of(&kind, "").len(), drops.count(), "{row}");
         if rest.contains(" readers: key ") {
             let (header, sent, _) = svrngs_node::share::key_of(&kind, "").expect(row);
             assert!(key_header_fits(header) && sent.contains("{}"), "{row}");
@@ -512,23 +516,67 @@ fn a_group_s_file_only_adds_to_what_svrngs_ships() {
     assert_eq!(lend.terms.refused, [RefusedPath::parse("/admin").unwrap()]);
 }
 
-/// **llama-server's chat page's conversation header is dropped,
-/// by the table alone** (`programs/llama-server.txt`, the `drops:` row):
-/// `dropped_of` names `x-conversation-id` for llama-server, nothing for a
-/// word whose terms drop nothing; and a group's file can't write a
-/// `drops:` of its own, shipped word or not, since the door reads only the
-/// table's. Planted, each watched failing: the row taken out of the table
-/// (none dropped); `drops` added to `CLAUSES` (a group's row fits).
+/// **A group's file drops a header, as the table does** (`drops:`, a
+/// clause like `keeps:`): `dropped_of` names llama-server's shipped
+/// `x-conversation-id` and nothing for jellyfin; a group's file adds its
+/// own, for a word svrngs ships terms for or not, after the table's and
+/// never taking one away; `lend_of` copies the group's own into the lend's
+/// declaration, which the door reads. A malformed header, one in upper
+/// case, and one svrngs sets or relies on (its `x-svrngs-` headers, the
+/// pass and the link among them, `host`, `cookie`, a hop-by-hop one) are
+/// refused by name. Planted, each watched failing: `dropped_of` reading the
+/// table alone (the group's drop not read); `drops` out of `CLAUSES` (a
+/// group's row refused); `lend_of` copying no drops (none declared);
+/// `DropHeader::fits` not asking `key_header_fits` (`x-svrngs-pass` fits).
 #[test]
-fn llama_server_s_conversation_header_is_dropped_by_the_table_alone() {
-    let dropped: Vec<_> = dropped_of(&program("llama-server")).collect();
-    assert_eq!(dropped, ["x-conversation-id"]);
-    assert_eq!(dropped_of(&program("jellyfin")).count(), 0);
-    for (word, row) in [
-        ("notes", "- notes drops: x-conversation-id"),
-        ("llama-server", "- llama-server drops: x-other"),
+fn a_group_s_file_drops_a_header_and_a_malformed_or_svrngs_s_own_is_refused() {
+    let named = |drops: Vec<svrngs_node::lend::DropHeader>| -> Vec<String> {
+        drops.into_iter().map(String::from).collect()
+    };
+    assert_eq!(
+        named(dropped_of(&program("llama-server"), "")),
+        ["x-conversation-id"]
+    );
+    assert!(dropped_of(&program("jellyfin"), "").is_empty());
+    let llama = "- llama-server drops: x-other";
+    assert_eq!(refused("llama-server", llama), None);
+    assert_eq!(
+        named(dropped_of(&program("llama-server"), llama)),
+        ["x-conversation-id", "x-other"]
+    );
+    let notes = "- notes drops: x-session";
+    assert_eq!(refused("notes", notes), None);
+    assert_eq!(named(dropped_of(&program("notes"), notes)), ["x-session"]);
+    let mut asked = share(5000);
+    asked.kind = Some(program("notes"));
+    let lend = lend_of(&asked, None, notes).unwrap();
+    assert_eq!(named(lend.terms.drops), ["x-session"]);
+    let mut asked = share(5001);
+    asked.kind = Some(program("llama-server"));
+    let lend = lend_of(&asked, None, llama).unwrap();
+    assert_eq!(
+        named(lend.terms.drops),
+        ["x-other"],
+        "the table's is read live, not copied"
+    );
+    for header in [
+        "X-Session",
+        "x session",
+        "x-svrngs-person",
+        "x-svrngs-pass",
+        "x-svrngs-link",
+        "host",
+        "cookie",
+        "content-length",
+        "connection",
+        "transfer-encoding",
     ] {
-        assert!(refused(word, row).is_some(), "{row} fits");
+        let row = format!("- notes drops: {header}");
+        let why = refused("notes", &row).unwrap_or_else(|| panic!("{row} fits"));
+        assert!(
+            why.contains("drops one header by its name in lower case"),
+            "{why}"
+        );
     }
 }
 

@@ -1844,10 +1844,14 @@ pub(crate) async fn lend_for(
         );
     };
     let lend = choices::found(door, raw_name)?;
-    // What its program's terms drop ([`dropped_of`]), off every request, its
-    // lender's own too: what the header asks for is kept back from them all.
-    let dropped: Vec<_> = dropped_of(&lend.kind)
-        .filter(|n| req.headers_mut().remove(n).is_some())
+    // What its program's terms drop, off every request, its lender's own
+    // too: what the header asks for is kept back from them all. The shipped
+    // table's read now ([`dropped_of`]), its groups' as the lend copied them.
+    let drops = dropped_of(&lend.kind, "")
+        .into_iter()
+        .chain(lend.terms.drops.clone());
+    let dropped: Vec<_> = drops
+        .filter(|h| req.headers_mut().remove(h.as_str()).is_some())
         .collect();
     tracing::debug!(target: "door", actor, lend = %lend.name, ?dropped, "door: the headers its program's terms drop, taken off the request");
     // A carried app's reach is its own group; a declared lend's is its

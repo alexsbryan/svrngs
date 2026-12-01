@@ -880,8 +880,9 @@ no app's noun; each row may say how the kind signs a person in, `Signs`:
 with accounts its lender makes, or from the door's `x-svrngs-user`, and
 then no password is asked; or the paths every lend of it keeps back,
 `kept_of`, added to `--refuse`'s; or the headers the door takes off a
-request to it, `dropped_of`, read
-by `door::lend_for` as each request is; a row with `-` for its port is a kind
+request to it, `dropped_of(kind, terms)`, the table's read by
+`door::lend_for` as each request is and a group's own copied by `lend_of`
+into the lend's `drops`; a row with `-` for its port is a kind
 known by `--program` alone, as llama-server is) or `--program`, its name from
 `--name` or the program's, its limit from `--limit` or none, its upload from `--upload` in Mbit/s or none (u3-6),
 and decides the lend in `lend_of`, which touches
