@@ -19,6 +19,15 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+// Its own copy: each binary that includes this file names its modules
+// its own way, and its test waits on the one hang guard.
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one hang guard, where a binary holds timing.rs already or not"
+)]
+#[path = "../common/timing.rs"]
+mod timing;
+
 /// Read/write granularity. 256 KiB is large enough that the syscall rate
 /// is not the ceiling and small enough that a stall is still visible as a
 /// gap between arrivals rather than smeared inside one read.
@@ -694,7 +703,7 @@ async fn a_released_origin_sends_each_numbered_chunk_only_when_released() {
         let chunk = format!("chunk {n}\n");
         let want = format!("{:x}\r\n{chunk}\r\n", chunk.len());
         let mut got = vec![0u8; want.len()];
-        tokio::time::timeout(Duration::from_secs(5), sock.read_exact(&mut got))
+        tokio::time::timeout(timing::HANG_GUARD, sock.read_exact(&mut got))
             .await
             .expect("a released chunk arrives")
             .unwrap();

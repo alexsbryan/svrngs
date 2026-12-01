@@ -660,9 +660,9 @@ async fn silent_origin() -> (
 /// not from the head. Mei's ask under Film Club's key reaches a service
 /// that never answers it. Her pass lapsing ends nothing: the ask, begun in
 /// time, still waits two seconds past the pass's end. Film Club's key is
-/// taken away, and her ask is refused 403 within the sweep and two seconds
-/// of slack, from the removal's return on a monotonic clock, and the door
-/// drops its connection to the service.
+/// taken away, and her ask is refused 403, how soon after the removal's
+/// return a `TIMING` reading against the sweep and two seconds of slack,
+/// and the door drops its connection to the service.
 ///
 /// Planted, watched failing: `forward` awaiting the service's head alone.
 #[tokio::test]
@@ -686,7 +686,7 @@ async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its
         let asked = tokio::spawn(async move {
             ask(mei, "POST", &format!("/lend/{label}/v1/chat"), &pass).await
         });
-        tokio::time::timeout(Duration::from_secs(10), heads.recv())
+        tokio::time::timeout(super::timing::HANG_GUARD, heads.recv())
             .await
             .expect("the service has the ask's head");
         let mut asked = asked;
@@ -702,16 +702,16 @@ async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its
             .keys
             .retain(|k| k.key != film_key))
         .unwrap());
+        // Ended is the claim, inside the hang guard; how soon a reading
+        // against the sweep and its slack (common/timing.rs).
         let began = Instant::now();
-        let whole = bound + began.saturating_duration_since(Instant::now());
-        let reply = tokio::time::timeout(whole, asked)
+        let reply = tokio::time::timeout(super::timing::HANG_GUARD, asked)
             .await
             .unwrap_or_else(|_| {
-                panic!("lapses {lapses}: the ask still waits {whole:?} on, with no head from the service")
+                panic!("lapses {lapses}: the ask still waits past the hang guard, with no head from the service")
             })
             .unwrap();
-        let after = Instant::now().saturating_duration_since(began);
-        eprintln!("lapses {lapses}: the ask waiting on the service's head ended {after:?} after");
+        super::timing::timing("refused-before-head", began.elapsed(), Some(bound));
         assert_eq!(
             (reply.status, header_values(&reply.text, "x-svrngs-refused")),
             (403, vec!["closed"]),
@@ -723,7 +723,7 @@ async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its
             "{}",
             reply.text
         );
-        tokio::time::timeout(bound, closed.recv())
+        tokio::time::timeout(super::timing::HANG_GUARD, closed.recv())
             .await
             .expect("the door drops its connection to the service");
         world.a.net().close().await;

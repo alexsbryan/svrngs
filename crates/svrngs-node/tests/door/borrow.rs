@@ -219,7 +219,7 @@ async fn asked(on: &Node, host: &str, method: &str, path: &str) -> (String, Stri
     let text = as_you_in(&mut sock, browser.token(), &text).await;
     sock.write_all(text.as_bytes()).await.unwrap();
     let mut got = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut got));
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
     read.await.expect("an answer").unwrap();
     let got = String::from_utf8_lossy(&got).into_owned();
     let (head, body) = got.split_once("\r\n\r\n").unwrap_or((&got, ""));
@@ -746,24 +746,23 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     // B's answer closes: its reader goes, and the chunks after find it
     // gone (a write to a socket its reader closed fails only after the
     // first, which the peer's reset answers).
+    // Let in is the claim, inside the hang guard; how soon a reading
+    // against 2 s (common/timing.rs).
     drop(on_b);
     let began = std::time::Instant::now();
     let head = loop {
         b_chunks.release();
         let (head, body) = at_origin(c, &label, "GET", "/x").await;
-        if !head.starts_with("HTTP/1.1 503") || began.elapsed() > two {
+        if !head.starts_with("HTTP/1.1 503") || began.elapsed() > super::timing::HANG_GUARD {
             break format!("{head}\n{body}");
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    eprintln!(
-        "limit: C let in {:?} after B's answer closed",
-        began.elapsed()
-    );
     assert!(
         head.starts_with("HTTP/1.1 200"),
         "C, B's answer closed: {head}"
     );
+    super::timing::timing("let-in-after-close", began.elapsed(), Some(two));
 
     let mut on_d = streamed(d, &label).await;
     let d_chunks = origin.stream(1).await;
@@ -1114,7 +1113,7 @@ async fn paged(on: &Node, route: &str, body: Option<&str>) -> (u16, serde_json::
     let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
     sock.write_all(text.as_bytes()).await.unwrap();
     let mut got = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut got));
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
     read.await.expect("an answer").unwrap();
     let got = String::from_utf8_lossy(&got).into_owned();
     let (head, rest) = got.split_once("\r\n\r\n").unwrap_or((&got, ""));

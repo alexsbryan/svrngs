@@ -21,7 +21,7 @@ pub(super) async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream 
         .unwrap();
     let (mut seen, mut byte) = (Vec::new(), [0u8; 1]);
     while !seen.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), sock.read(&mut byte))
+        let n = tokio::time::timeout(super::timing::HANG_GUARD, sock.read(&mut byte))
             .await
             .expect("the door answers")
             .unwrap();
@@ -133,7 +133,7 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
         .unwrap();
     let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
     while !head.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), socket.read(&mut byte))
+        let n = tokio::time::timeout(super::timing::HANG_GUARD, socket.read(&mut byte))
             .await
             .expect("the door answers the upgrade")
             .unwrap();
@@ -153,7 +153,7 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     for word in ["ping", "and again"] {
         socket.write_all(word.as_bytes()).await.unwrap();
         let mut echo = vec![0u8; word.len()];
-        tokio::time::timeout(Duration::from_secs(20), socket.read_exact(&mut echo))
+        tokio::time::timeout(super::timing::HANG_GUARD, socket.read_exact(&mut echo))
             .await
             .expect("the service's echo comes back")
             .unwrap();

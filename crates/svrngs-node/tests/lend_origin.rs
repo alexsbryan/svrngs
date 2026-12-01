@@ -91,7 +91,7 @@ async fn ask(on: &Browser<'_>, host: &str, rest: &str) -> (String, tokio::net::T
     let mut reply = Vec::new();
     let mut byte = [0u8; 1];
     while !reply.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), sock.read(&mut byte))
+        let n = tokio::time::timeout(timing::HANG_GUARD, sock.read(&mut byte))
             .await
             .expect("an answer")
             .unwrap();
@@ -126,7 +126,7 @@ async fn asked(on: &Browser<'_>, host: &str, rest: &str) -> (String, tokio::net:
 /// A whole reply's body after its head, read to the close.
 async fn body(mut sock: tokio::net::TcpStream) -> String {
     let mut rest = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut rest)).await;
+    let _ = tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut rest)).await;
     clean(&rest);
     String::from_utf8_lossy(&rest).into_owned()
 }
@@ -256,7 +256,7 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     for word in ["ping", "pong"] {
         sock.write_all(word.as_bytes()).await.unwrap();
         let mut echo = vec![0u8; 4];
-        tokio::time::timeout(Duration::from_secs(20), sock.read_exact(&mut echo))
+        tokio::time::timeout(timing::HANG_GUARD, sock.read_exact(&mut echo))
             .await
             .expect("the echo comes back through both doors")
             .unwrap();
