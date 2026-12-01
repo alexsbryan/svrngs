@@ -492,6 +492,12 @@ async fn a_save_by_rename_is_synced_and_a_directory_moved_whole() {
 /// rewrite reaches no one.
 #[tokio::test]
 async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrives() {
+    // Each phase said with its time: on Windows the rewrite missed the
+    // wait's 30 rounds in a full run (run 46579519201), and alone took
+    // 18.7 s and 34.3 s (focus runs 46594231467, 46594235693).
+    common::traced();
+    let began = std::time::Instant::now();
+    let said = |what: &str| eprintln!("folders: {:.1?} {what}", began.elapsed());
     let group = Group::new().await;
     let (ra, rb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (ana, ben) = (
@@ -505,25 +511,30 @@ async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrive
         until(&group, || at_ben().as_ref() == Some(&first)).await,
         "Ana's file reaches Ben"
     );
+    said("the first save reached Ben");
     // Truncated, then written while the step woken by the truncate looks.
     let file = std::fs::File::create(ana.join("big.bin")).unwrap();
     tokio::time::sleep(Duration::from_millis(30)).await;
     let big = noise(100 << 20, b"big");
+    said("100 MiB made");
     let written = big.clone();
     tokio::task::spawn_blocking(move || std::io::Write::write_all(&mut &file, &written))
         .await
         .unwrap()
         .unwrap();
+    said("100 MiB written at Ana's");
     assert!(
         until(&group, || at_ben().as_ref() == Some(&big)).await,
         "Ana's rewrite reaches Ben"
     );
+    said("the rewrite reached Ben");
     let edit = noise(5_000, b"edit");
     std::fs::write(ana.join("big.bin"), &edit).unwrap();
     assert!(
         until(&group, || at_ben().as_ref() == Some(&edit)).await,
         "Ana's edit after it reaches Ben"
     );
+    said("the edit reached Ben");
     group.close().await;
 }
 
