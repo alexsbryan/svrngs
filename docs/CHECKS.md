@@ -66,6 +66,24 @@ is right, run and said, never passed: a Node law as node:test's `todo`
 row `ignored`, run by name with `--ignored`. The fix's commit drops the
 mark.
 
+### Times are readings
+
+A test claims that a thing happens, never how soon (the operator,
+2026-11-30: a time under load is a warning at most). It waits for it
+inside a hang guard, one constant a harness, far past anything load
+reaches (`HANG_GUARD`, 120 s, in `crates/svrngs-node/tests/common/timing.rs`;
+`HANG_GUARD_MS` in `web/tests/timing.mjs`), or under a product interval
+that bounds the claim, by name. How long it took is said in one form,
+
+    TIMING <test> <what> <seconds>s (line <bar>s)[ WARNING over its line]
+
+on stdout and appended to `target/timings/<step>.txt` for a scoreboard to
+read across runs; `(line …)` is the product's own bar where it has one,
+and over it the line warns and nothing fails. A read a loaded host could
+not judge (an awake computer slower than its answer's bound) is read
+again, then said could-not-judge through `common/unjudged.rs`, never
+failed.
+
 ### The group of 25
 
 check.sh's `group of 25` holds a group's core size (svrn-docs

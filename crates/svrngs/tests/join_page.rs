@@ -27,6 +27,8 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use std::num::NonZeroU16;
 use std::process::Stdio;
 
@@ -779,9 +781,12 @@ async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness:
     let ms = seen["ms"]
         .as_u64()
         .expect("the browser half timed the failure");
-    assert!(
-        ms < 30_000,
-        "the failure was not bounded: {ms} ms\n{seen:#}"
+    // Bounded is the page's own words and its refusal line below, naming
+    // the bound; how soon is a reading, LINK_WITHIN its line.
+    timing::timing(
+        "all-routes-down-said",
+        std::time::Duration::from_millis(ms),
+        Some(svrngs_node::dial::LINK_WITHIN),
     );
     let lines = seen["lines"].as_array().unwrap();
     assert!(

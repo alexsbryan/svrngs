@@ -13,6 +13,8 @@ mod common;
 mod computers;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 use common::{heard, noise};
 use computers::{found, round, seed, signing, start as start_quic, until_on};
 use on_wire::{get, http, start};
@@ -524,8 +526,8 @@ async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrive
 
 /// **A holder asleep is waited on for a bound, then the next asked**: Ana
 /// writes, Ben's directory takes it, Ana's node goes away; Cy, syncing
-/// after, asks Ana first, as the writer, and holds the file from Ben within
-/// 10 s. Red with the holder waited on without
+/// after, asks Ana first, as the writer, and holds the file from Ben, how
+/// soon a `TIMING` reading. Red with the holder waited on without
 /// [`svrngs_node::node::ANSWER_WITHIN`] (`unbounded`, group folders' B6):
 /// Cy waits on Ana, and holds nothing.
 #[tokio::test]
@@ -554,11 +556,9 @@ async fn a_holder_asleep_is_waited_on_for_a_bound_then_the_next_asked() {
         until_on(&[], || at(&cy)).await,
         "Cy holds Ana's file from Ben"
     );
-    assert!(
-        t0.elapsed() < Duration::from_secs(10),
-        "Cy holds it within 10 s: {:?}",
-        t0.elapsed()
-    );
+    // How soon is a reading (common/timing.rs): an unbounded wait on Ana
+    // holds nothing at all, which `until_on` fails above.
+    timing::timing("held-from-the-next", t0.elapsed(), None);
     for node in [&group.ben, &group.cy] {
         node.net().close().await;
     }

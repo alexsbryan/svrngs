@@ -8,9 +8,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::{Value, json};
+
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use svrngs_db::{Db, Refused, SigningKey, States};
 
 const SCHEMA: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, col TEXT DEFAULT 'todo');\n\
@@ -70,8 +73,8 @@ fn a_database_opens_with_its_tables_made_crdts() {
 
 /// **Every query ends** (APP_STATE §7, 5): a recursive query that never
 /// stops is stopped at the limit, and the page told so. Plant: no progress
-/// handler (the one `Db::open` installs taken out): the query answers no
-/// more within 5 s.
+/// handler (the one `Db::open` installs taken out): the query answers
+/// never, which the hang guard ends.
 #[test]
 fn a_query_that_never_ends_is_stopped() {
     let (_dir, db) = board();
@@ -81,11 +84,13 @@ fn a_query_that_never_ends_is_stopped() {
     let (tx, rx) = std::sync::mpsc::channel();
     let began = Instant::now();
     std::thread::spawn(move || tx.send(db.read(forever, &[])).ok());
-    let answered = rx.recv_timeout(Duration::from_secs(5));
+    // A hang guard: the plant's query answers never. How soon it is
+    // stopped is a reading (common/timing.rs), QUERY_MOST at the least, so
+    // no line: a query stopped at its limit is always just past it.
+    let answered = rx.recv_timeout(timing::HANG_GUARD);
     let took = began.elapsed();
     assert!(matches!(answered, Ok(Err(Refused::TooLong))), "{answered:?}");
-    assert!(took < Duration::from_secs(2), "stopped near 250 ms, not {took:?}");
-    println!("MEASURE never-ending query: stopped after {} ms", took.as_millis());
+    timing::timing("query-stopped", took, None);
 }
 
 /// **An app reaches only its own tables** (APP_STATE §7, 4): the

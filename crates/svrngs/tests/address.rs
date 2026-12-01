@@ -20,6 +20,8 @@ use svrngs_node::lend::Program as LentProgram;
 
 #[path = "common/as_main.rs"]
 mod as_main;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 /// svrngs itself, as [`Program`] runs it (common/as_main.rs). `open` and a
 /// second bare command, which start no node, are the shipped binary's.
@@ -132,14 +134,20 @@ fn an_opener_that_stays_does_not_hold_svrngs_open() {
     };
     let mut running = Program::start(dir.path(), &logs.path().join("first"), &[]);
     running.until("//svrngs.localhost:");
-    stub("echo browser noise\nexec /bin/sleep 20");
+    // The opener stays for the hang guard: `svrngs open` returning before
+    // it ends is the claim, how soon a reading (common/timing.rs).
+    stub(&format!(
+        "echo browser noise\nexec /bin/sleep {}",
+        timing::HANG_GUARD.as_secs()
+    ));
     let started = std::time::Instant::now();
     let held = invoke();
     assert!(
-        started.elapsed().as_secs() < 10,
+        started.elapsed() < timing::HANG_GUARD,
         "the opener held it: {:?}",
         started.elapsed()
     );
+    timing::timing("open-returned", started.elapsed(), None);
     let said = String::from_utf8_lossy(&held.stdout);
     assert_eq!(
         said, "Your home page is open in your browser.\n",

@@ -18,6 +18,8 @@ mod on_wire;
 mod origins;
 #[path = "common/pair.rs"]
 mod pair;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -684,8 +686,9 @@ async fn slow_path(to: SocketAddr, delay: Duration) -> SocketAddr {
 /// than 1.5 s, past the slowest working dial `demo/runs/asleep/2026-10-14/`
 /// measured, 1,013 ms: Sam's pad, at its origin on Alex's computer, answers
 /// 200. Cy's computer is asleep, a socket nobody reads (`common::never_answers`):
-/// Cy's lend at its origin is answered 502 `away` within
-/// [`svrngs_node::dial::DIAL_WITHIN`] and a second. Planted, each watched
+/// Cy's lend at its origin is answered 502 `away`, never waited out; how
+/// soon is a `TIMING` reading, [`svrngs_node::dial::DIAL_WITHIN`] and a
+/// second its line (common/timing.rs). Planted, each watched
 /// failing: the dial uncapped, as before this row (`guest.rs`'s bridge
 /// awaiting `connect` to its own end), which Cy's lend waits out; and the
 /// cap below the slow path's dial, 1 s, which says Sam's lend away.
@@ -753,12 +756,16 @@ async fn a_lend_s_computer_asleep_is_said_away_within_the_cap() {
     );
 
     let since = std::time::Instant::now();
-    let (head, sock) = asked(
-        on,
-        &host(&signing(3).verifying_key().to_bytes(), "pad"),
-        "GET / HTTP/1.1\r\nConnection: close\r\n",
+    let (head, sock) = tokio::time::timeout(
+        timing::HANG_GUARD,
+        asked(
+            on,
+            &host(&signing(3).verifying_key().to_bytes(), "pad"),
+            "GET / HTTP/1.1\r\nConnection: close\r\n",
+        ),
     )
-    .await;
+    .await
+    .expect("Cy's lend, its computer asleep, is answered: its dial is capped, never waited out");
     let took = since.elapsed();
     eprintln!("Cy's pad, Cy's computer asleep, answered in {took:?}: {head}");
     assert!(
@@ -771,10 +778,9 @@ async fn a_lend_s_computer_asleep_is_said_away_within_the_cap() {
         vec!["away"],
         "{head}"
     );
-    assert!(
-        took < within,
-        "told Cy's computer is asleep in {took:?}, past the cap and a second, {within:?}"
-    );
+    // How soon is a reading, the cap and a second its line: a loaded host
+    // only makes it later (docs/CHECKS.md, "Times are readings").
+    timing::timing("said-away", took, Some(within));
     sam.endpoint().close().await;
     alex.endpoint().close().await;
 }

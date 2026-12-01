@@ -14,6 +14,8 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
+#[path = "common/timing.rs"]
+mod timing;
 #[path = "common/unjudged.rs"]
 mod unjudged;
 
@@ -447,12 +449,15 @@ async fn a_lend_on_while_its_lender_is_away_answers_at_once_then_serves() {
     );
     let http = http();
     let began = std::time::Instant::now();
-    let away = http.get(format!("http://{at}/")).send().await.unwrap();
+    let away = tokio::time::timeout(timing::HANG_GUARD, http.get(format!("http://{at}/")).send())
+        .await
+        .expect("Sam away: the room answers, never holds the ask")
+        .unwrap();
     let took = began.elapsed();
-    println!("Sam away: answered {} in {took:?}", away.status());
     assert_eq!(away.status(), 502);
     assert_eq!(away.headers()["x-svrngs-refused"], "away");
-    assert!(took < Duration::from_secs(6), "held {took:?}, not answered");
+    // How soon is a reading, the dial's cap its line (common/timing.rs).
+    timing::timing("said-away", took, Some(svrngs_node::dial::DIAL_WITHIN));
 
     let (sam, _app, _) = sam(SAM, sam_dir.path(), &alex).await;
     let page = http.get(format!("http://{at}/")).send().await.unwrap();
