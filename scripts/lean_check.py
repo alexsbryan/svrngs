@@ -1399,10 +1399,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # relayed where the window's half threw (shim.js; lend.js `directAsked`,
 # +2 JavaScript). Its pass wrote a cookie's set or delete in two lines
 # (shim.js, -3), so the cap comes down to where it lands. JavaScript 9,076.
+# Windows says a process's start in microseconds since 1970, as a Mac does,
+# so the home page's JSON number holds it whole (+1; its pass read and
+# converted it in one closure, not a chain of three). 30,159. Drawn so far:
+# +529. Left: +271.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30159,
+    ".": 30160,
 
     "js": 9077,
 

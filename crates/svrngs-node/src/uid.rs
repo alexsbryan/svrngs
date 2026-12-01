@@ -160,17 +160,22 @@ pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unr
 
 /// The start of process `pid` now, as `--pid <pid>@<start>` names it:
 /// Linux's `/proc/<pid>/stat` field 22, a Mac's `proc_bsdinfo` start in
-/// microseconds, Windows's creation time in 100 ns since 1601 for this
-/// account's process; none when no such process runs.
+/// microseconds, Windows's creation time in microseconds since 1970 for
+/// this account's process, as a Mac's; none when no such process runs.
+/// Each is whole as a JSON number, below 2^53, as the home page carries it
+/// back: Windows's FILETIME, in 100 ns since 1601, was past it, so the page
+/// sent another start and every share there was refused as stopped (run
+/// 46579519201).
 pub fn start(pid: u32) -> Option<u64> {
     #[cfg(target_os = "linux")]
     let start = linux::stat(pid).map(|(_, start)| start);
     #[cfg(target_os = "macos")]
     let start = mac::bsd(i32::try_from(pid).ok()?).map(|(_, start, _)| start);
     #[cfg(windows)]
-    let start = sys::kernel(sys::Ask::Start(pid))
-        .ok()
-        .and_then(|b| Some(u64::from_le_bytes(b.try_into().ok()?)));
+    let start = sys::kernel(sys::Ask::Start(pid)).ok().and_then(|b| {
+        let made = u64::from_le_bytes(b.try_into().ok()?);
+        Some(made.checked_sub(116_444_736_000_000_000)? / 10)
+    });
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let start = None;
     tracing::debug!(target: "uid", pid, ?start, "uid: a process's start now");
