@@ -104,9 +104,9 @@ async fn knit(nodes: &[Node; 3], ns: &str, seed: &Roster, admitted: [(&str, u8);
         admit(&nodes[0], ns, person, k);
     }
     for n in &nodes[1..] {
-        tokio::time::timeout(Duration::from_secs(30), n.round())
+        tokio::time::timeout(timing::HANG_GUARD, n.round())
             .await
-            .unwrap();
+            .expect("a round finishes inside the hang guard");
     }
 }
 
@@ -217,9 +217,9 @@ async fn only_the_keeper_hands_on() {
         ask(&sam, HANDOVERS_ROUTE, "ana").await,
         (200, Outcome::Offered)
     );
-    tokio::time::timeout(Duration::from_secs(30), ana.round())
+    tokio::time::timeout(timing::HANG_GUARD, ana.round())
         .await
-        .unwrap();
+        .expect("a round finishes inside the hang guard");
     // The office passes at Ana's own Accept, on her computer.
     assert_eq!(ask(&ana, ACCEPTS_ROUTE, "").await, (200, Outcome::Taken));
     assert_eq!(ask(&ana, REMOVALS_ROUTE, "sam").await, (200, Outcome::Out));
@@ -479,9 +479,9 @@ mod leave_race {
     async fn rounds(nodes: &[&Node]) {
         for _ in 0..3 {
             for n in nodes {
-                tokio::time::timeout(Duration::from_secs(30), n.round())
+                tokio::time::timeout(super::timing::HANG_GUARD, n.round())
                     .await
-                    .unwrap();
+                    .expect("a round finishes inside the hang guard");
             }
         }
     }
@@ -646,9 +646,9 @@ mod leave_race {
         // Kim's first computer (index 1) never reaches her second (3).
         on_wire::part(&nodes[1], &nodes[3]);
         for n in &nodes[1..] {
-            tokio::time::timeout(Duration::from_secs(30), n.round())
+            tokio::time::timeout(super::timing::HANG_GUARD, n.round())
                 .await
-                .unwrap();
+                .expect("a round finishes inside the hang guard");
         }
         let (ana, kim, other) = (&nodes[0], &nodes[1], &nodes[3]);
         assert_eq!(leaves(kim).await, Outcome::Left);
@@ -660,9 +660,9 @@ mod leave_race {
             !holds_cut(other, 4).await,
             "the first computer did not reach the second"
         );
-        tokio::time::timeout(Duration::from_secs(30), other.round())
+        tokio::time::timeout(super::timing::HANG_GUARD, other.round())
             .await
-            .unwrap();
+            .expect("a round finishes inside the hang guard");
         let cut = |seed| {
             other
                 .rail()

@@ -1,6 +1,13 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 use super::*;
 
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one TIMING home; the other unit tests load it too"
+)]
+#[path = "../tests/common/timing.rs"]
+mod timing;
+
 fn at(addr: &str) -> SocketAddr {
     addr.parse().unwrap()
 }
@@ -535,11 +542,12 @@ fn a_listener_the_approved_process_makes_again_is_held() {
     let mut asked = std::net::TcpStream::connect(("127.0.0.1", one.1)).unwrap();
     std::io::Write::write_all(&mut asked, b"!").unwrap();
     let made = |r: &binding::Read| r.sockets.iter().any(|s| !approved.sockets.contains(&s.id));
-    let again = (0..200).find(|_| {
+    let (began, mut again) = (std::time::Instant::now(), false);
+    while !again && began.elapsed() < timing::HANG_GUARD {
         std::thread::sleep(std::time::Duration::from_millis(10));
-        port(Raw::Tcp, one.1, None).is_ok_and(|(read, _)| made(&read))
-    });
-    assert!(again.is_some(), "it listens again");
+        again = port(Raw::Tcp, one.1, None).is_ok_and(|(read, _)| made(&read));
+    }
+    assert!(again, "it listens again, inside the hang guard");
     assert_eq!(
         carried(&approved, &one),
         Err(binding::Held::Another),

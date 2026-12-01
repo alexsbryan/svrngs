@@ -5,11 +5,12 @@
 //! loopback bridge with reqwest.
 
 mod common;
+#[path = "common/timing.rs"]
+mod timing;
 use common::loopback_sockets;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::{routing::get, Extension, Router};
 use iroh::endpoint::Builder as EndpointBuilder;
@@ -87,22 +88,22 @@ async fn a_handler_reads_the_dialers_verified_key_and_no_header_names_another() 
     let (_b, base) = dial(2, &a).await;
     let url = format!("{base}/whoami");
 
-    let plain = tokio::time::timeout(Duration::from_secs(20), client().get(&url).send())
+    let plain = tokio::time::timeout(timing::HANG_GUARD, client().get(&url).send())
         .await
-        .expect("no timeout")
+        .expect("an answer inside the hang guard")
         .expect("B is admitted and answered");
     assert_eq!(plain.status(), 200);
     assert_eq!(plain.text().await.unwrap(), hex::encode(b.as_bytes()));
 
     let claiming = tokio::time::timeout(
-        Duration::from_secs(20),
+        timing::HANG_GUARD,
         client()
             .get(&url)
             .header("X-Mesh-Pubkey", hex::encode(c.as_bytes()))
             .send(),
     )
     .await
-    .expect("no timeout")
+    .expect("an answer inside the hang guard")
     .expect("B is admitted and answered");
     assert_eq!(claiming.status(), 200);
     assert_eq!(
@@ -121,7 +122,7 @@ async fn a_refused_dialer_gets_its_connection_closed_with_no_http_answer() {
     let (a, _acceptor, served) = spawn_a(key(2)).await;
     let (_d, base) = dial(4, &a).await;
     let answer = tokio::time::timeout(
-        Duration::from_secs(20),
+        timing::HANG_GUARD,
         client().get(format!("{base}/whoami")).send(),
     )
     .await

@@ -23,6 +23,8 @@ mod origins;
 )]
 #[path = "common/pair.rs"]
 mod pair;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::time::Duration;
 
@@ -132,9 +134,9 @@ async fn ask(
         .header("content-type", "application/json")
         .headers(lines)
         .body(body);
-    let reply = tokio::time::timeout(Duration::from_secs(30), asked.send())
+    let reply = tokio::time::timeout(timing::HANG_GUARD, asked.send())
         .await
-        .expect("an answer")
+        .expect("an answer inside the hang guard")
         .unwrap();
     let status = reply.status().as_u16();
     let mut head = format!("HTTP/1.1 {status}");
@@ -554,9 +556,9 @@ fn sign_in_stand_in(listener: std::net::TcpListener) {
 async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -737,9 +739,9 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
 async fn a_header_the_door_adds_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let heads = head_on(&sam, 9002);
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();
@@ -914,9 +916,9 @@ async fn a_header_the_door_adds_is_given_on_the_home_page() {
 async fn the_apps_account_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let jellyfin = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = jellyfin.local_addr().unwrap().port();
     sign_in_stand_in(jellyfin);
@@ -1049,9 +1051,9 @@ fn walkdir(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let _kept = head_on(&sam, 9001);
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();

@@ -102,7 +102,8 @@ async fn spawn(dir: &Path, me: usize) -> (Member, Addr) {
             .spawn()
             .unwrap(),
     );
-    for _ in 0..300 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         if let Ok(text) = std::fs::read(&addr) {
             return (child, serde_json::from_slice(&text).unwrap());
         }
@@ -125,10 +126,13 @@ async fn tell(addrs: &[&Addr], dirs: &[&Path], cy: &Node) {
         let (at, before) = (dir.join("peers.json"), told(dir));
         std::fs::write(at.with_extension("tmp"), &text).unwrap();
         std::fs::rename(at.with_extension("tmp"), &at).unwrap();
-        for _ in 0..100 {
-            if told(dir) > before {
-                break;
-            }
+        let t0 = std::time::Instant::now();
+        while told(dir) == before {
+            assert!(
+                t0.elapsed() < timing::HANG_GUARD,
+                "the member over {} never read its peers.json",
+                dir.display()
+            );
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
@@ -145,14 +149,15 @@ async fn tell(addrs: &[&Addr], dirs: &[&Path], cy: &Node) {
     cy.endpoint().address_lookup().unwrap().add(book);
 }
 
-/// `who` asked to sync `dir` in the group, up to 30 s, until it stands
-/// there.
+/// `who` asked to sync `dir` in the group, inside the hang guard
+/// (common/timing.rs), until it stands there.
 async fn sync(who: &Addr, dir: &Path, group: &str) {
     let (at, body) = (
         format!("http://{}", who.api),
         serde_json::json!({ "dir": dir, "group": group }),
     );
-    for _ in 0..60 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         let asked =
             svrngs_node::api::asked(&at, "/v1/folders", &who.token, Some(body.to_string())).await;
         if asked.is_ok_and(|(status, _)| (200..300).contains(&status)) {
@@ -163,9 +168,10 @@ async fn sync(who: &Addr, dir: &Path, group: &str) {
     panic!("member {} never synced {}", who.me, dir.display());
 }
 
-/// Up to 30 s, whether `path` came to hold `bytes`.
+/// Inside the hang guard, whether `path` came to hold `bytes`.
 async fn holds(path: &Path, bytes: &[u8]) -> bool {
-    for _ in 0..300 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         if std::fs::read(path).ok().as_deref() == Some(bytes) {
             return true;
         }
@@ -174,10 +180,11 @@ async fn holds(path: &Path, bytes: &[u8]) -> bool {
     false
 }
 
-/// Up to 30 s, whether the kept state over `dir` names `name`: the step
-/// that wrote it into the directory is done.
+/// Inside the hang guard, whether the kept state over `dir` names `name`:
+/// the step that wrote it into the directory is done.
 async fn kept(dir: &Path, name: &str) -> bool {
-    for _ in 0..300 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         let files = std::fs::read_dir(dir).unwrap().flatten();
         let mut states = files.filter(|e| e.file_name().to_string_lossy().starts_with("synced-"));
         if states.any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains(name))) {
@@ -203,8 +210,8 @@ async fn get(
     let get = store
         .remote()
         .execute_get(conn, iroh_blobs::protocol::GetRequest::blob(hash));
-    let got = tokio::time::timeout(Duration::from_secs(10), get).await;
-    let got = got.map_err(|_| "no answer".to_string())?;
+    let got = tokio::time::timeout(timing::HANG_GUARD, get).await;
+    let got = got.map_err(|_| "no answer inside the hang guard".to_string())?;
     got.map(|s| s.payload_bytes_read)
         .map_err(|e| format!("{e:?}"))
 }
@@ -316,9 +323,9 @@ async fn a_member_restarted_is_answered_at_once() {
     tell(&[&ana_addr, &ben_addr, &cy_addr], &dirs, &cy).await;
     sync(&ana_addr, &ana_disk, &group).await;
     // Cy's round takes Ana's admission of her, so she stands.
-    tokio::time::timeout(Duration::from_secs(30), cy.round())
+    tokio::time::timeout(timing::HANG_GUARD, cy.round())
         .await
-        .expect("Cy's round finishes");
+        .expect("Cy's round finishes inside the hang guard");
     sync(&cy_addr, &cy_disk, &group).await;
     let cys = noise(20_000, b"Cy's");
     std::fs::write(cy_disk.join("c.bin"), &cys).unwrap();
@@ -330,8 +337,8 @@ async fn a_member_restarted_is_answered_at_once() {
     std::fs::write(ana_disk.join("r.bin"), &bytes).unwrap();
     assert!(kept(&ana_dir, "r.bin").await, "Ana's step takes it");
     let hash = iroh_blobs::Hash::from_bytes(*blake3::hash(&bytes).as_bytes());
-    let mut before = Err("not asked".to_string());
-    for k in 0..30 {
+    let (mut before, t0) = (Err("not asked".to_string()), std::time::Instant::now());
+    for k in 0.. {
         before = get(
             &cy,
             &ana_addr,
@@ -339,7 +346,7 @@ async fn a_member_restarted_is_answered_at_once() {
             root.path().join(format!("before-{k}")),
         )
         .await;
-        if before.is_ok() {
+        if before.is_ok() || t0.elapsed() > timing::HANG_GUARD {
             break;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -385,12 +392,13 @@ async fn a_member_restarted_is_answered_at_once() {
     );
 }
 
-/// `who` asked, on the wire, to sync `dir` in the group, up to 30 s, until
-/// it stands there.
+/// `who` asked, on the wire, to sync `dir` in the group, inside the hang
+/// guard (common/timing.rs), until it stands there.
 async fn synced(who: &Node, dir: &Path, group: &str) {
     std::fs::create_dir_all(dir).unwrap();
     let body = serde_json::json!({ "dir": dir, "group": group }).to_string();
-    for _ in 0..60 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         let asked = on_wire::http()
             .post(format!("http://{}/v1/folders", who.api_addr()))
             .asked_as_you()
@@ -453,15 +461,15 @@ async fn a_restart_resumes_a_synced_directory_unasked() {
     drop(ana);
     let edited = noise(30_500, b"edited while stopped");
     std::fs::write(ana_disk.join("first.bin"), &edited).unwrap();
-    let ana = tokio::time::timeout(Duration::from_secs(30), on_wire::start(1, &ana_dir));
+    let ana = tokio::time::timeout(timing::HANG_GUARD, on_wire::start(1, &ana_dir));
     let ana = ana
         .await
-        .expect("Ana's computer starts again over her data dir");
+        .expect("Ana's computer starts again over her data dir, inside the hang guard");
     let hash = iroh_blobs::Hash::from_bytes(*blake3::hash(&edited).as_bytes());
-    let mut swept = Err("not asked".to_string());
-    for k in 0..30 {
+    let (mut swept, t0) = (Err("not asked".to_string()), std::time::Instant::now());
+    for k in 0.. {
         swept = on_wire::get(&cy, &ana, hash, &root.path().join(format!("cy-{k}"))).await;
-        if swept.is_ok() {
+        if swept.is_ok() || t0.elapsed() > timing::HANG_GUARD {
             break;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;

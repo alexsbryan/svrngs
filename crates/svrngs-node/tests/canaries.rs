@@ -10,8 +10,10 @@
 //! fails: one that never ran has not passed (AGENTS.md 6).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#[path = "common/timing.rs"]
+mod timing;
+
 use std::path::Path;
-use std::time::Duration;
 
 use svrngs_node::node::{Node, Wire};
 use svrngs_node::{actor_of, Person, Roster, SigningKey};
@@ -80,9 +82,9 @@ async fn computers(dirs: &[tempfile::TempDir; 4]) -> Vec<Node> {
         }
     }
     for n in &nodes[1..] {
-        tokio::time::timeout(Duration::from_secs(30), n.round())
+        tokio::time::timeout(timing::HANG_GUARD, n.round())
             .await
-            .expect("a round finishes");
+            .expect("a round finishes inside the hang guard");
         assert_eq!(
             nodes[0].rail().digest(GROUP).unwrap(),
             n.rail().digest(GROUP).unwrap(),
