@@ -92,6 +92,9 @@ mod magnets;
 // Borrow (demo/lending-club.md): a library lends its model to two groups by a
 // link each, and stops one while both use it.
 mod borrow;
+// I'm using it (svrn-docs LENDER_HOLD §6): Lin holds her lend; others wait,
+// what was open is cut after its grace, and it is shared again by itself.
+mod hold;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
 // A group of three: "not listed yet" clears by itself.

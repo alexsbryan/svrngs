@@ -69,11 +69,13 @@ const PROMPT: &str = "Describe a day at a small neighborhood library, from openi
 const WORKBOX: &str = "ReferenceError: FetchEvent is not defined";
 
 /// How a bar ended (AGENTS 6), for this scene's bars and the hold's
-/// (hold.rs).
+/// (hold.rs): never-ran, with what is missing, is the hold's film night's
+/// alone, where Jellyfin is not installed.
 pub(crate) enum Verdict {
     Passed,
     Failed(String),
     CouldNotJudge(String),
+    NeverRan(String),
 }
 
 impl std::fmt::Display for Verdict {
@@ -82,6 +84,7 @@ impl std::fmt::Display for Verdict {
             Verdict::Passed => write!(f, "passed"),
             Verdict::Failed(why) => write!(f, "failed: {why}"),
             Verdict::CouldNotJudge(why) => write!(f, "could-not-judge: {why}"),
+            Verdict::NeverRan(why) => write!(f, "never-ran: {why}"),
         }
     }
 }
