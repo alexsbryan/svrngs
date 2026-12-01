@@ -159,6 +159,13 @@ async fn doc(engine: Engine) {
         json!({ "do": "type", "who": "alex", "text": FIRST }),
     )
     .await;
+    // What Alex typed is in her own editor before anyone else is asked for
+    // it: a line that never entered the doc fails here, by her name.
+    tell(
+        &mut browsers,
+        json!({ "do": "has", "who": "alex", "texts": [FIRST], "within": 15_000 }),
+    )
+    .await;
 
     // Bo opens it on his computer; Cy on her phone, through the group page.
     let at_bo = bo.lent_by(&house, "Alex", "doc").await;

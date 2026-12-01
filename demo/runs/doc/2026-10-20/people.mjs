@@ -69,6 +69,14 @@ export async function person({ who, engine, device }) {
      * br" ¶ "Cy brings drinks" ¶ "ings chips" (the doc scene under load,
      * 2 runs of 5, 2026-11-15). */
     async type(text, after = null) {
+      // The editor takes typing once it holds the server's doc (app.js
+      // `synced`); keys pressed before that are dropped, so typing waits
+      // for it: a state, where a loaded host once typed too soon.
+      await page
+        .waitForSelector('.tiptap[contenteditable="true"]', { timeout: HANG_GUARD_MS })
+        .catch(() => {
+          throw new Error('the editor never took typing: it does not hold the doc yet, within the hang guard');
+        });
       await page.locator('.tiptap').focus();
       await page.evaluate((after) => {
         const all = [...document.querySelector('.tiptap').children];
