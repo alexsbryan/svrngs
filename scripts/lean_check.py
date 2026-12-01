@@ -1433,10 +1433,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # X-Conversation-Id. +7 as built: share.rs `dropped_of` and door.rs
 # `lend_for` taking those headers off every request. The table row is
 # data, not code; nothing else on that path could go. The cap one past.
+# The operator's raise for drops: as a group's clause (2026-12-01, "Raise
+# by 22"): a group's own terms file may add the headers the door drops,
+# as it adds keeps: and sends:, so whatever people lend needs no row
+# svrngs ships. The pass cut 14 (the door removes each by name, no
+# conversion type; dropped_of's dedup loop and a group_drops helper gone);
+# what is left is the clause's parser, its error, the field and the door's
+# wiring. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30404,
+    ".": 30426,
 
     "js": 9184,
 
