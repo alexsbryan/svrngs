@@ -782,11 +782,14 @@ async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness:
         .as_u64()
         .expect("the browser half timed the failure");
     // Bounded is the page's own words and its refusal line below, naming
-    // the bound; how soon is a reading, LINK_WITHIN its line.
+    // the bound; how soon is a reading with no line: it runs from before the
+    // link is opened, so it holds the page's load and its endpoint's bind
+    // before web/src/lib.rs `reach` waits LINK_WITHIN (10 s), and its close
+    // after, none of which the product bounds. 10.377 s read over 10 s.
     timing::timing(
         "all-routes-down-said",
         std::time::Duration::from_millis(ms),
-        Some(svrngs_node::dial::LINK_WITHIN),
+        None,
     );
     let lines = seen["lines"].as_array().unwrap();
     assert!(

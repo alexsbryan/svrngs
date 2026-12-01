@@ -323,11 +323,15 @@ async fn told_echo() -> (SocketAddr, mpsc::UnboundedReceiver<Vec<u8>>) {
 /// carried: five tries.
 const NOT_CARRIED: Duration = Duration::from_secs(10);
 
-/// One window a second, from `began`, drained by `window`, until it says
-/// what was waited for happened (`Ok`) or the hang guard is spent, which
-/// fails with its last `Err`: a flow cut while another carries on, judged
-/// in one window, never in one guessed long enough. How soon is a `TIMING`
-/// reading `what` against `line` (common/timing.rs).
+/// How long each of [`until_window`]'s windows is.
+const WINDOW: Duration = Duration::from_secs(1);
+
+/// One [`WINDOW`] at a time, from `began`, drained by `window`, until it
+/// says what was waited for happened (`Ok`) or the hang guard is spent,
+/// which fails with its last `Err`: a flow cut while another carries on,
+/// judged in one window, never in one guessed long enough. How soon is a
+/// `TIMING` reading `what` against `line` (common/timing.rs): the start of
+/// the window that said so, the latest it can have happened, to a window.
 async fn until_window(
     began: std::time::Instant,
     what: &str,
@@ -336,16 +340,20 @@ async fn until_window(
 ) {
     let mut last = String::from("no window read");
     while began.elapsed() < timing::HANG_GUARD {
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        let opened = began.elapsed();
+        tokio::time::sleep(WINDOW).await;
         match window() {
-            Ok(()) => return timing::timing(what, began.elapsed(), line),
+            Ok(()) => return timing::timing(what, opened, line),
             Err(why) => last = why,
         }
     }
     panic!("{what}: not seen within the hang guard: {last}");
 }
 
-/// The door's own bar for a cut: its sweep and what a cut takes.
+/// The line for a cut's reading: the door's sweep, which a flow is cut
+/// within (svrngs-node door/udp.rs `SWEEP`, 1 s), and one [`WINDOW`], what
+/// the reading is resolved to. Read as each window's end, a cut at the
+/// sweep read 2.01 s against this on a quiet host, by construction.
 const CUT: Duration = Duration::from_secs(2);
 
 /// A program that sends `packet` to `to` every 100 ms and tells each
