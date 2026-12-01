@@ -187,6 +187,14 @@ fn listening() -> Vec<u16> {
     ports
 }
 
+/// A phase of a test here said on stderr as it happens, past libtest's
+/// capture, which shows a test's output only once it ends, so a test that
+/// never ends said nothing (run 46579519201).
+fn aloud(line: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "peer: {line}");
+}
+
 /// One raw request to `127.0.0.1:port` naming `host`, as a program holding
 /// no key sends it: the whole reply, or `None` when the port answers
 /// nothing within 10 s.
@@ -206,10 +214,10 @@ async fn plain_as(
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .ok()?;
-    eprintln!(
-        "peer: {port} connected, asking {}",
+    aloud(&format!(
+        "{port} connected, asking {}",
         head.lines().next().unwrap_or("")
-    );
+    ));
     let ask = format!(
         "{head}Host: {host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -219,7 +227,7 @@ async fn plain_as(
         None => ask,
     };
     sock.write_all(ask.as_bytes()).await.ok()?;
-    eprintln!("peer: {port} written");
+    aloud(&format!("{port} written"));
     let mut reply = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), sock.read_to_end(&mut reply))
         .await
@@ -245,7 +253,7 @@ async fn no_loopback_port_reaches_a_friends_door() {
     // Windows's ran past its step's 30 minutes here (run 46550434905),
     // where the run before took 0.3 s.
     let began = std::time::Instant::now();
-    let said = |what: &str| eprintln!("peer: {:.1?} {what}", began.elapsed());
+    let said = |what: &str| aloud(&format!("{:.1?} {what}", began.elapsed()));
     let two = Dialled::new().await;
     said("dialled");
     let yes = json!({ "app": nobody(), "said": "yes" }).to_string();
