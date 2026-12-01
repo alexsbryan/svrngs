@@ -50,7 +50,18 @@ impl Computer {
     /// `svrngs update`, with nothing of this computer's: its exit code and
     /// what it said on stderr.
     async fn update(&self) -> (Option<i32>, String) {
-        let out = tokio::process::Command::new(&self.exe)
+        let mut command = tokio::process::Command::new(&self.exe);
+        // Windows's home is USERPROFILE (cli.rs `home`), and its sockets
+        // start only with SystemRoot set, which `env_clear` took: there the
+        // page went unreached, "error sending request" (run 46692758093).
+        #[cfg(windows)]
+        command
+            .env(
+                "SystemRoot",
+                std::env::var_os("SystemRoot").unwrap_or_default(),
+            )
+            .env("USERPROFILE", self.world.path());
+        let out = command
             .arg("update")
             .env_clear()
             .env("HOME", self.world.path())

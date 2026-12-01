@@ -383,6 +383,9 @@ async fn a_page_that_does_not_answer_is_not_current_with_no_socket() {
 /// installed keeps no file, and never does. Planted, watched failing:
 /// `replaced` true whenever a file was kept, which stops a svrngs whose
 /// package changed nothing, each time it starts.
+// No package installs svrngs on Windows, so none keeps its file there
+// (plan/run.rs `on_disk`).
+#[cfg(unix)]
 #[test]
 fn a_packaged_svrngs_is_replaced_only_when_another_file_is_at_its_path() {
     use svrngs_node::plan::run::{ran_from, replaced};

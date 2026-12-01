@@ -123,7 +123,7 @@ jobs:
   # computer, loaded from the page's host, and the browser suite on Windows
   # is handed it (harness.rs `site`, SVRNGS_TEST_SITE).
   site:
-    if: ${{ !inputs.focus && !inputs.probe }}
+    if: ${{ !inputs.probe }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -300,8 +300,11 @@ jobs:
 
   # One test, alone and traced, dispatched by hand while a failure is
   # looked into: gh workflow run windows-probe.yml --ref windows -f focus=...
+  # A browser test among them: the page Linux built, and the browsers, as
+  # the cargo job has them.
   focus:
     if: ${{ inputs.focus && !inputs.probe }}
+    needs: site
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -312,6 +315,16 @@ jobs:
         with:
           submodules: recursive
       - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: the browsers a browser test drives
+        continue-on-error: true
+        run: |
+          "SVRNGS_TEST_SITE=$PWD\site" | Out-File -Append $env:GITHUB_ENV
+          npm ci --prefix web
+          npx --prefix web playwright install chromium webkit
       - name: the test, traced
         continue-on-error: true
         env:
