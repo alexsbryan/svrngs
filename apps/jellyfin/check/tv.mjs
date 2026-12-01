@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { shown, timed } from './person.mjs';
 import { launch } from '../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../web/tests/timing.mjs';
 
 export const masked = (u) => u.replace(/(ApiKey|api_key|Token|Secret)=[^&]+/gi, '$1=<masked>');
 
@@ -138,7 +139,7 @@ export async function open(s, who, room, pw) {
   step.open_ms = await timed(s, 'the room address', async () => {
     await s.page.goto(room);
     await s.page.waitForSelector('#txtManualName, .manualLoginForm, .btnManual, .btnQuick, .card', {
-      timeout: 60_000,
+      timeout: HANG_GUARD_MS,
     });
   });
   if (step.open_ms === null) return step;
@@ -155,7 +156,7 @@ export async function open(s, who, room, pw) {
     await s.page.fill('#txtManualName', who);
     await s.page.fill('#txtManualPassword', pw(who));
     await s.page.locator('.manualLoginForm button[type=submit]').click();
-    await s.page.waitForSelector('.card', { timeout: 30_000 });
+    await s.page.waitForSelector('.card', { timeout: HANG_GUARD_MS });
   });
   return step;
 }

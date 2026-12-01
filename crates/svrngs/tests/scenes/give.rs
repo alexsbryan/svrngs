@@ -284,7 +284,7 @@ pub(crate) async fn stop_cleanly(mut removed: Removed) {
             .status()
             .unwrap()
             .success());
-        let stopped = tokio::time::timeout(Duration::from_secs(120), keeper.wait()).await;
+        let stopped = tokio::time::timeout(crate::timing::HANG_GUARD, keeper.wait()).await;
         assert!(
             stopped.is_ok_and(|s| s.is_ok_and(|s| s.success())),
             "each program stops cleanly"

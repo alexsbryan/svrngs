@@ -25,7 +25,6 @@
 //! still signed in after Ana's visit.
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::process::Command;
@@ -41,14 +40,11 @@ const FILM: &str = "Test Pattern One";
 /// Ana's browser, movie_night.mjs on `args`: the JSON line it printed.
 async fn ana_sees(args: &Value) -> Value {
     let script = repo().join("crates/svrngs/tests/scenes/movie_night.mjs");
-    let run = Command::new("node")
-        .arg(script)
+    let mut run = Command::new("node");
+    run.arg(script)
         .arg(args.to_string())
-        .env("SVRNGS_BROWSERS", browsers())
-        .kill_on_drop(true)
-        .output();
-    let out = tokio::time::timeout(Duration::from_secs(400), run);
-    let out = out.await.expect("Ana's browser ends within 400 s").unwrap();
+        .env("SVRNGS_BROWSERS", browsers());
+    let out = crate::people::ended("movie_night.mjs", run).await;
     let said = String::from_utf8_lossy(&out.stdout);
     let line = said.lines().last().unwrap_or_default();
     serde_json::from_str(line).unwrap_or_else(|_| {

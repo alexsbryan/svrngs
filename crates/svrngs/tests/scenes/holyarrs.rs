@@ -7,7 +7,6 @@
 //! Metadata, Torznab and the tracker are explicit fixtures; the applications,
 //! two torrent peers, group, door and browser are real.
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::process::Command;
@@ -17,16 +16,11 @@ use crate::harness::{browsers, relay_url, repo, Engine};
 use crate::people::{at_page_host, open_of, Scene};
 
 pub(crate) async fn check(script: &str, args: &[String]) -> Value {
-    let run = Command::new("node")
-        .arg(repo().join("apps/holyarrs/check").join(script))
+    let mut run = Command::new("node");
+    run.arg(repo().join("apps/holyarrs/check").join(script))
         .args(args)
-        .env("SVRNGS_BROWSERS", browsers())
-        .kill_on_drop(true)
-        .output();
-    let out = tokio::time::timeout(Duration::from_secs(600), run)
-        .await
-        .expect("HolyArrs step ends within 600 s")
-        .unwrap();
+        .env("SVRNGS_BROWSERS", browsers());
+    let out = crate::people::ended(script, run).await;
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),

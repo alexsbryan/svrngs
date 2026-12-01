@@ -37,6 +37,66 @@ fn traced() -> String {
     }
 }
 
+/// How long a scene waits on a driver process (a node script, a check's
+/// shell) before it says the driver hung: for a hung process alone,
+/// never a claim. Each driver stops at the first state it did not reach
+/// within the hang guard and says which (common/timing.rs), so a run
+/// that is not hung is a sum of waits each inside the guard; the longest,
+/// night.mjs's evening through person.mjs and tv.mjs, makes under twenty
+/// in a row (counted 2026-11-30), so thirty guards cannot undercut one.
+pub const DRIVER_HUNG: Duration = Duration::from_secs(crate::timing::HANG_GUARD.as_secs() * 30);
+
+/// `run` to its end, its output; or, past [`DRIVER_HUNG`], killed, and the
+/// scene fails saying `what` hung, with the last of what it printed.
+pub async fn ended(what: &str, mut run: Command) -> std::process::Output {
+    use tokio::io::AsyncReadExt;
+    let mut child = run
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap_or_else(|e| panic!("{what} runs: {e}"));
+    let kept = |from: Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>>| {
+        let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = said.clone();
+        let reading = tokio::spawn(async move {
+            let (mut from, mut chunk) = (from.unwrap(), [0u8; 8192]);
+            while let Ok(n @ 1..) = from.read(&mut chunk).await {
+                into.lock().unwrap().extend_from_slice(&chunk[..n]);
+            }
+        });
+        (said, reading)
+    };
+    let (out, reading_out) = kept(child.stdout.take().map(|o| Box::new(o) as _));
+    let (err, reading_err) = kept(child.stderr.take().map(|e| Box::new(e) as _));
+    let said =
+        |s: &std::sync::Mutex<Vec<u8>>| String::from_utf8_lossy(&s.lock().unwrap()).into_owned();
+    let Ok(status) = tokio::time::timeout(DRIVER_HUNG, child.wait()).await else {
+        let _ = child.kill().await;
+        let tail = |s: String| {
+            s.chars()
+                .rev()
+                .take(4000)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<String>()
+        };
+        panic!(
+            "{what} hung: no end within {DRIVER_HUNG:?}, thirty hang guards; its stdout ends {}\nits stderr ends {}",
+            tail(said(&out)),
+            tail(said(&err))
+        );
+    };
+    let _ = (reading_out.await, reading_err.await);
+    let (stdout, stderr) = (out.lock().unwrap().clone(), err.lock().unwrap().clone());
+    std::process::Output {
+        status: status.unwrap_or_else(|e| panic!("{what} ends: {e}")),
+        stdout,
+        stderr,
+    }
+}
+
 /// How many reads `every` apart a scene's wait makes before it says what
 /// it did not see: enough to fill the hang guard (common/timing.rs), so
 /// load only makes a read later, never the wait shorter.
@@ -668,7 +728,9 @@ impl Browsers {
             .spawn()
             .expect("node runs");
         let mut said = tokio::io::BufReader::new(run.stdout.take().unwrap()).lines();
-        let ready = said.next_line().await.unwrap().unwrap_or_default();
+        let ready = tokio::time::timeout(DRIVER_HUNG, said.next_line()).await;
+        let ready = ready.unwrap_or_else(|_| panic!("{driver} hung before it said it was ready"));
+        let ready = ready.unwrap().unwrap_or_default();
         assert!(ready.contains("ready"), "people.mjs did not start: {ready}");
         let opened = Default::default();
         let mut browsers = Browsers { run, said, opened };
@@ -696,10 +758,13 @@ impl Browsers {
             .await
             .unwrap();
         stdin.flush().await.unwrap();
-        let line = self
-            .said
-            .next_line()
+        // A driver answers each command once its steps end, each step's
+        // wait inside the hang guard; past DRIVER_HUNG it hung.
+        let line = tokio::time::timeout(DRIVER_HUNG, self.said.next_line())
             .await
+            .unwrap_or_else(|_| {
+                panic!("the scene's driver hung: no answer to {command} within {DRIVER_HUNG:?}, thirty hang guards; its stderr is above")
+            })
             .unwrap()
             .expect("people.mjs answers");
         let got: Value = serde_json::from_str(&line).unwrap();

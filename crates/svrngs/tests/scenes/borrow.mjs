@@ -256,6 +256,15 @@ async function act(c) {
     // Pressed once every watched answer is streaming: counts, not a window,
     // so a slow page is waited for, never taken for a still one.
     while (c.watch.some((who) => since(who, -1) < c.changes) && guarded()) await read();
+    // A cut means nothing of answers that never streamed: stopped there.
+    const still = c.watch.filter((who) => since(who, -1) < c.changes);
+    if (still.length)
+      return {
+        failed: true,
+        error: `${still.join(' and ')}'s answer did not stream within the hang guard, so Stop was not pressed`,
+        seen,
+        ...said(),
+      };
     const button = within(person.page, c.in).getByRole('button', { name: c.click, exact: true });
     await button.first().click({ timeout: HANG_GUARD_MS });
     const pressed = Date.now() - t0;

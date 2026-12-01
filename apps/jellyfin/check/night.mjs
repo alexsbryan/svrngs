@@ -184,13 +184,17 @@ async function turn(s, tv, p) {
   r.remote_control_offered = (await rc.count()) > 0;
   if (!r.remote_control_offered) {
     await page.keyboard.press('Escape');
-    return r;
+    return { ...r, stopped: "Ana's phone offers no Remote Control of the TV" };
   }
   await rc.first().click();
   const pp = page.locator('.btnPlayPause:visible');
   await pp.first().waitFor({ timeout: HANG_GUARD_MS });
   await pp.first().click();
   r.paused = await until(s.page, (v) => v && v.paused, HANG_GUARD_MS);
+  // Each state stops the turn where it was not reached, and says which: a
+  // seek or a play on means nothing past a pause that never came.
+  if (r.paused.ms === null)
+    return { ...r, stopped: "the TV was not paused from Ana's phone within the hang guard" };
   // As a person drags it once it shows the film's length: jellyfin-web
   // seeks by a share of the length the phone holds, and asked before it
   // holds one sent the TV to 0 (Cy's phone, Three, trials t5 and t9).
@@ -205,6 +209,8 @@ async function turn(s, tv, p) {
     () => null,
   );
   r.length_shown = await page.evaluate(length).catch(() => null);
+  if (r.length_shown_ms === null)
+    return { ...r, stopped: "Ana's phone did not show the film's length within the hang guard" };
   const dur = (await video(s.page))?.dur;
   r.seek_to_s = dur ? +(dur / 2).toFixed(1) : null;
   await page.evaluate(() => {
@@ -228,10 +234,14 @@ async function turn(s, tv, p) {
     r.sought = { ms: null, video: v, session_at_s: at };
     await s.page.waitForTimeout(100);
   }
+  if (r.sought.ms === null)
+    return { ...r, stopped: 'the TV did not stand half way within the hang guard' };
   await pp.first().click();
   const from = r.sought.video?.ct ?? 0;
   r.played_on = await until(s.page, (v) => v && !v.paused && v.ct > from + 0.3, HANG_GUARD_MS);
   r.played_on.session_at_s = await position(tv.device);
+  if (r.played_on.ms === null)
+    return { ...r, stopped: "the TV did not play on from Ana's phone within the hang guard" };
   r.pause_seek_within_10s = [r.paused, r.sought, r.played_on].every(
     (x) => x.ms !== null && x.ms <= 10_000,
   );

@@ -231,14 +231,16 @@ async fn evening(name: &str, engine: Engine, played: bool) {
     eprintln!("the evening: {night:#}");
     assert!(night.get("stopped").is_none(), "{night:#}");
     let ana = &night["people"][0];
-    assert!(
-        ana.get("stopped").is_none_or(Value::is_null),
-        "Ana gets from the link to the film on the TV: {ana:#}"
-    );
+    // night.mjs stops a turn at the first state it did not reach, and
+    // names it: said first, the readings it kept after.
+    if let Some(stopped) = ana["stopped"].as_str() {
+        panic!("Ana's evening stopped: {stopped}; {ana:#}");
+    }
     if played {
-        // The film plays on the TV (night.mjs stops the turn, and says why,
-        // when it does not); then each of the pause, the seek and playing
-        // on again happened, inside the hang guard, on the TV.
+        // The film played on the TV, Remote Control was offered, and the
+        // TV paused, sought and played on, each inside the hang guard (a
+        // state not reached stopped the turn, above): how soon each was is
+        // a reading.
         let ms = |v: &Value| v.as_u64().map(std::time::Duration::from_millis);
         let clock = ms(&ana["clock_ms"]).expect("the film plays on the TV, timed from the link");
         crate::timing::timing("link-to-film-on-the-tv", clock, Some(MINUTES_3));
