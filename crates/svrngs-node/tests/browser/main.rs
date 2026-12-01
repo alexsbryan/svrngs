@@ -2313,7 +2313,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
             // row, by its fold's name, offers to keep it running: lent by
             // hand, it is shared only while it runs (plan/words.rs
             // `shared_while`).
-            "after": ["#lent li:has(> details[aria-label='chores'])", if keeps { "Keep it running" } else { "Lent to this group." }],
+            "after": ["#lent li:has(> details[aria-label='chores'])", if keeps { "Keep it running" } else { "chores: lent to " }],
             "text": true,
         }),
     )
