@@ -741,7 +741,7 @@ pub fn approve_line(
     let issued = Pass::decode(&grant).ok_or_else(|| JsError::new("not an issued grant"))?;
     let line: svrngs_core::Op<svrngs_core::SignedOp> = serde_json::from_str(&line)?;
     let pass = svrngs_core::approve_in_open(&approver, &group, &reach, &issued, &line, now as i64)
-        .map_err(|error| JsError::new(&error.to_string()))?;
+        .map_err(|error| JsError::new(&format!("{error:?}")))?;
     let message = js_sys::Uint8Array::from(pass.approval_message().as_slice());
     Ok(js_sys::Array::of2(&serde_json::to_string(&pass)?.into(), &message))
 }

@@ -185,7 +185,7 @@ pub enum RailGap {
     /// §1): written outside its app's own part, after its pass lapsed, as a
     /// decision, under a pass its person did not sign or that names another
     /// key, or naming no approved content. It counts as nobody's act.
-    #[error("an entry an app wrote as {}… does not count — {why}", crate::actor_prefix(.actor))]
+    #[error("an entry an app wrote as {}… does not count — {}", crate::actor_prefix(.actor), crate::grant::words(.why))]
     Ungranted {
         id: OpId,
         actor: String,
@@ -506,7 +506,7 @@ pub fn admit(
             .or_insert_with(|| crate::authority::read(pass));
         let verdict = crate::authority::select(scope, id, op, namespace, &authentic, &mut selected);
         if let Err(why) = verdict {
-            tracing::debug!(target: "rail:admit", id = %id, actor = %op.actor, person = %pass.person, %why,
+            tracing::debug!(target: "rail:admit", id = %id, actor = %op.actor, person = %pass.person, ?why,
                 "admit refused — a holder's line its pass does not grant");
             gaps.push(RailGap::Ungranted {
                 id: id.clone(),
