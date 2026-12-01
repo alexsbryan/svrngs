@@ -62,6 +62,32 @@ each ingest; the instrument stops every computer's own round
 not in any reading here. The 75 and 100 processes printed their readings
 and then did not exit before the 300 s guard.
 
+## What the group does after a change lands
+
+The instrument stops every computer's own round, so the readings above are
+the writer's round alone. In the product each computer that takes a change
+wakes its own round (`crates/svrngs-node/src/node.rs`, `on_write`). With
+[react.patch](react.patch) and `SVRNGS_SCALE_REACT=1`, every other
+computer's round runs at once after the push, none asleep, one reading each
+on Fedora ([fedora-react.jsonl](fedora-react.jsonl)):
+
+| Computers | App acts held | Rounds | Exchanges | Acts moved | Folds rebuilt | CPU | Wall |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 1,000 | 24 | 576 | 0 | 0 | 3.0 s | 1.4 s |
+| 50 | 1,000 | 49 | 2,401 | 0 | 0 | 14.1 s | 6.4 s |
+| 50 | 10,000 | 49 | 2,401 | 0 | 0 | 32.2 s | 24.7 s |
+| 75 | 1,000 | 74 | 5,476 | 0 | 0 | 60.3 s | 31.4 s |
+
+Nothing was left to move and no fold was rebuilt, and the step still cost
+more processor time than the push it followed (9.6, 27.3 and 48.3 s at
+50 x 1,000, 50 x 10,000 and 75 x 1,000). An idle round of one computer at
+50 reads 0.03 s, so forty-nine of them would be about 1.4 s: the rest is
+what a computer does on its first round after its journal changed. This is
+a floor for the product, where those rounds start while the writer is still
+delivering. The wall is one process on one host and says nothing of a
+group's, where each computer pays its own share. The 75 process printed its
+reading and did not exit before its guard.
+
 ## Join, wake and discovery
 
 One probe per host/size where shown. No apps were lent in these probes;
