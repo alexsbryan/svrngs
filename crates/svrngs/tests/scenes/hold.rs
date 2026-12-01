@@ -693,14 +693,20 @@ async fn lin_uses(c: &mut Cast) {
         "an answer: {body}"
     );
     assert!(held(&c.lin, LEND).is_some(), "Lin still holds it");
-    // Her page left, its answer with it, so the borrowers' come back to two free slots.
+    // She stops her answer with her page's own Stop (llama.cpp 11b068d06
+    // chat.service.ts `cancelServerStream`: its fetch aborted), and leaves;
+    // with no X-Conversation-Id reaching llama-server (door.rs `lend_for`),
+    // the abort ends it, and the borrowers' come back to two free slots.
     steps(
         &mut c.browsers,
         "lin",
-        json!([{ "goto": format!("{}?view=computer", c.lin.home_page()) }]),
+        json!([
+            { "click": "Stop" },
+            { "goto": format!("{}?view=computer", c.lin.home_page()) },
+        ]),
     )
     .await;
-    cancelled(c, lins, 60.0, "Lin's own page left").await;
+    cancelled(c, lins, 60.0, "Lin pressed her own page's Stop").await;
     decoding_n(c.port, 0, 60.0, "Lin's page left").await;
     eprintln!(
         "B6: Lin's own page of it answered while held, and llama-server on localhost: {status}"
