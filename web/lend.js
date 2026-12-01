@@ -1672,14 +1672,16 @@ const fromHere = (source) => !!source?.url && new URL(source.url).origin === SCO
 
 // A window that can hold a direct path's channel announces itself
 // (shim.js), with its end of the channel's port, and the attempt for its
-// lend runs (webrtc-page): whether `data` was one.
+// lend runs (webrtc-page); one that cannot says so, and its lend stays
+// relayed: whether `data` was either.
 /**
  * @param {{ webrtc?: string, label?: string }} data
  * @param {MessagePort | undefined} port
  * @param {ExtendableMessageEvent} event
  */
 function directAsked({ webrtc, label }, port, event) {
-  if (webrtc !== 'here' || !port) return false;
+  if (webrtc === 'none') trace(`RUNTIME: ${label}'s window has no RTCPeerConnection: relayed`);
+  if (webrtc !== 'here' || !port) return webrtc === 'none';
   trace(`RUNTIME: a window can hold the direct path for ${label}`);
   /** @param {unknown} error */
   const lost = (error) => trace(`RUNTIME: the direct path failed: ${String(error)}`);

@@ -1395,12 +1395,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Drawn so far: +522. Left: +278.
 # Keeper builds for Windows and keeps nothing there, said by it and by the
 # node, which asks none (+6). 30,158. Drawn so far: +528. Left: +272.
+# A browser with no RTCPeerConnection announces `none`, and its lend stays
+# relayed where the window's half threw (shim.js; lend.js `directAsked`,
+# +2 JavaScript). Its pass wrote a cookie's set or delete in two lines
+# (shim.js, -3), so the cap comes down to where it lands. JavaScript 9,076.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
     ".": 30159,
 
-    "js": 9078,
+    "js": 9077,
 
     "swift": 1,
 }
