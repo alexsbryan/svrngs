@@ -1403,10 +1403,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # so the home page's JSON number holds it whole (+1; its pass read and
 # converted it in one closure, not a chain of three). 30,159. Drawn so far:
 # +529. Left: +271.
+# A fetched file's copy out of the store and its sync each timed in their
+# trace, since Windows took 28 s to export 100 MiB (+4). 30,163. Drawn so
+# far: +533. Left: +267.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30160,
+    ".": 30164,
 
     "js": 9077,
 

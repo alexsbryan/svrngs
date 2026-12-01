@@ -47,7 +47,7 @@ impl Root {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "the filesystem adapter draws an unguessable partial file name"
+        reason = "the filesystem adapter draws an unguessable partial file name, and times its copy and sync for their trace"
     )]
     pub(super) async fn copy(
         &self,
@@ -68,7 +68,9 @@ impl Root {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut reader =
             tokio::io::BufReader::with_capacity(1024 * 1024, reader.take(size.saturating_add(1)));
+        let began = std::time::Instant::now();
         let copied = tokio::io::copy_buf(&mut reader, &mut file).await;
+        let copy_ms = began.elapsed().as_millis();
         let wrote = match copied {
             Ok(n) if n == size => match file.flush().await {
                 Ok(()) => file.sync_all().await,
@@ -82,6 +84,8 @@ impl Root {
             }
             Err(e) => Err(e),
         };
+        let sync_ms = began.elapsed().as_millis() - copy_ms;
+        tracing::debug!(target: "folder", path = %path.display(), size, copy_ms, sync_ms, "folder: a fetched file copied out of the store, then made durable");
         drop(file);
         let wrote = wrote.and_then(|()| {
             if self.unchanged(path, expected) {
