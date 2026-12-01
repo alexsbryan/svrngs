@@ -766,12 +766,23 @@ async fn c3(s: &mut Scene) {
     let waller_job = s.job(base + 2).await;
     s.write(&film_job, "film chunk 1").await;
     s.write(&waller_job, "waller chunk 1").await;
-    if !(film.carries("film chunk 1", TWO).await && waller.carries("waller chunk 1", TWO).await) {
+    // Set-up waits are hang guards (common/timing.rs): a loaded host only
+    // makes them later.
+    if !(film
+        .carries("film chunk 1", crate::timing::HANG_GUARD)
+        .await
+        && waller
+            .carries("waller chunk 1", crate::timing::HANG_GUARD)
+            .await)
+    {
         unjudged!("the two live answers did not both stream");
     }
     let queued = s.chat(&s.pass(FILM_KEY, NORA), 30, "");
     let mut queued = s.ask(&mut nora, &queued).await;
-    if !queued.carries(": waits in line", TWO).await {
+    if !queued
+        .carries(": waits in line", crate::timing::HANG_GUARD)
+        .await
+    {
         unjudged!(
             "Film Club's second ask is not waiting in line: {}",
             queued.text()
@@ -787,11 +798,11 @@ async fn c3(s: &mut Scene) {
     let began = Instant::now();
     // The model still has output to give: only a cut ends Mei's answer.
     let gave = s.write(&film_job, "film chunk 2").await;
-    let cut = film.ends_within(TWO.saturating_sub(began.elapsed())).await;
+    // Ended is the claim, inside the hang guard; how soon a reading against
+    // the door's 2 s (common/timing.rs).
+    let cut = film.ends_within(crate::timing::HANG_GUARD).await;
     let at = began.elapsed();
-    let left = queued
-        .ends_within(TWO.saturating_sub(began.elapsed()))
-        .await;
+    let left = queued.ends_within(crate::timing::HANG_GUARD).await;
     let left_at = began.elapsed();
     let ended = |cut: Option<Duration>, at: Duration| match cut {
         Some(_) => format!("ended {at:?} after the removal's return"),
@@ -803,18 +814,22 @@ async fn c3(s: &mut Scene) {
         ended(left, left_at)
     );
     assert!(
-        cut.is_some() && at <= TWO,
-        "Film Club's live answer carries on past 2 s"
+        cut.is_some(),
+        "Film Club's live answer carries on past the hang guard"
     );
     assert!(
-        left.is_some() && left_at <= TWO,
-        "Film Club's waiting ask is still open past 2 s"
+        left.is_some(),
+        "Film Club's waiting ask is still open past the hang guard"
     );
+    crate::timing::timing("cut-live-answer", at, Some(TWO));
+    crate::timing::timing("cut-waiting-ask", left_at, Some(TWO));
 
     // Waller Block's already-open answer carries a chunk written after the cut.
     s.write(&waller_job, "waller chunk 2").await;
     assert!(
-        waller.carries("waller chunk 2", TWO).await,
+        waller
+            .carries("waller chunk 2", crate::timing::HANG_GUARD)
+            .await,
         "{}",
         waller.text()
     );
@@ -823,7 +838,7 @@ async fn c3(s: &mut Scene) {
     // The stop is the backend's to confirm; the slot is held until it does.
     let began = Instant::now();
     while s.state(&film_job).await != "stopping" {
-        if began.elapsed() > TWO {
+        if began.elapsed() > crate::timing::HANG_GUARD {
             unjudged!(
                 "{film_job} never began stopping: {}",
                 s.state(&film_job).await

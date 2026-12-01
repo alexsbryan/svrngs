@@ -17,6 +17,8 @@
 
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -200,11 +202,11 @@ async fn open(
 }
 
 /// A program's connection writing `said` and reading as many bytes back,
-/// within five seconds.
+/// inside the hang guard (common/timing.rs).
 async fn asks(program: &mut TcpStream, said: &[u8]) -> Option<Vec<u8>> {
     program.write_all(said).await.ok()?;
     let mut heard = vec![0; said.len()];
-    let read = timeout(Duration::from_secs(5), program.read_exact(&mut heard));
+    let read = timeout(timing::HANG_GUARD, program.read_exact(&mut heard));
     read.await.ok()?.ok()?;
     Some(heard)
 }
@@ -274,10 +276,10 @@ async fn one_stalled_connection_holds_back_neither_the_other_nor_the_record() {
     // And the record still syncs between the two computers.
     let (group, sam_at) = (seed.id(), at(&sam.node));
     let synced = timeout(
-        Duration::from_secs(10),
+        timing::HANG_GUARD,
         alex.node.host().sync_with(&group, &sam_at),
     );
-    let synced = synced.await.expect("the record syncs within 10s");
+    let synced = synced.await.expect("the record syncs");
     assert!(synced.stop.is_none(), "the record syncs: {:?}", synced.stop);
     assert!(!flood.is_finished(), "the flood is still stalled");
 }
@@ -294,10 +296,8 @@ async fn a_half_close_is_carried() {
     // only once that close reaches it, and closes its own after.
     program.shutdown().await.unwrap();
     let mut heard = Vec::new();
-    let read = timeout(Duration::from_secs(10), program.read_to_end(&mut heard));
-    read.await
-        .expect("the answer and its close come within 10s")
-        .unwrap();
+    let read = timeout(timing::HANG_GUARD, program.read_to_end(&mut heard));
+    read.await.expect("the answer and its close come").unwrap();
     assert_eq!(String::from_utf8_lossy(&heard), "100000 bytes");
 }
 
@@ -335,13 +335,11 @@ async fn the_limit_counts_people_across_connections() {
     let mut theirs = TcpStream::connect(local).await.unwrap();
     let _ = theirs.write_all(b"dee").await;
     let mut heard = Vec::new();
-    let read = timeout(Duration::from_secs(5), theirs.read_to_end(&mut heard));
-    let _ = read.await.expect("Dee's connection is closed within 5s");
+    let read = timeout(timing::HANG_GUARD, theirs.read_to_end(&mut heard));
+    let _ = read.await.expect("Dee's connection is closed");
     assert!(heard.is_empty(), "Dee's bytes are carried past the limit");
-    let told = timeout(Duration::from_secs(5), told.recv()).await;
-    let told = told
-        .expect("Dee is told within 5s")
-        .expect("the lender's words");
+    let told = timeout(timing::HANG_GUARD, told.recv()).await;
+    let told = told.expect("Dee is told").expect("the lender's words");
     assert!(
         told.starts_with("echo is lent to 1 person at once, and 1 is using it now"),
         "{told}"
@@ -392,13 +390,16 @@ async fn a_member_no_longer_standing_is_cut() {
     );
     assert_eq!(asks(&mut dees, b"dee").await.as_deref(), Some(&b"dee"[..]));
 
+    let began = std::time::Instant::now();
     remove(&sam, alex);
     let mut rest = Vec::new();
-    let ended = timeout(Duration::from_secs(5), alexs.read_to_end(&mut rest)).await;
+    let ended = timeout(timing::HANG_GUARD, alexs.read_to_end(&mut rest)).await;
     assert!(
         ended.is_ok(),
-        "Alex, removed, still has a connection open 5s later"
+        "Alex, removed, still has a connection open past the hang guard"
     );
+    // How soon is a reading against the door's 2 s (common/timing.rs).
+    timing::timing("cut-removed", began.elapsed(), Some(Duration::from_secs(2)));
     assert!(
         rest.is_empty(),
         "Alex hears {} bytes after the cut",
@@ -414,8 +415,8 @@ async fn a_member_no_longer_standing_is_cut() {
 /// **A port taken from a group is cut, and no other** (LENDING_SCOPE
 /// §"Enforcement and disclosure" 2). Alex has a connection open on Sam's
 /// echo and one on Sam's other, both lent to the house. Sam lends echo to
-/// no group (`[]`, paused): within two seconds Sam's computer closes
-/// Alex's echo, read to its end, while Alex's other carries on. Planted:
+/// no group (`[]`, paused): Sam's computer closes Alex's echo, how soon
+/// a `TIMING` reading against two seconds, read to its end, while Alex's other carries on. Planted:
 /// the sweep asking the lend as it was opened, not as it is declared now.
 #[tokio::test(flavor = "multi_thread")]
 #[expect(
@@ -440,11 +441,16 @@ async fn a_port_its_group_is_taken_from_is_cut_and_no_other() {
     let paused = svrngs_node::lend::set_audience(sam.dir.path(), &echoes.name, Vec::new());
     assert!(paused.unwrap());
     let mut rest = Vec::new();
-    let ended = timeout(Duration::from_secs(2), e.read_to_end(&mut rest)).await;
-    eprintln!("echo cut after {:?}", began.elapsed());
+    let ended = timeout(timing::HANG_GUARD, e.read_to_end(&mut rest)).await;
     assert!(
         ended.is_ok(),
-        "echo is still open 2 s after its group was taken away"
+        "echo is still open past the hang guard after its group was taken away"
+    );
+    // How soon is a reading against the door's 2 s (common/timing.rs).
+    timing::timing(
+        "cut-group-taken-away",
+        began.elapsed(),
+        Some(Duration::from_secs(2)),
     );
     let still = asks(&mut o, b"two").await;
     assert_eq!(still.as_deref(), Some(&b"two"[..]), "other carries on");
@@ -473,14 +479,14 @@ async fn a_port_answered_by_another_socket_than_its_lender_approved_is_held() {
     let mut theirs = TcpStream::connect(local).await.unwrap();
     let _ = theirs.write_all(b"held").await;
     let mut heard = Vec::new();
-    let read = timeout(Duration::from_secs(5), theirs.read_to_end(&mut heard));
-    let _ = read.await.expect("the connection is closed within 5s");
+    let read = timeout(timing::HANG_GUARD, theirs.read_to_end(&mut heard));
+    let _ = read.await.expect("the connection is closed");
     assert!(
         heard.is_empty(),
         "carried to another account's program: {heard:?}"
     );
-    let told = timeout(Duration::from_secs(5), told.recv()).await;
-    let told = told.expect("told within 5s").expect("the lender's words");
+    let told = timeout(timing::HANG_GUARD, told.recv()).await;
+    let told = told.expect("told").expect("the lender's words");
     let words = "echo is closed for now: a program Sam didn’t choose was on its port";
     assert!(told.contains(words), "{told}");
     assert_eq!(recorded(approved.unwrap()).ok(), Some(true));

@@ -39,6 +39,8 @@ mod on_wire;
 mod origins;
 mod provider;
 mod refusals;
+#[path = "../common/timing.rs"]
+mod timing;
 #[path = "../common/unjudged.rs"]
 mod unjudged;
 

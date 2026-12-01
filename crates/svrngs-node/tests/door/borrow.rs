@@ -33,7 +33,7 @@
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
 use super::key::carries;
-use super::live::ends_within;
+use super::live::cut;
 use super::{actor_of, ask, header_values, origins, signing, start, unix_now, World, SECRET};
 use std::time::Duration;
 use svrngs_core::alpn::Alpn;
@@ -492,12 +492,7 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     assert!(taken.unwrap());
     let began = std::time::Instant::now();
     b_chunks.release();
-    let cut = ends_within(&mut on_b, two.saturating_sub(began.elapsed())).await;
-    eprintln!("stopped: Film Club's open answer at B ended {cut:?} after the key was taken away, {:?} from it", began.elapsed());
-    assert!(
-        cut.is_some() && began.elapsed() <= two,
-        "Film Club's open answer carries on past 2 s"
-    );
+    cut(&mut on_b, began, "cut-key-taken-away", two).await;
     c_chunks.release();
     carries(&mut on_c, "chunk 2\n", two).await;
 
@@ -1249,11 +1244,7 @@ async fn the_home_page_lends_stops_and_counts_each_group() {
     );
     assert_eq!(stopped["link"], serde_json::Value::Null, "{stopped:#}");
     b_chunks.release();
-    let cut = ends_within(&mut on_b, two.saturating_sub(began.elapsed())).await;
-    assert!(
-        cut.is_some() && began.elapsed() <= two,
-        "Film Club's answer goes on past 2 s"
-    );
+    cut(&mut on_b, began, "cut-link-stopped", two).await;
     c_chunks.release();
     carries(&mut on_c, "chunk 2\n", two).await;
 

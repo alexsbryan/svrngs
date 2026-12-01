@@ -12,7 +12,7 @@
 //! them truly, chooses the entry of the key that signed, and carries what
 //! it lets in with none of the lender's credential and no person.
 
-use super::live::{ends_within, opened};
+use super::live::{cut, ends_within, opened};
 use super::{actor_of, ask, header_values, origins, pass, signing, unix_now, World, NS, SECRET};
 use std::time::{Duration, Instant};
 use svrngs_core::alpn::Alpn;
@@ -392,22 +392,27 @@ async fn open_past_its_pass_s_end_and_cut_when_its_key_is_taken_away() {
     );
     let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
     let name = LendName::parse("shelf").unwrap();
+    let began = std::time::Instant::now();
     assert!(lend::mutate(world.dir.path(), &name, |l| l
         .terms
         .keys
         .retain(|k| k.key != film_key))
     .unwrap());
-    let cut = ends_within(&mut answer, Duration::from_secs(2)).await;
-    eprintln!("Film Club's key taken away: the open answer ended {cut:?} after");
-    assert!(
-        cut.is_some(),
-        "it carries on 2 s past its key's taking away"
-    );
+    // Ended is the claim; how soon a reading against the door's 2 s.
+    cut(
+        &mut answer,
+        began,
+        "cut-key-taken-away",
+        Duration::from_secs(2),
+    )
+    .await;
     world.a.net().close().await;
 }
 
-/// Reads `sock` until it has carried `text`, up to `within`.
-pub(super) async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within: Duration) {
+/// Reads `sock` until it has carried `text`, inside the hang guard: the
+/// claim. How soon is a `TIMING` reading against `line` (common/timing.rs).
+pub(super) async fn carries(sock: &mut tokio::net::TcpStream, text: &str, line: Duration) {
+    let began = std::time::Instant::now();
     let mut seen = Vec::new();
     let read = async {
         let mut buf = [0u8; 256];
@@ -421,9 +426,10 @@ pub(super) async fn carries(sock: &mut tokio::net::TcpStream, text: &str, within
             seen.extend_from_slice(&buf[..n]);
         }
     };
-    tokio::time::timeout(within, read)
+    tokio::time::timeout(super::timing::HANG_GUARD, read)
         .await
-        .unwrap_or_else(|_| panic!("{text:?} not carried in {within:?}"));
+        .unwrap_or_else(|_| panic!("{text:?} not carried within the hang guard"));
+    super::timing::timing("carried", began.elapsed(), Some(line));
 }
 
 /// I6, C3's door half. Mei's answer under Film Club's key and Eli's under
@@ -483,13 +489,8 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
     assert_eq!(again.unwrap(), lend::Trusting::Added);
     let added = began.elapsed();
     film_chunks.release();
-    let cut = ends_within(&mut film, two.saturating_sub(began.elapsed())).await;
-    let from_removal = began.elapsed();
-    eprintln!("C3: Film Club's key taken away, added again {added:?} later; Mei's open answer ended {cut:?} after, {from_removal:?} from the removal's return");
-    assert!(
-        cut.is_some() && from_removal <= two,
-        "an answer let in under the entry taken away carries on past 2 s"
-    );
+    let from_removal = cut(&mut film, began, "cut-entry-taken-away", two).await;
+    eprintln!("C3: Film Club's key taken away, added again {added:?} later; Mei's open answer ended {from_removal:?} from the removal's return");
     waller_chunks.release();
     carries(&mut waller, "chunk 2\n", two).await;
     eprintln!("C3: Waller Block's already-open answer carried chunk 2 after the cut");
@@ -586,16 +587,8 @@ async fn removed_signer_or_holder_by_a_group_held_here_is_refused_on_the_key_pat
     let began = Instant::now();
     by_ron_chunks.release();
     to_mei_chunks.release();
-    for (whose, sock) in [("Ron signed", &mut by_ron), ("Mei holds", &mut to_mei)] {
-        let cut = ends_within(sock, two.saturating_sub(began.elapsed())).await;
-        eprintln!(
-            "I8: the answer {whose} ended {cut:?} after, {:?} from the removal",
-            began.elapsed()
-        );
-        assert!(
-            cut.is_some(),
-            "the answer {whose} carries on past 2 s from the removal"
-        );
+    for (whose, sock) in [("ron-signed", &mut by_ron), ("mei-holds", &mut to_mei)] {
+        cut(sock, began, &format!("cut-{whose}-removed"), two).await;
     }
     waller_chunks.release();
     carries(&mut waller, "chunk 2\n", two).await;

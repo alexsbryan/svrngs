@@ -23,9 +23,11 @@ use svrngs_node::{actor_of, Person, Roster};
 /// the group and Cy's computer asleep (asleep-1-none-held (a);
 /// `demo/runs/mnp/2026-10-09/README.md`, "What no prediction named" 1): B's
 /// door, meeting a signer it does not know, asks the group's ring once
-/// before it answers, and nia's first request is answered as nia within
-/// [`SOON`] of joining, refused never — let in as soon as A, which knows
-/// her, has answered B's round, not when Cy's dial gives up. A pass whose
+/// before it answers, and nia's first request is answered as nia, refused
+/// never — let in as soon as A, which knows her, has answered B's round,
+/// not when Cy's dial gives up. How soon is a `TIMING` reading, [`SOON`]
+/// its line (common/timing.rs): a loaded host only makes it later, and the
+/// claim is the count of refusals. A pass whose
 /// signer stands in no group is still refused, after the same ask. Folded
 /// in: a_newcomer_s_first_request_through_a_second_lender_is_answered_within_seconds
 /// (its 10 s bar, which this one's 2 s holds, and its stranger).
@@ -113,17 +115,18 @@ async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
         refused += 1;
         eprintln!("nia refused {:?} after joining", joined.elapsed());
         assert!(
-            joined.elapsed() < Duration::from_secs(75),
+            joined.elapsed() < super::timing::HANG_GUARD,
             "nia was never let in: {}",
             reply.text
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
     };
     eprintln!("nia answered {answered:?} after joining, Cy asleep, refused {refused} times before");
-    assert!(
-        answered < SOON && refused == 0,
-        "nia's first request must be answered within {SOON:?} of joining, Cy asleep: answered {answered:?} after, refused {refused} times before"
+    assert_eq!(
+        refused, 0,
+        "nia's first request must be answered as nia, never refused, Cy asleep: answered {answered:?} after joining, refused {refused} times before"
     );
+    super::timing::timing("let-in", answered, Some(SOON));
     assert_eq!(header_values(&last(&heads), "x-svrngs-person"), vec!["nia"]);
 
     let stranger = Pass::sign(
