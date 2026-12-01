@@ -42,6 +42,11 @@ terminal: `svrngs mine model --for 1h`, and `--done`.
 
 ![Mei, in Film Club on a borrow link, watching a long answer stream; Ana, opening the same kind of link while Lin is using it, reading that Lin is using it, when it's back, and that her link still works; Mei's answer stopping after its thirty seconds; then, once Lin's time is up, both their links answering again with nothing pasted again.](docs/pictures/hold/borrower.gif)
 
+**A club on a link uses all of it.** Ana's film club borrows Sam's
+Jellyfin by a link. Sam makes each of them an account in it, and they sign
+in as themselves and use it as the house does, all but what Sam keeps back.
+The links Sam already sent work as they are.
+
 ## V1.15.0, 29 November 2026
 
 V1.15.0 lets you lend something to a group you are not in, by a link each

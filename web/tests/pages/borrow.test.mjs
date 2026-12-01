@@ -261,10 +261,11 @@ test('a group this computer is in is sent to its box above, and no link is made'
 });
 
 // A lend made before its chat was a send (home.rs `lent`, `unsent`): the
-// row says its borrowers can't send yet, and one button, described by
-// those words, posts its lender's yes; the links are not made again.
-// Planted, watched failing: the row saying nothing of `unsent`.
-test('a lend its borrowers can’t send to yet says so, and one button allows it', async () => {
+// row says apps can't send to it yet, never that its borrowers can't, and
+// one button, described by those words, posts its lender's yes; the links
+// are not made again. Planted, watched failing: the row saying nothing of
+// `unsent`; the row saying people who borrow it by a link can't send.
+test('a lend apps can’t send to yet says so, and one button allows it', async () => {
   const held = {
     borrowing: [{ ...line('Film Club', [1, 0, 60]), unsent: ['POST /v1/chat/completions'] }],
   };
@@ -277,8 +278,9 @@ test('a lend its borrowers can’t send to yet says so, and one button allows it
     }),
   );
   const waits =
-    'People who borrow model by a link can open it but can’t send to it yet, so its chat won’t answer them. If you let them, apps your friends open can also send to it at /v1/chat/completions, each only after the friend who opened it says yes. The links you’ve given out stay the same.';
+    'Apps your friends open can’t send to model at /v1/chat/completions yet. If you let them, they can, each only after the friend who opened it says yes. The links you’ve given out stay the same.';
   assert.ok(words(row(page)).includes(waits), words(row(page)));
+  assert.ok(!words(row(page)).includes('by a link can'), words(row(page)));
   const button = page.all('button').find((b) => words(b) === 'Let them send');
   const described = page
     .all('p')
@@ -286,7 +288,7 @@ test('a lend its borrowers can’t send to yet says so, and one button allows it
   assert.equal(words(described), waits);
   await page.press('button', 'Let them send');
   assert.deepEqual(posted(page), ['sends']);
-  assert.ok(!words(row(page)).includes('can’t send to it yet'), words(row(page)));
+  assert.ok(!words(row(page)).includes('can’t send to model'), words(row(page)));
   assert.ok(words(row(page)).includes('Film Club: used from 1 computer'), 'its line is kept');
 });
 

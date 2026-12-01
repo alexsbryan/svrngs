@@ -159,7 +159,27 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
         "{}",
         told[3]
     );
-    let started = told.len();
+
+    // A listed key's pass uses the lend as its group does: a write no
+    // `sends:` row names, a send with a query and an upgrade each reach
+    // the service, as nobody.
+    let mei_s = pass_for(FILM, MEI, &label, 60);
+    let upgrade = format!("{mei_s}Connection: Upgrade\r\nUpgrade: websocket\r\n");
+    let let_in = [
+        ("a write", "POST", format!("/lend/{label}/v1/other"), &mei_s),
+        ("a send with a query", "POST", format!("{chat}?x=1"), &mei_s),
+        ("an upgrade", "GET", format!("/lend/{label}/x"), &upgrade),
+    ];
+    for (what, method, path, headers) in let_in {
+        let before = heads.lock().unwrap().len();
+        let reply = ask(mei, method, &path, headers).await;
+        let told = heads.lock().unwrap().clone();
+        assert_eq!(told.len(), before + 1, "{what}: {}", reply.text);
+        told_nobody(&told[before], MEI);
+        let by = one(&told[before], "x-svrngs-vouched");
+        assert_eq!(by, actor_of(&signing(FILM)), "{what}");
+    }
+    let started = heads.lock().unwrap().len();
 
     // Each of these reaches nothing.
     let other = world.label("booth");
@@ -237,36 +257,12 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
             "unvouched",
         ),
         (
-            "a write",
-            mei,
-            "POST",
-            format!("/lend/{label}/v1/other"),
-            mei_s.clone(),
-            "closed",
-        ),
-        (
-            "a send with a query",
-            mei,
-            "POST",
-            format!("{chat}?x=1"),
-            mei_s.clone(),
-            "closed",
-        ),
-        (
-            "an upgrade",
-            mei,
-            "GET",
-            x.clone(),
-            format!("{mei_s}Connection: Upgrade\r\nUpgrade: websocket\r\n"),
-            "closed",
-        ),
-        (
             "a path the lend refuses",
             mei,
             "GET",
             format!("/lend/{label}/Auth/Keys"),
             mei_s.clone(),
-            "closed",
+            "path",
         ),
         (
             "its sign-in",
@@ -282,7 +278,8 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
     let shelf = "shelf is open only with a current pass; ask whoever gave you yours for a new one";
     let group = "shelf is not open to you here; open it again from your group's page, or ask whoever lent it to you";
     let longer = "shelf takes a pass from Film Club only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner";
-    let reads = "shelf is lent to you to read and to send to, nothing else";
+    let kept = "shelf is lent without /Auth/Keys";
+    let sign_in = "shelf signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you";
     for (what, at, method, path, headers, kind) in refused {
         let reply = ask(at, method, &path, &headers).await;
         assert_eq!(
@@ -294,7 +291,8 @@ async fn a_listed_key_s_pass_opens_the_lend_to_its_holder_as_nobody() {
         let words = match what {
             "a pass from a key nobody lists" | "no pass (a copied reference)" => group,
             "a pass longer than the lender accepts" => longer,
-            _ if kind == "closed" => reads,
+            "a path the lend refuses" => kept,
+            "its sign-in" => sign_in,
             _ => shelf,
         };
         assert!(reply.text.contains(words), "{what}: {}", reply.text);

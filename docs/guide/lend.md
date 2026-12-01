@@ -211,7 +211,8 @@ For Jellyfin: install Jellyfin's SSO plugin, add an OpenID provider with those t
 ## Lend to a group you're not in
 
 A library can lend to a whole group it isn't part of, by one link the group's
-members each paste once: see [Lend to a group, borrow from a library](borrow.md).
+members each paste once. They use it as your own group does: everything but
+what you keep back. See [Lend to a group, borrow from a library](borrow.md).
 
 ## Use it yourself for a while
 

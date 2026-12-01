@@ -509,8 +509,8 @@ async fn lent(State(at): State<Asking>) -> Response {
     // Each group a lend's keys let in, by its lender's words, with its
     // limit and its use: how many computers, answers open, seconds since
     // the last; `null` when the door's count can't be read. Never a key or
-    // a computer (B7). With them, where the group can't send yet, the paths
-    // its lender has not allowed ([`share::unsent`]), each a `sends:` row.
+    // a computer (B7). With them, where apps can't send yet, the paths its
+    // lender has not allowed ([`share::unsent`]), each a `sends:` row.
     let mut borrowing = std::collections::BTreeMap::<_, Vec<_>>::new();
     for l in &all {
         let unsent = share::unsent(l);

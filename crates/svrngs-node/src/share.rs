@@ -537,7 +537,8 @@ pub fn dropped_of(kind: &Program) -> impl Iterator<Item = axum::http::HeaderName
 /// The sends the terms svrngs ships say for `lend`'s kind ([`sends_of`])
 /// that its lender has not said yes to, a page's alone: those of a lend
 /// made before its terms named them, or on a no. Until its lender allows
-/// them, whoever borrows it by a link reads it and sends nothing there.
+/// them, an app a member opens sends nothing there; a link is held to no
+/// row (door.rs `carry_vouched`).
 pub fn unsent(lend: &Lend) -> Vec<SendRow> {
     let mut rows = sends_of(&lend.kind, "");
     rows.retain(|r| matches!(lend.source, Source::Port(_)) && !lend.terms.sends.contains(r));

@@ -1525,10 +1525,6 @@ const VOUCHED_HEADER: &str = "x-svrngs-vouched";
 /// The holder, the lend and the client's `Idempotency-Key`, hashed: a retry
 /// is told as the same ask whichever listed key's pass it comes with.
 const ASK_HEADER: &str = "x-svrngs-ask";
-/// What a request a listed key vouched for may do, said when it asks more.
-const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing else";
-/// What it is told when it sends where the lend's lender has yet to allow.
-const READS_SO_FAR: &str = "can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
 
 /// The entry of `lend`'s listed keys whose key signed the pass `headers`
 /// present, matched as exact text, with the pass: that entry alone judges
@@ -1546,11 +1542,13 @@ fn listed(lend: &Lend, headers: &HeaderMap) -> Option<(lend::Key, Pass)> {
 /// Whether the pass a listed key `by` signed opens `lend` to `holder` for
 /// `req`: the pass's own rules (signed, held by the key dialling, for this
 /// lend, not lapsed), then the facts stated to Eudoxia's `lend::vouch`.
+/// Nothing of what `req` asks is stated: a pass that opens the lend opens
+/// all of it its lender lends ([`carry_vouched`]).
 fn vouched_by(
     door: &Door,
     dialer: &Dialer,
     (by, pass): (lend::Key, Pass),
-    (req, path): (&Request, &str),
+    req: &Request,
     lend: &Lend,
 ) -> Result<Vouched, Response> {
     let (holder, label) = (dialer.actor(), lend.label(&door.key));
@@ -1561,14 +1559,6 @@ fn vouched_by(
         // rules hold (`kind` is Eudoxia's), never to a pass that merely
         // names it.
         let words = match kind {
-            Some(rules::Refusal::ReadsAndSends) => {
-                // A send its lender has yet to allow is said as that, with
-                // whom to ask, never as a path no one may write.
-                let waits = crate::share::unsent(lend);
-                let waits = waits.iter().any(|s| s.is(req.method().as_str(), path));
-                let words = if waits { READS_SO_FAR } else { READS_AND_SENDS };
-                return LendRefusal::closed(format!("{name} {words}"));
-            }
             Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
@@ -1585,7 +1575,6 @@ fn vouched_by(
         linked: req.headers().contains_key(LINK_HEADER),
         until: pass.until,
         longest: by.longest.get(),
-        asked: asked(lend, req, path),
         removed: (removed(&pass.person), removed(&holder)),
     };
     let until = rules::vouch(&door.key, label.as_str(), now, stated)
@@ -1594,10 +1583,12 @@ fn vouched_by(
     Ok(Vouched { by, holder })
 }
 
-/// One request a listed key vouched for, carried to a port's page: a read,
-/// or a send its lender named, never its sign-in or a path it refuses;
-/// with none of the lender's credential, counted as no person, and told
-/// only the key that vouched and the ask's mark.
+/// One request a listed key vouched for, carried to a port's page as its
+/// group's would be, any method and path, but never a path its lender keeps
+/// back from everyone, nor svrngs's sign-in, which signs in a person and the
+/// holder is none: Jellyfin and the like sign them in with an account of
+/// their own. With none of the lender's credential, counted as no person,
+/// and told only the key that vouched and the ask's mark.
 async fn carry_vouched(
     door: &Door,
     lend: &Lend,
@@ -1606,15 +1597,25 @@ async fn carry_vouched(
     req: Request,
 ) -> Result<Response, Response> {
     let holder = vouched.holder.as_str();
-    let closed = |why: &str| {
-        tracing::debug!(target: "door", holder, lend = %lend.name, path, why, "door: refused — a request a listed key vouched for asks what it may not");
-        LendRefusal::closed(format!("{} {READS_AND_SENDS}", lend.name))
+    let name = &lend.name;
+    let refused = |why: &str, refusal: LendRefusal, words: String| {
+        tracing::debug!(target: "door", holder, lend = %name, path, why, "door: refused — a request a listed key vouched for asks what no link opens");
+        Err(refusal.say(StatusCode::FORBIDDEN, words))
     };
     let Source::Port(port) = lend.source else {
-        return Err(closed("not a port's page"));
+        return refused(
+            "not a port's page",
+            LendRefusal::Closed,
+            format!("{name} is not lent by a link"),
+        );
     };
-    if lend.refusing(&path).is_some() || path == crate::oidc::AUTHORIZE_PATH {
-        return Err(closed("a path the lend refuses, or its sign-in"));
+    if let Some(kept) = lend.refusing(&path) {
+        let words = format!("{name} is lent without {}", kept.as_str());
+        return refused("a path its lender keeps back", LendRefusal::Path, words);
+    }
+    if path == crate::oidc::AUTHORIZE_PATH {
+        let words = format!("{name} signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you");
+        return refused("svrngs's sign-in, for a person", LendRefusal::Closed, words);
     }
     let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
     let by = said(vouched.by.key.as_str());
@@ -1875,7 +1876,7 @@ pub(crate) async fn lend_for(
             Opened::ByGroup(Asker::new(whose, actor, (group, member.person), None))
         }
         Who::Holder(dialer) => match listed(&lend, req.headers()) {
-            Some(by) => Opened::ByKey(vouched_by(door, dialer, by, (&req, &service_path), &lend)?),
+            Some(by) => Opened::ByKey(vouched_by(door, dialer, by, &req, &lend)?),
             None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
         },
     };
