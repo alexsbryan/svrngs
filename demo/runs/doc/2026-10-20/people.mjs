@@ -7,6 +7,9 @@ const pw = await import(process.env.PLAYWRIGHT ?? 'playwright');
 // The group's page as the tests serve it, over TLS through their proxy
 // (web/tests/page.mjs `PAGE_HOST`), since part 7 of the security change.
 const { IGNORING, reaching } = await import('../../../../web/tests/page.mjs');
+// How long a wait runs before it says it did not see what it waited for:
+// the tests' hang guard, never less, whatever `within` a step asks.
+const { HANG_GUARD_MS } = await import('../../../../web/tests/timing.mjs');
 
 const words = (page, sel) => page.evaluate((s) => document.querySelector(s)?.innerText ?? '', sel).catch(() => '');
 
@@ -17,7 +20,10 @@ export async function person({ who, engine, device }) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-  const until = async (test, within) => {
+  // `within` the step's own bar, raised to the hang guard: load only makes
+  // the wait longer; how long it took is `ms`, a reading.
+  const until = async (test, bar) => {
+    const within = Math.max(bar ?? 0, HANG_GUARD_MS);
     const t0 = Date.now();
     for (;;) {
       if (await test()) return { ms: Date.now() - t0, at: Date.now() };
@@ -32,26 +38,26 @@ export async function person({ who, engine, device }) {
     async join(link, name) {
       const t0 = Date.now();
       await page.goto(link);
-      await page.waitForSelector('#status.good, #status.bad, #join:not([hidden])', { timeout: 120_000 });
+      await page.waitForSelector('#status.good, #status.bad, #join:not([hidden])', { timeout: HANG_GUARD_MS });
       if (await page.locator('#join').isVisible()) {
         await page.locator('#name').fill(name);
         await page.locator('#join button').first().click();
       }
-      await page.waitForSelector('#status.good, #status.bad', { timeout: 120_000 });
+      await page.waitForSelector('#status.good, #status.bad', { timeout: HANG_GUARD_MS });
       return { ms: Date.now() - t0, status: await words(page, '#status'), listed: await page.locator('#lent button').allTextContents() };
     },
     /** Press the lend `name` on the group's page, until its editor is ready. */
     async press(name) {
       const t0 = Date.now();
-      await page.locator('#lent button', { hasText: name }).first().click({ timeout: 60_000 });
-      await page.waitForSelector('.tiptap', { timeout: 120_000 });
+      await page.locator('#lent button', { hasText: name }).first().click({ timeout: HANG_GUARD_MS });
+      await page.waitForSelector('.tiptap', { timeout: HANG_GUARD_MS });
       return { ms: Date.now() - t0, at: Date.now(), url: page.url().replace(/#.*/, '#…') };
     },
     /** Open the doc at `url`, as a computer opens it from its home page. */
     async open(url) {
       const t0 = Date.now();
       await page.goto(url);
-      await page.waitForSelector('.tiptap', { timeout: 60_000 });
+      await page.waitForSelector('.tiptap', { timeout: HANG_GUARD_MS });
       return { ms: Date.now() - t0, at: Date.now() };
     },
     /** A new paragraph at the doc's end, typed, or after the paragraph

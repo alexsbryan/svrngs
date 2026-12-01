@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use tokio::process::{Child, Command};
 
 use crate::harness::{repo, Engine};
-use crate::people::{late, Browsers, Person, Scene};
+use crate::people::{Browsers, Person, Scene};
 
 /// What this scene's pods are named by (give.rs `prefix`).
 const SCENE: &str = "give";
@@ -177,10 +177,7 @@ pub(crate) async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> V
     if got["failed"] == true
         && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
     {
-        late(format!(
-            "{who}'s steps did not go as the scene says within their bound: {last:#}"
-        ))
-        .await;
+        panic!("{who}'s steps did not go as the scene says within their bound: {last:#}");
     }
     assert!(
         got["failed"] != true && got["errors"].as_array().is_none_or(|e| e.is_empty()),
@@ -205,7 +202,7 @@ pub(crate) async fn computer_of(who: &Person, group: &str) -> String {
 /// on (crates/svrngs-node/src/carried.rs `acts`), so Cy starts it there.
 pub(crate) async fn give_at(who: &Person, group: &str) -> String {
     let key = computer_of(who, group).await;
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
         let lends = lends["lent"].as_array().cloned().unwrap_or_default();
         let own = lends
@@ -216,12 +213,11 @@ pub(crate) async fn give_at(who: &Person, group: &str) -> String {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    late(format!(
-        "{} lists no Give of its own within 60 s; its log is {}",
+    panic!(
+        "{} lists no Give of its own within the hang guard; its log is {}",
         who.name,
         who.log().display()
-    ))
-    .await
+    )
 }
 
 scene!(

@@ -20,7 +20,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::Engine;
-use crate::people::{late, sees, Person, Scene};
+use crate::people::{sees, Person, Scene};
 
 /// `who`'s record holds Money's expense `what`, not voided: no correction
 /// of it counted.
@@ -76,9 +76,9 @@ async fn money_at(engine: Engine, who: &Person) -> String {
 }
 
 /// Once `who`'s record holds an act of Money's for which `holds` is true,
-/// within 60 s: that act.
+/// within the hang guard: that act.
 async fn held(who: &Person, group: &str, holds: impl Fn(&Value) -> bool) -> Value {
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let log = who.get(&format!("/v1/rail/log?namespace={group}")).await;
         let ops = log["ops"].as_array().into_iter().flatten();
         if let Some(op) = ops.into_iter().find(|o| holds(o)) {
@@ -87,12 +87,11 @@ async fn held(who: &Person, group: &str, holds: impl Fn(&Value) -> bool) -> Valu
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let log = who.log();
-    late(format!(
-        "{}'s record does not hold it within 60 s; its log is {}",
+    panic!(
+        "{}'s record does not hold it within the hang guard; its log is {}",
         who.name,
         log.display()
-    ))
-    .await
+    )
 }
 
 scene!(

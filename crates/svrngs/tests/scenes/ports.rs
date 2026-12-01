@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
 use crate::harness::Engine;
-use crate::people::{late, sees, Person, Scene};
+use crate::people::{sees, Person, Scene};
 
 /// A UDP program on this computer that answers each packet with itself:
 /// its port.
@@ -112,11 +112,11 @@ async fn plays(engine: Engine, who: &Person, name: &str) -> SocketAddr {
 
 /// A packet sent to `to` by a program on this computer until it comes
 /// back, a datagram being one that may be lost: what came back, within
-/// 20 s.
+/// the hang guard.
 async fn udp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     let program = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let mut buf = vec![0; 65_535];
-    for _ in 0..40 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         program.send_to(said, to).await.ok()?;
         let heard = tokio::time::timeout(Duration::from_millis(500), program.recv_from(&mut buf));
         if let Ok(Ok((n, _))) = heard.await {
@@ -126,7 +126,8 @@ async fn udp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-/// What a TCP program on this computer hears back from `to`, within 20 s.
+/// What a TCP program on this computer hears back from `to`, within the
+/// hang guard.
 async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     let asked = async {
         let mut program = TcpStream::connect(to).await.ok()?;
@@ -135,7 +136,7 @@ async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
         program.read_exact(&mut heard).await.ok()?;
         Some(heard)
     };
-    tokio::time::timeout(Duration::from_secs(20), asked)
+    tokio::time::timeout(crate::timing::HANG_GUARD, asked)
         .await
         .ok()?
 }
@@ -164,8 +165,10 @@ async fn ports(engine: Engine) {
     let said = b"over, by UDP";
     let Some(heard) = udp_asks(walkie, said).await else {
         let log = bo.log();
-        let why = format!("Bo's program at {walkie} is not answered by Ana's walkie within 20 s");
-        late(format!("{why}; Bo's log is {}", log.display())).await
+        let why = format!(
+            "Bo's program at {walkie} is not answered by Ana's walkie within the hang guard"
+        );
+        panic!("{why}; Bo's log is {}", log.display())
     };
     assert_eq!(heard, said, "Ana's walkie answers Bo's program");
 
@@ -175,8 +178,9 @@ async fn ports(engine: Engine) {
     let said = b"pinned, by TCP";
     let Some(heard) = tcp_asks(board, said).await else {
         let log = ana.log();
-        let why = format!("Ana's program at {board} is not answered by Bo's board within 20 s");
-        late(format!("{why}; Ana's log is {}", log.display())).await
+        let why =
+            format!("Ana's program at {board} is not answered by Bo's board within the hang guard");
+        panic!("{why}; Ana's log is {}", log.display())
     };
     assert_eq!(heard, said, "Bo's board answers Ana's program");
 

@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::{relay_url, Engine};
-use crate::people::{late, Browsers, Scene};
+use crate::people::{Browsers, Scene};
 
 const GROUP: &str = "Pier";
 
@@ -34,10 +34,7 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     let last = done.last().cloned().unwrap_or(got.clone());
     let error = last["error"].as_str().unwrap_or_default();
     if got["failed"] == true && (error.contains("within") || error.contains("Timeout")) {
-        late(format!(
-            "{who}'s steps did not go as this scene says: {last:#}"
-        ))
-        .await;
+        panic!("{who}'s steps did not go as this scene says: {last:#}");
     }
     assert!(got["failed"] != true, "{who}'s steps: {got:#}");
     done

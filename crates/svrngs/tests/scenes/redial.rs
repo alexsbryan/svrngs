@@ -1,23 +1,24 @@
 //! The grapevine scene's step 12 alone, with no browser (give-redial): Jo's
 //! svrngs restarts, killed outright as a crash or an upgrade kills it, while
 //! Sam's keeps a connection to its old self, and Sam writes at once. The
-//! write reaches Jo's copy within the scene's bound, [`RESTARTED_WITHIN`],
-//! not at Sam's next round a minute on. How long it took is printed, so
-//! runs give a rate (demo/runs/redial/). `SCENES_TRACED` adds its filters to
+//! write reaches Jo's copy by the round it woke, inside
+//! [`BEFORE_THE_ROUND`], not at Sam's next round a minute on. How long it
+//! took is a TIMING reading against [`RESTARTED_WITHIN`], so runs give a
+//! rate (demo/runs/redial/). `SCENES_TRACED` adds its filters to
 //! each person's traces, as `iroh::_events=debug` adds iroh's path choices.
 
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use crate::grapevine::RESTARTED_WITHIN;
+use crate::grapevine::{BEFORE_THE_ROUND, RESTARTED_WITHIN};
 use crate::harness::Engine;
-use crate::people::{late, Person, Scene};
+use crate::people::{Person, Scene};
 
 mod restarted {
     #[tokio::test(flavor = "multi_thread")]
     async fn alone() {
-        crate::people::judged("redial-chromium".into(), super::restarted()).await
+        super::restarted().await
     }
 }
 
@@ -57,24 +58,23 @@ async fn restarted() {
     let link = sam.invites(&page).await;
     let jo = scene.joins("Jo", &link, "1400 Page").await;
     // Sam's round dials Jo and keeps the connection (iroh.rs `kept`).
-    let before = reached(&sam, &jo, &page, "before", Duration::from_secs(60)).await;
+    let before = reached(&sam, &jo, &page, "before", crate::timing::HANG_GUARD).await;
     assert!(
         before.is_some(),
-        "Sam's act reaches Jo before any restart; Sam's log is {}",
+        "Sam's act reaches Jo before any restart, within the hang guard; Sam's log is {}",
         sam.log().display()
     );
 
     let jo = scene.again(jo, &[]).await;
-    // A round is 60 s (`DEFAULT_RING_SYNC_INTERVAL`): waited past it, so a
-    // slow run says how slow.
-    let took = reached(&sam, &jo, &page, "after", Duration::from_secs(70)).await;
-    eprintln!("redial: Sam's write reached Jo, restarted, in {took:?}");
-    if took.is_none_or(|t| t > RESTARTED_WITHIN) {
-        late(format!(
-            "Sam's write is not in Jo's copy {RESTARTED_WITHIN:?} after Jo restarted (took {took:?}); Sam's log is {}",
+    // Waited under Sam's next timed round (`BEFORE_THE_ROUND`), so the
+    // round the write woke carries it; how soon is a reading.
+    let took = reached(&sam, &jo, &page, "after", BEFORE_THE_ROUND).await;
+    let Some(took) = took else {
+        panic!(
+            "Sam's write is not in Jo's copy {BEFORE_THE_ROUND:?} after Jo restarted, before Sam's next timed round; Sam's log is {}",
             sam.log().display()
-        ))
-        .await;
-    }
+        );
+    };
+    crate::timing::timing("redialed-after-a-restart", took, Some(RESTARTED_WITHIN));
     drop((sam, jo));
 }

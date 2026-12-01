@@ -12,6 +12,7 @@
 //
 // Prints one JSON line: what each page said, or where it stopped and why.
 import { arrived, launch } from '../../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 import { record } from '../../../../apps/jellyfin/check/person.mjs';
 
 const args = JSON.parse(process.argv[2]);
@@ -26,34 +27,34 @@ let at = 'her home page';
 try {
   page.on('pageerror', (e) => seen.errors.push(String(e).slice(0, 300)));
   await page.goto(args.home);
-  await arrived(page, 90_000);
+  await arrived(page, HANG_GUARD_MS);
 
   at = 'Movie Night, by its address';
   const typed = await context.newPage();
   typed.on('pageerror', (e) => seen.errors.push(String(e).slice(0, 300)));
   await typed.goto(args.at);
-  await arrived(typed, 90_000);
-  await typed.getByRole('heading', { name: 'Movie Night' }).waitFor({ timeout: 90_000 });
+  await arrived(typed, HANG_GUARD_MS);
+  await typed.getByRole('heading', { name: 'Movie Night' }).waitFor({ timeout: HANG_GUARD_MS });
   await typed.fill('#q', args.film);
   await typed.getByRole('button', { name: 'Search', exact: true }).click();
-  await typed.locator('#said li').first().waitFor({ timeout: 90_000 });
+  await typed.locator('#said li').first().waitFor({ timeout: HANG_GUARD_MS });
   seen.before = { said: await typed.locator('#said').innerText() };
   await typed.close();
 
   at = 'her home page';
   // The home page reads its groups and lends again each second.
   const button = page.getByRole('button', { name: args.opener, exact: true });
-  await button.waitFor({ timeout: 60_000 });
+  await button.waitFor({ timeout: HANG_GUARD_MS });
   seen.row = await button.locator('xpath=ancestor::li[1]').innerText();
 
   at = 'Movie Night, opened';
   const [tab] = await Promise.all([
-    context.waitForEvent('page', { timeout: 30_000 }),
+    context.waitForEvent('page', { timeout: HANG_GUARD_MS }),
     button.click(),
   ]);
   tab.on('pageerror', (e) => seen.errors.push(String(e).slice(0, 300)));
-  await arrived(tab, 90_000);
-  await tab.getByRole('heading', { name: 'Movie Night' }).waitFor({ timeout: 90_000 });
+  await arrived(tab, HANG_GUARD_MS);
+  await tab.getByRole('heading', { name: 'Movie Night' }).waitFor({ timeout: HANG_GUARD_MS });
   seen.opened = { url: tab.url(), text: await words(tab) };
 
   at = 'Movie Night, searched';
@@ -65,7 +66,7 @@ try {
       return said.length > 0 && said.every((l) => l.dataset.state !== 'asking');
     },
     null,
-    { timeout: 90_000 },
+    { timeout: HANG_GUARD_MS },
   );
   seen.searched = {
     said: await tab.locator('#said').innerText(),
@@ -79,7 +80,7 @@ try {
     seen.copy = await copy.getAttribute('href');
     await copy.click();
     await tab.waitForFunction((w) => document.body?.innerText.includes(w), args.landed, {
-      timeout: 90_000,
+      timeout: HANG_GUARD_MS,
     });
     seen.landed = {
       url: tab.url(),

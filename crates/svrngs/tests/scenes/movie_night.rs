@@ -33,7 +33,7 @@ use tokio::process::Command;
 use crate::films::{holding, node, Jellyfin};
 use crate::harness::{browsers, repo, Engine};
 use crate::night::users;
-use crate::people::{late, open_of, Scene};
+use crate::people::{open_of, Scene};
 
 /// What Ana types into Movie Night's search: a film in Sam's library.
 const FILM: &str = "Test Pattern One";
@@ -191,10 +191,7 @@ async fn movie_night(engine: Engine) {
     if let Some(stopped) = seen.get("stopped") {
         let error = stopped["error"].as_str().unwrap_or_default();
         if error.contains("Timeout") || error.contains("exceeded") {
-            late(format!(
-                "Ana's steps did not go within their bounds: {seen:#}"
-            ))
-            .await;
+            panic!("Ana's steps did not go within their bounds: {seen:#}");
         }
         panic!("Ana's steps did not go as the scene says: {seen:#}");
     }

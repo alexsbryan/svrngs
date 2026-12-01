@@ -27,8 +27,10 @@
 //         reports a play to Jellyfin once the <video>'s play() settles), is
 //         the playback step's, the scene `night_played` without `until`
 //
-// Prints one JSON line. A step that did not happen within its time is
-// null with what the page showed: never a number guessed.
+// Prints one JSON line. A step that did not happen within the hang guard
+// (web/tests/timing.mjs) is null with what the page showed: never a
+// number guessed. Each step's time is a reading; `within_3_min` and
+// `pause_seek_within_10s` say it against demo B's bars, and judge nothing.
 import fs from 'node:fs';
 import { enter, lender, shown, streamed, timed, watch } from './person.mjs';
 import { kept, open, playOn, screen, session, until, video } from './tv.mjs';
@@ -107,8 +109,11 @@ async function turn(s, tv, p) {
       .locator('.cardImageContainer, a')
       .first()
       .click();
-    await page.waitForURL((u) => u.hash.includes('/details'), { timeout: 30_000 });
-    await page.locator('.mainDetailButtons .btnPlay:visible').first().waitFor({ timeout: 30_000 });
+    await page.waitForURL((u) => u.hash.includes('/details'), { timeout: HANG_GUARD_MS });
+    await page
+      .locator('.mainDetailButtons .btnPlay:visible')
+      .first()
+      .waitFor({ timeout: HANG_GUARD_MS });
   });
   if (r.film_ms === null) return stop();
   // "Play on": the TV by the name, client and account its session has.
@@ -135,14 +140,14 @@ async function turn(s, tv, p) {
   r.header_after_pick = await header();
   // Play; the clock stops when the TV plays it.
   const since = await s.page.evaluate(() => performance.now());
-  const arrived = args.until === 'streamed' && streamed(s.context, p.film_id, 60_000);
+  const arrived = args.until === 'streamed' && streamed(s.context, p.film_id, HANG_GUARD_MS);
   r.play_at = Date.now() - T0;
   await page.locator('.mainDetailButtons .btnPlay:visible').first().click({ force: true });
   if (arrived) {
     r.streamed = await arrived;
     r.session = await session(jf, tv.device);
     if (r.streamed.ms === null)
-      r.stopped = `the TV asked no stream of it within 60 s of Play; the TV says: ${await shown(s.page)}`;
+      r.stopped = `the TV asked no stream of it within the hang guard of Play; the TV says: ${await shown(s.page)}`;
     return r;
   }
   // Both: the TV's <video> playing one started since, and the lender's
@@ -150,7 +155,7 @@ async function turn(s, tv, p) {
   const t0 = Date.now();
   let f = null,
     now = null;
-  while (Date.now() - t0 < 60_000) {
+  while (Date.now() - t0 < HANG_GUARD_MS) {
     f = await fresh(s, since);
     now = await session(jf, tv.device);
     if (playing(f)) r.tv_video_ms ??= Date.now() - t0;
@@ -165,7 +170,7 @@ async function turn(s, tv, p) {
   if (r.tv_video_ms == null || r.tv_session_ms == null)
     return {
       ...r,
-      stopped: `the TV did not play it within 60 s of Play; the TV says: ${await shown(s.page)}`,
+      stopped: `the TV did not play it within the hang guard of Play; the TV says: ${await shown(s.page)}`,
     };
   r.tv_playing_at = Date.now() - T0;
   r.tv_playing_ms = r.tv_playing_at - r.play_at;
@@ -185,7 +190,7 @@ async function turn(s, tv, p) {
   const pp = page.locator('.btnPlayPause:visible');
   await pp.first().waitFor({ timeout: HANG_GUARD_MS });
   await pp.first().click();
-  r.paused = await until(s.page, (v) => v && v.paused, 30_000);
+  r.paused = await until(s.page, (v) => v && v.paused, HANG_GUARD_MS);
   // As a person drags it once it shows the film's length: jellyfin-web
   // seeks by a share of the length the phone holds, and asked before it
   // holds one sent the TV to 0 (Cy's phone, Three, trials t5 and t9).
@@ -213,7 +218,7 @@ async function turn(s, tv, p) {
   // lender's Jellyfin has the TV's session.
   const t1 = Date.now();
   r.sought = { ms: null };
-  while (Date.now() - t1 < 30_000) {
+  while (Date.now() - t1 < HANG_GUARD_MS) {
     const v = await video(s.page);
     const at = await position(tv.device);
     if (v && dur && (Math.abs(v.ct - dur / 2) < 5 || Math.abs(at - dur / 2) < 5)) {
@@ -225,7 +230,7 @@ async function turn(s, tv, p) {
   }
   await pp.first().click();
   const from = r.sought.video?.ct ?? 0;
-  r.played_on = await until(s.page, (v) => v && !v.paused && v.ct > from + 0.3, 30_000);
+  r.played_on = await until(s.page, (v) => v && !v.paused && v.ct > from + 0.3, HANG_GUARD_MS);
   r.played_on.session_at_s = await position(tv.device);
   r.pause_seek_within_10s = [r.paused, r.sought, r.played_on].every(
     (x) => x.ms !== null && x.ms <= 10_000,
@@ -272,7 +277,7 @@ try {
             return t && t[1];
           },
           null,
-          { timeout: 15_000 },
+          { timeout: HANG_GUARD_MS },
         )
         .then(
           (h) => h.jsonValue(),
@@ -298,14 +303,16 @@ try {
             await dee.page.waitForFunction(
               () => document.body.innerText.includes('successfully authenticated'),
               null,
-              { timeout: 15_000 },
+              { timeout: HANG_GUARD_MS },
             );
           });
           const t0 = Date.now();
-          out.tv_signed_in_ms = await s.page.waitForSelector('.card', { timeout: 30_000 }).then(
-            () => Date.now() - t0,
-            () => null,
-          );
+          out.tv_signed_in_ms = await s.page
+            .waitForSelector('.card', { timeout: HANG_GUARD_MS })
+            .then(
+              () => Date.now() - t0,
+              () => null,
+            );
           out.typed_on_tv = 0;
           out.kept = await kept(s.page);
           out.session = out.kept.device ? await session(jf, out.kept.device) : null;

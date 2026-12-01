@@ -73,11 +73,7 @@ scene!(holyarrs);
 mod phone {
     #[tokio::test(flavor = "multi_thread")]
     async fn webkit() {
-        crate::people::judged(
-            "holyarrs-webkit".into(),
-            super::holyarrs(crate::harness::Engine::Webkit),
-        )
-        .await;
+        super::holyarrs(crate::harness::Engine::Webkit).await;
     }
 }
 async fn holyarrs(engine: Engine) {

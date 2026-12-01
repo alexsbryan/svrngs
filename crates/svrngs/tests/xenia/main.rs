@@ -21,9 +21,8 @@ mod harness;
 #[path = "../../../svrngs-node/tests/browser/drive.rs"]
 #[allow(dead_code)]
 mod drive;
-#[path = "../../../svrngs-node/tests/browser/load.rs"]
-#[allow(dead_code)]
-mod load;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 // The one helper that proves a request as home/session-worker.js does,
 // for what a scene writes before a person's browser arrives (people.rs).
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
@@ -189,14 +188,14 @@ fn origin(url: &str) -> String {
     url.trim_end_matches('/').to_string()
 }
 
-/// Once `who`'s computer keeps a folder of `group`, within 60 s: the shelf
+/// Once `who`'s computer keeps a folder of `group`, within the hang guard: the shelf
 /// brings an app into it, and refuses before it is made ("this computer
 /// keeps no folder of that group", carried.rs `NO_FOLDER`), as Kim's
 /// world was once refused a moment after `new` (2026-10-26). The home page
 /// reads it as `folders` in /v1/groups (surface.rs), by the same `dirs_of`
 /// the shelf asks.
 async fn foldered(who: &Person, group: &str) {
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(std::time::Duration::from_millis(500)) {
         let groups = who.get("/v1/groups").await;
         let held = groups["groups"].as_array().into_iter().flatten();
         let held = held.into_iter().find(|g| g["id"] == group);
@@ -206,12 +205,11 @@ async fn foldered(who: &Person, group: &str) {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
     let log = who.log();
-    people::late(format!(
-        "{}'s computer keeps no folder of {group} within 60 s; its log is {}",
+    panic!(
+        "{}'s computer keeps no folder of {group} within the hang guard; its log is {}",
         who.name,
         log.display()
-    ))
-    .await
+    )
 }
 
 /// The house, as each scene finds it: Kim's computer makes it on the page's
@@ -387,7 +385,7 @@ async fn kim_world() {
         .await;
     let joined = ana["status"].as_str().unwrap_or_default();
     if !joined.contains(&format!("in {HOUSE}")) {
-        people::late(format!("Ana's phone did not join {HOUSE}: {ana}")).await
+        panic!("Ana's phone did not join {HOUSE}: {ana}")
     }
     drop(phone);
     let line = json!({
@@ -485,9 +483,9 @@ async fn newcomer_world() {
 }
 
 /// The world its scene's command names, by the command's own name, `$0`
-/// as `demo/xenia/world/scene.sh` passes it: judged as the demo scenes are
-/// ([`people::judged`]), so a wait that ran out past the load bar is said
-/// on stderr as could-not-judge, and no line is printed. With no harness,
+/// as `demo/xenia/world/scene.sh` passes it: a wait that ran out past the
+/// hang guard fails it, as the demo scenes fail, and no line is printed.
+/// With no harness,
 /// nothing but the world writes to stdout, so its line is the first.
 fn main() {
     let named = std::env::args().nth(1).unwrap_or_default();
@@ -506,7 +504,6 @@ fn main() {
             std::process::exit(2)
         }
     };
-    let place = format!("xenia-{scene}-chromium");
     let run = tokio::runtime::Runtime::new().expect("a runtime");
-    run.block_on(people::judged(place, world));
+    run.block_on(world);
 }

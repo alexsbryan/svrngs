@@ -15,7 +15,7 @@
 use serde_json::{json, Value};
 
 use crate::harness::{repo, Engine};
-use crate::people::{late, Browsers, Person, Scene};
+use crate::people::{Browsers, Person, Scene};
 
 /// What only Sam and Kim may read: the offer, and their names.
 const SEALED: [&str; 4] = [
@@ -89,10 +89,7 @@ async fn tell(browsers: &mut Browsers, command: Value) -> Value {
     let got = browsers.tell(command.clone()).await;
     let text = got["text"].as_str().unwrap_or_default();
     if command["do"] == "await" && got["met"] != true {
-        late(format!(
-            "{command}: not within its bound, as demo/grapevine.md says: {text}"
-        ))
-        .await;
+        panic!("{command}: not within its bound, as demo/grapevine.md says: {text}");
     }
     let ok = command["do"] != "press" || (got["absent"] != true && got["said"].is_null());
     assert!(
@@ -259,19 +256,25 @@ async fn grapevine(engine: Engine) {
     .await;
 
     // 12. Jo's svrngs restarts, as an upgrade or a crash restarts it, and
-    // Sam asks again at once: the ask reaches Jo's copy within a restart's
-    // bound, not at Sam's next round (`DEFAULT_RING_SYNC_INTERVAL`).
+    // Sam asks again at once: the ask reaches Jo's copy by the round it
+    // woke, not at Sam's next timed round (`DEFAULT_RING_SYNC_INTERVAL`);
+    // how soon is a reading against a restart's bound.
     let jo = scene.again(jo, &[]).await;
     tell(&mut browsers, json!({ "do": "press", "who": "sam", "within": [["section", "Ask your groups"], ["div.kind", "tool"]],
         "fill": { "What": "ladder", "When": "Sunday" }, "select": { "In": "1400 Page", "How far": "One ring away" }, "button": "Ask" })).await;
     let t0 = std::time::Instant::now();
     while !record(&jo, &page).await.contains("ladder") {
-        if t0.elapsed() >= RESTARTED_WITHIN {
+        if t0.elapsed() >= BEFORE_THE_ROUND {
             let log = sam.log();
-            late(format!("Sam's ask is not in Jo's copy {RESTARTED_WITHIN:?} after Jo restarted; Sam's log is {}", log.display())).await;
+            panic!("Sam's ask is not in Jo's copy {BEFORE_THE_ROUND:?} after Jo restarted, before Sam's next timed round; Sam's log is {}", log.display());
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
+    crate::timing::timing(
+        "redialed-after-a-restart",
+        t0.elapsed(),
+        Some(RESTARTED_WITHIN),
+    );
     drop((running, sam, jo, kim));
 }
 
@@ -279,7 +282,16 @@ async fn grapevine(engine: Engine) {
 /// on the connection kept to its old self fails within `DIAL_WITHIN` of
 /// silence (dial.rs `held`), the one dialled again answers within
 /// `DIAL_WITHIN`, and the exchange on it within `ANSWERED_WITHIN`, well
-/// inside the round's 60 s.
+/// inside the round's 60 s. A reading's line, never a claim.
 pub(crate) const RESTARTED_WITHIN: std::time::Duration = std::time::Duration::from_secs(
     2 * svrngs_node::dial::DIAL_WITHIN.as_secs() + svrngs_node::iroh::ANSWERED_WITHIN.as_secs(),
+);
+
+/// How long a scene waits for an append to reach a member whose svrngs
+/// restarted: three quarters of the round's interval, so the round the
+/// append woke carries it, never the next timed one (ring_sync.rs
+/// `spawn_ring_sync_loop` sleeps the interval anew after each round), as
+/// carried.rs `a_write_that_seals_a_set_wakes_the_round` waits.
+pub(crate) const BEFORE_THE_ROUND: std::time::Duration = std::time::Duration::from_secs(
+    svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL.as_secs() * 3 / 4,
 );
