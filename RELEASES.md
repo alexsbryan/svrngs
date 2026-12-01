@@ -32,11 +32,15 @@ Tonight she wants the whole GPU for herself. On her home page, on the
 model's line, she presses **I'm using it**; it tells her sharing will pause,
 and she picks **Until 9:00 PM**. Sam, halfway through a long answer, gets
 thirty seconds for it to finish; past them he is told Lin is using it.
-Bo, opening it a minute later, reads "Lin is using it. Try again after 9:00
-PM." Ana's club, on a borrow link, is told Lin is using the model, about how
+Bo, opening it a minute later, is told Lin is using it and about how long
+until it is back. Ana's club, on a borrow link, is told Lin is using the model, about how
 long until it is back, and that its link still works. At nine it is shared again, with nothing for
 anyone to do, and nothing Lin chose about who can use it changed. From a
 terminal: `svrngs mine model --for 1h`, and `--done`.
+
+![Lin's home page: on the model's line, I'm using it says sharing will pause before she picks anything; she picks For an hour and the line says sharing is paused, and until when; her own page of the model answers her meanwhile; she changes the end time; when her time is up the line is as it was; with a limit of 2 the same button says she keeps one place and the house can still use it, and letting everyone in asks first; on film night she takes her Jellyfin until she's done.](docs/pictures/hold/lender.gif)
+
+![Mei, in Film Club on a borrow link, watching a long answer stream; Ana, opening the same kind of link while Lin is using it, reading that Lin is using it, when it's back, and that her link still works; Mei's answer stopping after its thirty seconds; then, once Lin's time is up, both their links answering again with nothing pasted again.](docs/pictures/hold/borrower.gif)
 
 ## V1.15.0, 29 November 2026
 
