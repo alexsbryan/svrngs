@@ -54,6 +54,20 @@ fn table(tcp: bool, rows: &[(SocketAddr, Option<SocketAddr>, u32, u32)]) -> Vec<
     t
 }
 
+/// This process's start, read as a share's process is, is whole as a JSON
+/// number, below 2^53: the home page carries it back as one, and a start it
+/// rounded named another process, so the share was refused as stopped.
+/// Red on Windows with its FILETIME as read, 100 ns since 1601, ~1.3e17
+/// (run 46579519201: "svrngs can't share port 8096: that program stopped").
+#[test]
+fn a_process_s_start_is_whole_as_a_page_s_number() {
+    let start = start(std::process::id()).expect("this process's start is read");
+    assert!(
+        start < 1 << 53,
+        "{start} is past 2^53, which a page's number rounds"
+    );
+}
+
 #[test]
 fn ip_helper_s_tables_are_read_where_they_hold_it() {
     let (listening, end) = (at("127.0.0.1:8096"), Some(at("0.0.0.0:0")));
