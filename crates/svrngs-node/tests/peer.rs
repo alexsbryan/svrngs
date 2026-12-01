@@ -333,12 +333,17 @@ async fn no_page_reaches_a_friends_door(browser: Browser) {
     };
     let args = json!({ "engine": engine, "public": public, "ports": ports, "app": nobody() });
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let out = tokio::process::Command::new("node")
+    // Bounded, so a browser half that never ends fails here, said, and not
+    // the suites step's 30 minutes, every suite after it unrun (run
+    // 46607549033).
+    let half = tokio::process::Command::new("node")
         .arg(repo.join("web/tests/bridge.mjs"))
         .arg(args.to_string())
         .kill_on_drop(true)
-        .output()
+        .output();
+    let out = tokio::time::timeout(Duration::from_secs(300), half)
         .await
+        .unwrap_or_else(|_| panic!("bridge.mjs in {browser:?} did not finish within 5 minutes"))
         .expect("node runs: the browser tests need Node 24 or later");
     assert!(
         out.status.success(),
@@ -348,6 +353,12 @@ async fn no_page_reaches_a_friends_door(browser: Browser) {
     );
     let page: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("the browser half's JSON line");
+    let times = page["asked"].as_array().into_iter().flatten();
+    let slowest = times.filter_map(|a| a["ms"].as_u64()).max();
+    aloud(&format!(
+        "{browser:?}: {} ports asked, the slowest in {slowest:?} ms",
+        ports.len()
+    ));
     let reached = two.reached(&ports);
     let seen: Vec<_> = page["asked"]
         .as_array()

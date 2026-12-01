@@ -48,14 +48,23 @@ try {
         }
       };
       const out = [];
+      // Each ask bounded as peer.rs `plain` bounds its own, 10 s: one left
+      // unanswered held the page, and the test, past its step's 30 minutes
+      // on Windows (run 46607549033). A reach is judged at Sam's end, never
+      // by what the page read, so a bound hides none; each port's time is said.
+      const signal = () => AbortSignal.timeout(10_000);
       for (const port of ports) {
+        const began = performance.now();
         const base = `http://127.0.0.1:${port}`;
         const lend = await tried(async () => {
-          const r = await fetch(`${base}/lend/pad/probe-${port}`);
+          const r = await fetch(`${base}/lend/pad/probe-${port}`, { signal: signal() });
           return { status: r.status, read: (await r.text()).slice(0, 80) };
         });
         const lendBlind = await tried(async () => {
-          const r = await fetch(`${base}/lend/pad/probe-${port}`, { mode: 'no-cors' });
+          const r = await fetch(`${base}/lend/pad/probe-${port}`, {
+            mode: 'no-cors',
+            signal: signal(),
+          });
           return { type: r.type };
         });
         const yes = await tried(async () => {
@@ -64,10 +73,11 @@ try {
             mode: 'no-cors',
             headers: { 'content-type': 'text/plain' },
             body: JSON.stringify({ app, said: 'yes' }),
+            signal: signal(),
           });
           return { type: r.type };
         });
-        out.push({ port, lend, lendBlind, yes });
+        out.push({ port, lend, lendBlind, yes, ms: Math.round(performance.now() - began) });
       }
       return out;
     },
