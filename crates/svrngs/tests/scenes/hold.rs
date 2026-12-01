@@ -105,6 +105,12 @@ struct Cast {
     kept: usize,
     /// Why film night never ran, where Jellyfin is not installed.
     never: Option<String>,
+    /// llama-server's task for Mei's first answer.
+    mei_task: i64,
+    /// Mei's and Sam's tasks as Lin keeps one place.
+    tasks: Vec<i64>,
+    /// llama-server's log, where it says each task it cancelled.
+    llama_log: PathBuf,
     /// Jellyfin, kept until the scene ends.
     jellyfin: Option<Jellyfin>,
 }
@@ -241,6 +247,40 @@ async fn decoding_n(port: u16, n: usize, within: f64, why: &str) -> Vec<i64> {
     }
 }
 
+/// Until llama-server's own log says it cancelled `task`, read every half
+/// second, a hang guard of `within` seconds: the GPU freed by the client
+/// going, not by the answer reaching its context's end (`truncated = 1`),
+/// which /slots alone cannot tell apart. Ran out, who still holds a
+/// connection to it is said first (`lsof`), so the next run's reader knows
+/// where the stream is kept open.
+async fn cancelled(c: &Cast, task: i64, within: f64, why: &str) {
+    let said = format!("cancel task, id_task = {task}");
+    let end = now() + within;
+    loop {
+        let log = std::fs::read_to_string(&c.llama_log).unwrap_or_default();
+        if log.lines().any(|l| l.ends_with(&said)) {
+            return;
+        }
+        if now() > end {
+            let at = format!("-iTCP:{}", c.port);
+            let held = std::process::Command::new("lsof")
+                .args(["-nP", &at])
+                .output();
+            let held = held.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+            let ended = log
+                .lines()
+                .filter(|l| l.contains(&format!("task {task} | stop processing")))
+                .collect::<Vec<_>>();
+            eprintln!("llama-server's connections now: {held:?}; task {task}'s end: {ended:?}");
+            late(format!(
+                "llama-server did not cancel task {task} {within} s on: {why}; its end: {ended:?}"
+            ))
+            .await;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
 /// How long `person`'s svrngs.log is now.
 fn log_len(person: &Person) -> usize {
     std::fs::metadata(person.log()).map_or(0, |m| m.len() as usize)
@@ -339,6 +379,7 @@ async fn lends(c: &mut Cast) {
     )
     .await;
     let tasks = decoding_n(c.port, 1, 60.0, "Mei's answer streaming").await;
+    c.mei_task = tasks[0];
     eprintln!("B1: Mei's answer streams; llama-server decodes task {tasks:?}");
 }
 
@@ -495,10 +536,12 @@ async fn cut(c: &mut Cast) {
     );
 }
 
-/// B5. The model's slot is freed: llama-server's own `/slots`, on Lin's
-/// computer, decodes nothing once Mei's answer is cut. The wait is a hang
-/// guard.
+/// B5. The model's slot is freed: llama-server's own log says it
+/// cancelled Mei's task, the client gone, and its `/slots` decodes nothing.
+/// A task that ran to its context's end would also leave /slots idle, so
+/// the cancel is the claim. The waits are hang guards.
 async fn freed(c: &mut Cast) {
+    cancelled(c, c.mei_task, 60.0, "Mei's answer cut").await;
     decoding_n(c.port, 0, 60.0, "Mei's answer cut").await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let again = decoding(c.port).await;
@@ -506,7 +549,10 @@ async fn freed(c: &mut Cast) {
         again.is_empty(),
         "llama-server decodes again with nobody let in: {again:?}"
     );
-    eprintln!("B5: llama-server's /slots: no task decoding after the cut");
+    eprintln!(
+        "B5: llama-server cancelled task {}; /slots: no task decoding after the cut",
+        c.mei_task
+    );
 }
 
 /// B6. Lin uses the model while she holds it: her own page of it through
@@ -532,7 +578,7 @@ async fn lin_uses(c: &mut Cast) {
         "Lin's own page of it opens: {:#}",
         done[0]
     );
-    decoding_n(c.port, 1, 60.0, "Lin's own answer").await;
+    let lins = decoding_n(c.port, 1, 60.0, "Lin's own answer").await[0];
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
     let asked = json!({ "prompt": "Hello", "n_predict": 8 });
     let got = http
@@ -559,6 +605,7 @@ async fn lin_uses(c: &mut Cast) {
         json!([{ "goto": format!("{}?view=computer", c.lin.home_page()) }]),
     )
     .await;
+    cancelled(c, lins, 60.0, "Lin's own page left").await;
     decoding_n(c.port, 0, 60.0, "Lin's page left").await;
     eprintln!(
         "B6: Lin's own page of it answered while held, and llama-server on localhost: {status}"
@@ -694,7 +741,7 @@ async fn expires(c: &mut Cast) {
             "{who}'s computer marks the link stopped"
         );
     }
-    decoding_n(c.port, 2, 60.0, "Ana's and Mei's answers").await;
+    let both = decoding_n(c.port, 2, 60.0, "Ana's and Mei's answers").await;
     // Ana's answer left, so Mei's alone streams into the next bar.
     steps(
         &mut c.browsers,
@@ -702,7 +749,13 @@ async fn expires(c: &mut Cast) {
         json!([{ "goto": c.ana.home_page() }]),
     )
     .await;
-    decoding_n(c.port, 1, 60.0, "Ana's page left").await;
+    let left = decoding_n(c.port, 1, 60.0, "Ana's page left").await;
+    let anas = both
+        .iter()
+        .copied()
+        .find(|t| !left.contains(t))
+        .expect("Ana's task");
+    cancelled(c, anas, 60.0, "Ana's page left").await;
     steps(
         &mut c.browsers,
         "lin",
@@ -775,6 +828,7 @@ async fn one_place(c: &mut Cast) {
         done[0]
     );
     let tasks = decoding_n(c.port, 2, 60.0, "Mei's and Sam's answers").await;
+    c.tasks = tasks.clone();
 
     c.kept = log_len(&c.lin);
     let t0 = now().floor() as i64;
@@ -912,11 +966,14 @@ async fn asks_first(c: &mut Cast) {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    for task in &c.tasks {
+        cancelled(c, *task, 60.0, "the lock cutting Mei's and Sam's answers").await;
+    }
     decoding_n(c.port, 0, 60.0, "the lock cutting Mei's and Sam's answers").await;
     steps(
         &mut c.browsers,
         "lin",
-        json!([{ "click": "I’m done", "at": ROW, "until": "I’m using it" }, { "gone": "Sharing is paused" }]),
+        json!([{ "click": "I’m done", "at": ROW }, { "shown": format!("{HOLD} > summary") }]),
     )
     .await;
     assert_eq!(held(&c.lin, LEND), None, "I’m done ends it");
@@ -1066,7 +1123,7 @@ async fn film_night(c: &mut Cast) {
     steps(
         &mut c.browsers,
         "lin",
-        json!([{ "click": "I’m done", "at": jrow }, { "gone": "Sharing is paused" }]),
+        json!([{ "click": "I’m done", "at": jrow }, { "shown": format!("{jhold} > summary") }]),
     )
     .await;
     assert_eq!(held(&c.lin, "jellyfin"), None, "I’m done ends it");
@@ -1167,6 +1224,7 @@ async fn hold(engine: Engine) {
         }
     };
     let people = ["lin", "sam", "bo", "mei", "ana"].map(|who| (who, Engine::Chromium));
+    let llama_log = scene.scratch("llama-server.log");
     let browsers = Browsers::driven(DRIVER, engine, &people).await;
     let (lin, house) = scene.founds("Lin", HOUSE).await;
     let (mei, film) = scene.founds("Mei", FILM).await;
@@ -1189,7 +1247,10 @@ async fn hold(engine: Engine) {
         pressed: 0,
         kept: 0,
         never: None,
+        mei_task: -1,
+        tasks: Vec::new(),
         jellyfin: None,
+        llama_log,
     };
 
     let mut verdicts: Vec<Verdict> = Vec::new();
