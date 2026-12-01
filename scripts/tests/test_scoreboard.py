@@ -49,8 +49,13 @@ class Board(unittest.TestCase):
     def test_a_reading_past_its_own_line_warns(self):
         said = self.board([row("now", "acts a read", 4.5, verdict="reading", line="3")])
         self.assertEqual(said, "board      acts a read 4.5 s: no history (n 0)  WARNING past its line of 3 s; load 3.10\n")
-        said = self.board([row("now", "acts a read", 2.5, verdict="reading", line="3")])
-        self.assertNotIn("WARNING", said)
+
+    def test_a_reading_is_said_only_when_it_warns_and_every_step_always(self):
+        rows = self.earlier("carried", [0, 0, 0, 0, 1]) + [row("now", "lint", 1)]
+        said = self.board(rows + [row("now", "carried", 0, verdict="reading"), row("now", "acts a read", 2.5, verdict="reading", line="3")])
+        self.assertEqual(said, "board      lint 1 s: no history (n 0); load 3.10\n")
+        said = self.board(rows + [row("now", "carried", 2, verdict="reading")])
+        self.assertIn("board      carried 2 s: p50 0 s, p95 1 s, n 5  WARNING past p95; load 3.10\n", said)
 
     def test_another_host_and_a_failed_run_are_not_counted(self):
         rows = self.earlier("lint", [1] * 5, host="fedora") + [row("old", "lint", 1, verdict="failed")]
@@ -58,8 +63,9 @@ class Board(unittest.TestCase):
         self.assertEqual(said, "board      lint 9 s: no history (n 0); load 3.10\n")
 
     def test_all_gives_every_name_over_every_run(self):
-        said = self.board(self.earlier("lint", [1, 3]) + [row("now", "lint", 2)], "--all")
-        self.assertEqual(said, "board      lint: p50 2 s, p95 3 s, n 3 on mac\n")
+        reading = row("now", "carried", 0, verdict="reading")
+        said = self.board(self.earlier("lint", [1, 3]) + [row("now", "lint", 2), reading], "--all")
+        self.assertEqual(said, "board      carried: p50 0 s, p95 0 s, n 1 on mac\nboard      lint: p50 2 s, p95 3 s, n 3 on mac\n")
 
 
 if __name__ == "__main__":

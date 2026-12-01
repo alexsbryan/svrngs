@@ -4,9 +4,12 @@
 # `step` says its columns), its seconds beside the p50 and p95 of the same
 # host's earlier passing rows of that name. Past p95, or past a reading's own
 # line, it warns; with fewer than 5 earlier rows there is no p95 to be past.
-# A warning fails nothing: this exits 0 unless there is no file to read.
+# Every step is said; a reading only when it warns, so a quiet run's board
+# is its steps. A warning fails nothing: this exits 0 unless there is no
+# file to read.
 #   python3 scripts/scoreboard.py [--all] [runs.tsv]
-# --all: every name this host has, with its percentiles over all its runs.
+# --all: every name this host has, readings too, with its percentiles over
+# all its runs, in place of the last run's board.
 import math
 import sys
 from pathlib import Path
@@ -31,8 +34,7 @@ def main(args):
     if "--all" in args:
         for name, past in sorted(earlier.items()):
             print(f"board      {name}: p50 {percentile(past, 0.5):g} s, p95 {percentile(past, 0.95):g} s, n {len(past)} on {host}")
-        return 0
-    for _, _, _, load, name, _, seconds, line in (r for r in rows if r[0] == last):
+    for _, _, _, load, name, verdict, seconds, line in (r for r in rows if r[0] == last and "--all" not in args):
         past, took = earlier.get(name, []), float(seconds)
         said = f"no history (n {len(past)})"
         if len(past) >= 5:
@@ -40,7 +42,8 @@ def main(args):
             said = f"p50 {percentile(past, 0.5):g} s, p95 {p95:g} s, n {len(past)}" + ("  WARNING past p95" if took > p95 else "")
         if line and took > float(line):
             said += f"  WARNING past its line of {line} s"
-        print(f"board      {name} {took:g} s: {said}; load {load}")
+        if verdict != "reading" or "WARNING" in said:
+            print(f"board      {name} {took:g} s: {said}; load {load}")
     return 0
 
 

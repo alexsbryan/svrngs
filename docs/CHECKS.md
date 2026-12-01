@@ -205,11 +205,13 @@ longer asserts (the line part is optional), and for the ceiling canary's
 `CEILING idle round` reading.
 
 A whole or `--touched` run ends with `python3 scripts/scoreboard.py`, the
-board: each step and reading of that run, its seconds beside the p50 and p95
+board: each step of that run, and each reading only when it warns, its
+seconds beside the p50 and p95
 of the same host's earlier passing rows of that name, n, and the load. A row
 past p95, or a reading past its own line, says `WARNING`; under 5 earlier
 rows it says `no history` and judges nothing against p95. Run it by hand for
-the last run, or with `--all` for every name's percentiles on this host.
+the last run, or with `--all` for every name's percentiles on this host,
+readings too.
 
 A warning fails nothing: the board always exits 0 with a file to read. It
 is a question for a person (was the host loaded? did this commit slow
