@@ -51,9 +51,11 @@ impl Computer {
     /// what it said on stderr.
     async fn update(&self) -> (Option<i32>, String) {
         let mut command = tokio::process::Command::new(&self.exe);
+        command.env_clear();
         // Windows's home is USERPROFILE (cli.rs `home`), and its sockets
         // start only with SystemRoot set, which `env_clear` took: there the
         // page went unreached, "error sending request" (run 46692758093).
+        // Set after the clear, which takes all set before it (46709604412).
         #[cfg(windows)]
         command
             .env(
@@ -63,7 +65,6 @@ impl Computer {
             .env("USERPROFILE", self.world.path());
         let out = command
             .arg("update")
-            .env_clear()
             .env("HOME", self.world.path())
             .env("SVRNGS_DIR", &self.data)
             .env("PATH", "/usr/bin:/bin")
