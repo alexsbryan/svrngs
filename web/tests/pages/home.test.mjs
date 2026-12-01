@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { dueNow } from './owed.mjs';
 import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
@@ -552,6 +553,29 @@ test('a computer that refused is said apart from one that did not answer', async
   assert.deepEqual(many.text('#home .index > p'), [
     'bo’s, cy’s, dee’s, eve’s and fay’s computers have not heard of yours yet, so what they lend is not listed yet.',
   ]);
+});
+
+// A page closed takes its timers with it, as a browser's tab does
+// (owed.mjs `dueNow`'s `close`, which twin.mjs runs on the last page as the
+// next opens). The law above leaves GROUP's `later` (group-reading.js, 5 s
+// after a read naming a computer unheard): run on, it read people and lends
+// again through the window's fetch, by then a later law's page's, and was
+// counted in that page's `unanswered` on a loaded host.
+test('a page closed clears the timers it set, so none runs into the next page', () => {
+  const saved = [globalThis.setTimeout, globalThis.clearTimeout];
+  const cleared = [];
+  let ids = 0;
+  globalThis.setTimeout = () => (ids += 1);
+  globalThis.clearTimeout = (id) => void cleared.push(id);
+  try {
+    const { setTimeout, close } = dueNow(() => () => {});
+    const later = setTimeout(() => {}, 5000);
+    const next = setTimeout(() => {}, 0);
+    close();
+    assert.deepEqual(cleared.toSorted(), [later, next].toSorted());
+  } finally {
+    [globalThis.setTimeout, globalThis.clearTimeout] = saved;
+  }
 });
 
 // The parts of home/index.html drawn before any script, read as served.

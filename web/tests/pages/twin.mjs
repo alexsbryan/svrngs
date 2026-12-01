@@ -217,6 +217,8 @@ const EVERY = {
 };
 
 let opened = 0;
+// The page opened last, closed as the next opens (`dueNow`'s `close`).
+let last = () => {};
 
 /**
  * The home page opened at `address`, answered from `answers`: each route,
@@ -229,6 +231,7 @@ let opened = 0;
 export async function open(address, answers, cut = '') {
   const url = new URL(address);
   const twin = ++opened;
+  last();
   const document = {
     title: '',
     visibilityState: 'visible',
@@ -296,7 +299,8 @@ export async function open(address, answers, cut = '') {
     writable: true,
   });
   // A timer the page sets due now, owed until it runs (owed.mjs `dueNow`).
-  const { setTimeout, clearTimeout } = dueNow(owe);
+  const { setTimeout, clearTimeout, close } = dueNow(owe);
+  last = close;
   // The window's own listeners, its focus and blur (ui/view.js `onBack`).
   const windowed = {};
   Object.assign(globalThis, {

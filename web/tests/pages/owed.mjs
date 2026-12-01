@@ -114,7 +114,10 @@ export async function read(owe, what, body) {
  * 1 ms. One that waits on the clock is the law's to wait for. The timers
  * wrapped are the ones on the window as the page opens, a law's held clock
  * among them (again.test.mjs `clock`), never an earlier page's stand-in.
- * Answers the wrappers, set on the window.
+ * Answers the wrappers, set on the window, and `close`, which clears every
+ * timer the page set and has not run, as a browser does when its tab
+ * closes: a page's timer on the clock (group-reading.js `later`, 5 s) must
+ * not run into the next page, whose fetch the window now holds.
  * @param {(what: string) => () => void} owe
  */
 export function dueNow(owe) {
@@ -123,9 +126,14 @@ export function dueNow(owe) {
     clear: globalThis.clearTimeout[UNDER] ?? globalThis.clearTimeout,
   };
   const due = new Map();
+  const waiting = new Set();
   const setTimeout = (run, wait = 0, ...args) => {
     const ms = Number(wait);
-    if (ms >= 1 && ms <= 2 ** 31 - 1) return timers.set(run, wait, ...args);
+    if (ms >= 1 && ms <= 2 ** 31 - 1) {
+      const id = timers.set((...given) => (waiting.delete(id), run(...given)), wait, ...args);
+      waiting.add(id);
+      return id;
+    }
     const ran = owe('a timer the page set for its next turn');
     const id = timers.set(() => (ran(), due.delete(id), run(...args)), 0);
     due.set(id, ran);
@@ -134,13 +142,15 @@ export function dueNow(owe) {
   const clearTimeout = (id) => {
     due.get(id)?.();
     due.delete(id);
+    waiting.delete(id);
     return timers.clear(id);
   };
+  const close = () => [...due.keys(), ...waiting].forEach(clearTimeout);
   Object.assign(globalThis, {
     setTimeout: Object.assign(setTimeout, { [UNDER]: timers.set }),
     clearTimeout: Object.assign(clearTimeout, { [UNDER]: timers.clear }),
   });
-  return { setTimeout, clearTimeout };
+  return { setTimeout, clearTimeout, close };
 }
 
 /**
