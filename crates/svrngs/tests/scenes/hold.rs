@@ -25,16 +25,16 @@
 //! does is decided once from the lend's limit (`Held::of`).
 //!
 //! No bar passes or fails on how long something took: each asserts a
-//! state, and each wait is a hang guard, which past the load bar is
-//! could-not-judge (people.rs `late`). Where a bar compares times, it is
+//! state, and each wait is the hang guard (common/timing.rs `HANG_GUARD`,
+//! [`GUARD`]), past which it fails saying what it did not see. Where a bar compares times, it is
 //! an instant against an instant (a cut no earlier than its grace's end;
 //! a link refused after its end began, or let in before it), which load
 //! can only push later, never cross.
 //!
 //! Each bar has one verdict: passed; failed, with the assertion that
-//! failed; could-not-judge, a wait that ran out past the load bar, a
-//! condition the scene could not set (B9: a path guessed in Lin's home is
-//! never counted), or a bar after one it needs that did not pass;
+//! failed (a wait past the hang guard, or B9's condition the scene could
+//! not set, a path guessed in Lin's home never counted, among them);
+//! could-not-judge, a bar after one it needs that did not pass;
 //! never-ran, the model or llama-server not where `crate::model::here`
 //! finds them, or, for film night alone, Jellyfin not installed, said with
 //! what is missing. The scene prints `HOLD_SCENE=passed` only when every
@@ -56,7 +56,7 @@ use svrngs_node::lend::{self, Back, Held, LendName, Mine};
 use crate::borrow::{exact, link_for, llama, text, Caught, Verdict};
 use crate::films::{node, Jellyfin};
 use crate::harness::Engine;
-use crate::people::{late, Browsers, Person, Scene, Unjudged};
+use crate::people::{Browsers, Person, Scene};
 
 const DRIVER: &str = "crates/svrngs/tests/scenes/hold.mjs";
 /// The lend's name, as Lin types it.
@@ -76,6 +76,9 @@ const CHANGE: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:ha
 /// grace (svrngs-node door/mine.rs `past_grace`), on every sweep: it cuts
 /// only where the trace says `own=false`, `held=Lock` and `past=true`.
 const CUT: &str = "a use cut once its lender's lock is past its grace";
+/// How long a wait reads before it says what it did not see: the hang
+/// guard (common/timing.rs), never a claim about time.
+const GUARD: f64 = crate::timing::HANG_GUARD.as_secs_f64();
 
 /// The grace a lock gives what was open: the door's own measure of "a
 /// person is using it" (svrngs-node door/limit.rs `WINDOW`).
@@ -122,7 +125,7 @@ struct Cast {
 }
 
 /// `steps` pressed on `who`'s page by the driver: each step's answer. A
-/// wait that ran out is [`late`]; any other step that failed fails the bar,
+/// step that failed, a wait past the hang guard among them, fails the bar,
 /// as does an error raised on a page of svrngs's own (its host
 /// `svrngs.localhost`). A lent program's page's errors are printed, not
 /// judged: llama-server's chat and Jellyfin are told 503 while Lin uses
@@ -133,7 +136,6 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
         .await;
     let done = got["done"].as_array().cloned().unwrap_or_default();
     let last = done.last().cloned().unwrap_or(got.clone());
-    let error = last["error"].as_str().unwrap_or_default();
     let errors = got["errors"].as_array().cloned().unwrap_or_default();
     let (own, lent): (Vec<_>, Vec<_>) = errors.iter().partition(|e| {
         e.as_str()
@@ -142,14 +144,6 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     });
     if !lent.is_empty() {
         eprintln!("{who}'s lent pages raised, not judged: {lent:?}");
-    }
-    if got["failed"] == true
-        && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
-    {
-        late(format!(
-            "{who}'s steps did not go as LENDER_HOLD §6 says within their bound: {last:#}"
-        ))
-        .await;
     }
     assert!(
         got["failed"] != true && own.is_empty(),
@@ -235,19 +229,16 @@ async fn decoding(port: u16) -> Vec<i64> {
 }
 
 /// Until llama-server decodes exactly `n` tasks, read every half second, a
-/// hang guard of `within` seconds: the tasks then.
-async fn decoding_n(port: u16, n: usize, within: f64, why: &str) -> Vec<i64> {
-    let end = now() + within;
+/// hang guard ([`GUARD`]): the tasks then.
+async fn decoding_n(port: u16, n: usize, why: &str) -> Vec<i64> {
+    let end = now() + GUARD;
     loop {
         let tasks = decoding(port).await;
         if tasks.len() == n {
             return tasks;
         }
         if now() > end {
-            late(format!(
-                "llama-server decodes {tasks:?}, not {n} tasks, {within} s on: {why}"
-            ))
-            .await;
+            panic!("llama-server decodes {tasks:?}, not {n} tasks, {GUARD} s on: {why}");
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -319,14 +310,14 @@ fn llama_lines(c: &Cast, task: i64) -> Vec<String> {
 }
 
 /// Until llama-server's own log says it cancelled `task`, read every half
-/// second, a hang guard of `within` seconds: the GPU freed by the client
+/// second, a hang guard ([`GUARD`]): the GPU freed by the client
 /// going, not by the answer reaching its context's end (`truncated = 1`),
 /// which /slots alone cannot tell apart. Ran out, who still holds a
 /// connection to it is said first (`lsof`), so the next run's reader knows
 /// where the stream is kept open.
-async fn cancelled(c: &Cast, task: i64, within: f64, why: &str) {
+async fn cancelled(c: &Cast, task: i64, why: &str) {
     let said = format!("cancel task, id_task = {task}");
-    let end = now() + within;
+    let end = now() + GUARD;
     loop {
         let log = std::fs::read_to_string(&c.llama_log).unwrap_or_default();
         if log.lines().any(|l| l.ends_with(&said)) {
@@ -343,10 +334,9 @@ async fn cancelled(c: &Cast, task: i64, within: f64, why: &str) {
                 .filter(|l| l.contains(&format!("task {task} | stop processing")))
                 .collect::<Vec<_>>();
             eprintln!("llama-server's connections now: {held:?}; task {task}'s end: {ended:?}");
-            late(format!(
-                "llama-server did not cancel task {task} {within} s on: {why}; its end: {ended:?}"
-            ))
-            .await;
+            panic!(
+                "llama-server did not cancel task {task} {GUARD} s on: {why}; its end: {ended:?}"
+            );
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -454,7 +444,7 @@ async fn lends(c: &mut Cast) {
         ]),
     )
     .await;
-    let tasks = decoding_n(c.port, 1, 60.0, "Mei's answer streaming").await;
+    let tasks = decoding_n(c.port, 1, "Mei's answer streaming").await;
     c.mei_task = tasks[0];
     eprintln!("B1: Mei's answer streams; llama-server decodes task {tasks:?}");
 }
@@ -565,18 +555,17 @@ async fn ana_waits(c: &mut Cast) {
 /// trace of the cut, its instant, and the link still listed. The wait for
 /// it is a hang guard.
 async fn cut(c: &mut Cast) {
-    let end = (c.from + grace()) as f64 + 120.0;
+    let end = (c.from + grace()) as f64 + GUARD;
     let line = loop {
         let log = log_between(&c.lin, c.pressed, None);
         if let Some(line) = cuts(&log, LEND).first() {
             break line.to_string();
         }
         if now() > end {
-            late(format!(
-                "no use of {LEND} cut by Lin's hold 120 s past its grace; Lin's log is {}",
+            panic!(
+                "no use of {LEND} cut by Lin's hold {GUARD} s past its grace; Lin's log is {}",
                 c.lin.log().display()
-            ))
-            .await;
+            );
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
@@ -640,8 +629,8 @@ async fn freed(c: &mut Cast) {
         c.mei_task,
         llama_lines(c, c.mei_task)
     );
-    cancelled(c, c.mei_task, 60.0, "Mei's answer cut").await;
-    decoding_n(c.port, 0, 60.0, "Mei's answer cut").await;
+    cancelled(c, c.mei_task, "Mei's answer cut").await;
+    decoding_n(c.port, 0, "Mei's answer cut").await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let again = decoding(c.port).await;
     assert!(
@@ -677,7 +666,7 @@ async fn lin_uses(c: &mut Cast) {
         "Lin's own page of it opens: {:#}",
         done[0]
     );
-    let lins = decoding_n(c.port, 1, 60.0, "Lin's own answer").await[0];
+    let lins = decoding_n(c.port, 1, "Lin's own answer").await[0];
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
     let asked = json!({ "prompt": "Hello", "n_predict": 8 });
     let got = http
@@ -710,8 +699,8 @@ async fn lin_uses(c: &mut Cast) {
         ]),
     )
     .await;
-    cancelled(c, lins, 60.0, "Lin pressed her own page's Stop").await;
-    decoding_n(c.port, 0, 60.0, "Lin's page left").await;
+    cancelled(c, lins, "Lin pressed her own page's Stop").await;
+    decoding_n(c.port, 0, "Lin's page left").await;
     eprintln!(
         "B6: Lin's own page of it answered while held, and llama-server on localhost: {status}"
     );
@@ -780,7 +769,7 @@ async fn expires(c: &mut Cast) {
     );
     eprintln!("B8: `svrngs mine {LEND} --for 1m` said {said:?}; it ends at {back}");
 
-    let end = back as f64 + 120.0;
+    let end = back as f64 + GUARD;
     let mut refused = 0;
     loop {
         let asked = now();
@@ -806,10 +795,7 @@ async fn expires(c: &mut Cast) {
             break;
         }
         if now() > end {
-            late(format!(
-                "Ana is still refused 120 s past the hold's end at {back}"
-            ))
-            .await;
+            panic!("Ana is still refused {GUARD} s past the hold's end at {back}");
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
@@ -846,7 +832,7 @@ async fn expires(c: &mut Cast) {
             "{who}'s computer marks the link stopped"
         );
     }
-    let both = decoding_n(c.port, 2, 60.0, "Ana's and Mei's answers").await;
+    let both = decoding_n(c.port, 2, "Ana's and Mei's answers").await;
     // Ana's answer left, so Mei's alone streams into the next bar.
     steps(
         &mut c.browsers,
@@ -854,13 +840,13 @@ async fn expires(c: &mut Cast) {
         json!([{ "goto": c.ana.home_page() }]),
     )
     .await;
-    let left = decoding_n(c.port, 1, 60.0, "Ana's page left").await;
+    let left = decoding_n(c.port, 1, "Ana's page left").await;
     let anas = both
         .iter()
         .copied()
         .find(|t| !left.contains(t))
         .expect("Ana's task");
-    cancelled(c, anas, 60.0, "Ana's page left").await;
+    cancelled(c, anas, "Ana's page left").await;
     steps(
         &mut c.browsers,
         "lin",
@@ -879,7 +865,7 @@ async fn expires(c: &mut Cast) {
 /// and Sam's in House decoding on past the grace; and Bo, past the one
 /// place left, is refused in words naming Lin's place. A path guessed in
 /// Lin's home is never counted (door/limit.rs), so where Sam's or Bo's was,
-/// the refusal could not be judged here.
+/// the bar fails saying so: the scene did not set two counted at once.
 async fn one_place(c: &mut Cast) {
     // More settings' own field: Film Club's link has one of its own above it.
     let more = format!("{FOLD} details:has(> summary:text-is(\"More settings\"))");
@@ -895,7 +881,7 @@ async fn one_place(c: &mut Cast) {
         ]),
     )
     .await;
-    let end = now() + 30.0;
+    let end = now() + GUARD;
     while limit(&c.lin, LEND).map(|l| l.get()) != Some(2) {
         if now() > end {
             let said = steps(
@@ -904,10 +890,9 @@ async fn one_place(c: &mut Cast) {
                 json!([{ "wait": ".", "within": 1_000 }]),
             )
             .await;
-            late(format!(
-                "Lin's limit of 2 is not kept 30 s after Let in this many; her page: {said:?}"
-            ))
-            .await;
+            panic!(
+                "Lin's limit of 2 is not kept {GUARD} s after Let in this many; her page: {said:?}"
+            );
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
@@ -943,7 +928,7 @@ async fn one_place(c: &mut Cast) {
         "Sam's page of it opens: {:#}",
         done[0]
     );
-    let tasks = decoding_n(c.port, 2, 60.0, "Mei's and Sam's answers").await;
+    let tasks = decoding_n(c.port, 2, "Mei's and Sam's answers").await;
     c.tasks = tasks.clone();
 
     c.kept = log_len(&c.lin);
@@ -1005,7 +990,7 @@ async fn one_place(c: &mut Cast) {
         .collect();
     if !guessed.is_empty() {
         let why = format!("Bo was let in ({status} {kind}), but Lin's door guessed Sam's or Bo's path in her home, which is never counted, so the scene could not set two counted at once: {guessed:?}");
-        std::panic::panic_any(Unjudged(why));
+        panic!("{why}");
     }
     panic!("Bo, past the one place left, is let in: {status} {kind}: {bo}");
 }
@@ -1067,25 +1052,24 @@ async fn asks_first(c: &mut Cast) {
         cuts(&between, LEND).is_empty(),
         "a use cut while Lin kept one place"
     );
-    let end = now() + 60.0;
+    let end = now() + GUARD;
     loop {
         let after = log_between(&c.lin, paused, None);
         if cuts(&after, LEND).len() >= 2 {
             break;
         }
         if now() > end {
-            late(format!(
-                "Mei's and Sam's answers not both cut 60 s after Pause sharing: {:?}",
+            panic!(
+                "Mei's and Sam's answers not both cut {GUARD} s after Pause sharing: {:?}",
                 cuts(&after, LEND)
-            ))
-            .await;
+            );
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     for task in &c.tasks {
-        cancelled(c, *task, 60.0, "the lock cutting Mei's and Sam's answers").await;
+        cancelled(c, *task, "the lock cutting Mei's and Sam's answers").await;
     }
-    decoding_n(c.port, 0, 60.0, "the lock cutting Mei's and Sam's answers").await;
+    decoding_n(c.port, 0, "the lock cutting Mei's and Sam's answers").await;
     steps(
         &mut c.browsers,
         "lin",
@@ -1176,7 +1160,7 @@ async fn film_night(c: &mut Cast) {
     let mine = held(&c.lin, "jellyfin").expect("Lin holds Jellyfin");
     assert_eq!(mine.back, Back::Done, "Until I’m done: {mine:?}");
 
-    let end = (mine.from + grace()) as f64 + 180.0;
+    let end = (mine.from + grace()) as f64 + GUARD;
     let (sent_after, due) = (held_at * 1000.0, (mine.from + grace()) as f64 * 1000.0);
     let stop = loop {
         let net = film_net(&mut c.browsers, "sam", &two).await;
@@ -1190,11 +1174,10 @@ async fn film_night(c: &mut Cast) {
             break e.clone();
         }
         if now() > end {
-            late(format!(
-                "Sam's player neither refused a request nor cut 180 s past the grace: {:?}",
+            panic!(
+                "Sam's player neither refused a request nor cut {GUARD} s past the grace: {:?}",
                 net.last()
-            ))
-            .await;
+            );
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     };
@@ -1388,7 +1371,7 @@ async fn hold(engine: Engine) {
         .iter()
         .find(|v| matches!(v, Verdict::CouldNotJudge(_)))
     {
-        std::panic::panic_any(Unjudged(why.clone()));
+        panic!("{why}");
     }
     if let Some(Verdict::NeverRan(why)) =
         verdicts.iter().find(|v| matches!(v, Verdict::NeverRan(_)))

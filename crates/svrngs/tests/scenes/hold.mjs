@@ -64,7 +64,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { arrived, launch } from '../../../../web/tests/page.mjs';
 import { streamed } from '../../../../apps/jellyfin/check/person.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 
+// Every wait runs at least the hang guard (web/tests/timing.mjs): a step's
+// `within` or `grows` only raises it, so load makes a step later, never failed.
 const people = {};
 const words = async (page) => {
   try {
@@ -78,8 +81,9 @@ const pictures = process.env.SVRNGS_PICTURES;
 if (pictures) mkdirSync(pictures, { recursive: true });
 let shots = 0;
 
-/** Until `page`'s words match `re` (or, `gone`, no longer do), read every 200 ms, or `within` ms pass. */
-async function until(page, re, within = 30_000, gone = false) {
+/** Until `page`'s words match `re` (or, `gone`, no longer do), read every 200 ms, or the hang guard passes. */
+async function until(page, re, bar, gone = false) {
+  const within = Math.max(bar ?? 0, HANG_GUARD_MS);
   const t0 = Date.now();
   for (;;) {
     const text = await words(page);
@@ -106,11 +110,11 @@ async function step(person, s) {
   if (s.goto) {
     await page.goto('about:blank');
     await page.goto(s.goto);
-    return landed(await arrived(page, 90_000));
+    return landed(await arrived(page, HANG_GUARD_MS));
   }
   if (s.again) {
     await page.reload();
-    return landed(await arrived(page, 90_000));
+    return landed(await arrived(page, HANG_GUARD_MS));
   }
   if (s.wait) return until(page, s.wait, s.within);
   if (s.gone) return until(page, s.gone, s.within, true);
@@ -119,43 +123,48 @@ async function step(person, s) {
     await inside(page, s)
       .getByRole('button', { name, exact: s.click !== undefined })
       .first()
-      .click({ timeout: 30_000 });
+      .click({ timeout: HANG_GUARD_MS });
     if (s.until) return until(page, s.until, s.within);
     return;
   }
   if (s.unfold) {
     const fold = page.locator(s.unfold).first();
-    await fold.waitFor({ timeout: 30_000 });
+    await fold.waitFor({ timeout: HANG_GUARD_MS });
     if (!(await fold.evaluate((d) => d.open)))
-      await fold.locator('> summary').click({ timeout: 30_000 });
+      await fold.locator('> summary').click({ timeout: HANG_GUARD_MS });
     return;
   }
-  if (s.check) return page.locator(s.check).first().check({ timeout: 30_000 });
+  if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
   if (s.see)
     return page
       .locator(s.see)
       .first()
-      .waitFor({ timeout: s.within ?? 30_000 });
-  if (s.shown) return page.locator(s.shown).first().waitFor({ state: 'visible', timeout: 30_000 });
-  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: 30_000 });
-  if (s.press) return page.locator(s.on).first().press(s.press, { timeout: 30_000 });
+      .waitFor({ timeout: Math.max(s.within ?? 0, HANG_GUARD_MS) });
+  if (s.shown)
+    return page.locator(s.shown).first().waitFor({ state: 'visible', timeout: HANG_GUARD_MS });
+  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
+  if (s.press) return page.locator(s.on).first().press(s.press, { timeout: HANG_GUARD_MS });
   if (s.tab) {
     const [tab] = await Promise.all([
-      page.context().waitForEvent('page', { timeout: 30_000 }),
-      page.getByRole('link', { name: s.tab, exact: true }).first().click({ timeout: 30_000 }),
+      page.context().waitForEvent('page', { timeout: HANG_GUARD_MS }),
+      page
+        .getByRole('link', { name: s.tab, exact: true })
+        .first()
+        .click({ timeout: HANG_GUARD_MS }),
     ]);
     watched(person, tab);
-    const got = landed(await arrived(tab, 90_000));
+    const got = landed(await arrived(tab, HANG_GUARD_MS));
     person.page = tab;
-    if (s.until) await until(tab, s.until, s.within ?? 90_000);
+    if (s.until) await until(tab, s.until, s.within);
     return got;
   }
   if (s.grows) {
     const t0 = Date.now();
+    const within = Math.max(s.grows, HANG_GUARD_MS);
     let [last, grew] = [(await words(page)).length, 0];
     while (grew < 2) {
-      if (Date.now() - t0 > s.grows)
-        throw new Error(`the page's words did not grow within ${s.grows} ms`);
+      if (Date.now() - t0 > within)
+        throw new Error(`the page's words did not grow within ${within} ms`);
       await pause(250);
       const now = (await words(page)).length;
       if (now > last) grew += 1;
@@ -167,7 +176,7 @@ async function step(person, s) {
     if (!pictures) return;
     if (s.at) {
       const at = page.locator(s.at).first();
-      await at.waitFor({ timeout: 30_000 });
+      await at.waitFor({ timeout: HANG_GUARD_MS });
       await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     }
     shots += 1;
@@ -190,12 +199,26 @@ async function step(person, s) {
         color: 'white',
       });
       document.documentElement.append(caption);
+      // A page that starts at its top, a refusal's plain words among them,
+      // drawn below the caption, not under it; put back after.
+      const body = document.body;
+      if (body) {
+        body.dataset.svrngsMargin = body.style.marginTop;
+        body.style.marginTop = `${caption.offsetHeight + 8}px`;
+      }
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       await frame();
       await frame();
     }, s.say);
     await page.screenshot({ path: join(pictures, name), animations: 'disabled' });
-    await page.evaluate(() => document.getElementById('svrngs-picture-caption')?.remove());
+    await page.evaluate(() => {
+      document.getElementById('svrngs-picture-caption')?.remove();
+      const body = document.body;
+      if (body?.dataset.svrngsMargin !== undefined) {
+        body.style.marginTop = body.dataset.svrngsMargin;
+        delete body.dataset.svrngsMargin;
+      }
+    });
     return;
   }
   throw new Error(`no such step: ${JSON.stringify(s)}`);
@@ -254,7 +277,7 @@ function recorded(context, net) {
 async function film(person, c) {
   const { page } = person;
   await page.waitForSelector('#txtManualName, .manualLoginForm, .btnManual, .card', {
-    timeout: 60_000,
+    timeout: HANG_GUARD_MS,
   });
   // As person.mjs `enter` reads it: the page settles on a sign-in or home.
   await page.waitForTimeout(1500);
@@ -268,7 +291,7 @@ async function film(person, c) {
     await page.fill('#txtManualName', c.account);
     await page.fill('#txtManualPassword', c.password);
     await page.locator('.manualLoginForm button[type=submit]').click();
-    await page.waitForSelector('.card', { timeout: 30_000 });
+    await page.waitForSelector('.card', { timeout: HANG_GUARD_MS });
   }
   await page.evaluate(
     ([id, s]) => {
@@ -276,9 +299,9 @@ async function film(person, c) {
     },
     [c.film, c.server],
   );
-  const bytes = streamed(page.context(), c.film, 60_000);
+  const bytes = streamed(page.context(), c.film, HANG_GUARD_MS);
   const play = page.locator('.mainDetailButtons .btnPlay:visible');
-  await play.first().waitFor({ timeout: 30_000 });
+  await play.first().waitFor({ timeout: HANG_GUARD_MS });
   await play.first().click({ force: true });
   return { asked, streamed: await bytes };
 }
