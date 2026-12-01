@@ -72,6 +72,8 @@ explains start times and how to stop lending it separately.
 | `/cors-proxy` | fetch any address through your computer |
 | `/models` | load and remove models (`GET /v1/models` still works) |
 
+It also takes the `X-Conversation-Id` header off every chat. With it, llama-server keeps writing an answer after the friend has gone, so their chat can be picked up again from `/v1/stream`, which is closed to them anyway. Without it, closing the tab, pressing Stop, or keeping the model to yourself for a while, stops the answer and frees your computer. Your own chat page goes through svrngs the same way, so an answer you leave doesn't pick up again there; llama-server's own page at its localhost address still does.
+
 One part stays open: `/props`, because the chat page needs it. It shows everyone the model's file path on your disk, which includes your account's name.
 
 ## Chat with a friend's model

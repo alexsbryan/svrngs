@@ -523,6 +523,17 @@ pub fn sends_of(kind: &Program, terms: &str) -> Vec<SendRow> {
     rows.filter_map(|s| SendRow::parse(s).ok()).collect()
 }
 
+/// The headers [`PROGRAMS`]' `drops:` rows say the door takes off a request
+/// to a lend of `kind`, whoever asks: a header that would have its service
+/// do what svrngs keeps back
+/// (why, beside its row). The shipped table's alone, read as each request
+/// is, so a lend made before a row was written is held to it too: a
+/// group's file has no `drops:` ([`CLAUSES`]). One header a row, its name
+/// in lower case, or `from_static` panics, as the table's test reads each.
+pub fn dropped_of(kind: &Program) -> impl Iterator<Item = axum::http::HeaderName> {
+    says(kind, "drops", "").map(axum::http::HeaderName::from_static)
+}
+
 /// The sends the terms svrngs ships say for `lend`'s kind ([`sends_of`])
 /// that its lender has not said yes to, a page's alone: those of a lend
 /// made before its terms named them, or on a no. Until its lender allows

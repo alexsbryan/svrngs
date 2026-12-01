@@ -103,7 +103,7 @@ use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
-use crate::share::ShareRefusal;
+use crate::share::{dropped_of, ShareRefusal};
 use crate::surface::AppRoute;
 use crate::uid::Unread;
 use crate::{register::Visiting, Person, RingRail};
@@ -1823,7 +1823,7 @@ pub(crate) async fn lend_for(
     door: &Door,
     who: Who,
     via: Option<Via>,
-    req: Request,
+    mut req: Request,
 ) -> Result<Response, Response> {
     let actor = match &who {
         Who::Member(dialer) | Who::Holder(dialer) => dialer.actor(),
@@ -1843,6 +1843,12 @@ pub(crate) async fn lend_for(
         );
     };
     let lend = choices::found(door, raw_name)?;
+    // What its program's terms drop ([`dropped_of`]), off every request, its
+    // lender's own too: what the header asks for is kept back from them all.
+    let dropped: Vec<_> = dropped_of(&lend.kind)
+        .filter(|n| req.headers_mut().remove(n).is_some())
+        .collect();
+    tracing::debug!(target: "door", actor, lend = %lend.name, ?dropped, "door: the headers its program's terms drop, taken off the request");
     // A carried app's reach is its own group; a declared lend's is its
     // explicit audience (LENDING_SCOPE). The audience is read from the
     // declaration just read, so a narrowing takes effect at the next

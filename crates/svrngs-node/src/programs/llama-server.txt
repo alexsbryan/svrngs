@@ -36,3 +36,14 @@
 # asks GET ./slots too, before it sends; kept back above, its 403 reads to the
 # page as every slot idle (areAllSlotsIdle), and the chat goes on.
 - llama-server sends: POST /v1/chat/completions
+# Dropped from every request (the operator, 2026-11-30): its chat page names each chat in X-Conversation-Id,
+# and with it llama-server b10180 (11b068d06) keeps decoding after its asker
+# has gone, so the chat can be read again from /v1/stream. Asked by curl with
+# a long answer streaming, the asker killed: without the header its log says
+# `stop: cancel task`; with it the task decodes on to its context's end
+# (door borrow::cut, which watches for the cancel). So a lender's hold, or a
+# friend's tab closed, never freed the GPU. /v1/stream and /v1/streams are
+# kept back above from everyone a lend reaches, its lender's own page too, so
+# the header resumed nothing and kept even the lender's Stop (a DELETE of
+# /v1/stream) from ending the answer. (share.rs dropped_of; door.rs lend_for)
+- llama-server drops: x-conversation-id

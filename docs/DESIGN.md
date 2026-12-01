@@ -1747,7 +1747,14 @@ or change the server for everyone (`/slots`, `/v1/stream`, `/v1/streams`,
 `/v1/chat/completions/control`, `/lora-adapters`, `/metrics`, `/tools`,
 `/cors-proxy`, `/models`). The door refuses a path for every method alike,
 and never changes an answer: llama-server's `/props`, which its chat page
-reads, shows everyone where the model's file is on the lender's disk.
+reads, shows everyone where the model's file is on the lender's disk. A
+request it changes only where a header would have the service do what is
+kept back: the table's `drops:` rows (`share::dropped_of`), read as each
+request is, so a lend made before a row holds to it too, are taken off every
+request, its lender's own too. llama-server's is `x-conversation-id`,
+which its chat page sends and which keeps the model decoding after its asker
+has gone, to be read again from `/v1/stream`, kept back: dropped, a hold's
+cut, a closed tab or the page's Stop frees the model.
 A group writes its own terms as a file in its folder, `programs/<word>.txt`,
 in the table's form (svrn-docs `rings/current/CONTRACTS.md` §2). A lend
 under that word, from `svrngs share` or the home page, has svrngs running
@@ -1760,7 +1767,8 @@ wrote them, before it lends; the press after posts back the text it drew,
 and the lend keeps that, so a file edited in between changes nothing. How
 apps read a lend on the home page follows its groups' terms read then, or
 says why they can't be read. For a word
-svrngs ships, a group's file may only add `keeps:` and `sends:`. Its `accounts:` and
+svrngs ships, a group's file may only add `keeps:` and `sends:`, and no
+group's file says `drops:`. Its `accounts:` and
 `header:` are advice, not terms, and `share` says them as the words of the
 member who wrote the file, in that group. Its port column is not read:
 the file is found by its word, so a port can't name it before the word is

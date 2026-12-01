@@ -75,6 +75,7 @@ fn the_well_known_table_reads_whole() {
         let kind = Program::parse(rest.split_whitespace().next().unwrap()).expect(row);
         assert!(super::rows().any(|(_, k, _)| k == kind), "{row}");
         let _ = kept_of(&kind, "");
+        let _ = dropped_of(&kind).count();
         if rest.contains(" readers: key ") {
             let (header, sent, _) = svrngs_node::share::key_of(&kind, "").expect(row);
             assert!(key_header_fits(header) && sent.contains("{}"), "{row}");
@@ -509,6 +510,26 @@ fn a_group_s_file_only_adds_to_what_svrngs_ships() {
     notes.kind = Some(program("notes"));
     let lend = lend_of(&notes, None, "- notes keeps: /admin").unwrap();
     assert_eq!(lend.terms.refused, [RefusedPath::parse("/admin").unwrap()]);
+}
+
+/// **llama-server's chat page's conversation header is dropped,
+/// by the table alone** (`programs/llama-server.txt`, the `drops:` row):
+/// `dropped_of` names `x-conversation-id` for llama-server, nothing for a
+/// word whose terms drop nothing; and a group's file can't write a
+/// `drops:` of its own, shipped word or not, since the door reads only the
+/// table's. Planted, each watched failing: the row taken out of the table
+/// (none dropped); `drops` added to `CLAUSES` (a group's row fits).
+#[test]
+fn llama_server_s_conversation_header_is_dropped_by_the_table_alone() {
+    let dropped: Vec<_> = dropped_of(&program("llama-server")).collect();
+    assert_eq!(dropped, ["x-conversation-id"]);
+    assert_eq!(dropped_of(&program("jellyfin")).count(), 0);
+    for (word, row) in [
+        ("notes", "- notes drops: x-conversation-id"),
+        ("llama-server", "- llama-server drops: x-other"),
+    ] {
+        assert!(refused(word, row).is_some(), "{row} fits");
+    }
 }
 
 /// **The lend is the yes** (CONTRACTS §6.1): what a group's file keeps is
