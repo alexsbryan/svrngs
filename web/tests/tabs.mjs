@@ -16,6 +16,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { held, launch, pageAt, serve, unfold } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
@@ -56,7 +57,8 @@ async function asked(page) {
         ...document.querySelectorAll('#used li'),
       ]),
     before,
-    { timeout: 30_000 },
+    // A hang guard (timing.mjs): load only makes the list later.
+    { timeout: HANG_GUARD_MS },
   );
   return page.locator('#used').innerText();
 }

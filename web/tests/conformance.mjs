@@ -30,6 +30,7 @@
 import { execSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import { hold, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const phone = args.mode !== 'computer';
@@ -115,9 +116,13 @@ async function restarted(page) {
   const tools = await context.newCDPSession(page);
   await tools.send('ServiceWorker.enable');
   await tools.send('ServiceWorker.stopAllWorkers');
+  // Asked until the app's worker answers, up to a hang guard (timing.mjs):
+  // load only makes the restart later. Each answer is kept once in a row.
   const said = [];
-  for (let n = 0; n < 10 && said.at(-1) !== "from the app's worker"; n++) {
-    said.push(await page.evaluate(() => fetch('sw-probe').then((r) => r.text())));
+  const by = Date.now() + HANG_GUARD_MS;
+  while (said.at(-1) !== "from the app's worker" && Date.now() < by) {
+    const answer = await page.evaluate(() => fetch('sw-probe').then((r) => r.text()));
+    if (said.at(-1) !== answer) said.push(answer);
     await new Promise((r) => setTimeout(r, 200));
   }
   await tools.detach();

@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { held, inApp, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const profile = mkdtempSync(join(tmpdir(), 'svrngs-reopen-'));
@@ -197,12 +198,19 @@ try {
     await page.waitForSelector('#lent button', { timeout: 60_000 });
     await fromList(page);
     // The browser checks the worker's script itself after a navigation
-    // here, so the new build's cache comes a moment after the app opens.
-    await page.evaluate(async (name) => {
-      const until = Date.now() + 20_000;
-      while (Date.now() < until && ((await caches.keys()).length > 1 || !(await caches.has(name))))
-        await new Promise((done) => setTimeout(done, 100));
-    }, `svrngs-web-${built}`);
+    // here, so the new build's cache comes a moment after the app opens,
+    // waited for up to a hang guard (timing.mjs): load only makes it later.
+    await page.evaluate(
+      async ([name, guard]) => {
+        const until = Date.now() + guard;
+        while (
+          Date.now() < until &&
+          ((await caches.keys()).length > 1 || !(await caches.has(name)))
+        )
+          await new Promise((done) => setTimeout(done, 100));
+      },
+      [`svrngs-web-${built}`, HANG_GUARD_MS],
+    );
     reopened.saved = await page.evaluate(pieces);
     reopened.built = built;
   }

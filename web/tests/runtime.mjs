@@ -30,6 +30,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fetched, held, inApp, launch, pageAt, play, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 // A play or a seek is waited 15 s for, to play again and then 2 s on:
@@ -165,7 +166,8 @@ try {
   // flag would be lost).
   const traced = () => page.evaluate(() => fetch('svrngs-trace').then((r) => r.text()));
   if (args.direct) {
-    const by = Date.now() + 20_000;
+    // A hang guard (timing.mjs): load only makes the line later.
+    const by = Date.now() + HANG_GUARD_MS;
     while (Date.now() < by && !(await traced()).includes('goes direct'))
       await new Promise((r) => setTimeout(r, 250));
   }
@@ -186,7 +188,8 @@ try {
   if (args.again) {
     await page.reload();
     await page.waitForSelector('video', { timeout: 60_000 });
-    const by = Date.now() + 20_000;
+    // A hang guard (timing.mjs): load only makes the second line later.
+    const by = Date.now() + HANG_GUARD_MS;
     const twice = async () => (await traced()).split('goes direct').length > 2;
     while (Date.now() < by && !(await twice())) await new Promise((r) => setTimeout(r, 250));
     again = await page.evaluate(fetched, args.film);
@@ -206,7 +209,8 @@ try {
   if (!args.fallback && cdp) {
     await cdp.send('ServiceWorker.stopAllWorkers');
     const stopped = Date.now();
-    while (!runs.includes('stopped') && Date.now() - stopped < 10_000)
+    // A hang guard (timing.mjs): load only makes the stop later.
+    while (!runs.includes('stopped') && Date.now() - stopped < HANG_GUARD_MS)
       await new Promise((r) => setTimeout(r, 50));
   } else if (!args.fallback) {
     await close();

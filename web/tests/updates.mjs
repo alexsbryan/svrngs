@@ -14,6 +14,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const SCENARIOS = ['left', 'reloaded', 'opened', 'brought', 'focused'];
@@ -43,6 +44,8 @@ const read = (page, test, arg) =>
     page.evaluate(test, arg).catch(() => null),
     new Promise((done) => setTimeout(() => done(null), 2_000)),
   ]);
+// Until `test` of `arg` holds in `page`, at most `ms`: every `ms` here is
+// the hang guard (timing.mjs), as load only makes a page later.
 async function until(page, test, ms, arg) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -84,8 +87,12 @@ async function scenario(name) {
     const page = await context.newPage();
     counted(page);
     await page.goto(at);
-    const controlled = await until(page, () => Boolean(navigator.serviceWorker.controller), 30_000);
-    await until(page, () => document.readyState === 'complete', 10_000);
+    const controlled = await until(
+      page,
+      () => Boolean(navigator.serviceWorker.controller),
+      HANG_GUARD_MS,
+    );
+    await until(page, () => document.readyState === 'complete', HANG_GUARD_MS);
     await wait(1_000);
     const before = await seen(page);
     loads.set(page, 0);
@@ -112,14 +119,14 @@ async function scenario(name) {
         window.dispatchEvent(new Event('focus'));
       });
     // Until the page runs B alone, across the reload an update makes, at
-    // most 30 s: a page nothing moves stays on A for good.
+    // most the hang guard: a page nothing moves stays on A for good.
     await until(
       looked,
       (b) =>
         document.readyState === 'complete' &&
         (globalThis.__builds ?? []).every((m) => m.startsWith(`${b}:`)) &&
         (globalThis.__builds ?? []).length > 0,
-      30_000,
+      HANG_GUARD_MS,
       B,
     );
     const after = await seen(looked);

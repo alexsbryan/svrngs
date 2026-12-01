@@ -38,3 +38,18 @@ export function timing(test, what, ms, barMs) {
     console.error(`TIMING not kept: ${error.message}`);
   }
 }
+
+const UNJUDGED = new URL('../../target/could-not-judge/', import.meta.url);
+
+/**
+ * A claim a test could not judge, `why`, said the one way scripts/check.sh
+ * `step` reads it (crates/svrngs-node/tests/common/unjudged.rs's twin): on
+ * stderr, and appended to target/could-not-judge/<step>.step. A step that
+ * exits 0 with that file non-empty is said could-not-judge, never a pass.
+ * @param {string} why
+ */
+export function unjudged(why) {
+  console.error(`could-not-judge: ${why}`);
+  mkdirSync(UNJUDGED, { recursive: true });
+  appendFileSync(new URL(`${process.env.SVRNGS_STEP ?? 'tests'}.step`, UNJUDGED), `${why}\n`);
+}

@@ -31,6 +31,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fetched, held, inApp, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 
@@ -123,7 +124,8 @@ try {
     await cdp.send('ServiceWorker.enable');
     await cdp.send('ServiceWorker.stopAllWorkers');
     const stopped = Date.now();
-    while (!runs.includes('stopped') && Date.now() - stopped < 10_000)
+    // A hang guard (timing.mjs): load only makes the stop later.
+    while (!runs.includes('stopped') && Date.now() - stopped < HANG_GUARD_MS)
       await new Promise((r) => setTimeout(r, 50));
     if (!runs.includes('stopped')) throw new Error(`the worker did not stop: ${runs}`);
   }

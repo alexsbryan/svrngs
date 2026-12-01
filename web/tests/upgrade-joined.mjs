@@ -24,12 +24,14 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const [world, ours, order = 'line', engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
 const logs = [];
-const limit = { timeout: 30_000 };
+// A hang guard (timing.mjs): load only makes a page or a restart later.
+const limit = { timeout: HANG_GUARD_MS };
 
 async function until(what, read, ms = limit.timeout) {
   const end = Date.now() + ms;
@@ -244,7 +246,7 @@ try {
     }
     await until('Bo is back', bo.groups);
   }
-  // What a page shows with no reload by hand, read for 20 s: the group
+  // What a page shows with no reload by hand, read up to the hang guard: the group
   // listed, then, opened by its link as a person clicks it, the menu.
   async function shows(page, label) {
     const at = Date.now();
@@ -254,7 +256,7 @@ try {
         if (!(await pizza(page).count())) throw new Error('not listed');
         return Date.now() - at;
       },
-      20_000,
+      HANG_GUARD_MS,
     ).catch((e) => `never: ${e.message}`);
     let lent = 'not looked';
     if (await menu(page).count()) lent = 0;
@@ -268,7 +270,7 @@ try {
           if (!(await menu(page).count())) throw new Error('no menu');
           return Date.now() - opened;
         },
-        20_000,
+        HANG_GUARD_MS,
       ).catch(
         async (e) =>
           `never: ${e.message}; page: ${(await page.locator('body').innerText()).slice(0, 600)}`,

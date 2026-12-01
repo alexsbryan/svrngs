@@ -9,12 +9,14 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
 const logs = [];
-const limit = { timeout: 30_000 };
+// A hang guard (timing.mjs): load only makes a page or a restart later.
+const limit = { timeout: HANG_GUARD_MS };
 
 async function until(what, read) {
   const end = Date.now() + limit.timeout;

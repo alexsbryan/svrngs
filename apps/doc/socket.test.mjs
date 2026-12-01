@@ -16,15 +16,18 @@ import { start } from './server.mjs';
 import { sync } from './sync.js';
 import { Y, awarenessProtocol } from './vendor/doc-bundle.js';
 import { frame, frames } from './ws.mjs';
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 
 const keyOf = (person) => createHash('sha256').update(person).digest('hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(what, f, within = 15_000) {
+// Until `f` holds, up to a hang guard (web/tests/timing.mjs): load only
+// makes a socket later.
+async function until(what, f, within = HANG_GUARD_MS) {
   const t0 = Date.now();
   for (;;) {
     const v = f();
     if (v) return Date.now() - t0;
-    if (Date.now() - t0 > within) throw new Error(`${what}: not within ${within} ms`);
+    if (Date.now() - t0 > within) throw new Error(`${what}: not within the hang guard`);
     await sleep(50);
   }
 }

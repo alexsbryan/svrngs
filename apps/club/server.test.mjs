@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { start as model } from './backend.mjs';
 import { start as listen } from './server.mjs';
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 
 const FIXTURE = { slots: 2, perKey: 1, queue: 2, allowance: 100, window: 3600, quiet: 60 };
 const FILM_CLUB = 'f11c1ab0'.repeat(8);
@@ -74,8 +75,12 @@ async function chat(port, key, body = { max_tokens: 60 }, headers = {}) {
 
 /**
  * A streamed chat the test holds open: its status, the head's arrival
- * bounded so a head held back fails here rather than hangs, its events as
- * they come, and its close, as the door's cut closes it.
+ * bounded by a hang guard (web/tests/timing.mjs) so a head held back fails
+ * here rather than hangs, its events as they come, and its close, as the
+ * door's cut closes it. The order is the claim, not the time: a queued
+ * chat's job starts only once the test ends the one before, after this
+ * returns, so a head held for its job never comes; load only makes a head
+ * later.
  */
 async function held(port, key, body = { max_tokens: 60 }, headers = {}) {
   const stop = new AbortController();
@@ -86,7 +91,7 @@ async function held(port, key, body = { max_tokens: 60 }, headers = {}) {
     signal: stop.signal,
   });
   let timer;
-  const late = new Promise((done) => (timer = setTimeout(done, 5000, 'held')));
+  const late = new Promise((done) => (timer = setTimeout(done, HANG_GUARD_MS, 'held')));
   const r = await Promise.race([asked, late]);
   clearTimeout(timer);
   assert.notEqual(r, 'held', 'the head is answered at once, before the job starts');

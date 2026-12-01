@@ -32,6 +32,7 @@
 import fs from 'node:fs';
 import { enter, lender, shown, streamed, timed, watch } from './person.mjs';
 import { kept, open, playOn, screen, session, until, video } from './tv.mjs';
+import { HANG_GUARD_MS } from '../../../web/tests/timing.mjs';
 
 const [part, raw] = process.argv.slice(2);
 const args = JSON.parse(raw);
@@ -113,7 +114,10 @@ async function turn(s, tv, p) {
   // "Play on": the TV by the name, client and account its session has.
   const { cast, header, menu } = playOn(page);
   r.tv_named = `${tv.device_name} - ${tv.client} ${tv.user}`;
-  r.play_on_ms = await timed(ph, '"Play on"', () => cast.first().waitFor({ timeout: 15_000 }));
+  // A hang guard (timing.mjs): load only makes the menu later; the time is a reading.
+  r.play_on_ms = await timed(ph, '"Play on"', () =>
+    cast.first().waitFor({ timeout: HANG_GUARD_MS }),
+  );
   if (r.play_on_ms === null) return stop();
   // Each item's words as the menu shows them, the TV's found among them.
   r.play_on_lists = await menu();
@@ -179,7 +183,7 @@ async function turn(s, tv, p) {
   }
   await rc.first().click();
   const pp = page.locator('.btnPlayPause:visible');
-  await pp.first().waitFor({ timeout: 15_000 });
+  await pp.first().waitFor({ timeout: HANG_GUARD_MS });
   await pp.first().click();
   r.paused = await until(s.page, (v) => v && v.paused, 30_000);
   // As a person drags it once it shows the film's length: jellyfin-web
@@ -191,7 +195,7 @@ async function turn(s, tv, p) {
       .filter((e) => e.offsetParent)
       .map((e) => e.textContent.trim())
       .find((t) => /^(?!0:00$)\d+(:\d\d)+$/.test(t)) ?? null;
-  r.length_shown_ms = await page.waitForFunction(length, null, { timeout: 15_000 }).then(
+  r.length_shown_ms = await page.waitForFunction(length, null, { timeout: HANG_GUARD_MS }).then(
     () => Date.now() - t2,
     () => null,
   );

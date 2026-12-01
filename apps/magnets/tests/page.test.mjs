@@ -19,10 +19,12 @@ import { test } from 'node:test';
 
 import { launch } from '../../../web/tests/page.mjs';
 import * as route from '../../../web/tests/route.mjs';
+import { HANG_GUARD_MS, unjudged } from '../../../web/tests/timing.mjs';
 import { CHANGED, COPIED, NIGHT, refused, SAID } from '../board.js';
 import { LINK, serve as standinAt } from './standin.mjs';
 
-const WAIT = { timeout: 15_000 };
+// A hang guard (web/tests/timing.mjs): load only makes the board later.
+const WAIT = { timeout: HANG_GUARD_MS };
 // The real route's origin is opened by svrngs first, as a person's browser is.
 const OPEN = { unopened: !route.real, b: true };
 const serve = route.real ? route.serve : standinAt;
@@ -275,10 +277,12 @@ test('a word goes in, is sent and comes out by touch (webkit as an iPhone)', asy
       handed: window.handed,
     }));
     const sheet = engine.share && engine.coarse;
-    if (!sheet)
-      t.diagnostic(
-        `could-not-judge: the share sheet, as this WebKit ${engine.share ? '' : 'has no navigator.share'}${engine.share || engine.coarse ? '' : ' and '}${engine.coarse ? '' : 'matches no (pointer: coarse)'}; its copy judged`,
-      );
+    // Said where the gate reads it (timing.mjs `unjudged`), and to node:test.
+    if (!sheet) {
+      const why = `the share sheet, as this WebKit ${engine.share ? '' : 'has no navigator.share'}${engine.share || engine.coarse ? '' : ' and '}${engine.coarse ? '' : 'matches no (pointer: coarse)'}; its copy judged`;
+      unjudged(why);
+      t.diagnostic(`could-not-judge: ${why}`);
+    }
     assert.equal(handed.as, sheet ? 'shared' : 'copied');
     const given = sheet ? handed.given.text : handed.given;
     assert.match(given, /^I can explain the goose\.( Change it: \S+)?$/);
@@ -306,10 +310,13 @@ test('a computer and a phone on one board each see the other’s moves, new ones
     // page what was streamed (`streamsWhole`); elsewhere the phone opens
     // the board again to see it, and the computer's half is judged always.
     const whole = await streamsWhole(phone.context);
-    if (!whole)
-      t.diagnostic(
-        'could-not-judge: moves pushed to the phone, as its engine holds back what was streamed until more comes; the phone read them by opening the board again',
-      );
+    // Said where the gate reads it (timing.mjs `unjudged`), and to node:test.
+    if (!whole) {
+      const why =
+        'moves pushed to the phone, as its engine holds back what was streamed until more comes; the phone read them by opening the board again';
+      unjudged(why);
+      t.diagnostic(`could-not-judge: ${why}`);
+    }
     const pushed = async (p, want) => {
       if (!whole) await p.page.reload();
       await p.reads(want);
@@ -440,8 +447,9 @@ test(
         'rgb(25, 25, 112)',
         'midnightblue, as svrngs says goodnight',
       );
-      for (let waited = 0; !p.traced.some((l) => l.includes('status: 503')); waited += 100) {
-        assert.ok(waited < WAIT.timeout, `no 503 asked: ${p.traced.join(' | ')}`);
+      const by = Date.now() + WAIT.timeout;
+      while (!p.traced.some((l) => l.includes('status: 503'))) {
+        assert.ok(Date.now() < by, `no 503 asked: ${p.traced.join(' | ')}`);
         await new Promise((done) => setTimeout(done, 100));
       }
       await p.says(NIGHT);

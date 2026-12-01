@@ -22,6 +22,7 @@
 // or its browser is absent — the browser step fails then, never skips; 1 on
 // anything else.
 import { hold, launch, offline, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 
@@ -179,12 +180,14 @@ try {
   // A phone's back and reopen (u4-7): the page left while it loads, three
   // times, then opened again. WebKit wedged the tab when app.js awaited
   // the wasm at its module's top (ralph/REVIEW_FINDINGS.md).
+  // A wedged tab never loads; a loaded host only loads later, so each wait
+  // is a hang guard (timing.mjs).
   try {
     for (let i = 0; i < 3; i++) {
-      await page.goto(origin, { timeout: 15_000 });
-      await page.goto('about:blank', { timeout: 15_000 });
+      await page.goto(origin, { timeout: HANG_GUARD_MS });
+      await page.goto('about:blank', { timeout: HANG_GUARD_MS });
     }
-    await page.goto(origin, { timeout: 15_000 });
+    await page.goto(origin, { timeout: HANG_GUARD_MS });
   } catch (e) {
     throw new Error(`the page, left while it loaded, did not open again: ${e}`);
   }

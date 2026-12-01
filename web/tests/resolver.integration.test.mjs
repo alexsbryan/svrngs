@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { before, after } from 'node:test';
+import { HANG_GUARD_MS } from './timing.mjs';
 import {
   ownerKey,
   owner,
@@ -62,7 +63,9 @@ before(async () => {
     ],
     { stdio: 'ignore' },
   );
-  for (let attempt = 0; attempt < 100; attempt++) {
+  // A hang guard (timing.mjs): load only makes Redis start later.
+  const by = Date.now() + HANG_GUARD_MS;
+  while (Date.now() < by) {
     try {
       if (cli('PING') === 'PONG') return;
     } catch {
@@ -244,10 +247,16 @@ test('missing and mismatched generation refuse every operation without writes', 
 test('expiry erases actual secret while reservation permanently refuses reuse', async () => {
   reset();
   candidate = fixed;
-  const q = body({ until: seconds() + 2 });
+  // An end 5 s on, so a loaded host still publishes before it (store.mjs
+  // refuses an end already past), then the secret's erasure waited for, up
+  // to a hang guard (timing.mjs): load only makes it later.
+  const q = body({ until: seconds() + 5 });
   assert.equal((await publish(q)).status, 200);
-  await new Promise((resolve) => setTimeout(resolve, 2100));
-  assert.equal(cli('EXISTS', `${stateKey}:secret:${hash(`${owner}:${q.id}`)}`), 0);
+  const secret = `${stateKey}:secret:${hash(`${owner}:${q.id}`)}`;
+  const by = Date.now() + HANG_GUARD_MS;
+  while (cli('EXISTS', secret) !== 0 && Date.now() < by)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(cli('EXISTS', secret), 0);
   const answer = await (await lookup(fixed)).json();
   assert.equal(answer.state, 'ended');
   assert.match(answer.message, /open svrngs/);
@@ -530,8 +539,10 @@ test('AOF restart retains closed reservations, never the discarded secret', asyn
   redis.kill('SIGKILL');
   await stopped;
   redis = spawn('redis-server', args, { stdio: 'ignore' });
+  // A hang guard (timing.mjs): load only makes AOF recovery later.
   let ready = false;
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const by = Date.now() + HANG_GUARD_MS;
+  while (Date.now() < by) {
     try {
       if (cli('PING') === 'PONG') {
         ready = true;
