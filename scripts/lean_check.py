@@ -1428,10 +1428,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # by a state, not a race of two sleeps. The economizing pass found the
 # hook's own lines (a const for the moment, no function) and none beside
 # it. The cap one past the count, as before.
+# The operator's raise for llama-server's conversation header (2026-11-30,
+# "Yes, +7"): a hold's cut never freed the model while a chat carried
+# X-Conversation-Id. +7 as built: share.rs `dropped_of` and door.rs
+# `lend_for` taking those headers off every request. The table row is
+# data, not code; nothing else on that path could go. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30397,
+    ".": 30404,
 
     "js": 9184,
 
