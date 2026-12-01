@@ -13,6 +13,13 @@ use crate::network::{HardwareAddress, Here, Network, Unread};
 use super::direct::{binds_at, kept, setting, turned};
 use super::*;
 
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one TIMING home; uid and blob tests load it too"
+)]
+#[path = "../../tests/common/timing.rs"]
+mod timing;
+
 /// A network for the tests: its router's hardware address.
 fn network(text: &str) -> Network {
     Network(HardwareAddress::parse(text).unwrap())
@@ -71,14 +78,19 @@ async fn a_datagram_for_a_key_with_no_channel_is_dropped() {
         .send(Route::Send([4; 32], b"nowhere".to_vec()))
         .unwrap();
     assert_eq!(
-        got.recv_timeout(Duration::from_secs(1)).unwrap(),
+        got.recv_timeout(timing::HANG_GUARD)
+            .expect("the datagram for the key with a channel arrives, inside the hang guard"),
         b"one".to_vec()
     );
     routes.send(Route::Ended([3; 32])).unwrap();
     routes.send(Route::Send([3; 32], b"two".to_vec())).unwrap();
-    assert!(
-        got.recv_timeout(Duration::from_millis(100)).is_err(),
-        "a datagram arrived after the channel ended"
+    // The end drops the channel's sender, so its receiver disconnects: a
+    // state, not a quiet window; anything else inside the hang guard fails.
+    let after = got.recv_timeout(timing::HANG_GUARD);
+    assert_eq!(
+        after,
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+        "the ended channel let go, and no datagram arrived after its end"
     );
 }
 
