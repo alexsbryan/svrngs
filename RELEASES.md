@@ -25,7 +25,11 @@ exactly the file you checked, and the link's page only joins:
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
 
-## Unreleased
+## V1.16.0, 1 December 2026
+
+V1.16.0 lets you take back something you lend for a while without changing
+who it is lent to, lets a club on a link use what it borrows as your group
+does, and keeps svrngs running at login when a package installed it.
 
 **Your things are yours first.** Lin lends her language model to the house.
 Tonight she wants the whole GPU for herself. On her home page, on the
@@ -46,6 +50,33 @@ terminal: `svrngs mine model --for 1h`, and `--done`.
 Jellyfin by a link. Sam makes each of them an account in it, and they sign
 in as themselves and use it as the house does, all but what Sam keeps back.
 The links Sam already sent work as they are.
+
+**Installed by a package, svrngs keeps itself running.** Install it with
+Homebrew, `brew install alexsbryan/svrngs/svrngs`, and run `svrngs` once.
+It adds itself to what starts when you log in, and your home page opens.
+When the package upgrades svrngs, the one that is running stops and the new
+one starts in its place. While svrngs starts, the terminal says that it is
+starting and for how long, with the last line of its log; if it stopped
+instead, you get the reason at once. Remove the package on a Mac and nothing
+is left running: opening svrngs then says it is not on this Mac any more
+and offers to remove what is left.
+
+**The home page keeps up without a reload.** If it can't check for updates,
+it says so, with **Try again**. After an update it comes back by itself
+under the new svrngs. A page that was still loading when svrngs restarted
+comes back by itself too. While a computer in your group has not heard of
+yours yet, the page reads what the group lends again until it has. A home
+page left open behind another window is read again when you return to it.
+On the group's page, a screen reader now reads out why a link or a name was
+refused.
+
+**Three examples to change.** [Drop](apps/drop/README.md) is new: one
+computer keeps a board where the group leaves short notes and files, and
+phones post to it from the group's page. In
+[Events](apps/events/README.md) you can send a link to one event, bring a
+guest, and change the time or place after people have answered. In
+[Money](apps/expenses/README.md) only shares someone has confirmed count
+in the balance, and a payment can be undone by the person who recorded it.
 
 ## V1.15.0, 29 November 2026
 
