@@ -473,14 +473,13 @@ async fn the_door_says_which_relay_carried_an_action() {
 /// the range after the pull was served again and the poll timed out.
 #[tokio::test]
 async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_range() {
-    let (said, _heard) = common::heard("share=debug");
+    let (said, _heard) = common::heard("share=debug,door=info");
     let any = "127.0.0.1:0".parse::<SocketAddr>().unwrap();
     let (server, url) = relay(RelayServer::new(any)).await;
     let (_dir, node, dialer, conn, label) = sam_reaches_ada_at(&url, 256 * 1024).await;
     let mut share = ClientRateLimit::new(NonZeroU32::new(16 * 1024).unwrap());
     share.max_burst_bytes = NonZeroU32::new(1024);
     let limits = server.relay_service().expect("a relay serves");
-    limits.set_client_rate_limit(Some(share));
     // The pull: its first packet up through the relay spends the bucket.
     // Read off the endpoint itself, apart from `Net::ratelimited`, the
     // product's reader, which the 429 below judges.
@@ -490,6 +489,19 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
             .get()
     };
     let told = async {
+        // The relay held to its burst only once the door has let the pull
+        // in: a burst under one packet is spent by any packet of the
+        // lender's, and under load on Windows one before the pull had the
+        // share read spent first, so the door refused the pull itself (runs
+        // 46692758093, 46709604412; alone it passed, 46709621517).
+        let lines = || String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
+        let admitted = tokio::time::timeout(timing::HANG_GUARD, async {
+            while !lines().contains("door: let in") {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        });
+        admitted.await.expect("the door let the pull in");
+        limits.set_client_rate_limit(Some(share));
         let told = tokio::time::timeout(timing::HANG_GUARD, async {
             while counted() == 0 {
                 tokio::time::sleep(Duration::from_millis(50)).await;
