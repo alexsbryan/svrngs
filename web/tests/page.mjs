@@ -262,7 +262,9 @@ export function serve(dir, { worker, port = 0, policy } = {}) {
       policy !== 'production' && new URL(`http://${req.headers.host}`).hostname.endsWith(PAGE_HOST);
     try {
       let body = await readFile(file);
-      if (/\/(index|404)\.html$/.test(file) && policy !== 'production')
+      // `file` is the system's path: `D:\…\index.html` on Windows, where a
+      // `/` alone served the page unallowed (run 46550434905).
+      if (/[\\/](index|404)\.html$/.test(file) && policy !== 'production')
         body = tests(body, upgraded);
       if (worker && path === '/lend.js') body = `${worker}\n${body}`;
       const own = res.getHeader('content-security-policy');
