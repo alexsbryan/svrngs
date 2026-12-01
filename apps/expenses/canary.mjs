@@ -15,6 +15,7 @@
 
 import { isDeepStrictEqual as same } from 'node:util';
 
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 import { svrngs } from '../client/svrngs.mjs';
 import { EXPENSE, SETTLE, SHARE, actsOf, init, money, reduce } from './expenses.js';
 
@@ -33,10 +34,11 @@ const COMPUTERS = [SAM, ALEX, BO, CY];
 const PEOPLE = ['alex', 'bo', 'cy', 'sam'];
 /** What the acts below say each person is owed (+) or owes (-), in cents. */
 const OWED = { alex: 0, bo: -1500, cy: 0, sam: 1500 };
-/** How long one copy is given to hold an act the other wrote: rounds an
- * append wakes carry it in well under a second here, and the round's own
- * interval is 60 s, so only a woken round can carry it inside this. */
-const WAIT_MS = 10_000;
+/** How long one copy is given to hold an act the other wrote: the hang
+ * guard (web/tests/timing.mjs). Each computer's own round comes once a day
+ * (crates/svrngs-node/tests/canaries.rs `start`), so only a round the
+ * append woke can carry it inside this, whatever the host's load. */
+const WAIT_MS = HANG_GUARD_MS;
 
 async function call(computer, door, body) {
   const route = `/v1/rail/${door}?namespace=${encodeURIComponent(group)}`;
@@ -74,7 +76,7 @@ async function unheld(computer, ids) {
 /** An app writes about what its copy holds: wait for `id` on `computer`. */
 async function arrived(computer, id) {
   if ((await unheld(computer, [id])).length)
-    throw new Error(`${computer.name} never held ${id} within ${WAIT_MS} ms`);
+    throw new Error(`${computer.name} never held ${id} inside the hang guard, ${WAIT_MS} ms`);
 }
 
 // The book's balances by name: it keeps people by first key (expenses.js `who`).

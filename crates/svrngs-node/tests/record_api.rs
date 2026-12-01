@@ -127,7 +127,8 @@ async fn a_listener_not_on_loopback_is_refused_by_name() {
     let wide: SocketAddr = "0.0.0.0:0".parse().unwrap();
     let wire = svrngs_node::node::Wire::default();
     let path = dir.path().to_path_buf();
-    let refused = match Node::on_wire_listening(&wire, path, signing(1), no_seed, wide).await {
+    let refused = match Node::on_wire_listening(&wire, path, signing(1), no_seed, wide, A_DAY).await
+    {
         Ok(_) => panic!("a node must not serve the record on {wide}"),
         Err(e) => e.to_string(),
     };

@@ -14,6 +14,7 @@
 mod timing;
 
 use std::path::Path;
+use std::time::Duration;
 
 use svrngs_node::node::{Node, Wire};
 use svrngs_node::{actor_of, Person, Roster, SigningKey};
@@ -30,10 +31,12 @@ fn no_seed(_: &Path) -> Result<Option<String>, String> {
 }
 
 /// `seed`'s computer over `dir` on `wire`, its record API on a loopback
-/// port of its own.
+/// port of its own, its own round once a day: past the canary's wait (the
+/// hang guard), so only a round an append woke carries it there.
 async fn start(wire: &Wire, seed: u8, dir: &tempfile::TempDir) -> Node {
+    const A_DAY: Duration = Duration::from_secs(86_400);
     let (dir, api) = (dir.path().to_path_buf(), "127.0.0.1:0".parse().unwrap());
-    Node::on_wire_listening(wire, dir, signing(seed), no_seed, api)
+    Node::on_wire_listening(wire, dir, signing(seed), no_seed, api, A_DAY)
         .await
         .expect("a node starts")
 }
