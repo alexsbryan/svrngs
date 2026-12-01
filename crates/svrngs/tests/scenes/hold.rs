@@ -74,7 +74,9 @@ const HOLD: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(
 const CHANGE: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(> summary:text-is(\"Change end time\"))";
 /// What the door traces when a use outlives a lock's grace and is cut
 /// (svrngs-node door/mine.rs `past_grace`).
-const CUT: &str = "a use past its grace while its lender holds it whole";
+/// door/mine.rs `past_grace`'s trace, which says `past=true` only when it
+/// cuts.
+const CUT: &str = "a use cut once its lender's lock is past its grace";
 
 /// The grace a lock gives what was open: the door's own measure of "a
 /// person is using it" (svrngs-node door/limit.rs `WINDOW`).
@@ -297,7 +299,7 @@ fn log_between(person: &Person, from: usize, to: Option<usize>) -> String {
 fn cuts<'a>(log: &'a str, lend: &str) -> Vec<&'a str> {
     let of = format!("lend={lend} ");
     log.lines()
-        .filter(|l| l.contains(CUT) && l.contains(&of))
+        .filter(|l| l.contains(CUT) && l.contains(" past=true") && l.contains(&of))
         .collect()
 }
 
