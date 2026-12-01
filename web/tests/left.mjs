@@ -12,6 +12,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const told = new Promise((done) =>
@@ -23,22 +24,22 @@ try {
   await page.goto(args.url);
   await arrived(page);
   const controlled = await page.evaluate(() => navigator.serviceWorker.controller !== null);
-  const first = await page.evaluate(async () => {
+  const first = await page.evaluate(async (guard) => {
     const answer = await fetch('/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ stream: true }),
     });
     const reader = /** @type {ReadableStream<Uint8Array>} */ (answer.body).getReader();
-    const none = new Promise((done) => setTimeout(() => done(null), 30_000));
+    const none = new Promise((done) => setTimeout(() => done(null), guard));
     const piece = await Promise.race([reader.read(), none]);
     // Read on, as long as the page lasts.
     void (async () => {
       for (let read = await reader.read(); !read.done; read = await reader.read());
     })();
-    const said = piece ? new TextDecoder().decode(piece.value) : 'no piece in 30 s';
+    const said = piece ? new TextDecoder().decode(piece.value) : 'no piece within the hang guard';
     return { status: answer.status, piece: said };
-  });
+  }, HANG_GUARD_MS);
   await page.goto('about:blank');
   const left = page.url();
   await told;
