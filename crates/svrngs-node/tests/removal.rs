@@ -656,13 +656,6 @@ mod leave_race {
             holds_cut(ana, 2).await && holds_cut(ana, 4).await,
             "the leave reached Ana"
         );
-        assert!(
-            !holds_cut(other, 4).await,
-            "the first computer did not reach the second"
-        );
-        tokio::time::timeout(super::timing::HANG_GUARD, other.round())
-            .await
-            .expect("a round finishes inside the hang guard");
         let cut = |seed| {
             other
                 .rail()
@@ -671,6 +664,21 @@ mod leave_race {
                 .removed
                 .contains_key(&actor_of(&signing(seed)))
         };
+        // Read once a round of each other computer has ended past the
+        // leave, a known event after any send of it to the second, so no
+        // wait judges it: the second holds the cut only by its own ask.
+        let mut rounds = Vec::new();
+        for n in [kim, ana, &nodes[2]] {
+            let round = tokio::time::timeout(super::timing::HANG_GUARD, n.round());
+            rounds.push(round.await.expect("a round finishes inside the hang guard"));
+        }
+        assert!(
+            !cut(4),
+            "the second computer is not told before it asks; the others' rounds: {rounds:?}"
+        );
+        tokio::time::timeout(super::timing::HANG_GUARD, other.round())
+            .await
+            .expect("a round finishes inside the hang guard");
         assert!(cut(4), "the second computer reads itself out");
         assert!(cut(2), "and the key that signed the leave");
     }
