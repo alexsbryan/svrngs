@@ -11,7 +11,8 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
 mod made;
-use std::time::Duration;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 use iroh_relay::server::{RelayConfig as RelayServer, Server, ServerConfig};
 use svrngs::group::{self, Name};
@@ -50,9 +51,9 @@ async fn svrngs_new_keeps_the_relay_a_group_made_on_the_home_page_keeps() {
     .await
     .expect("Sam's computer starts");
     sam.host().meet_at(&[url.parse().unwrap()]).await;
-    tokio::time::timeout(Duration::from_secs(20), sam.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, sam.endpoint().online())
         .await
-        .expect("Sam's computer reaches the relay on 127.0.0.1");
+        .expect("Sam's computer reaches the relay on 127.0.0.1, within the hang guard");
 
     // "Make a group" on the home page, as its own page posts it, asked as
     // you: the relay kept is what this test holds, and a browser's session

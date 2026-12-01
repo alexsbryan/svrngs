@@ -27,8 +27,7 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
-#[path = "../../svrngs-node/tests/common/timing.rs"]
-mod timing;
+use common::timing;
 use std::num::NonZeroU16;
 use std::process::Stdio;
 
@@ -507,10 +506,12 @@ async fn stock_relay(access: &str) -> (tokio::process::Child, String, String) {
             .kill_on_drop(true)
             .spawn()
             .expect("the stock relay starts");
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", https)).is_ok() {
-            break;
-        }
+    let began = std::time::Instant::now();
+    while std::net::TcpStream::connect(("127.0.0.1", https)).is_err() {
+        assert!(
+            began.elapsed() < timing::HANG_GUARD,
+            "the stock relay never took a connection at 127.0.0.1:{https}"
+        );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let https_url = format!("https://127.0.0.1:{https}/");

@@ -10,7 +10,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, Stdio};
-use std::time::Duration;
 
 /// The program, its output read line by line as it comes.
 pub struct Program {
@@ -74,9 +73,9 @@ impl Program {
     /// Read its output until a line holds `text`.
     pub fn until(&mut self, text: &str) {
         while !self.seen.iter().any(|l| l.contains(text)) {
-            match self.lines.recv_timeout(Duration::from_secs(30)) {
+            match self.lines.recv_timeout(crate::timing::HANG_GUARD) {
                 Ok(l) => self.seen.push(l),
-                Err(_) => panic!("no {text:?} in {:?}", self.seen),
+                Err(_) => panic!("no {text:?} within the hang guard in {:?}", self.seen),
             }
         }
     }
@@ -84,7 +83,7 @@ impl Program {
     /// Wait for it to end by itself; its exit code and whole output.
     pub fn ends(mut self) -> (i32, Vec<String>) {
         let status = self.child.wait().unwrap();
-        while let Ok(l) = self.lines.recv_timeout(Duration::from_secs(5)) {
+        while let Ok(l) = self.lines.recv_timeout(crate::timing::HANG_GUARD) {
             self.seen.push(l);
         }
         (status.code().unwrap_or(-1), std::mem::take(&mut self.seen))

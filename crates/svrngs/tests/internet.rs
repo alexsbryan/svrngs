@@ -37,15 +37,18 @@ use tokio::process::{Child, Command};
 const OURS: &str = "relay.svrnme.sh";
 
 /// How long the relay may take to resolve, and then to take a connection,
-/// and iroh's own endpoint to be met there. With [`SAM`], [`BO`] and the
-/// relay asked twice, the test ends in under 200 s whatever the relay
-/// does, within check.sh's limit for the step.
+/// and iroh's own endpoint to be met there: past them the relay is said
+/// silent, so the step is could-not-judge, never failed (the network's,
+/// not ours). With [`SAM`], [`BO`] and the relay asked twice, the test
+/// ends in under 300 s whatever the relay does.
 const ASKED: Duration = Duration::from_secs(5);
 const MET: Duration = Duration::from_secs(20);
 /// How long Sam's `svrngs new` may take to print its link (it waits
-/// `ONLINE_WAIT`, 10 s, for a home relay first), and Bo's join to end.
-const SAM: Duration = Duration::from_secs(45);
-const BO: Duration = Duration::from_secs(90);
+/// `ONLINE_WAIT`, 10 s, for a home relay first), and Bo's join to end:
+/// each a failure once the relay answers, so each the hang guard
+/// (common/timing.rs), which load does not reach.
+const SAM: Duration = timing::HANG_GUARD;
+const BO: Duration = timing::HANG_GUARD;
 
 /// Whether svrngs's relay answers, asked by iroh and the host alone, no
 /// svrngs code in play: its name resolved and connected to on 443, and an
@@ -81,6 +84,8 @@ async fn ours_answers() -> Result<(), String> {
 #[path = "../../svrngs-node/tests/common/unjudged.rs"]
 mod unjudged;
 use unjudged::unjudged;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 /// The shipped `svrngs <args>` in `home`, as a person's terminal runs it:
 /// nothing of this computer's environment but its `PATH`, every decision

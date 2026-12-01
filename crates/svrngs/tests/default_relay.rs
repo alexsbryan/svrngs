@@ -16,9 +16,10 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use std::io::Write;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use iroh_relay::server::{RelayConfig as RelayServer, Server, ServerConfig};
 use svrngs::cli::{self, MeetAt, Verb};
@@ -80,9 +81,9 @@ async fn computer(dir: &std::path::Path, seed: u8, relay: &RelayConfig) -> Node 
 
 /// The relay `node` is reached at, once it reaches one.
 async fn home(node: &Node) -> String {
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
         .await
-        .expect("the computer reaches its relay on 127.0.0.1");
+        .expect("the computer reaches its relay on 127.0.0.1, within the hang guard");
     let url = node.endpoint().addr().relay_urls().next().cloned();
     url.expect("a home relay").to_string()
 }

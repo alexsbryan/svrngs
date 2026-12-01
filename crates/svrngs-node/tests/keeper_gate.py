@@ -11,6 +11,11 @@ import sys
 import tempfile
 import time
 
+# How long the gate waits for what it claims before it says it did not: the
+# tests' hang guard (crates/svrngs-node/tests/common/timing.rs `HANG_GUARD`),
+# far past anything load reaches.
+HANG_GUARD_S = 120
+
 
 def built_test(env, *target):
     built = sp.run(
@@ -61,7 +66,8 @@ def user_manager():
                 with sp.Popen(['systemd', '--user'], env=env,
                               preexec_fn=lambda: (cg / 'cgroup.procs').write_text(str(os.getpid()))) as manager:
                     try:
-                        for _ in range(100):
+                        began = time.monotonic()
+                        while time.monotonic() - began < HANG_GUARD_S:
                             if manager.poll() is not None:
                                 raise RuntimeError(f'private user manager exited {manager.returncode}')
                             if (runtime / 'systemd/private').exists():
@@ -71,7 +77,7 @@ def user_manager():
                                     break
                             time.sleep(.05)
                         else:
-                            raise RuntimeError('private user manager did not start')
+                            raise RuntimeError('private user manager did not start within the hang guard')
                         yield home, env
                     finally:
                         if manager.poll() is None:
