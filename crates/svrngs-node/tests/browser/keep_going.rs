@@ -332,10 +332,24 @@ async fn the_house_keeps_going_through_the_home_relay_and_comes_back(engine: Eng
     })
     .await;
 
-    // The internet comes back at its address.
-    let mut config = iroh_relay::server::ServerConfig::default();
-    config.relay = Some(iroh_relay::server::RelayConfig::new(inner));
-    let _back = Server::spawn(config).await.expect("the relay is back");
+    // The internet comes back at its address, once it is free: Windows
+    // refused it at once, "Only one usage of each socket address" (os error
+    // 10048, run 46579519201), where Linux and the Mac take it. The wait
+    // is said, and bounded.
+    let began = std::time::Instant::now();
+    let _back = loop {
+        let mut config = iroh_relay::server::ServerConfig::default();
+        config.relay = Some(iroh_relay::server::RelayConfig::new(inner));
+        match Server::spawn(config).await {
+            Ok(back) => break back,
+            Err(e) if began.elapsed() < Duration::from_secs(60) => {
+                eprintln!("the relay's address is not free yet ({e:#}); asking again");
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            Err(e) => panic!("the relay is back within 60 s: {e:#}"),
+        }
+    };
+    eprintln!("the relay is back after {:.1?}", began.elapsed());
     moved_to(&ada, &public_at).await;
     std::fs::write(phone.path().join("back"), "").unwrap();
     let seen = driven.await.unwrap();
