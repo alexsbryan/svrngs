@@ -34,6 +34,25 @@ At the measured 25, 50 and 75 points, the idle round had ample margin; the
 cost to look at next is a round that actually moves acts. Its account reads
 the offer and membership register anew for the peers that receive the write.
 
+## Journal length
+
+One reading each on Fedora at 50 computers, 10 asleep for the asleep round,
+the same executable as the diagnostic rerun, journal length the only change
+([fedora-journal-length.jsonl](fedora-journal-length.jsonl)):
+
+| App acts held | Five-act push, wall | Push, CPU | Whole-log offers | Deliveries |
+|---:|---:|---:|---:|---:|
+| 1,000 | 1.35 s | 12.7 s | 98 | 245/245 |
+| 10,000 | 5.41 s | 33.8 s | 98 | 245/245 |
+
+Ten times the journal took 4.0 times the wall. A line through the two
+readings puts about 0.9 s outside the journal and 0.45 ms on each act held,
+so at 10,000 about five sixths of the push follows journal length. Every
+fold count is the same in both: the offer was read whole 98 times, twice
+for each of the 49 peers, and the register rebuilt 98 times; the two are
+not told apart here. About 10 s of the processor time does not follow
+journal length. Two readings fit any line; a third length would test it.
+
 ## Join, wake and discovery
 
 One probe per host/size where shown. No apps were lent in these probes;
