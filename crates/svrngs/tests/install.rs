@@ -28,8 +28,8 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
-#[path = "../../svrngs-node/tests/common/unjudged.rs"]
-mod unjudged;
+// A claim not judged: harness.rs's, which includes it.
+use harness::unjudged;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;

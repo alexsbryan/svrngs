@@ -44,12 +44,41 @@ async function serve(name, at) {
   });
   return server;
 }
+// What an engine lacks of what the page needs, asked of a blank page in
+// it: Ed25519 in WebCrypto, which the page signs with, and
+// RTCPeerConnection, its direct path's. Playwright's WebKit on Windows
+// refused the page's every signature ("SIGN: refused: The operation is not
+// supported", run 46579519201) and had no RTCPeerConnection (run
+// 46550434905); a test needing one there says it could not judge
+// (harness.rs `unable`). Only NotSupportedError counts as lacking: a key
+// refused otherwise, or no `crypto.subtle` here, lacks nothing, and the
+// tests run.
+async function lacking(name) {
+  const browser = await types[name].connect(servers[name].wsEndpoint());
+  try {
+    const page = await browser.newPage();
+    return await page.evaluate(async () => {
+      const lacks = typeof RTCPeerConnection === 'function' ? [] : ['RTCPeerConnection'];
+      const jwk = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+      const refused = await crypto.subtle?.importKey('jwk', jwk, 'Ed25519', false, ['verify']).then(
+        () => null,
+        (/** @type {Error} */ e) => e.name,
+      );
+      return refused === 'NotSupportedError' ? [...lacks, 'Ed25519'] : lacks;
+    });
+  } finally {
+    await browser.close();
+  }
+}
 for (const name of Object.keys(types)) servers[name] = await serve(name);
+const lacks = { chromium: await lacking('chromium'), webkit: await lacking('webkit') };
+console.error(`browsers.mjs: what each engine lacks of the page's needs: ${JSON.stringify(lacks)}`);
 console.log(
   JSON.stringify({
     chromium: servers.chromium.wsEndpoint(),
     webkit: servers.webkit.wsEndpoint(),
     proxy: await proxied(),
+    lacks,
   }),
 );
 process.stdin.on('end', () => {

@@ -16,13 +16,14 @@ use super::*;
 #[track_caller]
 #[must_use]
 fn direct_on(dir: &Path, engine: Engine) -> bool {
-    // Playwright's WebKit for Windows has none: the window's half threw
-    // "Can't find variable: RTCPeerConnection" (run 46550434905), so no
-    // channel opens there, and no Windows browser a person runs is WebKit.
-    if cfg!(windows) && matches!(engine, Engine::Webkit) {
+    // Playwright's WebKit for Windows has none (run 46550434905), as the
+    // run's browsers say (harness.rs `lacks`): no channel opens there.
+    let lacks = crate::harness::lacks(engine);
+    if lacks.iter().any(|n| n == "RTCPeerConnection") {
         let at = std::panic::Location::caller();
         super::unjudged::unjudged(&format!(
-            "{at}: Playwright's WebKit on Windows has no RTCPeerConnection"
+            "{at}: {} here has no RTCPeerConnection",
+            engine.as_str()
         ));
         return false;
     }

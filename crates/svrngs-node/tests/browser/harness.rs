@@ -8,6 +8,12 @@ use std::sync::OnceLock;
 
 use iroh_relay::server::{RelayConfig as RelayServer, Server, ServerConfig};
 
+// A claim not judged, said as scripts/check.sh `step` reads it: here for
+// [`unable`], so every binary that includes this file has it, and takes it
+// from here.
+#[path = "../common/unjudged.rs"]
+pub mod unjudged;
+
 /// The browsers every test drives (u4-7): Chromium as a desktop opens the
 /// page, and WebKit as an iPhone does, the engine of iOS Safari
 /// (web/tests/page.mjs).
@@ -26,10 +32,16 @@ macro_rules! in_both_engines {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn chromium() {
+                if $crate::harness::unable($crate::harness::Engine::Chromium) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Chromium).await
             }
             #[tokio::test(flavor = "multi_thread")]
             async fn webkit() {
+                if $crate::harness::unable($crate::harness::Engine::Webkit) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Webkit).await
             }
         }
@@ -48,6 +60,9 @@ macro_rules! in_chromium {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn chromium() {
+                if $crate::harness::unable($crate::harness::Engine::Chromium) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Chromium).await
             }
         }
@@ -63,10 +78,42 @@ macro_rules! in_webkit {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn webkit() {
+                if $crate::harness::unable($crate::harness::Engine::Webkit) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Webkit).await
             }
         }
     };
+}
+
+/// What `engine` lacks of what the page needs, as the run's browsers
+/// asked it of a blank page (web/tests/browsers.mjs `lacking`):
+/// `Ed25519`, `RTCPeerConnection`.
+pub fn lacks(engine: Engine) -> Vec<String> {
+    let said: serde_json::Value = serde_json::from_str(browsers()).unwrap_or_default();
+    let named = said["lacks"][engine.as_str()].as_array().cloned();
+    named
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|n| n.as_str().map(String::from))
+        .collect()
+}
+
+/// Whether a test of the page in `engine` cannot be judged there: it has no
+/// Ed25519 in WebCrypto, which the page signs with, so the page refuses
+/// every signature (Playwright's WebKit on Windows, run 46579519201). Said
+/// could-not-judge, with what it lacks, for the test to return.
+pub fn unable(engine: Engine) -> bool {
+    let lacks = lacks(engine);
+    let unable = lacks.iter().any(|n| n == "Ed25519");
+    if unable {
+        unjudged::unjudged(&format!(
+            "{} here lacks {lacks:?}: the page signs with Ed25519",
+            engine.as_str()
+        ));
+    }
+    unable
 }
 
 impl Engine {
