@@ -67,8 +67,12 @@ async fn money_at(engine: Engine, who: &Person) -> String {
         .as_str()
         .unwrap_or_default()
         .to_string();
-    assert_eq!(
-        opened["opened"]["title"], "Money",
+    // Money's page titles itself "Money", then "Money · <you>" once it has
+    // read who asks (apps/expenses/index.js); which the tab says when it is
+    // read is the read's speed, so either is Money opened.
+    let title = opened["opened"]["title"].as_str().unwrap_or_default();
+    assert!(
+        title == "Money" || title == format!("Money · {}", who.name),
         "{} opens Money from the home page: {opened:#}",
         who.name
     );
@@ -121,7 +125,11 @@ async fn money(engine: Engine) {
     let bo = scene.joins("Bo", &ada.invites(&house).await, "house").await;
 
     // Ada adds the groceries, paid by her.
-    let steps = json!([["#what", "the groceries"], ["#amount", "30"], ["#add"]]);
+    let steps = json!([
+        ["#what", "the groceries"],
+        ["#amount", "30"],
+        ["#add", null, "You paid $30.00 for the groceries"]
+    ]);
     let seen = opened(engine, &ada, steps).await;
     let after = seen["after"][0].as_str().unwrap_or_default();
     assert!(
@@ -136,8 +144,16 @@ async fn money(engine: Engine) {
     })
     .await;
     let steps = json!([
-        ["text=Say you were in on the groceries"],
-        ["text=Say you paid Ada $15.00"]
+        [
+            "text=Say you were in on the groceries",
+            null,
+            "You owe $15.00."
+        ],
+        [
+            "text=Say you paid Ada $15.00",
+            null,
+            "You’re square with everyone."
+        ]
     ]);
     let seen = opened(engine, &bo, steps).await;
     let shared = seen["after"][0].as_str().unwrap_or_default();
@@ -180,7 +196,11 @@ async fn money(engine: Engine) {
     }
 
     // Ada's own correction of an entry of hers still counts (fence 2).
-    let steps = json!([["#what", "a lamp"], ["#amount", "12"], ["#add"]]);
+    let steps = json!([
+        ["#what", "a lamp"],
+        ["#amount", "12"],
+        ["#add", null, "You paid $12.00 for a lamp"]
+    ]);
     opened(engine, &ada, steps).await;
     let lamp = held(&ada, &house, |o| o["payload"]["description"] == "a lamp").await;
     let undo = json!({ "op": "correct", "corrects": lamp["id"], "replacement": null });
@@ -214,7 +234,7 @@ async fn money(engine: Engine) {
         ["#what", "dinner"],
         ["#amount", "20"],
         ["label:has-text('Bo') input", true],
-        ["#add"]
+        ["#add", null, "Waiting for Bo."]
     ]);
     let adding = async {
         while !ready.exists() {
@@ -236,7 +256,12 @@ async fn money(engine: Engine) {
         "Bo is asked on the page he has open: {watched:#}"
     );
     held(&bo, &house, |o| o["payload"]["description"] == "dinner").await;
-    let seen = opened(engine, &bo, json!([["text=Yes, I was in on dinner"]])).await;
+    let seen = opened(
+        engine,
+        &bo,
+        json!([["text=Yes, I was in on dinner", null, "You owe $10.00."]]),
+    )
+    .await;
     let yes = seen["after"][0].as_str().unwrap_or_default();
     assert!(
         yes.contains("You owe $10.00.") && yes.contains("split between Ada, Bo."),
