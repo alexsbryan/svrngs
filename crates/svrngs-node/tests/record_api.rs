@@ -12,20 +12,21 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use svrngs_node::node::Node;
-use svrngs_node::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
 use svrngs_node::{actor_of, Person, Roster, SigningKey};
 
 const NS: &str = "house";
 
-/// How long B is watched for an act after A's app appends it: a sixth of
-/// the round's interval, so only a round the append itself woke can carry
-/// the act inside it.
-const ONE_ROUND: Duration = Duration::from_secs(10);
+/// The round's own interval in the woken-round test: past the hang guard
+/// (common/timing.rs) B is watched under, so only a round the append itself
+/// woke can carry the act inside it.
+const A_DAY: Duration = Duration::from_secs(86_400);
 
 fn signing(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
@@ -140,21 +141,23 @@ async fn a_listener_not_on_loopback_is_refused_by_name() {
 /// **An app's append goes at once** (the u3-2 row): A founds the group and
 /// admits B; an app on A's computer appends a record to A's group over
 /// loopback; the round, woken by the append and nothing else, carries it to
-/// B inside [`ONE_ROUND`], a sixth of the interval — the test neither
-/// sleeps for an interval nor runs a round. Both nodes' start rounds run
-/// over no group first, so none is in flight when the app writes. The
-/// failing input: the nudge the node builds dropped, as it was before
-/// u3-2 (B does not see the act within one round's wait). On a held clock
-/// (tokio's, paused: it moves only when every task waits), [`ONE_ROUND`] is
-/// an order, the act before any timed round, whatever the host's load.
-#[tokio::test(start_paused = true)]
+/// B — the test neither sleeps for an interval nor runs a round. Each
+/// node's own round comes once a day ([`A_DAY`]), past the hang guard B is
+/// watched under, so no timed round stands in for the woken one, whatever
+/// the host's load; how soon is a reading (common/timing.rs). The failing
+/// input: the nudge the node builds dropped, as it was before u3-2 (B does
+/// not see the act inside the hang guard).
+#[tokio::test]
 async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
-    assert!(ONE_ROUND < DEFAULT_RING_SYNC_INTERVAL);
+    assert!(timing::HANG_GUARD < A_DAY);
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (a, b) = (start(1, &da).await, start(2, &db).await);
+    // A build relay the wire was never told is up: the two meet direct.
+    let build = "http://127.0.0.1:1/";
+    let a = on_wire::relayed(signing(1), da.path(), build, &[], A_DAY).await;
+    let b = on_wire::relayed(signing(2), db.path(), build, &[], A_DAY).await;
     // On this one-thread runtime, a yield runs every ready task once: each
     // node's start round finds no group and returns before any await, and
-    // its loop then waits on the interval or the nudge.
+    // its loop then waits on the day or the nudge.
     tokio::task::yield_now().await;
     hold(&a, NS, 1);
     admit(&a, "bo", 2);
@@ -177,14 +180,15 @@ async fn an_app_appends_on_loopback_and_the_woken_round_carries_it_to_b() {
     assert!(holds(&a, NS, &id), "control: A holds the act");
     assert!(!holds(&b, NS, &id), "control: B does not yet");
 
-    let since = tokio::time::Instant::now();
+    let since = std::time::Instant::now();
     while !holds(&b, NS, &id) {
         assert!(
-            since.elapsed() < ONE_ROUND,
-            "B did not see the app's act within {ONE_ROUND:?}: nothing woke the round"
+            since.elapsed() < timing::HANG_GUARD,
+            "B did not see the app's act inside the hang guard: nothing woke the round"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    timing::timing("woken-round-carried", since.elapsed(), None);
     for n in [&a, &b] {
         n.net().close().await;
     }
