@@ -1,6 +1,6 @@
 --- /tmp/scale.rs.before-react	2026-12-01 13:44:45.280335233 -0800
-+++ crates/svrngs-node/tests/scale.rs	2026-12-01 13:44:45.291966922 -0800
-@@ -965,6 +965,29 @@
++++ crates/svrngs-node/tests/scale.rs	2026-12-01 14:08:45.989671160 -0800
+@@ -965,6 +965,42 @@
      // The five appends put node 0 ahead: its next round is one write
      // reaching everyone.
      let push = timed_round(&nodes[0]).await;
@@ -13,13 +13,26 @@
 +        let outs = n0_future::join_all(nodes[1..].iter().map(|n| n.round())).await;
 +        let (wall_s, cpu_s) = (t.elapsed().as_secs_f64(), cpu_secs() - c);
 +        let folds = take_folds();
++        // The same step again, warm: every connection kept, nothing changed since.
++        take_asks();
++        let (c2, t2) = (cpu_secs(), Instant::now());
++        let outs2 = n0_future::join_all(nodes[1..].iter().map(|n| n.round())).await;
++        let (wall2_s, cpu2_s) = (t2.elapsed().as_secs_f64(), cpu_secs() - c2);
++        let folds2 = take_folds();
++        let asks2 = take_asks();
++        let again = serde_json::json!({
++            "reached": outs2.iter().map(|o| o.peers_reached as u64).sum::<u64>(),
++            "unreachable": outs2.iter().map(|o| o.peers_unreachable as u64).sum::<u64>(),
++            "acts_moved": outs2.iter().map(|o| (o.ops_pulled + o.ops_pushed) as u64).sum::<u64>(),
++            "asks": asks2, "wall_s": wall2_s, "cpu_s": cpu2_s, "folds": format!("{folds2:?}"),
++        });
 +        Some(serde_json::json!({
 +            "rounds": outs.len(),
 +            "reached": outs.iter().map(|o| o.peers_reached as u64).sum::<u64>(),
 +            "unreachable": outs.iter().map(|o| o.peers_unreachable as u64).sum::<u64>(),
 +            "refused": outs.iter().map(|o| o.peers_refused as u64).sum::<u64>(),
 +            "acts_moved": outs.iter().map(|o| (o.ops_pulled + o.ops_pushed) as u64).sum::<u64>(),
-+            "asks": take_asks(),
++            "asks": 0, "again": again,
 +            "wall_s": wall_s,
 +            "cpu_s": cpu_s,
 +            "folds": format!("{folds:?}"),
@@ -30,7 +43,7 @@
  
      let idle = idle_rounds(&nodes).await;
      // What the process spends with no round running, every node idle: a
-@@ -978,6 +1001,7 @@
+@@ -978,6 +1014,7 @@
          "push": push.account(),
          "idle": idle.as_ref().ok().map(|(_, _, cost)| cost.account()),
      });

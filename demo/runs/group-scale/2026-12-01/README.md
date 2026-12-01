@@ -79,14 +79,25 @@ on Fedora ([fedora-react.jsonl](fedora-react.jsonl)):
 | 75 | 1,000 | 74 | 5,476 | 0 | 0 | 60.3 s | 31.4 s |
 
 Nothing was left to move and no fold was rebuilt, and the step still cost
-more processor time than the push it followed (9.6, 27.3 and 48.3 s at
-50 x 1,000, 50 x 10,000 and 75 x 1,000). An idle round of one computer at
-50 reads 0.03 s, so forty-nine of them would be about 1.4 s: the rest is
-what a computer does on its first round after its journal changed. This is
-a floor for the product, where those rounds start while the writer is still
-delivering. The wall is one process on one host and says nothing of a
-group's, where each computer pays its own share. The 75 process printed its
-reading and did not exit before its guard.
+more processor time than the push it followed. Run a second time in the
+same process, with every connection kept and nothing changed since
+([fedora-react-twice.jsonl](fedora-react-twice.jsonl), one reading each):
+
+| Computers | App acts held | Exchanges | First step, CPU | Again, CPU | Again, wall | Idle process after, CPU a second |
+|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 1,000 | 576 | 2.6 s | 0.19 s | 0.04 s | 0.11 |
+| 50 | 1,000 | 2,401 | 19.7 s | 2.29 s | 0.43 s | 0.34 |
+| 50 | 10,000 | 2,401 | 32.5 s | 1.21 s | 0.28 s | 0.19 |
+| 75 | 1,000 | 5,476 | 55.9 s | 5.29 s | 1.09 s | 1.65 |
+
+So nine tenths of the first step is paid once: by a computer's first round
+after its journal changed, and by first contact, since the instrument
+converges its fixture without dialling and these rounds open every
+connection. The two are not told apart here. What a group pays again on
+every change is the second column: every computer exchanging digests with
+every other. The last column is the whole process with no round running,
+once every computer holds a connection to every other; before any of these
+rounds it read 0.01 to 0.04. The wall is one process on one host.
 
 ## Join, wake and discovery
 
