@@ -38,59 +38,91 @@ const el = (tag, text, ...kids) => {
   return e;
 };
 const button = (text, id, act) => Object.assign(el('button', text), { id, onclick: act });
-const field = (words, id) => el('label', words, Object.assign(el('input'), { id }));
+const field = (words, name, value, inputMode) =>
+  el('label', words, Object.assign(el('input'), { id: name, name, value, inputMode }));
+const said = Object.assign(el('p'), { id: 'said', role: 'status' });
+const reading = Object.assign(el('p'), { role: 'status' });
 
 // What the page last drew from, so a read that finds nothing new draws nothing.
 let drawn = null;
+let saving = false;
+let readNumber = 0;
 // With `again`, a look for someone else's change: drawn only when the money
 // changed, and never under a person filling in the form, whose words a
 // redraw would lose.
-async function show(again) {
-  const r = await fetch(ACTS);
-  const text = await r.text();
+async function show(again = false) {
+  if (again && saving) return;
+  const n = ++readNumber;
+  let text, read;
+  try {
+    const r = await fetch(ACTS);
+    text = await r.text();
+    read = JSON.parse(text);
+    if (!r.ok || !Array.isArray(read.ops))
+      throw new Error(read.words ?? read.error ?? `it answered ${r.status}`);
+  } catch (e) {
+    if (n !== readNumber) return;
+    console.debug('money: could not read', e);
+    if (!app.contains(reading)) app.replaceChildren(el('h1', 'Money'), reading);
+    reading.textContent =
+      drawn === null
+        ? 'Money can’t be read just now. Trying again…'
+        : 'Can’t check for changes. Showing the last balances we saw.';
+    return;
+  }
+  if (n !== readNumber || (again && saving)) return;
+  reading.textContent = '';
+  const old = app.querySelector('#expense-form');
+  const draft = old ? new FormData(old) : new FormData();
   const filling =
-    [...app.querySelectorAll('input')].some((i) => (i.type === 'checkbox' ? i.checked : i.value)) ||
-    document.activeElement?.tagName === 'INPUT';
+    [...draft.values()].some(Boolean) || document.activeElement?.matches('#expense-form input');
   if (again && (text === drawn || filling)) return;
   drawn = text;
-  const read = await Promise.resolve()
-    .then(() => JSON.parse(text))
-    .catch(() => ({}));
-  if (!r.ok)
-    return app.replaceChildren(
-      el('h1', 'Money'),
-      el(
-        'p',
-        `Your group’s money can’t be read just now: ${read.error ?? `it answered ${r.status}`}.`,
-      ),
-    );
   const { you, you_key, people, spans } = read;
+  document.title = `Money · ${you}`;
   const me = you_key ?? you;
   const state = actsOf(read).reduce(reduce, init());
   const nameOf = (p) => (Object.hasOwn(state.names, p) ? state.names[p] : p);
   const name = (p) => called(spans, p, nameOf(p));
-  const said = Object.assign(el('p'), { id: 'said' });
   // An entry checked as expenses.js would read it, then sent; the page
   // drawn again once it is saved, or why not said.
-  const send = (op, body = { op }) => {
-    const gaps = validate(state, { id: 'new', ts: 0, by: you, key: you_key ?? null, op });
-    if (gaps.length)
-      return said.replaceChildren(`That isn’t saved: ${gaps.map((g) => g.message).join('; ')}.`);
-    const sent = fetch(ACTS, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    return sent
-      .then(async (w) =>
-        w.ok
-          ? show()
-          : Promise.reject(
-              new Error((await w.json().catch(() => ({}))).error ?? `it answered ${w.status}`),
-            ),
-      )
-      .catch((e) => said.replaceChildren(`That isn’t saved: ${e.message}.`));
+  const write = async (bodies, reset) => {
+    if (saving) return;
+    for (const { op } of bodies) {
+      if (!op) continue; // An undo names a live payment of ours from the fold below.
+      const gaps = validate(state, { id: 'new', ts: 0, by: you, key: you_key ?? null, op });
+      if (gaps.length)
+        return said.replaceChildren(`That isn’t saved: ${gaps.map((g) => g.message).join('; ')}.`);
+    }
+    saving = true;
+    said.textContent = 'Saving…';
+    let written = 0;
+    try {
+      for (const body of bodies) {
+        const w = await fetch(ACTS, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!w.ok) {
+          const answer = await w.json().catch(() => ({}));
+          said.textContent = `${written ? 'Only part was saved' : 'That isn’t saved'}: ${answer.words ?? answer.error ?? `it answered ${w.status}`}.`;
+          if (written) await show();
+          return;
+        }
+        written++;
+      }
+      reset?.();
+      said.textContent = 'Saved.';
+      await show();
+    } catch (e) {
+      console.debug('money: write unconfirmed', e);
+      said.textContent = 'Couldn’t confirm the save. Check Money before trying again.';
+    } finally {
+      saving = false;
+    }
   };
+  const send = (op) => write([{ op }]);
   const mine = state.balances[me] ?? 0;
   const owing = transfers(state.balances, state.names);
   // A payment says whom it pays by name, for an older Money, and by key.
@@ -114,35 +146,20 @@ async function show(again) {
   // A person's name, and whose computer wrote their part when it was someone else's.
   const through = (name, via) =>
     via ? `${name}, through ${via === you ? 'your' : `${via}’s`} computer` : name;
-  // Who the payer named and hasn't said yet, with what each owes once they
-  // say they were in on it, and who said not them, by name (expenses.js
-  // `named`): said on the line, never counted. The payer is told nothing is
-  // owed until then: Kim expected "Ana owes me $18" at once (the fifth set,
-  // `together` run 2: "I expected the pizza to be split between me and Ana
-  // right away").
-  const saying = (names, words) => (names.length ? `; ${names.map(words).join('; ')}` : '');
-  const spent = Object.entries(state.expenses).map(([id, e]) => {
+  const expenses = Object.entries(state.expenses).reverse();
+  const spent = expenses.map(([id, e]) => {
     const payer = through(e.payer === me ? 'You' : name(e.payer), e.vias[e.payer]);
     const split = e.participants.map((p) =>
       p === e.payer ? name(p) : through(name(p), e.vias[p]),
     );
-    const [waits, to] = [Object.keys(e.waiting ?? {}), e.payer === me ? 'you' : name(e.payer)];
-    const share = (n) =>
-      money(
-        splitShares(e.amount_cents, [...e.participants, ...waits], state.names).find(
-          ([p]) => p === n,
-        )[1],
-      );
-    const owes = (n) =>
-      n === you
-        ? `you owe ${to} ${share(n)} once you say you were in on it`
-        : `${n} owes ${to} ${share(n)} once they say they were in on it`;
-    const others =
-      saying(waits, owes) + saying(Object.keys(e.not ?? {}), (n) => `${n} wasn’t in on it`);
+    const waits = Object.keys(e.waiting);
+    const declines = Object.keys(e.not);
     const li = el(
       'li',
-      `${payer}${e.vias[e.payer] ? ',' : ''} paid ${money(e.amount_cents)} for ${e.description}, split between ${split.join(split.some((p) => p.includes(',')) ? '; ' : ', ')}${others}. `,
+      `${payer}${e.vias[e.payer] ? ',' : ''} paid ${money(e.amount_cents)} for ${e.description}, split between ${split.join(split.some((p) => p.includes(',')) ? '; ' : ', ')}. `,
     );
+    if (waits.length) li.append(el('p', `Waiting for ${waits.join(', ')}.`));
+    if (declines.length) li.append(el('p', `${declines.join(', ')}: not in the split.`));
     // Its button names what it is for, so it is read for what it does
     // before the line beside it (the fifth set, `ana`: 60-80 words read
     // before Ana tapped "Say you were in on it", her budget 20).
@@ -154,76 +171,130 @@ async function show(again) {
       );
     return li;
   });
-  const everyone =
-    spans?.filter((s) => s.left == null).map((s) => called(spans, s.person_key, s.person)) ??
-    people;
   // Who was in on it: each other person in the group, unticked. A name ticked
   // is asked, and counts only once they say so themselves (expenses.js).
   const ticks = (spans?.filter((s) => s.left == null).map((s) => s.person) ?? people)
     .filter((p) => p !== you)
-    .map((p) => [p, Object.assign(el('input'), { type: 'checkbox' })]);
+    .map((p) =>
+      el(
+        'label',
+        '',
+        Object.assign(el('input'), {
+          type: 'checkbox',
+          name: 'named',
+          value: p,
+          checked: draft.getAll('named').includes(p),
+        }),
+        ` ${p}`,
+      ),
+    );
   const who = ticks.length
-    ? ['Who was in on it? ', ...ticks.flatMap(([p, t]) => [el('label', '', t, ` ${p}`), ' '])]
+    ? [
+        el(
+          'fieldset',
+          '',
+          el('legend', 'Who was in on it?'),
+          ...ticks.map((tick) => el('p', '', tick)),
+        ),
+      ]
     : [];
   const add = el(
-    'p',
+    'form',
     '',
-    field('What it was for: ', 'what'),
-    ' ',
-    field('How much: ', 'amount'),
-    ' ',
+    el('p', '', field('What it was for: ', 'what', draft.get('what') ?? '', 'text')),
+    el('p', '', field('How much: ', 'amount', draft.get('amount') ?? '', 'decimal')),
     ...who,
-    button('Add it, paid by you', 'add', () => {
-      const cents = parseCents(document.getElementById('amount').value);
-      if (cents === null)
-        return said.replaceChildren('Say how much, in dollars and cents, such as 12.50.');
-      const named = ticks.filter(([, t]) => t.checked).map(([p]) => p);
-      return send({
-        kind: EXPENSE,
-        amount_cents: cents,
-        description: document.getElementById('what').value,
-        ...(named.length && { named }),
-      });
-    }),
+    Object.assign(el('button', 'Add it, paid by you'), { id: 'add' }),
   );
+  add.id = 'expense-form';
+  add.onsubmit = (e) => {
+    e.preventDefault();
+    const fields = new FormData(add);
+    const cents = parseCents(fields.get('amount'));
+    if (cents === null)
+      return said.replaceChildren('Say how much, in dollars and cents, such as 12.50.');
+    const named = fields.getAll('named');
+    const op = {
+      kind: EXPENSE,
+      amount_cents: cents,
+      description: fields.get('what'),
+      ...(named.length && { named }),
+    };
+    return write([{ op }], () => add.reset());
+  };
   // What someone named you in, asked of you, with what your share would be;
   // its yes says what it says yes to, read before the words beside it.
-  const asked = Object.entries(state.expenses)
+  const asked = expenses
     .filter(([, e]) => Object.hasOwn(e.waiting ?? {}, you))
     .map(([id, e]) => {
       const yours = splitShares(e.amount_cents, [...e.participants, me], state.names).find(
         ([p]) => p === me,
       )[1];
+      const otherWaits = Object.keys(e.waiting).filter((person) => person !== you);
+      const estimate = splitShares(
+        e.amount_cents,
+        [...new Set([...e.participants, me, ...otherWaits])],
+        state.names,
+      ).find(([p]) => p === me)[1];
       return el(
         'p',
-        `${name(e.payer)} says you were in on ${e.description}: ${money(yours)}. `,
+        `${name(e.payer)} says you were in on ${e.description}. Confirming puts ${money(yours)} on your balance now. ${otherWaits.length ? `Estimated share if everyone confirms: ${money(estimate)}. ` : ''}`,
         button(`Yes, I was in on ${e.description}`, null, () => send({ kind: SHARE, expense: id })),
         ' ',
         button('Not me', null, () => send({ kind: NOT_IN, expense: id })),
       );
     });
+  const waiting = [...new Set(expenses.flatMap(([, e]) => Object.keys(e.waiting)))];
+  const paid = Object.values(state.settled)
+    .reverse()
+    .map((payment) => {
+      const { from, to, cents, ids, at, via } = payment;
+      const when = new Date(at * 1000).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+      });
+      const row = el(
+        'li',
+        `${through(from === me ? 'You' : name(from), via)} paid ${to === me ? 'you' : name(to)} ${money(cents)} · ${when} `,
+      );
+      if (from === me)
+        row.append(
+          button('Undo payment record', null, () =>
+            write(ids.map((id) => ({ corrects: id, op: null }))),
+          ),
+        );
+      return row;
+    });
   app.replaceChildren(
     el('h1', 'Money'),
+    reading,
+    said,
+    ...(asked.length ? [el('h2', 'Needs your answer'), ...asked] : []),
+    el('h2', 'Confirmed balance'),
     el(
       'p',
-      mine > 0
-        ? `You’re owed ${money(mine)}.`
-        : mine < 0
-          ? `You owe ${money(-mine)}.`
-          : 'You’re square with everyone.',
+      '',
+      el(
+        'strong',
+        mine > 0
+          ? `You’re owed ${money(mine)}.`
+          : mine < 0
+            ? `You owe ${money(-mine)}.`
+            : 'You’re square with everyone.',
+      ),
     ),
-    ...asked,
-    el('h2', 'Who pays whom'),
-    pays.length ? el('ul', '', ...pays) : el('p', 'Nobody owes anybody.'),
-    el('h2', 'What people paid for'),
-    spent.length ? el('ul', '', ...spent) : el('p', 'Nobody has added anything yet.'),
-    el(
-      'p',
-      `When someone adds what they paid, it is split between them and whoever says they were in on it. Everyone in your group — ${everyone.join(', ')} — sees it.`,
-    ),
+    ...(waiting.length
+      ? [el('p', `Waiting for ${waiting.join(', ')}. Only confirmed shares count above.`)]
+      : []),
+    ...(pays.length ? [el('h2', 'Who pays whom'), el('ul', '', ...pays)] : []),
     el('h2', 'Add what you paid'),
     add,
-    said,
+    el('h2', 'What people paid for'),
+    spent.length ? el('ul', '', ...spent) : el('p', 'Nobody has added anything yet.'),
+    ...(paid.length ? [el('h2', 'Payments recorded'), el('ul', '', ...paid.slice(0, 5))] : []),
+    ...(paid.length > 5
+      ? [el('details', '', el('summary', 'Older payments'), el('ul', '', ...paid.slice(5)))]
+      : []),
   );
   // Each entry not counted, and why: one this version can't read, or
   // someone's change to an entry that only its author can change.
@@ -241,4 +312,6 @@ show();
 // of you shows while you look, and a phone reading through the group's
 // computers asks at a fifth of the rate a group's screen reads (home.js
 // `screen`, once a second).
-setInterval(() => show(true).catch(() => {}), 5000);
+setInterval(() => {
+  if (!document.hidden) void show(true);
+}, 5000);

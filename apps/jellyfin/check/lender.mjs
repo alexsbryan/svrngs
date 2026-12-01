@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { launch } from '../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../web/tests/timing.mjs';
 
 const [said, at, lender, ...people] = process.argv.slice(2);
 const { SECRETS } = process.env;
@@ -66,7 +67,8 @@ try {
             !/^enable access to all/i.test(l.innerText.trim()),
         ),
       null,
-      { timeout: 15_000 },
+      // A hang guard (timing.mjs): load only makes the form later.
+      { timeout: HANG_GUARD_MS },
     );
     const boxes = page.locator('label:visible:has(input[type=checkbox])');
     let n = 0;
@@ -81,7 +83,7 @@ try {
     if (!n) throw new Error('no library to tick');
     named('Save');
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.waitForURL((u) => !u.hash.includes('/users/add'), { timeout: 15_000 });
+    await page.waitForURL((u) => !u.hash.includes('/users/add'), { timeout: HANG_GUARD_MS });
     out.made.push({ who, libraries_ticked: n, steps: out.steps });
     await page.goto(`${at}/web/#/home`);
     await page.waitForSelector('.card', { timeout: 30_000 });

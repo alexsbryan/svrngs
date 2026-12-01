@@ -7,17 +7,16 @@
 // place is the new binary. The page waits for it and reloads. A svrngs a
 // package updates is `packaged`, and the page offers nothing. A release
 // whose signature is refused is `held`: never offered, its why said.
-import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
-import { get, post } from './routes.js?v=__VERSION__';
+import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
+import { back, epoch, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step } from '../ui/machine.js?v=__VERSION__' */
 
 /**
- * UPDATE's state: where it is, whether the person asked this time (a check
- * the page made as it opened says nothing when it cannot be judged), and
- * the last answer's why.
+ * UPDATE's state: where it is, and the last answer's why. `rechecking` is
+ * the check a person's Try again asked for, said while it runs, as the
+ * page's own first check (`checking`) is not.
  * @typedef {object} State
- * @property {{ update: 'checking' | 'current' | 'available' | 'packaged' | 'held' | 'updating' | 'updated' | 'stuck' | 'unread' | 'refused' | 'dismissed' }} at
- * @property {boolean} [tried]
+ * @property {{ update: 'checking' | 'rechecking' | 'current' | 'available' | 'packaged' | 'held' | 'updating' | 'updated' | 'stuck' | 'unread' | 'refused' | 'dismissed' }} at
  * @property {string} [why]
  */
 
@@ -26,7 +25,7 @@ import { get, post } from './routes.js?v=__VERSION__';
  * answer. The page's first check is no message: it runs `START`.
  * @typedef {{ type: 'retry' | 'update' | 'later' }
  *   | { type: 'checked', state: string, why?: string }
- *   | { type: 'updated' }
+ *   | { type: 'updated', was: string | null }
  *   | { type: 'current' }
  *   | { type: 'unread' | 'refused' | 'stuck', why: string }
  *   | { type: 'back' }} Message
@@ -34,8 +33,9 @@ import { get, post } from './routes.js?v=__VERSION__';
 
 /**
  * The effect its step answers: the page's answer, the update's, the wait
- * for the restarted svrngs, or the reload.
- * @typedef {{ run: 'check' | 'update' | 'wait' | 'reload', failed: 'unread' | 'refused' | 'stuck' }} Effect
+ * for the restarted svrngs under an epoch other than `was`, or the reload.
+ * @typedef {{ run: 'check' | 'update' | 'reload', failed: 'unread' | 'refused' | 'stuck' }
+ *   | { run: 'wait', failed: 'stuck', was: string | null }} Effect
  */
 
 /** The effect the page runs as it opens. */
@@ -47,6 +47,7 @@ export const UPDATE = {
   states: {
     update: [
       'checking',
+      'rechecking',
       'current',
       'available',
       'packaged',
@@ -62,12 +63,8 @@ export const UPDATE = {
   step: (state, message) => {
     switch (message.type) {
       case 'retry':
-        return go(
-          state,
-          { update: 'checking' },
-          { tried: true },
-          { run: 'check', failed: 'unread' },
-        );
+        if (state.at.update === 'rechecking') return no(state, 'a check is running already');
+        return go(state, { update: 'rechecking' }, {}, { run: 'check', failed: 'unread' });
       case 'checked':
         if (message.state === 'current') return go(state, { update: 'current' });
         if (message.state === 'available') return go(state, { update: 'available' });
@@ -80,8 +77,10 @@ export const UPDATE = {
         return go(state, { update: message.type }, { why: message.why });
       case 'update':
         return go(state, { update: 'updating' }, {}, { run: 'update', failed: 'refused' });
-      case 'updated':
-        return go(state, { update: 'updated' }, {}, { run: 'wait', failed: 'stuck' });
+      case 'updated': {
+        const { was } = message;
+        return go(state, { update: 'updated' }, {}, { run: 'wait', failed: 'stuck', was });
+      }
       case 'current':
         return go(state, { update: 'current' }, {}, { run: 'reload', failed: 'stuck' });
       case 'back':
@@ -100,21 +99,16 @@ export const UPDATE = {
         state: answer.state,
         why: answer.why,
       })),
-    update: () =>
-      post('/update', {}).then((/** @type {{ state: string }} */ answer) =>
-        answer.state === 'current' ? { type: 'current' } : { type: 'updated' },
-      ),
-    wait: async () => {
-      for (let i = 0; i < 120; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        try {
-          const response = await fetch('/svrngs-session-epoch', { cache: 'no-store' });
-          if (response.ok) return { type: 'back' };
-        } catch {
-          // Not back yet; the next turn asks again.
-        }
-      }
-      throw new Error('this page did not hear from svrngs again');
+    // The epoch read before the post, as the svrngs that answers it stops.
+    update: async () => {
+      const was = await epoch();
+      /** @type {{ state: string }} */
+      const answer = await post('/update', {});
+      return answer.state === 'current' ? { type: 'current' } : { type: 'updated', was };
+    },
+    wait: async ({ was }) => {
+      await back(was);
+      return { type: 'back' };
     },
     reload: () => {
       location.reload();

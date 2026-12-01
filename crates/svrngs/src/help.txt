@@ -16,6 +16,10 @@ after it, and it checks that the new schema.sql only adds to that one's.
       or restarting it if an older svrngs is. svrngs then runs for every
       group you are in, apart from this terminal. With no terminal, as
       when your login runs it, svrngs runs right there instead.
+      The first time, where a package or the install line put svrngs on
+      this computer, it also keeps svrngs running whenever you log in and
+      adds svrngs to your Applications, or to your applications menu on
+      Linux, to open your home page from there.
 
   svrngs new <name> [--as <your name>] [--origin <url>] [--relay <name>]...
       Make a group called <name> and print its link: send it to the people
@@ -71,7 +75,7 @@ after it, and it checks that the new schema.sql only adds to that one's.
       To stop the app, choose Stop under Already running here on your home
       page (`svrngs open`). Stop leaves its setup and files in place.
 
-  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart]
+  svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart] [--pause]
       Lend what runs on <port> on this computer to everyone in each
       --group, by its name or the start of its id; say it again for more.
       With no --group, a lend keeps the groups it has, and a new one opens
@@ -121,6 +125,8 @@ after it, and it checks that the new schema.sql only adds to that one's.
       and whether it needs a restart before asking you to share. --plan
       shows the review alone. --ask-after-restart shares this run only;
       with no terminal, `share` shares this run only too.
+      While you're using <name> (`svrngs mine`), a --limit that would pause
+      sharing says so and asks for --pause.
 
   svrngs approve <name> [--pid <id>@<start>] [--token <token>] [--ask-after-restart]
       Say what answers on <name>'s port now, and keep sharing <name> with
@@ -134,6 +140,14 @@ after it, and it checks that the new schema.sql only adds to that one's.
       Stop lending <name>; with --group, stop lending it to that group
       only, keeping the rest; with --key, stop trusting that key, by the
       key or the name you gave it.
+
+  svrngs mine <name> [--for <1h or 90m>] [--done]
+      You're using <name> yourself: until you say, or --for that long.
+      With no limit, or a limit of 1, sharing pauses: others wait, and
+      what they had open gets 30 seconds to finish. With a limit of more,
+      you keep one place and your group shares the rest. --done shares it
+      again; so does the end of --for, with nothing to do. Its groups,
+      keys and limit stay as they are.
 
   svrngs trust <name> --name <group> --from <library>
       Make a link that lends <name> to <group>, from <library>: your

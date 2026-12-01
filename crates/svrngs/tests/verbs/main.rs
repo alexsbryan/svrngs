@@ -41,6 +41,8 @@ mod made;
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
 #[allow(dead_code)]
 mod node_common;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 /// One person's computer on a [`Wire`]: its node, its key and its data dir.
 pub struct Computer {

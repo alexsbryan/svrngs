@@ -45,6 +45,7 @@ const SIGNED = join(ROOT, 'crates/svrngs-node/tests/fixtures/v1.11.2');
 const READ = [
   'scripts/release.sh',
   'scripts/relay-answers.sh',
+  'scripts/interface_check.py',
   'svrngs-release-key.asc',
   'crates/svrngs/src/cli.rs',
   'web/install.sh',
@@ -274,6 +275,8 @@ test('sign signs each download, the sums and the installer, tags the commit and 
   const said = f.release('sign');
   assert.equal(said.status, 0, said.stderr);
   assert.equal(said.stdout, '  scripts/release.sh page\n');
+  // What changed in the interface, shown before the passphrase.
+  assert.match(said.stderr, /The interface since the first commit, to [0-9a-f]{40}/);
   // The sums' SSH signature, by the same key, as install.sh checks it with
   // ssh-keygen; sums changed after are refused by it.
   const listed = execFileSync('gpg', ['--list-keys', '--with-colons', 'svrngs releases'], {

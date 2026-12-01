@@ -25,6 +25,24 @@ import htm from '../vendor/htm.js?v=__VERSION__';
 export const html = htm.bind(h);
 export { render, useEffect, useRef, useState };
 
+// `run` each time the page is back in front of its person, once a time: a
+// tab shown again (`visibilitychange`), or, on a computer, its window
+// focused again, which says no `visibilitychange` when another app only
+// covered it (the Terminal a group's line was pasted in;
+// crates/svrngs/tests/upgrade/journey.rs, the page left open).
+/** @param {() => void} run */
+export function onBack(run) {
+  let away = false;
+  // Away once the window loses focus or the tab is hidden; back on either's return.
+  const seen = (/** @type {Event} */ event) => {
+    const back = away;
+    away = event.type === 'blur' || document.visibilityState !== 'visible';
+    if (back && !away) run();
+  };
+  document.addEventListener('visibilitychange', seen);
+  for (const type of ['focus', 'blur']) window.addEventListener(type, seen);
+}
+
 // A machine's state (ui/machine.js), the view drawn again on each change.
 // `useSyncExternalStore` is preact/compat's alone, so it is `useState` with
 // the subscription in `useLayoutEffect`, read again as it subscribes, so a

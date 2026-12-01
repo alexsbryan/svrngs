@@ -21,6 +21,8 @@ mod common;
 mod origins;
 #[path = "common/pair.rs"]
 mod pair;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -76,9 +78,9 @@ impl Dialled {
         let (book, _) = origins::head_origin().await;
         lends(sam_dir.path(), "book", book.port(), Some("your books"));
 
-        tokio::time::timeout(Duration::from_secs(30), alex.round())
+        tokio::time::timeout(timing::HANG_GUARD, alex.round())
             .await
-            .expect("Alex's round finishes");
+            .expect("Alex's round finishes inside the hang guard");
         let label = Label::of(sam.endpoint().id().as_bytes(), "pad");
         let host = format!("{label}.localhost:{}", alex.api_addr().port());
         // As a program on Alex's computer asks it, as Alex.

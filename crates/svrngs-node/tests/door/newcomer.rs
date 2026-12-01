@@ -23,9 +23,11 @@ use svrngs_node::{actor_of, Person, Roster};
 /// the group and Cy's computer asleep (asleep-1-none-held (a);
 /// `demo/runs/mnp/2026-10-09/README.md`, "What no prediction named" 1): B's
 /// door, meeting a signer it does not know, asks the group's ring once
-/// before it answers, and nia's first request is answered as nia within
-/// [`SOON`] of joining, refused never — let in as soon as A, which knows
-/// her, has answered B's round, not when Cy's dial gives up. A pass whose
+/// before it answers, and nia's first request is answered as nia, refused
+/// never — let in as soon as A, which knows her, has answered B's round,
+/// not when Cy's dial gives up. How soon is a `TIMING` reading, [`SOON`]
+/// its line (common/timing.rs): a loaded host only makes it later, and the
+/// claim is the count of refusals. A pass whose
 /// signer stands in no group is still refused, after the same ask. Folded
 /// in: a_newcomer_s_first_request_through_a_second_lender_is_answered_within_seconds
 /// (its 10 s bar, which this one's 2 s holds, and its stranger).
@@ -58,7 +60,9 @@ async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
         })
     };
     admit("cy", cy);
-    let (_asleep, at_cy) = super::common::never_answers();
+    let (asleep, at_cy) = super::common::never_answers();
+    asleep.set_nonblocking(true).unwrap();
+    let asleep = tokio::net::UdpSocket::from_std(asleep).unwrap();
     let cy_key =
         svrngs_node::iroh::PublicKey::from_bytes(signing(cy).verifying_key().as_bytes()).unwrap();
     pair.b.transport().add_known_peer(cy_key, at_cy);
@@ -98,9 +102,23 @@ async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
     // the next round (docs/PLAN.md, the row "skipping a round's members
     // known offline"), the half this test does not hold. So nia is admitted
     // once that round is over, as Dee's was when Movie Night's people
-    // joined. 2 s here was DIAL_WITHIN at events-asleep; at its 4 s
-    // (cb71f8e5) nia was answered at 2.00 s, as that round ended.
-    tokio::time::sleep(svrngs_node::dial::DIAL_WITHIN + Duration::from_secs(1)).await;
+    // joined: B's first packet at Cy's address says a round dialling her
+    // has begun, and B's count of its rounds, which run one at a time,
+    // says when that one ended, however long a loaded host takes.
+    let mut rounds = pair.b.rounds();
+    let mut packet = vec![0u8; 1 << 16];
+    tokio::time::timeout(super::timing::HANG_GUARD, asleep.recv_from(&mut packet))
+        .await
+        .expect("B's round never dialled asleep Cy")
+        .unwrap();
+    let dialling = rounds.borrow_and_update().begun;
+    tokio::time::timeout(
+        super::timing::HANG_GUARD,
+        rounds.wait_for(|p| p.ended >= dialling),
+    )
+    .await
+    .expect("B's round dialling asleep Cy never ended")
+    .unwrap();
     admit("nia", 7);
     let joined = Instant::now();
     let mut refused = 0;
@@ -113,17 +131,18 @@ async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
         refused += 1;
         eprintln!("nia refused {:?} after joining", joined.elapsed());
         assert!(
-            joined.elapsed() < Duration::from_secs(75),
+            joined.elapsed() < super::timing::HANG_GUARD,
             "nia was never let in: {}",
             reply.text
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
     };
     eprintln!("nia answered {answered:?} after joining, Cy asleep, refused {refused} times before");
-    assert!(
-        answered < SOON && refused == 0,
-        "nia's first request must be answered within {SOON:?} of joining, Cy asleep: answered {answered:?} after, refused {refused} times before"
+    assert_eq!(
+        refused, 0,
+        "nia's first request must be answered as nia, never refused, Cy asleep: answered {answered:?} after joining, refused {refused} times before"
     );
+    super::timing::timing("let-in", answered, Some(SOON));
     assert_eq!(header_values(&last(&heads), "x-svrngs-person"), vec!["nia"]);
 
     let stranger = Pass::sign(

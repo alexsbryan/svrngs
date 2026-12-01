@@ -189,11 +189,11 @@ test('Field: the join’s label and box, the home page’s wrapped ones and its 
 test('Heading is the phone’s #status', () => {
   assert.equal(
     out(Heading({ words: 'Opening…' })),
-    '<h1 id="status">Opening…</h1>',
-    'web/index.html@19b63b2b:62',
+    '<h1 aria-live="polite" id="status">Opening…</h1>',
+    'web/index.html@19b63b2b:62, a live region since (pages/heard.test.mjs)',
   );
   assert.equal(
     out(Heading({ words: 'This browser could not open the page.', tone: 'bad' })),
-    '<h1 class="bad" id="status">This browser could not open the page.</h1>',
+    '<h1 aria-live="polite" class="bad" id="status">This browser could not open the page.</h1>',
   );
 });

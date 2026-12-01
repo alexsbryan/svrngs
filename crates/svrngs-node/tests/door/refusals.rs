@@ -58,13 +58,13 @@ async fn served(at: SocketAddr, request: &str) -> String {
     let mut sock = tokio::net::TcpStream::connect(at).await.unwrap();
     sock.write_all(request.as_bytes()).await.unwrap();
     let mut reply = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(10), sock.read_to_end(&mut reply)).await;
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut reply)).await;
     assert!(read.is_ok(), "neither answered nor closed: {request}");
     String::from_utf8_lossy(&reply).into_owned()
 }
 
-/// Whether A closes a connection Sam's visit key dials on `alpn` within
-/// three seconds, having served it nothing.
+/// Whether A closes a connection Sam's visit key dials on `alpn`, having
+/// served it nothing, inside the hang guard.
 async fn closes_to_sam(a: &Node, alpn: Alpn) -> bool {
     use svrngs_node::guest::ring_crypto_provider;
     if origins::answering() {
@@ -89,7 +89,7 @@ async fn closes_to_sam(a: &Node, alpn: Alpn) -> bool {
     }
     match sam.connect(target, alpn.bytes()).await {
         Err(_) => true,
-        Ok(c) => tokio::time::timeout(Duration::from_secs(3), c.closed())
+        Ok(c) => tokio::time::timeout(super::timing::HANG_GUARD, c.closed())
             .await
             .is_ok(),
     }
@@ -117,7 +117,7 @@ async fn streaming(at: SocketAddr, path: &str) -> (Held, String) {
     let mut got = Vec::new();
     while !got.windows(5).any(|w| w == b"hello") {
         let mut buf = [0u8; 1024];
-        let n = tokio::time::timeout(Duration::from_secs(20), sock.read(&mut buf))
+        let n = tokio::time::timeout(super::timing::HANG_GUARD, sock.read(&mut buf))
             .await
             .expect("the stream starts")
             .unwrap();

@@ -14,6 +14,8 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
+#[path = "common/timing.rs"]
+mod timing;
 #[path = "common/unjudged.rs"]
 mod unjudged;
 
@@ -39,7 +41,6 @@ use svrngs_node::{actor_of, declared, Person, Roster, SigningKey};
 const NS: &str = "house";
 const SAMS: &str = "Bearer sams-secret-61";
 const ALEX: u8 = 61;
-const WAIT: Duration = Duration::from_secs(30);
 
 fn signing(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
@@ -104,6 +105,13 @@ fn founded(node: &Node) {
 /// Sam's computer, key `sam`, over `dir`, lending the canary as `app`,
 /// and known to Alex's at its loopback sockets.
 async fn sam(sam: u8, dir: &Path, alex: &Node) -> (Node, tokio::process::Child, u16) {
+    let (canary, port) = canary("sam").await;
+    (lending(sam, dir, alex, port).await, canary, port)
+}
+
+/// Sam's computer, key `sam`, over `dir`, lending what listens on `port`
+/// as `app`, and known to Alex's at its loopback sockets.
+async fn lending(sam: u8, dir: &Path, alex: &Node, port: u16) -> Node {
     let node = start(sam, dir).await;
     founded(&node);
     // Sam's computer holds its own admission, as a round would carry it:
@@ -114,11 +122,43 @@ async fn sam(sam: u8, dir: &Path, alex: &Node) -> (Node, tokio::process::Child, 
         .ops_missing_from_within(NS, &theirs, usize::MAX)
         .unwrap();
     node.rail().ingest_all(NS, &ops).unwrap();
-    let (canary, port) = canary("sam").await;
     lends(dir, "app", port);
     alex.transport()
         .add_known_peer(node.endpoint().id(), loopback_sockets(node.endpoint()));
-    (node, canary, port)
+    node
+}
+
+/// A service answering each request with `whole` bytes, sending its head
+/// and the first `part` at once and the rest only once `tail` is said:
+/// whether an answer streams is then a state the test holds, not how
+/// soon its parts came. Its port, and `tail`.
+async fn holding(part: usize, whole: usize) -> (u16, tokio::sync::watch::Sender<bool>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tail, said) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut said = said.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    let mut b = [0u8; 1];
+                    if sock.read(&mut b).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    head.push(b[0]);
+                }
+                let body: Vec<u8> = (0..whole).map(byte).collect();
+                let answer = format!("HTTP/1.1 200 OK\r\nContent-Length: {whole}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n");
+                sock.write_all(answer.as_bytes()).await.unwrap();
+                sock.write_all(&body[..part]).await.unwrap();
+                if said.wait_for(|go| *go).await.is_ok() {
+                    let _ = sock.write_all(&body[part..]).await;
+                }
+            });
+        }
+    });
+    (port, tail)
 }
 
 /// The canary, as `who`, and the port it listens on.
@@ -209,7 +249,7 @@ async fn listens(addr: SocketAddr) -> bool {
 
 /// Wait until `addr` listens, or does not, as `wanted`.
 async fn until_listens(addr: SocketAddr, wanted: bool) {
-    let waited = tokio::time::timeout(WAIT, async {
+    let waited = tokio::time::timeout(timing::HANG_GUARD, async {
         while listens(addr).await != wanted {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -223,7 +263,7 @@ async fn head_of(sock: &mut TcpStream) -> String {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         let mut b = [0u8; 1];
-        let n = tokio::time::timeout(WAIT, sock.read(&mut b))
+        let n = tokio::time::timeout(timing::HANG_GUARD, sock.read(&mut b))
             .await
             .expect("an answer")
             .unwrap();
@@ -238,8 +278,8 @@ async fn head_of(sock: &mut TcpStream) -> String {
 /// for `app` by name as `svrngs room app` asks it, serves Sam's canary at
 /// `http://<this host's private address>:<its port>/` and says so at
 /// `/v1/room`; a client there gets the lend's own root (`/abs.js`, asked
-/// from the root), 16 MiB by Range sha-exact, 64 MiB answered as it
-/// streams (its first part long before its last), 16 MiB uploaded as it
+/// from the root), 16 MiB by Range sha-exact, 64 MiB answered whole (as it
+/// streams: [`a_lend_s_answer_reaches_the_room_as_it_streams`]), 16 MiB uploaded as it
 /// streams (the canary takes the request before its tail is sent)
 /// sha-exact with its length told, the WebSocket's echo, and the cookie
 /// sign-in read back; Sam's canary is asked as Alex, Sam's secret
@@ -318,13 +358,11 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
         first.get_or_insert(began.elapsed());
         n += part.len();
     }
-    let (first, last) = (first.unwrap(), began.elapsed());
     assert_eq!(n, 64 << 20);
-    assert!(
-        first * 4 < last,
-        "the answer came whole, not as it streams: first part at {first:?}, last at {last:?}"
-    );
-    println!("64 MiB answered: first part at {first:?}, last at {last:?}");
+    // Readings: that it streams is a state the held service of
+    // `a_lend_s_answer_reaches_the_room_as_it_streams` asks.
+    timing::timing("first-part-of-64mib", first.unwrap(), None);
+    timing::timing("all-of-64mib", began.elapsed(), None);
 
     let body: Vec<u8> = (0..16 << 20).map(byte).collect();
     let mut sock = TcpStream::connect(at).await.unwrap();
@@ -339,7 +377,7 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
     .unwrap();
     sock.write_all(&body[..1 << 20]).await.unwrap();
     let seen = format!("http://127.0.0.1:{app_port}/seen");
-    tokio::time::timeout(WAIT, async {
+    tokio::time::timeout(timing::HANG_GUARD, async {
         loop {
             let asked: Vec<Value> = http.get(&seen).send().await.unwrap().json().await.unwrap();
             if asked.iter().any(|a| a["path"] == "/upload") {
@@ -374,7 +412,7 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
         .await
         .unwrap();
     let mut echo = [0u8; 6];
-    tokio::time::timeout(WAIT, ws.read_exact(&mut echo))
+    tokio::time::timeout(timing::HANG_GUARD, ws.read_exact(&mut echo))
         .await
         .expect("the echo")
         .unwrap();
@@ -420,6 +458,48 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
     alex.endpoint().close().await;
 }
 
+/// **A lend's answer reaches the room as it streams**: Sam lends a service
+/// that sends its head and first MiB of 16 at once and holds the rest
+/// until the test says so ([`holding`]). Alex's room serves it, and a
+/// client there reads that head and part while the tail is still held,
+/// then, the tail let go, all 16 MiB. An answer the room, or the door
+/// behind it, held whole would give nothing until the tail came, which
+/// only the first part read lets come: the hang guard says so. Planted,
+/// watched failing: room.rs `relay` reading the lend's answer whole
+/// before it writes (plant-room-whole.patch).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lend_s_answer_reaches_the_room_as_it_streams() {
+    const SAM: u8 = 68;
+    let Some(at) = served_at(SAM, "app") else {
+        return;
+    };
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let alex = alex(alex_dir.path(), SAM).await;
+    let (part, whole) = (1 << 20, 16 << 20);
+    let (port, tail) = holding(part, whole).await;
+    let sam = lending(SAM, sam_dir.path(), &alex, port).await;
+    let (status, turned) = asked(&alex, json!({ "names": ["app"] })).await;
+    assert_eq!(status, 200, "{turned}");
+
+    let whole_held =
+        "the answer came whole, not as it streams: nothing of it while its tail was held";
+    let first = tokio::time::timeout(timing::HANG_GUARD, async {
+        let mut answer = http().get(format!("http://{at}/")).send().await.unwrap();
+        let first = answer.chunk().await.unwrap().expect("a first part");
+        (answer, first.len())
+    });
+    let (mut answer, mut n) = first.await.expect(whole_held);
+    assert_eq!(answer.status(), 200);
+    assert!(n <= part, "more than was sent before the tail: {n}");
+    tail.send(true).unwrap();
+    while let Some(more) = answer.chunk().await.unwrap() {
+        n += more.len();
+    }
+    assert_eq!(n, whole, "all of it once its tail was let go");
+    sam.endpoint().close().await;
+    alex.endpoint().close().await;
+}
+
 /// **A lend on while its lender is away keeps its address, answers at
 /// once, and serves once they answer** (the report, 2: `room` exited when
 /// a named lend was not offered right now, which under KeepAlive would be
@@ -447,12 +527,15 @@ async fn a_lend_on_while_its_lender_is_away_answers_at_once_then_serves() {
     );
     let http = http();
     let began = std::time::Instant::now();
-    let away = http.get(format!("http://{at}/")).send().await.unwrap();
+    let away = tokio::time::timeout(timing::HANG_GUARD, http.get(format!("http://{at}/")).send())
+        .await
+        .expect("Sam away: the room answers, never holds the ask")
+        .unwrap();
     let took = began.elapsed();
-    println!("Sam away: answered {} in {took:?}", away.status());
     assert_eq!(away.status(), 502);
     assert_eq!(away.headers()["x-svrngs-refused"], "away");
-    assert!(took < Duration::from_secs(6), "held {took:?}, not answered");
+    // How soon is a reading, the dial's cap its line (common/timing.rs).
+    timing::timing("said-away", took, Some(svrngs_node::dial::DIAL_WITHIN));
 
     let (sam, _app, _) = sam(SAM, sam_dir.path(), &alex).await;
     let page = http.get(format!("http://{at}/")).send().await.unwrap();
@@ -481,7 +564,7 @@ async fn a_lend_on_at_another_network_is_not_served_and_says_why() {
         json!([{ "key": actor_of(&signing(SAM)), "name": "app", "network": "02:00:5e:00:53:01" }]);
     std::fs::write(alex_dir.path().join("room.json"), kept.to_string()).unwrap();
     let alex = alex(alex_dir.path(), SAM).await;
-    let room = tokio::time::timeout(WAIT, async {
+    let room = tokio::time::timeout(timing::HANG_GUARD, async {
         loop {
             let room = on(&alex).await;
             if room[0]["person"] == "sam" {

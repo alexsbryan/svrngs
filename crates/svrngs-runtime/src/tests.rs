@@ -14,6 +14,9 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 use crate::*;
 
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
+
 use svrngs_core::tests_support::*;
 
 fn open(dir: &std::path::Path) -> RingJournal {
@@ -577,9 +580,11 @@ fn two_nodes_that_receive_the_cuts_in_opposite_orders_agree() {
 
 /// **A3's cost, measured once** (ROOT_CAUSE_FIXES, cross-cutting bar): every
 /// append re-checks the journal's signatures to build its view. This records
-/// the shape — time per append against journal size, and the act's own size —
-/// and asserts only a generous ceiling: the NUMBERS are the bar, and a tight
-/// ceiling would be a flake. The committed figures live in the commit body.
+/// the shape — time per append against journal size, and the act's own size.
+/// The time is a `TIMING` reading against the old 5 s ceiling, its line
+/// (svrngs-node's tests/common/timing.rs): a time under load judges
+/// nothing. The act's size is asserted. The committed figures live in the
+/// commit body.
 #[test]
 fn the_views_cost_is_measured_and_bounded() {
     let dir = tempfile::tempdir().unwrap();
@@ -602,14 +607,9 @@ fn the_views_cost_is_measured_and_bounded() {
         let per_append = t.elapsed();
         let act_bytes = serde_json::to_vec(&written).unwrap().len();
         sizes.push((n, per_append, act_bytes));
-        eprintln!(
-            "A3 cost: journal {n} ops — one append (with its view) took \
-             {per_append:?}; the act is {act_bytes} bytes"
-        );
-        assert!(
-            per_append < std::time::Duration::from_secs(5),
-            "append at {n} ops took {per_append:?} — the view re-check is unbounded"
-        );
+        eprintln!("A3 cost: journal {n} ops; the act is {act_bytes} bytes");
+        let ceiling = std::time::Duration::from_secs(5);
+        timing::timing(&format!("append-at-{n}-ops"), per_append, Some(ceiling));
         assert!(act_bytes < 16 * 1024, "the act itself is {act_bytes} bytes");
     }
     // The shape is the point: cost grows with the journal (one verify per

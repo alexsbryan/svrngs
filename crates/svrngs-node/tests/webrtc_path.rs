@@ -1,6 +1,7 @@
 //! A page's own half, natively (webrtc-node; RELAY_COMMONS design 4): the
 //! row's check — a native peer over the wire carries a stream, then falls
-//! back to the relay within 4 s of its channel closing. The plants: no
+//! back to the relay once its channel closes, how soon a reading against
+//! the row's 4 s (common/timing.rs). The plants: no
 //! custom address, where it stays relayed; the relay stopped, where it
 //! stalls.
 //!
@@ -33,8 +34,14 @@ use svrngs_node::webrtc::wire;
 use svrngs_node::SigningKey;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
+#[path = "common/timing.rs"]
+mod timing;
 #[path = "common/unjudged.rs"]
 mod unjudged;
+
+/// How soon iroh is on the relay after the page's channel closes, by the
+/// row's check (RELAY_COMMONS design 4): a reading's line, never a claim.
+const FALLS_BACK_WITHIN: Duration = Duration::from_secs(4);
 
 /// The node homed at `url`, with group `house` founded here, and that
 /// group's id. Direct connections are on for the network this host is on,
@@ -144,11 +151,12 @@ async fn asked(conn: &iroh::endpoint::Connection) -> String {
     String::from_utf8_lossy(&recv.read_to_end(1 << 20).await.unwrap()).into_owned()
 }
 
-/// The connection's selected path, waited for until it is `kind`:
-/// "webrtc" or "relay".
-async fn selected(conn: &iroh::endpoint::Connection, kind: &str, by: Duration) -> Duration {
+/// The connection's selected path, waited for inside the hang guard
+/// (common/timing.rs) until it is `kind`, "webrtc" or "relay": how long it
+/// took.
+async fn selected(conn: &iroh::endpoint::Connection, kind: &str) -> Duration {
     let t = Instant::now();
-    while t.elapsed() < by {
+    while t.elapsed() < timing::HANG_GUARD {
         let paths = conn.paths();
         if let Some(p) = paths.iter().find(|p| p.is_selected()) {
             let now = match p.remote_addr() {
@@ -167,7 +175,7 @@ async fn selected(conn: &iroh::endpoint::Connection, kind: &str, by: Duration) -
         .iter()
         .map(|p| format!("{:?}", p.remote_addr()))
         .collect();
-    panic!("the selected path is not {kind} within {by:?}: {now:?}");
+    panic!("the selected path is not {kind} inside the hang guard: {now:?}");
 }
 
 /// The offerer's loop, the node's `run` mirrored: the channel's datagrams
@@ -255,8 +263,9 @@ fn pump(
 }
 
 /// **A page's own wire carries a stream, and iroh falls back to the relay
-/// within 4 s of the channel closing** (webrtc-node; RELAY_COMMONS design
-/// 4): the node homed at a real relay, the page's key and the worker's let
+/// once the channel closes** (webrtc-node; RELAY_COMMONS design 4), how
+/// soon a `TIMING` reading against [`FALLS_BACK_WITHIN`], each wait inside
+/// the hang guard: the node homed at a real relay, the page's key and the worker's let
 /// into its group, the offerer's channel open, the fresh data endpoint's
 /// dials as the spike's Q1, a member's ask over the connection — on
 /// `webrtc*` — then the channel closed, and the ask again, on `relay*`.
@@ -274,7 +283,7 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
     let Some((dir, node, group)) = node_at(&url).await else {
         return;
     };
-    let by = Instant::now() + Duration::from_secs(15);
+    let by = Instant::now() + timing::HANG_GUARD;
     while node
         .net()
         .addr()
@@ -284,7 +293,10 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
         .as_deref()
         != Some(url.as_str())
     {
-        assert!(Instant::now() < by, "not homed at {url}");
+        assert!(
+            Instant::now() < by,
+            "not homed at {url} inside the hang guard"
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let page = SigningKey::from_bytes(&[9; 32]);
@@ -404,17 +416,17 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
         .unwrap();
     first.close(0u32.into(), b"the second carries on");
 
-    let on = selected(&conn, "webrtc", Duration::from_secs(10)).await;
-    eprintln!("PAGE the wire was selected in {on:?}");
+    let on = selected(&conn, "webrtc").await;
+    timing::timing("wire-selected", on, None);
     let answer = asked(&conn).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     assert!(answer.contains("\"lends\""), "{answer}");
 
-    // The channel closed: within 4 s iroh is on the relay, and a stream
-    // still crosses.
+    // The channel closed: iroh is on the relay, and a stream still
+    // crosses.
     close.store(true, Ordering::Relaxed);
-    let fell = selected(&conn, "relay", Duration::from_secs(4)).await;
-    eprintln!("PAGE the fallback took {fell:?}");
+    let fell = selected(&conn, "relay").await;
+    timing::timing("fell-back-to-relay", fell, Some(FALLS_BACK_WITHIN));
     let answer = asked(&conn).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }

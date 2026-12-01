@@ -234,32 +234,54 @@ export function answers(state) {
   const gap = (code, id, message) => gaps.push({ code, fatal: true, id, message });
   const events = {};
   const names = {};
+  const first = new Map();
+  for (const id of state.order) {
+    const { op, corrects } = state.acts[id];
+    if (op?.kind === EVENT && corrects == null && !first.has(op.event)) first.set(op.event, id);
+  }
+  // An edit replaces its own post, not the place that post took in the
+  // group. A duplicate post cannot become the host when the original is edited.
+  const original = (id, event) => {
+    const seen = new Set();
+    while (id != null && !seen.has(id)) {
+      const a = state.acts[id];
+      if (!a || a.op?.kind !== EVENT || a.op.event !== event || has(uncounted, id)) return null;
+      if (a.corrects == null) return id;
+      seen.add(id);
+      id = a.corrects;
+    }
+    return null;
+  };
   const live = state.order.filter(
     (id) => !has(voided, id) && !has(uncounted, id) && state.acts[id].op,
   );
   for (const id of live) names[who(state.acts[id])] = state.acts[id].by;
   for (const id of live) {
-    const { by, via, ts, op } = state.acts[id];
+    const { by, via, op } = state.acts[id];
     if (op.kind !== EVENT) continue;
-    if (!has(events, op.event)) {
+    const base = first.get(op.event);
+    if (base != null && original(id, op.event) === base) {
       const vias = { host: via, coming: {}, came: {}, guests_came: {} };
       events[op.event] = {
         host: who(state.acts[id]),
+        post: id,
         what: op.what.trim(),
         when: op.when,
         where: op.where,
-        at: ts,
+        at: state.acts[base].ts,
         coming: {},
         came: [],
         guests_came: {},
         via: vias,
       };
     } else {
-      const host = events[op.event].host;
+      const host = state.acts[base];
       gap(
-        host === who(state.acts[id]) ? 'posted_twice' : 'not_the_host',
+        host && same(host, state.acts[id]) ? 'posted_twice' : 'not_the_host',
         id,
-        `${by} posted ${op.event} again; ${names[host]} hosts it`,
+        host
+          ? `${by} posted ${op.event} again; ${host.by} hosts it`
+          : `${by} edited an event this copy does not hold`,
       );
     }
   }
@@ -337,6 +359,19 @@ function voids(state) {
     if (c.corrects == null) continue;
     const was = has(state.acts, c.corrects) ? state.acts[c.corrects] : null;
     if (was && same(was, c)) {
+      if (
+        c.op &&
+        (was.op?.kind === EVENT || c.op.kind === EVENT) &&
+        (was.op?.kind !== c.op.kind || was.op.event !== c.op.event)
+      ) {
+        uncounted[id] = {
+          code: 'changes_event',
+          fatal: true,
+          id,
+          message: 'an edit cannot change which event it is for',
+        };
+        continue;
+      }
       voided[c.corrects] = true;
     } else {
       uncounted[id] = was

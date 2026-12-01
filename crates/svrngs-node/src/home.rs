@@ -350,13 +350,18 @@ fn update_state(state: &str) -> Response {
 /// it does not run; `unknown` when that cannot be judged, never `current`;
 /// `held` when the page's release is refused (its signature missing, not a
 /// release key's, or older than the svrngs running), said where the offer
-/// would be; `packaged` when a package updates this one.
+/// would be; `packaged` when a package updates this one, or it keeps no
+/// page.
 async fn update_check(State(at): State<Asking>) -> Response {
     match crate::update::check(&at.door.data_dir).await {
         Ok(crate::update::Check::Current) => update_state("current"),
         Ok(crate::update::Check::Available) => update_state("available"),
-        // A package updates this svrngs: the page offers nothing.
-        Ok(crate::update::Check::Packaged(_)) => update_state("packaged"),
+        // A package updates this svrngs, or no page is kept to update it
+        // from (one built from source; update.rs `page` traces it): the
+        // page offers nothing and has nothing to try again.
+        Ok(crate::update::Check::Packaged(_)) | Err(crate::update::UpdateError::NoPage) => {
+            update_state("packaged")
+        }
         Err(e) => {
             let state = if e.judged() { "held" } else { "unknown" };
             tracing::debug!(target: "home", error = %e, state, "home: an update cannot be judged, or the page's release was refused");
@@ -377,7 +382,7 @@ async fn update_apply(State(at): State<Asking>) -> Response {
             tokio::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 tracing::info!(target: "home", "home: the new svrngs is in place, so this one stops for it to start");
-                std::process::exit(75);
+                std::process::exit(crate::update::REPLACED);
             });
             answer
         }
@@ -399,6 +404,10 @@ async fn update_apply(State(at): State<Asking>) -> Response {
 struct Changing {
     lend: LendName,
     to: LendChange,
+    /// Its lender's yes to a limit that pauses sharing while they use it
+    /// ([`lend::pauses`]), after being asked.
+    #[serde(default)]
+    pauses: bool,
 }
 
 /// A closed set (AGENTS 9): let in this many at once, none for everyone in
@@ -446,6 +455,8 @@ enum LendChange {
     /// at once, none for no limit ([`lend::Key::at_once`]; B4).
     #[serde(rename = "at-once")]
     AtOnce(String, Option<NonZeroU16>),
+    /// Its lender using it themselves until then, or done ([`lend::Mine`]).
+    Mine(Option<lend::Back>),
 }
 
 /// `GET /lent`: what this computer lends, each with how many it lets in at
@@ -522,12 +533,19 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let dir = &at.door.data_dir;
     let to = kind_of(&c.to);
     let done = match c.to {
-        // Its limit, through `mutate` like every change, so it never
-        // restores an audience another narrowed (LENDING_SCOPE).
-        LendChange::Limit(limit) => lend::mutate(dir, &c.lend, |lend| {
-            tracing::debug!(target: "lend", lend = %c.lend, was = ?lend.terms.limit, now = ?limit, "lend: its limit changed");
-            lend.terms.limit = limit;
-        }),
+        // Its limit, under its lock like every change, so it never restores
+        // an audience another narrowed (LENDING_SCOPE), and asked first,
+        // nothing written, where it would pause sharing (LENDER_HOLD §3.10).
+        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.pauses) {
+            Ok(lend::Limited::Asks(words)) => {
+                return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
+            }
+            done => done.map(|l| l == lend::Limited::Set),
+        },
+        LendChange::Mine(back) => {
+            let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
+            lend::keep_mine(dir, &c.lend, back, now)
+        }
         LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
@@ -621,6 +639,10 @@ async fn lent_with_terms(at: &Asking, name: &LendName) -> Result<(lend::Lend, St
 fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Response {
     match done {
         Ok(_) => LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "you lend nothing by that name"),
+        Err(e @ lend::LendError::Passed) => {
+            tracing::debug!(target: "home", lend = %name, "home: refused — the end picked has passed");
+            LendRefusal::Closed.say(StatusCode::BAD_REQUEST, e.to_string())
+        }
         Err(e @ lend::LendError::Busy { .. }) => {
             tracing::debug!(target: "home", lend = %name, error = %e, "home: refused — another change to it is being saved");
             let words = "another change to it is being saved: try again";
@@ -648,6 +670,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Stop => "stop",
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",
+        LendChange::Mine(_) => "mine",
     }
 }
 
@@ -1001,6 +1024,7 @@ async fn lend_one(
             availability: Availability::Keep,
         },
         door: run::door_return(Some(std::process::id())),
+        pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;
     let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port} --group <group>` lends it.");

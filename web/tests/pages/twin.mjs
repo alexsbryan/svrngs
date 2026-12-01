@@ -24,6 +24,7 @@
 // in `unanswered`, so a law sees what it did not record.
 
 import { register } from 'node:module';
+import { afterFrame, dueNow, given, ledger, read } from './owed.mjs';
 
 register('./layout.mjs', import.meta.url);
 
@@ -208,18 +209,29 @@ export const shown = (el) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const EVERY = { 'GET /run': { rows: [] }, 'GET /join': [] };
+const EVERY = {
+  'GET /run': { rows: [] },
+  'GET /join': [],
+  // The epoch of the svrngs the page opened under (home.js `opened`).
+  'GET /svrngs-session-epoch': 'e1',
+};
 
 let opened = 0;
+// The page opened last, closed as the next opens (`dueNow`'s `close`).
+let last = () => {};
 
 /**
  * The home page opened at `address`, answered from `answers`: each route,
  * by `METHOD path` (its query too), a recorded body, `{ status, body }`, or
  * a function of the request's body answering either, or a promise of one,
  * which a law may hold unanswered. Answers once its first reads settle.
+ * `cut`, a feature's file (home-reading.js FILES) whose import fails, as
+ * one a restart cut off does (layout.mjs).
  */
-export async function open(address, answers) {
+export async function open(address, answers, cut = '') {
   const url = new URL(address);
+  const twin = ++opened;
+  last();
   const document = {
     title: '',
     visibilityState: 'visible',
@@ -240,27 +252,40 @@ export async function open(address, answers) {
   // home/index.html's #home, the one place the edge draws into.
   document.body.appendChild(document.createElement('main')).setAttribute('id', 'home');
 
-  const page = { asked: [], unanswered: [], opened: [], copied: [], went: [], pending: 0 };
+  const page = { asked: [], unanswered: [], opened: [], copied: [], went: [] };
+  // What the page waits on that the twin owes it, each by name: a request
+  // not yet answered, a body not yet read, the effects Preact runs after a
+  // frame, a timer due now (owed.mjs).
+  const { owe, settle } = ledger();
   const answer = async (method, path, body) => {
     const key = `${method} ${path}`;
     page.asked.push(body === undefined ? [method, path] : [method, path, body]);
-    // Two reads every page makes, answered as a computer with none of
+    // The reads every page makes, answered as a computer with none of
     // them has them: no job kept, and no library's link kept (home.rs
-    // `borrowed`).
-    let given = answers[key] ?? EVERY[key];
-    if (given === undefined) {
+    // `borrowed`); and its epoch, as a running svrngs has one.
+    let recorded = answers[key] ?? EVERY[key];
+    if (recorded === undefined) {
       page.unanswered.push(key);
-      given = { status: 404, body: { error: `no recorded answer for ${key}` } };
+      recorded = { status: 404, body: { error: `no recorded answer for ${key}` } };
     }
-    if (typeof given === 'function') given = await given(body);
+    const answered = await given(owe, `an answer to ${key}`, () =>
+      typeof recorded === 'function' ? recorded(body) : recorded,
+    );
     const { status, body: out } =
-      given && typeof given === 'object' && 'status' in given
-        ? given
-        : { status: 200, body: given };
+      answered && typeof answered === 'object' && 'status' in answered
+        ? answered
+        : { status: 200, body: answered };
     return {
       ok: status >= 200 && status < 300,
       status,
-      json: async () => (out === undefined ? Promise.reject(new Error('no body')) : out),
+      json: () =>
+        read(owe, `the body of ${key}`, () =>
+          out === undefined ? Promise.reject(new Error('no body')) : out,
+        ),
+      text: () =>
+        read(owe, `the body of ${key}`, () =>
+          out === undefined ? Promise.reject(new Error('no body')) : String(out),
+        ),
     };
   };
   // Node 21 on gives globalThis a `navigator` with a getter alone, so it is
@@ -273,8 +298,14 @@ export async function open(address, answers) {
     configurable: true,
     writable: true,
   });
+  // A timer the page sets due now, owed until it runs (owed.mjs `dueNow`).
+  const { setTimeout, clearTimeout, close } = dueNow(owe);
+  last = close;
+  // The window's own listeners, its focus and blur (ui/view.js `onBack`).
+  const windowed = {};
   Object.assign(globalThis, {
     window: globalThis,
+    addEventListener: (type, listener) => (windowed[type] ??= []).push(listener),
     document,
     location: {
       ...Object.fromEntries(
@@ -288,20 +319,21 @@ export async function open(address, answers) {
     requestAnimationFrame: (run) => setTimeout(run, 0),
     cancelAnimationFrame: (id) => clearTimeout(id),
     fetch: async (path, init = {}) => {
-      page.pending++;
-      try {
-        const body = init.body === undefined ? undefined : JSON.parse(init.body);
-        return await answer(init.method ?? 'GET', String(path), body);
-      } finally {
-        page.pending--;
-      }
+      const body = init.body === undefined ? undefined : JSON.parse(init.body);
+      return answer(init.method ?? 'GET', String(path), body);
     },
   });
+  // This page's own Preact, the module its pages import, its effects after
+  // a frame owed (owed.mjs `afterFrame`) before any of them is imported.
+  const { options } = await import(
+    new URL(`../../vendor/preact.js?v=__VERSION__&twin=${twin}`, import.meta.url).href
+  );
+  afterFrame(options, owe);
   // ui/trace.js keeps each line on `window.__lines` and says it at debug,
   // which a law reads, not its output.
   console.debug = () => {};
   // home.js and every module it imports anew for each page (layout.mjs).
-  await import(new URL(`home.js?v=__VERSION__&twin=${++opened}`, HOME).href);
+  await import(new URL(`home.js?v=__VERSION__&twin=${twin}&cut=${cut}`, HOME).href);
   const root = document.getElementById('home');
   Object.assign(page, {
     document,
@@ -309,18 +341,13 @@ export async function open(address, answers) {
     lines: () => [...(globalThis.__lines ?? [])],
     all: (selector) => select(document.body, selector),
     text: (selector = '#home') => page.all(selector).map(words),
-    // The page come to rest: no request unanswered, and nothing drawn or
-    // traced anew for ten turns of the loop, each of Preact's effects run
-    // two turns after the frame it was drawn in (vendor/hooks.js).
-    settle: async () => {
-      let [last, still] = ['', 0];
-      for (let turn = 0; turn < 2000 && still < 10; turn++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        const now = `${page.pending} ${globalThis.__lines?.length} ${words(document.body)}`;
-        [last, still] = [now, now === last && page.pending === 0 ? still + 1 : 0];
-      }
-      return page;
-    },
+    // The page come to rest: after a hop, the twin owes it nothing. Every
+    // request is answered and its body read, but those a law holds, and
+    // every render's effects have run; what the page does with each runs
+    // in microtasks, all run before a hop ends. What it waits on the
+    // clock for (a screen's next read, a retry) is not owed: a law waits
+    // for that itself.
+    settle: async () => (await settle(), page),
     // A button or link pressed, by its selector and the words it holds.
     press: (selector, holding = '') => {
       const el = page.all(selector).find((at) => words(at).includes(holding));
@@ -354,6 +381,13 @@ export async function open(address, answers) {
       fire(el, 'click');
       return page.settle();
     },
+    // Its window behind another app's, then in front again, as a computer
+    // says it: a blur and a focus, the tab never hidden.
+    focused: () => {
+      for (const type of ['blur', 'focus'])
+        for (const listener of windowed[type] ?? []) listener({ type });
+      return page.settle();
+    },
     // Hidden, then shown again, as a person comes back to the tab.
     shown: () => {
       for (const state of ['hidden', 'visible']) {
@@ -364,9 +398,10 @@ export async function open(address, answers) {
     },
   });
   // Its features' modules load as a browser loads them, off the loop: the
-  // page has started once it has drawn into #home.
+  // page has started once it has drawn into #home. A hang guard: imports
+  // are slow while node --test runs files at once on a loaded host.
   for (let waited = 0; !root.childNodes.length; waited += 5) {
-    if (waited > 10_000) throw new Error('the home page drew nothing in 10 s');
+    if (waited > 60_000) throw new Error('the home page drew nothing in 60 s');
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   return page.settle();

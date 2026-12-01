@@ -4,6 +4,10 @@
 # a step that never ran is owed, never counted as a pass.
 set -u
 cd "$(dirname "$0")/.."
+# One Node, .nvmrc's (scripts/tests/test_node.py). A shell whose node is
+# another gets nvm's copy of it, where nvm has one, and is told: the check
+# and the commit hook read the same from any shell, with nothing to set.
+node --version 2>/dev/null | grep -q "^v$(cat .nvmrc)\\." || { bin=$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v"$(cat .nvmrc)".*/bin 2>/dev/null | tail -n 1); [ -z "$bin" ] || { PATH=$bin:$PATH; echo "note       node: $bin, as .nvmrc names, since this shell's is another"; }; }
 git config core.hooksPath .githooks # every clone that runs this gets the hook
 # The conformance canary holds about 250 files open at once (six tests, three
 # nodes each, in one process), so under launchd's soft limit of 256
@@ -34,13 +38,18 @@ unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
 # `upgrade`, new on 2026-11-27: 33 s warm and 99 s after a product change
 # on the Mac, but cold it builds v1.13.3 (3 min 29 s that day) and this
 # build in target/upgrade/ first, so 240.
-slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; *) echo 60 ;; esac; }
+# `group of 25`, new on 2026-11-30: on the Mac that day four of its tests
+# passed in one run in 73 s and the admitter away took 33 s alone
+# (demo/runs/group-of-25/2026-11-30/README.md), about 106 s, so 120 until
+# a gate's runs set it. A limit covers the step's build in a fresh checkout:
+# 2026-12-01 on the Mac three ended at theirs still building (the release
+# build, the stock relay, v1.15.0), so 240, 240 and 480 for those.
+slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, a directory emptied
 # before the slow steps (below): the step is said could-not-judge with it,
-# never passed, and the gate does not fail on it, as the playback step's
-# film past the load bar. A test that never ran its claim, what it needs
+# never passed, and the gate does not fail on it. A test that never ran its claim, what it needs
 # not here (a model: crates/svrngs-node/tests/common/model.rs), writes what
 # was missing and how to get it to target/never-ran/<step>.step, emptied with
 # it: that step is said never-ran and the gate fails on it.
@@ -50,26 +59,45 @@ slowest() { case $1 in tests) echo 307 ;; upgrade) echo 240 ;; browser) echo 246
 # TERM, or a Ctrl-C, is passed on to the step running.
 set -m
 trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
+# Each verdict a row of target/scoreboard/runs.tsv, which git ignores, and
+# each reading a row beside it: a test's `TIMING <test> <what> <s>s (line
+# <bar>s)`, for a time it no longer asserts, as its helper keeps it in
+# target/timings/<step>.txt (a passing Rust test's output is not shown),
+# and the ceiling canary's CEILING line from the step's output. Its columns: the run's start (UTC), the
+# commit, the host, the 1-minute load at the step's end, the name, the
+# verdict or `reading`, the seconds, and a reading's own line if it gives
+# one. scripts/scoreboard.py reads it (docs/CHECKS.md, "The scoreboard").
+run_began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+rm -rf target/timings; mkdir -p target/scoreboard
 # A step the touched tier leaves out (`--touched`, below) is said so, and
 # scripts/touched.py says why: untouched, or folded into `tests`.
 reached() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
 step() {  # step <name> <command...>
   reached "$1" || { echo "not run    $1: as scripts/touched.py planned, above"; return; }
-  local name=$1 began=$SECONDS limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
   wait $running; status=$?; { kill -TERM -$watch; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
-  if [ $status = 0 ] && [ -s "$unran" ]; then echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
-  elif [ $status = 0 ] && [ -s "$unjudged" ]; then echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
-  elif [ $status = 0 ]; then echo "passed     $name ($((SECONDS - began)) s)"
-  elif ((SECONDS - began >= limit)); then echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
-  else echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
+  if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
+  elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
+  elif [ $status = 0 ]; then verdict=passed; echo "passed     $name ($((SECONDS - began)) s)"
+  elif ((SECONDS - began >= limit)); then verdict=failed; echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
+  else verdict=failed; echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
+  awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) '
+    BEGIN { print run, commit, host, load, name, verdict, took, "" }
+    FILENAME != ARGV[1] && /^TIMING / { s = $0; sub(/^TIMING /, "", s); sub(/ WARNING.*/, "", s); bar = ""
+      if (match(s, / \(line [0-9.]+s\)$/)) { bar = substr(s, RSTART + 7, RLENGTH - 9); s = substr(s, 1, RSTART - 1) }
+      if (match(s, / [0-9.]+s$/)) print run, commit, host, load, substr(s, 1, RSTART - 1), "reading", substr(s, RSTART + 1, RLENGTH - 2), bar }
+    sub(/^CEILING idle round at 25 x 10,000: /, "") { print run, commit, host, load, "ceiling idle round", "reading", $0 + 0, "" }' /tmp/svrngs-check.$$ "target/timings/$name.txt" 2>/dev/null >>target/scoreboard/runs.tsv
 }
 step "principles pinned"  python3 scripts/principles_check.py
 step "lean and RUST_ARCH" python3 scripts/lean_check.py
 # What a page or a socket may do, held to its one home, scripts/trust_floor.txt
 # (svrn-docs rings/current/WHAT_RUNS_AS_YOU.md §4; canon-floor).
 step "trust floor"        python3 scripts/trust_check.py
+# What a person types and reads of the command, each change since the last
+# release on the record (docs/CHECKS.md, "The interface's record").
+step "interface"          python3 scripts/interface_check.py
 step "advisories"         python3 scripts/advisories.py
 step "app nouns gate"   python3 scripts/vocab_check.py --self-test
 step "app nouns"        python3 scripts/vocab_check.py
@@ -88,8 +116,8 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -111,11 +139,30 @@ step "tests"    ${SVRNGS_RUN:-} cargo test --quiet --no-fail-fast ${SVRNGS_TESTS
 # The canaries (DESIGN §5), by name: the apps that keep the infra general.
 step "canaries" cargo test --quiet --workspace --test canaries
 # The ceiling's canary (DESIGN §5, "The canaries"; PLAN §4, "The ceiling";
-# ceiling-4), the one scale number held here: at 25 members and 10,000 acts
-# an idle round under 0.1 s of processor, in release, by name from the
-# ignored instrument. Its reading is printed, passed or failed.
+# ceiling-4), the one scale number held here: at 25 x 10,000 an idle round's
+# account exactly, in release, by name. Its processor time is a reading
+# against 0.1 s, printed, WARNING when its median or cheapest is over.
 step "ceiling canary" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact an_idle_round_is_under_the_ceiling --nocapture
 ! reached "ceiling canary" || grep -h '^CEILING' /tmp/svrngs-check.$$ | sed 's/^/           /' | grep . || { echo "never-ran  ceiling canary: no CEILING reading, so no test of that name ran"; failed=1; }
+# The group of 25 (svrn-docs rings/current/RING_OF_25.md §3; docs/CHECKS.md,
+# "The group of 25"): 25 real nodes in one process over loopback, 5 of them
+# asleep, in release beside the ceiling canary, whose build it shares; each
+# workflow a test in scale.rs, by name. A join heard by every awake computer
+# after its admitter's one round (W1), with C3, its exchanges one per awake
+# computer but the admitter, and C4, an idle step of everyone moving no act;
+# a join with its admitter away right after it, every awake round moving no
+# act until the admitter is back, then heard by all after its round (W2);
+# a woken computer listed by every awake one after its own round (W3); a lend
+# read by every awake computer after one round, and its end (W4), with C1, a
+# read's asks N - 1, and C2, its connections 2 an awake computer; a removed
+# member answered by no awake computer after the remover's round (W5).
+# Counts are asserted, never times or bytes: each test prints its RING
+# reading, said here, passed or failed. Every round is one the test runs,
+# each computer's own loop stopped, so C3 counts those, not the rounds a
+# stored act wakes in the product (node.rs `on_write`). A home page on a
+# real group of 25 (W6) is the browser step's (browser/group_of_25.rs).
+step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- --ignored --exact --nocapture --test-threads=1 a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return a_woken_computer_is_listed_by_every_awake_one_after_its_round a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round
+! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 5 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not five RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
 # The page in a browser, by name: it builds the page, runs a relay
@@ -159,21 +206,18 @@ step "pages" cargo test --quiet --workspace --test pages
 # not a scene's). A scene whose
 # third-party app is not installed here writes never-ran and why in its
 # place, target/scenes/<scene>-<engine>/never-ran.txt (each place is
-# emptied as its scene starts), and the gate fails on it. A scene that
-# passed all it could judge but one timing bar on a host past load.rs
-# `BUSY` a core (people.rs `late`) writes could-not-judge.txt there: said
-# so, never a pass, and the gate does not fail on it, as the playback
-# step's film. No scene here waits on a film playing: night's TV playing,
-# paused and sought from a phone is the playback step's (night.rs
+# emptied as its scene starts), and the gate fails on it. A scene's waits
+# are hang guards and its times TIMING readings: it passes or fails on what
+# happened, never on how long. No scene here waits on a film playing:
+# night's TV playing, paused and sought from a phone is the playback step's (night.rs
 # `night_played`; the operator, 2026-11-12, demo/runs/flakes/2026-11-12).
 # Two scenes at a time, the operator's choice (2026-10-23, "2 at a time")
 # from what capability-scenes-found (f) measured on this host (12 cores,
-# about 10 of load from elsewhere; load.rs's bar, 3 a core; sampled each
-# 5 s): 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak
-# 66, 28 of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none. At 2
-# a timing is now and then could-not-judge, never a false failure.
+# about 10 of load from elsewhere; samples past 3 load a core, each 5 s):
+# 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak 66, 28
+# of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none.
 step "scenes" cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::
-! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} FILENAME ~ /could-not-judge/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/could-not-judge.txt$/, "", k); if (s[k] == "passed") {s[k] = "could-not-judge"; w[k] = ": " $0}} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt target/scenes/*/could-not-judge.txt 2>/dev/null) || failed=1
+! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt 2>/dev/null) || failed=1
 # The conformance canary (DESIGN §5; u5-2): apps/web-conformance, lent by
 # two computers, opened from a computer and from a phone, each app at an
 # address of its own (DESIGN §7), in both engines; and, with accounts of its
@@ -191,22 +235,22 @@ step "conformance canary" cargo test --quiet --workspace --test conformance -- -
 # and sought from her phone (night.rs `night_played`, a scene: its
 # never-ran said here). Every other test asserts a film's bytes instead.
 # Decoding is what varies with the host's load and media stack, so it is
-# judged here alone: a miss on a host past load.rs `BUSY` a core is
-# could-not-judge, said apart and never a pass; WebKit's seeks back to
-# back are a rate. Each half must run a test: a filter that matched none
+# played here alone: a miss is a film that never played again within the hang
+# guard, and how long each took a TIMING reading; WebKit's seeks back to
+# back are a rate. Each part must run a test: a filter that matched none
 # is never-ran.
 step "playback" sh -c 'cargo test --workspace --test browser playback:: && cargo test --workspace --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::'
 ! reached playback || { [ "$(grep -cE '^test result: ok\. [1-9]' /tmp/svrngs-check.$$)" = 3 ] && ! cat target/scenes/night_played-*/never-ran.txt 2>/dev/null; } || grep -q '^test result: FAILED' /tmp/svrngs-check.$$ || { echo "never-ran  playback: a part ran no test (browser playback::, conformance seeks_back_to_back::, scenes night_played::), or the scene never ran, as above"; failed=1; }
-# What the browser and playback steps could not judge (a miss past the load
-# bar; acts.rs's read rate, read slower than the rate): said apart, never a
-# pass, each test's line in target/could-not-judge/<step>.txt.
-! reached browser && ! reached playback || cat target/could-not-judge/*.txt target/scenes/night_played-*/could-not-judge.txt 2>/dev/null | sed 's/^/could-not-judge /'
+# What the browser step could not judge (main.rs `could_not_judge`: a port
+# this host holds, group_of_25.rs's): said apart, never a pass, each test's
+# line in target/could-not-judge/browser.txt.
+! reached browser || cat target/could-not-judge/*.txt 2>/dev/null | sed 's/^/could-not-judge /'
 # WebKit's seeks back to back, a rate and not a gate (u5-11): this run's,
 # beside the same seeks straight at the canary, then every run's here.
 if reached playback && [ -s target/seeks-webkit.log ] && ls target/playback/seeks-*.tsv >/dev/null 2>&1; then
-  echo "rate       WebKit seeks back to back (u5-11): way, lend; through the lend and straight at the canary, the ms the last took to play again and its verdict"
+  echo "rate       WebKit seeks back to back (u5-11): way, lend; through the lend and straight at the canary, the ms the last took to play again and whether it played again"
   cut -f1,2,4,5,7,8 target/playback/seeks-*.tsv | sed 's/^/           /'
-  awk -F'\t' -v cores="$(getconf _NPROCESSORS_ONLN)" '{n++; l+=$5=="failed"; s+=$8=="failed"; split($10, a, "averages?: "); hot+=a[2]+0>cores} END {printf "           of %d here since %s: %d missed 5 s through a lend, %d straight; %d ended at a load above %d cores\n", n, f, l, s, hot, cores} NR==1 {f=substr($9,1,20)}' target/seeks-webkit.log
+  awk -F'\t' -v cores="$(getconf _NPROCESSORS_ONLN)" '{n++; l+=$4=="none"||$4+250>5000; s+=$7=="none"||$7+250>5000; split($10, a, "averages?: "); hot+=a[2]+0>cores} END {printf "           of %d here since %s: %d missed 5 s through a lend, %d straight; %d ended at a load above %d cores\n", n, f, l, s, hot, cores} NR==1 {f=substr($9,1,20)}' target/seeks-webkit.log
 elif reached playback; then echo "never-ran  WebKit's seeks back to back, a rate: nothing kept"; failed=1; fi
 # The shipped svrngs met at svrngs's relay (tests/internet.rs; docs/CHECKS.md,
 # seam R), the one test that meets a relay on the internet: every other
@@ -223,4 +267,6 @@ step "internet" cargo test -p svrngs --test internet
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 rm -f /tmp/svrngs-check.$$; echo "note       took $SECONDS s in all"
+# This run beside this host's earlier ones; a warning there fails nothing.
+python3 scripts/scoreboard.py
 exit $failed

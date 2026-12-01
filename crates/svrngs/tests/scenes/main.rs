@@ -15,10 +15,6 @@
 mod harness;
 #[path = "../../../svrngs-node/tests/browser/drive.rs"]
 mod drive;
-// The host's load, judged as the browser tests judge it (people.rs `late`).
-#[path = "../../../svrngs-node/tests/browser/load.rs"]
-#[allow(dead_code)]
-mod load;
 mod people;
 // Each person's svrngs, this binary run as `main` meeting at a relay on
 // 127.0.0.1 (people.rs `program`; docs/CHECKS.md harness 8).
@@ -32,10 +28,11 @@ mod common;
 // Where llama-server and the model are, for the scene that runs one.
 #[path = "../../../svrngs-node/tests/common/model.rs"]
 mod model;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
-/// A scene played once, judged ([`people::judged`]) in its place,
-/// `target/scenes/<scene>-chromium`, by the name the gate's "scenes" step
-/// reads its tests by: each person in the engine their device is, a
+/// A scene played once, in its place, `target/scenes/<scene>-chromium`,
+/// by the name the gate's "scenes" step reads its tests by: each person in the engine their device is, a
 /// computer's browser Chromium and a phone WebKit as an iPhone
 /// (`Browsers::driven`, each person's engine). Until 2026-10-25 a scene was
 /// played a second time with every computer in WebKit too; the operator:
@@ -47,8 +44,7 @@ macro_rules! scene {
             use $crate::harness::Engine;
             #[tokio::test(flavor = "multi_thread")]
             async fn chromium() {
-                let place = format!("{}-chromium", stringify!($test));
-                $crate::people::judged(place, super::$test(Engine::Chromium)).await
+                super::$test(Engine::Chromium).await
             }
         }
     };
@@ -96,8 +92,13 @@ mod magnets;
 // Borrow (demo/lending-club.md): a library lends its model to two groups by a
 // link each, and stops one while both use it.
 mod borrow;
+// I'm using it (svrn-docs LENDER_HOLD §6): Lin holds her lend; others wait,
+// what was open is cut after its grace, and it is shared again by itself.
+mod hold;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
+// A group of three: "not listed yet" clears by itself.
+mod unheard;
 
 /// svrngs itself, as each person's computer runs it ([`svrngs`]).
 #[test]

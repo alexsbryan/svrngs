@@ -24,6 +24,8 @@ use svrngs_node::lend::Program as LentProgram;
 
 #[path = "common/as_main.rs"]
 mod as_main;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 /// svrngs itself, as [`Program`] runs it (common/as_main.rs). `open` and a
 /// second bare command, which start no node, are the shipped binary's.
@@ -78,9 +80,9 @@ impl Program {
             if let Some(l) = self.seen.iter().find(|l| l.contains(text)) {
                 return l.clone();
             }
-            match self.lines.recv_timeout(Duration::from_secs(30)) {
+            match self.lines.recv_timeout(timing::HANG_GUARD) {
                 Ok(l) => self.seen.push(l),
-                Err(_) => panic!("no {text:?} in {:?}", self.seen),
+                Err(_) => panic!("no {text:?} within the hang guard in {:?}", self.seen),
             }
         }
     }
@@ -136,14 +138,20 @@ fn an_opener_that_stays_does_not_hold_svrngs_open() {
     };
     let mut running = Program::start(dir.path(), &logs.path().join("first"), &[]);
     running.until("//svrngs.localhost:");
-    stub("echo browser noise\nexec /bin/sleep 20");
+    // The opener stays for the hang guard: `svrngs open` returning before
+    // it ends is the claim, how soon a reading (common/timing.rs).
+    stub(&format!(
+        "echo browser noise\nexec /bin/sleep {}",
+        timing::HANG_GUARD.as_secs()
+    ));
     let started = std::time::Instant::now();
     let held = invoke();
     assert!(
-        started.elapsed().as_secs() < 10,
+        started.elapsed() < timing::HANG_GUARD,
         "the opener held it: {:?}",
         started.elapsed()
     );
+    timing::timing("open-returned", started.elapsed(), None);
     let said = String::from_utf8_lossy(&held.stdout);
     assert_eq!(
         said, "Your home page is open in your browser.\n",
@@ -221,10 +229,9 @@ fn a_second_bare_command_reminds_without_starting_or_opening() {
     let said = String::from_utf8_lossy(&second.stdout);
     let traced = String::from_utf8_lossy(&second.stderr);
     assert!(second.status.success(), "{said}\n{traced}");
-    assert!(said.contains(&home), "{said}");
-    assert!(
-        said.contains("Run `svrngs open` to open it in your browser."),
-        "{said}"
+    assert_eq!(
+        said,
+        format!("svrngs is already running. Your home page is at {home}\nRun `svrngs open` to open it in your browser.\n")
     );
     assert!(
         traced.contains("cli: run — local home reminder"),
@@ -441,7 +448,7 @@ fn another_program_holding_the_address_is_said_and_svrngs_stops() {
 
     let log = logs.path().join("again");
     let mut again = Program::start(dir.path(), &log, &[]);
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + timing::HANG_GUARD;
     let code = loop {
         if let Some(status) = again.child.try_wait().unwrap() {
             break status.code();
@@ -451,7 +458,7 @@ fn another_program_holding_the_address_is_said_and_svrngs_stops() {
         }
         assert!(
             Instant::now() < deadline,
-            "svrngs ran on with another program at {port}: {:?}",
+            "svrngs ran on with another program at {port}, past the hang guard: {:?}",
             again.seen
         );
     };
@@ -658,16 +665,14 @@ fn svrngs_ask_sends_a_squatter_none_of_the_token() {
     let (mut python, port, mut sent) = not_svrngs(&[], GROUPS);
     let dir = data_dir_at(port);
     let (code, printed, said) = ask(dir.path(), &["/v1/groups"]);
-    // What Python was sent, said once that connection closed; none in 5 s
-    // is nothing asked of it.
+    // What Python was sent, said once that connection closed; none inside
+    // the hang guard is nothing asked of it.
     let ((tx, heard), pid) = (std::sync::mpsc::channel(), python.id().to_string());
     std::thread::spawn(move || tx.send(told(&mut python, &mut sent)));
-    let seen = heard
-        .recv_timeout(Duration::from_secs(5))
-        .unwrap_or_else(|_| {
-            Process::new("kill").arg(&pid).status().unwrap();
-            panic!("Python was asked nothing: {code:?} {said}")
-        });
+    let seen = heard.recv_timeout(timing::HANG_GUARD).unwrap_or_else(|_| {
+        Process::new("kill").arg(&pid).status().unwrap();
+        panic!("Python was asked nothing: {code:?} {said}")
+    });
     sent_none_of_the_token(&seen);
     assert!(seen.contains("POST /v1/proof HTTP/1.1"), "{seen}");
     assert_eq!(printed, "", "{said}");
@@ -728,8 +733,8 @@ async fn asked_until_answered(dir: &Path) -> String {
     let (began, mut told) = (Instant::now(), Vec::new());
     loop {
         assert!(
-            began.elapsed() < Duration::from_secs(60),
-            "never answered: {told:?}"
+            began.elapsed() < timing::HANG_GUARD,
+            "never answered within the hang guard: {told:?}"
         );
         let asked = Instant::now();
         let verb = cli::Verb::Ask("/v1/groups".into(), None);
@@ -815,12 +820,13 @@ async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token
 /// `launchctl` and `systemctl` in a folder of their own, the one `PATH` a
 /// command run with [`restarted`] has, so no real one is reached: each
 /// writes what it was asked to `said`, and to a restart of svrngs, as
-/// `svrngs restart` asks it, runs `then`.
+/// `svrngs restart` asks it, runs `then`; asked for the unit systemd knows,
+/// it knows none, a package's being nothing a test's home has.
 #[cfg(unix)]
 fn restarting(stubs: &Path, then: &str) {
     use std::os::unix::fs::PermissionsExt;
     let said = stubs.join("said");
-    let body = format!("#!/bin/sh\necho \"$*\" >>'{}'\ncase \"$*\" in\n  \"kickstart -k \"*|\"--user restart svrngs.service\") {then} ;;\nesac\n", said.display());
+    let body = format!("#!/bin/sh\necho \"$*\" >>'{}'\ncase \"$*\" in\n  \"kickstart -k \"*|\"--user restart svrngs.service\") {then} ;;\n  \"--user cat \"*) exit 1 ;;\nesac\n", said.display());
     for name in ["launchctl", "systemctl"] {
         std::fs::write(stubs.join(name), &body).unwrap();
         std::fs::set_permissions(stubs.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1048,19 +1054,18 @@ fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
 /// (the 1.13.3 proof review, finding 10): a command that hears 404 looks
 /// whether a svrngs holds this data dir by taking its lock a moment, so a
 /// svrngs starting then finds it held; it looks again a moment on, and
-/// takes it. Planted, watched failing: 4ece5ae5's `claim` refused at once,
+/// takes it (`claim_file`). Planted, watched failing: 4ece5ae5's `claim` refused at once,
 /// "svrngs is already running on this computer".
 #[test]
 fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     let dir = tempfile::tempdir().unwrap();
-    let looked = std::fs::File::create(dir.path().join("lock")).unwrap();
+    let path = dir.path().join("lock");
+    let looked = std::fs::File::create(&path).unwrap();
     looked.try_lock().unwrap();
-    let let_go = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(10));
-        drop(looked);
-    });
-    let claimed = cli::claim(dir.path());
-    let_go.join().unwrap();
+    // The look ends between the start's two tries: a state, not a race
+    // of two sleeps.
+    let file = std::fs::File::open(&path).unwrap();
+    let claimed = cli::claim_file(path, file, || drop(looked));
     assert!(
         claimed.is_ok(),
         "{:?}",
@@ -1169,7 +1174,10 @@ fn restart_stops_svrngs_started_by_hand_and_starts_this_one() {
     let mut first = here(&[]).spawn().unwrap();
     let began = Instant::now();
     while !here(&["ask", "/v1/groups"]).status().unwrap().success() {
-        assert!(began.elapsed() < Duration::from_secs(30), "never answered");
+        assert!(
+            began.elapsed() < timing::HANG_GUARD,
+            "never answered within the hang guard"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
     let restarted = here(&["restart"]).output().unwrap();
@@ -1273,16 +1281,111 @@ async fn a_connection_nothing_takes_is_waited_for_no_longer_than_a_proof() {
         .filter_map(|_| TcpStream::connect_timeout(&at, Duration::from_millis(200)).ok())
         .collect();
     let dir = data_dir_at(port);
-    let asked = tokio::time::timeout(Duration::from_secs(30), opened(dir.path())).await;
+    let asked = tokio::time::timeout(timing::HANG_GUARD, opened(dir.path())).await;
     let _ = python.kill();
     let _ = python.wait();
     drop(filled);
     let (code, said) = asked
-        .expect("the command gave up within 30 s")
+        .expect("the command gave up within the hang guard")
         .expect_err("refused");
     assert_eq!(code, 3, "{said}");
     assert!(
         said.contains("proved it is your svrngs within 10 seconds"),
         "{said}"
     );
+}
+
+/// A svrngs of `build` at 127.0.0.1, holding [`TOKEN`]: each connection's
+/// `POST /v1/proof` answered as svrngs answers it (api.rs `proved`), its
+/// proof for that connection's own two ends, the build named and a nonce
+/// given; then all it was sent on that connection, once it closes, sent
+/// to the receiver, one connection a message.
+fn newer_svrngs_here(build: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
+    let ours = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = ours.local_addr().unwrap().port();
+    let (tx, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for c in ours.incoming() {
+            let (mut c, tx) = (c.unwrap(), tx.clone());
+            std::thread::spawn(move || {
+                c.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let (mut got, mut buf, mut answered) = (Vec::new(), [0; 65536], false);
+                while let Ok(n @ 1..) = c.read(&mut buf) {
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).into_owned();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    let length = head.lines().find_map(|l| {
+                        let (name, value) = l.split_once(':')?;
+                        let named = name.eq_ignore_ascii_case("content-length");
+                        named.then(|| value.trim().parse::<usize>().ok())?
+                    });
+                    if answered || body.len() < length.unwrap_or(0) {
+                        continue;
+                    }
+                    let asked: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                    let challenge = serde_json::from_value(asked["challenge"].clone());
+                    let Ok(challenge) = challenge else { break };
+                    let (client, server) = (c.peer_addr().unwrap(), c.local_addr().unwrap());
+                    let proof = svrngs_node::api::proof(TOKEN, &challenge, client, server);
+                    let said = serde_json::json!({"proof": proof, "build": build, "nonce": "b".repeat(64)});
+                    let said = said.to_string();
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{said}",
+                        said.len()
+                    );
+                    answered = c.write_all(answer.as_bytes()).is_ok();
+                }
+                let _ = tx.send(String::from_utf8_lossy(&got).into_owned());
+            });
+        }
+    });
+    (port, heard)
+}
+
+/// **A newer svrngs already running is asked nothing by an older command,
+/// which says so and restarts nothing** (INTERFACE §9 item 6; cli.rs
+/// `Refused::Newer`, decided in `Here::asked`): svrngs at its address
+/// proves it holds the token and names a release after this command's,
+/// 99.0.0, and 1.100.0, newer by its numbers though not as text; and
+/// `svrngs open --print`, as the applications menu runs it, with the login
+/// service running svrngs over this data dir and launchctl and systemctl
+/// stubbed, exits 1 in the Newer words naming that build; the one
+/// connection made is sent `POST /v1/proof` alone, none of the token and
+/// no `authorization` (no code); and nothing is restarted. Planted,
+/// watched failing: the releases compared as text (1.100.0 restarted once
+/// and refused as Unrestarted), the Newer check skipped (the same for
+/// 99.0.0), and api.rs `proven` taking any build's proof (asked as you).
+// `restarting`'s launchctl and systemctl, as the tests above.
+#[cfg(unix)]
+#[test]
+fn a_newer_svrngs_running_is_asked_nothing_and_nothing_restarts() {
+    for build in ["99.0.0", "1.100.0"] {
+        let (stubs, (port, heard)) = (tempfile::tempdir().unwrap(), newer_svrngs_here(build));
+        let dir = data_dir_at(port);
+        kept_by_login(dir.path(), dir.path());
+        restarting(stubs.path(), "");
+        let (out, asked) = restarted(dir.path(), stubs.path());
+        let told = String::from_utf8_lossy(&out.stderr);
+        let words = format!("svrngs: The svrngs running here ({build}) is newer than this command ({}), so it was asked nothing: run `svrngs update`, then this again\n", svrngs_node::api::build());
+        assert_eq!(
+            (out.status.code(), told.as_ref()),
+            (Some(1), words.as_str()),
+            "{build}"
+        );
+        assert!(out.stdout.is_empty(), "{build}: {out:?}");
+        assert_eq!(asked, Vec::<String>::new(), "{build}: nothing restarted");
+        // Its sockets closed as it exited, so each connection's reader
+        // sees the close and sends what it heard.
+        let seen = heard
+            .recv_timeout(timing::HANG_GUARD)
+            .expect("svrngs was asked, within the hang guard");
+        sent_none_of_the_token(&seen);
+        assert!(seen.starts_with("POST /v1/proof HTTP/1.1\r\n"), "{seen}");
+        let requests = seen.matches(" HTTP/1.1\r\n").count();
+        assert_eq!(requests, 1, "{build}: asked after the proof: {seen}");
+        let more: Vec<String> = heard.try_iter().collect();
+        assert_eq!(more, Vec::<String>::new(), "{build}: another connection");
+    }
 }

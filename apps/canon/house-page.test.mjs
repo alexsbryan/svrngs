@@ -15,6 +15,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { ledger, read } from '../../web/tests/pages/owed.mjs';
+
 /** canon's words and svrngs's own, which the page never says (fence 6). */
 const NOT_SAID = /\b(scope|ratif\w*|commitments?|acts?|actors?|canon|member|key|record)\b/i;
 const BLOCK = new Set(['main', 'h1', 'h2', 'h3', 'p', 'ul', 'li', 'section', 'details', 'summary']);
@@ -71,16 +73,29 @@ function text(e) {
     .join('\n');
 }
 
-/** The house's record at its own origin, `svrngs/acts` as svrngs's door answers it. */
+/**
+ * The house's record at its own origin, `svrngs/acts` as svrngs's door
+ * answers it, each answer and its body owed the page until given and read;
+ * `settle` waits until nothing is.
+ */
 function house(spans) {
   const ops = [];
   let n = 0;
   const at = { person: null, computer: null };
-  const fetch = async (url, init = {}) => {
+  const { owe, settle } = ledger();
+  // An answer as index.js reads one: ok, its status, its body as JSON.
+  const answer = (body) => ({
+    ok: true,
+    status: 200,
+    json: () => read(owe, 'the body of svrngs/acts', () => body),
+  });
+  const fetch = (url, init = {}) => read(owe, 'svrngs/acts', () => answered(url, init));
+  const answered = (url, init) => {
     assert.equal(url, 'svrngs/acts');
     if ((init.method ?? 'GET') === 'GET') {
       const people = spans.filter((s) => s.left == null).map((s) => s.person);
-      return Response.json({ you: at.person, group: 'house1', people, spans, ops });
+      // A copy: a body is the record as it stood when answered.
+      return answer(structuredClone({ you: at.person, group: 'house1', people, spans, ops }));
     }
     const { op } = JSON.parse(init.body);
     ops.push({
@@ -91,16 +106,13 @@ function house(spans) {
       voided: false,
       payload: op,
     });
-    return Response.json({});
+    return answer({});
   };
-  return { at, fetch };
+  return { at, fetch, settle };
 }
 
 /** How many times a page has loaded: each load's module URL is new, so index.js runs anew. */
 const loaded = { n: 0 };
-const settle = async () => {
-  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
-};
 
 test('a house answers the question, proposes a rule, and two others agree to it', async (t) => {
   const founders = ['ana', 'bo', 'cy', 'dee'].map((person) => ({
@@ -139,7 +151,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     };
     loaded.n += 1;
     await import(`./index.js?load=${loaded.n}`);
-    for (let i = 0; i < 100 && main().includes('Reading your house'); i++) await settle();
+    await record.settle();
     assert.doesNotMatch(main(), /Reading your house/, `${person}'s page never read the house`);
     said.push(main());
   };
@@ -148,7 +160,7 @@ test('a house answers the question, proposes a rule, and two others agree to it'
     const button = [...app.all()].find((e) => e.tag === 'button' && text(e) === name);
     assert.ok(button, `no ${name} on the page`);
     await button.click();
-    for (let i = 0; i < 100 && main() === before; i++) await settle();
+    await record.settle();
     assert.notEqual(main(), before, `${name} changed nothing`);
     said.push(main());
   };

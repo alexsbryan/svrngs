@@ -17,6 +17,7 @@
 // `error`; 3, naming the install command, when Playwright or its browser
 // is absent.
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const { context, close } = await launch(args.engine);
@@ -58,7 +59,8 @@ try {
   seen.cells = await home.locator('#home .index li').allTextContents();
   const [tab] = await Promise.all([
     context.waitForEvent('page'),
-    home.locator('#home .index button', { hasText: args.words }).click({ timeout: 10_000 }),
+    // A hang guard (timing.mjs): load only makes the button later.
+    home.locator('#home .index button', { hasText: args.words }).click({ timeout: HANG_GUARD_MS }),
   ]);
   await arrived(tab);
   seen.yes = await tried(tab);
@@ -70,7 +72,7 @@ try {
     home
       .locator('#acts p', { hasText: 'as you. Since' })
       .locator('button', { hasText: 'Stop' })
-      .click({ timeout: 10_000 }),
+      .click({ timeout: HANG_GUARD_MS }),
   ]);
   seen.stopped = await tried(tab);
 } catch (e) {

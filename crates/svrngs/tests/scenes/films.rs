@@ -23,7 +23,6 @@
 //! nothing either browser received nor in either's svrngs log.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -49,9 +48,7 @@ async fn check(
     if let Some(media) = media {
         run.env("MEDIA", media);
     }
-    let run = run.output();
-    let ran = tokio::time::timeout(Duration::from_secs(300), run).await;
-    ran.expect("check.sh ends within 300 s").unwrap()
+    crate::people::ended(&format!("check.sh {step}"), run).await
 }
 
 /// Sam's scratch Jellyfin, its films and his account, up on `port`;
@@ -133,8 +130,7 @@ pub async fn node(script: &str, args: &[&str], env: &[(&str, String)]) -> Value 
     for (k, v) in env {
         run.env(k, v);
     }
-    let out = tokio::time::timeout(Duration::from_secs(300), run.output());
-    let out = out.await.expect("it ends within 300 s").unwrap();
+    let out = crate::people::ended(script, run).await;
     let said = String::from_utf8_lossy(&out.stdout);
     let line = said.lines().last().unwrap_or_default();
     serde_json::from_str(line).unwrap_or_else(|_| {

@@ -35,6 +35,13 @@ impl Node {
         self.asking.linked(asked).await
     }
 
+    /// How many of its rounds have begun and ended, as its door waits on
+    /// them ([`crate::ring_sync::Progress`]): a test waits on a round's
+    /// end, never a time.
+    pub fn rounds(&self) -> tokio::sync::watch::Receiver<crate::ring_sync::Progress> {
+        self.asking.door.ring.rounds.clone()
+    }
+
     /// Hold a deliberately historical or synthetic journal fixture still
     /// while exercising its live routes. Normal startup and writes wake sync.
     pub fn stop_sync(&self) {
@@ -926,19 +933,22 @@ impl Node {
                 _tasks: Vec::new(),
             })
         });
-        Self::on_wire_serving(wire, (data_dir, key, seeds), (port, unbound)).await
+        let every = crate::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
+        Self::on_wire_serving(wire, (data_dir, key, seeds), (port, unbound), every).await
     }
 
     /// [`Node::on_wire`] with its record API served on a listener at `api`,
     /// which must be loopback, and named in `data_dir`'s `api` file, as
-    /// [`Node::start`] serves it: for a program outside this process, such
-    /// as an app's canary under Node, which asks the record over HTTP.
+    /// [`Node::start`] serves it, its round every `every`: for a program
+    /// outside this process, such as an app's canary under Node, which asks
+    /// the record over HTTP.
     pub async fn on_wire_listening(
         wire: &Wire,
         data_dir: PathBuf,
         key: SigningKey,
         seeds: SeedText,
         api: SocketAddr,
+        every: Duration,
     ) -> Result<Self, NodeError> {
         let bound = crate::api::bind(api).await?;
         let (port, dir) = (bound.addr.port(), data_dir.clone());
@@ -946,7 +956,7 @@ impl Node {
             let api = crate::api::serve(routes, bound);
             crate::api::write_address(&dir, api.addr).map(|()| api)
         });
-        Self::on_wire_serving(wire, (data_dir, key, seeds), (port, serve)).await
+        Self::on_wire_serving(wire, (data_dir, key, seeds), (port, serve), every).await
     }
 
     /// [`Node::on_wire`] met at `relay`'s build relays and the relays
@@ -1007,11 +1017,13 @@ impl Node {
         .await
     }
 
-    /// A node on `wire` whose record API, at `port`, `serve` serves.
+    /// A node on `wire` whose record API, at `port`, `serve` serves, its
+    /// round every `every`.
     async fn on_wire_serving(
         wire: &Wire,
         (data_dir, key, seeds): (PathBuf, SigningKey, SeedText),
         (port, serve): (u16, Serve),
+        every: Duration,
     ) -> Result<Self, NodeError> {
         crate::declared::secret_dir(&data_dir).map_err(|source| NodeError::DataDir {
             path: data_dir.clone(),
@@ -1033,7 +1045,6 @@ impl Node {
             loopback_only: true,
         };
         let places = Some(data_dir.join("svrngs"));
-        let every = crate::ring_sync::DEFAULT_RING_SYNC_INTERVAL;
         let direct = data_dir.join(crate::webrtc::direct::DIRECT_FILE);
         let (webrtc, _wire) = crate::webrtc::WebRtc::new(net.id().as_bytes(), direct);
         Self::start_on(

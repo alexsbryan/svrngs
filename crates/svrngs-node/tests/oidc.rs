@@ -9,11 +9,12 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 use on_wire::http;
 
 use std::net::SocketAddr;
 use std::path::Path;
-use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -78,7 +79,7 @@ async fn get(node: &Node, path: &str) -> (u16, Value) {
 
 /// `url` asked as the client asks discovery's own addresses.
 async fn get_url(url: &str) -> (u16, Value) {
-    let answer = tokio::time::timeout(Duration::from_secs(30), http().get(url).send())
+    let answer = tokio::time::timeout(timing::HANG_GUARD, http().get(url).send())
         .await
         .expect("the ask finishes")
         .unwrap();
@@ -88,7 +89,7 @@ async fn get_url(url: &str) -> (u16, Value) {
 
 async fn get_with(node: &Node, path: &str, header: (&str, &str)) -> u16 {
     let answer = tokio::time::timeout(
-        Duration::from_secs(30),
+        timing::HANG_GUARD,
         http()
             .get(format!("http://{}{path}", node.api_addr()))
             .header(header.0, header.1)
@@ -118,7 +119,7 @@ async fn token_at(
     if let Some((id, secret)) = basic {
         request = request.basic_auth(id, Some(secret));
     }
-    let answer = tokio::time::timeout(Duration::from_secs(30), request.form(form).send())
+    let answer = tokio::time::timeout(timing::HANG_GUARD, request.form(form).send())
         .await
         .expect("the ask finishes")
         .unwrap();
@@ -129,7 +130,7 @@ async fn token_at(
 /// The token route, asked with a Bearer access token (userinfo's own ask).
 async fn userinfo(node: &Node, token: &str) -> (u16, Value) {
     let answer = tokio::time::timeout(
-        Duration::from_secs(30),
+        timing::HANG_GUARD,
         http()
             .get(format!("http://{}/oidc/{LEND}/userinfo", node.api_addr()))
             .header("authorization", format!("Bearer {token}"))
@@ -532,11 +533,10 @@ async fn discovery_the_keys_the_token_and_userinfo_as_a_stock_client_reads_them(
         request
             .extensions_mut()
             .insert(axum::extract::ConnectInfo(caller));
-        let answer =
-            tokio::time::timeout(Duration::from_secs(30), node.api_routes().oneshot(request))
-                .await
-                .expect("the ask finishes")
-                .unwrap();
+        let answer = tokio::time::timeout(timing::HANG_GUARD, node.api_routes().oneshot(request))
+            .await
+            .expect("the ask finishes")
+            .unwrap();
         assert_eq!(
             answer.status().as_u16(),
             403,

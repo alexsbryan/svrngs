@@ -19,6 +19,15 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+// Its own copy: each binary that includes this file names its modules
+// its own way, and its test waits on the one hang guard.
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one hang guard, where a binary holds timing.rs already or not"
+)]
+#[path = "../common/timing.rs"]
+mod timing;
+
 /// Read/write granularity. 256 KiB is large enough that the syscall rate
 /// is not the ceiling and small enough that a stall is still visible as a
 /// gap between arrivals rather than smeared inside one read.
@@ -354,8 +363,8 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
 
 /// The door's own (u3-6): an origin that keeps every request head, and
 /// answers a path under `/stream` with a chunk every 50 ms for as long as
-/// someone reads it, as a player's stream is fed, and any other path with
-/// 200 `ok` at once.
+/// someone reads it, as a player's stream is fed; `/silent` with nothing,
+/// its head never sent; and any other path with 200 `ok` at once.
 pub async fn streaming_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -373,7 +382,12 @@ pub async fn streaming_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
                     .nth(1)
                     .unwrap_or("")
                     .starts_with("/stream");
-                kept.lock().unwrap().push(head);
+                kept.lock().unwrap().push(head.clone());
+                // `/silent` is read and never answered, until its asker goes.
+                if head.split_whitespace().nth(1) == Some("/silent") {
+                    let _ = sock.read(&mut [0u8; 1]).await;
+                    return;
+                }
                 if !streams {
                     let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
                     let _ = sock.write_all(ok).await;
@@ -689,7 +703,7 @@ async fn a_released_origin_sends_each_numbered_chunk_only_when_released() {
         let chunk = format!("chunk {n}\n");
         let want = format!("{:x}\r\n{chunk}\r\n", chunk.len());
         let mut got = vec![0u8; want.len()];
-        tokio::time::timeout(Duration::from_secs(5), sock.read_exact(&mut got))
+        tokio::time::timeout(timing::HANG_GUARD, sock.read_exact(&mut got))
             .await
             .expect("a released chunk arrives")
             .unwrap();

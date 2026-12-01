@@ -73,11 +73,11 @@ what you paid** types `pizza` in **What it was for**, `54` in **How
 much**, ticks Ana and Bo under **Who was in on it?**, and presses **Add it,
 paid by you**.
 
-Bo says yes first. Ana's Money page then asks: *"Kim says you were in on
-pizza: $18.00."* with **Yes, I was in on pizza** and **Not me**. The share
-it asks counts only the people who have said yes so far, plus you: had Bo
-not answered yet, Ana would see $27.00. Nobody owes anything until they
-say yes themselves. Kim can name people, but never signs for them.
+Bo says yes first. Ana sees Kim's request under **Needs your answer**,
+with **Yes, I was in on pizza** and **Not me**. Confirming would add $18.00
+to her balance. Had Bo not answered, it would add $27.00 for now and show
+$18.00 as the estimate if everyone confirms. Nobody owes anything until
+they say yes themselves. Kim can see who she's waiting for.
 
 What the page shows:
 
@@ -85,6 +85,8 @@ What the page shows:
   *"You’re square with everyone."*
 - **Who pays whom**: the payments that would settle everyone up. Beside a
   payment of yours there's a button, such as **Say you paid Kim $18.00**.
+- **Payments recorded**: payments people said they made. The person who
+  recorded one can take it back with **Undo payment record**.
 - **What people paid for**: each expense, who paid and who it's split
   between. If you weren't named but were there, press **Say you were in on
   pizza**.
@@ -102,10 +104,11 @@ fills in **What** (`Games night`), **When** (`Saturday 8pm`) and **Where**
 (`Sam's`), then presses **Post it to your group**. Everyone in the group
 sees it.
 
-Bo opens Events and presses **Say you’re coming**. Bringing a friend? Bo
-types the friend's name in **Bringing someone?** first. On the night, people press
-**Say you came**. If Bo can't make it after all, **Say you’re not coming
-after all** takes Bo's name off.
+Sam presses **Share event** to send a link that opens just Games night.
+Bo presses **I’m coming**. Bringing a friend? Bo opens **Bringing someone?**
+and types the friend's name first. If the room changes, Sam can **Edit
+time or place** without losing anyone's answer. **Take back my RSVP**
+takes Bo's name off, and **Say you came** is under **After the event**.
 
 Each event shows *"Coming: …"* and *"Came: …"* by name. Nobody is ever
 shown saying no: you're either coming, or not listed.
@@ -168,8 +171,8 @@ runs it with three people.
 
 One person lends a document everyone writes at once. Each person's cursor
 shows their name, and each paragraph says who last edited it. If the
-lending computer stops answering, every page says that computer *"didn’t
-answer"*, with *"Goodnight."*, and keeps what you write in your
+lending computer stops answering, every page says *"The computer lending
+this doc didn’t answer."*, with *"Goodnight."*, and keeps what you write in your
 browser, then joins it with everyone's when that computer answers again.
 
 The doc isn't on the tick list either. You lend it from svrngs's source

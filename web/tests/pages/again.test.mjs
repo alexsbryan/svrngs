@@ -20,6 +20,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { afterFrame, dueNow, given, ledger } from './owed.mjs';
 import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
@@ -113,7 +114,8 @@ const refused = (status, error, kind) => ({ status, body: { error, kind } });
 // A clock for the page's long timers, a visit's Stop waiting for its time
 // (home/page/visit.js `wait`) or a screen's next read (on-screen.js
 // `tick`): each of `ms` or more held until `run` lets it go, the shorter,
-// a frame or Preact's effects (vendor/hooks.js, 35 ms), on the real one.
+// a frame or Preact's effects (vendor/hooks.js, 35 ms), on the real one;
+// `run(some)` lets go the oldest `some` alone.
 // `restore` puts the real clock back.
 const clock = (ms = 500) => {
   const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
@@ -127,17 +129,13 @@ const clock = (ms = 500) => {
   globalThis.clearTimeout = (id) => (held.has(id) ? held.delete(id) : real.clearTimeout(id));
   return {
     held: () => [...held.keys()].map((id) => id.wait),
-    run: () => {
-      const due = [...held.values()];
-      held.clear();
-      for (const run of due) run();
+    run: (some = held.size) => {
+      const due = [...held].slice(0, some);
+      for (const [id] of due) held.delete(id);
+      for (const [, run] of due) run();
     },
     restore: () => Object.assign(globalThis, real),
   };
-};
-// Turns of the loop, for a law to read the page while an answer is held.
-const turns = async (n = 50) => {
-  for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 
 // ---- What acts as you (pages/acts.rs) ----
@@ -312,6 +310,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.deepEqual(at.all(`${row} details[open]`), []);
   await at.type(`${row} input[name=name]`, 'notes');
   await at.type(`${row} input[name=kind]`, 'notes');
+  // Who can open it is asked before the boxes that answer it. Planted,
+  // watched failing: running-here.js without "Who can open ${kind}?".
+  assert.ok(
+    at.text(`${row} details > p`).some((p) => p.endsWith('Who can open it?')),
+    at.text(`${row} details > p`).join('\n'),
+  );
   await at.tick(`${row} input[type=checkbox]`);
   await at.press(`${row} button`, 'Lend it to house');
   assert.deepEqual(at.text(`${row} button`), ['Yes, lend it']);
@@ -453,6 +457,13 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     `${offer}${terminal}Didn’t start it in a terminal? Keep it running`,
   ]);
   assert.deepEqual(at.text('#lent li [role=group] code'), [`svrngs keep ${port} --`]);
+  // The offer is a group named by its lend, so its Copy and Keep it
+  // running say which lend they keep. Planted, watched failing:
+  // keep-running.js's `role="group"` with no aria-label.
+  assert.deepEqual(
+    at.all('#lent li [role=group]').map((part) => part.attributes['aria-label']),
+    ['notes'],
+  );
   await at.press('#lent li [role=group] button', 'Copy');
   assert.deepEqual(at.copied, [`svrngs keep ${port} -- `]);
   globalThis.navigator.platform = 'Linux x86_64';
@@ -537,11 +548,11 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
   await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
   await at.press('#lent li [role=group] button', 'Start');
   assert.deepEqual(at.text('#lent li [role=status]'), [busy]);
-  const started = at.press('#lent li [role=group] button', 'Start');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // At rest with the keeper's answer held: the twin owes no answer a law holds.
+  await at.press('#lent li [role=group] button', 'Start');
   assert.deepEqual(at.text('#lent li [role=status]'), ['Starting…']);
   answer('svrngs runs notes now. It comes back when you log in.');
-  await started;
+  await at.settle();
   const body = {
     name: 'notes',
     port,
@@ -872,6 +883,32 @@ test('a group joined by the running svrngs is on the page when it is shown again
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
+// upgrade::journey::a_friend_joins_by_the_line_and_the_page_left_open_shows_it:
+// the same join made from a group's line pasted in the Terminal, the page
+// left open behind it; its window in front again says a blur and a focus
+// and no visibilitychange, and the page reads its groups once and draws
+// Trip, with no reload. Planted: home.js listening for
+// visibilitychange alone (as before ui/view.js `onBack`) drew house alone.
+test('a group joined from the line is on the page when its window is in front again', async () => {
+  const trip = group({ id: 'trip', name: 'Trip', person: 'Dee', keeps: false });
+  const held = { groups: [group()] };
+  const answers = ada({ groups: [group(), trip] });
+  answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
+  const at = await home(answers);
+  const heads = () => at.text('#home section h2');
+  assert.ok(!heads().some((h) => h.includes('Trip')), heads().join('\n'));
+  held.groups = [group(), trip];
+  await at.focused();
+  assert.equal(traced(at, 'HOME: visible:'), 1, at.lines().join('\n'));
+  assert.ok(
+    heads().some((h) => h.includes('Trip')),
+    heads().join('\n'),
+  );
+  await at.shown();
+  assert.equal(traced(at, 'HOME: visible:'), 2, 'a tab shown again reads once more');
+  assert.deepEqual([at.went, at.unanswered], [[], []]);
+});
+
 // ---- The door, visits and the screen (pages/members.rs) ----
 
 // pages::members::a_guest_s_stop_ends_the_visit_with_no_reload: Sam is
@@ -965,6 +1002,50 @@ test('the door is judged again when the page is shown again', async () => {
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
+// scenes::unheard::unheard::chromium: bo's computer
+// has not heard of ada's yet, so what bo lends is "not listed yet"; with
+// nothing done on the page, the group is asked again (GROUP's `later`,
+// held here on `clock`) until bo's has heard, and the line is gone, no
+// read waiting after. The page shown again while one wait is held reads
+// at once, and the older wait let go asks nothing; after the page's third
+// read the wait is a minute. Planted: group-reading.js with no `later`,
+// the line stays and nothing waits to ask again; `later` taken before
+// `late`, the older wait reads and two waits are held; its wait always
+// 5000, the fourth read's is not a minute.
+test('a computer that has not heard of yours yet is asked again until it has', async () => {
+  const time = clock();
+  try {
+    const people = [row('ada', ADA, 'started'), row('bo', BO)];
+    const unheard = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
+    const held = { unheard: [unheard] };
+    const answers = ada({ people });
+    answers['GET /v1/lends?namespace=house'] = () => lends({ unheard: held.unheard });
+    const at = await home(answers);
+    const said = () => at.all('#home p').map(shown).join('\n');
+    assert.match(said(), /bo’s computer has not heard of yours yet/);
+    assert.deepEqual(time.held(), [5000], `asked again later: ${at.lines().join('\n')}`);
+    await at.shown();
+    assert.deepEqual(time.held(), [5000, 5000], 'the read on being shown has its own wait');
+    time.run(1);
+    await at.settle();
+    assert.deepEqual(time.held(), [5000], 'the older wait asked nothing');
+    time.run();
+    await at.settle();
+    assert.deepEqual(time.held(), [5000], 'the third read waits as the first');
+    time.run();
+    await at.settle();
+    assert.deepEqual(time.held(), [60000], 'after three reads the next waits a minute');
+    held.unheard = [];
+    time.run();
+    await at.settle();
+    assert.doesNotMatch(said(), /has not heard of yours yet/);
+    assert.deepEqual(time.held(), [], 'nothing is asked again once every computer has heard');
+    assert.deepEqual([at.went, at.unanswered], [[], []]);
+  } finally {
+    time.restore();
+  }
+});
+
 // pages::members::ten_screen_ticks_never_read_asking_again: house on a
 // screen, `/?screen=house`; once its door is drawn, ada lit and bo off,
 // the screen reads the group ten times more by itself (SCREEN's `tick`, a
@@ -996,7 +1077,8 @@ test('ten screen ticks never read asking again, each read out or landed', async 
     for (let tick = 0; tick < 10; tick++) {
       assert.equal(time.held().length, 1, `tick ${tick}: the next read waits on the clock`);
       time.run();
-      await turns();
+      // At rest with the tick's read out: its answer is held, so not owed.
+      await at.settle();
       assert.equal(gives.length, 1, `tick ${tick}: its read is out`);
       asking.push(at.text('#home').join().includes('asking…'));
       gives.shift()();
@@ -1038,6 +1120,8 @@ const parts = (await import('../../page/page.js?v=__VERSION__')).compose(
 const UI = '../../../crates/svrngs-node/src/home/ui/';
 const { machine } = await import(`${UI}machine.js?v=__VERSION__`);
 const { html, render } = await import(`${UI}view.js?v=__VERSION__`);
+// The Preact ui/view.js draws with, served beside it (layout.mjs).
+const { options } = await import('../../vendor/preact.js?v=__VERSION__');
 const { SHELF, Shelf, drawn } = await import(`${UI}shelf.js?v=__VERSION__`);
 const { Copy } = await import(`${UI}copy.js?v=__VERSION__`);
 const { Ends } = await import('../../page/ends.js?v=__VERSION__');
@@ -1074,20 +1158,36 @@ function phone(state, answers = {}) {
   const lines = [];
   globalThis.__trace = (line) => lines.push(line);
   const ran = [];
+  // What this stand-in owes the page, each by name (owed.mjs): an answer
+  // the law gives, a step not yet drawn, the effects Preact runs after a
+  // frame, a timer due now.
+  const { owe, settle } = ledger();
+  dueNow(owe);
+  const frame = {};
+  afterFrame(frame, owe);
+  const answering = (run, ask) => given(owe, `an answer to ${run}`, ask);
   const io = Object.fromEntries(
     Object.keys(parts.io).map((run) => [
       run,
       (effect) => {
         if (run === 'send') return effect.m;
         ran.push(effect);
-        return answers[run] ? answers[run](effect) : new Promise(() => {});
+        return answers[run] ? answering(run, () => answers[run](effect)) : new Promise(() => {});
       },
     ]),
   );
   const page = machine('PAGE', { states: parts.states, step: parts.step, io }, state);
+  // Page draws on each step (page.js `useStore`): a step is owed a drawing
+  // until drawn, the first state too.
+  const DRAWING = 'a drawing of the page as it stands';
+  let undrawn = owe(DRAWING);
+  const stepped = () => (undrawn ??= owe(DRAWING));
+  page.subscribe(stepped);
   const parents = new Map();
   const real = (Component) => (props) => {
     if (!parents.has(Component)) parents.set(Component, { nodeType: 1, childNodes: [] });
+    // Its effects owed to this phone, the one drawing now.
+    Object.assign(options, frame);
     render(html`<${Component} ...${props} />`, parents.get(Component));
     return [];
   };
@@ -1100,42 +1200,39 @@ function phone(state, answers = {}) {
     [
       Shelf,
       (props) => {
-        shelf ??= machine(
-          'SHELF',
-          SHELF(answers.bring ?? (() => new Promise(() => {})), props.after),
-          SHELF_FIRST,
-        );
+        if (!shelf) {
+          const bring = answers.bring
+            ? (...asked) => answering('bring', () => answers.bring(...asked))
+            : () => new Promise(() => {});
+          shelf = machine('SHELF', SHELF(bring, props.after), SHELF_FIRST);
+          shelf.subscribe(stepped);
+        }
         return tree(drawn(shelf.get(), shelf.dispatch, props), hooked);
       },
     ],
   ]);
-  const draw = () =>
-    tree(
+  const draw = () => {
+    undrawn?.();
+    undrawn = null;
+    return tree(
       parts.places.map(
         (Place) =>
           html`<${Place} s=${page.get()} send=${page.dispatch} acts=${parts.acts(page.get())} />`,
       ),
       hooked,
     );
+  };
   const at = {
     page,
     ran,
     lines: () => [...lines],
     draw,
     heading: () => parts.heading(page.get()),
-    // Drawn again on each turn, as Page draws on each step (page.js
-    // `useStore`), so a hooked part's effect runs, until nothing is traced
-    // or changed for ten turns.
-    settle: async () => {
-      let [last, still] = ['', 0];
-      for (let turn = 0; turn < 2000 && still < 10; turn++) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        const now = `${lines.length} ${JSON.stringify(page.get())} ${JSON.stringify(shelf?.get())}`;
-        draw();
-        [last, still] = [now, now === last ? still + 1 : 0];
-      }
-      return at;
-    },
+    // The page come to rest: after a hop, and a drawing of any step not
+    // yet drawn, this stand-in owes it nothing. An answer the law holds
+    // is the law's to give, and what waits on the clock the law's to wait
+    // for (visit.js `over`, ends.js `Ends`).
+    settle: async () => (await settle(() => undrawn && draw()), at),
     send: (message) => (page.dispatch(message), at.settle()),
     // A button pressed by the words it holds, as a browser runs its onClick.
     press: (words) => {

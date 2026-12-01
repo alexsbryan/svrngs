@@ -22,6 +22,7 @@
 // or its browser is absent — the browser step fails then, never skips; 1 on
 // anything else.
 import { hold, launch, offline, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 
@@ -78,15 +79,19 @@ async function httpChecks(a) {
     ...(await drain(res)),
   });
   // Each step's answer, or why it failed or hung: one step's failure never
-  // keeps the next from being judged. Each with its time, `ms`, so a run
-  // shows how near its 60 s it came (v1ui-lend-ask (b)).
+  // keeps the next from being judged. Each with its time, `ms`, a reading
+  // (v1ui-lend-ask (b)). Each is cut at twice `a.hang`, the hang guard
+  // (passed in, the page having no import of it), past the waits inside
+  // it, the upload's stall among them, so theirs are the words said.
   // A step whose body began and never ended says what it had drained.
   const step = (run, t = performance.now()) => (
     (drained = null),
     (stepAt = t),
     Promise.race([
       run(),
-      new Promise((_, no) => setTimeout(() => no(new Error('no answer within 60 s')), 60_000)),
+      new Promise((_, no) =>
+        setTimeout(() => no(new Error(`no answer within ${(2 * a.hang) / 1000} s`)), 2 * a.hang),
+      ),
     ])
       .catch((e) => ({ error: String(e), ...(drained && { drained: { ...drained } }) }))
       .then((r) => ({ ...r, ms: Math.round(performance.now() - t) }))
@@ -130,7 +135,7 @@ async function httpChecks(a) {
       timer = setTimeout(() => {
         stall = `the computer had no byte of the upload while the page held ${made} bytes of it`;
         no(new Error(stall));
-      }, 30_000);
+      }, a.hang);
     });
   const body = new ReadableStream(
     {
@@ -179,12 +184,14 @@ try {
   // A phone's back and reopen (u4-7): the page left while it loads, three
   // times, then opened again. WebKit wedged the tab when app.js awaited
   // the wasm at its module's top (ralph/REVIEW_FINDINGS.md).
+  // A wedged tab never loads; a loaded host only loads later, so each wait
+  // is a hang guard (timing.mjs).
   try {
     for (let i = 0; i < 3; i++) {
-      await page.goto(origin, { timeout: 15_000 });
-      await page.goto('about:blank', { timeout: 15_000 });
+      await page.goto(origin, { timeout: HANG_GUARD_MS });
+      await page.goto('about:blank', { timeout: HANG_GUARD_MS });
     }
-    await page.goto(origin, { timeout: 15_000 });
+    await page.goto(origin, { timeout: HANG_GUARD_MS });
   } catch (e) {
     throw new Error(`the page, left while it loaded, did not open again: ${e}`);
   }
@@ -213,6 +220,7 @@ try {
     result.http = await page.evaluate(httpChecks, {
       key: args.key,
       token: args.token,
+      hang: HANG_GUARD_MS,
       ...args.http,
     });
     result.lines = await page.evaluate(() => window.__lines);

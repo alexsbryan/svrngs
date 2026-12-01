@@ -11,10 +11,12 @@
 //! `x-svrngs-person`): Bo's line is noted as Bo's and Cy's as Cy's, on
 //! every page, and what the server kept says so.
 
+use std::time::Duration;
+
 use serde_json::{json, Value};
 
 use crate::harness::{relay_url, repo, Engine};
-use crate::people::{late, Browsers, Scene};
+use crate::people::{Browsers, Scene};
 
 const FIRST: &str = "Saturday's dinner";
 const LINES: [(&str, &str); 2] = [("bo", "Bo brings chips"), ("cy", "Cy brings drinks")];
@@ -56,18 +58,29 @@ fn app(dir: &std::path::Path) -> std::path::PathBuf {
 /// command that failed, fails the scene with what the page read.
 async fn tell(browsers: &mut Browsers, command: Value) -> Value {
     let got = browsers.tell(command.clone()).await;
-    let waited = matches!(command["do"].as_str(), Some("has" | "says"));
     assert!(
         got.get("failed").is_none(),
         "{command}: not as the doc's run says: {got:#}"
     );
-    if waited && got["at"].is_null() {
-        late(format!(
-            "{command}: not within its bound, as the doc's run says: {got:#}"
-        ))
-        .await;
+    if matches!(command["do"].as_str(), Some("has" | "says")) {
+        waited(&command, &got);
     }
     got
+}
+
+/// A `has` or `says` that waited: met inside the hang guard (the run's
+/// people.mjs raises each `within` to it), else the scene fails with what
+/// the page read; how long it took a reading against its `within`.
+fn waited(command: &Value, got: &Value) {
+    assert!(
+        !got["at"].is_null(),
+        "{command}: not within the hang guard, as the doc's run says: {got:#}"
+    );
+    let (step, who) = (command["do"].as_str(), command["who"].as_str());
+    let what = format!("{}-{}", step.unwrap_or("wait"), who.unwrap_or("someone"));
+    let took = Duration::from_millis(got["ms"].as_u64().unwrap_or(0));
+    let line = command["within"].as_u64().map(Duration::from_millis);
+    crate::timing::timing(&what, took, line);
 }
 
 scene!(
@@ -146,6 +159,13 @@ async fn doc(engine: Engine) {
         json!({ "do": "type", "who": "alex", "text": FIRST }),
     )
     .await;
+    // What Alex typed is in her own editor before anyone else is asked for
+    // it: a line that never entered the doc fails here, by her name.
+    tell(
+        &mut browsers,
+        json!({ "do": "has", "who": "alex", "texts": [FIRST], "within": 15_000 }),
+    )
+    .await;
 
     // Bo opens it on his computer; Cy on her phone, through the group page.
     let at_bo = bo.lent_by(&house, "Alex", "doc").await;
@@ -219,12 +239,12 @@ async fn doc(engine: Engine) {
     }
 
     // Each paragraph's note names its writer, on every page: read and
-    // held plainly once the wait for every name ends, met or not, so the
-    // invariant fails under any load; only the wait is judged by it.
+    // held once the wait for every name ends, met or not, so a note naming
+    // the wrong writer is said before a wait that ran out.
     for who in ["alex", "bo", "cy"] {
         let noted = "^(?=[\\s\\S]*Alex)(?=[\\s\\S]*Bo)(?=[\\s\\S]*Cy)";
         let said = json!({ "do": "says", "who": who, "sel": "#attribution", "re": noted, "within": 5_000 });
-        let waited = browsers.tell(said.clone()).await;
+        let got = browsers.tell(said.clone()).await;
         let read = tell(&mut browsers, json!({ "do": "read", "who": who })).await;
         let paragraphs = read["paragraphs"].as_array().cloned().unwrap_or_default();
         let notes = read["note_lines"].as_array().cloned().unwrap_or_default();
@@ -239,12 +259,7 @@ async fn doc(engine: Engine) {
                 "{who}'s page notes {line:?} as {name}'s: {note:?}; {read:#}"
             );
         }
-        if waited["at"].is_null() {
-            late(format!(
-                "{said}: not within its bound, as the doc's run says: {waited:#}"
-            ))
-            .await;
-        }
+        waited(&said, &got);
     }
 
     // What the server kept: each line's edits by its writer alone.

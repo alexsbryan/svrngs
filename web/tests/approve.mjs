@@ -19,6 +19,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { appAt, held, inApp, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
@@ -42,7 +43,8 @@ const watched = (b) => (
 const handoffs = async (b) => {
   const left = async () =>
     (await b.context.cookies(origin)).filter((c) => c.name.startsWith('__Host-svrngs-')).length;
-  const until = Date.now() + 10_000;
+  // A hang guard (timing.mjs): load only makes the deletes later.
+  const until = Date.now() + HANG_GUARD_MS;
   let n = await left();
   while (n > 0 && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 100));

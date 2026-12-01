@@ -12,6 +12,8 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 use on_wire::http;
 
 use std::path::PathBuf;
@@ -106,9 +108,9 @@ async fn knit(nodes: &[Node; 3], ns: &str, seed: &Roster, admitted: [(&str, u8);
         admit(&nodes[0], ns, person, k);
     }
     for n in &nodes[1..] {
-        tokio::time::timeout(Duration::from_secs(30), n.round())
+        tokio::time::timeout(timing::HANG_GUARD, n.round())
             .await
-            .unwrap();
+            .expect("a round finishes inside the hang guard");
     }
 }
 
@@ -155,13 +157,16 @@ async fn the_keeper_removes_and_the_removed_computer_is_told() {
 
     assert_eq!(ask(&sam, REMOVALS_ROUTE, "bo").await, (200, Outcome::Out));
     assert!(!stands(&sam, 3), "Bo is out on Sam's copy");
-    let told = tokio::time::timeout(Duration::from_secs(10), async {
+    let told = tokio::time::timeout(timing::HANG_GUARD, async {
         while stands(&bo, 3) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
     .await;
-    assert!(told.is_ok(), "Bo's computer was told its cut within 10 s");
+    assert!(
+        told.is_ok(),
+        "Bo's computer was told its cut within the hang guard"
+    );
     assert!(bo
         .rail()
         .register(NS)
@@ -216,9 +221,9 @@ async fn only_the_keeper_hands_on() {
         ask(&sam, HANDOVERS_ROUTE, "ana").await,
         (200, Outcome::Offered)
     );
-    tokio::time::timeout(Duration::from_secs(30), ana.round())
+    tokio::time::timeout(timing::HANG_GUARD, ana.round())
         .await
-        .unwrap();
+        .expect("a round finishes inside the hang guard");
     // The office passes at Ana's own Accept, on her computer.
     assert_eq!(ask(&ana, ACCEPTS_ROUTE, "").await, (200, Outcome::Taken));
     assert_eq!(ask(&ana, REMOVALS_ROUTE, "sam").await, (200, Outcome::Out));
@@ -457,8 +462,9 @@ mod leave_race {
         outcome
     }
 
-    /// Whether `node`'s copy holds `seed`'s key cut, polled for up to 10 s:
-    /// the cut was already sent, by the wake its write made.
+    /// Whether `node`'s copy holds `seed`'s key cut, polled inside the hang
+    /// guard (common/timing.rs): the cut was already sent, by the wake its
+    /// write made, and load only makes it later.
     async fn holds_cut(node: &Node, seed: u8) -> bool {
         let cut = || {
             node.rail()
@@ -467,7 +473,7 @@ mod leave_race {
                 .removed
                 .contains_key(&actor_of(&signing(seed)))
         };
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(super::timing::HANG_GUARD, async {
             while !cut() {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
@@ -480,9 +486,9 @@ mod leave_race {
     async fn rounds(nodes: &[&Node]) {
         for _ in 0..3 {
             for n in nodes {
-                tokio::time::timeout(Duration::from_secs(30), n.round())
+                tokio::time::timeout(super::timing::HANG_GUARD, n.round())
                     .await
-                    .unwrap();
+                    .expect("a round finishes inside the hang guard");
             }
         }
     }
@@ -647,9 +653,9 @@ mod leave_race {
         // Kim's first computer (index 1) never reaches her second (3).
         on_wire::part(&nodes[1], &nodes[3]);
         for n in &nodes[1..] {
-            tokio::time::timeout(Duration::from_secs(30), n.round())
+            tokio::time::timeout(super::timing::HANG_GUARD, n.round())
                 .await
-                .unwrap();
+                .expect("a round finishes inside the hang guard");
         }
         let (ana, kim, other) = (&nodes[0], &nodes[1], &nodes[3]);
         assert_eq!(leaves(kim).await, Outcome::Left);
@@ -657,13 +663,6 @@ mod leave_race {
             holds_cut(ana, 2).await && holds_cut(ana, 4).await,
             "the leave reached Ana"
         );
-        assert!(
-            !holds_cut(other, 4).await,
-            "the first computer did not reach the second"
-        );
-        tokio::time::timeout(Duration::from_secs(30), other.round())
-            .await
-            .unwrap();
         let cut = |seed| {
             other
                 .rail()
@@ -672,6 +671,21 @@ mod leave_race {
                 .removed
                 .contains_key(&actor_of(&signing(seed)))
         };
+        // Read once a round of each other computer has ended past the
+        // leave, a known event after any send of it to the second, so no
+        // wait judges it: the second holds the cut only by its own ask.
+        let mut rounds = Vec::new();
+        for n in [kim, ana, &nodes[2]] {
+            let round = tokio::time::timeout(super::timing::HANG_GUARD, n.round());
+            rounds.push(round.await.expect("a round finishes inside the hang guard"));
+        }
+        assert!(
+            !cut(4),
+            "the second computer is not told before it asks; the others' rounds: {rounds:?}"
+        );
+        tokio::time::timeout(super::timing::HANG_GUARD, other.round())
+            .await
+            .expect("a round finishes inside the hang guard");
         assert!(cut(4), "the second computer reads itself out");
         assert!(cut(2), "and the key that signed the leave");
     }

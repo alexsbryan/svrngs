@@ -12,6 +12,7 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
+import { nextAt } from '../question.js?v=__VERSION__';
 
 // Why a group's computers at once typed is refused.
 const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
@@ -42,7 +43,9 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * and whether the one before is stopped, and how many of the group's
  * computers at once (lent-borrow.js). An audience-only change preserves
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
+ * Or its lender using it until a Unix second, until done, or done (`null`).
  * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends'
+ *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
  *   | { borrow: [string, string | null, boolean] } | { 'at-once': [string, number | null] }} To
@@ -78,6 +81,8 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * @property {string} [group] the group's name typed for a borrow link
  * @property {string} [library] the library's, kept for each link after
  * @property {Partial<Borrowed>} [borrowed] what its last borrow change answered
+ * @property {string} [until] the time typed for I'm using it, as `<input type=time>` gives it
+ * @property {{ words: string, to: To }} [asking] a change the node asked about first
  */
 
 /**
@@ -90,6 +95,10 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  *   | { type: 'choose', id: string, on: boolean }
  *   | { type: 'at-once', to: string, value: string }
  *   | { type: 'change', to: To }
+ *   | { type: 'hour' }
+ *   | { type: 'until' }
+ *   | { type: 'ask', words: string, to: To }
+ *   | { type: 'pause', to: To }
  *   | { type: 'audience' }
  *   | { type: 'sign' }
  *   | { type: 'many', value: string }
@@ -101,7 +110,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
 
 /**
  * The effects a row's step answers: the change posted, and signing on.
- * @typedef {{ run: 'change', to: To, failed: 'refused' }
+ * @typedef {{ run: 'change', to: To, pauses?: boolean, failed: 'refused' }
  *   | { run: 'sign', failed: 'refused' }
  *   | { run: 'approve', shown: Shown, failed: 'refused' }} Effect
  */
@@ -115,6 +124,8 @@ const CLEARED = {
   password: undefined,
   header: undefined,
   secret: undefined,
+  until: undefined,
+  asking: undefined,
   said: '',
 };
 
@@ -157,7 +168,14 @@ const again = (home, why) => (answer) => {
 export const CHANGE = (lend, home) => ({
   states: { change: ['idle', 'changing', 'refused'] },
   io: {
-    change: ({ to }) => post('/lent', { lend, to }).then(again(home, 'the groups read again')),
+    // A limit that would pause sharing while its lender uses it is asked
+    // about first: the node's words, kept until Pause sharing (home.rs `change`).
+    change: ({ to, pauses }) =>
+      post('/lent', { lend, to, pauses }).then((answer) =>
+        typeof answer?.confirm === 'string'
+          ? { type: 'ask', words: answer.confirm, to }
+          : again(home, 'the groups read again')(answer),
+      ),
     // Keep sharing it: what answers now approved only as it was listed, by
     // its token, with the process shown and its start (SHARE_BINDING §5.4),
     // and nothing else of it changed. A pid and start left undefined are
@@ -185,6 +203,14 @@ export const CHANGE = (lend, home) => ({
         return change(state, { groups: state.groups });
       case 'change':
         return change(state, message.to);
+      case 'hour':
+        return change(state, { mine: { at: Math.floor(Date.now() / 1000) + 3600 } });
+      case 'until':
+        return change(state, { mine: { at: nextAt(state.until ?? '') } });
+      case 'ask':
+        return go(state, { change: 'idle' }, { asking: { words: message.words, to: message.to } });
+      case 'pause':
+        return changing(state, { run: 'change', to: message.to, pauses: true, failed: 'refused' });
       case 'sign':
         return changing(state, { run: 'sign', failed: 'refused' });
       case 'approve':

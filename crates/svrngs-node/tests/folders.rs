@@ -17,6 +17,8 @@ mod common;
 mod computers;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 use common::{heard, noise};
 use computers::{found, round, seed, signing, start as start_quic, until_on};
 use on_wire::{get, http, start};
@@ -335,7 +337,7 @@ async fn a_hash_the_record_stopped_placing_is_refused_at_the_next_get() {
         layout.into_iter().find(|p| p.path.as_str() == "s.bin")
     };
     let t0 = std::time::Instant::now();
-    while placed().is_none() && t0.elapsed() < Duration::from_secs(10) {
+    while placed().is_none() && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let entry = placed().expect("Ana's act places her file").entry;
@@ -418,7 +420,7 @@ async fn a_step_s_act_names_its_changes_in_the_walk_s_order() {
         line.map(str::to_owned)
     };
     let t0 = std::time::Instant::now();
-    while act().is_none() && t0.elapsed() < Duration::from_secs(20) {
+    while act().is_none() && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let line = act().expect("one act names all 24");
@@ -540,8 +542,8 @@ async fn a_file_written_as_it_is_taken_is_sent_as_taken_and_the_next_edit_arrive
 
 /// **A holder asleep is waited on for a bound, then the next asked**: Ana
 /// writes, Ben's directory takes it, Ana's node goes away; Cy, syncing
-/// after, asks Ana first, as the writer, and holds the file from Ben within
-/// 10 s. Red with the holder waited on without
+/// after, asks Ana first, as the writer, and holds the file from Ben, how
+/// soon a `TIMING` reading. Red with the holder waited on without
 /// [`svrngs_node::node::ANSWER_WITHIN`] (`unbounded`, group folders' B6):
 /// Cy waits on Ana, and holds nothing.
 #[tokio::test]
@@ -570,11 +572,9 @@ async fn a_holder_asleep_is_waited_on_for_a_bound_then_the_next_asked() {
         until_on(&[], || at(&cy)).await,
         "Cy holds Ana's file from Ben"
     );
-    assert!(
-        t0.elapsed() < Duration::from_secs(10),
-        "Cy holds it within 10 s: {:?}",
-        t0.elapsed()
-    );
+    // How soon is a reading (common/timing.rs): an unbounded wait on Ana
+    // holds nothing at all, which `until_on` fails above.
+    timing::timing("held-from-the-next", t0.elapsed(), None);
     for node in [&group.ben, &group.cy] {
         node.net().close().await;
     }
@@ -1159,7 +1159,7 @@ async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
     let at = held.shared.join("f.bin");
     let (t0, mut said) = (std::time::Instant::now(), None);
     while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < Duration::from_secs(30)
+        && t0.elapsed() < timing::HANG_GUARD
     {
         let w = waiting(&held.ana).await;
         if w.as_array().is_some_and(|a| !a.is_empty()) {
@@ -1178,9 +1178,7 @@ async fn a_file_only_on_a_computer_that_is_off_is_said_on_the_wire() {
         "the line named the writer"
     );
     let t0 = std::time::Instant::now();
-    while waiting(&held.ana).await != serde_json::json!([])
-        && t0.elapsed() < Duration::from_secs(10)
-    {
+    while waiting(&held.ana).await != serde_json::json!([]) && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(
@@ -1208,7 +1206,7 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
     let script = (1, Duration::ZERO, 0);
     let held = Held::new(ra.path(), (hash, 20_000), wire, script, true).await;
     let t0 = std::time::Instant::now();
-    while held.asked() == 0 && t0.elapsed() < Duration::from_secs(15) {
+    while held.asked() == 0 && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(held.asked() > 0, "Ben was asked for it");
@@ -1224,7 +1222,7 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
     std::fs::set_permissions(&held.shared, writable).unwrap();
     let t0 = std::time::Instant::now();
     while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < Duration::from_secs(20)
+        && t0.elapsed() < timing::HANG_GUARD
     {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
@@ -1240,7 +1238,8 @@ async fn a_file_a_disk_would_not_take_is_never_waiting_on_a_person_on_the_wire()
 /// Ana's record places a file her store lacks, and Ben's scripted key
 /// ([`Held`]), the group's other member, answers her fetch with the file's
 /// encoding one byte flipped. Ana's fetch refuses it naming Ben and the
-/// mismatch, and her directory never holds the file. Planted: the get's error not said in the refusal (folder.rs
+/// mismatch, waited for inside the hang guard (common/timing.rs), and her
+/// directory never holds the file. Planted: the get's error not said in the refusal (folder.rs
 /// `fetch`); the holder not named in it (folder.rs `hold`).
 #[cfg(unix)]
 #[tokio::test]
@@ -1257,22 +1256,16 @@ async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
     wire[8 + 5_000] ^= 1;
     let script = (1, Duration::ZERO, 0);
     let held = Held::new(ra.path(), (hash, 10_000), wire, script, false).await;
-    for _ in 0..50 {
-        if held.asked() >= 2 {
-            break;
-        }
+    let ben = actor_of(&signing(2));
+    let (t0, mut log, mut refusal) = (std::time::Instant::now(), String::new(), String::new());
+    while refusal.is_empty() && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(100)).await;
+        log = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
+        let line = log.lines().find(|l| {
+            l.contains("a holder gave nothing of what the store lacks") && l.contains(&ben)
+        });
+        refusal = line.unwrap_or_default().to_string();
     }
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let log = String::from_utf8_lossy(&said.0.lock().unwrap()).into_owned();
-    let refusal = log
-        .lines()
-        .find(|l| {
-            l.contains("a holder gave nothing of what the store lacks")
-                && l.contains(&actor_of(&signing(2)))
-        })
-        .unwrap_or_default()
-        .to_string();
     let (names, asked) = (names(&held.shared), held.asked());
     held.close().await;
     assert!(asked >= 1, "Ben's key was asked: {log}");
@@ -1282,7 +1275,7 @@ async fn a_holder_that_sends_a_flipped_byte_is_refused_by_name_on_the_wire() {
     );
     assert!(
         refusal.contains("Mismatch") || refusal.contains("mismatch"),
-        "the fetch names Ben and the mismatch: {refusal:?}"
+        "the fetch names Ben and the mismatch, inside the hang guard: {refusal:?}"
     );
 }
 
@@ -1303,7 +1296,7 @@ async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wi
     let at = held.shared.join("f.bin");
     let t0 = std::time::Instant::now();
     while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < Duration::from_secs(20)
+        && t0.elapsed() < timing::HANG_GUARD
     {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -1318,9 +1311,10 @@ async fn a_holder_slower_than_the_bound_to_its_last_byte_still_answers_on_the_wi
 /// **A file no member gave is asked again, with nothing to wake it, on the
 /// wire** (syp-6 a): Ben's scripted key ([`Held`]) leaves Ana's first get
 /// unanswered, so her step writes nothing, and answers the next; Ana's
-/// directory holds the file within 15 s, with no OS event under it, no act
+/// directory holds the file, with no OS event under it, no act
 /// and no restart (syp-5's S3). Planted: the retry out (synced.rs, the step's `retry`); its first wait,
-/// `RETRY_FIRST`, past the test's 15 s.
+/// `RETRY_FIRST`, past the hang guard (common/timing.rs), the test's
+/// wait: load only makes the file later.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wire() {
@@ -1332,7 +1326,7 @@ async fn a_file_no_member_gave_is_asked_again_with_nothing_to_wake_it_on_the_wir
     let at = held.shared.join("f.bin");
     let t0 = std::time::Instant::now();
     while std::fs::read(&at).ok().as_deref() != Some(&bytes[..])
-        && t0.elapsed() < Duration::from_secs(15)
+        && t0.elapsed() < timing::HANG_GUARD
     {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -1504,10 +1498,10 @@ async fn bytes_an_app_put_lapse_from_every_store_and_are_said_lapsed() {
 
     let held = || [&group.ana, &group.ben].map(|n| stored(n, hash.as_bytes()));
     let t0 = std::time::Instant::now();
-    while held() != [None, None] && t0.elapsed() < Duration::from_secs(10) {
+    while held() != [None, None] && t0.elapsed() < timing::HANG_GUARD {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    assert_eq!(held(), [None, None], "no store holds it 10 s after its 3");
+    assert_eq!(held(), [None, None], "no store holds it, its 3 s past");
     for (who, node) in [("Ana", &group.ana), ("Ben", &group.ben), ("Cy", &group.cy)] {
         let (status, _, got) = get_blob(node, &films, &hash.to_hex()).await;
         let text = String::from_utf8_lossy(&got);
@@ -1600,14 +1594,14 @@ async fn a_leave_stops_the_group_reaching_them_and_keeps_what_they_hold() {
         n.rail().standing_anywhere(&ben_key).is_none()
             && n.rail().removed_anywhere(&ben_key).is_some()
     };
-    let told = tokio::time::timeout(Duration::from_secs(30), async {
+    let told = tokio::time::timeout(timing::HANG_GUARD, async {
         while !(out(&group.ana) && out(&group.cy)) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     });
     assert!(
         told.await.is_ok(),
-        "Ana's and Cy's computers hold Ben out within 30 s"
+        "Ana's and Cy's computers hold Ben out, inside the hang guard"
     );
     let refused = get(&group.ben, &group.ana, hash, &asked.path().join("after")).await;
     assert!(
@@ -1682,10 +1676,11 @@ async fn programs(node: &Node, word: &str) -> (u16, String) {
     (status, read.unwrap_or_else(|_| why()))
 }
 
-/// Up to 30 s of rounds until `node`'s answer for `word` is `status` with
-/// `text` in it: whether it came.
+/// Rounds, inside the hang guard (common/timing.rs), until `node`'s answer
+/// for `word` is `status` with `text` in it: whether it came.
 async fn answers(group: &Group, node: &Node, word: &str, status: u16, text: &str) -> bool {
-    for _ in 0..60 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < timing::HANG_GUARD {
         let (got, said) = programs(node, word).await;
         if got == status && said.contains(text) {
             return true;

@@ -344,6 +344,8 @@ for (const keysLost of [false, true]) {
     // sent to its start page.
     assert.equal(run.unheld.status, 503);
     assert.equal(run.unheld.headers.get('x-svrngs-refused'), 'pass');
+    // The fix, in its one set of words (lend.js `unheld`).
+    assert.equal(await run.unheld.clone().text(), 'Open this again from your group’s page.');
     assert.equal(run.sent.status, 302);
     assert.equal(
       `${run.back.origin}${run.back.pathname}${run.back.search}`,
@@ -976,16 +978,67 @@ test('a tab whose lend’s computer did not answer is shown its person’s windo
   assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8');
   const html = await res.text();
   assert.equal(/<title>(.*)<\/title>/.exec(html)?.[1], 'cy’s window is dark');
+  // What stopped, why (it may be off), and what to do: it opens again once
+  // it answers, and Try again reloads this address (`href=""`).
   for (const words of [
     'cy’s computer didn’t answer, so cy’s shelf can’t open right now.',
+    'It may be off, and it opens again once it answers.',
+    '<a href="">Try again</a>',
     'Goodnight from cy.',
   ])
     assert.ok(html.includes(words), `the page lacks ${words}`);
+  // Never that it sleeps, nor since when (DESIGN §3, "Who went off is never a line").
+  assert.doesNotMatch(html.replace(/<!--[^]*?-->/g, ''), /asleep|sleeping|since/i);
   // Asleep past the dial's cap, it is not dialled again (lend.js
   // `doorAnswer`), so the tab waits one cap: DIAL_WITHIN, which the
   // computer's `lend_origin::a_lend_s_computer_asleep_is_said_away_within_the_cap`
   // holds, web/src/lib.rs:36 dialling by the same dial.rs.
   assert.deepEqual(worker.dialled, ['cy']);
+});
+
+// A tab whose pass the door refused (`pass`, door.rs `holder_of`) is sent
+// to its start page with `&again`, which asks the group's page for another
+// (lend.js `redirected`, open.js); a page's own request is given the
+// door's refusal as it came, never a redirect it cannot follow.
+test('a tab whose pass the door refused goes to its start page to ask for another', async () => {
+  const worker = lendWorker({
+    lends: [page],
+    door: () =>
+      new Response('page is not open to you here', {
+        status: 403,
+        headers: { 'x-svrngs-refused': 'pass' },
+      }),
+  });
+  const tab = await worker.fetched(`${ORIGIN}/x`, undefined, navigating(`${ORIGIN}/x`));
+  assert.equal(tab.status, 302);
+  assert.equal(tab.headers.get('location'), `${ORIGIN}/open.html?v=__VERSION__&for=${OWN}&again`);
+  const part = await worker.fetched(`${ORIGIN}/x`);
+  assert.equal(part.status, 403);
+  assert.equal(part.headers.get('x-svrngs-refused'), 'pass');
+});
+
+// One of the page's files neither saved nor fetched, offline: the person is
+// told what to do (lend.js `saved`), never a bare network error.
+test('a page file this phone never saved, offline, says to open it once while online', async () => {
+  const saved = runInNewContext(
+    `${constant(LEND, 'PLAIN')}${constant(LEND, 'REFUSED')}${constant(LEND, 'say')}${defined(LEND, 'saved')}\nsaved`,
+    {
+      SITE: '/',
+      store: { CACHE: 'c', savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__` },
+      caches: { open: async () => ({ match: async () => undefined }) },
+      fetch: async () => {
+        throw new TypeError('Load failed');
+      },
+      trace: () => {},
+      URL,
+      String,
+      Response,
+    },
+  );
+  const res = await saved(new Request(`${ORIGIN}/open.html?v=__VERSION__`));
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('x-svrngs-refused'), 'away');
+  assert.equal(await res.text(), 'This phone has not saved this app. Open it once while online.');
 });
 
 // The shim carries a page's WebSocket to the worker (shim.js), which asks

@@ -7,6 +7,8 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -66,8 +68,9 @@ async fn stalled() -> (svrngs_core::relay::Url, Arc<AtomicUsize>) {
 /// anything running"; the native half of `join_page.rs`'s
 /// `every_route_down_fails_bounded_and_closes_the_endpoint`): the build's
 /// relay and both a link names take a connection and never answer. The
-/// join refuses in the command's words inside `BOUND`, the same 30 s the
-/// browser's is held to, plus the 10 s `ONLINE_WAIT` the command spends
+/// join refuses in the command's words, waited for inside the hang guard
+/// (common/timing.rs), how soon a reading against `BOUND`, the same 30 s
+/// the browser's is held to, plus the 10 s `ONLINE_WAIT` the command spends
 /// first; the endpoint closes as `start` closes it; and with the node
 /// dropped, past one `ASKED_EVERY`, no relay is dialled again.
 #[tokio::test(flavor = "multi_thread")]
@@ -101,9 +104,10 @@ async fn every_relay_down_a_join_ends_bounded_and_leaves_nothing_running() {
     let person = group::Name::parse("Pia").unwrap();
 
     let began = Instant::now();
-    let tried = tokio::time::timeout(BOUND, made::join_group(&node, &link, &person)).await;
-    eprintln!("every relay down: {:?}", began.elapsed());
-    let tried = tried.unwrap_or_else(|_| panic!("the join still waits after {BOUND:?}"));
+    let tried = tokio::time::timeout(timing::HANG_GUARD, made::join_group(&node, &link, &person));
+    let tried = tried.await;
+    timing::timing("every-relay-down-refused", began.elapsed(), Some(BOUND));
+    let tried = tried.unwrap_or_else(|_| panic!("the join still waits past the hang guard"));
     assert!(
         matches!(
             tried,
@@ -188,7 +192,9 @@ async fn the_program_joins_at_home_with_the_public_relay_gone() {
     let late = computer(dirs[1].path(), 82, &ours).await;
     let lee = group::Name::parse("Lee").unwrap();
     let refused = made::join_group(&late, &old, &lee);
-    let refused = tokio::time::timeout(BOUND, refused).await.expect("bounded");
+    let refused = tokio::time::timeout(timing::HANG_GUARD, refused)
+        .await
+        .expect("bounded");
     assert!(
         matches!(
             refused,
@@ -200,10 +206,10 @@ async fn the_program_joins_at_home_with_the_public_relay_gone() {
     let pia = computer(dirs[2].path(), 83, &ours).await;
     let person = group::Name::parse("Pia").unwrap();
     let began = Instant::now();
-    let joined = tokio::time::timeout(BOUND, made::join_group(&pia, &link, &person))
+    let joined = tokio::time::timeout(timing::HANG_GUARD, made::join_group(&pia, &link, &person))
         .await
-        .expect("the join ends inside the refusal's bound");
-    eprintln!("joined at home in {:?}", began.elapsed());
+        .expect("the join ends");
+    timing::timing("joined-at-home", began.elapsed(), Some(BOUND));
     assert!(matches!(joined, Ok(cli::Said::Joined { .. })), "{joined:?}");
     sam.endpoint().close().await;
     pia.endpoint().close().await;

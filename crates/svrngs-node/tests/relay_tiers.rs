@@ -15,6 +15,8 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::future::Future as _;
 use std::net::SocketAddr;
@@ -69,7 +71,7 @@ async fn a_dial_reaches_a_member_at_a_relay_this_computer_does_not_hold() {
         bind(2, u2.clone()).await.unwrap(),
     );
     for e in [&ada, &bo] {
-        tokio::time::timeout(Duration::from_secs(10), e.online())
+        tokio::time::timeout(timing::HANG_GUARD, e.online())
             .await
             .expect("online");
     }
@@ -92,7 +94,7 @@ async fn a_dial_reaches_a_member_at_a_relay_this_computer_does_not_hold() {
         |url: &str| EndpointAddr::new(ada.id()).with_relay_url(url.parse::<RelayUrl>().unwrap());
     let missed = tokio::time::timeout(Duration::from_secs(3), bo.connect(dial(&u2), &alpn)).await;
     assert!(!matches!(missed, Ok(Ok(_))), "control: Ada is not at R2");
-    let reached = tokio::time::timeout(Duration::from_secs(10), bo.connect(dial(&u1), &alpn)).await;
+    let reached = tokio::time::timeout(timing::HANG_GUARD, bo.connect(dial(&u1), &alpn)).await;
     assert!(
         matches!(reached, Ok(Ok(_))),
         "Bo reaches Ada at R1: {reached:?}"
@@ -457,30 +459,51 @@ async fn the_door_says_which_relay_carried_an_action() {
 }
 
 /// **A relay with a tiny rate throttles a lender for real** (share-refusal;
-/// RELAY_COMMONS design 3, "The signal" and "The refusal"): an open relay
-/// held to a megabyte a second with a 64 KiB burst, a member pulling a
-/// range through it, so the lender's own endpoint is the connection the
-/// relay reports rate limited (iroh's `relay_conns_ratelimited`, read by
-/// `Host::watch_share`); the door then answers the next range over that
-/// relay `429`, `x-svrngs-refused: share`, in the design's words, while a
-/// request under the door's line passes. Planted, watched red: `Net::ratelimited`
-/// answering zero, where the range after the pull was served again and the
-/// poll timed out.
+/// RELAY_COMMONS design 3, "The signal" and "The refusal"): an open relay,
+/// a member pulling a range through it while the relay holds each client
+/// to a burst of 1 KiB, less than one QUIC packet, so the lender's own
+/// endpoint is the connection the relay reports rate limited (iroh's
+/// `relay_conns_ratelimited`, read by `Host::watch_share`) however slowly
+/// a loaded host sends: a bucket that refills only to its burst is spent
+/// by any one packet, not by a rate a host has to keep up. The limit is
+/// lifted once the lender is told, so the pull ends; the door then
+/// answers the next range over that relay `429`, `x-svrngs-refused:
+/// share`, in the design's words, while a request under the door's line
+/// passes. Planted, watched red: `Net::ratelimited` answering zero, where
+/// the range after the pull was served again and the poll timed out.
 #[tokio::test]
 async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_range() {
     let (said, _heard) = common::heard("share=debug");
-    let mut held = RelayServer::new("127.0.0.1:0".parse::<SocketAddr>().unwrap());
-    let mut share = ClientRateLimit::new(NonZeroU32::new(1_000_000).unwrap());
-    share.max_burst_bytes = NonZeroU32::new(64 * 1024);
-    held.limits.client_rx = Some(share);
-    let (_relay, url) = relay(held).await;
+    let any = "127.0.0.1:0".parse::<SocketAddr>().unwrap();
+    let (server, url) = relay(RelayServer::new(any)).await;
     let (_dir, node, dialer, conn, label) = sam_reaches_ada_at(&url, 256 * 1024).await;
-    // The pull: its bytes go up through the relay until the bucket is spent.
-    let pulled = ask(&conn, &label, "Range: bytes=0-\r\n").await;
+    let mut share = ClientRateLimit::new(NonZeroU32::new(16 * 1024).unwrap());
+    share.max_burst_bytes = NonZeroU32::new(1024);
+    let limits = server.relay_service().expect("a relay serves");
+    limits.set_client_rate_limit(Some(share));
+    // The pull: its first packet up through the relay spends the bucket.
+    // Read off the endpoint itself, apart from `Net::ratelimited`, the
+    // product's reader, which the 429 below judges.
+    let counted = || {
+        (node.endpoint().metrics().socket)
+            .relay_conns_ratelimited
+            .get()
+    };
+    let told = async {
+        let told = tokio::time::timeout(timing::HANG_GUARD, async {
+            while counted() == 0 {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+        told.await
+            .expect("the lender's endpoint never counted a rate-limit report from the relay");
+        limits.set_client_rate_limit(None);
+    };
+    let (pulled, ()) = tokio::join!(ask(&conn, &label, "Range: bytes=0-\r\n"), told);
     assert!(pulled.starts_with("HTTP/1.1 206"), "{pulled}");
     assert!(pulled.len() > 256 * 1024, "whole: {}", pulled.len());
     // The next range is refused once the watch, each second, has read the report.
-    let refused = tokio::time::timeout(Duration::from_secs(30), async {
+    let refused = tokio::time::timeout(timing::HANG_GUARD, async {
         loop {
             let answered = ask(&conn, &label, "Range: bytes=0-\r\n").await;
             if answered.starts_with("HTTP/1.1 429") {
@@ -815,7 +838,7 @@ async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportCo
     let (finish, held) = tokio::sync::watch::channel(false);
     let label = lent_to_sam(&node, serving_each(part, held).await);
     let dialer = sam_dialer(&url, paths).await;
-    tokio::time::timeout(Duration::from_secs(45), connection_credit(&url, &dialer))
+    tokio::time::timeout(timing::HANG_GUARD, connection_credit(&url, &dialer))
         .await
         .expect("the credit probe must make progress over the relay");
     let at = EndpointAddr::new(node.endpoint().id()).with_relay_url(url.parse().unwrap());
@@ -830,7 +853,7 @@ async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportCo
         send.write_all(head(range).as_bytes()).await.unwrap();
         (send, recv)
     };
-    tokio::time::timeout(Duration::from_secs(45), async {
+    tokio::time::timeout(timing::HANG_GUARD, async {
         let (_first, mut first) = ask("bytes=0-").await;
         let (_second, mut second) = ask(&format!("bytes={part}-")).await;
         async fn started(stream: &mut iroh::endpoint::RecvStream) {

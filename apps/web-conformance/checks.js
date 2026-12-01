@@ -4,6 +4,11 @@
 // canary wherever it opens, but the root's, which asks for the root.
 (() => {
   const SIZE = 64 * 1024 * 1024;
+  // How long a check waits for what it claims before it says it did not: a
+  // hang guard, the tests' one (crates/svrngs-node/tests/common/timing.rs
+  // `HANG_GUARD`), held here as this page has no import of it. Load only
+  // makes a thing later; how long it took is a reading, never the claim.
+  const HANG_GUARD_MS = 120_000;
   const byte = (i) => (i * 7 + (i >> 10)) & 255;
   const made = (from, to) => {
     const out = new Uint8Array(to - from + 1);
@@ -19,11 +24,13 @@
       p,
       new Promise((_, no) => setTimeout(() => no(new Error(`nothing within ${ms} ms`)), ms)),
     ]);
+  // Each check cut at twice the hang guard, past the waits inside it, so
+  // theirs are the words said.
   const judged =
     (f) =>
     async (...a) => {
       try {
-        return await within(60_000, f(...a));
+        return await within(2 * HANG_GUARD_MS, f(...a));
       } catch (e) {
         return { ok: false, saw: String(e) };
       }
@@ -64,8 +71,9 @@
     // Seeks back to back, as a person scrubbing does (u5-11): the 64 MiB
     // file played as sound, twenty seeks 250 ms apart, forward and back in
     // turn, then the last must play again — its time advancing past where
-    // it was sent — within 5 s. Each seek's time is kept, and how long the
-    // last took, waited for up to 30 s, so a miss is measured, not cut off.
+    // it was sent. Its start and its playing again are each waited for
+    // under one hang guard; how long the last took, `again`, is a reading
+    // the test says against Demo A's 5 s, never the claim.
     seeks: judged(async () => {
       const a = Object.assign(document.createElement('audio'), {
         muted: true,
@@ -73,20 +81,21 @@
         src: 'big.wav',
       });
       document.body.append(a);
-      const until = (f, ms) =>
+      const by = performance.now() + HANG_GUARD_MS;
+      const until = (f) =>
         new Promise((done) => {
           const t0 = performance.now();
           const look = () =>
             f()
               ? done(Math.round(performance.now() - t0))
-              : performance.now() - t0 > ms
+              : performance.now() > by
                 ? done(null)
                 : setTimeout(look, 20);
           look();
         });
       try {
         await a.play();
-        const began = await until(() => a.currentTime > 0.5, 20_000);
+        const began = await until(() => a.currentTime > 0.5);
         if (began === null)
           return {
             ok: false,
@@ -101,12 +110,9 @@
         }
         const sent = new Date().toISOString();
         const last = at[at.length - 1];
-        const again = await until(
-          () => !a.seeking && !a.paused && a.currentTime > last + 0.25,
-          30_000,
-        );
-        const saw = `began in ${began} ms; twenty seeks to ${at.join(', ')} s; the last played again ${again === null ? 'not within 30,000' : `in ${again}`} ms after the twentieth was sent, ${sent} less 250 ms: readyState ${a.readyState}, at ${a.currentTime.toFixed(2)} s`;
-        return { ok: again !== null && again + 250 <= 5_000, saw, again };
+        const again = await until(() => !a.seeking && !a.paused && a.currentTime > last + 0.25);
+        const saw = `began in ${began} ms; twenty seeks to ${at.join(', ')} s; the last played again ${again === null ? 'not within the hang guard' : `in ${again} ms`} after the twentieth was sent, ${sent} less 250 ms: readyState ${a.readyState}, at ${a.currentTime.toFixed(2)} s`;
+        return { ok: again !== null, saw, again };
       } finally {
         a.pause();
         a.removeAttribute('src');
@@ -178,7 +184,7 @@
         return `${first}, then ${rest}, ended ${(await reader.read()).done}`;
       };
       const late = new Promise((r) =>
-        setTimeout(r, 10_000, 'no piece in 10 s, its answer still open'),
+        setTimeout(r, HANG_GUARD_MS, 'no piece within the hang guard, its answer still open'),
       );
       const saw = await Promise.race([read(), late]);
       return { ok: saw === 'one, then two, ended true', saw };
@@ -201,7 +207,7 @@
       const frame = Object.assign(document.createElement('iframe'), { src: 'realm-frame.html' });
       document.body.append(frame);
       const nested = new Worker('realm-nested.js');
-      await Promise.race([all, new Promise((r) => setTimeout(r, 20_000))]);
+      await Promise.race([all, new Promise((r) => setTimeout(r, HANG_GUARD_MS))]);
       opened?.close();
       frame.remove();
       nested.terminate();

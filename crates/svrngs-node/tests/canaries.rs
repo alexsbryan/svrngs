@@ -10,6 +10,9 @@
 //! fails: one that never ran has not passed (AGENTS.md 6).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#[path = "common/timing.rs"]
+mod timing;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -28,10 +31,12 @@ fn no_seed(_: &Path) -> Result<Option<String>, String> {
 }
 
 /// `seed`'s computer over `dir` on `wire`, its record API on a loopback
-/// port of its own.
+/// port of its own, its own round once a day: past the canary's wait (the
+/// hang guard), so only a round an append woke carries it there.
 async fn start(wire: &Wire, seed: u8, dir: &tempfile::TempDir) -> Node {
+    const A_DAY: Duration = Duration::from_secs(86_400);
     let (dir, api) = (dir.path().to_path_buf(), "127.0.0.1:0".parse().unwrap());
-    Node::on_wire_listening(wire, dir, signing(seed), no_seed, api)
+    Node::on_wire_listening(wire, dir, signing(seed), no_seed, api, A_DAY)
         .await
         .expect("a node starts")
 }
@@ -80,9 +85,9 @@ async fn computers(dirs: &[tempfile::TempDir; 4]) -> Vec<Node> {
         }
     }
     for n in &nodes[1..] {
-        tokio::time::timeout(Duration::from_secs(30), n.round())
+        tokio::time::timeout(timing::HANG_GUARD, n.round())
             .await
-            .expect("a round finishes");
+            .expect("a round finishes inside the hang guard");
         assert_eq!(
             nodes[0].rail().digest(GROUP).unwrap(),
             n.rail().digest(GROUP).unwrap(),

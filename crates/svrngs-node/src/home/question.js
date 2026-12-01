@@ -59,7 +59,13 @@
  * @property {boolean} [for_programs] its lender's choice that it is for
  *   programs: its cell leads with Play and the address it copies
  * @property {'udp' | 'tcp' | null} [raw] a port's own bytes, not a page's
+ * @property {{ back: { at: number } | 'done' | null, held: Held }} [mine] its
+ *   lender using it themselves, as the node decided (door/mine.rs `listed`):
+ *   `back` null when that can't be read
+ * @property {Held} [holds] what I'm using it would do now, in `/lent` alone
  */
+
+/** What a lender's hold does to others (lend/mine.rs `Held`). @typedef {'lock' | { place: number }} Held */
 
 /**
  * When someone joined: the group's maker started it, everyone else joined
@@ -599,3 +605,46 @@ export const opens = (lend) =>
  */
 export const notRunning = (lend, words = ' Not running now.') =>
   lend.answering === false ? words : '';
+
+/**
+ * A Unix second as this reader's clock says it: "9:00 PM" today, "tomorrow
+ * at 9:00 PM", else its day first, "Wed, Dec 2 at 9:00 PM".
+ * @param {number} at
+ */
+export const clock = (at) => {
+  const when = new Date(at * 1000);
+  const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const midnight = (/** @type {Date} */ date) => new Date(date).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(when) - midnight(new Date())) / 86_400_000);
+  if (days === 0) return time;
+  if (days === 1) return `tomorrow at ${time}`;
+  const date = when.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${date} at ${time}`;
+};
+
+/**
+ * The time typed, "HH:MM", as the next instant it names after `now`, in
+ * Unix seconds: today's, else tomorrow's.
+ * @param {string} typed
+ */
+export const nextAt = (typed, now = new Date()) => {
+  const [hour = 0, minute = 0] = typed.split(':').map(Number);
+  const picked = new Date(now);
+  picked.setHours(hour, minute, 0, 0);
+  if (picked <= now) picked.setDate(picked.getDate() + 1);
+  return Math.floor(picked.getTime() / 1000);
+};
+
+/**
+ * What a member is told of a lend its lender is using (LENDER_HOLD §3.7),
+ * from the node's decision, else nothing.
+ * @param {Pick<Lend, 'mine' | 'person'>} lend
+ */
+export const inUse = ({ mine, person }) => {
+  if (mine === undefined) return '';
+  if (mine.held !== 'lock') return ` ${person} is using one of its ${mine.held.place + 1} places.`;
+  const at = typeof mine.back === 'object' && mine.back !== null ? mine.back.at : null;
+  return at !== null
+    ? ` ${person} is using it. Try again after ${clock(at)}.`
+    : ` ${person} is using it.`;
+};

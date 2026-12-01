@@ -17,13 +17,13 @@
 ## 1. What svrngs is
 
 **The architecture, in one breath:** a mesh of nodes addressed by their
-keys, where any node can play any of a few roles: a replica of a group's
-log, a lender of an endpoint, a client, or a relay. Only two things cross a
-connection: entries in a group's log, gossiped among its replicas and sealed
-to some keys when they're private, and requests to a node's endpoint with
-the asker's key attached. Every shared state is each replica folding the same
-log, and anything a node or code does for someone (read an entry, append
-one, reach an endpoint) is a capability that someone's key granted.
+keys. A group's computers exchange signed entries and derive membership
+from the record. They also sync folder bytes and, among the computers that
+keep an app's database, exchange its changesets. A node answers authorized
+requests from that state or forwards them to a local service its lender
+approved. The group decides standing, the person grants use in their name,
+and the lender sets the terms of their own service. A relay carries traffic
+without making those decisions.
 
 Every rule below follows from that. An entry's author is its signer;
 replicas only carry: a phone signs its own acts and a computer its own
@@ -32,9 +32,9 @@ person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
 kind of app it is. Both pages list each under "What acts as you" (§3).
-Sealing is not built yet (PLAN §2). The same shape in a person's nouns,
-with the layer each feature lands on and each place today's product
-departs from it, is `docs/MODEL.md`.
+Sealing group entries to selected keys is not built yet (PLAN §2).
+[`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
+through examples.
 
 **For people:** *keep talking where you talk; keep what your group owns —
 money, plans, files, the library — on your own computers, not a platform's.*
@@ -202,7 +202,19 @@ start of their id; with none it is refused with that command, never lent
 to all. `svrngs unshare <lend> --group <group>` takes just those groups
 away, its secret, sign-in and choices kept (on a legacy lend, lent to
 no group yet, it is refused and says so); bare `unshare` stops lending
-it. Every change to a declaration — its groups, its limit, turning on
+it, for good. *A lend is its lender's first* (svrn-docs LENDER_HOLD.md):
+"I'm using it" on its row, or `svrngs mine <lend> [--for 1h | --done]`,
+keeps a hold beside the declaration, `mine/<lend>.json`, never in it, so
+groups, keys and limit are untouched; its end is the lender's pick, an
+hour, a time or until they say, and once it passes the lend is shared
+again with nothing to do, the door reading the hold at each request
+(`lend::mine`). What it does is decided once, from the limit
+(`lend::Held::of`): with none, or 1, others wait, and what they had open
+is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
+one place and others share the rest. Who waits is decided by how the
+door resolved the request: the lender's own person never; a key's and a
+guest's always (`door::mine`). A declaration written where none was
+clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back
 what another narrowed; one made while another holds it is refused, busy
@@ -451,7 +463,7 @@ start time. Share grants it only with the svrngs door's own login
 registration verified too; an approval does not ask that. The CLI parses the
 door's login plist and checks that its `EnvironmentVariables.SVRNGS_DIR`
 names the same canonical data directory; only a parsed plist without that
-key may use `~/.svrngs` (`cli.rs` `kept_over`). The grant pins
+key may use `~/.svrngs` (`login.rs` `kept_over`). The grant pins
 the label and plist hash. The same door check at Share and renewal requires
 every listener holder and the connection taker to trace to the current
 agent PID and start time. The name alone never confers access. Mac
@@ -602,8 +614,8 @@ connection's code, or at a lend's address by Play (above) (`crates/svrngs-node/s
 code is single-use and gone in a minute. Its GET serves fixed bootstrap
 code; an own-origin POST
 redeems it, and the bootstrap imports the returned HMAC key as a
-nonextractable key in that origin's IndexedDB. `svrngs open`, install.sh's
-opener and the home page's `/to` mint these opens. Cookies authorize nothing:
+nonextractable key in that origin's IndexedDB. `svrngs open`, the opener
+svrngs puts in place and the home page's `/to` mint these opens. Cookies authorize nothing:
 a different port on the same hostname shares cookies, not origin storage.
 
 **An open's code lets in only a browser this account runs.** Any account
@@ -1117,7 +1129,19 @@ holds it, the command succeeds with the home address read from the kept API
 port and says to run `svrngs open`, without launching a browser. A missing
 or unreadable address is refused rather than guessed. `svrngs open` starts
 svrngs where none runs, as `restart` does, and waits for it; so the one
-line a person reads opening svrngs is their page's. The address
+line a person reads opening svrngs is their page's. The first time, a
+svrngs that a package or the pasted line installed, with nothing keeping
+it at login, keeps itself: it writes its LaunchAgent on macOS or its
+`systemd --user` unit on Linux, naming the program as the person's PATH
+has it, and the opener that runs `svrngs open`, loads the entry, and says
+so (`login.rs`). An entry over this data directory that is not loaded, it
+loads; one over another data directory it never writes over; and a build
+someone runs by hand, with no package's marker and no record of the line,
+keeps nothing. The LaunchAgent runs the program only while it is
+there and is started again only after an exit that is not 0, as the
+systemd unit is; with the program gone, as after a package manager
+removed it, launchd stops trying, and the opener offers to remove itself
+and the entry, which only the person's yes does. The address
 alone grants no session; `open` remains the authenticated way into the page.
 A browser with none is refused with what that is and how to let it in:
 `svrngs open --print` shows an open and launches nothing, for a browser that
@@ -1131,7 +1155,15 @@ one whose lock and token are this data directory's, as on Ctrl-C, its node
 closed and its lock let go; svrngs signals no program. Once the lock is
 free it starts this program over the data directory apart from its
 terminal, its words in `svrngs.log` as the login service's are. Either way
-it says, once svrngs answers as this build, that it runs. A svrngs too old
+it says, once svrngs answers as this build, that it runs. A svrngs just
+started is waited for by what it is doing, never by a clock alone
+(`cli.rs` `up`): while it is alive and has not answered, the command says
+every five seconds that svrngs is starting, with its log's last line; once
+it has stopped, which a program started by hand says by exiting and a
+login entry by what launchd or systemd says of it (`login.rs` `stopped`),
+the command ends at once with that and the log's last lines. Only a svrngs
+still alive and silent after five minutes ends the wait by the clock, and
+the command says so. The pasted line waits by this alone. A svrngs too old
 to take the ask, with no token or no such route, still holds the lock; the
 command says the one step that stops it.
 
@@ -1157,7 +1189,9 @@ words of her 40 there, and pasted Kim's link into the other box,
 `demo/xenia/findings/wordy-home.md`). Each group is shown as soon as its people are read, and what they lend
 is added once each computer has answered or not, so a computer asleep holds
 back only that list. After a write of its own, and when it comes back on
-screen, it reads your groups again and draws what changed where it is,
+screen, a tab shown again or the browser's window in front again (the
+Terminal a group's line was pasted in says no `visibilitychange` when it
+only covered it), it reads your groups again and draws what changed where it is,
 saying it reads them meanwhile; nothing reloads it (`home.js` `again`,
 `visible`; §5, "The pages draw one way"). Each group is headed by its name, who made it and since
 when this computer has held it, so two of one name are told apart, in a colour
@@ -1713,7 +1747,14 @@ or change the server for everyone (`/slots`, `/v1/stream`, `/v1/streams`,
 `/v1/chat/completions/control`, `/lora-adapters`, `/metrics`, `/tools`,
 `/cors-proxy`, `/models`). The door refuses a path for every method alike,
 and never changes an answer: llama-server's `/props`, which its chat page
-reads, shows everyone where the model's file is on the lender's disk.
+reads, shows everyone where the model's file is on the lender's disk. A
+request it changes only where a header would have the service do what is
+kept back: the table's `drops:` rows (`share::dropped_of`), read as each
+request is, so a lend made before a row holds to it too, are taken off every
+request, its lender's own too. llama-server's is `x-conversation-id`,
+which its chat page sends and which keeps the model decoding after its asker
+has gone, to be read again from `/v1/stream`, kept back: dropped, a hold's
+cut, a closed tab or the page's Stop frees the model.
 A group writes its own terms as a file in its folder, `programs/<word>.txt`,
 in the table's form (svrn-docs `rings/current/CONTRACTS.md` §2). A lend
 under that word, from `svrngs share` or the home page, has svrngs running
@@ -1726,7 +1767,8 @@ wrote them, before it lends; the press after posts back the text it drew,
 and the lend keeps that, so a file edited in between changes nothing. How
 apps read a lend on the home page follows its groups' terms read then, or
 says why they can't be read. For a word
-svrngs ships, a group's file may only add `keeps:` and `sends:`. Its `accounts:` and
+svrngs ships, a group's file may only add `keeps:` and `sends:`, and no
+group's file says `drops:`. Its `accounts:` and
 `header:` are advice, not terms, and `share` says them as the words of the
 member who wrote the file, in that group. Its port column is not read:
 the file is found by its word, so a port can't name it before the word is
@@ -2093,7 +2135,9 @@ in three homes on Sam's library at once is the normal evening.
   request, with no restart. A person counts while a request of theirs is in
   flight or within 30 s of one (`door/limit.rs`, `WINDOW`); nothing queues.
   Past the limit the door refuses with its reason in a person's words, the
-  figures, and that the number is the lender's to change.
+  figures, and that the number is the lender's to change. While its lender
+  uses it with a limit above 1, the limit others share is one fewer, and a
+  change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
 
@@ -2545,15 +2589,18 @@ number:
   Neither lend's cookie reaches the other's requests, no byte holds either
   secret, and a lent page finds no key it could unseal.
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
-  members and 10,000 acts an idle round costs under 0.1 s of processor. The
-  round's digest, its signatures and the register are each folded from the
-  journal's tail, never rebuilt from the whole journal on each exchange
+  members and 10,000 acts an idle round's digest, its signatures and the
+  register are each folded from the journal's tail, never rebuilt from the
+  whole journal on each exchange, and the round's account of its folds,
+  which no load moves, holds that exactly. Its processor time is a reading
+  against 0.1 s, never a verdict: the median and the cheapest after the
+  first are printed, a warning when over the line
   (`crates/svrngs-node/tests/scale.rs` is the instrument).
 
 WebKit's seeks back to back through a lend are a rate, printed beside the
-same seeks straight at the canary, not a gate. Chromium's are a gate, but on
-a host whose load is past 3 a core (`crates/svrngs-node/tests/browser/load.rs`,
-`BUSY`) a miss is could-not-judge and fails nothing. Tap, a third canary once
+same seeks straight at the canary, not a gate. Chromium's are a gate on
+what happened: the last seek playing again within the hang guard. How long
+it took is a reading against 5 s, never a verdict. Tap, a third canary once
 named, is not built, and nothing runs it.
 
 **The pages draw one way.** The group's page and the home page each have
@@ -2589,8 +2636,9 @@ never in a build. The rules, each with what holds it:
   `machine.test.mjs`).
 - Each read is counted (`ask`), and an older answer is refused by name
   (`late`; `machine.test.mjs`).
-- A page reads again after its own write and when it comes back on screen
-  (`visibilitychange`), and nothing reloads to draw again
+- A page reads again after its own write and when it comes back on screen:
+  `visibilitychange`, or on a computer its window focused again
+  (`ui/view.js` `onBack`); nothing reloads to draw again
   (`crates/svrngs/tests/pages/`, in `check.sh`'s step `pages`).
 - A view is a named component, one a file, named for what it draws, with
   its props a `@typedef`; never a template packed into an object literal.
@@ -3194,13 +3242,16 @@ on mimalloc, since the malloc of zig's musl kept what svrngs freed
   profile a new terminal window reads, and says so;
 - joins the link as `svrngs join` does, and keeps the page it came from in
   `<data dir>/origin`, so a group made on the home page gets https links;
-- keeps svrngs running at login as the person (a LaunchAgent on macOS, a
-  `systemd --user` unit on Linux), and opens the home page.
+- opens the home page with `svrngs open`. svrngs, installed by the line,
+  then keeps itself running at login as the person (a LaunchAgent on
+  macOS, a `systemd --user` unit on Linux) and puts its opener in place,
+  the same code a package's svrngs runs (`login.rs`).
 
 Run again, it updates in place and joins nothing twice. With `--uninstall`
-where the link goes, it stops and takes away what it kept at login, the
-programs and the opener, and keeps the data dir and the profile's PATH line,
-saying each and how to remove it. Before removing svrngs it points to
+where the link goes, it stops and takes away what was kept at login, the
+programs, the opener and the record of what it installed, and keeps the
+rest of the data dir and the profile's PATH line, saying each and how to
+remove it. Before removing svrngs it points to
 **Stop** on the home page, which shows jobs created by Run even without
 a group; afterward, it points to reinstalling. Stop leaves the app's
 setup and files in place. Uninstall leaves those jobs and their data:
@@ -3246,7 +3297,10 @@ checks the release key itself (`packaging/arch`). The updater stages both
 executables before replacing either, installs Keeper first, and records the
 release after both replacements. The daemon's Keeper commands require the
 same release build, so an interrupted replacement can be retried without
-run or lifecycle commands crossing the version boundary. The release
+run or lifecycle commands crossing the version boundary. A package
+replaces both under a svrngs that runs on: that svrngs, its Keeper not
+answering it and another file where it ran from, stops, and what keeps it
+at login starts the new one (`plan/run.rs` `replaced`). The release
 running is never put over itself: when it is the page's and its Keeper is
 missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
 the update puts that Keeper in place alone and nothing restarts. svrngs

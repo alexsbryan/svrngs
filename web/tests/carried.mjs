@@ -20,6 +20,7 @@
 // or its browser is absent; 1 on anything else.
 import { writeFileSync } from 'node:fs';
 import { launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const { context, close } = await launch(args.engine);
@@ -30,12 +31,12 @@ try {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e}`));
   await page.goto(args.url);
   if (args.title)
-    await page.waitForFunction((t) => document.title === t, args.title, { timeout: 30_000 });
+    await page.waitForFunction((t) => document.title === t, args.title, { timeout: HANG_GUARD_MS });
   const words = () => page.locator('body').innerText();
   // Drawn once its first words are not the ones it says while it reads.
   if (args.do)
     await page.waitForFunction(() => !document.body.innerText.includes('…'), null, {
-      timeout: 30_000,
+      timeout: HANG_GUARD_MS,
     });
   const first = await words();
   if (args.ready) writeFileSync(args.ready, '');
@@ -50,7 +51,7 @@ try {
     }
     // `true` ticks the box, which redraws nothing.
     if (value === true) {
-      await page.locator(selector).first().check({ timeout: 30_000 });
+      await page.locator(selector).first().check({ timeout: HANG_GUARD_MS });
       continue;
     }
     if (value !== undefined) {
@@ -59,7 +60,9 @@ try {
     }
     const before = await words();
     await page.locator(selector).first().click();
-    await page.waitForFunction((b) => document.body.innerText !== b, before, { timeout: 30_000 });
+    await page.waitForFunction((b) => document.body.innerText !== b, before, {
+      timeout: HANG_GUARD_MS,
+    });
     after.push(await words());
   }
   console.log(

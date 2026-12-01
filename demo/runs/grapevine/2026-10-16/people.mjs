@@ -25,6 +25,7 @@
 //   node people.mjs
 import { createInterface } from 'node:readline';
 import { arrived, launch } from '../../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 
 const people = {};
 
@@ -61,7 +62,7 @@ async function act(c) {
   const { page } = people[c.who];
   if (c.do === 'goto') {
     // Through an open, where it leads (page.mjs `arrived`), and its answer.
-    const res = (await page.goto(c.url, { timeout: 30_000 }), await arrived(page));
+    const res = (await page.goto(c.url, { timeout: HANG_GUARD_MS }), await arrived(page, HANG_GUARD_MS));
     return { status: res?.status() ?? null, ...(await view(c.who, t0)) };
   }
   if (c.do === 'press') {
@@ -77,8 +78,8 @@ async function act(c) {
     for (const [label, option] of Object.entries(c.select ?? {})) await scope.locator('label').filter({ hasText: new RegExp(`^\\s*${label}\\s`) }).locator('select').first().selectOption({ label: option });
     const said = button.first().locator('xpath=ancestor::form').locator('.said');
     const t1 = Date.now();
-    const reloaded = page.waitForEvent('load', { timeout: 30_000 }).then(() => null);
-    const refused = said.filter({ hasText: /\S/ }).waitFor({ timeout: 30_000 }).then(() => said.textContent());
+    const reloaded = page.waitForEvent('load', { timeout: HANG_GUARD_MS }).then(() => null);
+    const refused = said.filter({ hasText: /\S/ }).waitFor({ timeout: HANG_GUARD_MS }).then(() => said.textContent());
     await button.first().click();
     const words = await Promise.race([reloaded, refused]).catch((e) => `no answer: ${String(e).slice(0, 200)}`);
     return { pressed_ms: Date.now() - t1, said: words, ...(await view(c.who, t0)) };
@@ -90,9 +91,10 @@ async function act(c) {
     for (;;) {
       const text = await page.evaluate(() => document.body.innerText);
       if (has(text, words, gone)) return { met: true, reloads, ...(await view(c.who, t0)) };
-      if (Date.now() - t0 > (c.bound ?? 60) * 1000) return { met: false, reloads, ...(await view(c.who, t0)) };
+      // A step's `bound`, its old bar in s, raised to the hang guard.
+      if (Date.now() - t0 > Math.max((c.bound ?? 0) * 1000, HANG_GUARD_MS)) return { met: false, reloads, ...(await view(c.who, t0)) };
       await new Promise((r) => setTimeout(r, 500));
-      await page.reload({ timeout: 30_000 });
+      await page.reload({ timeout: HANG_GUARD_MS });
       reloads++;
     }
   }

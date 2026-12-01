@@ -26,6 +26,7 @@
 //   node people.mjs
 import { createInterface } from 'node:readline';
 import { arrived, inApp, launch } from '../../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 
 const people = {};
 
@@ -68,8 +69,8 @@ async function shoot(c) {
 
 // The lend's page shown, on a lend's origin, not the group's page.
 async function landed(page, home) {
-  await page.waitForURL((u) => (u.hostname.endsWith('.localhost') || inApp(u)) && u.host !== home, { timeout: 90_000 });
-  await page.waitForFunction(shown, null, { timeout: 90_000 });
+  await page.waitForURL((u) => (u.hostname.endsWith('.localhost') || inApp(u)) && u.host !== home, { timeout: HANG_GUARD_MS });
+  await page.waitForFunction(shown, null, { timeout: HANG_GUARD_MS });
 }
 
 async function act(c) {
@@ -87,13 +88,13 @@ async function act(c) {
     await page.goto(c.link);
     await page.waitForFunction(
       () => !document.getElementById('join').hidden || /good|bad/.test(document.getElementById('status').className),
-      null, { timeout: 90_000 });
+      null, { timeout: HANG_GUARD_MS });
     const asked = await page.evaluate(() => !document.getElementById('join').hidden);
     if (asked) {
       await page.fill('#name', c.name);
       await page.click('#join button');
     }
-    await page.waitForSelector('#status.good, #status.bad', { timeout: 90_000 });
+    await page.waitForSelector('#status.good, #status.bad', { timeout: HANG_GUARD_MS });
     return { ms: Date.now() - t0, asked, status: await page.locator('#status').textContent() };
   }
   if (c.do === 'goto') {
@@ -107,17 +108,17 @@ async function act(c) {
     }
     if (c.wait) await page.goto('about:blank');
     // Through an open, where it leads (page.mjs `arrived`), and its answer.
-    const res = (await page.goto(c.url, { timeout: 90_000 }), await arrived(page, 90_000));
-    if (c.wait) await page.waitForFunction((w) => document.body?.innerText.includes(w), c.wait, { timeout: 90_000 });
-    else if (people[c.who].engine === 'webkit') await page.waitForFunction(shown, null, { timeout: 90_000 }).catch(() => {});
+    const res = (await page.goto(c.url, { timeout: HANG_GUARD_MS }), await arrived(page, HANG_GUARD_MS));
+    if (c.wait) await page.waitForFunction((w) => document.body?.innerText.includes(w), c.wait, { timeout: HANG_GUARD_MS });
+    else if (people[c.who].engine === 'webkit') await page.waitForFunction(shown, null, { timeout: HANG_GUARD_MS }).catch(() => {});
     return view(c.who, res, t0);
   }
   if (c.do === 'follow') {
     const link = page.getByRole('link', { name: c.link, exact: true });
     if (!(await link.count())) return { absent: true, ms: Date.now() - t0, url: page.url() };
     const href = new URL(await link.first().getAttribute('href'), page.url()).href;
-    const res = (await page.goto(href, { timeout: 90_000 }), await arrived(page, 90_000));
-    if (people[c.who].engine === 'webkit') await page.waitForFunction(shown, null, { timeout: 90_000 }).catch(() => {});
+    const res = (await page.goto(href, { timeout: HANG_GUARD_MS }), await arrived(page, HANG_GUARD_MS));
+    if (people[c.who].engine === 'webkit') await page.waitForFunction(shown, null, { timeout: HANG_GUARD_MS }).catch(() => {});
     return { href, ...(await view(c.who, res, t0)) };
   }
   if (c.do === 'lend') {
@@ -133,8 +134,8 @@ async function act(c) {
     for (const sel of c.check ?? []) await page.check(sel);
     const button = page.getByRole('button', { name: c.button, exact: true });
     if (!(await button.count())) return { absent: true, ms: Date.now() - t0, buttons: await page.$$eval('button', (bs) => bs.map((b) => b.textContent)) };
-    const [res] = await Promise.all([page.waitForNavigation({ timeout: 90_000 }), button.first().click()]);
-    await page.waitForFunction(shown, null, { timeout: 90_000 }).catch(() => {});
+    const [res] = await Promise.all([page.waitForNavigation({ timeout: HANG_GUARD_MS }), button.first().click()]);
+    await page.waitForFunction(shown, null, { timeout: HANG_GUARD_MS }).catch(() => {});
     return view(c.who, res, t0);
   }
   return { error: `no such command: ${c.do}` };

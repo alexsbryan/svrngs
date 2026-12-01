@@ -14,7 +14,7 @@ pub(crate) const PREFIX: &str = "svrngs-keeper-"; // keeper's launchd::label wir
 
 #[cfg(target_os = "macos")]
 pub fn door_at_login(pid: Option<u32>) -> Option<()> {
-    registered_agent("sh.svrnme.svrngs", pid).ok().map(|_| ())
+    registered_agent(super::LOGIN_AGENT, pid).ok().map(|_| ())
 }
 
 #[cfg(target_os = "macos")]

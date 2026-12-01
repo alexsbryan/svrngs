@@ -21,7 +21,7 @@ import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { notRunning } from '../question.js?v=__VERSION__';
+import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning } from './keep-running.js?v=__VERSION__';
 import { Borrowing } from './lent-borrow.js?v=__VERSION__';
@@ -238,6 +238,64 @@ function Programs({ lend, doing, send }) {
   return html`<${Tick} on=${Boolean(lend.for_programs)} disabled=${doing.state === 'busy'} change=${change}>${words}<//>`;
 }
 
+// I'm using it (svrn-docs LENDER_HOLD §3.7), beside the fold so it shows
+// with the row closed: first what it will do, as the node decided
+// (`holds`), then its three ends; while held, what it does now, I'm done
+// and Change end time. A time picked is this computer's, the page's clock
+// the node's, and one already past today is tomorrow's, said on its button
+// before it is pressed, and its instant taken when it is (lend-change.js
+// `until`). A hold the node can't read says so, and I'm done stays its way
+// out.
+
+// What a held lend's row says it does now, from the node's decision.
+/** @param {NonNullable<Lend['mine']>} mine */
+const holding = ({ back, held }) => {
+  if (back === null)
+    return 'svrngs can’t read whether you’re using it, so nobody else can open it.';
+  const until = back === 'done' ? 'until you’re done' : `until ${clock(back.at)}`;
+  if (held === 'lock') return `You’re using it. Sharing is paused ${until}.`;
+  return `You’re using one of its ${held.place + 1} places ${until}. Your group can still use the rest.`;
+};
+
+/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Mine({ lend: { name, mine, holds }, state, doing, send }) {
+  if (mine === undefined && holds === undefined) return null;
+  const at = state.until ? nextAt(state.until) : 0;
+  const to = (/** @type {{ at: number } | 'done' | null} */ back) => ({
+    type: 'change',
+    to: { mine: back },
+  });
+  const ends = html`
+    <${Act} words="For an hour" doing=${doing} on=${{ type: 'hour' }} send=${send} />
+    <${Field} words="Until: " name="until" value=${state.until ?? ''} attrs=${{ type: 'time' }} send=${send} />
+    ${at > 0 && html`<${Act} words=${`Until ${clock(at)}`} doing=${doing} on=${{ type: 'until' }} send=${send} />`}
+    <${Act} words="Until I’m done" doing=${doing} on=${to('done')} send=${send} />
+  `;
+  if (!mine) {
+    const does =
+      holds === 'lock'
+        ? `Sharing will pause while you use ${name}.`
+        : 'You’ll keep one place. Your group can still use it.';
+    return html`<details><summary>I’m using it</summary><p>${does}</p>${ends}</details>`;
+  }
+  return html`
+    <p>${holding(mine)}</p>
+    <${Act} words="I’m done" doing=${doing} on=${to(null)} send=${send} />
+    <details><summary>Change end time</summary>${ends}</details>
+  `;
+}
+
+// What a change the node asked about first says (home.rs `change`): its
+// words, Pause sharing, and Cancel.
+/** @param {{ state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Asking({ state: { asking }, doing, send }) {
+  if (!asking) return null;
+  const pause = { type: 'pause', to: asking.to };
+  return html`<p>${asking.words}</p>
+    <${Act} words="Pause sharing" doing=${doing} on=${pause} send=${send} />
+    <${Act} words="Cancel" doing=${doing} on=${{ type: 'changed', why: 'not paused' }} send=${send} />`;
+}
+
 // Whether the lend waits on its lender: an account or key for apps to make,
 // or what answers on its port to approve.
 const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend} */ lend) =>
@@ -294,6 +352,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
           />
           <${Act} words="Let in this many" doing=${doing} on=${{ type: 'many', value }} send=${send} />
           ${letEveryone}
+          <${Asking} state=${state} doing=${doing} send=${send} />
           <${Headers} name=${lend.name} kept=${headers} state=${state} doing=${doing} send=${send} />
           ${signIn}
           ${state.shown && html`<${SigningOn} c=${state.shown} />`}
@@ -301,6 +360,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
         <${Act} words="Stop lending" doing=${doing} on=${{ type: 'change', to: 'stop' }} send=${send} />
         ${state.said}
       </details>
+      <${Mine} lend=${lend} state=${state} doing=${doing} send=${send} />
       <${KeepRunning} lend=${lend} who=${groupNames(lend, groups)} home=${home} />
     </li>
   `;

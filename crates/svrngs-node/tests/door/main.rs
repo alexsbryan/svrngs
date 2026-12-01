@@ -29,6 +29,7 @@ mod common;
 mod key;
 mod lists;
 mod live;
+mod mine;
 #[path = "../common/model.rs"]
 mod model;
 mod newcomer;
@@ -38,6 +39,8 @@ mod on_wire;
 mod origins;
 mod provider;
 mod refusals;
+#[path = "../common/timing.rs"]
+mod timing;
 #[path = "../common/unjudged.rs"]
 mod unjudged;
 
@@ -192,7 +195,7 @@ impl Pair {
         let mut sock = tokio::net::TcpStream::connect(self.bridge).await.unwrap();
         sock.write_all(request).await.unwrap();
         let mut reply = Vec::new();
-        tokio::time::timeout(Duration::from_secs(30), sock.read_to_end(&mut reply))
+        tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut reply))
             .await
             .expect("the door answers")
             .unwrap();
@@ -558,7 +561,7 @@ async fn a_range_is_served_206_and_416_through_the_door_sha_exact() {
     .await
     .unwrap();
     sock.write_all(head).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(20), first)
+    tokio::time::timeout(timing::HANG_GUARD, first)
         .await
         .expect("the service saw no byte of the upload before its tail was sent: the door holds the body")
         .unwrap();
@@ -630,7 +633,7 @@ async fn raw_to(addr: SocketAddr, request: String) -> Reply {
     let mut sock = tokio::net::TcpStream::connect(addr).await.unwrap();
     sock.write_all(request.as_bytes()).await.unwrap();
     let mut reply = Vec::new();
-    tokio::time::timeout(Duration::from_secs(30), sock.read_to_end(&mut reply))
+    tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut reply))
         .await
         .expect("the door answers")
         .unwrap();

@@ -13,7 +13,9 @@ import { html } from '../ui/view.js?v=__VERSION__';
 import { Field } from '../ui/parts.js?v=__VERSION__';
 /** @import { Message, Props } from './page.js?v=__VERSION__' */
 
-const ATTRS = { autocomplete: 'name', maxlength: 64, required: true };
+// The box is described by #why, so a screen reader says why a name was
+// refused when the box takes the focus again.
+const ATTRS = { autocomplete: 'name', maxlength: 64, required: true, 'aria-describedby': 'why' };
 
 /**
  * @typedef {object} NameFormProps

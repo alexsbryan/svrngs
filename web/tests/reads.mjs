@@ -15,6 +15,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { driving, inApp } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 await driving(args, async ({ page, logs }) => {
@@ -68,7 +69,7 @@ await driving(args, async ({ page, logs }) => {
       .catch(() => {});
     landed = { url: page.url(), title: await page.title() };
     await page
-      .goBack({ waitUntil: 'commit', timeout: 30_000 })
+      .goBack({ waitUntil: 'commit', timeout: HANG_GUARD_MS })
       .catch((e) => logs.push(`back: ${e}`));
     await page.waitForLoadState('load').catch(() => {});
     backAt = page.url();

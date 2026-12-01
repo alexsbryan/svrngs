@@ -37,11 +37,12 @@
 # it in ~/.local/bin with no sudo, and on the PATH of the person's login
 # shell when it is zsh or bash, joins the link as `svrngs join` does
 # when there is one, keeps the page it came from in the data dir (where a
-# group made on the home page keeps it, for its https links), keeps
-# svrngs running whenever this person logs in (a LaunchAgent on
-# macOS, a systemd --user unit on Linux), puts an opener that runs
-# `svrngs open` in their Applications (a .desktop entry on Linux), and opens
-# their home page with it, a code that becomes its session there. With
+# group made on the home page keeps it, for its https links), and opens
+# their home page with `svrngs open`, a code that becomes its session
+# there. svrngs itself, opened so, keeps svrngs running whenever this
+# person logs in (a LaunchAgent on macOS, a systemd --user unit on Linux)
+# and puts an opener that runs `svrngs open` in their Applications (a
+# .desktop entry on Linux), as a package's svrngs does. With
 # --give it gets Give's program from the same release, checked by the same
 # sums before either is installed, puts it beside svrngs and keeps `give
 # keep` running at login too, waited for as it stops. Run
@@ -117,19 +118,22 @@ run="$bin/svrngs"
 # What runs at login finds svrngs and Podman (its installer's place, then
 # Homebrew's) here, since launchd and systemd give it no shell's PATH.
 paths="$bin:/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-# $label's (launchd) or $unit's (systemd) file, and stopping it if kept.
+# $label's (launchd) or $unit's (systemd) file, stopping it if kept, and
+# starting what that file keeps, now and at each login.
 if [ "$os" = darwin ]; then
   at() { kept="$HOME/Library/LaunchAgents/$label.plist"; }
   # bootout returns before launchd lets go, and until then a bootstrap fails
   # with 5. No limit: launchd ends a service, and Give (ExitTimeOut 0) finishes.
   stop() { launchctl bootout "gui/$(id -u)/$label" 2>/dev/null && while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; do sleep 0.1; done; }
+  load() { launchctl bootstrap "gui/$(id -u)" "$kept"; }
 else
   at() { kept="$HOME/.config/systemd/user/$unit.service"; }
   stop() { systemctl --user is-active --quiet $unit.service && systemctl --user stop $unit.service; }
+  load() { systemctl --user enable --now "$unit.service"; }
 fi
 stopped() { at && if [ -f "$kept" ] && stop; then restart=yes; say "Stopped $unit, to update it."; fi; }
-# The opener, in the person's Applications on macOS and their applications
-# menu on Linux (below).
+# The opener svrngs puts in the person's Applications on macOS and their
+# applications menu on Linux (crates/svrngs/src/login.rs `keep`).
 if [ "$os" = darwin ]; then opener="$HOME/Applications/svrngs.app"
 else opener="${XDG_DATA_HOME:-$HOME/.local/share}/applications/svrngs.desktop"; fi
 # A svrngs started by hand holds its data dir's lock, and no launchd or
@@ -159,6 +163,9 @@ if [ -n "$uninstall" ]; then
     [ ! -e "$bin/$program" ] || { rm -f "$bin/$program" && { [ "$program" = svrngs-keeper ] || say "Removed $program from $bin."; }; }
   done
   [ ! -e "$opener" ] || { rm -rf "$opener" && say "Removed the svrngs opener, $opener."; }
+  # What this line installed is gone, so its record goes: a svrngs someone
+  # runs by hand over the data kept below keeps nothing at login by it.
+  rm -f "$dir/release"
   relay_unit=/etc/systemd/system/svrngs-relay.service
   [ ! -f "$relay_unit" ] || say "A relay runs from $relay_unit, which is root's: as root, run systemctl disable --now svrngs-relay and remove it."
   for profile in "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc"; do
@@ -179,8 +186,7 @@ cleanup() {
   trap - EXIT
   if [ -n "$restart" ]; then
     say "Restarting $unit after the interrupted installation. You can retry the same installation line."
-    if [ "$os" = darwin ]; then launchctl bootstrap "gui/$(id -u)" "$kept" || status=1
-    else systemctl --user enable --now "$unit.service" || status=1; fi
+    load || status=1
   fi
   rm -rf "$tmp"
   exit "$status"
@@ -300,7 +306,8 @@ if [ "${link#*#}" != "$link" ] && [ -z "$relay" ]; then
     no "svrngs is in $bin, and did not join the group: it said why above."
 fi
 
-# $run kept running at login as $label (launchd) or $unit (systemd), with $hold.
+# $run kept running at login as $label (launchd) or $unit (systemd), with
+# $hold: a relay and Give's program. svrngs keeps itself (below).
 keep() {
   mkdir -p "$(dirname "$kept")"
   if [ "$os" = darwin ]; then
@@ -318,7 +325,7 @@ keep() {
   <key>StandardErrorPath</key><string>$dir/$unit.log</string>
 </dict></plist>
 EOF
-    launchctl bootstrap "gui/$(id -u)" "$kept" || no "$unit could not be kept running at login: launchctl refused $kept."
+    load || no "$unit could not be kept running at login: launchctl refused $kept."
   else
     cat >"$kept" <<EOF
 [Unit]
@@ -332,14 +339,25 @@ ${hold:-}
 [Install]
 WantedBy=default.target
 EOF
-    { systemctl --user daemon-reload && systemctl --user enable --now $unit.service; } ||
+    { systemctl --user daemon-reload && load; } ||
       no "$unit could not be kept running at login: systemd refused $kept."
   fi
   restart=""
   say "$unit runs now, and whenever you log in ($kept)."
 }
-keep
-[ -z "$relay" ] || exit 0
+[ -z "$relay" ] || { keep; exit 0; }
+# The home page opened: `svrngs open` asks svrngs for it as any program
+# asks it, with the token beside the address svrngs writes to its data and
+# keeps at each start after (start-address, give-token). Where svrngs does
+# not run, `open` starts it. Installed by this line (the release kept
+# above), the first time it also keeps svrngs running whenever this person
+# logs in and puts its opener in their Applications, or their applications
+# menu on Linux, saying so; an entry this line stopped above, it loads
+# (crates/svrngs/src/login.rs, the same code a package's svrngs runs).
+# It waits for svrngs by what svrngs is doing, saying so as it goes, and
+# says why if it stops (cli.rs `up`): the one wait, so none is here.
+said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination")" || exit
+restart=""
 # Give's program, asked for: `give keep` beside svrngs, waited for as it
 # stops, since it copies each app it keeps to the group then (apps/give).
 if [ -n "$give" ]; then
@@ -347,29 +365,5 @@ if [ -n "$give" ]; then
   [ "$os" = darwin ] || hold="TimeoutStopSec=infinity"
   stopped && keep
 fi
-
-# The opener, in the person's Applications on macOS and their applications
-# menu on Linux, where "Open svrngs from your computer" sends them: it runs
-# `svrngs open`, so the home page opens again with no terminal (give-session).
-if [ "$os" = darwin ]; then
-  app="$opener/Contents" where=Applications && mkdir -p "$app/MacOS"
-  printf '<plist version="1.0"><dict><key>CFBundleExecutable</key><string>svrngs</string></dict></plist>\n' >"$app/Info.plist"
-  printf '#!/bin/sh\nSVRNGS_DIR="%s" exec "%s/svrngs" open\n' "$dir" "$bin" >"$app/MacOS/svrngs" && chmod +x "$app/MacOS/svrngs"
-else
-  where="applications menu" && mkdir -p "$(dirname "$opener")"
-  printf '[Desktop Entry]\nType=Application\nName=svrngs\nExec=env "SVRNGS_DIR=%s" "%s/svrngs" open\n' "$dir" "$bin" >"$opener"
-fi
-# The home page opened, once svrngs answers there: `svrngs open` asks it as
-# any program asks it, with the token beside the address it writes to its
-# data and keeps at each start after (start-address, give-token).
-tries=0
-until said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination" 2>"$tmp/open")"; do
-  # 1 is svrngs's refusal, said in its words; else it has not started yet.
-  [ $? -ne 1 ] || { cat "$tmp/open" >&2; exit 1; }
-  tries=$((tries + 1))
-  [ "$tries" -lt 30 ] || no "svrngs did not start within 30 seconds; $dir/svrngs.log says why."
-  sleep 1
-done
 api="$(cat "$dir/api")"
 say "Your home page, the same address each time svrngs starts: http://svrngs.localhost:${api##*:}/" "$said"
-say "To open it again, open svrngs from your $where."

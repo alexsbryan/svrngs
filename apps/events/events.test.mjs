@@ -41,6 +41,7 @@ test("an event is its host's post, and who is coming is who said so, guests by n
   ]);
   assert.deepEqual(e, {
     host: 'sam',
+    post: 'a',
     what: 'dinner',
     when: 'Friday 7',
     where: 'the house',
@@ -266,6 +267,17 @@ test('only the host changes the event, and no one else can post it again', () =>
   // The host withdrawing it leaves no event, and the answers to it said as answers to none.
   const gone = fold([dinner('a', 'sam'), coming('b', 'bo'), act('c', 1300, 'sam', null, 'a')]);
   assert.deepEqual([gone.events, gone.gaps.map((g) => g.code)], [{}, ['no_event']]);
+});
+
+test('a host edit keeps the event, its answers, and the original host even with a second post of that ID', () => {
+  const moved = act('d', 1400, 'sam', dinner('d', 'sam', { where: 'the yard' }).op, 'a');
+  const acts = [dinner('a', 'sam'), coming('b', 'bo', ['Maya']), dinner('c', 'cy'), moved];
+  const e = one(acts);
+  assert.deepEqual(
+    [e.host, e.post, e.where, e.at, e.coming],
+    ['sam', 'd', 'the yard', 1000, { bo: ['Maya'] }],
+  );
+  assert.deepEqual(codes(acts), ['not_the_host']);
 });
 
 test('nothing records "no": no act for it, and an answer that tries is not counted at all', () => {

@@ -7,8 +7,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess as sp
+import sys
 import tempfile
 import time
+
+# How long the gate waits for what it claims before it says it did not: the
+# tests' hang guard (crates/svrngs-node/tests/common/timing.rs `HANG_GUARD`),
+# far past anything load reaches.
+HANG_GUARD_S = 120
 
 
 def built_test(env, *target):
@@ -25,6 +31,15 @@ def built_test(env, *target):
 
 
 def require_gate():
+    # systemd is Linux's. On another system there is nothing here to judge,
+    # which check.sh says apart and does not fail on (its `could-not-judge`);
+    # on Linux the gate image is owed, so there it is never-ran, below.
+    if sys.platform != 'linux':
+        said = Path('target/could-not-judge')
+        said.mkdir(parents=True, exist_ok=True)
+        (said / f"{os.environ.get('SVRNGS_STEP', 'keeper e2e')}.step").write_text(
+            "systemd's units are Linux's and this computer is not: the gate image judges them (scripts/gate/README.md)")
+        raise SystemExit(0)
     if not Path('/run/.containerenv').exists() or Path.cwd() != Path('/work'):
         raise SystemExit('never-ran: keeper tests need the disposable svrngs-gate container')
     if not Path('/run/systemd/system').is_dir():
@@ -51,7 +66,8 @@ def user_manager():
                 with sp.Popen(['systemd', '--user'], env=env,
                               preexec_fn=lambda: (cg / 'cgroup.procs').write_text(str(os.getpid()))) as manager:
                     try:
-                        for _ in range(100):
+                        began = time.monotonic()
+                        while time.monotonic() - began < HANG_GUARD_S:
                             if manager.poll() is not None:
                                 raise RuntimeError(f'private user manager exited {manager.returncode}')
                             if (runtime / 'systemd/private').exists():
@@ -61,7 +77,7 @@ def user_manager():
                                     break
                             time.sleep(.05)
                         else:
-                            raise RuntimeError('private user manager did not start')
+                            raise RuntimeError('private user manager did not start within the hang guard')
                         yield home, env
                     finally:
                         if manager.poll() is None:

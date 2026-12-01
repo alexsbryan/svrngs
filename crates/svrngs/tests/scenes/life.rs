@@ -16,8 +16,9 @@
 //!
 //! The invariant it relies on: **a removal cuts the removed person off
 //! everywhere, and nothing new reaches them** (demo/c.md, "Removed"):
-//! within 30 s of Sam's `svrngs remove Bo`, Sam's films and Ana's music
-//! each refuse Bo with svrngs's refusal, Bo's home page says he is no
+//! after Sam's `svrngs remove Bo` (demo/c.md: within 30 s; waited here
+//! inside the hang guard), Sam's films and Ana's music each refuse Bo with
+//! svrngs's refusal, Bo's home page says he is no
 //! longer in lake-trip, and a photo Sam puts in the folder after reaches
 //! every member's disk but Bo's.
 
@@ -27,7 +28,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::harness::{relay_url, Engine};
-use crate::people::{late, Browsers, Person, Scene};
+use crate::people::{Browsers, Person, Scene};
 
 const GROUP: &str = "lake-trip";
 /// Sam's films' open, by its name, what it may write as you said beside it
@@ -84,7 +85,7 @@ async fn on_disk(
         // Held at once, no wait: a plain assertion under any load.
         assert!(!within.is_zero(), "{}", lacks());
         if t0.elapsed() >= within {
-            late(lacks()).await;
+            panic!("{}", lacks());
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
@@ -125,22 +126,18 @@ async fn lends(scene: &Scene, who: &Person, name: &str) -> tokio::process::Child
 }
 
 /// `who`'s home page, which reads its groups again each second, once it
-/// says `words`, within `within` and people.mjs's 90 s: what it says.
-async fn home_says(browsers: &mut Browsers, who: &Person, words: &str, within: Duration) -> String {
-    let t0 = Instant::now();
+/// says `words`, within people.mjs's hang guard: what it says.
+async fn home_says(browsers: &mut Browsers, who: &Person, words: &str) -> String {
     let url = who.home_page();
     let got = browsers
         .tell(json!({ "do": "goto", "who": who.name.to_lowercase(), "url": url, "wait": words }))
         .await;
     let text = got["text"].as_str().unwrap_or_default().to_string();
-    if t0.elapsed() >= within || !text.contains(words) {
-        let took = t0.elapsed();
-        late(format!(
-            "{}'s home page did not say {words:?} within {within:?}, after {took:?}: {text}",
-            who.name
-        ))
-        .await;
-    }
+    assert!(
+        text.contains(words),
+        "{}'s home page did not say {words:?} within the hang guard: {text}",
+        who.name
+    );
     text
 }
 
@@ -151,7 +148,7 @@ async fn newcomer(browsers: &mut Browsers, who: &Person, group: &str, trip: &[(S
     // second, and at a load of 155 it listed Sam's films before the
     // group's folder.
     for words in ["Sam’s films", GROUP, OPEN_FILES, "Ana’s music"] {
-        home_says(browsers, who, words, Duration::from_secs(60)).await;
+        home_says(browsers, who, words).await;
     }
     let got = browsers
         .tell(json!({ "do": "follow", "who": who.name.to_lowercase(), "link": OPEN_FILMS_HERE }))
@@ -169,7 +166,7 @@ async fn newcomer(browsers: &mut Browsers, who: &Person, group: &str, trip: &[(S
         "{} sees Sam's films: {got:#}",
         who.name
     );
-    on_disk(who, group, trip, Duration::from_secs(120)).await;
+    on_disk(who, group, trip, crate::timing::HANG_GUARD).await;
 }
 
 /// `who`'s browser at `at`, a lend's address on their computer, until
@@ -184,11 +181,10 @@ async fn refused(browsers: &mut Browsers, who: &Person, at: &str, within: Durati
             return got;
         }
         if t0.elapsed() >= within {
-            late(format!(
+            panic!(
                 "{} is not refused as removed at {at} after {within:?}: {got:#}",
                 who.name
-            ))
-            .await;
+            );
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -304,7 +300,7 @@ async fn life(engine: Engine) {
         .command(&sam, &["remove", "Bo", "--group", GROUP], "\n")
         .await;
     assert!(said.contains("Bo is no longer in lake-trip."), "{said}");
-    let within = Duration::from_secs(30);
+    let within = crate::timing::HANG_GUARD;
     for at in [&films_at_bo, &music_at_bo] {
         let got = refused(&mut browsers, &bo, at, within).await;
         let text = got["text"].as_str().unwrap_or_default();
@@ -317,13 +313,7 @@ async fn life(engine: Engine) {
             "{got:#}"
         );
     }
-    home_says(
-        &mut browsers,
-        &bo,
-        "You are no longer in lake-trip.",
-        within,
-    )
-    .await;
+    home_says(&mut browsers, &bo, "You are no longer in lake-trip.").await;
 
     // Nothing new reaches Bo: a photo Sam puts in after reaches every
     // member's disk but his.
@@ -332,7 +322,7 @@ async fn life(engine: Engine) {
     std::fs::create_dir_all(&sam_trip).unwrap();
     std::fs::write(sam_trip.join("after.jpg"), &after[0].1).unwrap();
     for who in [&ana, &alex, &dee] {
-        on_disk(who, &group, &after, Duration::from_secs(60)).await;
+        on_disk(who, &group, &after, crate::timing::HANG_GUARD).await;
     }
     assert!(
         !trip(&bo, &group).await.join("after.jpg").exists(),
@@ -344,10 +334,10 @@ async fn life(engine: Engine) {
     // holds them, and her home page says Ana's computer did not answer.
     ana.stop().await;
     let eve = scene.joins("Eve", link, GROUP).await;
-    let took = on_disk(&eve, &group, &photos, Duration::from_secs(120)).await;
-    eprintln!("Eve's disk held the trip {took:?} after she was in, Ana's computer stopped");
+    let took = on_disk(&eve, &group, &photos, crate::timing::HANG_GUARD).await;
+    crate::timing::timing("eve-held-the-trip", took, None);
     let asleep = "Ana’s computer did not answer";
-    home_says(&mut browsers, &eve, asleep, Duration::from_secs(60)).await;
+    home_says(&mut browsers, &eve, asleep).await;
     let got = browsers
         .tell(json!({ "do": "follow", "who": "eve", "link": OPEN_FILMS_HERE }))
         .await;

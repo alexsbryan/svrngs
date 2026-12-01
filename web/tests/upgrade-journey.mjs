@@ -9,12 +9,14 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
-const [archive, world, mode] = process.argv.slice(2);
+const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
 const logs = [];
-const limit = { timeout: 30_000 };
+// A hang guard (timing.mjs): load only makes a page or a restart later.
+const limit = { timeout: HANG_GUARD_MS };
 
 async function until(what, read) {
   const end = Date.now() + limit.timeout;
@@ -42,7 +44,7 @@ function computer(name) {
   const program = join(home, 'launcher', 'svrngs');
   const log = join(home, 'node.log');
   logs.push(log);
-  const cli = async (...args) => (await run(program, args, { env, timeout: 10_000 })).stdout.trim();
+  const cli = async (...args) => (await run(program, args, { env, ...limit })).stdout.trim();
   let starts = 0;
   let failure;
   function start() {
@@ -101,7 +103,37 @@ const app = http.createServer((req, res) => {
 const get = join(world, 'site', 'get');
 const waiting = join(world, 'signed-release');
 await rename(get, waiting);
-const { context, close } = await launch('chromium', { unopened: true, b: true });
+// A computer's browser in `engine`: Chromium as itself, or WebKit as
+// Desktop Safari, the home page a Mac's person opens (computer.mjs
+// `DESKTOP`).
+const DESKTOP = { chromium: undefined, webkit: 'Desktop Safari' };
+
+// The link the page's Copy button puts on the clipboard, pressed on `page`.
+// Chromium's clipboard is granted and read back; WebKit refuses a test's
+// read of it (NotAllowedError, computer.mjs), so there the text is kept as
+// the page hands it to `writeText`, which still writes it.
+async function copiedBy(page, button) {
+  if (engine === 'chromium')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(page.url()).origin,
+    });
+  else
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) => write((window.__written = text));
+    });
+  await button.click();
+  await page.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
+  return page.evaluate(() =>
+    window.__written === undefined ? navigator.clipboard.readText() : window.__written,
+  );
+}
+
+const { context, close } = await launch(engine, {
+  unopened: true,
+  b: true,
+  device: DESKTOP[engine],
+});
 try {
   // Use a port inside the range scanned by “Already running here”.
   for (let port = 38000; ; port++) {
@@ -142,12 +174,7 @@ try {
   await pizza(host).click();
   await host.getByRole('button', { name: 'Invite people' }).click();
   const invitation = host.getByRole('button', { name: 'Copy the link', exact: true });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-    origin: new URL(host.url()).origin,
-  });
-  await invitation.click();
-  await host.getByRole('button', { name: 'Copied.', exact: true }).waitFor();
-  const link = await host.evaluate(() => navigator.clipboard.readText());
+  const link = await copiedBy(host, invitation);
   assert.match(link, /^http:\/\/127\.0\.0\.1:\d+\/#\S+$/);
   await friend.getByRole('link', { name: 'Join a group', exact: true }).click();
   const joining = friend.locator('#join');
@@ -213,7 +240,7 @@ try {
 }
 
 async function menuBody(menu) {
-  return JSON.parse(await menu.locator('body').innerText({ timeout: 2000 }));
+  return JSON.parse(await menu.locator('body').innerText(limit));
 }
 
 async function update({ sam, bo, host, menu, pizza, s, b, first }) {
@@ -264,7 +291,7 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
   await until(
     'Bo’s original bookmark works after the upgrade, with the same identity',
     async () => {
-      const response = await menu.goto(bookmark, { timeout: 5000 });
+      const response = await menu.goto(bookmark, limit);
       assert.equal(response.status(), 200);
       assert.deepEqual(await menuBody(menu), first);
       assert.ok(menuReads > beforeReopen, 'the old bookmark reaches the app, not a cached page');

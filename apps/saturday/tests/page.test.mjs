@@ -13,12 +13,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { launch } from '../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../web/tests/timing.mjs';
 import { MORE, SAID, TOO_LONG, total, unsaved } from '../board.js';
 import { serve } from './standin.mjs';
 
-// A hang guard, not a bar: each wait ends at the event it names, and the
-// full gate runs two browsers beside everything else.
-const WAIT = { timeout: 60_000 };
+// A hang guard (web/tests/timing.mjs), not a bar: each wait ends at the
+// event it names, and the full gate runs two browsers beside everything else.
+const WAIT = { timeout: HANG_GUARD_MS };
 const OPEN = { unopened: true, b: true };
 
 /** The board opened in `context` at `at`: its page errors and debug traces kept, and what it shows read. */

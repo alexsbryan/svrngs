@@ -16,6 +16,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const site = mkdtempSync(join(tmpdir(), 'svrngs-updated-'));
@@ -49,7 +50,8 @@ const running = (page) =>
     new URL(document.querySelector('script[type=module]').src).searchParams.get('v'),
   );
 // Until `test` of `arg` holds in `page`, at most `ms`, read again across a
-// reload.
+// reload. Every `ms` here is the hang guard (timing.mjs): load only makes
+// a page later.
 async function until(page, test, ms, arg) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -65,7 +67,11 @@ context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
 try {
   const left = await context.newPage();
   await left.goto(invitation);
-  const controlled = await until(left, () => Boolean(navigator.serviceWorker.controller), 30_000);
+  const controlled = await until(
+    left,
+    () => Boolean(navigator.serviceWorker.controller),
+    HANG_GUARD_MS,
+  );
   const { version, next } = rebuild();
   // The same invitation opened again in a tab of its own, as the person did;
   // the tab first opened is left open, as a phone's is.
@@ -75,15 +81,16 @@ try {
   const alone = await until(
     opened,
     async (name) => JSON.stringify(await caches.keys()) === JSON.stringify([name]),
-    30_000,
+    HANG_GUARD_MS,
     `svrngs-web-${next}`,
   );
   // A moment for a page the update reloads to come back.
   for (const page of [opened, left])
-    await until(page, () => document.readyState === 'complete', 10_000);
+    await until(page, () => document.readyState === 'complete', HANG_GUARD_MS);
   const runs = async () => ({ opened: await running(opened), left: await running(left) });
   let seen = await runs();
-  for (let i = 0; i < 50 && (seen.opened !== next || seen.left !== next); i++) {
+  const by = Date.now() + HANG_GUARD_MS;
+  while ((seen.opened !== next || seen.left !== next) && Date.now() < by) {
     await new Promise((done) => setTimeout(done, 200));
     seen = await runs();
   }

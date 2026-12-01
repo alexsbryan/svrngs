@@ -19,13 +19,12 @@
 //! it reaches is reached as you").
 
 use std::process::Stdio;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
 
 use crate::harness::{repo, Engine};
-use crate::people::{late, Person, Scene};
+use crate::people::{Person, Scene};
 
 /// A stand-in server: `model <id> <whose>` answers OpenAI's `/v1/models`
 /// and `/v1/chat/completions`, streamed when asked, saying which id it
@@ -179,9 +178,9 @@ async fn pantry(engine: Engine) {
 
     // C1: `pantry list` on Bo's computer, each lend by its protocol.
     let listed = pantry_on(&bo, &["list"]).output();
-    let listed = tokio::time::timeout(Duration::from_secs(60), listed).await;
+    let listed = tokio::time::timeout(crate::timing::HANG_GUARD, listed).await;
     let Ok(listed) = listed else {
-        late("Bo's `pantry list` does not end within 60 s").await
+        panic!("Bo's `pantry list` does not end within the hang guard")
     };
     let listed = listed.unwrap();
     let said = String::from_utf8_lossy(&listed.stdout);

@@ -21,7 +21,7 @@ For a program apps may also send to, such as llama-server, the review adds *"App
 
 The home page asks for a password in two places: the account apps read through, in the next paragraph, and a header the program wants on each request, such as its API key (below). Each goes to this computer and nowhere else.
 
-If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** opens to say *"Apps can't read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it the way that says, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives it, not the password. The row then says *"Apps your friends open can read your jellyfin with the account you made. They can't change anything."*
+If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** opens to say *"Apps can’t read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it the way that says, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives it, not the password. The row then says *"Apps your friends open can read your jellyfin with the account you made. They can’t change anything."*
 
 ## Lend it from a terminal
 
@@ -44,7 +44,7 @@ If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ct
 ## Keep it running
 
 A program you started yourself is shared only while it runs. Its line
-under **What you lend** says so: *"House can open it only while it's
+under **What you lend** says so: *"House can open it only while it’s
 running. svrngs can keep it running, even after a restart."*
 
 svrngs doesn't read how you started it: you give it the command. The
@@ -171,7 +171,7 @@ svrngs puts its own in place of any header of that name a friend sends, so nobod
 svrngs share 8096 --name films --group <group>
 ```
 
-Your friends see *"Sam’s films (jellyfin)"*. Without `--name`, the name is the program's: *"Sam’s jellyfin"*. A name is letters, digits, `-` and `_`.
+Your friends see **Sam’s films (jellyfin)**. Without `--name`, the name is the program's: **Sam’s jellyfin**. A name is letters, digits, `-` and `_`.
 
 ## Let in only so many at once
 
@@ -197,7 +197,7 @@ For an app that speaks OpenID Connect, such as Jellyfin with its SSO plugin, svr
 svrngs share 8096 --sign-in-with-svrngs --group <group>
 ```
 
-Or press its line under **What you lend**, then **More settings** and **Sign people in with svrngs**. Either way you get three things to copy into the app's own settings: *"choose OpenID Connect, and fill in: issuer http://127.0.0.1:…/oidc/jellyfin, client id …, client secret …"*, then *"It is plain http on this computer, not https; it signs tokens with ES256; and it tells the app no email address, because svrngs has none. Copy the secret now: it is not shown again."*
+Or press its line under **What you lend**, then **More settings** and **Sign people in with svrngs**. Either way you get three things to copy into the app's own settings: *"Sign-in credentials created; app setup still required. Follow the app’s OpenID Connect setup guide: install any required OpenID Connect plugin, then configure it with issuer http://127.0.0.1:…/oidc/jellyfin, client id …, client secret …"*, then *"It is plain http on this computer, not https; it signs tokens with ES256; and it tells the app no email address, because svrngs has none. Copy the secret now: it is not shown again."*
 
 For Jellyfin: install Jellyfin's SSO plugin, add an OpenID provider with those three values, and in the plugin's settings allow plain http (`DisableHttps`) and turn off its endpoint check (`DoNotValidateEndpoints`). In Jellyfin's networking settings, set the known proxies (`KnownProxies`) to `127.0.0.1`. Then each friend who opens it from the group's list signs in with one press, on a computer or a phone, and two people watching at once stay apart.
 
@@ -213,6 +213,24 @@ For Jellyfin: install Jellyfin's SSO plugin, add an OpenID provider with those t
 A library can lend to a whole group it isn't part of, by one link the group's
 members each paste once: see [Lend to a group, borrow from a library](borrow.md).
 
+## Use it yourself for a while
+
+When you want your model or your films to yourself, press **I'm using it**
+on its line under **What you lend**. It says first what will happen, then
+asks until when: **For an hour**, **Until** a time you pick, or **Until I'm
+done**. Or from a terminal:
+
+```
+svrngs mine films --for 1h
+```
+
+With no limit on how many at once, sharing pauses: your friends are told
+you're using it and when it's back, and what they had open gets 30 seconds
+to finish. With a limit of more than one, you keep one place and they share
+the rest. Your groups, links and limit stay as they are, and when the time
+is up it's shared again on its own. **I'm done**, or `svrngs mine films
+--done`, shares it again sooner.
+
 ## Stop lending something
 
 ```
@@ -226,8 +244,8 @@ until you open it there again. If svrngs runs films for you, it keeps running.
 
 ## How your friends open it
 
-- **On a computer:** on their home page, under your group's **Shared apps**, they click *"Sam’s films (jellyfin)"*. It opens in a tab of its own.
-- **On a phone:** on the group's page (the link they joined from, or the icon on their Home Screen), they tap *"Sam’s films (jellyfin)"*. It opens in that tab.
+- **On a computer:** on their home page, under your group's **Shared apps**, they click **Sam’s films (jellyfin)**. It opens in a tab of its own.
+- **On a phone:** on the group's page (the link they joined from, or the icon on their Home Screen), they tap **Sam’s films (jellyfin)**. It opens in that tab.
 - **For programs.** A lend you've ticked *"For programs, such as a chat app"* under **What you lend** shows **Play** beside its name instead, which copies its address for a program on their computer ([models.md](models.md)).
 - **Bookmark it.** Every lend has an address that doesn't change. On the home page, press **Address** beside a lend: it shows when you lent it, *"Lent on 3 Oct."*, and its address, `http://<…>.localhost:<port>/`, with *"Bookmark this."* On a computer that joined in a browser, the group's page shows one too.
 - **Send it in the chat.** `#open=films@Sam` after your group's page opens Sam's films: `https://group.svrnme.sh/#open=films@Sam`. Added after a group link, it's `&open=films@Sam`: the link joins, then opens it.

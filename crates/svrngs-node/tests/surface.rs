@@ -10,6 +10,10 @@
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
+#[path = "common/timing.rs"]
+mod timing;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 use common::loopback_sockets;
 use svrngs_node::iroh::Net as _;
 #[path = "common/on_wire.rs"]
@@ -121,9 +125,9 @@ async fn at_origin(
     let request = request.body(axum::body::Body::empty()).unwrap();
     let caller: SocketAddr = "127.0.0.1:50000".parse().unwrap();
     let asked = on_wire::sent(node, request, caller);
-    let answer = tokio::time::timeout(Duration::from_secs(30), asked)
+    let answer = tokio::time::timeout(timing::HANG_GUARD, asked)
         .await
-        .expect("the ask finishes");
+        .expect("the ask finishes inside the hang guard");
     let status = answer.status().as_u16();
     let body = axum::body::to_bytes(answer.into_body(), usize::MAX)
         .await
@@ -228,17 +232,19 @@ impl House {
     /// QUIC, at the port its API listens on.
     async fn ask(&self, path: &str) -> (u16, serde_json::Value) {
         let url = format!("http://{}{path}", self.alex.api_addr());
-        let within = Duration::from_secs(30);
+        let within = timing::HANG_GUARD;
         if self.quic {
             let asked = self.alex.ask_as_you(path, None);
             let (status, said) = tokio::time::timeout(within, asked)
                 .await
-                .expect("the ask finishes");
+                .expect("the ask finishes inside the hang guard");
             return (status, serde_json::from_str(&said).unwrap());
         }
         let asked = on_wire::http().get(url).asked_as_you().send();
         let answer = tokio::time::timeout(within, asked).await;
-        let answer = answer.expect("the ask finishes").unwrap();
+        let answer = answer
+            .expect("the ask finishes inside the hang guard")
+            .unwrap();
         (answer.status().as_u16(), answer.json().await.unwrap())
     }
 
@@ -315,7 +321,15 @@ async fn an_app_asks_what_the_group_s_people_lend_its_own_included_and_none_stal
         )
     };
 
-    let body = house.lends().await;
+    // Sam's computer is awake: a read naming it unanswered (slower than
+    // ANSWER_WITHIN on a loaded host) is read again (common::read_answered).
+    let slow =
+        |body: &serde_json::Value| body["unanswered"].as_array().is_some_and(|u| !u.is_empty());
+    let Some(body) = common::read_answered(|| house.lends(), slow).await else {
+        return unjudged::unjudged(
+            "an app's lends: Sam's computer, awake, never answered within ANSWER_WITHIN",
+        );
+    };
     assert_eq!(
         listed(&body),
         vec![

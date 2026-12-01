@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { test } from 'node:test';
+import { HANG_GUARD_MS } from '../timing.mjs';
 import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
@@ -587,14 +588,19 @@ test('the screen says what was lent after it opened, marked new, and counts it',
       }));
     const since = () => page.text('#home aside ol li');
     assert.deepEqual(since(), [], 'nothing said of what was there before it opened');
+    // The list is headed with what it holds, so a room reading the screen
+    // knows what is new since when. Planted, watched failing:
+    // group-screen.js's heading renamed.
+    assert.deepEqual(page.text('#home aside h2'), ['Since this screen opened']);
     assert.ok(
       windows().some(({ drawn }) => drawn[1] === 'cy radio on now'),
       page.text().join('\n'),
     );
     listed.lent = [radio, shelf];
     // Its next read is its own, on a timer of the page's: waited for here,
-    // never pressed.
-    for (let waited = 0; !since().length && waited < 10_000; waited += 100) {
+    // never pressed, up to a hang guard (timing.mjs): load only makes it later.
+    const by = Date.now() + HANG_GUARD_MS;
+    while (!since().length && Date.now() < by) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       await page.settle();
     }

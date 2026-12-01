@@ -7,6 +7,12 @@
 //! `open` are stubs on its `PATH` — the first starting and stopping
 //! `svrngs` as launchd would, the second keeping what it was asked to
 //! open — so nothing of this computer's own login or browser is touched.
+//! svrngs keeps itself running at login and puts its opener in place the
+//! first time the line opens it (login.rs): only svrngs's own binary does,
+//! so the line is run with this build's for that claim
+//! ([`the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place`]),
+//! and where svrngs is the test binary or a stand-in, which keep nothing,
+//! an entry is one the test wrote ([`kept_at_login`]).
 //! Sam's computer is reached through a relay on 127.0.0.1 that the link
 //! names. Refused: a tarball that does not match its sum, by name, and a
 //! platform svrngs is not built for; run twice, it joins once. With
@@ -36,13 +42,10 @@ use std::time::Duration;
 
 use svrngs::group::Name;
 use svrngs_node::invite::ORIGIN_FILE;
+use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::link::Origin;
 use svrngs_node::update::RELEASE_FILE;
 use svrngs_node::RailAct;
-// Only the macOS tests' (a_svrngs_started_by_hand_…): unused, and so
-// clippy's error, where they are not built.
-#[cfg(target_os = "macos")]
-use tokio::io::AsyncBufReadExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// This computer's tarball, as install.sh names it from `uname`.
@@ -141,6 +144,22 @@ fn site(sums: Option<&str>) -> tempfile::TempDir {
 /// given, else this build's.
 #[cfg(unix)]
 fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
+    let svrngs = |site: &Path| match stand_in {
+        None => binary(),
+        Some(script) => {
+            let bin = site.join("svrngs");
+            std::fs::write(&bin, script).unwrap();
+            let exec = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+            std::fs::set_permissions(&bin, exec).unwrap();
+            bin
+        }
+    };
+    site_from(svrngs, sums)
+}
+
+/// [`site`], its svrngs the file named `svrngs` that `svrngs` gives, which
+/// may make it in the site's folder.
+fn site_from(svrngs: impl FnOnce(&Path) -> PathBuf, sums: Option<&str>) -> tempfile::TempDir {
     let site = tempfile::tempdir().unwrap();
     std::fs::copy(
         harness::repo().join("web/install.sh"),
@@ -157,16 +176,7 @@ fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
     ] {
         std::fs::write(get.join(name), "fixture").unwrap();
     }
-    let bin = match stand_in {
-        None => binary(),
-        Some(script) => {
-            let bin = site.path().join("svrngs");
-            std::fs::write(&bin, script).unwrap();
-            let exec = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-            std::fs::set_permissions(&bin, exec).unwrap();
-            bin
-        }
-    };
+    let bin = svrngs(site.path());
     std::fs::write(site.path().join("svrngs-keeper"), "#!/bin/sh\nexit 0\n").unwrap();
     let made = std::process::Command::new("tar")
         .arg("-czf")
@@ -219,8 +229,8 @@ fn site_of(stand_in: Option<&str>, sums: Option<&str>) -> tempfile::TempDir {
     site
 }
 
-/// The stubs: `launchctl` runs the svrngs its agent names as launchd
-/// would, and stops it as launchd does: `bootout` returns at once, and until
+/// The stubs: `launchctl` runs the svrngs an agent of install.sh's shape
+/// names ([`kept_at_login`]) as launchd would, and stops it as launchd does: `bootout` returns at once, and until
 /// the service is gone `print` still finds it and `bootstrap` fails with 5
 /// (5 of 5 on real launchd, 2026-11-06). `open` keeps the address; `uname`, when `uname`
 /// is given, names another platform; and `sh` is dash where this computer
@@ -237,6 +247,8 @@ case "$1" in
     grep -q '<string>relay</string>\|<string>keep</string>' "$3" && exit 0
     run=$(sed -n 's:.*<array><string>\(.*\)</string></array>.*:\1:p' "$3")
     dir=$(sed -n 's:.*<key>SVRNGS_DIR</key><string>\(.*\)</string>.*:\1:p' "$3")
+    # An agent svrngs wrote itself is this build's, asked for and never run.
+    [ -n "$run" ] || exit 0
     SVRNGS_DIR="$dir" "$run" >>"$dir/svrngs.log" 2>&1 &
     echo $! >"$HOME/stubs/pid" ;;
   bootout)
@@ -245,7 +257,10 @@ case "$1" in
     pid=$(cat "$HOME/stubs/pid"); rm "$HOME/stubs/pid"; kill "$pid"
     touch "$HOME/stubs/leaving"
     (while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; sleep 0.3; rm -f "$HOME/stubs/leaving") >/dev/null 2>&1 & ;;
-  print) [ -e "$HOME/stubs/leaving" ] ;;
+  print)
+    pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
+    case "$2" in */sh.svrnme.svrngs) kill -0 "$pid" 2>/dev/null && printf '\tstate = running\n\tpid = %s\n' "$pid" || printf '\tstate = not running\n\tlast exit code = 1\n' ;; esac
+    [ -e "$HOME/stubs/leaving" ] ;;
   kickstart) [ -f "$HOME/stubs/pid" ] ;;
 esac
 "#;
@@ -261,7 +276,11 @@ case "$*" in
     dir=$(sed -n 's/^Environment=SVRNGS_DIR=//p' "$unit")
     SVRNGS_DIR="$dir" $run >>"$dir/svrngs.log" 2>&1 &
     echo $! >"$HOME/stubs/pid" ;;
+  "--user cat svrngs.service") cat "$unit" 2>/dev/null ;;
   "--user is-active --quiet svrngs.service") [ -f "$HOME/stubs/pid" ] ;;
+  "--user is-active svrngs.service")
+    pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
+    if kill -0 "$pid" 2>/dev/null; then echo active; else echo failed; fi ;;
   "--user restart svrngs.service") [ -f "$HOME/stubs/pid" ] ;;
   "--user stop svrngs.service")
     pid=$(cat "$HOME/stubs/pid"); rm "$HOME/stubs/pid"; kill "$pid"
@@ -341,38 +360,87 @@ exec /usr/bin/curl "$@"
     out
 }
 
-/// svrngs as the stub launchd started it, stopped when the test ends.
+/// svrngs as the stub launchd started it, or as `svrngs open` started it
+/// by hand over this home's data dir, stopped when the test ends.
 struct Started(PathBuf);
 impl Drop for Started {
     fn drop(&mut self) {
-        if let Ok(pid) = std::fs::read_to_string(self.0.join("stubs/pid")) {
-            let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+        let kept = std::fs::read_to_string(self.0.join("stubs/pid")).unwrap_or_default();
+        for pid in [kept.trim(), &holding(&self.0)] {
+            if !pid.is_empty() {
+                let _ = std::process::Command::new("kill").arg(pid).status();
+            }
         }
     }
 }
 
+/// The pid of the svrngs holding `home`'s data dir, or none (`lsof`).
+fn holding(home: &Path) -> String {
+    let lsof = std::process::Command::new("lsof")
+        .arg("-t")
+        .arg(home.join(".svrngs/lock"))
+        .output();
+    String::from_utf8_lossy(&lsof.unwrap().stdout).trim().into()
+}
+
+/// svrngs kept running at login in `home` as install.sh kept it before
+/// svrngs kept itself, and as computers that ran that line still have it:
+/// its LaunchAgent, or for a run on Linux, or one whose `uname` says so, its
+/// systemd unit,
+/// naming the svrngs in `~/.local/bin` over `~/.svrngs`, then started by the
+/// stub as launchd or systemd starts it.
+fn kept_at_login(home: &Path, linux: bool) {
+    let (run, dir) = (home.join(".local/bin/svrngs"), home.join(".svrngs"));
+    let (run, dir) = (run.display(), dir.display());
+    let (kept, text, load) = match linux {
+        false => (
+            home.join("Library/LaunchAgents/sh.svrnme.svrngs.plist"),
+            format!("<plist version=\"1.0\"><dict>\n  <key>Label</key><string>sh.svrnme.svrngs</string>\n  <key>ProgramArguments</key><array><string>{run}</string></array>\n  <key>EnvironmentVariables</key><dict><key>SVRNGS_DIR</key><string>{dir}</string></dict>\n</dict></plist>\n"),
+            vec!["launchctl", "bootstrap", "gui/0"],
+        ),
+        true => (
+            home.join(".config/systemd/user/svrngs.service"),
+            format!("[Unit]\nDescription=svrngs\n[Service]\nExecStart={run}\nEnvironment=SVRNGS_DIR={dir}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"),
+            vec!["systemctl", "--user", "enable", "--now", "svrngs.service"],
+        ),
+    };
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::write(&kept, text).unwrap();
+    let started = std::process::Command::new(home.join("stubs").join(load[0]))
+        .args(&load[1..])
+        .args((!linux).then_some(&kept))
+        .env("HOME", home)
+        .status();
+    assert!(
+        started.unwrap().success(),
+        "the stub started {}",
+        kept.display()
+    );
+}
+
 /// Planted failure: a refused join after the installer has stopped an
 /// existing installation. Both service-manager paths must restart it.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_refused_join_restarts_the_existing_installation() {
-    let site = site(None);
+/// svrngs is the stand-in, which joins nothing, kept at login as the line
+/// kept it before svrngs kept itself ([`kept_at_login`]).
+#[test]
+fn a_refused_join_restarts_the_existing_installation() {
+    let site = stand_in_site(None);
     as_linux(site.path());
-    let port = host(site.path().to_path_buf()).await;
-    let page = format!("http://127.0.0.1:{port}/");
     let mac = cfg!(target_os = "macos").then_some(None);
     for uname in mac.into_iter().chain([Some("Linux x86_64")]) {
         let home = tempfile::tempdir().unwrap();
         let _started = Started(home.path().to_path_buf());
-        assert!(paste(port, &page, home.path(), uname)
-            .await
-            .status
-            .success());
-        let key = std::fs::read(home.path().join(".svrngs/identity")).unwrap();
-        let refused = paste(port, &format!("{page}#not-a-link"), home.path(), uname).await;
+        let installed = line(site.path(), PAGE, "", home.path(), uname, None);
+        assert!(installed.status.success());
+        kept_at_login(home.path(), uname.is_some());
+        let link = format!("{PAGE}#not-a-link");
+        let refused = line(site.path(), &link, "", home.path(), uname, None);
         assert!(
             !refused.status.success(),
             "the planted invalid link is refused"
         );
+        let said = String::from_utf8_lossy(&refused.stdout);
+        assert!(said.contains("Stopped svrngs, to update it."), "{said}");
         let launched = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
         let start = match uname {
             None => "launchctl bootstrap",
@@ -387,18 +455,17 @@ async fn a_refused_join_restarts_the_existing_installation() {
             home.path().join("stubs/pid").exists(),
             "no service left stopped"
         );
-        assert_eq!(
-            std::fs::read(home.path().join(".svrngs/identity")).unwrap(),
-            key
-        );
     }
 }
 
-#[cfg(target_os = "macos")]
 /// A svrngs started by hand, which no launchd or systemd can stop, holds
 /// the data a join needs; older than the join route (2020f28e), it also
-/// cannot join for the line. The line stops it, and keeps svrngs at login in
-/// its place. Watched failing: without the stop it ran on, unstopped.
+/// cannot join for the line. The line stops it, and svrngs is started in
+/// its place. Here the first line's `svrngs open` started it by hand, the
+/// test binary keeping nothing at login. Watched failing: without the stop
+/// it ran on, unstopped; and, planted, `restart` keeping any program at
+/// login (cli.rs, no `STARTS_AS` in `own`), where the first line wrote an
+/// entry for the test binary and did not open svrngs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_svrngs_started_by_hand_is_stopped_by_the_line() {
     let site = site(None);
@@ -407,44 +474,13 @@ async fn a_svrngs_started_by_hand_is_stopped_by_the_line() {
     let home = tempfile::tempdir().unwrap();
     let _started = Started(home.path().to_path_buf());
     assert!(paste(port, &page, home.path(), None).await.status.success());
-    let kept = match cfg!(target_os = "macos") {
-        true => "Library/LaunchAgents/sh.svrnme.svrngs.plist",
-        false => ".config/systemd/user/svrngs.service",
-    };
-    let pid = std::fs::read_to_string(home.path().join("stubs/pid")).unwrap();
-    let stopped = std::process::Command::new("kill").arg(pid.trim()).status();
-    assert!(stopped.unwrap().success());
-    let gone = format!(
-        "while kill -0 {} 2>/dev/null; do sleep 0.1; done",
-        pid.trim()
+    let by_hand = holding(home.path());
+    assert!(!by_hand.is_empty(), "svrngs runs, started by hand");
+    let asked = std::fs::read_to_string(home.path().join("stubs/said")).unwrap_or_default();
+    assert!(
+        !asked.contains("bootstrap") && !asked.contains("enable"),
+        "the test binary keeps nothing at login: {asked}"
     );
-    let waited = std::process::Command::new("/bin/sh")
-        .args(["-c", &gone])
-        .status();
-    assert!(waited.unwrap().success());
-    std::fs::remove_file(home.path().join("stubs/pid")).unwrap();
-    std::fs::remove_file(home.path().join(kept)).unwrap();
-
-    let mut by_hand = tokio::process::Command::new(home.path().join(".local/bin/svrngs"))
-        .env_clear()
-        .env("HOME", home.path())
-        .env("USER", "Alex")
-        .stdout(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut said = tokio::io::BufReader::new(by_hand.stdout.take().unwrap()).lines();
-    let up = async {
-        while let Some(line) = said.next_line().await.unwrap() {
-            if line.contains("Leave this running") {
-                return;
-            }
-        }
-        panic!("svrngs ended before it ran");
-    };
-    tokio::time::timeout(Duration::from_secs(30), up)
-        .await
-        .expect("svrngs runs by hand");
 
     let line = paste(port, &page, home.path(), None).await;
     assert!(line.status.success());
@@ -453,13 +489,10 @@ async fn a_svrngs_started_by_hand_is_stopped_by_the_line() {
         out.contains("Stopped the svrngs running here"),
         "the stop is said: {out}"
     );
-    tokio::time::timeout(Duration::from_secs(10), by_hand.wait())
-        .await
-        .expect("the svrngs started by hand stopped")
-        .unwrap();
+    let now = holding(home.path());
     assert!(
-        home.path().join("stubs/pid").exists(),
-        "svrngs is kept at login in its place"
+        !now.is_empty() && now != by_hand,
+        "svrngs runs in its place: {by_hand}, then {now}"
     );
 }
 
@@ -540,7 +573,7 @@ async fn native_arrival_retries_one_identity_and_opens_the_exact_group() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
-async fn the_line_run_twice_installs_runs_at_login_opens_home_and_joins_once() {
+async fn the_line_run_twice_installs_opens_home_and_joins_once() {
     let site = site(None);
     let port = host(site.path().to_path_buf()).await;
     let (_relay, _, _dir, sam) = common::sams_computer(1).await;
@@ -578,15 +611,9 @@ async fn the_line_run_twice_installs_runs_at_login_opens_home_and_joins_once() {
             bin.display()
         ),
         "You're in house, as Alex.".to_string(),
-        "svrngs runs now, and whenever you log in".to_string(),
     ] {
         assert!(said.contains(&line), "not said: {line}\n{said}");
     }
-    let agent = home
-        .path()
-        .join("Library/LaunchAgents/sh.svrnme.svrngs.plist");
-    let plist = std::fs::read_to_string(&agent).expect("a LaunchAgent written");
-    assert!(plist.contains(&format!("<string>{}/svrngs</string>", bin.display())));
     let api = std::fs::read_to_string(home.path().join(".svrngs/api")).unwrap();
     let port_home = api.trim().rsplit(':').next().unwrap().to_string();
     let opened = std::fs::read_to_string(home.path().join("stubs/opened")).unwrap();
@@ -610,19 +637,13 @@ async fn the_line_run_twice_installs_runs_at_login_opens_home_and_joins_once() {
         String::from_utf8_lossy(&again.stderr)
     );
     for line in [
-        "Stopped svrngs, to update it.".to_string(),
+        "Stopped the svrngs running here, to update it.".to_string(),
         format!("Updated svrngs in {}.", bin.display()),
         "You're in house already, on this computer.".to_string(),
         address,
     ] {
         assert!(said.contains(&line), "not said again: {line}\n{said}");
     }
-    let launched = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
-    assert_eq!(
-        launched.matches("launchctl bootstrap").count(),
-        2,
-        "{launched}"
-    );
 
     let id = seed.id();
     let file = sam.rail().group_dir(&id).unwrap().join("ring_oplog.jsonl");
@@ -664,16 +685,16 @@ fn as_linux(site: &Path) {
 /// **A founder's one line** (start-group (d)): someone with no link yet
 /// pastes the line the group's page gives with no link, the page's address
 /// in the link's place, `curl -fsSL <page>install.sh | sh -s -- '<page>'`.
-/// It installs svrngs, joins nothing, keeps it running at login — on
-/// macOS by the stand-in for launchctl, on Linux by the one for systemctl,
-/// each starting it as the system would — keeps the page svrngs came from
-/// in the data dir, where a group made on the home page keeps it, and
-/// names and opens the home page, where "Make a group" is, with a session,
-/// and puts the opener in place ([`the_opener_opens_the_home_page`]). Planted,
-/// watched failing: install.sh as a136f60 left it, joining the page's
-/// address as a link and refusing.
+/// It installs svrngs, joins nothing, starts it — `svrngs open` does, by
+/// hand here, where svrngs is the test binary, which keeps nothing at
+/// login — keeps the page svrngs came from in the data dir, where a group
+/// made on the home page keeps it, and names and opens the home page,
+/// where "Make a group" is, with a session
+/// ([`the_line_opens_the_home_page_with_a_session`]). Planted, watched
+/// failing: install.sh as a136f60 left it, joining the page's address as a
+/// link and refusing.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_founder_s_line_installs_keeps_svrngs_at_login_and_opens_the_home_page() {
+async fn a_founder_s_line_installs_starts_svrngs_and_opens_the_home_page() {
     let site = site(None);
     as_linux(site.path());
     let port = host(site.path().to_path_buf()).await;
@@ -695,16 +716,7 @@ async fn a_founder_s_line_installs_keeps_svrngs_at_login_and_opens_the_home_page
             !said.contains("You're in"),
             "a founder joins nothing: {said}"
         );
-        assert!(
-            said.contains("svrngs runs now, and whenever you log in"),
-            "{said}"
-        );
-        let launched = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
-        let kept = match uname {
-            None => "launchctl bootstrap",
-            Some(_) => "systemctl --user enable --now svrngs.service",
-        };
-        assert_eq!(launched.matches(kept).count(), 1, "{launched}");
+        assert!(!holding(home.path()).is_empty(), "svrngs runs: {said}");
         let data = home.path().join(".svrngs");
         let api = std::fs::read_to_string(data.join("api")).unwrap();
         let address = format!(
@@ -713,7 +725,7 @@ async fn a_founder_s_line_installs_keeps_svrngs_at_login_and_opens_the_home_page
         );
         let named = format!("Your home page, the same address each time svrngs starts: {address}");
         assert!(said.contains(&named), "{said}");
-        the_opener_opens_the_home_page(home.path(), uname.is_some(), &address, &said).await;
+        the_line_opens_the_home_page_with_a_session(home.path(), &address).await;
         // Where the node reads it for a group made on the home page:
         // install.sh spells the file in shell, so it is pinned here.
         let origin = std::fs::read_to_string(data.join(ORIGIN_FILE)).unwrap();
@@ -752,71 +764,24 @@ async fn redeemed(url: &str) -> (u16, bool) {
     (reply[9..12].parse().unwrap(), set)
 }
 
-/// **install.sh opens the home page with a session, and puts in place an
-/// opener that does again** (give-session): what it opened is an open's
-/// address, whose code, redeemed, sets the home page's session once. The
-/// opener — an app in `~/Applications` on macOS, a `.desktop` entry in the
-/// applications menu on Linux — runs `svrngs open`, which opens another,
-/// and the line says where it is in the person's words. Run with the
-/// stubs on `PATH`, as install.sh ran, so no browser of this computer's is
-/// opened. Red before the opener: no app, no entry, and the home page
-/// opened at its bare address, which a browser with no session is refused.
-async fn the_opener_opens_the_home_page(home: &Path, linux: bool, address: &str, said: &str) {
-    let opened = || std::fs::read_to_string(home.join("stubs/opened")).unwrap();
-    let open = |n: usize| {
-        opened()
-            .lines()
-            .nth(n)
-            .map(String::from)
-            .unwrap_or_default()
-    };
-    let first = open(0);
+/// **install.sh opens the home page with a session** (give-session): what
+/// it opened is an open's address, whose code, redeemed, sets the home
+/// page's session once. Run with the stubs on `PATH`, so no browser of this
+/// computer's is opened. Red before `svrngs open`: the home page opened at
+/// its bare address, which a browser with no session is refused.
+async fn the_line_opens_the_home_page_with_a_session(home: &Path, address: &str) {
+    let opened = std::fs::read_to_string(home.join("stubs/opened")).unwrap();
+    let first = opened.lines().next().unwrap_or_default();
     assert!(
         first.starts_with(&format!("{address}svrngs-open?code=")),
-        "{}",
-        opened()
+        "{opened}"
     );
     assert_eq!(
-        redeemed(&first).await,
+        redeemed(first).await,
         (200, true),
         "install.sh's open sets the session"
     );
-    assert_ne!(redeemed(&first).await.0, 200, "a replayed open is refused");
-    let (run, where_) = if linux {
-        let entry = home.join(".local/share/applications/svrngs.desktop");
-        let entry = std::fs::read_to_string(&entry).expect("a .desktop entry");
-        let exec = entry.lines().find_map(|l| l.strip_prefix("Exec="));
-        (exec.expect("an Exec line").to_string(), "applications menu")
-    } else {
-        let app = home.join("Applications/svrngs.app/Contents/MacOS/svrngs");
-        (format!("'{}'", app.display()), "Applications")
-    };
-    let words = format!("To open it again, open svrngs from your {where_}.");
-    assert!(said.contains(&words), "not said: {words}\n{said}");
-    let path = format!(
-        "{}:/usr/bin:/bin:/usr/sbin:/sbin",
-        home.join("stubs").display()
-    );
-    let ran = tokio::process::Command::new("/bin/sh")
-        .args(["-c", &run])
-        .env_clear()
-        .env("HOME", home)
-        .env("PATH", path)
-        .output()
-        .await
-        .unwrap();
-    assert!(ran.status.success(), "the opener ran: {ran:?}");
-    let second = open(1);
-    assert!(
-        second.starts_with(&format!("{address}svrngs-open?code=")),
-        "{}",
-        opened()
-    );
-    assert_eq!(
-        redeemed(&second).await,
-        (200, true),
-        "the opener's open sets the session"
-    );
+    assert_ne!(redeemed(first).await.0, 200, "a replayed open is refused");
 }
 
 /// The founder has the group's folder from `new` (bash-first-minute (d);
@@ -925,7 +890,7 @@ async fn joining_places_the_groups_folder() {
     assert!(place.is_dir(), "{} not made", place.display());
 
     let mut running = svrngs(&[]).spawn().unwrap();
-    let groups = tokio::time::timeout(Duration::from_secs(30), async {
+    let groups = tokio::time::timeout(common::timing::HANG_GUARD, async {
         loop {
             let api = std::fs::read_to_string(home.path().join(".svrngs/api")).unwrap_or_default();
             let token =
@@ -938,7 +903,7 @@ async fn joining_places_the_groups_folder() {
         }
     })
     .await
-    .expect("svrngs answers at the API it wrote");
+    .expect("svrngs answers at the API it wrote, within the hang guard");
     eprintln!("/v1/groups: {groups}");
     assert_eq!(
         groups["groups"][0]["folders"],
@@ -1803,7 +1768,7 @@ fn install_sh_installs_and_keeps_give_beside_svrngs_only_when_asked() {
                     assert!(kept.contains(&line), "not in the agent: {line}\n{kept}");
                 }
                 let n = launched.matches("bootstrap gui/").count();
-                assert_eq!(n, 3 + 2, "svrngs three times, give twice: {launched}");
+                assert_eq!(n, 2, "give twice, the stand-in never: {launched}");
             }
             Some(_) => {
                 let run = format!("ExecStart={}/give keep", bin.display());
@@ -1848,6 +1813,8 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
         let installed = line(site.path(), PAGE, " --give", h, uname, zsh);
         let err = String::from_utf8_lossy(&installed.stderr);
         assert!(installed.status.success(), "{uname:?}: {err}");
+        // What svrngs puts here itself, put here for the stand-in.
+        kept_at_login(h, uname.is_some());
         let bin = h.join(".local/bin");
         let (agents, opener) = match uname {
             None => (
@@ -1874,9 +1841,15 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
                 opener.clone(),
             ])
             .collect();
+        std::fs::create_dir_all(opener.parent().unwrap()).unwrap();
+        match uname {
+            None => std::fs::create_dir(&opener).unwrap(),
+            Some(_) => std::fs::write(&opener, "[Desktop Entry]\n").unwrap(),
+        }
         for p in &placed {
             assert!(p.exists(), "{uname:?}: not installed: {}", p.display());
         }
+        assert!(h.join(".svrngs").join(RELEASE_FILE).exists(), "{uname:?}");
 
         for (more, words) in [
             (" --give", "--uninstall takes nothing after it, not --give."),
@@ -1914,6 +1887,9 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
         );
         let data = h.join(".svrngs");
         assert!(data.join(ORIGIN_FILE).exists(), "{uname:?}: data taken");
+        // No longer installed, so a svrngs run by hand over the data kept
+        // is not taken for the line's, and keeps nothing at login.
+        assert!(!data.join(RELEASE_FILE).exists(), "{uname:?}: its record");
         for words in [
             "Stopped svrngs, and took it off what runs when you log in".to_string(),
             "Stopped give, and took it off what runs when you log in".into(),
@@ -1959,12 +1935,417 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
     }
 }
 
+/// This build's svrngs, the program a person gets: only it keeps itself
+/// running at login (cli.rs `restart`), the test binary and a stand-in
+/// keeping nothing.
+const BUILT: &str = env!("CARGO_BIN_EXE_svrngs");
+
+/// A key in `home`'s data dir that svrngs cannot read, so this build's
+/// svrngs, wherever a test or a stub starts it, stops before it meets
+/// anyone: it would meet at svrngs's own relay, off this computer.
+fn starts_no_node(home: &Path) {
+    std::fs::create_dir_all(home.join(".svrngs/identity")).unwrap();
+}
+
+/// What keeps svrngs running at login in `home`, as svrngs wrote it: the
+/// program it runs, the data dir it runs it over and its `PATH`, from its
+/// LaunchAgent or its systemd unit; and what the opener there runs.
+fn kept_as(home: &Path) -> ([String; 3], String) {
+    #[cfg(target_os = "macos")]
+    let (kept, opener) = {
+        let agent = home.join(format!("Library/LaunchAgents/{LOGIN_AGENT}.plist"));
+        let agent: serde_json::Value = plist::from_file(agent).expect("a LaunchAgent");
+        let vars = &agent["EnvironmentVariables"];
+        // The program, by the line that runs it only while it is there.
+        let run = agent["ProgramArguments"].as_array().unwrap();
+        assert_eq!(run[..3], ["/bin/sh", "-c", WHILE_THERE], "{agent}");
+        assert_eq!(run.len(), 4, "{agent}");
+        assert_eq!(agent["Label"], LOGIN_AGENT, "{agent}");
+        assert_eq!(agent["RunAtLoad"], true, "{agent}");
+        let again = serde_json::json!({ "SuccessfulExit": false });
+        assert_eq!(agent["KeepAlive"], again, "{agent}");
+        let kept = [&run[3], &vars["SVRNGS_DIR"], &vars["PATH"]];
+        let app = home.join("Applications/svrngs.app/Contents");
+        assert!(app.join("Info.plist").is_file(), "the app's Info.plist");
+        (
+            kept.map(|k| k.as_str().unwrap().to_string()),
+            app.join("MacOS/svrngs"),
+        )
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (kept, opener) = {
+        let unit = home.join(".config/systemd/user").join(LOGIN_UNIT);
+        let unit = std::fs::read_to_string(unit).expect("a systemd unit");
+        let line = |key: &str| {
+            unit.lines()
+                .find_map(|l| l.strip_prefix(key))
+                .unwrap_or_default()
+                .to_string()
+        };
+        assert!(
+            unit.contains("Restart=on-failure\n") && unit.contains("WantedBy=default.target\n")
+        );
+        let kept = ["ExecStart=", "Environment=SVRNGS_DIR=", "Environment=PATH="].map(line);
+        (kept, home.join(".local/share/applications/svrngs.desktop"))
+    };
+    (kept, std::fs::read_to_string(opener).expect("an opener"))
+}
+
+/// The line a LaunchAgent svrngs wrote runs by `/bin/sh -c`, its program
+/// after it (login.rs `WHILE_THERE`).
+#[cfg(target_os = "macos")]
+const WHILE_THERE: &str = r#"[ -x "$0" ] || exit 0; exec "$0""#;
+
+/// What the opener in `home` is, for `program` over `dir`: on macOS the
+/// line that names them and the entry, then src/opener.sh, which opens
+/// the home page while the program is there; on Linux the menu's entry as
+/// install.sh wrote it, and the program by `TryExec` too, so a menu shows
+/// svrngs only while the program is there (the Desktop Entry
+/// Specification's key). Planted, watched failing on Linux: `keep` writing
+/// no `TryExec`.
+fn opens(program: &Path, dir: &Path, home: &Path) -> String {
+    let (program, dir) = (program.display(), dir.display());
+    let entry = svrngs::login::file(home);
+    match cfg!(target_os = "macos") {
+        true => format!(
+            "#!/bin/sh\nrun=\"{program}\" dir=\"{dir}\" entry=\"{}\" label={LOGIN_AGENT}\n{}",
+            entry.display(),
+            include_str!("../src/opener.sh")
+        ),
+        false => format!("[Desktop Entry]\nType=Application\nName=svrngs\nTryExec={program}\nExec=env \"SVRNGS_DIR={dir}\" \"{program}\" open\n"),
+    }
+}
+
+/// What launchd or systemd says, by the stubs, of an entry whose svrngs
+/// is not running, as `svrngs` says it (login.rs `stopped`).
+const ENTRY_STOPPED: &str = match cfg!(target_os = "macos") {
+    true => "launchd says it is not running, its last exit code 1",
+    false => "systemd says it is failed",
+};
+
+/// How this build's svrngs, started by hand over a key it cannot read,
+/// ended: its own exit for what it could not judge.
+const BY_HAND_STOPPED: &str = "exit status: 3";
+
+/// What asks launchd or systemd to load svrngs's entry, so it runs now and
+/// at each login, as the stubs keep it.
+const LOADED: &str = match cfg!(target_os = "macos") {
+    true => "launchctl bootstrap gui/",
+    false => "systemctl --user enable --now svrngs.service",
+};
+
+/// **The line's svrngs keeps itself running at login, and puts its opener
+/// in place** (docs/DISTRIBUTION_SCOPE.md, "The prerequisite"): install.sh
+/// writes no entry and no opener for svrngs. It keeps what it installed in
+/// the data dir and opens svrngs, and this build's svrngs, so installed and
+/// with nothing keeping it, writes its LaunchAgent or systemd unit — the
+/// program install.sh placed, its data dir, a PATH from the program's
+/// folder — and the opener that runs its `open`, each as install.sh wrote
+/// it, and asks launchd or systemd to load the entry. Nothing starts here
+/// ([`starts_no_node`]), so the line ends in svrngs's words for that.
+/// Planted, watched failing: `Installed::of` reading no record (login.rs),
+/// which wrote nothing and started svrngs by hand.
+#[test]
+fn the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place() {
+    let site = site_from(|_| BUILT.into(), None);
+    as_linux(site.path());
+    let home = tempfile::tempdir().unwrap();
+    let _started = Started(home.path().to_path_buf());
+    starts_no_node(home.path());
+    let uname = cfg!(not(target_os = "macos")).then_some("Linux x86_64");
+    let out = line(site.path(), PAGE, "", home.path(), uname, None);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    // svrngs's own wait is the line's: said as it goes, and why it ended.
+    assert!(err.contains("svrngs is starting (0 s)."), "{err}");
+    assert!(
+        err.contains("svrngs couldn't start here: it stopped as it started"),
+        "{err}"
+    );
+    let (bin, data) = (home.path().join(".local/bin"), home.path().join(".svrngs"));
+    let (kept, opener) = kept_as(home.path());
+    let text = |p: &Path| p.display().to_string();
+    assert_eq!(kept[..2], [text(&bin.join("svrngs")), text(&data)]);
+    assert!(
+        kept[2].starts_with(&format!("{}:/opt/podman/bin:", bin.display())),
+        "{kept:?}"
+    );
+    assert_eq!(opener, opens(&bin.join("svrngs"), &data, home.path()));
+    let asked = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
+    assert_eq!(asked.matches(LOADED).count(), 1, "{asked}");
+}
+
+/// This build's svrngs as a package manager installs it under `prefix`:
+/// the program in a folder of its version's own, `bin/svrngs` a link to it
+/// that the manager moves to each new version, and with `marker` the
+/// package's marker beside the program, linked under `lib` as Homebrew
+/// links it (svrngs-node update.rs `UPDATED_BY`). The link, as a person's
+/// PATH finds it.
+fn packaged(prefix: &Path, marker: bool) -> PathBuf {
+    let version = prefix.join("Cellar/svrngs/1.15.0");
+    for dir in [
+        version.join("bin"),
+        version.join("lib/svrngs"),
+        prefix.join("bin"),
+    ] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::copy(BUILT, version.join("bin/svrngs")).unwrap();
+    if marker {
+        std::fs::write(
+            version.join("lib/svrngs/updated-by"),
+            "Update svrngs with its package.\n",
+        )
+        .unwrap();
+    }
+    std::os::unix::fs::symlink(version.join("lib"), prefix.join("lib")).unwrap();
+    std::os::unix::fs::symlink(version.join("bin/svrngs"), prefix.join("bin/svrngs")).unwrap();
+    prefix.join("bin/svrngs")
+}
+
+/// `svrngs open --print` in `home`, as a person runs a svrngs on their PATH
+/// for the first time: its `PATH` the stubs, then the program's folder,
+/// then the system's own, as [`line`]'s is, for what the stubs run;
+/// nothing else of this computer's in its environment, and no node started
+/// ([`starts_no_node`]), so `open` says it is starting svrngs and then,
+/// at once, that it `stopped`, how, and the end of its log. What it said,
+/// and what it asked of launchd or systemd.
+fn first_run(svrngs: &Path, home: &Path, stopped: &str) -> (String, String) {
+    let stubs = stubs(home, None);
+    starts_no_node(home);
+    let bin = svrngs.parent().unwrap();
+    let path = format!(
+        "{}:{}:/usr/bin:/bin:/usr/sbin:/sbin",
+        stubs.display(),
+        bin.display()
+    );
+    let out = std::process::Command::new(svrngs)
+        .args(["open", "--print"])
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", path)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let log = home.join(".svrngs/svrngs.log");
+    let told = "svrngs is starting (0 s).";
+    let why = format!(
+        "svrngs: svrngs couldn't start here: it stopped as it started ({stopped}). {} ends:\n",
+        log.display()
+    );
+    assert!(err.starts_with(told) && err.contains(&why), "{err}");
+    let logged = std::fs::read_to_string(&log).unwrap_or_default();
+    let last = logged.lines().last().unwrap_or_default();
+    assert!(err.trim_end().ends_with(last), "the log's end: {err}");
+    let asked = std::fs::read_to_string(stubs.join("said")).unwrap_or_default();
+    (String::from_utf8_lossy(&out.stdout).into(), asked)
+}
+
+/// **A package's svrngs keeps itself running at login the first time it
+/// runs** (docs/DISTRIBUTION_SCOPE.md, "The flow from any package"): no
+/// installer ran, only a package's files are here, and `svrngs open` writes
+/// its LaunchAgent or systemd unit, naming the program by the PATH's link
+/// to it, never the version's own file, which the next version removes;
+/// over `~/.svrngs`, with a PATH from the link's folder; puts the opener in
+/// place; asks launchd or systemd to load the entry; and says so. Run
+/// again, it reads the entry it wrote as its own: it asks what keeps svrngs
+/// to start it, and writes and says nothing more. Planted, watched
+/// failing: `keep` naming the data dir by `SVRNGS_DATA` (login.rs), an
+/// entry with no `SVRNGS_DIR` for svrngs to read back.
+#[test]
+fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let data = home.path().join(".svrngs");
+    let (kept, opener) = kept_as(home.path());
+    let text = |p: &Path| p.display().to_string();
+    let fixed = "/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+    let path = format!("{}:{fixed}", prefix.path().join("bin").display());
+    assert_eq!(kept, [text(&svrngs), text(&data), path]);
+    assert_eq!(opener, opens(&svrngs, &data, home.path()));
+    assert_eq!(asked.matches(LOADED).count(), 1, "{asked}");
+    let entry = svrngs::login::file(home.path());
+    let menu = match cfg!(target_os = "macos") {
+        true => "Applications",
+        false => "applications menu",
+    };
+    let words = format!(
+        "svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {menu}.\n",
+        entry.display()
+    );
+    assert_eq!(said, words);
+
+    let wrote = std::fs::read(&entry).unwrap();
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    // Its own entry asked to start it: launchd by a kickstart, systemd by
+    // the same ask as the first run's, so twice by now.
+    let kickstart = format!("launchctl kickstart gui/{}/{LOGIN_AGENT}\n", uid());
+    let started = match cfg!(target_os = "macos") {
+        true => asked.contains(&kickstart),
+        false => asked.matches(LOADED).count() == 2,
+    };
+    assert!(started, "its own entry asked to start it: {asked}");
+    assert_eq!(said, "", "nothing more to say");
+    assert_eq!(std::fs::read(&entry).unwrap(), wrote, "written once");
+}
+
+/// **A LaunchAgent svrngs wrote runs its program only while it is there,
+/// and the opener, its program gone, removes what svrngs left only when
+/// the person says so** (login.rs `WHILE_THERE`, src/opener.sh): a package
+/// manager that removes svrngs takes nothing from the person's home. The
+/// agent's own line, run as launchd runs it, becomes the program while it
+/// is there; with it gone it exits 0, which launchd, told to start svrngs
+/// again only after another exit, does not try again. The opener then
+/// says svrngs is not on this Mac and asks; answered "Leave it", or with
+/// the dialog closed, it removes nothing; answered "Remove", it asks
+/// launchd to let the agent go and removes the agent and itself. Its
+/// `osascript` and `launchctl` are stubs. Planted, watched failing: the
+/// line as `[ -x "$0" ] && exec "$0"`, which exits 1 with the program gone,
+/// where launchd tries forever; the opener removing on any answer.
+#[cfg(target_os = "macos")]
+#[test]
+fn with_its_program_gone_the_agent_stops_and_the_opener_offers_to_remove_what_is_left() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let entry = svrngs::login::file(home.path());
+    let agent: serde_json::Value = plist::from_file(&entry).unwrap();
+    let line: Vec<&str> = agent["ProgramArguments"].as_array().unwrap()[..3]
+        .iter()
+        .map(|word| word.as_str().unwrap())
+        .collect();
+    let stubs = home.path().join("stubs");
+    let there = stubs.join("there");
+    executable(&there, "#!/bin/sh\necho the program\n");
+    let run = |program: &Path| {
+        let ran = std::process::Command::new(line[0])
+            .args(&line[1..])
+            .arg(program)
+            .output();
+        let ran = ran.unwrap();
+        (
+            ran.status.code(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    assert_eq!(run(&there), (Some(0), "the program\n".into()));
+    assert_eq!(run(&stubs.join("gone")), (Some(0), String::new()));
+
+    std::fs::remove_file(&svrngs).unwrap();
+    executable(&stubs.join("osascript"), "#!/bin/sh\necho \"osascript $2\" >>\"$HOME/stubs/said\"\n[ -z \"$ANSWER\" ] && exit 1\necho \"button returned:$ANSWER\"\n");
+    let app = home.path().join("Applications/svrngs.app");
+    let open = |answer: &str| {
+        let opened = std::process::Command::new(app.join("Contents/MacOS/svrngs"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", stubs.display()))
+            .env("ANSWER", answer)
+            .status();
+        assert!(opened.unwrap().success(), "the opener, answered {answer:?}");
+        std::fs::read_to_string(stubs.join("said")).unwrap()
+    };
+    for kept in ["Leave it", ""] {
+        let asked = open(kept);
+        assert!(
+            asked.contains("osascript display dialog \"svrngs is not on this Mac any more"),
+            "{asked}"
+        );
+        assert!(entry.exists() && app.exists(), "kept, answered {kept:?}");
+        assert!(!asked.contains("bootout"), "{asked}");
+    }
+    let asked = open("Remove");
+    assert!(!entry.exists() && !app.exists(), "removed");
+    let let_go = format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid());
+    assert!(asked.ends_with(&let_go), "{asked}");
+}
+
+/// This account's id, as launchd names its domain.
+fn uid() -> String {
+    let id = std::process::Command::new("id").arg("-u").output().unwrap();
+    String::from_utf8_lossy(&id.stdout).trim().to_string()
+}
+
+/// **A svrngs nothing installed keeps nothing at login**: this build's,
+/// with no package's marker beside it and no record of the pasted line in
+/// its data dir, as a build someone runs by hand is, writes no entry and no
+/// opener, asks launchd and systemd to load nothing, and starts svrngs
+/// itself as before, which its log shows. Planted, watched failing:
+/// `step` writing for a svrngs not installed (login.rs).
+#[test]
+fn a_svrngs_nothing_installed_keeps_nothing_at_login() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), false);
+    let (said, asked) = first_run(&svrngs, home.path(), BY_HAND_STOPPED);
+    assert_eq!(said, "");
+    assert!(!asked.contains(LOADED), "{asked}");
+    assert!(!svrngs::login::file(home.path()).exists(), "an entry");
+    for opener in ["Applications", ".local/share/applications"] {
+        assert!(!home.path().join(opener).exists(), "an opener in {opener}");
+    }
+    let log = std::fs::read_to_string(home.path().join(".svrngs/svrngs.log"));
+    assert!(log.is_ok_and(|log| !log.is_empty()), "started by hand");
+}
+
+/// **An entry that runs svrngs over another data dir is never written
+/// over**: a package's svrngs run over `~/.svrngs` where what keeps svrngs
+/// at login runs it over another folder leaves that entry byte for byte,
+/// asks launchd and systemd nothing of it, puts no opener in place, and
+/// starts svrngs itself. Planted, watched failing: `step` writing over
+/// `Entry::Elsewhere` (login.rs), which rewrote the entry for `~/.svrngs`.
+#[test]
+fn an_entry_for_another_data_dir_is_left_as_it_is() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let other = prefix.path().join("other-data");
+    std::fs::create_dir_all(&other).unwrap();
+    let entry = svrngs::login::file(home.path());
+    std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    let theirs = match cfg!(target_os = "macos") {
+        true => format!("<plist version=\"1.0\"><dict>\n  <key>EnvironmentVariables</key><dict><key>SVRNGS_DIR</key><string>{}</string></dict>\n</dict></plist>\n", other.display()),
+        false => format!("[Service]\nExecStart=/usr/bin/svrngs\nEnvironment=SVRNGS_DIR={}\n", other.display()),
+    };
+    std::fs::write(&entry, &theirs).unwrap();
+    let (said, asked) = first_run(&svrngs, home.path(), BY_HAND_STOPPED);
+    assert_eq!(std::fs::read_to_string(&entry).unwrap(), theirs);
+    assert_eq!(said, "");
+    for ask in ["bootstrap", "kickstart", "enable", "restart"] {
+        assert!(!asked.contains(ask), "{ask} asked: {asked}");
+    }
+    for opener in ["Applications", ".local/share/applications"] {
+        assert!(!home.path().join(opener).exists(), "an opener in {opener}");
+    }
+}
+
+/// **One name each for what keeps svrngs running at login** (svrngs-node
+/// job.rs `LOGIN_AGENT`, `LOGIN_UNIT`): install.sh spells both in shell,
+/// and the Arch package ships its unit by the second, so `svrngs restart`
+/// asks the one each wrote. Planted, watched failing: `LOGIN_UNIT` as
+/// "svrngs-door.service", which neither spells.
+#[test]
+fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
+    let repo = harness::repo();
+    let read = |file: &str| std::fs::read_to_string(repo.join(file)).unwrap();
+    let unit = LOGIN_UNIT.strip_suffix(".service").unwrap();
+    let shell = format!("label=\"{LOGIN_AGENT}\"\nunit={unit}\n");
+    assert!(read("web/install.sh").contains(&shell), "not {shell}");
+    let shipped = format!("packaging/arch/{LOGIN_UNIT}");
+    assert!(repo.join(&shipped).is_file(), "no {shipped}");
+    let placed =
+        format!("install -Dm644 {LOGIN_UNIT} \"$pkgdir/usr/lib/systemd/user/{LOGIN_UNIT}\"");
+    assert!(
+        read("packaging/arch/PKGBUILD").contains(&placed),
+        "{placed}"
+    );
+}
+
 /// `svrngs restart` asks what keeps svrngs running to restart it (cli.rs
 /// `restart`), and where nothing does, and no svrngs runs, starts this one
 /// itself, apart from its terminal, and says once it answers as this build
 /// that it runs; where what it restarted never answers, where to read why.
-/// This build's svrngs, asked where install.sh kept the stand-in at login,
-/// which starts no node, then where nothing does. Planted, watched
+/// This build's svrngs, asked where the stand-in is kept at login
+/// ([`kept_at_login`]), which starts no node, then where nothing is. Planted, watched
 /// failing: 0ba18ef9 refused the second, "svrngs is not kept running at
 /// login here, so nothing can restart it: stop it where it runs (Ctrl-C)".
 #[test]
@@ -1975,6 +2356,7 @@ fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
     assert!(line(site.path(), PAGE, "", home.path(), None, None)
         .status
         .success());
+    kept_at_login(home.path(), cfg!(not(target_os = "macos")));
     let program = tempfile::tempdir().unwrap();
     let svrngs = as_main::installed_at(program.path(), "http://relay.test/");
     let restart = || {
@@ -1987,7 +2369,11 @@ fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
             .unwrap()
     };
     let running = format!("svrngs {} is running.\n", svrngs_node::api::build());
-    // The stand-in install.sh kept answers nothing: said, with where why is.
+    // The stand-in kept at login has stopped, and stays so when asked to
+    // start: said at once, with what launchd or systemd says and the log.
+    let pid = std::fs::read_to_string(home.path().join("stubs/pid")).unwrap();
+    let stopped = std::process::Command::new("kill").arg(pid.trim()).status();
+    assert!(stopped.unwrap().success());
     let kept = restart();
     let said = std::fs::read_to_string(home.path().join("stubs/said")).unwrap();
     let asked = match cfg!(target_os = "macos") {
@@ -1997,17 +2383,13 @@ fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
     assert!(said.contains(asked), "{said}");
     let log = home.path().join(".svrngs/svrngs.log");
     let why = String::from_utf8_lossy(&kept.stderr);
-    assert!(
-        why.contains(&format!(
-            "svrngs couldn't start here ({} says why)",
-            log.display()
-        )),
-        "{why}"
+    let says = ENTRY_STOPPED;
+    let words = format!(
+        "svrngs couldn't start here: it stopped as it started ({says}). {} ends:",
+        log.display()
     );
+    assert!(why.contains(&words), "{why}");
 
-    let pid = std::fs::read_to_string(home.path().join("stubs/pid")).unwrap();
-    let stopped = std::process::Command::new("kill").arg(pid.trim()).status();
-    assert!(stopped.unwrap().success());
     std::fs::remove_file(home.path().join("stubs/pid")).unwrap();
     let dir = home.path().join(".svrngs");
     while svrngs::cli::claim(&dir).is_err() {

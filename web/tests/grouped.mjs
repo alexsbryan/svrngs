@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const { context, close } = await launch(args.engine, { device: 'Desktop Chrome', b: true });
@@ -168,7 +169,8 @@ try {
   const page = await context.newPage();
   page.on('pageerror', (error) => logs.push(`pageerror: ${error}`));
   await page.goto(args.open);
-  await page.getByRole('navigation', { name: 'Your groups' }).waitFor({ timeout: 10_000 });
+  // A hang guard (timing.mjs): load only makes the page later.
+  await page.getByRole('navigation', { name: 'Your groups' }).waitFor({ timeout: HANG_GUARD_MS });
   assert.equal(await page.getByRole('link', { name: 'All your groups', exact: true }).count(), 1);
   const origin = new URL(page.url()).origin;
   const nav = page.locator('.grouped-nav');
@@ -276,13 +278,14 @@ try {
     });
   }
 
-  // B has no foot to wait on: a place's controls are read until they are all drawn.
+  // B has no foot to wait on: a place's controls are read until they are all
+  // drawn, up to a hang guard (timing.mjs): load only makes them later.
   const drawn = async (selector, want, why) => {
-    let seen;
-    for (let tries = 0; tries < 100; tries++) {
-      seen = await inventory(selector);
-      if (JSON.stringify(seen) === JSON.stringify(want)) break;
+    const by = Date.now() + HANG_GUARD_MS;
+    let seen = await inventory(selector);
+    while (JSON.stringify(seen) !== JSON.stringify(want) && Date.now() < by) {
       await page.waitForTimeout(100);
+      seen = await inventory(selector);
     }
     assert.deepEqual(seen, want, why);
   };

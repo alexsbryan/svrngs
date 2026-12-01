@@ -12,8 +12,9 @@
 //! step (`seeks_back_to_back`; scripts/check.sh `playback`; demo/runs/
 //! flakes/2026-11-12): WebKit's are a rate, not a gate (`a_rate`), kept
 //! beside the same seeks straight at a canary and counted by
-//! scripts/check.sh; Chromium's, missed on a host whose load is past
-//! `load::BUSY` a core, are could-not-judge (`verdict`). Neither lend's cookie reaches the
+//! scripts/check.sh; Chromium's fail when the last seek never played again
+//! within the hang guard, how long it took a `TIMING` reading against
+//! Demo A's 5 s (`verdict`). Neither lend's cookie reaches the
 //! other's requests; Bo's door names Alex's key; no byte Alex receives
 //! holds either secret; a lent page finds no group whose key it could
 //! unseal; and on a computer a lent page's post to the record API writes
@@ -25,10 +26,14 @@
 #[macro_use]
 #[allow(unused_macros, dead_code)]
 mod harness;
-// The host's load and the seek bar's, the browser tests' too.
+// The host's load, kept beside WebKit's seeks (`rate`), the browser tests' too.
 #[path = "browser/load.rs"]
 #[allow(dead_code)]
 mod load;
+#[path = "common/timing.rs"]
+mod timing;
+// A claim not judged: harness.rs's, which includes it.
+use harness::unjudged;
 
 use std::path::Path;
 use std::process::Stdio;
@@ -84,7 +89,7 @@ async fn start(dir: &Path, relay: &Server, me: u8) -> Node {
             .collect(),
     );
     node.rail().set_seed(NS, &seed).unwrap();
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
         .await
         .expect("the node reaches the relay on 127.0.0.1");
     node
@@ -243,10 +248,15 @@ const ROUTES: [(&str, &str); 15] = [
 ];
 
 /// The canary's seeks back to back (u5-11): its audio played and sought 20
-/// times, the last playing again within 5 s (apps/web-conformance
-/// checks.js `seeks`). The one route that needs the browser to decode, so
-/// the playback step's alone (`seeks_back_to_back`).
+/// times, the last playing again (apps/web-conformance checks.js `seeks`),
+/// how long it took a reading against [`SEEK_LINE`]. The one route that
+/// needs the browser to decode, so the playback step's alone
+/// (`seeks_back_to_back`).
 const SEEKS: [(&str, &str); 1] = [("seeks back to back", "seeks")];
+
+/// Demo A's seek bar, the line the last seek's time is read against: a
+/// person scrubbing waits about this long for it to play again.
+const SEEK_LINE: Duration = Duration::from_secs(5);
 
 /// WebKit's seeks back to back are a rate, not a gate (u5-11; operator,
 /// 2026-10-06): through a lend it takes a closed range's parts in serial
@@ -258,12 +268,10 @@ fn a_rate(engine: Engine, check: &str) -> bool {
     matches!(engine, Engine::Webkit) && check == "seeks"
 }
 
-/// One route's verdict, from whether it held, the engine and `load()`'s
-/// reading at the run's start: `passed` or `failed`; a rate's with `, a
-/// rate` after it; and Chromium's seeks missed while uptime's first average
-/// was past `load::BUSY` times `cores`, `could-not-judge` with that load
-/// (`load::past_busy`).
-fn verdict(engine: Engine, check: &str, ok: bool, load: &str, cores: usize) -> String {
+/// One route's verdict, from whether it held and the engine: `passed` or
+/// `failed`, a rate's with `, a rate` after it. No load judges it: a
+/// check's waits are hang guards, its times readings (checks.js).
+fn verdict(engine: Engine, check: &str, ok: bool) -> String {
     // WebKit's service worker is not stopped on ask from here (DevTools is
     // Chromium's; ralph/REVIEW_FINDINGS.md #46), never a pass.
     if matches!(engine, Engine::Webkit) && check == "restarted" {
@@ -273,10 +281,7 @@ fn verdict(engine: Engine, check: &str, ok: bool, load: &str, cores: usize) -> S
     if a_rate(engine, check) {
         return format!("{held}, a rate");
     }
-    match load::past_busy(load, cores) {
-        Some(busy) if !ok && check == "seeks" => busy,
-        _ => held.to_string(),
-    }
+    held.to_string()
 }
 
 /// One verdict's line in `target/conformance/`, in the columns
@@ -290,15 +295,12 @@ fn verdict_line(way: Way, engine: Engine, who: &str, route: &str, verdict: &str)
     )
 }
 
-/// Each of `routes`' verdict for one lend (`verdict`), the host's load read
-/// once, at the run's start.
+/// Each of `routes`' verdict for one lend (`verdict`).
 fn verdicts(
     routes: &[(&'static str, &'static str)],
     engine: Engine,
     lend: &Value,
     other: &Value,
-    load: &str,
-    cores: usize,
 ) -> Vec<(&'static str, String, String)> {
     routes
         .iter()
@@ -322,59 +324,29 @@ fn verdicts(
                 }
                 _ => {}
             }
-            (*route, verdict(engine, check, ok, load, cores), saw)
+            (*route, verdict(engine, check, ok), saw)
         })
         .collect()
 }
 
-/// Chromium's seeks judged against the load (chk-1), from `load()`'s lines
-/// as macOS and Linux print them, on this host's 12 cores: the bar is 36.
-mod seeks_by_load {
+/// The seeks' verdicts (chk-1, then the operator's ruling of 2026-11-30:
+/// no test fails on a time load can move): a miss, the last seek never
+/// playing again, fails in Chromium and is a rate's in WebKit; a seek that
+/// played again passes in each, however long it took.
+mod seeks_verdict {
     use super::*;
-    const QUIET: &str =
-        "2026-10-10T05:00:00Z 22:00  up 3 days, 2 users, load averages: 35.9 20.1 12.0";
-    const BUSY_MAC: &str =
-        "2026-10-10T05:00:00Z 22:00  up 3 days, 2 users, load averages: 64.2 40.3 30.1";
-    const BUSY_LINUX: &str =
-        "2026-10-10T05:00:00Z 05:00:00 up 3 days, 2 users, load average: 64.20, 40.30, 30.10";
 
     #[test]
-    fn a_miss_under_the_bar_failed() {
-        assert_eq!(
-            verdict(Engine::Chromium, "seeks", false, QUIET, 12),
-            "failed"
-        );
+    fn a_miss_failed() {
+        assert_eq!(verdict(Engine::Chromium, "seeks", false), "failed");
+        assert_eq!(verdict(Engine::Chromium, "upload", false), "failed");
+        assert_eq!(verdict(Engine::Webkit, "seeks", false), "failed, a rate");
     }
 
     #[test]
-    fn a_miss_over_the_bar_could_not_judge() {
-        for load in [BUSY_MAC, BUSY_LINUX] {
-            assert_eq!(
-                verdict(Engine::Chromium, "seeks", false, load, 12),
-                "could-not-judge, load 64.2 on 12 cores, past 3 a core"
-            );
-        }
-        // Only the seeks; WebKit's stay a rate.
-        assert_eq!(
-            verdict(Engine::Chromium, "upload", false, BUSY_MAC, 12),
-            "failed"
-        );
-        assert_eq!(
-            verdict(Engine::Webkit, "seeks", false, BUSY_MAC, 12),
-            "failed, a rate"
-        );
-    }
-
-    #[test]
-    fn a_pass_over_the_bar_passed() {
-        assert_eq!(
-            verdict(Engine::Chromium, "seeks", true, BUSY_MAC, 12),
-            "passed"
-        );
-        assert_eq!(
-            verdict(Engine::Webkit, "seeks", true, BUSY_MAC, 12),
-            "passed, a rate"
-        );
+    fn a_pass_passed() {
+        assert_eq!(verdict(Engine::Chromium, "seeks", true), "passed");
+        assert_eq!(verdict(Engine::Webkit, "seeks", true), "passed, a rate");
     }
 }
 
@@ -553,6 +525,14 @@ fn opens(way: Way, g: &Group) -> Value {
 /// The browser half run with `args`, opened as `opens` says: what it saw,
 /// its one JSON line.
 async fn browse(args: &Value, opens: &Value) -> Value {
+    browsed(args, opens)
+        .await
+        .unwrap_or_else(|why| panic!("the browser half failed {why}"))
+}
+
+/// [`browse`], or why the browser half failed: its exit and its stderr,
+/// which names the request that failed (web/tests/conformance.mjs `sent`).
+async fn browsed(args: &Value, opens: &Value) -> Result<Value, String> {
     let out = tokio::process::Command::new("node")
         .arg(repo().join("web/tests/conformance.mjs"))
         .arg(args.to_string())
@@ -561,31 +541,133 @@ async fn browse(args: &Value, opens: &Value) -> Value {
         .output()
         .await
         .expect("node runs: the browser tests need Node 24 or later");
-    assert!(
-        out.status.success(),
-        "the browser half failed ({}):\n{}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr)
-    );
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("({}):\n{stderr}", out.status));
+    }
     let stdout = String::from_utf8_lossy(&out.stdout);
-    serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap()
+    Ok(serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap())
+}
+
+/// One WebKit run at a time: both ways share one Playwright WebKit
+/// (web/tests/page.mjs `launch`, SVRNGS_BROWSERS), and each moves 64 MiB
+/// bodies, so two at once put the Mac under memory pressure, and WebKit
+/// ended their workers (a whole check of 2026-11-30). Its log of WebKit's
+/// lines is then this run's alone.
+static ONE_WEBKIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The line in `log`, WebKit's own (macOS `log stream` of its subsystem),
+/// that says Playwright's WebKit ended a page or worker process for memory
+/// pressure: `Suspended WebProcess is exiting due to memory pressure`, from
+/// a `WebContent.Development` process, Playwright's build, never Safari's
+/// or another app's on this Mac. A worker ended so ends the request it was
+/// answering (`ServiceWorkerFetchTask::contextClosed`) and WebKit sends it
+/// to the network: a run with this line could not judge the lend; one
+/// without it failed.
+fn ended_for_memory(log: &str) -> Option<&str> {
+    log.lines().find(|l| {
+        l.contains("com.apple.WebKit.WebContent.Development")
+            && l.contains("exiting due to memory pressure")
+    })
+}
+
+/// WebKit's lines in `log` that say what it did with its workers and its
+/// memory, to print beside a failure.
+fn webkit_said(log: &str) -> String {
+    let said = [
+        "memory pressure",
+        "contextClosed",
+        "didNotHandle",
+        "cannotHandle",
+    ];
+    let lines: Vec<&str> = (log.lines())
+        .filter(|l| said.iter().any(|s| l.contains(s)))
+        .collect();
+    lines[lines.len().saturating_sub(40)..].join("\n")
+}
+
+/// A WebKit run's log of WebKit's own lines, `log stream` of its subsystem
+/// into `at`, for as long as the stream is held.
+fn webkit_log(at: &Path) -> Option<tokio::process::Child> {
+    tokio::process::Command::new("/usr/bin/log")
+        .args(["stream", "--style", "compact", "--predicate"])
+        .arg("subsystem == \"com.apple.WebKit\"")
+        .stdout(std::fs::File::create(at).unwrap())
+        .kill_on_drop(true)
+        .spawn()
+        .ok()
+}
+
+mod ended_for_memory {
+    use super::*;
+    /// Lines of the run of 2026-11-30 01:15Z, as `log stream` printed them.
+    const ENDED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.WebContent.Development[40534:44f5e26] [com.apple.WebKit:Process] 0x10c058100 - [sessionID=9223372036854775811] WebProcess::initializeWebProcess: Suspended WebProcess is exiting due to memory pressure";
+    const CLOSED: &str = "2026-11-30 17:15:31.562 Df com.apple.WebKit.Networking.Development[40506:44f5cd1] [com.apple.WebKit:ServiceWorker] 0x10b434150 - [fetchIdentifier=549] ServiceWorkerFetchTask::contextClosed: (m_isDone=0, m_wasHandled=0)";
+    const WARNED: &str = "2026-11-30 17:15:33.081 Df Messages[1275:297b] [com.apple.WebKit:MemoryPressure] Received memory pressure event: 2, system vm pressure critical: 0";
+
+    #[test]
+    fn a_worker_ended_for_memory_is_the_line_that_says_so() {
+        let log = [WARNED, ENDED, CLOSED].join("\n");
+        assert_eq!(ended_for_memory(&log), Some(ENDED));
+    }
+
+    #[test]
+    fn a_request_closed_with_no_process_ended_for_memory_is_no_evidence() {
+        assert_eq!(ended_for_memory(&[WARNED, CLOSED].join("\n")), None);
+        let safari = ENDED.replace("WebContent.Development", "WebContent");
+        assert_eq!(ended_for_memory(&safari), None);
+    }
 }
 
 async fn conformance(way: Way, engine: Engine) {
     // Every door's `carriage` lines (u5-11) are kept with the relay's, in
-    // `target/traces/conformance.log`, by the harness's `relay()`: one
-    // subscriber a binary, so this binary sets none of its own.
+    // `target/traces/conformance-<step>.log`, by the harness's `relay()`:
+    // one subscriber a binary, so this binary sets none of its own.
+    let webkit = matches!(engine, Engine::Webkit);
+    let _alone = if webkit {
+        Some(ONE_WEBKIT.lock().await)
+    } else {
+        None
+    };
+    let kept = repo().join("target/conformance");
+    std::fs::create_dir_all(&kept).unwrap();
+    let logged = kept.join(format!("{}-webkit.log", way.as_str()));
+    let _stream = webkit.then(|| webkit_log(&logged)).flatten();
     let began = load::load().await;
     let relay = relay().await;
     let g = group(&relay).await;
     let api = g.alex.api_addr();
-    let ran = browse(
+    let ran = browsed(
         &browser_args(way, engine, &g, &relay).await,
         &opens(way, &g),
     )
     .await;
-    let kept = repo().join("target/conformance");
-    std::fs::create_dir_all(&kept).unwrap();
+    // A failure is judged on evidence: WebKit's own line that it ended a
+    // worker for memory pressure in this run says could-not-judge, quoted;
+    // without it, the failure stands, WebKit's lines printed beside it.
+    let judged = |why: String| {
+        if !webkit {
+            panic!("{why}");
+        }
+        // `log stream` writes as it reads: a second for its last lines.
+        std::thread::sleep(Duration::from_secs(1));
+        let log = std::fs::read_to_string(&logged).unwrap_or_default();
+        match ended_for_memory(&log) {
+            Some(line) => unjudged::unjudged(&format!(
+                "conformance {} webkit: WebKit ended a worker for memory pressure: {line}",
+                way.as_str()
+            )),
+            None => panic!(
+                "{why}\nWebKit's own lines ({}):\n{}",
+                logged.display(),
+                webkit_said(&log)
+            ),
+        }
+    };
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(why) => return judged(format!("the browser half failed {why}")),
+    };
     std::fs::write(
         kept.join(format!("{}-{}.json", way.as_str(), engine.as_str())),
         format!("{ran:#}"),
@@ -617,10 +699,9 @@ async fn conformance(way: Way, engine: Engine) {
     // Each route's verdict, printed and kept for scripts/check.sh.
     let mut table = String::new();
     let mut failed = Vec::new();
-    let cores = load::cores();
     for (who, other) in [("sam", "bo"), ("bo", "sam")] {
         let (lend, other) = (&ran["lends"][who], &ran["lends"][other]);
-        for (route, verdict, saw) in verdicts(&ROUTES, engine, lend, other, &began, cores) {
+        for (route, verdict, saw) in verdicts(&ROUTES, engine, lend, other) {
             let line = verdict_line(way, engine, who, route, &verdict);
             table.push_str(&format!("{line}\n"));
             if verdict == "failed" {
@@ -634,11 +715,17 @@ async fn conformance(way: Way, engine: Engine) {
         &table,
     )
     .unwrap();
-    assert!(
-        failed.is_empty(),
-        "routes failed, the host at {began} on {cores} cores:\n{}\n{shown:#}",
-        failed.join("\n")
-    );
+    if !failed.is_empty() {
+        // Each lend's samples and what the page's host was asked, whole.
+        let lends = ["sam", "bo"].map(|who| {
+            let lend = &ran["lends"][who];
+            json!({ "who": who, "memory": lend["memory"], "asked": lend["asked"] })
+        });
+        return judged(format!(
+            "routes failed, the host at {began}:\n{}\n{shown:#}\n{lends:#?}",
+            failed.join("\n")
+        ));
+    }
 
     // Neither lend's cookie reaches the other's requests; Bo's door names
     // Alex's key, the computer's or the phone's; the secret is the
@@ -735,7 +822,8 @@ async fn on_a_phone_with_the_wildcard(engine: Engine) {
 /// opened `way` in `engine`, as `conformance` opens them: the playback
 /// step's (scripts/check.sh `playback`), where each lend's verdict is kept
 /// in `target/playback/conformance-<way>-<engine>.txt`, Chromium's failing
-/// or could-not-judge past the load bar, WebKit's a rate (`a_rate`, `rate`).
+/// when the last seek never played again, WebKit's a rate (`a_rate`,
+/// `rate`); how long each took a `TIMING` reading against [`SEEK_LINE`].
 async fn seeks(way: Way, engine: Engine) {
     let began = load::load().await;
     let relay = relay().await;
@@ -749,10 +837,15 @@ async fn seeks(way: Way, engine: Engine) {
     std::fs::write(kept.join(format!("{name}.json")), format!("{ran:#}")).unwrap();
     let mut table = String::new();
     let mut failed = Vec::new();
-    let cores = load::cores();
     for who in ["sam", "bo"] {
         let lend = &ran["lends"][who];
-        for (route, verdict, saw) in verdicts(&SEEKS, engine, lend, &Value::Null, &began, cores) {
+        if let Some(ms) = lend["seeks"]["again"].as_u64() {
+            // `again` is counted from the twentieth seek sent, 250 ms after
+            // the last was set (checks.js `seeks`).
+            let took = Duration::from_millis(ms + 250);
+            timing::timing(&format!("seeks-again-{who}"), took, Some(SEEK_LINE));
+        }
+        for (route, verdict, saw) in verdicts(&SEEKS, engine, lend, &Value::Null) {
             let line = verdict_line(way, engine, who, route, &verdict);
             table.push_str(&format!("{line}\n"));
             if verdict == "failed" {
@@ -762,24 +855,10 @@ async fn seeks(way: Way, engine: Engine) {
     }
     print!("{table}");
     std::fs::write(kept.join(format!("{name}.txt")), &table).unwrap();
-    // A miss past the load bar, said where scripts/check.sh says the
-    // playback step's could-not-judge: never a pass.
-    let unjudged: String = (table.lines())
-        .filter(|l| l.contains("could-not-judge"))
-        .map(|l| format!("seeks_back_to_back {l}\n"))
-        .collect();
-    if !unjudged.is_empty() {
-        use std::io::Write;
-        let said = repo().join("target/could-not-judge");
-        std::fs::create_dir_all(&said).unwrap();
-        (std::fs::OpenOptions::new().create(true).append(true))
-            .open(said.join("playback.txt"))
-            .and_then(|mut f| f.write_all(unjudged.as_bytes()))
-            .unwrap();
-    }
     assert!(
         failed.is_empty(),
-        "the seeks back to back failed, the host at {began} on {cores} cores:\n{}",
+        "the seeks back to back failed, the last never playing again within the hang guard, \
+         the host at {began}:\n{}",
         failed.join("\n")
     );
     if matches!(engine, Engine::Webkit) {

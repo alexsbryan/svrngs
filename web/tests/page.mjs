@@ -13,6 +13,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { asYou } from './as-you.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 export const INSTALL = 'npm ci --prefix web && npx --prefix web playwright install chromium webkit';
 
@@ -315,7 +316,7 @@ async function opened(context) {
       const at = asked.open;
       const enrollment = await context.newPage();
       await enrollment.goto(at);
-      await enrollment.waitForURL('**/svrngs-session-ready', { timeout: 30000 });
+      await enrollment.waitForURL('**/svrngs-session-ready', { timeout: HANG_GUARD_MS });
       await enrollment.close();
     }
   }
@@ -354,7 +355,7 @@ const inside = async (browser, options) => ({
 });
 // The run's shared browser at `at` and a context in it, waited for while
 // browsers.mjs starts it again after a crash: refused, or reached as it
-// died (`Browser closed`), up to Playwright's own bound on a launch.
+// died (`Browser closed`), up to the hang guard.
 async function reach(type, at, options, waited = 0) {
   let browser;
   try {
@@ -362,7 +363,8 @@ async function reach(type, at, options, waited = 0) {
     return await inside(browser, options);
   } catch (e) {
     await browser?.close().catch(() => {});
-    if (!/ECONNREFUSED|closed/.test(e.message) || waited >= 30_000) throw e;
+    // A hang guard (timing.mjs): load only makes the restart later.
+    if (!/ECONNREFUSED|closed/.test(e.message) || waited >= HANG_GUARD_MS) throw e;
     if (!waited)
       console.error(
         `the run's shared ${type.name()} at ${at} is gone (${e.message.split('\n')[0]}): waiting while browsers.mjs starts it again`,
@@ -426,6 +428,11 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
     console.error(`Playwright's ${engine} cannot start — run: ${INSTALL}\n${e}`);
     process.exit(3);
   }
+  // Every wait no driver bounds itself is a hang guard (timing.mjs), never
+  // Playwright's 30 s: load only makes a page later, so a bound would fail on
+  // time alone.
+  made.context.setDefaultTimeout(HANG_GUARD_MS);
+  made.context.setDefaultNavigationTimeout(HANG_GUARD_MS);
   made.context.pages().forEach(landing);
   made.context.on('page', landing);
   if (!b) await made.context.addInitScript(longPage);
@@ -443,7 +450,7 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
 // Answered: the response its last whole-tab navigation got, the page it
 // arrived at's own, where `page.goto`'s is the bootstrap's (each page of
 // a context `launch` made, `landing`).
-export async function arrived(page, timeout = 30_000) {
+export async function arrived(page, timeout = HANG_GUARD_MS) {
   await page.waitForURL((u) => u.pathname !== '/svrngs-open', { timeout });
   return landed.get(page) ?? null;
 }
@@ -468,7 +475,7 @@ function landing(page) {
 export async function unfold(page) {
   const acts = page.locator('#acts > details');
   if (!(await acts.evaluate((d) => d.open, null, { timeout: 90_000 })))
-    await acts.locator('> summary').click({ timeout: 10_000 });
+    await acts.locator('> summary').click({ timeout: HANG_GUARD_MS });
 }
 
 // What a stranger takes in at one look of the screen as it stands, up to

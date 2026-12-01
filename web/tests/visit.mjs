@@ -27,6 +27,7 @@
 // or its browser is absent; 1 on anything else.
 import { createInterface } from 'node:readline';
 import { fetched, hold, inApp, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
@@ -68,7 +69,7 @@ try {
   await page
     .locator('#home section button', { hasText: 'Have a guest' })
     .first()
-    .waitFor({ timeout: 30_000 });
+    .waitFor({ timeout: HANG_GUARD_MS });
   const at = await page
     .locator('#home section')
     .evaluateAll((ss) =>
@@ -77,17 +78,17 @@ try {
       ),
     );
   const section = page.locator('#home section').nth(at);
-  await section.locator('button', { hasText: 'Have a guest' }).click({ timeout: 30_000 });
+  await section.locator('button', { hasText: 'Have a guest' }).click({ timeout: HANG_GUARD_MS });
   // The length the page asks before it makes the link, as chosen to start.
   const asks = section.locator('label', { hasText: 'For how long' }).locator('select');
   const length = await asks.evaluate((s) => s.selectedOptions[0]?.textContent ?? null, null, {
-    timeout: 30_000,
+    timeout: HANG_GUARD_MS,
   });
   const lengths = await asks.locator('option').allTextContents();
   await section
     .locator('button', { hasText: 'Make a link for your guest' })
-    .click({ timeout: 30_000 });
-  await section.locator('p.link code').waitFor({ timeout: 30_000 });
+    .click({ timeout: HANG_GUARD_MS });
+  await section.locator('p.link code').waitFor({ timeout: HANG_GUARD_MS });
   const link = await section.locator('p.link code').textContent();
   const said = await section.locator('p.link').textContent();
   const sent = {

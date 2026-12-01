@@ -162,8 +162,8 @@ async fn a_carried_app_reads_the_lends_it_declares_and_holds_no_secret() {
     )
     .unwrap();
     std::fs::write(app.join("reads.txt"), "films\n").unwrap();
-    let mut origin = None;
-    for _ in 0..30 {
+    let (mut origin, t0) = (None, std::time::Instant::now());
+    while t0.elapsed() < crate::timing::HANG_GUARD {
         let seen = lends(&ana, &group).await;
         let probe = (seen["lent"].as_array().into_iter().flatten()).find(|l| l["kind"] == "Probe");
         if let Some(probe) = probe {
@@ -172,7 +172,7 @@ async fn a_carried_app_reads_the_lends_it_declares_and_holds_no_secret() {
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let origin = origin.expect("Probe carried");
+    let origin = origin.expect("Probe carried, inside the hang guard");
     let app = origin
         .trim_start_matches("http://")
         .split('.')

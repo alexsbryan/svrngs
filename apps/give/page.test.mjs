@@ -23,7 +23,10 @@ import { extname, join, normalize } from 'node:path';
 import { test } from 'node:test';
 
 import { launch } from '../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 
+// Every wait below is a hang guard (web/tests/timing.mjs): load only makes
+// a page later.
 const HERE = new URL('.', import.meta.url).pathname;
 const ROOT = join(HERE, '../..');
 /** What a person never reads here (CHARTER fence 6), and the fold's own words. */
@@ -170,7 +173,7 @@ function drive(page, context, server) {
     await page.waitForFunction(
       () => !document.body.innerText.includes('Reading what your group keeps'),
       null,
-      { timeout: 60_000 },
+      { timeout: HANG_GUARD_MS },
     );
     said.push(await text());
   };
@@ -179,7 +182,7 @@ function drive(page, context, server) {
     const scope = row ? page.locator('li', { hasText: row }) : page;
     await scope.getByRole('button', { name, exact: true }).first().click();
     await page.waitForFunction((b) => document.querySelector('main').innerText !== b, before, {
-      timeout: 30_000,
+      timeout: HANG_GUARD_MS,
     });
     said.push(await text());
   };
@@ -457,7 +460,7 @@ test('a kept web app opens on the computer that keeps it now, and says why not y
         (r) => new RegExp(r).test(document.querySelector('main').innerText),
         re,
         {
-          timeout: 20_000,
+          timeout: HANG_GUARD_MS,
         },
       );
 
@@ -814,9 +817,9 @@ test('a page left open while svrngs is down says it can’t read the group, and 
     const text = () => page.innerText('main');
     const row = (title) => page.locator('li', { hasText: title }).innerText();
     const buttons = () => page.getByRole('button').count();
-    // One round is 3 seconds (index.js `setInterval`); a read that can't
-    // connect fails at once, so a round and its read fit in this.
-    const ROUND = 6_000;
+    // One round is 3 seconds (index.js `setInterval`): the page reads again
+    // by itself, waited for up to the hang guard, as load only makes a
+    // round later; `window.loaded` holds that no reload did it.
 
     server.record('a1', 'cy', 'ka', { kind: 'ready' });
     server.record('b1', 'bo', 'kb', { kind: 'ready' });
@@ -829,7 +832,7 @@ test('a page left open while svrngs is down says it can’t read the group, and 
     await context.setExtraHTTPHeaders({ 'x-person': 'cy', 'x-key': 'ka', 'x-computer': 'a1' });
     await page.goto(server.at);
     await page.waitForFunction(() => document.body.innerText.includes('kept by'), null, {
-      timeout: 60_000,
+      timeout: HANG_GUARD_MS,
     });
     assert.match(await row('Minecraft'), /Minecraft · kept by your computer[\s\S]*Move it to…/);
     assert.ok((await buttons()) > 0, 'the page offers its presses while svrngs answers');
@@ -839,7 +842,7 @@ test('a page left open while svrngs is down says it can’t read the group, and 
     await page.waitForFunction(
       () => document.body.innerText.includes('can’t be read just now'),
       null,
-      { timeout: ROUND },
+      { timeout: HANG_GUARD_MS },
     );
     const said = await text();
     assert.match(
@@ -860,7 +863,7 @@ test('a page left open while svrngs is down says it can’t read the group, and 
 
     await server.up();
     await page.waitForFunction(() => document.body.innerText.includes('kept by'), null, {
-      timeout: ROUND,
+      timeout: HANG_GUARD_MS,
     });
     assert.match(await row('Minecraft'), /Minecraft · kept by your computer[\s\S]*Move it to…/);
     assert.doesNotMatch(await text(), /can’t be read/);
@@ -902,11 +905,11 @@ test('a press while svrngs is down says nothing reached the group, and the ask s
     await page.waitForFunction(
       () => document.body.innerText.includes('Start it for the group'),
       null,
-      { timeout: 60_000 },
+      { timeout: HANG_GUARD_MS },
     );
     await press('Start it for the group');
     await page.waitForFunction(() => document.body.innerText.includes('Agree and start'), null, {
-      timeout: 30_000,
+      timeout: HANG_GUARD_MS,
     });
     const written = server.ops.length;
 
@@ -915,7 +918,7 @@ test('a press while svrngs is down says nothing reached the group, and the ask s
     await page.waitForFunction(
       () => document.body.innerText.includes('nothing reached your group'),
       null,
-      { timeout: 30_000 },
+      { timeout: HANG_GUARD_MS },
     );
     const said = await text();
     assert.match(
@@ -937,7 +940,7 @@ test('a press while svrngs is down says nothing reached the group, and the ask s
     await server.up();
     await press('Agree and start');
     await page.waitForFunction(() => document.body.innerText.includes('kept by'), null, {
-      timeout: 30_000,
+      timeout: HANG_GUARD_MS,
     });
     assert.match(await row('Minecraft'), /Minecraft · kept by your computer/);
     assert.doesNotMatch(await text(), /nothing reached your group/);

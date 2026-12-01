@@ -16,6 +16,8 @@
 
 #[path = "common/made.rs"]
 mod made;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
@@ -31,7 +33,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::time::timeout;
 
-const WAIT: Duration = Duration::from_secs(30);
+/// How long a wait in these tests holds before it says what it waited for
+/// did not come: the hang guard (common/timing.rs), never the claim.
+const WAIT: Duration = timing::HANG_GUARD;
 
 fn no_relay() -> RelayConfig {
     RelayConfig {
@@ -160,11 +164,12 @@ fn turn(on: &str, lend: &str) -> Option<Value> {
 }
 
 /// A packet sent to `to` from a program on Alex's computer, and what comes
-/// back within five seconds.
+/// back, half a second a try, inside the hang guard (common/timing.rs).
 async fn udp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     let program = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let mut buf = vec![0; 65_535];
-    for _ in 0..10 {
+    let began = std::time::Instant::now();
+    while began.elapsed() < timing::HANG_GUARD {
         program.send_to(said, to).await.ok()?;
         let heard = timeout(Duration::from_millis(500), program.recv_from(&mut buf));
         if let Ok(Ok((n, _))) = heard.await {
@@ -179,7 +184,7 @@ async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     let mut program = TcpStream::connect(to).await.ok()?;
     program.write_all(said).await.ok()?;
     let mut heard = vec![0; said.len()];
-    timeout(Duration::from_secs(5), program.read_exact(&mut heard))
+    timeout(timing::HANG_GUARD, program.read_exact(&mut heard))
         .await
         .ok()?
         .ok()?;

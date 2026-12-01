@@ -19,6 +19,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { arrived, firstLook, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 // A new scene can exercise today's grouped layout; legacy halves retain A.
@@ -44,7 +45,7 @@ try {
       page
         .locator(s)
         .first()
-        .waitFor({ timeout: 30_000 })
+        .waitFor({ timeout: HANG_GUARD_MS })
         .then(() => [s, Date.now() - t0]),
     ),
   );
@@ -53,17 +54,17 @@ try {
   const heading =
     args.heading === false
       ? null
-      : await page.locator('#home h2').first().textContent({ timeout: 30_000 });
+      : await page.locator('#home h2').first().textContent({ timeout: HANG_GUARD_MS });
   // With `read`, a selector, its first match's words too (U7: a removed
   // person's line).
   const read = args.read
-    ? await page.locator(args.read).first().textContent({ timeout: 30_000 })
+    ? await page.locator(args.read).first().textContent({ timeout: HANG_GUARD_MS })
     : null;
   // With `all`, every match's words, once the page has drawn all it draws
   // as it loads, its address last (home.js), each group's index with it
   // (v1-keeper-office (b): the removals; REVIEW-audit-v1ui-auto-1: a group's
   // section is drawn before its index, which a loaded host read empty).
-  if (args.all) await page.locator('#home p.address').waitFor({ timeout: 30_000 });
+  if (args.all) await page.locator('#home p.address').waitFor({ timeout: HANG_GUARD_MS });
   // With `unfold`, every <details> opened, as a person opens "2 apps
   // changed. See what’s new" (capability-what-acts).
   if (args.unfold)
@@ -93,7 +94,7 @@ try {
       .map((e) => e.textContent)
       .join('\n')
       .includes(w);
-  const until = (s, w) => w && page.waitForFunction(holds, [s, w], { timeout: 30_000 });
+  const until = (s, w) => w && page.waitForFunction(holds, [s, w], { timeout: HANG_GUARD_MS });
   // `all`'s words once the page is at rest, judged in the frame they are
   // read in (js-webkit (d)): they hold `w`, if given, and no "…", and no
   // machine is still at work by its trace, `window.__lines`. A frame
@@ -122,12 +123,12 @@ try {
     return !working && texts;
   };
   const atRest = async (s, w) =>
-    (await page.waitForFunction(rest, [s, w], { timeout: 30_000 })).jsonValue();
+    (await page.waitForFunction(rest, [s, w], { timeout: HANG_GUARD_MS })).jsonValue();
   for (const [selector, value, stays, words] of args.do ?? []) {
     // `stays` 'opens': a fold's summary clicked open, as a person opens a
     // program found to lend it. It changes no words, so none is waited for.
     if (stays === 'opens') {
-      await page.locator(selector).first().click({ timeout: 30_000 });
+      await page.locator(selector).first().click({ timeout: HANG_GUARD_MS });
       continue;
     }
     // `stays` 'reads': what the boxes `selector` names hold now, into `values`.
@@ -137,7 +138,7 @@ try {
     }
     // A value `true` ticks the box (the shelf, its boxes unticked to start).
     if (value === true) {
-      await page.locator(selector).first().check({ timeout: 30_000 });
+      await page.locator(selector).first().check({ timeout: HANG_GUARD_MS });
       continue;
     }
     const filled = value !== undefined && value !== null;
@@ -152,7 +153,7 @@ try {
       await (filled
         ? page.locator(selector).first().fill(value)
         : page.locator(selector).first().click());
-      await page.waitForFunction(settled, [args.all, before], { timeout: 30_000 });
+      await page.waitForFunction(settled, [args.all, before], { timeout: HANG_GUARD_MS });
       after.push(await atRest(args.all, words));
       if (args.engine === 'chromium')
         clipboard = await page
@@ -167,17 +168,22 @@ try {
     const never = new Promise(() => {});
     const before = args.all && (await page.locator(args.all).allTextContents()).join('\n');
     const changed = args.all
-      ? page.waitForFunction(settled, [args.all, before], { timeout: 30_000 }).catch(() => never)
+      ? page
+          .waitForFunction(settled, [args.all, before], { timeout: HANG_GUARD_MS })
+          .catch(() => never)
       : never;
     await Promise.all([
       Promise.race([page.waitForEvent('load'), changed]),
       page.locator(selector).first().click(),
     ]);
-    await page.locator('#lent h2, #home p.none ~ p.address').first().waitFor({ timeout: 30_000 });
+    await page
+      .locator('#lent h2, #home p.none ~ p.address')
+      .first()
+      .waitFor({ timeout: HANG_GUARD_MS });
     await page
       .locator('#lent li, #lent p, #home p.none ~ p.address')
       .first()
-      .waitFor({ timeout: 30_000 });
+      .waitFor({ timeout: HANG_GUARD_MS });
     after.push(await atRest(args.all, words));
   }
   // As spike run.mjs shows a page again: hidden, then visible, each said.
@@ -201,7 +207,11 @@ try {
     const [within, words] = Array.isArray(args.open) ? args.open : ['body', args.open];
     const [tab] = await Promise.all([
       context.waitForEvent('page'),
-      page.locator(within).locator('a', { hasText: words }).first().click({ timeout: 30_000 }),
+      page
+        .locator(within)
+        .locator('a', { hasText: words })
+        .first()
+        .click({ timeout: HANG_GUARD_MS }),
     ]);
     await arrived(tab);
     opened = { url: tab.url(), title: await tab.title() };
@@ -226,7 +236,7 @@ try {
     await page
       .locator('#lent h2 ~ *, #home p.none ~ p.address')
       .first()
-      .waitFor({ timeout: 30_000 });
+      .waitFor({ timeout: HANG_GUARD_MS });
   // Opened again, as a press above may have drawn the page again.
   if (args.unfold)
     await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));

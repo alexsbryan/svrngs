@@ -37,39 +37,71 @@ fn traced() -> String {
     }
 }
 
-/// A wait in a scene that ran out on a host past the load bar: could not
-/// be judged, so the scene ends there, never a pass ([`judged`]).
-pub struct Unjudged(pub String);
+/// How long a scene waits on a driver process (a node script, a check's
+/// shell) before it says the driver hung: for a hung process alone,
+/// never a claim. Each driver stops at the first state it did not reach
+/// within the hang guard and says which (common/timing.rs), so a run
+/// that is not hung is a sum of waits each inside the guard; the longest,
+/// night.mjs's evening through person.mjs and tv.mjs, makes under twenty
+/// in a row (counted 2026-11-30), so thirty guards cannot undercut one.
+pub const DRIVER_HUNG: Duration = Duration::from_secs(crate::timing::HANG_GUARD.as_secs() * 30);
 
-/// A wait that ran out, `why`, judged against the one load bar (load.rs
-/// `past_busy`), as the browser tests judge a seek, read now: on a host
-/// past it the scene is could-not-judge, never a pass; under it the scene
-/// fails. Every other assertion fails plainly under any load, and no
-/// limit is lengthened.
-pub async fn late(why: impl std::fmt::Display) -> ! {
-    let load = crate::load::load().await;
-    match crate::load::past_busy(&load, crate::load::cores()) {
-        Some(busy) => std::panic::panic_any(Unjudged(format!("{why}; {busy}"))),
-        None => panic!("{why}; {load}"),
+/// `run` to its end, its output; or, past [`DRIVER_HUNG`], killed, and the
+/// scene fails saying `what` hung, with the last of what it printed.
+pub async fn ended(what: &str, mut run: Command) -> std::process::Output {
+    use tokio::io::AsyncReadExt;
+    let mut child = run
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap_or_else(|e| panic!("{what} runs: {e}"));
+    let kept = |from: Option<Box<dyn tokio::io::AsyncRead + Send + Unpin>>| {
+        let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = said.clone();
+        let reading = tokio::spawn(async move {
+            let (mut from, mut chunk) = (from.unwrap(), [0u8; 8192]);
+            while let Ok(n @ 1..) = from.read(&mut chunk).await {
+                into.lock().unwrap().extend_from_slice(&chunk[..n]);
+            }
+        });
+        (said, reading)
+    };
+    let (out, reading_out) = kept(child.stdout.take().map(|o| Box::new(o) as _));
+    let (err, reading_err) = kept(child.stderr.take().map(|e| Box::new(e) as _));
+    let said =
+        |s: &std::sync::Mutex<Vec<u8>>| String::from_utf8_lossy(&s.lock().unwrap()).into_owned();
+    let Ok(status) = tokio::time::timeout(DRIVER_HUNG, child.wait()).await else {
+        let _ = child.kill().await;
+        let tail = |s: String| {
+            s.chars()
+                .rev()
+                .take(4000)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<String>()
+        };
+        panic!(
+            "{what} hung: no end within {DRIVER_HUNG:?}, thirty hang guards; its stdout ends {}\nits stderr ends {}",
+            tail(said(&out)),
+            tail(said(&err))
+        );
+    };
+    let _ = (reading_out.await, reading_err.await);
+    let (stdout, stderr) = (out.lock().unwrap().clone(), err.lock().unwrap().clone());
+    std::process::Output {
+        status: status.unwrap_or_else(|e| panic!("{what} ends: {e}")),
+        stdout,
+        stderr,
     }
 }
 
-/// `scene` played, its place `place` under `target/scenes/`: a wait that
-/// ran out past the load bar ([`late`]) writes could-not-judge.txt there,
-/// which the gate's "scenes" step reads as never a pass (scripts/check.sh);
-/// any other failure fails the test as it came.
-pub async fn judged(place: String, scene: impl std::future::Future<Output = ()> + Send + 'static) {
-    let Err(failed) = tokio::spawn(scene).await else {
-        return;
-    };
-    match failed.into_panic().downcast::<Unjudged>() {
-        Ok(unjudged) => {
-            eprintln!("could-not-judge: {}", unjudged.0);
-            let to = repo().join("target/scenes").join(place);
-            std::fs::write(to.join("could-not-judge.txt"), unjudged.0).unwrap();
-        }
-        Err(other) => std::panic::resume_unwind(other),
-    }
+/// How many reads `every` apart a scene's wait makes before it says what
+/// it did not see: enough to fill the hang guard (common/timing.rs), so
+/// load only makes a read later, never the wait shorter.
+pub fn tries(every: Duration) -> u32 {
+    (crate::timing::HANG_GUARD.as_millis() / every.as_millis()) as u32
 }
 
 /// A scene's place: its relay on 127.0.0.1 and its people's homes, under
@@ -166,8 +198,11 @@ impl Scene {
         std::fs::create_dir_all(&home).unwrap();
         let mut run = svrngs(&self.program_of(name), &home, name, args);
         let run = run.stdin(Stdio::null()).output();
-        let out = tokio::time::timeout(Duration::from_secs(90), run);
-        let out = out.await.expect("the command ends within 90 s").unwrap();
+        let out = tokio::time::timeout(crate::timing::HANG_GUARD, run);
+        let out = out
+            .await
+            .expect("the command ends within the hang guard")
+            .unwrap();
         let said = printed(&out.stdout);
         assert!(
             out.status.success(),
@@ -214,8 +249,11 @@ impl Scene {
         let mut stdin = run.stdin.take().unwrap();
         stdin.write_all(typed.as_bytes()).await.unwrap();
         drop(stdin);
-        let out = tokio::time::timeout(Duration::from_secs(60), run.wait_with_output());
-        let out = out.await.expect("the command ends within 60 s").unwrap();
+        let out = tokio::time::timeout(crate::timing::HANG_GUARD, run.wait_with_output());
+        let out = out
+            .await
+            .expect("the command ends within the hang guard")
+            .unwrap();
         let said = printed(&out.stdout);
         assert!(
             out.status.success(),
@@ -249,7 +287,7 @@ impl Scene {
             let mut lines = tokio::io::BufReader::new(out).lines();
             while let Ok(Some(_)) = lines.next_line().await {}
         });
-        let api = tokio::time::timeout(Duration::from_secs(60), async {
+        let api = tokio::time::timeout(crate::timing::HANG_GUARD, async {
             loop {
                 let written = std::fs::read_to_string(home.join(".svrngs/api")).unwrap_or_default();
                 let written = written
@@ -267,11 +305,10 @@ impl Scene {
         .await;
         let Ok(api) = api else {
             let log = home.join("svrngs.log");
-            late(format!(
-                "{name}'s svrngs did not answer within 60 s; its log is {}",
+            panic!(
+                "{name}'s svrngs did not answer within the hang guard; its log is {}",
                 log.display()
-            ))
-            .await
+            )
         };
         // A browser half `sees` runs on this computer is opened by it, as
         // `svrngs open` and its home page open one (give-session).
@@ -401,7 +438,7 @@ impl Person {
     /// The actual folder selected for this group, not a path guessed from its
     /// display name. A pre-existing directory can make the node choose a suffix.
     pub async fn folder(&self, group: &str) -> PathBuf {
-        for _ in 0..120 {
+        for _ in 0..crate::people::tries(Duration::from_millis(500)) {
             let read = self.get("/v1/groups").await;
             let held = read["groups"]
                 .as_array()
@@ -413,11 +450,10 @@ impl Person {
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        late(format!(
-            "{}'s folder for {group} is unavailable after 60 s",
+        panic!(
+            "{}'s folder for {group} is unavailable within the hang guard",
             self.name
-        ))
-        .await
+        )
     }
 
     /// `POST <path>` of `body` to its record API, as a program on this
@@ -511,9 +547,9 @@ impl Person {
             .to_string()
     }
 
-    /// The id of the group called `name` it stands in, within 60 s.
+    /// The id of the group called `name` it stands in, within the hang guard.
     pub async fn group_named(&self, name: &str) -> String {
-        for _ in 0..300 {
+        for _ in 0..crate::people::tries(Duration::from_millis(200)) {
             let groups = self.get("/v1/groups").await;
             let held = groups["groups"].as_array().into_iter().flatten();
             let held = held
@@ -525,18 +561,17 @@ impl Person {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         let log = self.log();
-        late(format!(
-            "{} does not stand in {name} within 60 s; its log is {}",
+        panic!(
+            "{} does not stand in {name} within the hang guard; its log is {}",
             self.name,
             log.display()
-        ))
-        .await
+        )
     }
 
     /// Where its browser opens the lend `name` of `person` in `group`,
-    /// once it lists it, within 60 s.
+    /// once it lists it, within the hang guard.
     pub async fn lent_by(&self, group: &str, person: &str, name: &str) -> String {
-        for _ in 0..120 {
+        for _ in 0..crate::people::tries(Duration::from_millis(500)) {
             let lends = self.get(&format!("/v1/lends?namespace={group}")).await;
             let listed = lends["lent"].as_array().into_iter().flatten();
             if let Some(l) = listed
@@ -548,18 +583,17 @@ impl Person {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         let log = self.log();
-        late(format!(
-            "{} does not list {person}'s {name} within 60 s; its log is {}",
+        panic!(
+            "{} does not list {person}'s {name} within the hang guard; its log is {}",
             self.name,
             log.display()
-        ))
-        .await
+        )
     }
 
     /// Where its browser opens what the group carries or lends of `kind`
-    /// in `group`, once it lists it, within 60 s.
+    /// in `group`, once it lists it, within the hang guard.
     pub async fn opens(&self, group: &str, kind: &str) -> String {
-        for _ in 0..120 {
+        for _ in 0..crate::people::tries(Duration::from_millis(500)) {
             let lends = self.get(&format!("/v1/lends?namespace={group}")).await;
             let listed = lends["lent"].as_array().into_iter().flatten();
             if let Some(l) = listed.into_iter().find(|l| l["kind"] == kind) {
@@ -568,12 +602,11 @@ impl Person {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         let log = self.log();
-        late(format!(
-            "{} does not list {kind} within 60 s; its log is {}",
+        panic!(
+            "{} does not list {kind} within the hang guard; its log is {}",
             self.name,
             log.display()
-        ))
-        .await
+        )
     }
 }
 
@@ -695,7 +728,9 @@ impl Browsers {
             .spawn()
             .expect("node runs");
         let mut said = tokio::io::BufReader::new(run.stdout.take().unwrap()).lines();
-        let ready = said.next_line().await.unwrap().unwrap_or_default();
+        let ready = tokio::time::timeout(DRIVER_HUNG, said.next_line()).await;
+        let ready = ready.unwrap_or_else(|_| panic!("{driver} hung before it said it was ready"));
+        let ready = ready.unwrap().unwrap_or_default();
         assert!(ready.contains("ready"), "people.mjs did not start: {ready}");
         let opened = Default::default();
         let mut browsers = Browsers { run, said, opened };
@@ -723,10 +758,13 @@ impl Browsers {
             .await
             .unwrap();
         stdin.flush().await.unwrap();
-        let line = self
-            .said
-            .next_line()
+        // A driver answers each command once its steps end, each step's
+        // wait inside the hang guard; past DRIVER_HUNG it hung.
+        let line = tokio::time::timeout(DRIVER_HUNG, self.said.next_line())
             .await
+            .unwrap_or_else(|_| {
+                panic!("the scene's driver hung: no answer to {command} within {DRIVER_HUNG:?}, thirty hang guards; its stderr is above")
+            })
             .unwrap()
             .expect("people.mjs answers");
         let got: Value = serde_json::from_str(&line).unwrap();

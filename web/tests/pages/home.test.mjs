@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { dueNow } from './owed.mjs';
 import { open, shown, words } from './twin.mjs';
 
 const HOME = new URL('../../../crates/svrngs-node/src/home/', import.meta.url);
@@ -314,6 +315,10 @@ test('a person in the door is pressed for what the page holds of them', async ()
       [words(close), close.attributes.popovertarget, close.attributes.popovertargetaction],
       ['Close', pop.id, 'hide'],
     );
+    // Its Close is named with whose it closes, as a screen reader lists
+    // every button on the page. Planted, watched failing: people.js's
+    // Close named "Close" alone.
+    assert.equal(close.attributes['aria-label'], `Close: ${buttons[at].attributes['aria-label']}`);
   }
   const [you, bo, cy] = pops;
   assert.deepEqual(said(you), ['This is you.', 'Close']);
@@ -506,6 +511,9 @@ test('where the group’s folder is on this computer is said', async () => {
   assert.deepEqual(page.text('.folder'), [
     'The group’s folder is on this computer at /home/ada/house',
   ]);
+  // Under the name the guide gives it (docs/guide/start.md, "Make a
+  // group"). Planted, watched failing: group-folder.js's summary renamed.
+  assert.ok(page.text('#home details > summary').includes('Folder location'));
 });
 
 // browser::the_home_page_says_a_refusal_apart_from_no_answer: the
@@ -547,6 +555,29 @@ test('a computer that refused is said apart from one that did not answer', async
   ]);
 });
 
+// A page closed takes its timers with it, as a browser's tab does
+// (owed.mjs `dueNow`'s `close`, which twin.mjs runs on the last page as the
+// next opens). The law above leaves GROUP's `later` (group-reading.js, 5 s
+// after a read naming a computer unheard): run on, it read people and lends
+// again through the window's fetch, by then a later law's page's, and was
+// counted in that page's `unanswered` on a loaded host.
+test('a page closed clears the timers it set, so none runs into the next page', () => {
+  const saved = [globalThis.setTimeout, globalThis.clearTimeout];
+  const cleared = [];
+  let ids = 0;
+  globalThis.setTimeout = () => (ids += 1);
+  globalThis.clearTimeout = (id) => void cleared.push(id);
+  try {
+    const { setTimeout, close } = dueNow(() => () => {});
+    const later = setTimeout(() => {}, 5000);
+    const next = setTimeout(() => {}, 0);
+    close();
+    assert.deepEqual(cleared.toSorted(), [later, next].toSorted());
+  } finally {
+    [globalThis.setTimeout, globalThis.clearTimeout] = saved;
+  }
+});
+
 // The parts of home/index.html drawn before any script, read as served.
 const INDEX = readFileSync(new URL('index.html', HOME), 'utf8');
 const served = (id) =>
@@ -565,6 +596,12 @@ const served = (id) =>
 // at its top what the page is, at its foot how it opens again; on a
 // computer in no group, joining first, then making one, and nothing else.
 test('the page says what it is for, and in no group offers joining, then making, alone', async () => {
+  // Its tab and its heading name it as the guide does (docs/guide/start.md).
+  // Planted, watched failing: index.html's <title> renamed.
+  assert.deepEqual(
+    [INDEX.match(/<title>(.*?)<\/title>/)?.[1], INDEX.match(/<h1>(.*?)<\/h1>/)?.[1]],
+    ['Your groups', 'Your groups'],
+  );
   assert.equal(
     served('intro')[0],
     'This page is yours, and only this computer opens it: nobody in your groups sees it.',
@@ -577,6 +614,10 @@ test('the page says what it is for, and in no group offers joining, then making,
     'You’re in no group yet. Join one below from the link someone sent you, or make your own.',
   ]);
   assert.deepEqual(page.text('#home h2'), ['Join a group from a link', 'Make a group']);
+  // Each field is labelled as the guide names it (docs/guide/start.md,
+  // "Make a group"). Planted, watched failing: make-form.js's first label
+  // "Group: ".
+  assert.deepEqual(page.text('#make label'), ['A name for the group:', 'Your name in it:']);
   const drawn = page.text().join('\n');
   for (const gone of [
     'Open a link from your group',
@@ -1604,6 +1645,12 @@ test('leaving a group from its page in layout B lands on All your groups', async
   assert.ok(drawn.includes('You left Trip.'), drawn);
   assert.ok(!drawn.includes('not available'), drawn);
   assert.deepEqual(page.text('nav a[aria-current=page]'), ['All your groups']);
+  // The navigation is a landmark named for what it moves among (grouped.js
+  // `Navigation`). Planted, watched failing: its aria-label taken out.
+  assert.deepEqual(
+    page.all('nav.grouped-nav').map((nav) => nav.attributes['aria-label']),
+    ['Your groups'],
+  );
   assert.deepEqual(page.text('.group-list a'), ['House']);
   assert.ok(drawn.includes('Groups you left'), drawn);
   const again = await reloaded(page, '/?group=trip', answers);

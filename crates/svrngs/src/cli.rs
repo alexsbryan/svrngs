@@ -118,13 +118,15 @@ use std::process::Command;
 use std::time::Duration;
 
 use std::num::NonZeroU16;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
 use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
-use svrngs_node::home::WHEN;
-use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE};
+use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
+use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
 use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
@@ -142,12 +144,14 @@ use svrngs_node::update::{self, Scope};
 use svrngs_node::{Joined, Person};
 
 use crate::group::{self, Name, Seed};
-use crate::identity::{self, KeyError};
+use crate::identity;
+use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
-use crate::share::{self, Share, ShareRefusal, Terms};
+use crate::share::{self, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
-use svrngs_node::oidc::KeyFailure;
 use svrngs_node::plan::{self, run, Availability, Done, RunView::Terminal};
+
+pub use crate::refusal::{Refusal, Refused, Unjudged};
 
 pub const USAGE: &str = include_str!("help.txt");
 
@@ -223,7 +227,12 @@ pub enum Verb {
     /// No secret: it is read from a prompt (the module docs). Each
     /// `--group`, a name or the start of an id, as typed: who can open it;
     /// and `--ask-after-restart` ([`share::kept`]).
-    Share(Share, Vec<String>, bool, bool),
+    /// and its lender's yes to a limit that pauses sharing while they use
+    /// it (`--pause`, [`lend::pauses`]).
+    Share(Share, Vec<String>, bool, bool, bool),
+    /// `mine`: its lender using it for so long, until they say (`None`),
+    /// or done (`--done`).
+    Mine(LendName, Option<Option<ForSpan>>),
     /// Each `--group` as typed: only those taken from its audience; else
     /// each `--key`, a key or its name as typed, taken from its keys; with
     /// neither, it is withdrawn.
@@ -336,6 +345,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     let (mut open, mut staging, mut here) = (false, false, None);
     let mut joined = None;
     let mut more = Vec::new();
+    let (mut minutes, mut done, mut pause) = (None, false, false);
     while let Some(arg) = it.next() {
         // Every flag taking a value reads it here, and each refusal of
         // one is said the one way, `not`: `--relay` and `--joined` only
@@ -348,6 +358,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--token" => verb == "approve",
             "--key" => verb == "unshare",
             "--from" => verb == "trust",
+            "--for" => verb == "mine",
             "--as" | "--origin" | "--name" | "--program" | "--kind" | "--pid" | "--limit"
             | "--refuse" | "--upload" | "--reads" | "--sign-in" | "--folder" | "--group"
             | "--ask" => true,
@@ -405,6 +416,12 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             }
             "--joined" if valued => joined = Some(joined_of(&raw)?),
             "--token" if valued => token = Some(raw),
+            "--for" if valued => {
+                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 1h, or 90m, up to a year"));
+                minutes = Some(span?);
+            }
+            "--done" if verb == "mine" => done = true,
+            "--pause" if verb == "share" => pause = true,
             "--no-run" if verb == "join" => run = false,
             "--device" if verb == "link" => device = true,
             "--print" if verb == "open" => print = true,
@@ -544,8 +561,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
                 groups,
                 ask,
                 preview,
+                pause,
             ))
         }
+        "mine" if done && minutes.is_some() => Err("--for and --done: give one".into()),
+        "mine" => Ok(Verb::Mine(lent("mine")?, (!done).then_some(minutes))),
         "leave" => Ok(Verb::Leave(
             positional.ok_or("leave wants a group: `svrngs leave <group>`")?,
         )),
@@ -631,164 +651,6 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
 }
 
-/// Why the command stopped: refused (exit 1), or not judged, a
-/// precondition absent (exit 3), each by its type (the module docs, "Exit
-/// codes"); `update`'s by its verdict. Its words are a person's (DESIGN
-/// §1); what is behind each is traced at debug where it is raised.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    #[error(transparent)]
-    Unjudged(#[from] Unjudged),
-    /// `update` could not judge the page, or refused what it offered.
-    #[error(transparent)]
-    Update(#[from] svrngs_node::update::UpdateError),
-}
-
-/// Another module's refusal, by `?`, as the kind it is.
-macro_rules! refusal_from {
-    ($($e:ty => $kind:ident),*) => {
-        $(impl From<$e> for Refusal {
-            fn from(e: $e) -> Self {
-                Refusal::$kind(e.into())
-            }
-        })*
-    };
-}
-refusal_from!(KeyError => Unjudged, ApiError => Unjudged, KeyFailure => Unjudged, ShareRefusal => Refused);
-
-/// It ran and refused: exit 1.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// Refused in the words of what refused it: a share's plan, a run, a
-    /// group's own terms for the program, `room` or `link --relay` by the
-    /// svrngs running here, `check`'s findings or the folder holding no
-    /// page, and `remove` or `handover` in the words [`Said::Removal`] says.
-    #[error("{0}")]
-    Said(String),
-    #[error(
-        "svrngs is already running on this computer ({0} is held); stop it, then run this again"
-    )]
-    Busy(PathBuf),
-    #[error("the svrngs running here is too old to do this: run `svrngs update`, then `svrngs restart`, then run this again")]
-    Older,
-    #[error("who are you in {0}? say `svrngs new {0} --as <your name>`")]
-    NoName(Name),
-    #[error("who are you? open the link again with `svrngs join <link> --as <your name>`")]
-    NoNameToJoin,
-    #[error("this link lets nobody new in: ask whoever sent it for a new one")]
-    LinkRefused,
-    #[error("someone in {group} already goes by {holder}, so you were not let in as them. If that's you, add this computer from one of yours: `svrngs link {group} --device` there makes a link it joins as you by. Else join under another name, with `--as <your name>` after the link")]
-    NameTaken { holder: Name, group: Name },
-    #[error("you're no longer in {0} on this computer, and you can't join it again from here yet: join from your phone or another computer instead")]
-    Left(Name),
-    #[error("you are in no group called {0} on this computer")]
-    NoGroup(String),
-    /// An older svrngs made the group: nothing in it changes now.
-    #[error("{}", svrngs_node::made_older(.0.as_str()))]
-    MadeOlder(Name),
-    #[error("more than one group here is called {name}; say which by the start of its id: {}", ids.join(", "))]
-    Ambiguous { name: String, ids: Vec<String> },
-    #[error("you are not in {0} on this computer, so you cannot send its link")]
-    NotIn(Name),
-    #[error(transparent)]
-    Share(#[from] ShareRefusal),
-    #[error("{0}'s readers were not let in: {1}")]
-    Readers(LendName, String),
-    #[error("you lend nothing called {name} from this computer{}", lent_now(.lent))]
-    NotLent { name: LendName, lent: Vec<LendName> },
-    #[error("{0} has a link for {1} already. To make a new one, stop the first with `svrngs unshare {0} --key \"{1}\"`, then run this again")]
-    Linked(LendName, String),
-    #[error("{0} trusts that key, or a key by that name, already. To give it another name, take it away with `svrngs unshare {0} --key <key>`, then trust it again")]
-    Listed(LendName),
-    #[error("{0} is not a page lent from a port here (it is lent with --udp or --tcp, or from a group's folder), and a pass from a key opens only such a page: lend the page with `svrngs share <port>`, then trust the key")]
-    NotAPage(LendName),
-    /// The lend, the key or name as typed, and the names of those it trusts.
-    #[error("{0} trusts no key {1}, by its key or its name; it trusts {2}")]
-    NotTrusted(LendName, String, String),
-    #[error("{0} gives each app no address of its own, so on a phone every app would open where your group's page keeps who each person is. Use a host that serves your page at every name under it, as group.svrnme.sh does")]
-    NoAppAddress(String),
-    #[error("the folder was refused: {0}")]
-    Folder(String),
-    #[error("you are in no group on this computer, so a relay for your groups would let nobody through: join one first, or say --open to relay for everyone")]
-    RelayForNobody,
-    #[error("svrngs approve shows you what answers on {0}'s port before it keeps sharing {0}, and there's no terminal here to ask you: run it in a terminal, or press Keep sharing it on your home page")]
-    Unshown(LendName),
-    /// What answers at the address svrngs wrote didn't prove it is svrngs
-    /// (svrngs-node api.rs `asked`).
-    #[error("Something other than your svrngs answers at {0}, where svrngs listens, so svrngs sent it none of your token. Stop that program (`lsof -nP -iTCP -sTCP:LISTEN` on a Mac, or `ss -ltnp` on Linux, names each program listening), then start svrngs again with `svrngs restart`")]
-    Unproven(String),
-    /// The svrngs holding `{0}`, which nothing keeps running at login,
-    /// still holds it once asked to stop ([`stopped`]): one too old to be
-    /// asked, as every svrngs before this one's release is.
-    #[error("The svrngs running here didn't stop when asked, as one older than this one ({}) can't: stop it with `kill $(lsof -t {})`, then run this again", build(), .0.display())]
-    Unstopped(PathBuf),
-    /// Why [`restart`] started no svrngs.
-    #[error("svrngs couldn't start here ({0}): run the install line from your group's page again, and it keeps svrngs running whenever you log in")]
-    Stuck(String),
-    /// A newer svrngs than this command runs here, the build it names.
-    #[error("The svrngs running here ({0}) is newer than this command ({ours}), so it was asked nothing: run `svrngs update`, then this again", ours = build())]
-    Newer(String),
-    /// Restarted as the login service runs it, what answers there is still
-    /// another build than this command.
-    #[error("svrngs restarted the svrngs your login service runs, and what answers at {0} is still another build than this one ({ours}), so svrngs sent it none of your token: your login service runs another svrngs than this one, so update that one, or use it", ours = build())]
-    Unrestarted(String),
-    /// `ask`'s route refused by svrngs running here: its status and words.
-    #[error("svrngs refused {0}: {1} {2}")]
-    Asked(String, u16, String),
-}
-
-/// A precondition of the run is absent, so nothing is claimed: exit 3.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjudged {
-    #[error("no place for svrngs's data: set $SVRNGS_DIR, or $HOME for ~/.svrngs")]
-    NoDataDir,
-    #[error("cannot make {0}: {1}")]
-    DataDir(PathBuf, std::io::Error),
-    #[error(transparent)]
-    Key(#[from] KeyError),
-    #[error("this computer cannot be reached from here yet (RUST_LOG=debug says why)")]
-    Start,
-    #[error("Another program on this computer holds {0}, where svrngs keeps your home page, {home}, and what your groups lend: stop that program, then start svrngs again. Or delete {file}, and svrngs takes a new address as it starts, which bookmarks and programs set to this one do not reach",
-        file = .1.display(), home = svrngs_node::home::address(.0.port()))]
-    Taken(SocketAddr, PathBuf),
-    #[error(transparent)]
-    Api(#[from] ApiError),
-    #[error(
-        "the computer that sent this link cannot be reached; it may be off, so try again later"
-    )]
-    IssuerAway,
-    #[error("cannot keep {0} on this computer (RUST_LOG=debug says why)")]
-    Keep(String),
-    /// A lend's keys, as `trust` or `unshare --key` left them: `{0} {1}`.
-    #[error("{0} {1}: svrngs could not read or change its settings just then ({2}). Run it again")]
-    Untouched(LendName, &'static str, String),
-    #[error("cannot read the password: {0}")]
-    Prompt(std::io::Error),
-    #[error("cannot make a sign-in for it on this computer: {0}")]
-    SignIn(#[from] KeyFailure),
-    #[error("svrngs is not running on this computer: start it with `svrngs`, then run this again")]
-    NotRunning,
-    /// What answers at svrngs's address has no proof to give, and its data
-    /// dir's lock can't be looked at, so nothing is restarted.
-    #[error("what answers at svrngs's address is older than this command or isn't svrngs, and svrngs can't tell whether an older svrngs holds {lock} ({1}), so it restarted nothing and sent none of your token: run `svrngs restart` if svrngs runs here, then try again", lock = .0.display())]
-    Unlooked(PathBuf, std::io::Error),
-    #[error("svrngs running here did not open your home page: {0}")]
-    Unopened(String),
-    #[error("Nothing at {0}, where svrngs listens, proved it is your svrngs within {within} seconds, so svrngs sent it none of your token. Try again in a moment; if this keeps happening, run `svrngs restart`",
-        within = PROVE_WITHIN.as_secs())]
-    Unanswered(String),
-    #[error("cannot tell from here whether {0} gives each app an address of its own: the page does not open there (RUST_LOG=debug says why); try again")]
-    CannotCheck(String),
-    #[error("{0} cannot be changed on this computer (RUST_LOG=debug says why)")]
-    Unchanged(Name),
-    #[error("the groups this computer is in cannot be read on it ({0}), so a relay for them could not tell whom to let through")]
-    GroupsUnread(String),
-    #[error("the relay did not start: {0}")]
-    RelayStart(String),
-}
-
 /// `raw` as a lend's name, or the one refusal every verb that takes one
 /// gives (`--name`, `unshare`, `room`).
 fn lend_name(raw: &str) -> Result<LendName, String> {
@@ -796,20 +658,14 @@ fn lend_name(raw: &str) -> Result<LendName, String> {
         .map_err(|_| format!("`{raw}` is not a name: letters, digits, - and _ only"))
 }
 
-fn lent_now(lent: &[LendName]) -> String {
-    let names: Vec<&str> = lent.iter().map(LendName::as_str).collect();
-    let said = (!lent.is_empty()).then(|| format!("; you lend {}", names.join(", ")));
-    said.unwrap_or_default()
-}
-
-impl Refusal {
-    /// 1 for a refusal, 3 for a precondition absent (the module docs).
-    pub fn exit_code(&self) -> u8 {
-        match self {
-            Refusal::Update(e) if e.judged() => 1,
-            Refusal::Refused(_) => 1,
-            Refusal::Unjudged(_) | Refusal::Update(_) => 3,
-        }
+/// What `update` says of what it did ([`update::apply`]), or none once the
+/// new svrngs is in place, which then restarts svrngs onto itself: the one
+/// decider of both, read with no download (tests/words.rs).
+pub fn updated(outcome: update::Outcome) -> Option<String> {
+    match outcome {
+        update::Outcome::Current => Some("This computer has the latest svrngs.\n".into()),
+        update::Outcome::Updated => None,
+        update::Outcome::Packaged(words) => Some(format!("{words}\n")),
     }
 }
 
@@ -843,14 +699,18 @@ pub fn claim(root: &Path) -> Result<File, Refusal> {
         .map_err(|e| Unjudged::DataDir(root.to_path_buf(), e))?;
     let path = root.join("lock");
     let file = File::create(&path).map_err(|e| Unjudged::DataDir(path.clone(), e))?;
-    claim_file(path, file)
+    claim_file(path, file, || std::thread::sleep(A_MOMENT))
 }
 
-fn claim_file(path: PathBuf, file: File) -> Result<File, Refusal> {
-    // A command looks whether svrngs holds it by taking it a moment
-    // (`Here::ask`), so a start that finds it held looks once more.
+/// As long as a command's look at the lock lasts (`Here::ask`).
+const A_MOMENT: Duration = Duration::from_millis(50);
+
+/// The lock taken, looked at once more after `between` when it is held:
+/// a command looks whether svrngs holds it by taking it a moment, so a
+/// start that finds it held waits that out ([`A_MOMENT`], svrngs's).
+pub fn claim_file(path: PathBuf, file: File, between: impl FnOnce()) -> Result<File, Refusal> {
     let taken = file.try_lock().or_else(|_| {
-        std::thread::sleep(Duration::from_millis(50));
+        between();
         file.try_lock()
     });
     match taken {
@@ -912,6 +772,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         Verb::Unshare(name, groups, _) => unshare(here, &name, &groups).await?.to_string(),
         Verb::Trust(name, key, words) => trust(&root, &name, key, words)?.to_string(),
+        Verb::Mine(name, minutes) => mine(&root, &name, minutes)?,
         Verb::LendTo(name, to, from) => lend_to(&root, relay, &name, to, from)?.to_string(),
         Verb::Borrow(link) => {
             let new = svrngs_node::borrow::keep(&root, &link);
@@ -934,26 +795,26 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         // Updated, the new svrngs restarts svrngs onto itself and says
         // so, as `svrngs restart`: this program, read before it is replaced.
-        Verb::Update => match (program(&root), update::apply(&root, Scope::Release).await?) {
-            (_, update::Outcome::Current) => "This computer has the latest svrngs.\n".into(),
-            (new, update::Outcome::Updated) => {
+        Verb::Update => match (
+            program(&root),
+            updated(update::apply(&root, Scope::Release).await?),
+        ) {
+            (_, Some(said)) => said,
+            (new, None) => {
                 let mut new = new?;
-                new.arg("restart");
                 // Windows replaces no running program: the new one's restart
                 // is waited on. Unreached until it has a release (`platform_of`).
                 #[cfg(unix)]
-                let ran = std::os::unix::process::CommandExt::exec(&mut new).to_string();
+                let ran = new.arg("restart").exec();
                 #[cfg(not(unix))]
-                let ran = new
-                    .status()
-                    .map_or_else(|e| e.to_string(), |s| s.to_string());
-                Err(Refused::Stuck(ran))?
+                let ran = (new.arg("restart").status())
+                    .map_or_else(|e| e, |s| std::io::Error::other(s.to_string()));
+                Err(Refused::Stuck(ran.to_string()))?
             }
-            (_, update::Outcome::Packaged(words)) => format!("{words}\n"),
         },
         Verb::Restart => {
-            restart(&root, true).await?;
-            came_up(here).await?
+            let started = restart(&root, true).await?;
+            came_up(here, started).await?
         }
         Verb::RunApp(name, args) => {
             run::native(&root, &name, Terminal, args.iter().map(String::as_str))
@@ -1000,11 +861,16 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let group = seed.name().clone();
             said(&seed, answer, |outcome| Said::Left { group, outcome })?.to_string()
         }
-        Verb::Share(mut asked, groups, ask, preview) => {
+        Verb::Share(mut asked, groups, ask, preview, pause) => {
             let known = share::well_known_kind(asked.port);
             // A lend already made keeps its groups where none is named,
             // so a forgotten flag closes nothing; a new one has none.
             let kind = || LendName::parse(share::kind_of(&asked, known.clone())?.as_str()).ok();
+            let pauses = (asked.name.clone().or_else(kind))
+                .and_then(|n| lend::pauses(&root, &n, asked.limit));
+            if let Some(words) = pauses.filter(|_| !pause) {
+                return Err(Refused::Said(format!("{words} Run it again with --pause.")).into());
+            }
             let held = (asked.name.clone().or_else(kind)).filter(|_| groups.is_empty());
             let held = held.and_then(|n| lend::read(&root, &n).ok()?);
             let kept = held.and_then(|l| l.terms.audience.ids().map(<[_]>::to_vec));
@@ -1016,7 +882,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let claimed = if preview {
                 let path = root.join("lock");
                 match File::open(&path) {
-                    Ok(file) => claim_file(path, file).map(Some),
+                    Ok(file) => claim_file(path, file, || std::thread::sleep(A_MOMENT)).map(Some),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                     Err(e) => return Err(Unjudged::DataDir(path, e).into()),
                 }
@@ -1054,7 +920,10 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
-                door: if availability == Availability::Keep && kept_over(&root) {
+                pauses: pause,
+                door: if availability == Availability::Keep
+                    && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
+                {
                     run::door_return(None)
                 } else {
                     plan::Return::Unknown
@@ -1312,15 +1181,79 @@ async fn open(here: &impl Here, at: Option<&str>, print: bool) -> Result<String,
 /// runs ([`Here::asked`]).
 const OPEN_ROUTE: &str = "/v1/open";
 
-/// One line, once svrngs over `here`, just started, answers as this build
-/// ([`Here::asked`]), waited for as long as a proof is; else why not.
-async fn came_up(here: &impl Here) -> Result<String, Refusal> {
-    let up = within(async || match here.asked("/v1/groups", None).await {
+/// One line, once svrngs over `here`, `started` just now, answers as this
+/// build ([`Here::asked`], [`up`]); else why not.
+async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> {
+    let asked = async || match here.asked("/v1/groups", None).await {
         Err(Refusal::Unjudged(Unjudged::NotRunning)) => None,
         asked => Some(asked),
-    });
-    up.await.unwrap_or_else(|| Err(unstarted(here.root())))?;
+    };
+    up(here.root(), started, asked).await??;
     Ok(format!("svrngs {} is running.\n", build()))
+}
+
+/// What [`restart`] left starting, for [`up`] to watch: svrngs's login
+/// entry, asked to run it, with what asks launchd or systemd how it is;
+/// this program, started by hand; or a svrngs that was starting already,
+/// which holds the data dir.
+enum Started {
+    Entry(Command),
+    ByHand(std::process::Child),
+    Already,
+}
+
+/// How long [`up`] waits on a svrngs that is alive and has not answered,
+/// the one wait here that a clock ends: ten times the slowest start seen.
+const START_CEILING: u32 = 300;
+
+/// What `asked` gives once svrngs, `started` over `root`, answers: waited
+/// for by what `started` is doing, never by a clock alone. While it is
+/// alive and has not answered, the wait goes on, and the person is told so
+/// every five seconds with its log's last line. Once it has stopped,
+/// which the program started by hand says by exiting, its login entry by
+/// what launchd or systemd says of it ([`login::stopped`]) and one that
+/// was starting already by letting go of the data dir, the wait ends at
+/// once with that and the log's last lines. [`START_CEILING`] ends it only
+/// for a svrngs still alive then, saying so.
+async fn up<T>(
+    root: &Path,
+    mut started: Started,
+    mut asked: impl AsyncFnMut() -> Option<T>,
+) -> Result<T, Refusal> {
+    let log = root.join(LOG);
+    let last = |lines: usize| {
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        let from = said.lines().count().saturating_sub(lines);
+        said.lines().skip(from).collect::<Vec<_>>().join("\n")
+    };
+    for tick in 0.. {
+        if let Some(answer) = asked().await {
+            return Ok(answer);
+        }
+        let waited = tick / 10;
+        if tick % 50 == 0 {
+            eprintln!("svrngs is starting ({waited} s). {}", last(1));
+        }
+        let said = |how: std::process::Output| String::from_utf8_lossy(&how.stdout).into_owned();
+        let stopped = match &mut started {
+            Started::ByHand(svrngs) => svrngs.try_wait().ok().flatten().map(|s| s.to_string()),
+            Started::Entry(how) => how.output().ok().and_then(|how| login::stopped(&said(how))),
+            Started::Already => claim(root).is_ok().then(|| "it let go of its data".into()),
+        };
+        tracing::debug!(target: "cli", waited, ?stopped, "cli: start — svrngs has not answered yet, and whether what was started is still alive");
+        let pending = match stopped {
+            Some(how) => format!("it stopped as it started ({how})"),
+            None if waited < START_CEILING => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+            None => format!("it is running and had not answered after {waited} seconds"),
+        };
+        return Err(
+            Refused::Stuck(format!("{pending}. {} ends:\n{}", log.display(), last(5))).into(),
+        );
+    }
+    unreachable!("the wait ends by an answer, a stop or its ceiling")
 }
 
 /// `tried` again every 100 ms until it gives something, for as long as a
@@ -1337,40 +1270,55 @@ async fn within<T>(mut tried: impl AsyncFnMut() -> Option<T>) -> Option<T> {
 
 /// Where svrngs started apart from a terminal writes what it says
 /// ([`restart`]), as the login service's svrngs does.
-const LOG: &str = "svrngs.log";
-
-/// Why svrngs started over `root` never answered: its log says.
-fn unstarted(root: &Path) -> Refusal {
-    Refused::Stuck(format!("{} says why", root.join(LOG).display())).into()
-}
+pub(crate) const LOG: &str = "svrngs.log";
 
 /// svrngs over `root` started, or with `stop` restarted, so this works on
 /// any build that is running: by launchd or systemd where it keeps svrngs
 /// at login over `root`, as at logout and login; else this program
 /// started over it apart from this terminal, which may close, its words in
 /// `svrngs.log` there, as the login service keeps them, once the svrngs
-/// running there, if one, has stopped ([`stopped`]).
-async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
+/// running there, if one, has stopped ([`stopped`]). An installed svrngs
+/// that nothing keeps at login keeps itself first, and is started by that
+/// ([`login::step`]): never one launchd or systemd runs, which asks nothing
+/// to start it.
+async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     // launchd's domain, the data dir's owner's; asked only on a Mac.
     #[cfg(unix)]
     let uid = std::fs::metadata(root).map_or(0, |dir| std::os::unix::fs::MetadataExt::uid(&dir));
     #[cfg(not(unix))]
     let uid = 0;
-    let gui = format!("gui/{uid}/sh.svrnme.svrngs");
+    let home = home().unwrap_or_default();
+    let (domain, file) = (format!("gui/{uid}"), login::file(&home));
+    let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
+    // The entry loaded, so it runs now and at each login.
+    let load: &[&str] = match cfg!(target_os = "macos") {
+        true => &["bootstrap", &domain, &at],
+        false => &["--user", "enable", "--now", LOGIN_UNIT],
+    };
     let (manager, how): (_, &[&str]) = match (cfg!(target_os = "macos"), stop) {
         (true, true) => ("launchctl", &["kickstart", "-k", &gui]),
         (true, false) => ("launchctl", &["kickstart", &gui]),
-        (false, true) => ("systemctl", &["--user", "restart", "svrngs.service"]),
-        (false, false) => ("systemctl", &["--user", "start", "svrngs.service"]),
+        (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
+        (false, false) => ("systemctl", load),
     };
-    let kept = kept_over(root)
-        && Command::new(manager)
-            .args(how)
-            .output()
-            .is_ok_and(|o| o.status.success());
-    tracing::debug!(target: "cli", manager, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
+    let asked = |how: &[&str]| {
+        let did = Command::new(manager).args(how).output();
+        did.is_ok_and(|o| o.status.success())
+    };
+    // How the entry is, asked of what keeps it, while its svrngs starts.
+    let watched = || {
+        let mut how = Command::new(manager);
+        how.args(match cfg!(target_os = "macos") {
+            true => vec!["print", &gui],
+            false => vec!["--user", "is-active", LOGIN_UNIT],
+        });
+        Started::Entry(how)
+    };
+    let entry = login::entry(&home, root);
+    let kept = entry == Entry::Here && asked(how);
+    tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
     if kept {
-        return Ok(());
+        return Ok(watched());
     }
     // One started by hand, which neither keeps, is asked to stop; one
     // starting is left to start.
@@ -1378,8 +1326,33 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         tracing::debug!(target: "cli", stop, "cli: restart — svrngs runs here, started by hand, so it is asked to stop, or, starting it, none is started beside it");
         match stop {
             true => stopped(root, lock).await?,
-            false => return Ok(()),
+            false => return Ok(Started::Already),
         }
+    }
+    let mut svrngs = program(root)?;
+    // Only svrngs's own binary, in a home, keeps itself: a test's, which
+    // says how it starts one (`STARTS_AS`), is started by hand as before.
+    let exe = PathBuf::from(svrngs.get_program());
+    let own = STARTS_AS.get().is_none() && home.is_absolute();
+    let installed = own.then(|| Installed::of(&exe, root)).flatten();
+    let step = login::step(installed, entry);
+    let kept = match step {
+        Step::ByHand => Ok(false),
+        Step::Load => Ok(asked(load)),
+        Step::Write => {
+            let run = login::stable(&exe, &std::env::var_os("PATH").unwrap_or_default());
+            login::keep(&home, root, &run).map(|opener| {
+                let loaded = asked(load);
+                if loaded {
+                    println!("svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {opener}.", file.display());
+                }
+                loaded
+            })
+        }
+    };
+    tracing::debug!(target: "cli", ?installed, ?step, ?kept, "cli: restart — an installed svrngs nothing keeps at login keeps itself and puts its opener in place, one with an entry over this data dir loads it, and whether that started it; else this program does");
+    if matches!(kept, Ok(true)) {
+        return Ok(watched());
     }
     let stuck = |e: std::io::Error| Refusal::from(Refused::Stuck(e.to_string()));
     let log = File::options()
@@ -1387,7 +1360,6 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         .append(true)
         .open(root.join(LOG));
     let log = log.map_err(stuck)?;
-    let mut svrngs = program(root)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
     let said = said.stdin(std::process::Stdio::null());
     // In a group of its own, so the terminal's hangup or Ctrl-C does not
@@ -1400,7 +1372,7 @@ async fn restart(root: &Path, stop: bool) -> Result<(), Refusal> {
         std::os::windows::process::CommandExt::creation_flags(said, 0x0000_0008 | 0x0000_0200);
     let started = said.spawn();
     tracing::debug!(target: "cli", started = ?started.as_ref().map(|c| c.id()), "cli: restart — this program started over the data dir, apart from this terminal");
-    started.map(drop).map_err(stuck)
+    started.map(Started::ByHand).map_err(stuck)
 }
 
 /// The svrngs holding `lock` asked, as you, to stop ([`STOP_ROUTE`]), and
@@ -1459,41 +1431,6 @@ fn program(root: &Path) -> Result<Command, Refusal> {
 /// test's, starts svrngs: its arguments before a verb's, said once as it
 /// starts ([`program`]).
 pub static STARTS_AS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-
-/// Whether what keeps svrngs running at login runs it over `root`: the
-/// `SVRNGS_DIR` its LaunchAgent or systemd unit names, else `~/.svrngs`,
-/// as a package's unit runs it. On Mac only a parsed plist may default.
-/// A restart ([`restart`]) then restarts the svrngs over `root`, and no other.
-fn kept_over(root: &Path) -> bool {
-    let home = home().unwrap_or_default();
-    let resolve = |dir: Option<&str>| {
-        std::fs::canonicalize(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
-    };
-    #[cfg(target_os = "macos")]
-    let kept = {
-        #[derive(serde::Deserialize)]
-        struct Login {
-            #[serde(rename = "EnvironmentVariables", default)]
-            vars: std::collections::BTreeMap<String, plist::Value>,
-        }
-        plist::from_file::<_, Login>(home.join("Library/LaunchAgents/sh.svrnme.svrngs.plist"))
-            .map_err(std::io::Error::other)
-            .and_then(|mut login| match login.vars.remove("SVRNGS_DIR") {
-                Some(plist::Value::String(dir)) => resolve(Some(&dir)),
-                None => resolve(None),
-                _ => Err(std::io::Error::other("SVRNGS_DIR is not a plist string")),
-            })
-    };
-    #[cfg(not(target_os = "macos"))]
-    let kept = resolve(
-        std::fs::read_to_string(home.join(".config/systemd/user/svrngs.service"))
-            .unwrap_or_default()
-            .split_once("SVRNGS_DIR")
-            .and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next()),
-    );
-    tracing::debug!(target: "cli", ?kept, root = %root.display(), "cli: the data dir svrngs is kept running over at login, against this command's");
-    kept.is_ok_and(|kept| root.canonicalize().is_ok_and(|here| here == kept))
-}
 
 /// A data dir as a verb reaches it, and what answers an ask of svrngs
 /// running over it: whether it answered success, and its body. The one
@@ -1635,12 +1572,18 @@ impl Here for PathBuf {
         let away = asked == Err(Withheld::Away) || tokenless;
         let starts = route == OPEN_ROUTE && away && !held;
         if held || starts {
-            restart(self, held).await?;
-            let again = within(async || match ask().await {
+            let started = restart(self, held).await?;
+            let again = async || match ask().await {
                 Ok((_, Err(Withheld::Away | Withheld::Another(_)))) => None,
                 done => Some(done),
-            });
-            if let Some(done) = again.await {
+            };
+            // A start is waited for by what was started ([`up`]); a restart
+            // onto this build, as long as its proof is.
+            let done = match starts {
+                true => Some(up(self, started, again).await?),
+                false => within(again).await,
+            };
+            if let Some(done) = done {
                 (api, asked) = done?;
             }
         }
@@ -1649,7 +1592,6 @@ impl Here for PathBuf {
         // still, restarted or not; something else there, refused; or
         // nothing proved in time, so the person tries again.
         let (status, text) = asked.map_err(|why| match why {
-            Withheld::Away | Withheld::Another(_) if starts => unstarted(self),
             Withheld::Away => Refusal::from(Unjudged::NotRunning),
             Withheld::Another(_) if tokenless && !held => Unjudged::NotRunning.into(),
             Withheld::Another(_) if held => Refused::Unrestarted(api.trim().into()).into(),
@@ -2563,7 +2505,72 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
+/// How long `svrngs mine --for` holds a lend, read once from `1h` or `90m`
+/// (LENDER_HOLD §3.9): whole minutes, from one to a year, so its end is a
+/// time to come, never a span that wraps into the past.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForSpan(u32);
+
+impl ForSpan {
+    pub fn parse(typed: &str) -> Option<Self> {
+        let (n, each) = match typed.strip_suffix('h') {
+            Some(n) => (n, 60),
+            None => (typed.strip_suffix('m')?, 1),
+        };
+        let minutes = n.parse::<u32>().ok()?.checked_mul(each)?;
+        (1..=366 * 24 * 60)
+            .contains(&minutes)
+            .then_some(Self(minutes))
+    }
+
+    pub fn minutes(self) -> u32 {
+        self.0
+    }
+}
+
+/// As a person says it: "1 hour", "90 minutes".
+impl std::fmt::Display for ForSpan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (n, unit) = if self.0.is_multiple_of(60) {
+            (self.0 / 60, "hour")
+        } else {
+            (self.0, "minute")
+        };
+        write!(f, "{n} {unit}{}", if n == 1 { "" } else { "s" })
+    }
+}
+
 /// The refusal of a lend this computer does not lend, with what it does.
+/// `svrngs mine`: its lender using `name` for `span`, until they say, or
+/// done (svrn-docs rings/current/LENDER_HOLD.md §3.9), said by what the
+/// hold does now ([`lend::Held::of`]), never decided here.
+pub fn mine(
+    root: &Path,
+    name: &LendName,
+    span: Option<Option<ForSpan>>,
+) -> Result<String, Refusal> {
+    let still = "is shared as it was";
+    let now = svrngs_node::door::unix_now()
+        .ok_or(Refused::Said("this computer's clock can't be read".into()))?;
+    let at = |m: ForSpan| lend::Back::At(now + 60 * i64::from(m.minutes()));
+    let back = span.map(|m| m.map_or(lend::Back::Done, at));
+    let lent = lend::read(root, name).map_err(unkept(name, still))?;
+    let limit = lent.ok_or_else(|| not_lent(root, name))?.terms.limit;
+    lend::keep_mine(root, name, back, now).map_err(unkept(name, still))?;
+    tracing::debug!(target: "cli", lend = %name, ?back, ?limit, "cli: mine — its lender using it, or done");
+    let until = match span {
+        None => return Ok(format!("You’re done with {name}. It’s shared again.\n")),
+        Some(None) => format!("until you say: `svrngs mine {name} --done`"),
+        Some(Some(m)) => format!("for {m}"),
+    };
+    Ok(match lend::Held::of(limit) {
+        lend::Held::Lock => format!("Sharing is paused while you use {name}, {until}.\n"),
+        lend::Held::OnePlace(_) => {
+            format!("You keep one place of {name} {until}. Your group shares the rest.\n")
+        }
+    })
+}
+
 fn not_lent(root: &Path, name: &LendName) -> Refusal {
     let lent = lend::all(root).into_iter().flatten().flatten();
     let (name, lent) = (name.clone(), lent.map(|l| l.name).collect());

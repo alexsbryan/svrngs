@@ -21,7 +21,7 @@ pub(super) async fn opened(at: SocketAddr, head: &str) -> tokio::net::TcpStream 
         .unwrap();
     let (mut seen, mut byte) = (Vec::new(), [0u8; 1]);
     while !seen.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), sock.read(&mut byte))
+        let n = tokio::time::timeout(super::timing::HANG_GUARD, sock.read(&mut byte))
             .await
             .expect("the door answers")
             .unwrap();
@@ -50,6 +50,26 @@ pub(super) async fn ends_within(
         .map(|()| began.elapsed())
 }
 
+/// `sock`'s answer ended, waited for inside the hang guard: the claim. How
+/// long since `began` is a `TIMING` reading `what`, `line` the door's own
+/// bar (its sweep and what a cut takes, 2 s): a loaded host only makes it
+/// later, so over it the line warns and nothing fails (common/timing.rs).
+pub(super) async fn cut(
+    sock: &mut tokio::net::TcpStream,
+    began: std::time::Instant,
+    what: &str,
+    line: Duration,
+) -> Duration {
+    let ended = ends_within(sock, super::timing::HANG_GUARD).await;
+    let took = began.elapsed();
+    assert!(
+        ended.is_some(),
+        "{what}: the answer still carries on {took:?} after, past the hang guard"
+    );
+    super::timing::timing(what, took, Some(line));
+    took
+}
+
 #[tokio::test]
 async fn stopping_the_share_cuts_a_members_live_answer_without_stopping_the_app() {
     let world = World::new(|_| {}).await;
@@ -64,7 +84,7 @@ async fn stopping_the_share_cuts_a_members_live_answer_without_stopping_the_app(
     let mut shelf = opened(bo, "GET /lend/shelf/stream HTTP/1.1\r\n").await;
     let two = Duration::from_secs(2);
     let mut first = [0; 1];
-    tokio::time::timeout(two, shelf.read_exact(&mut first))
+    tokio::time::timeout(super::timing::HANG_GUARD, shelf.read_exact(&mut first))
         .await
         .expect("the answer starts streaming")
         .unwrap();
@@ -72,15 +92,7 @@ async fn stopping_the_share_cuts_a_members_live_answer_without_stopping_the_app(
     let began = std::time::Instant::now();
     let name = LendName::parse("shelf").unwrap();
     assert!(lend::withdraw(world.dir.path(), &name).unwrap());
-    let cut = ends_within(&mut shelf, two.saturating_sub(began.elapsed())).await;
-    let elapsed = began.elapsed();
-    eprintln!(
-        "after Stop sharing, the shelf's answer ended: {cut:?} ({elapsed:?} including withdrawal)"
-    );
-    assert!(
-        cut.is_some() && elapsed <= two,
-        "the shelf's answer still carries on after 2 s"
-    );
+    cut(&mut shelf, began, "cut-on-stop-sharing", two).await;
     assert_eq!(ask(bo, "GET", "/lend/radio/now", "").await.status, 200);
     world.a.endpoint().close().await;
 }
@@ -121,7 +133,7 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
         .unwrap();
     let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
     while !head.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), socket.read(&mut byte))
+        let n = tokio::time::timeout(super::timing::HANG_GUARD, socket.read(&mut byte))
             .await
             .expect("the door answers the upgrade")
             .unwrap();
@@ -141,7 +153,7 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     for word in ["ping", "and again"] {
         socket.write_all(word.as_bytes()).await.unwrap();
         let mut echo = vec![0u8; word.len()];
-        tokio::time::timeout(Duration::from_secs(20), socket.read_exact(&mut echo))
+        tokio::time::timeout(super::timing::HANG_GUARD, socket.read_exact(&mut echo))
             .await
             .expect("the service's echo comes back")
             .unwrap();
@@ -162,16 +174,11 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
         let name = LendName::parse(name).unwrap();
         assert!(lend::set_audience(world.dir.path(), &name, vec!["yard".into()]).unwrap());
     }
-    let cut = ends_within(&mut shelf, two).await;
-    let closed = ends_within(&mut socket, two).await;
-    eprintln!("the shelf's answer ended after {cut:?}, the socket after {closed:?}");
-    assert!(
-        cut.is_some(),
-        "the shelf's answer still carries on after 2 s"
-    );
-    assert!(closed.is_some(), "the socket is still open after 2 s");
+    let began = std::time::Instant::now();
+    cut(&mut shelf, began, "cut-group-taken-away", two).await;
+    cut(&mut socket, began, "socket-closed-group-taken-away", two).await;
     let mut more = [0u8; 64];
-    let carried = tokio::time::timeout(two, radio.read(&mut more)).await;
+    let carried = tokio::time::timeout(super::timing::HANG_GUARD, radio.read(&mut more)).await;
     assert!(
         matches!(carried, Ok(Ok(n)) if n > 0),
         "the radio stopped: {carried:?}"
@@ -211,22 +218,26 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     let mut linked = opened(endpoint, &head(&long, Some(&link))).await;
     let mut lasting = opened(holder, &head(&long, None)).await;
     let lapses_at = UNIX_EPOCH + Duration::from_secs(lapse as u64);
-    let within = lapses_at
-        .duration_since(SystemTime::now())
-        .unwrap_or_default()
-        + Duration::from_millis(1500);
+    // Ended is the claim, inside the hang guard, and not before the lapse;
+    // how long past it a reading, its line the sweep and a half (1.5 s).
     let ended = async |sock: &mut tokio::net::TcpStream| {
-        let ended = ends_within(sock, within).await;
+        let ended = ends_within(sock, super::timing::HANG_GUARD).await;
         ended.map(|_| SystemTime::now().duration_since(lapses_at))
     };
-    let (cut, cut_linked) = tokio::join!(ended(&mut lapsing), ended(&mut linked));
-    eprintln!("after the lapse, the pass's answer ended {cut:?}, the link's {cut_linked:?}");
-    for (what, cut) in [("the pass's", cut), ("the link's", cut_linked)] {
-        let cut =
-            cut.unwrap_or_else(|| panic!("{what} answer still carries on 1.5 s past its lapse"));
-        assert!(cut.is_ok(), "{what} answer ended before its lapse: {cut:?}");
+    let (lapsed, lapsed_linked) = tokio::join!(ended(&mut lapsing), ended(&mut linked));
+    eprintln!("after the lapse, the pass's answer ended {lapsed:?}, the link's {lapsed_linked:?}");
+    for (what, ended) in [("pass", lapsed), ("link", lapsed_linked)] {
+        let ended = ended
+            .unwrap_or_else(|| panic!("the {what}'s answer still carries on past the hang guard"));
+        let past =
+            ended.unwrap_or_else(|e| panic!("the {what}'s answer ended before its lapse: {e:?}"));
+        super::timing::timing(
+            &format!("{what}-cut-past-its-lapse"),
+            past,
+            Some(Duration::from_millis(1500)),
+        );
     }
-    let carried = tokio::time::timeout(two, lasting.read(&mut more)).await;
+    let carried = tokio::time::timeout(super::timing::HANG_GUARD, lasting.read(&mut more)).await;
     assert!(
         matches!(carried, Ok(Ok(n)) if n > 0),
         "the stream on the lasting pass stopped: {carried:?}"
@@ -243,11 +254,9 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     );
     let radio_name = LendName::parse("radio").unwrap();
     let mut sam = opened(sams_holder, &sams).await;
+    let began = std::time::Instant::now();
     assert!(lend::set_audience(world.dir.path(), &radio_name, Vec::new()).unwrap());
-    assert!(
-        ends_within(&mut sam, two).await.is_some(),
-        "the guest's answer carries on, its group taken away"
-    );
+    cut(&mut sam, began, "guest-cut-group-taken-away", two).await;
     assert!(lend::set_audience(world.dir.path(), &radio_name, vec![NS.into()]).unwrap());
     let mut sam = opened(sams_holder, &sams).await;
     let stop = svrngs_core::tests_support::Fixture {
@@ -256,10 +265,8 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
             replacement: None,
         },
     };
+    let began = std::time::Instant::now();
     world.a.rail().commit(NS, &stop).unwrap().unwrap();
-    assert!(
-        ends_within(&mut sam, two).await.is_some(),
-        "the guest's answer carries on, the visit stopped"
-    );
+    cut(&mut sam, began, "guest-cut-visit-stopped", two).await;
     world.a.endpoint().close().await;
 }

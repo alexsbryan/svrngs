@@ -172,6 +172,8 @@ export function Row({ cells, tag = 'td', span }) {
 export const Keep = ({ at }) =>
   html`<small class="keep"><a href=${at}>${at}</a> Bookmark this.</small>`;
 
-// The phone page's heading, `tone` good or bad.
+// The phone page's heading, `tone` good or bad: where every refusal is
+// said, so a live region, read out as it changes (web/index.html's too).
 /** @param {{ words: Drawn, tone?: 'good' | 'bad' }} props */
-export const Heading = ({ words, tone }) => html`<h1 id="status" class=${tone}>${words}</h1>`;
+export const Heading = ({ words, tone }) =>
+  html`<h1 id="status" class=${tone} aria-live="polite">${words}</h1>`;

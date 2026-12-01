@@ -13,6 +13,13 @@ use iroh_blobs::store::GcConfig;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::*;
+
+#[allow(
+    clippy::duplicate_mod,
+    reason = "the one TIMING home; the other unit tests load it too"
+)]
+#[path = "../tests/common/timing.rs"]
+mod timing;
 use crate::folder::{protect, KeepAsk};
 use crate::iroh::tests::{loopback_sockets, Said};
 use crate::iroh::{EndpointAddr, MemoryLookup, Net as _, RelayConfig};
@@ -106,8 +113,8 @@ async fn in_films(mut nodes: Vec<Node>) -> (Node, Node, String) {
         |redeem| drop(ana_rail.commit(&id, redeem).unwrap().unwrap()),
     );
     for node in [&nodes[1], &nodes[0]] {
-        let round = tokio::time::timeout(Duration::from_secs(30), node.round());
-        round.await.expect("a round finishes");
+        let round = tokio::time::timeout(timing::HANG_GUARD, node.round());
+        round.await.expect("a round finishes inside the hang guard");
     }
     let ben = nodes.pop().unwrap();
     (nodes.pop().unwrap(), ben, id)

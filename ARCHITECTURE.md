@@ -431,7 +431,14 @@ members' protocol answers a dialer standing in a group held here what this
 computer lends (`lend::Offered`: name, kind, limit, upload) read from the
 declarations at each ask, and how many people use each now: `door::Using`,
 a task owning `limit::Counts` and the clock, told by messages, the answer's
-body holding a use until it ends.
+body holding a use until it ends. A lender using their own lend keeps
+`<data dir>/mine/<lend>.json` beside the declaration (`lend::keep_mine`,
+under the lend's lock; read by `lend::mine` alone), and `door/mine.rs`
+meets it at each request: `Held::of` the limit, a lock or one place,
+`lenders_own` the lender's person by the group the request came through,
+`past_grace` the sweeps' fact that cuts a lock's other uses after
+`WINDOW`; `Offered` carries it as `mine`, and `holds` in the lender's own
+list.
 
 A lend may also open to keys its lender trusts (DESIGN §3, "A lend opens
 only to who its lender listed"): the declaration's `keys`, each a
@@ -812,6 +819,10 @@ target, how it runs, terms and revision; the terminal uses this fold
 (svrn-docs `KEEP_IT_RUNNING_RELEASE.md` §3).
 
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
+`refusal.rs` is why it stops, in a person's words, and each stop's exit code
+(`Refusal`, `Refused`, `Unjudged`), as the node's `update/refusal.rs` is
+`update`'s (`UpdateError`); both, and `help.txt`, are held by the
+interface's record (`scripts/interface_check.py`, docs/CHECKS.md).
 `identity.rs` is the device key, commonwealth-transport's `identity.rs`
 :1-126 at `e1a43bcd2`, its join proof and dial-info signing left behind, its
 `node_pubkey` answering hex until svrngs-core's `actor_of`, the one hex
@@ -867,7 +878,9 @@ probes it, names its kind from `src/programs/` (data, so the infra holds
 no app's noun; each row may say how the kind signs a person in, `Signs`:
 with accounts its lender makes, or from the door's `x-svrngs-user`, and
 then no password is asked; or the paths every lend of it keeps back,
-`kept_of`, added to `--refuse`'s; a row with `-` for its port is a kind
+`kept_of`, added to `--refuse`'s; or the headers the door takes off a
+request to it, `dropped_of`, read
+by `door::lend_for` as each request is; a row with `-` for its port is a kind
 known by `--program` alone, as llama-server is) or `--program`, its name from
 `--name` or the program's, its limit from `--limit` or none, its upload from `--upload` in Mbit/s or none (u3-6),
 and decides the lend in `lend_of`, which touches

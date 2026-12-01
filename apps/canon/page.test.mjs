@@ -17,6 +17,7 @@ import { extname, join, normalize } from 'node:path';
 import { test } from 'node:test';
 
 import { launch } from '../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const ROOT = join(HERE, '../..');
@@ -102,7 +103,8 @@ for (const engine of ['chromium', 'webkit']) {
       await page.waitForFunction(
         () => !document.body.innerText.includes('Reading your house'),
         null,
-        { timeout: 60_000 },
+        // A hang guard (web/tests/timing.mjs): load only makes the page later.
+        { timeout: HANG_GUARD_MS },
       );
       assert.match(await page.innerText('main'), /How does your house decide its rules\?/);
       await page.check('input[name=way][value=most]');
@@ -111,7 +113,7 @@ for (const engine of ['chromium', 'webkit']) {
         .getByRole('button', { name: 'Make this how your house decides', exact: true })
         .click();
       await page.waitForFunction((b) => document.querySelector('main').innerText !== b, before, {
-        timeout: 30_000,
+        timeout: HANG_GUARD_MS,
       });
       assert.match(
         await page.innerText('main'),

@@ -30,6 +30,7 @@
 import { execSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import { hold, launch, pageAt, serve } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const phone = args.mode !== 'computer';
@@ -115,9 +116,13 @@ async function restarted(page) {
   const tools = await context.newCDPSession(page);
   await tools.send('ServiceWorker.enable');
   await tools.send('ServiceWorker.stopAllWorkers');
+  // Asked until the app's worker answers, up to a hang guard (timing.mjs):
+  // load only makes the restart later. Each answer is kept once in a row.
   const said = [];
-  for (let n = 0; n < 10 && said.at(-1) !== "from the app's worker"; n++) {
-    said.push(await page.evaluate(() => fetch('sw-probe').then((r) => r.text())));
+  const by = Date.now() + HANG_GUARD_MS;
+  while (said.at(-1) !== "from the app's worker" && Date.now() < by) {
+    const answer = await page.evaluate(() => fetch('sw-probe').then((r) => r.text()));
+    if (said.at(-1) !== answer) said.push(answer);
     await new Promise((r) => setTimeout(r, 200));
   }
   await tools.detach();
@@ -144,7 +149,7 @@ async function realm(page) {
   const n = policies.push(policy) - 1;
   const probe = await context.newPage();
   await probe.goto(`http://127.0.0.1:${realms.address().port}/${n}/`);
-  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: 30_000 });
+  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: HANG_GUARD_MS });
   const said = await probe.title();
   await probe.close();
   return { ok: said === 'EvalError', saw: `${said} under ${policy}` };
@@ -215,9 +220,38 @@ try {
     await page.evaluate(hold, { hex: args.key, token: args.token, person: 'alex' });
   }
   const run = (name, ...a) => page.evaluate(([n, a]) => window.conformance[n](...a), [name, a]);
-  const ready = () => page.waitForFunction(() => window.conformance, null, { timeout: 60_000 });
+  // A lend's document answered other than 2xx is said at once, by its
+  // address and status, never waited out in `ready`: nothing on the page
+  // svrngs answers it with (home/away.html) reads again, so the canary's
+  // checks would never run (502 from origin.rs `away`, door.rs on a
+  // connect past its bound).
+  const opened = (response, at) => {
+    if (response && !response.ok())
+      throw new Error(`the lend's document at ${at} answered ${response.status()}`);
+  };
+  // The lend's own scripts answered 404 end `ready` at once, by address:
+  // the canary's checks would never run, and waiting says nothing more.
+  // Kept in `gone`, since a script is asked for while the document loads,
+  // before `ready` is waiting.
+  let lost = () => {};
+  let gone = null;
+  let label = '';
+  context.on('response', (r) => {
+    if (r.status() === 404 && r.request().resourceType() === 'script' && r.url().includes(label)) {
+      gone = new Error(
+        `the lend's script ${r.url()} answered 404, ${r.fromServiceWorker() ? 'by' : 'not by'} the worker`,
+      );
+      lost(gone);
+    }
+  });
+  const ready = () =>
+    Promise.race([
+      page.waitForFunction(() => window.conformance, null, { timeout: 60_000 }),
+      new Promise((_, no) => (gone ? no(gone) : (lost = no))),
+    ]);
   const out = {};
   for (const lend of args.lends) {
+    [label, gone] = [lend.label, null];
     if (phone) {
       await page.goto('about:blank');
       await page.goto(`${pageOrigin}#${args.token}`);
@@ -227,7 +261,7 @@ try {
       const opened = (u) => u.href.includes(lend.label) && !u.pathname.endsWith('open.html');
       await Promise.all([page.waitForURL(opened, { timeout: 90_000 }), button.click()]);
     } else {
-      await page.goto(lend.origin);
+      opened(await page.goto(lend.origin), lend.origin);
     }
     await ready();
     const seen = { at: page.url(), load: [load()] };
@@ -255,7 +289,7 @@ try {
       continue;
     }
     seen.stored = await run('stored', lend.who);
-    await page.reload();
+    opened(await page.reload(), page.url());
     await ready();
     seen.cookie = await run('cookie', lend.who);
     seen.storage = await run('storage', lend.who);
@@ -283,7 +317,11 @@ try {
   }
   console.log(JSON.stringify({ lends: out, leaked, logs }));
 } catch (e) {
-  console.error(`the page did not finish: ${e}\n${logs.join('\n')}`);
+  // What the browser asked and was answered since the last lend's checks
+  // began, beside its console: the request that failed is the evidence.
+  console.error(
+    `the page did not finish: ${e}\nrequests:\n${sent.join('\n')}\nmemory:\n${memory.join('\n')}\nthe page's host was asked:\n${(server?.asked ?? []).join('\n')}\nconsole:\n${logs.join('\n')}`,
+  );
   process.exitCode = 1;
 } finally {
   clearInterval(sampler);

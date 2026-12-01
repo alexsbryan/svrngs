@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::{relay_url, Engine};
-use crate::people::{late, sees, Browsers, Person, Scene};
+use crate::people::{sees, Browsers, Person, Scene};
 
 const APP: &str = "Garden-rota";
 const HTML: &str = include_str!("creator/index.html");
@@ -59,7 +59,7 @@ async fn opened(who: &Person, group: &str, name: &str) -> Value {
 }
 
 async fn entry(who: &Person, group: &str, when: &str) -> Value {
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let read = who.get(&format!("/v1/rail/log?namespace={group}")).await;
         if let Some(op) = read["ops"]
             .as_array()
@@ -71,10 +71,7 @@ async fn entry(who: &Person, group: &str, when: &str) -> Value {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    late(format!(
-        "the actual journal did not hold {when} within 60 s"
-    ))
-    .await
+    panic!("the actual journal did not hold {when} within the hang guard")
 }
 
 async fn app_request(who: &Person, origin: &str, body: Option<Value>) -> (u16, Value) {
@@ -300,7 +297,7 @@ async fn creator(engine: Engine) {
     )
     .unwrap();
     let mut updated = false;
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let shown = sees(engine, "carried.mjs", json!({ "url": origin })).await;
         if shown["said"].as_str().unwrap().contains("Updated version") {
             updated = true;
@@ -355,7 +352,7 @@ async fn creator(engine: Engine) {
 
     std::fs::remove_dir_all(&published).unwrap();
     let mut withdrawn = false;
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let listed = jo.get(&format!("/v1/lends?namespace={garden}")).await;
         if !listed["lent"]
             .as_array()

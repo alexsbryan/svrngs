@@ -1411,12 +1411,129 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # took 29 s for 100 MiB, Linux 0.4 s, now 0.06 s (+10; its pass took the
 # item type in with the store's import and the copy's range as one line).
 # 30,173. Drawn so far: +543. Left: +257.
+# The operator's ceiling of 2026-11-29 for the first-run step, +130: svrngs
+# a package or the pasted line installed keeps itself running at login and
+# puts its opener in place the first time it runs, and a packaged one whose
+# keeper is from another build exits for its login entry to start the new
+# one (docs/DISTRIBUTION_SCOPE.md, "The prerequisite"). Sized at 95 to 130
+# new lines of Rust against 8 to 10 leaving web/install.sh. An economizing
+# pass over install.sh's twice-said steps lands first, and the cap is
+# lowered to one past where the work lands.
+# The first-run step landed (c6a5a829): 126 lines of Rust in, 8 out of
+# web/install.sh, and +11 for the names' one home and login.rs before it.
+# The pass before it found the login start and the label each said twice
+# and no line to give back. 29,759, so the cap is lowered to one past it;
+# the packaged keeper's exit is not in it.
+# The operator's raise of 2026-11-29, +30, for that exit: a packaged
+# svrngs whose program a package has replaced exits for its login entry to
+# start the new one, and only where the file at its path is no longer the
+# one it started from, so a pair that stays mismatched never spins. A
+# draft measured +29. The cap is lowered to one past where it lands.
+# A page reads again when a computer's window is back in front
+# (ui/view.js `onBack`, +4 JavaScript, -1 as the worker's registration is
+# kept as a promise), inside cuts of 5 made for it: store.js `labelOf` an
+# arrow as its neighbours are, `persist` asking once, and update.js's wait
+# with no try. JavaScript 9,075.
+# The operator's raise of 2026-11-29, +80, so that the first-run step
+# leaves no trap: the wait for a svrngs that was started follows what
+# started it (the child, launchd or systemd), says what it waits on and
+# ends at once with the reason when that has stopped, where a fixed 10 s
+# stood; and on a Mac the login entry stops by itself once its program is
+# gone, and the opener offers to remove what is left. Measured at +78 as
+# patches, 5 lines leaving web/install.sh among them. The cap is lowered to
+# one past where they land.
+# They landed (2a9f4dc1 the wait, +66; dc4c3bb6 the Mac's entry and
+# opener, +14), after the packaged svrngs's exit (b8fe1a72, +28). 29,867,
+# so the cap is lowered to one past it.
+# The operator's raise of 2026-11-30, +20 JavaScript ("You can raise the
+# ceiling by 20"), for three fixes of INTERFACE.md's plan, about 15 by its
+# estimate: a home page whose files a restart cut off comes back by itself,
+# a failed check for updates is said, and a refusal on the group's page is
+# read out by a screen reader. The cap is lowered to one past where they
+# land.
+# They landed with two more the work found (4e1eed7c +1, 98d40d06 +12,
+# 6fb23146 -6, then f7bfaa20 +5, an update reloading only under the new
+# svrngs, and 139fb1d5 +4, Try again keeping its line and focus).
+# JavaScript 9,091, so the cap is lowered to one past it.
+# The operator's raise of 2026-11-30, +8 JavaScript ("Approved", to landing
+# the held page fix with a slower repeat): a group's lends are read again
+# while a computer has not heard of this one, 5 s after each of a page's
+# first three reads and a minute after, an older wait asking nothing. The
+# day's pass over the home page had already cut what it found (6fb23146,
+# -6); this is 8 lines in group-reading.js, counted as landed. 9,099.
+# The operator's raises of 2026-11-30 ("Approve the lean line count
+# raises"), after the pass that withdrew the interface table's +415: +6
+# for cli.rs `updated`, what `svrngs update` says and whether it restarts
+# decided apart from its download, so tests hold it (ef6231e5); and about
+# +58 for the interface's record alone, scripts/interface_check.py, the
+# release's page of what changed and the refusals in files it holds, with
+# no table and no crate, since tests/words.rs already holds the help to
+# the parser. The cap is lowered to one past where they land.
+# They landed (ae20463a +6; 0233f6dd the refusals' files, +12; the record
+# with this line, +44), and check.sh's group of 25 step with them, +2,
+# which no raise named: paid from the 58. 29,931, the cap one past it.
+# The whole check's first run on them then cut the record's branch for a
+# record not yet committed, dead once it was (-3), and spent 2 on a home
+# page with no page kept offering no update. 29,930, the cap one past it.
+# The operator's raise of 2026-11-30 for the whole check exiting 0 with
+# nothing to set first ("Yes, do it", at what it measures): +1, check.sh
+# taking .nvmrc's Node from nvm where the shell's is another. 29,931.
+# The operator's raise for the lender's hold, "I'm using it" (svrn-docs
+# rings/current/LENDER_HOLD.md §4, 2026-11-30): +208 counted Rust and +81
+# JavaScript at most, after its economizing pass. The pass found little in
+# code there is: the borrow-link and door wording helpers pay only once the
+# hold adds a third case, so they are folded inside it. Raised to that
+# ceiling first so each of its commits passes the hook; the last commit
+# lowers each cap to one past where it lands. Its store measured 1.4x
+# its estimate (+94 for +66), so the operator raised the ceiling to +300
+# and +115 the same day, the whole reviewed design kept. It landed at
+# +297 and +70 (30,228; 9,169): the caps one past it. The typed lint's
+# explicit nullish checks then cost 3 JavaScript (9,172), inside +115.
+# Asking whose a request is only of a held lend then cost 1 (30,229),
+# inside +300.
+# The operator's raise of 2026-11-30 ("approve", to about +37), for the
+# scoreboard their ruling of that day asks for (.canon, can-831cdf60283f):
+# no test fails on a time load can move, so times are logged across the
+# suite and read with percentiles. +40 as built: 9 in check.sh, each
+# verdict and reading a row of target/scoreboard/runs.tsv, and 31 in
+# scripts/scoreboard.py, the board. The 3 past 37 say where the file is
+# written when there is none. It replaces no code: slowest() stays, since
+# a fresh clone has no history. 30,269, the cap one past it.
+# The operator's raise for the hold's review fixes (2026-11-30, "Yes,
+# +130 Rust / +15 JS"): a fresh review and a Mac-Fedora run found a cut
+# told a removal's words, a past end taken as held, `--for` panicking and
+# wrapping, the pause question asked outside the lend's lock, a held raw
+# lend closing a member's connection unexplained, and words. The pass
+# kept to the hold's own code (traces folded, `listed` a match, nextAt's
+# second path gone, -11 JS); what is left is the closed sets and parsed
+# types the findings ask for (door.rs `Cut`, lend `Limited`, cli `ForSpan`).
+# 30,395 and 9,183: the caps one past.
+# The operator's raise of 2026-11-30 ("Approved", +1), for the timer
+# ruling: cli.rs `claim_file` takes what happens between its two tries, so
+# the test of a start waiting out a command's look at the lock is judged
+# by a state, not a race of two sleeps. The economizing pass found the
+# hook's own lines (a const for the moment, no function) and none beside
+# it. The cap one past the count, as before.
+# The operator's raise for llama-server's conversation header (2026-11-30,
+# "Yes, +7"): a hold's cut never freed the model while a chat carried
+# X-Conversation-Id. +7 as built: share.rs `dropped_of` and door.rs
+# `lend_for` taking those headers off every request. The table row is
+# data, not code; nothing else on that path could go. The cap one past.
+# main merged into `windows` (2026-12-01, the operator's "Merge main in"):
+# the #6 pool's draws above (+543, and -1 JavaScript) and main's raises
+# beside them (+773, +106) from the base both left, 29,631 and 9,078, so
+# at most 30,946 and 9,182, counted. Merged: 9,182 JavaScript; 30,950,
+# +4 from the #6 pool: main's update arm kept with Windows's wait beside
+# it (cli.rs, +1, a chain of three as one line each way), and the file a
+# packaged svrngs ran from none on Windows, where no package installs it,
+# so main's `on_disk` builds there (plan/run.rs, +3). Drawn so far: +547.
+# Left: +253. The caps one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30174,
+    ".": 30951,
 
-    "js": 9077,
+    "js": 9183,
 
     "swift": 1,
 }

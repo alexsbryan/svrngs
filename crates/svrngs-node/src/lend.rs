@@ -13,6 +13,7 @@
 //!   <data dir>/lends/<lend>.json                       what the door may do
 //!   <data dir>/choices/<lend>.json                     each person's yes and stop
 //!   <data dir>/secrets/lends/<lend>/<header>   0600    the lender's secret
+//!   <data dir>/mine/<lend>.json                        its lender using it ([`mine`])
 //! ```
 //!
 //! The declaration holds the port, the kind, how many people may use it at
@@ -32,6 +33,9 @@ use svrngs_core::pass::Label;
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
+pub use mine::{keep_mine, limit, mine, mine_path, pauses, Back, Held, Limited, Mine, Using};
+
+mod mine;
 
 /// A lend's name: the file its declaration is kept in, and the path segment
 /// a member's request names it by (`/lend/<name>/…`). ASCII letters, digits,
@@ -732,6 +736,14 @@ pub struct Offered {
     /// member's, and absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trusts: Vec<String>,
+    /// Its lender using it themselves ([`Using`]), absent when they aren't:
+    /// what a page says of it, decided by the node, never by the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<Using>,
+    /// What "I'm using it" would do now ([`Held::of`]), so its row says so
+    /// before it is pressed: in its lender's own list alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<Held>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).
@@ -873,6 +885,10 @@ pub enum LendError {
     Unclosed(LendName, String),
     #[error("{0} changed since you reviewed it")]
     RevisionChanged(LendName),
+    #[error("It isn’t held: that time has already passed. Pick a later one.")]
+    Passed,
+    #[error("This pauses sharing while you use it, and you didn’t say to pause it.")]
+    Pauses,
     #[error("{0} is not a readable share revision: {1}")]
     BadRevision(PathBuf, String),
 }
@@ -1072,6 +1088,11 @@ pub fn declare(
     let _held = lock_lend(data_dir, &lend.name, true)?;
     let slot = lock_path(data_dir, &lend.name, "rev");
     advance(&slot, revision_at(&slot)?)?;
+    // Declared where none was, it is a new lend: a hold left from one of
+    // its name before is not its lender's now (LENDER_HOLD §3.1).
+    let name = &lend.name;
+    let new = !lends_dir(data_dir).join(format!("{name}.json")).exists();
+    mine::forget_if(data_dir, name, new)?;
     replace_secret(data_dir, lend, secret)?;
     write(data_dir, lend)?;
     tracing::debug!(target: "lend", lend = %lend.name, source = ?lend.source, kind = %lend.kind,
@@ -1126,21 +1147,28 @@ pub fn mutate(
 }
 
 /// Publish the complete declaration at the reviewed revision. The existing
-/// credential and choice files are outside this change.
+/// credential and choice files are outside this change. A limit that would
+/// pause sharing while its lender uses it is refused under the lock without
+/// their yes, `pauses` (LENDER_HOLD §3.10).
 pub(crate) fn publish(
     dir: &Path,
     lend: Lend,
     if_rev: u64,
-    secret: Credentials<'_>,
+    (secret, pauses): (Credentials<'_>, bool),
 ) -> Result<u64, LendError> {
     let mut lend = lend;
     changed(dir, &lend.name.clone(), Some(if_rev), secret, |had, _| {
+        let had_limit = had.as_ref().map(|h| h.terms.limit);
+        let turns = |l| mine::turns(dir, &lend.name, l, lend.terms.limit);
+        if had_limit.and_then(turns).is_some() && !pauses {
+            return None;
+        }
         // A key is added and taken away by its own command, never by a
         // declaration published again.
         lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
         Some(lend)
-    })
-    .map(|rev| rev.expect("publication supplies a declaration"))
+    })?
+    .ok_or(LendError::Pauses)
 }
 
 /// What [`trust`] found, judged inside the change that adds the key, so
@@ -1208,6 +1236,7 @@ fn changed(
     }
     let had = stored(dir, name, Some(rev))?;
     let since = (had.as_ref()).map_or_else(crate::door::unix_now, |l| l.terms.since);
+    mine::forget_if(dir, name, had.is_none())?;
     // The revision this change takes, which `advance` writes below; at the
     // counter's end `advance` refuses, so nothing is written with it.
     let Some(mut lend) = edit(had, rev.saturating_add(1)) else {
@@ -1262,11 +1291,11 @@ fn advance(path: &Path, rev: u64) -> Result<u64, LendError> {
 }
 
 /// Hold the per-lend lock while a read/modify/write of `name`'s
-/// declaration runs; let it go when the returned [`Held`] drops. The
+/// declaration runs; let it go when the returned [`Locked`] drops. The
 /// standard library's file locks, as `cli::claim` uses them: no new
 /// lock crate (LENDING_SCOPE). A held lock is a visible busy, never a lost
 /// update. A read never creates a lock; absence precedes all versioned writes.
-fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Held>, LendError> {
+fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Locked>, LendError> {
     let path = lock_path(data_dir, name, "lock");
     let file = if writing {
         let dir = path.parent().expect("lock has a folder");
@@ -1286,7 +1315,7 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<H
     } else {
         file.try_lock_shared()
     } {
-        Ok(()) => Ok(Some(Held(file))),
+        Ok(()) => Ok(Some(Locked(file))),
         Err(source) => {
             let source = match source {
                 std::fs::TryLockError::WouldBlock => {
@@ -1306,9 +1335,9 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<H
 /// that program runs, so closing alone left the lock held a moment, and
 /// the next change refused busy (lend/tests.rs
 /// `a_change_let_go_is_never_held_by_a_program_starting_at_the_time`).
-struct Held(std::fs::File);
+struct Locked(std::fs::File);
 
-impl Drop for Held {
+impl Drop for Locked {
     fn drop(&mut self) {
         let unlocked = self.0.unlock();
         tracing::debug!(target: "lend", ?unlocked, "lend: its lock let go");
@@ -1368,7 +1397,8 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
 }
 
 /// Take back the lend `name`: its declaration, then its choices, then its
-/// secret, so a lend shared again asks again. `false`
+/// secret, then that its lender is using it, so a lend shared again asks
+/// again. `false`
 /// when this computer lends nothing by that name. Held under its lock like
 /// every change ([`mutate`]), so a change read before it cannot write the
 /// lend back; busy while another holds it. svrngs takes a lend back through
@@ -1383,6 +1413,7 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     removed(std::fs::remove_file(&choices), &choices)?;
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
+    mine::forget_if(data_dir, name, true)?;
     tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn");
     Ok(declared)
 }

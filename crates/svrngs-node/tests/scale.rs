@@ -6,7 +6,10 @@
 //! `scripts/check.sh` does run here is the account's hand count, below, and
 //! by name, in release, the ceiling's canary,
 //! `an_idle_round_is_under_the_ceiling`: at 25 members and 10,000 acts an
-//! idle round under 0.1 s of processor (DESIGN §5, "The canaries"; PLAN §4, "The ceiling").
+//! idle round's account as every run reads it, its processor a reading
+//! against 0.1 s (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"),
+//! and its step `group of 25`, the workflows and counts at the end of this
+//! file (docs/CHECKS.md, "The group of 25").
 //!
 //! It stands up real nodes — the record, the round, iroh — as `canaries.rs`
 //! does: in one process, no relay, peers reached by seeded loopback
@@ -55,6 +58,79 @@
 //! ignored: a small round, one member killed after the round has listed it
 //! and before it is dialled, whose every number is counted from the code by
 //! hand beside it.
+//!
+//! **The ring** (ring25): three more instruments over the same harness, at
+//! a group's core size, asking what a join, a lends read and a wake cost
+//! at N computers, and how many rounds each takes to land. They read
+//! counts first — rounds, exchanges, asks, connections, bytes — and times
+//! only as readings. Each prints one line, `RING {json}`. Debug builds
+//! answer the same counts; release is for the times:
+//!
+//! ```sh
+//! SVRNGS_RING_MEMBERS=25 SVRNGS_RING_ASLEEP=5 SVRNGS_RING_AWAY=0 \
+//!   cargo test --release -p svrngs-node --test scale ring_join -- --ignored --exact --nocapture
+//! ```
+//!
+//! - `ring_join`: a converged group of N - 1 (`stand_up`), the last
+//!   `SVRNGS_RING_ASLEEP` of them asleep (never member 0, the admitter),
+//!   and an N-th computer let in by member 0 and synced once from it, as
+//!   join.rs `join` does. With `SVRNGS_RING_AWAY=1` the admitter's
+//!   endpoint closes right after that sync. Then steps until every other
+//!   awake computer answers the joiner's lends ask (`arrived_at_step`), at
+//!   most [`RING_STEPS`] at a time: first the admitter's own round alone,
+//!   which its write wakes in the product (node.rs `on_write`), when it is
+//!   up; then every awake computer's round at once, the joiner's
+//!   included. When it never arrives with the admitter away, the admitter
+//!   comes back (its node restarted over its own data dir) and its round on
+//!   starting is the next step (`admitter_back_at_step`). Fields: `sync`,
+//!   what the joiner's one exchange pulled and pushed; `after_sync`, the
+//!   joiner's first read, the scene's (every field of a read below); each
+//!   step's `who`, `rounds`, and summed over them `reached` (exchanges),
+//!   `refused`, `unreachable` (an asleep computer, and every dial by the
+//!   joiner of a computer that has not heard of it, which closes it as
+//!   not admitted), `acts_moved`, `holders` (computers but the joiner whose
+//!   register names the joiner), `holders_awake`, `bytes` and `conns` (see
+//!   below), `wall_s`, `cpu_s`, and `read`, the joiner's read after it;
+//!   totals `rounds`, `exchanges`, `step_bytes`, and `wall_s` from the
+//!   admission.
+//! - `ring_lends`: a converged group of N, the last k asleep, member 0
+//!   reading. `reads`, three single reads, each: `asks` (computers dialled,
+//!   one per other key standing), `answered`, `unheard`, `unanswered`,
+//!   `refused`, `older`, `lent`, `bytes`, `conns`, `wall_s`, `cpu_s`; their
+//!   medians `wall_s` and `cpu_s`; `polled`, a page asking every
+//!   `SVRNGS_RING_EVERY_S` (5) for `SVRNGS_RING_TICKS` (4) ticks without
+//!   waiting on its last answer, each read's start and end from the first
+//!   tick, and `in_flight_max`, the most reads running at once; and
+//!   `group_tick`, every awake computer reading at once: `readers`,
+//!   `complete` (only the asleep computers unanswered), `asks`, `bytes`,
+//!   `conns`, `wall_s`, `cpu_s`.
+//! - `ring_wake`: `ring_join`'s group, at least one asleep, the admitter up
+//!   and its round run, so every awake computer has heard the join
+//!   (`before`, the joiner's read then). The first sleeper comes back,
+//!   restarted (`woke_s`); `reads`, each reader's reads — `member`, member
+//!   0, and `joiner` — until the sleeper is in none of its lists, the first
+//!   before any round, the second after the woken computer's round on
+//!   starting (step `woken`), each after that after a step of everyone;
+//!   `listed_at_read`, the read of each reader that listed it; `steps`.
+//!
+//! `bytes` is every endpoint's bytes sent over IP and `conns` the
+//! connections each opened (iroh's counters, summed over the process, so
+//! both sides of every exchange), over the reading's window: whatever else
+//! the endpoints sent in it is counted too. `cpu_s` is the whole
+//! process's, every computer's side included. A step's rounds run at once,
+//! one exchange per member each, so a step is a round of the group, not of
+//! one computer. The joiner's addresses are seeded in every lookup before
+//! the join, as a relay or the record would tell them; a woken computer's
+//! loop is stopped as it starts, so its round on starting runs as a step.
+//!
+//! First run, at N = 3 in debug, 2026-11-30, branch `ring25`: the join
+//! arrived at step 1 with the admitter up, its read after sync 1 unheard;
+//! with the admitter away it never arrived in three steps (the joiner's
+//! read 1 unheard, the one other computer holding nothing), and arrived at
+//! the admitter's round on its return. One read with one asleep took 3.00
+//! s (ANSWER_WITHIN), and a page asking every 5 s never had two in flight.
+//! The woken computer was unheard to the joiner until its own round, and
+//! listed by member 0 at once.
 //!
 //! Its record: first run 2026-10-05 at `15a9de7` (svrn-docs
 //! `rings/runs/size-2026-10-05/`). Fitted on points up to 100 members, its
@@ -240,6 +316,10 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 use common::loopback_sockets;
+#[path = "common/timing.rs"]
+mod timing;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 use svrngs_node::iroh::Net as _;
 
 use std::collections::BTreeMap;
@@ -254,7 +334,8 @@ use tracing_subscriber::Layer;
 
 use svrngs_core::tests_support::Batch;
 use svrngs_node::iroh::{PublicKey, RelayConfig};
-use svrngs_node::node::Node;
+use svrngs_node::node::{Lends, Node};
+use svrngs_node::ring_sync::RoundOutcome;
 use svrngs_node::{actor_of, Digest, Payload, Person, RailAct, Roster, SigningKey};
 
 const GROUP: &str = "scale";
@@ -456,11 +537,20 @@ const FOLDS: [(&str, &str, Says); 6] = [
 ];
 
 /// The targets those lines and the round's membership line are traced at.
-const TARGETS: [&str; 3] = [
+const TARGETS: [&str; 4] = [
     "svrngs_runtime::journal",
     "register",
     "svrngs_node::ring_sync",
+    "transport",
 ];
+
+/// The line a request to a computer traces before it goes, on the
+/// connection kept to it or one dialled (iroh.rs `kept`): with every round
+/// stopped, one for each computer a lends read asks (C1, the group of 25).
+const ASKED: &str = "iroh: a request on the connection kept to it, else on one dialled (#178)";
+
+/// Requests traced at [`ASKED`] since the last [`take_asks`].
+static ASKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The line the round traces once it has listed its members and before it
 /// dials any (ring_sync.rs `run_one_round`), where the hand count kills one.
@@ -514,6 +604,10 @@ impl<S: tracing::Subscriber> Layer<S> for Counter {
     fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
         let mut line = Line::default();
         event.record(&mut line);
+        if line.message == ASKED {
+            ASKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
         if line.message == LISTED {
             if let Some(hold) = HOLD.lock().unwrap().take() {
                 hold.listed.send(()).unwrap();
@@ -553,6 +647,10 @@ fn count_folds() {
 
 fn take_folds() -> BTreeMap<&'static str, (usize, usize)> {
     std::mem::take(&mut *FOLDED.lock().unwrap())
+}
+
+fn take_asks() -> usize {
+    ASKS.swap(0, std::sync::atomic::Ordering::SeqCst)
 }
 
 /// One round's own account of what it cost.
@@ -605,39 +703,53 @@ async fn timed_round(node: &Node) -> Cost {
     }
 }
 
-/// A converged group of `members` real nodes, `acts` record acts written
-/// in equal shares, with background sync stopped before setup writes.
-async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<Node>) {
-    let dirs: Vec<_> = (0..members).map(|_| tempfile::tempdir().unwrap()).collect();
+/// Member `i`'s computer over `dir`, keyed by seed `i + 1`, no relay, its
+/// own round once now and then a day apart.
+async fn start_node(i: usize, dir: &std::path::Path) -> Node {
     let no_relay = RelayConfig {
         relay_urls: Vec::new(),
         n0_services: false,
         loopback_only: false,
     };
-    let mut nodes = Vec::new();
-    for (i, d) in dirs.iter().enumerate() {
-        nodes.push(
-            Node::start_every(
-                (d.path().to_path_buf(), Some(d.path().join("svrngs"))),
-                signing(i as u8 + 1),
-                &no_relay,
-                &[],
-                |_| Ok(None),
-                "127.0.0.1:0".parse().unwrap(),
-                A_DAY,
-            )
-            .await
-            .expect("a node starts"),
-        );
-        nodes.last().unwrap().stop_sync();
-    }
-    let founded = Roster::new(
+    Node::start_every(
+        (dir.to_path_buf(), Some(dir.join("svrngs"))),
+        signing(i as u8 + 1),
+        &no_relay,
+        &[],
+        |_| Ok(None),
+        "127.0.0.1:0".parse().unwrap(),
+        A_DAY,
+    )
+    .await
+    .expect("a node starts")
+}
+
+/// The group's seed: member 0's key alone, as `p1`.
+fn founded() -> Roster {
+    Roster::new(
         [(Person::parse("p1").unwrap(), vec![actor_of(&signing(1))])]
             .into_iter()
             .collect(),
-    );
+    )
+}
+
+/// Seed `a`'s lookup with `b`'s loopback addresses, `b` being member `k`.
+fn know(a: &Node, k: usize, b: &Node) {
+    a.transport()
+        .add_known_peer(key(k as u8 + 1), loopback_sockets(b.endpoint()));
+}
+
+/// A converged group of `members` real nodes, `acts` record acts written
+/// in equal shares, with background sync stopped before setup writes.
+async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<Node>) {
+    let dirs: Vec<_> = (0..members).map(|_| tempfile::tempdir().unwrap()).collect();
+    let mut nodes = Vec::new();
+    for (i, d) in dirs.iter().enumerate() {
+        nodes.push(start_node(i, d.path()).await);
+        nodes.last().unwrap().stop_sync();
+    }
     for node in &nodes {
-        node.rail().set_seed(GROUP, &founded).unwrap();
+        node.rail().set_seed(GROUP, &founded()).unwrap();
     }
     for i in 2..=members {
         let person = format!("p{i}");
@@ -655,8 +767,7 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     for (i, a) in nodes.iter().enumerate() {
         for (k, b) in nodes.iter().enumerate() {
             if i != k {
-                a.transport()
-                    .add_known_peer(key(k as u8 + 1), loopback_sockets(b.endpoint()));
+                know(a, k, b);
             }
         }
     }
@@ -707,24 +818,35 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     (dirs, nodes)
 }
 
-/// Three rounds of node 0 with nothing to move: their wall and processor
-/// times, and the last one's cost. A round that did not reach every member,
-/// or moved an act, is not an idle round, so it is no reading.
+/// Three rounds of node 0 with nothing to move that each reached every
+/// member: their wall and processor times, and the last one's cost. A
+/// round that did not reach every member (a dial past its own bound on a
+/// loaded host) is no idle round, so it is no reading: it is said and
+/// another runs, until three have reached everyone, inside
+/// [`timing::HANG_GUARD`]. An idle round that moved an act fails: the
+/// group was converged before it (`stand_up`), so nothing was there to move.
 async fn idle_rounds(nodes: &[Node]) -> (Vec<f64>, Vec<f64>, Cost) {
     let (mut wall, mut cpu, mut last) = (Vec::new(), Vec::new(), None);
-    for _ in 0..3 {
+    let began = Instant::now();
+    while wall.len() < 3 {
         let cost = timed_round(&nodes[0]).await;
         let out = &cost.out;
         assert_eq!(
-            out.peers_reached,
-            nodes.len() - 1,
-            "could not judge: every member reached: {out:?}"
-        );
-        assert_eq!(
             out.ops_pulled + out.ops_pushed,
             0,
-            "could not judge: an idle round moves nothing: {out:?}"
+            "an idle round moved acts: {out:?}"
         );
+        if out.peers_reached != nodes.len() - 1 {
+            assert!(
+                began.elapsed() < timing::HANG_GUARD,
+                "no three idle rounds reached every member within the hang guard; the last \
+                 reached {} of {}: {out:?}",
+                out.peers_reached,
+                nodes.len() - 1
+            );
+            println!("an idle round reached fewer than every member, so another runs: {out:?}");
+            continue;
+        }
         wall.push(cost.wall_s);
         cpu.push(cost.cpu_s);
         last = Some(cost);
@@ -732,15 +854,59 @@ async fn idle_rounds(nodes: &[Node]) -> (Vec<f64>, Vec<f64>, Cost) {
     (wall, cpu, last.expect("three idle rounds ran"))
 }
 
-/// The ceiling (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"): at 25 members and 10,000 acts an idle
-/// round costs under this much processor, the median of three.
+/// The ceiling (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"): at 25
+/// members and 10,000 acts an idle round costs under this much processor:
+/// the line its readings are said against, never a verdict (the
+/// operator's ruling, 2026-11-30: no test fails on a time load can move).
+/// Load only adds processor time, so the cheapest reading after the first
+/// is the round's own; over the line, the `CEILING` line says WARNING.
 const CEILING_CPU_S: f64 = 0.1;
 
+/// The idle round's account at 25 x 10,000, the ceiling's claim that load
+/// cannot move: every member dialled and reached, no act moved, and every
+/// fold answered from its kept fold, none read from the top. Each count
+/// stands in for a cost the ceiling's history paid (the module docs,
+/// ceiling-2 to ceiling-4):
+/// - `digest` kept 97, rebuilt 0: four catch-ups an exchange, and one for
+///   the app databases' layout (carried.rs `Folders::kept`). Rebuilt 48
+///   was ceiling-2's digest read whole on each exchange, 73.1 s at
+///   `15a9de7`.
+/// - `offer` kept 48, rebuilt 0: two an exchange, each answered unread.
+///   Rebuilt 48 was ceiling-2's offers read whole, part of the same 73 s.
+/// - `register` kept 28, rebuilt 0: one a member, and the round's own four
+///   before it dials. Rebuilt 26 was ceiling-4's register read whole,
+///   5.66 s of processor where kept it is 0.0098 s.
+/// - `write_index` kept 152, rebuilt 0: the catch-up under every read
+///   above and the round's other reads of the record. A catch-up that
+///   restarts from the top reads the whole journal again.
+///
+/// ceiling-3's signatures checked once is not in it: an idle round checks
+/// none, which its offers answered unread hold. It read the same in five
+/// gate runs on 2026-11-30, alone and under load (one median 0.1247 s); a
+/// change to what a round reads changes it, and that commit says why.
+fn the_idle_account() -> serde_json::Value {
+    serde_json::json!({
+        "dialled": 24, "reached": 24, "asleep": 0, "refused": 0,
+        "acts_moved": 0,
+        "folds": {
+            "digest": {"kept": 97, "rebuilt": 0},
+            "offer": {"kept": 48, "rebuilt": 0},
+            "register": {"kept": 28, "rebuilt": 0},
+            "write_index": {"kept": 152, "rebuilt": 0},
+        },
+    })
+}
+
 /// The ceiling's canary (ceiling-4), the one scale number
-/// `scripts/check.sh` holds, run there by name, in release. Processor, not
-/// wall time: an asleep member's ten-second timeout is its own dial's,
-/// the others dialled beside it (asleep-1-none-held), not this bar. A round that could not be read panics in
-/// [`idle_rounds`] as could-not-judge, never a pass with a smaller number.
+/// `scripts/check.sh` holds, run there by name, in release. It fails on
+/// the idle round's account ([`the_idle_account`]), which no load moves.
+/// Its processor time is a reading on its `CEILING` line, against
+/// [`CEILING_CPU_S`]: the median of three and the cheapest after the first
+/// (a warm-up that folds each register once), said WARNING over the line,
+/// never failed. Processor, not wall time: an asleep member's ten-second
+/// timeout is its own dial's, the others dialled beside it
+/// (asleep-1-none-held). Only rounds that reached every member are read
+/// ([`idle_rounds`]).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "the ceiling's canary: run by name, in release, by scripts/check.sh"]
 async fn an_idle_round_is_under_the_ceiling() {
@@ -749,15 +915,28 @@ async fn an_idle_round_is_under_the_ceiling() {
     let (_dirs, nodes) = stand_up(25, 10_000).await;
     let (_, cpu, last) = idle_rounds(&nodes).await;
     let idle = median(cpu.clone());
+    let cheapest = cpu[1..].iter().copied().fold(f64::INFINITY, f64::min);
+    let warning = if cheapest >= CEILING_CPU_S {
+        "; WARNING: the cheapest is over the ceiling, so the round itself may cost more than it"
+    } else if idle >= CEILING_CPU_S {
+        "; WARNING: the median is over the ceiling and the cheapest under it, \
+         so load on this computer moved the reading"
+    } else {
+        ""
+    };
+    let mut account = last.account();
     println!(
         "CEILING idle round at 25 x 10,000: {idle:.4} s of processor, the median of {cpu:?}, \
-         against {CEILING_CPU_S} s; the last round's account {}",
-        last.account()
+         the cheapest after the first {cheapest:.4} s, against {CEILING_CPU_S} s{warning}; \
+         the last round's account {account}"
     );
-    assert!(
-        idle < CEILING_CPU_S,
-        "an idle round at 25 x 10,000 cost {idle} s of processor, over the ceiling of \
-         {CEILING_CPU_S} s: {cpu:?}"
+    for timed in ["cpu_s", "wall_s"] {
+        account.as_object_mut().unwrap().remove(timed);
+    }
+    assert_eq!(
+        account,
+        the_idle_account(),
+        "the idle round's account at 25 x 10,000 against the one every run reads"
     );
     for node in &nodes {
         node.endpoint().close().await;
@@ -976,4 +1155,941 @@ async fn the_account_matches_a_hand_count() {
     for node in &nodes[..3] {
         node.endpoint().close().await;
     }
+}
+
+// ── The ring instrument: a join, a lends read and a wake at N (ring25) ──
+
+/// How many steps of rounds a join is given to reach everyone awake before
+/// the reading says it did not.
+const RING_STEPS: usize = 3;
+
+/// N and k from the environment, k capped at the members neither
+/// admitting nor joining.
+fn ring_settings() -> (usize, usize) {
+    let n = setting("SVRNGS_RING_MEMBERS", 3);
+    assert!(
+        (3..=250).contains(&n),
+        "a ring needs an admitter, a joiner and one more"
+    );
+    (n, setting("SVRNGS_RING_ASLEEP", 0).min(n - 2))
+}
+
+/// Bytes every endpoint has sent over IP, and the connections each has
+/// opened, summed over `nodes`: the group's wire, both sides of every
+/// exchange, from iroh's own counters (iroh 1.4.2
+/// `socket/transports/ip.rs:343`, `socket/remote_map/remote_state.rs:393`).
+fn wire(nodes: &[Node]) -> (u64, u64) {
+    (nodes.iter()).fold((0, 0), |(b, c), n| {
+        let m = &n.endpoint().metrics().socket;
+        (
+            b + m.send_ipv4.get() + m.send_ipv6.get(),
+            c + m.num_conns_opened.get(),
+        )
+    })
+}
+
+/// Where `node` is dialled on loopback.
+fn addr_of(node: &Node) -> svrngs_node::iroh::EndpointAddr {
+    let mut at = svrngs_node::iroh::EndpointAddr::new(node.endpoint().id());
+    for sock in loopback_sockets(node.endpoint()) {
+        at = at.with_ip_addr(sock);
+    }
+    at
+}
+
+/// One lends read by `reader`: its lists counted, its wall and processor
+/// time, and the group's wire it cost. `asks` is the computers it dialled,
+/// one per other key standing (node.rs `lends_in`); `answered`, those in
+/// no list.
+async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends) {
+    let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
+    let lends = nodes[reader].lends().await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
+    let u = &lends.unlisted;
+    let standings = nodes[reader].rail().standings().unwrap_or_default();
+    let asks = (standings.iter()).find_map(|(ns, m)| (ns == GROUP).then(|| m.len() - 1));
+    let unlisted = u.unanswered.len() + u.unheard.len() + u.refused.len() + u.older.len();
+    let read = serde_json::json!({
+        "asks": asks,
+        "answered": asks.map(|a| a - unlisted),
+        "unheard": u.unheard.len(), "unanswered": u.unanswered.len(),
+        "refused": u.refused.len(), "older": u.older.len(),
+        "lent": lends.lent.len(),
+        "bytes": after.0 - w.0, "conns": after.1 - w.1,
+        "wall_s": wall_s, "cpu_s": cpu_s,
+    });
+    (read, lends)
+}
+
+/// Whether `s`, a step of computer `who`'s round alone, reached fewer
+/// awake computers than it dialled: `unreachable` past the asleep it
+/// dials, every one but `who` asleep in `awake`. A dial past its bound
+/// (dial.rs DIAL_WITHIN, 4 s) on a loaded host is such a miss, and leaves
+/// that computer without what the round carried, so a claim on it after
+/// that step is not judged. Every recorded step of one computer's round
+/// read `unreachable` exactly its asleep (demo/runs/group-of-25/).
+fn dials_missed(s: &serde_json::Value, awake: &[bool], who: usize) -> bool {
+    let asleep = (0..awake.len()).filter(|&i| i != who && !awake[i]).count();
+    s["unreachable"].as_u64() != Some(asleep as u64)
+}
+
+/// One step: the rounds of `who`, all at once, as each computer's own clock
+/// would run them; what they cost together, and how many computers but the
+/// joiner (the last) hold its admission after it, `holders`, of which
+/// `holders_awake` are up.
+async fn step(nodes: &[Node], awake: &[bool], who: &[usize], name: &str) -> serde_json::Value {
+    let joiner = actor_of(&signing(nodes.len() as u8));
+    let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
+    let outs = n0_future::join_all(who.iter().map(|&i| nodes[i].round())).await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
+    let sum = |f: fn(&RoundOutcome) -> usize| outs.iter().map(f).sum::<usize>();
+    let holds = |i: &usize| nodes[*i].rail().standing_anywhere(&joiner).is_some();
+    let holders: Vec<usize> = (0..nodes.len() - 1).filter(holds).collect();
+    serde_json::json!({
+        "who": name, "rounds": who.len(),
+        "reached": sum(|o| o.peers_reached),
+        "refused": sum(|o| o.peers_refused),
+        "unreachable": sum(|o| o.peers_unreachable),
+        "acts_moved": sum(|o| o.ops_pulled + o.ops_pushed),
+        "holders": holders.len(),
+        "holders_awake": holders.iter().filter(|&&i| awake[i]).count(),
+        "bytes": after.0 - w.0, "conns": after.1 - w.1,
+        "wall_s": wall_s, "cpu_s": cpu_s,
+    })
+}
+
+/// How many times a read is asked while an awake computer it asked is
+/// `unanswered`, before the claim that read stands for is said
+/// could-not-judge.
+const READS: usize = 3;
+
+/// Whether `lends` heard from every awake computer it asked: each it names
+/// `unanswered` is asleep. An awake computer slower than node.rs
+/// `ANSWER_WITHIN` (3 s), as one is now and then on a loaded host, is
+/// named `unanswered` as an asleep one is, so that read judges nothing of
+/// it. Whether it answered, and how, is an answer: `unheard`, `refused`
+/// and `older` are, and a read naming them is judged.
+fn heard_awake(lends: &Lends, awake: &[bool]) -> bool {
+    let asleep =
+        |x: &svrngs_node::node::Named| (0..awake.len()).any(|i| !awake[i] && x.person == person(i));
+    lends.unlisted.unanswered.iter().all(asleep)
+}
+
+/// [`lends_read`] by `reader`, asked again, up to [`READS`] times, while an
+/// awake computer is `unanswered` ([`heard_awake`]): the first read that
+/// heard from every awake one, or the last one read, as `Err`, when none did.
+async fn judged_read(
+    nodes: &[Node],
+    awake: &[bool],
+    reader: usize,
+) -> Result<(serde_json::Value, Lends), serde_json::Value> {
+    let mut last = serde_json::Value::Null;
+    for read in 1..=READS {
+        let (mut r, lends) = lends_read(nodes, reader).await;
+        r["read"] = read.into();
+        if heard_awake(&lends, awake) {
+            return Ok((r, lends));
+        }
+        last = r;
+    }
+    Err(last)
+}
+
+/// A read by each of `readers` at once, each asked again by itself
+/// ([`judged_read`]) while an awake computer is `unanswered`: every one
+/// judged, or the readers none of whose reads was.
+async fn judged_reads(
+    nodes: &[Node],
+    awake: &[bool],
+    readers: &[usize],
+) -> Result<Vec<Lends>, Vec<usize>> {
+    let reads = n0_future::join_all(readers.iter().map(|&r| nodes[r].lends())).await;
+    let (mut judged, mut unjudged) = (Vec::new(), Vec::new());
+    for (&r, lends) in readers.iter().zip(reads) {
+        if heard_awake(&lends, awake) {
+            judged.push(lends);
+            continue;
+        }
+        match judged_read(nodes, awake, r).await {
+            Ok((_, lends)) => judged.push(lends),
+            Err(_) => unjudged.push(r),
+        }
+    }
+    if unjudged.is_empty() {
+        Ok(judged)
+    } else {
+        Err(unjudged)
+    }
+}
+
+/// [`step`], then the joiner's read ([`judged_read`]), which the step
+/// carries as `read`; whether the join has arrived: every other awake
+/// computer answered it, so none is unheard and none awake is unanswered.
+/// `None` when no read heard from every awake computer, so whether it
+/// arrived is not judged.
+async fn step_and_read(
+    nodes: &[Node],
+    awake: &[bool],
+    who: &[usize],
+    name: &str,
+) -> (serde_json::Value, Option<bool>) {
+    let mut s = step(nodes, awake, who, name).await;
+    let others = awake[..nodes.len() - 1].iter().filter(|&&a| a).count();
+    let heard = match judged_read(nodes, awake, nodes.len() - 1).await {
+        Ok((read, _)) => {
+            s["read"] = read;
+            Some(s["read"]["answered"] == others)
+        }
+        Err(read) => {
+            s["read"] = read;
+            None
+        }
+    };
+    (s, heard)
+}
+
+/// A group of `n - 1` converged members (`stand_up`), the last `k` of them
+/// asleep (endpoint closed, as `scale`'s asleep) and never member 0, and
+/// member `n - 1`'s computer, the joiner: holding the group's seed, knowing
+/// every member's address and known by each, standing nowhere yet. Whether
+/// each is awake.
+async fn ring_of(n: usize, k: usize) -> (Vec<tempfile::TempDir>, Vec<Node>, Vec<bool>) {
+    let (mut dirs, mut nodes) = stand_up(n - 1, 0).await;
+    dirs.push(tempfile::tempdir().unwrap());
+    let joiner = start_node(n - 1, dirs[n - 1].path()).await;
+    joiner.stop_sync();
+    joiner.rail().set_seed(GROUP, &founded()).unwrap();
+    for (i, node) in nodes.iter().enumerate() {
+        know(&joiner, i, node);
+        know(node, n - 1, &joiner);
+    }
+    nodes.push(joiner);
+    let mut awake = vec![true; n];
+    for i in n - 1 - k..n - 1 {
+        nodes[i].endpoint().close().await;
+        awake[i] = false;
+    }
+    (dirs, nodes, awake)
+}
+
+/// Member 0 lets the joiner in, and the joiner syncs once from it, as
+/// join.rs `join` does after its redemption: what that exchange moved, and
+/// `stop`, why it stopped, when it did (its dial past its bound on a loaded
+/// host): then nothing after it is judged.
+async fn admit_joiner(nodes: &[Node]) -> serde_json::Value {
+    let j = nodes.len() - 1;
+    let person = format!("p{}", j + 1);
+    svrngs_core::tests_support::let_in_by(GROUP, &signing(j as u8 + 1), &person, |act| {
+        let said = nodes[0].rail().commit(GROUP, &Batch(vec![act]));
+        said.unwrap().unwrap().lines()[0].id.clone()
+    });
+    let synced = nodes[j].host().sync_with(GROUP, &addr_of(&nodes[0])).await;
+    let stop = synced.stop.as_ref().map(|why| format!("{why:?}"));
+    serde_json::json!({"pulled": synced.pulled, "pushed": synced.pushed, "stop": stop})
+}
+
+/// Member `i` back: its node dropped and started again over its own data
+/// dir, every awake computer told its new address and it theirs, its own
+/// loop stopped so that its round on starting is the step that follows.
+async fn wake(dirs: &[tempfile::TempDir], nodes: &mut Vec<Node>, awake: &mut [bool], i: usize) {
+    drop(nodes.remove(i));
+    let back = start_node(i, dirs[i].path()).await;
+    back.stop_sync();
+    nodes.insert(i, back);
+    awake[i] = true;
+    for k in (0..nodes.len()).filter(|&k| k != i && awake[k]) {
+        know(&nodes[i], k, &nodes[k]);
+        know(&nodes[k], i, &nodes[i]);
+    }
+}
+
+/// Whether a join arrived: `Ok(Some(step))` at that step, `Ok(None)` not
+/// yet, `Err(step)` not judged after that step, its read never hearing
+/// from every awake computer ([`step_and_read`]).
+type Arrival = Result<Option<usize>, usize>;
+
+/// Steps of every awake computer's round, the joiner's included, each with
+/// the joiner's read after it, until the join has arrived, a read could
+/// not judge it, or [`RING_STEPS`] are spent; steps counted in `steps`.
+async fn until_heard(
+    nodes: &[Node],
+    awake: &[bool],
+    steps: &mut Vec<serde_json::Value>,
+) -> Arrival {
+    let everyone: Vec<usize> = (0..nodes.len()).filter(|&i| awake[i]).collect();
+    for _ in 0..RING_STEPS {
+        let (s, heard) = step_and_read(nodes, awake, &everyone, "all").await;
+        steps.push(s);
+        match heard {
+            Some(true) => return Ok(Some(steps.len())),
+            Some(false) => {}
+            None => return Err(steps.len()),
+        }
+    }
+    Ok(None)
+}
+
+/// The last `k` of `nodes` put to sleep, their endpoints closed (as
+/// `scale`'s asleep): whether each is awake.
+async fn asleep_last(nodes: &[Node], k: usize) -> Vec<bool> {
+    let n = nodes.len();
+    for node in &nodes[n - k..] {
+        node.endpoint().close().await;
+    }
+    (0..n).map(|i| i < n - k).collect()
+}
+
+/// Close every endpoint still open.
+async fn close_awake(nodes: &[Node], awake: &[bool]) {
+    for (node, up) in nodes.iter().zip(awake) {
+        if *up {
+            node.endpoint().close().await;
+        }
+    }
+}
+
+/// Reading 1, a join reaching the group (the module docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_join() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (n, k) = ring_settings();
+    let away = setting("SVRNGS_RING_AWAY", 0) == 1;
+    let (reading, _dirs, nodes, awake) = join_reading(n, k, away).await;
+    println!("RING {reading}");
+    close_awake(&nodes, &awake).await;
+}
+
+/// [`ring_join`]'s reading at `n` computers, `k` of them asleep, its
+/// admitter `away` right after the join or not, and the group as it left
+/// it: its dirs, its nodes and whether each is awake.
+async fn join_reading(
+    n: usize,
+    k: usize,
+    away: bool,
+) -> (
+    serde_json::Value,
+    Vec<tempfile::TempDir>,
+    Vec<Node>,
+    Vec<bool>,
+) {
+    let (dirs, mut nodes, mut awake) = ring_of(n, k).await;
+    let (w, t) = (wire(&nodes), Instant::now());
+    let sync = admit_joiner(&nodes).await;
+    if away {
+        nodes[0].endpoint().close().await;
+        awake[0] = false;
+    }
+    let after_sync = lends_read(&nodes, n - 1).await.0;
+    let mut steps = Vec::new();
+    // The admitter's write wakes its own round at once (node.rs
+    // `on_write`): the first step is that round alone, when it is up.
+    // Step 0 is the joiner's sync: when it stopped, nothing is judged.
+    let mut arrived: Arrival = if sync["stop"].is_null() {
+        Ok(None)
+    } else {
+        Err(0)
+    };
+    if !away && arrived == Ok(None) {
+        let (s, heard) = step_and_read(&nodes, &awake, &[0], "admitter").await;
+        let missed = dials_missed(&s, &awake, 0);
+        steps.push(s);
+        arrived = match missed {
+            true => Err(1),
+            false => heard.map(|h| h.then_some(1)).ok_or(1),
+        };
+    }
+    if arrived == Ok(None) {
+        arrived = until_heard(&nodes, &awake, &mut steps).await;
+    }
+    let mut back_at = None;
+    if away && arrived == Ok(None) {
+        // Does it ever arrive? The admitter comes back; its round on
+        // starting is the next step, then every awake computer's.
+        let bytes_before = wire(&nodes).0 - w.0;
+        wake(&dirs, &mut nodes, &mut awake, 0).await;
+        let (s, heard) = step_and_read(&nodes, &awake, &[0], "admitter back").await;
+        let missed = dials_missed(&s, &awake, 0);
+        steps.push(s);
+        back_at = Some((steps.len(), bytes_before));
+        arrived = match (missed, heard) {
+            (false, Some(true)) => Ok(Some(steps.len())),
+            (false, Some(false)) => until_heard(&nodes, &awake, &mut steps).await,
+            _ => Err(steps.len()),
+        };
+    }
+    let total = |f: &str| steps.iter().map(|s| s[f].as_u64().unwrap()).sum::<u64>();
+    let reading = serde_json::json!({
+        "reading": "join", "members": n, "asleep": k,
+        "admitter": if away { "away" } else { "stays" },
+        "sync": sync,
+        "after_sync": after_sync,
+        "steps": steps,
+        "arrived_at_step": arrived.ok().flatten(),
+        "unjudged_at_step": arrived.err(),
+        "admitter_back_at_step": back_at.map(|b| b.0),
+        "rounds": total("rounds"), "exchanges": total("reached"),
+        "step_bytes": total("bytes"),
+        "wall_s": t.elapsed().as_secs_f64(),
+    });
+    (reading, dirs, nodes, awake)
+}
+
+/// Reading 2, the cost of one lends read at N with k asleep, and of a page
+/// asking every `SVRNGS_RING_EVERY_S` (the module docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_lends() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let n = setting("SVRNGS_RING_MEMBERS", 3);
+    let k = setting("SVRNGS_RING_ASLEEP", 0).min(n - 1);
+    let every = Duration::from_secs(setting("SVRNGS_RING_EVERY_S", 5) as u64);
+    let ticks = setting("SVRNGS_RING_TICKS", 4);
+    let (_dirs, nodes) = stand_up(n, 0).await;
+    let awake = asleep_last(&nodes, k).await;
+    let mut reads = Vec::new();
+    for _ in 0..3 {
+        let r = lends_read(&nodes, 0).await.0;
+        assert_eq!(
+            (r["unanswered"].as_u64(), r["answered"].as_u64()),
+            (Some(k as u64), Some((n - 1 - k) as u64)),
+            "could not judge: every asleep computer unanswered, every awake one answered: {r}"
+        );
+        reads.push(r);
+    }
+    // A page asking on a timer that never waits for its last answer: each
+    // read's start and end from the first tick, and the most in flight.
+    let t = Instant::now();
+    let spans = n0_future::join_all((0..ticks).map(|i| {
+        let reader = &nodes[0];
+        async move {
+            tokio::time::sleep(every * i as u32).await;
+            let s = t.elapsed().as_secs_f64();
+            reader.lends().await;
+            (s, t.elapsed().as_secs_f64())
+        }
+    }))
+    .await;
+    let in_flight = (spans.iter())
+        .map(|(s, _)| spans.iter().filter(|(a, b)| a <= s && s < b).count())
+        .max();
+    // Every awake computer's page asking at once: the group's tick.
+    let (w, c, t) = (wire(&nodes), cpu_secs(), Instant::now());
+    let burst = n0_future::join_all(nodes[..n - k].iter().map(|node| node.lends())).await;
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(&nodes));
+    let complete = burst
+        .iter()
+        .filter(|read| {
+            let u = &read.unlisted;
+            u.unanswered.len() == k
+                && heard_awake(read, &awake)
+                && u.unheard.is_empty()
+                && u.refused.is_empty()
+                && u.older.is_empty()
+        })
+        .count();
+    let wall = |r: &serde_json::Value| r["wall_s"].as_f64().unwrap();
+    let cpu = |r: &serde_json::Value| r["cpu_s"].as_f64().unwrap();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "lends", "members": n, "asleep": k,
+            "reads": reads,
+            "wall_s": median(reads.iter().map(wall).collect()),
+            "cpu_s": median(reads.iter().map(cpu).collect()),
+            "every_s": every.as_secs(), "polled": spans, "in_flight_max": in_flight,
+            "group_tick": {
+                "readers": n - k, "asks": (n - k) * (n - 1),
+                "complete": complete,
+                "bytes": after.0 - w.0, "conns": after.1 - w.1,
+                "wall_s": wall_s, "cpu_s": cpu_s,
+            },
+        })
+    );
+    close_awake(&nodes, &awake).await;
+}
+
+/// [`ring_of`]'s group with the joiner let in and the admitter's round
+/// run, so every awake computer has heard the join and the first of the `k`
+/// asleep, member `n - 1 - k`, has not: the group, the admitter's step, and
+/// the joiner's read then, every awake computer answering it.
+async fn slept_through_a_join(
+    n: usize,
+    k: usize,
+) -> (
+    Vec<tempfile::TempDir>,
+    Vec<Node>,
+    Vec<bool>,
+    Vec<serde_json::Value>,
+    serde_json::Value,
+) {
+    let (dirs, nodes, awake) = ring_of(n, k).await;
+    let sync = admit_joiner(&nodes).await;
+    let steps = vec![step(&nodes, &awake, &[0], "admitter").await];
+    // Not judged when the sync stopped or the admitter's round missed an
+    // awake computer ([`dials_missed`]), as when no read heard from every one.
+    let carried = sync["stop"].is_null() && !dials_missed(&steps[0], &awake, 0);
+    let before = match judged_read(&nodes, &awake, n - 1).await {
+        Ok((read, _)) if carried => read,
+        Ok((mut read, _)) | Err(mut read) => {
+            read["judged"] = false.into();
+            read
+        }
+    };
+    // A read that never heard from every awake computer is the caller's to
+    // say could-not-judge (`judged` false); one that did names none unheard.
+    assert!(
+        before["judged"] == false || before["unheard"] == 0,
+        "could not judge: every awake computer heard the join before the sleeper wakes: {before}"
+    );
+    (dirs, nodes, awake, steps, before)
+}
+
+/// Reading 3, a computer that slept through a join coming back (the module
+/// docs, "The ring").
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+async fn ring_wake() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (n, k) = ring_settings();
+    let k = k.max(1);
+    let (dirs, mut nodes, mut awake, mut steps, before) = slept_through_a_join(n, k).await;
+    let sleeper = n - 1 - k;
+    let p = Person::parse(&format!("p{}", sleeper + 1)).unwrap();
+    let t = Instant::now();
+    wake(&dirs, &mut nodes, &mut awake, sleeper).await;
+    let woke_s = t.elapsed().as_secs_f64();
+    // Each reader reads after each step until the sleeper is in no list
+    // of its: read 1 before any round, read 2 after the woken computer's
+    // round on starting, each after that after a step of every awake one.
+    let mut reads: BTreeMap<&str, Vec<serde_json::Value>> = BTreeMap::new();
+    let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
+    for r in 0..2 + RING_STEPS {
+        if r == 1 {
+            steps.push(step(&nodes, &awake, &[sleeper], "woken").await);
+        } else if r > 1 {
+            let everyone: Vec<usize> = (0..n).filter(|&i| awake[i]).collect();
+            steps.push(step(&nodes, &awake, &everyone, "all").await);
+        }
+        for (of, reader) in [("member", 0), ("joiner", n - 1)] {
+            if listed.contains_key(of) {
+                continue;
+            }
+            let (mut read, lends) = lends_read(&nodes, reader).await;
+            read["since_wake_s"] = t.elapsed().as_secs_f64().into();
+            let u = &lends.unlisted;
+            let lists = [&u.unanswered, &u.unheard, &u.refused, &u.older];
+            let named = lists.iter().any(|l| l.iter().any(|x| x.person == p));
+            let theirs = reads.entry(of).or_default();
+            theirs.push(read);
+            if !named {
+                listed.insert(of, theirs.len());
+            }
+        }
+        if listed.len() == 2 {
+            break;
+        }
+    }
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "wake", "members": n, "asleep": k,
+            "before": before, "woke_s": woke_s,
+            "reads": reads, "steps": steps,
+            "listed_at_read": listed,
+        })
+    );
+    close_awake(&nodes, &awake).await;
+}
+
+// ── The group of 25: the gate's workflows and counts ──
+//
+// svrn-docs rings/current/RING_OF_25.md §3, held by scripts/check.sh's
+// `group of 25` step, in release, by name: the ring's helpers above, at a
+// group's core size, fixed here and never read from the environment, so
+// every run asserts the same counts. Each test is a workflow that fails
+// when the workflow breaks; the counts beside it (C1 to C4) are counts,
+// never times or bytes, which each prints as a reading in its `RING {json}`
+// line and none asserts. Every round runs as a step the test starts, each
+// computer's own loop stopped (`stand_up`, `ring_of`): so a count of
+// exchanges is the rounds the test ran, not the rounds a write wakes in the
+// product (node.rs `on_write`, which an ingest that stores an act wakes
+// too). A wait is the product's own (a read's ANSWER_WITHIN, a round's
+// dials): none is a claim, and a read whose awake computer did not answer
+// within it is read again, then could-not-judge (`judged_read`). A home page on a group of 25 (W6) needs a
+// browser, so it is the browser step's (browser/group_of_25.rs).
+
+// N and the asleep, in one home with the browser's home page on this
+// group (common/ring_of_25.rs).
+#[path = "common/ring_of_25.rs"]
+mod ring_of_25;
+use ring_of_25::{ASLEEP_IN_IT, GROUP_OF};
+
+/// A [`judged_read`] as its reading, `judged` false when no read was.
+fn judged_json(read: &Result<(serde_json::Value, Lends), serde_json::Value>) -> serde_json::Value {
+    match read {
+        Ok((r, _)) => r.clone(),
+        Err(r) => serde_json::json!({"judged": false, "last": r}),
+    }
+}
+
+/// Whom `lends`, a read by some computer, named as not saying what they
+/// lend, by any of its four lists.
+fn unlisted_names(lends: &Lends, p: &Person) -> bool {
+    let u = &lends.unlisted;
+    [&u.unanswered, &u.unheard, &u.refused, &u.older]
+        .iter()
+        .any(|l| l.iter().any(|x| &x.person == p))
+}
+
+/// Member `i`'s person, as `stand_up` lets them in.
+fn person(i: usize) -> Person {
+    Person::parse(&format!("p{}", i + 1)).unwrap()
+}
+
+/// W1, with C3 and C4: a join, the admitter staying up. After the joiner's
+/// one sync from its admitter (join.rs `join`) and the admitter's one round,
+/// every awake computer answers the joiner (its read names none unheard and
+/// none awake unanswered). C3: that round's exchanges are one per awake
+/// computer but the admitter, 19, counted as the test runs it, every
+/// computer's own loop stopped (the section's note). C4: a step of every
+/// awake computer's round after it moves no act.
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (mut reading, _dirs, nodes, awake) = join_reading(GROUP_OF, ASLEEP_IN_IT, false).await;
+    let everyone: Vec<usize> = (0..GROUP_OF).filter(|&i| awake[i]).collect();
+    let idle = step(&nodes, &awake, &everyone, "idle").await;
+    reading["idle"] = idle.clone();
+    println!("RING {reading}");
+    close_awake(&nodes, &awake).await;
+    if let Some(at) = reading["unjudged_at_step"].as_u64() {
+        return unjudged::unjudged(&format!(
+            "W1: at step {at} (0 the joiner's sync, which stopped) the admitter's round \
+             reached fewer awake computers than it dialled, or the joiner's {READS} reads after \
+             it each had an awake computer unanswered, so whether the join arrived there is not \
+             judged"
+        ));
+    }
+    let others = everyone.len() - 1;
+    assert_eq!(
+        reading["arrived_at_step"], 1,
+        "W1: every awake computer admits the joiner after its admitter's one round \
+         (`arrived_at_step` 1): {reading}"
+    );
+    assert_eq!(
+        reading["exchanges"], others,
+        "C3: a join reaches everyone in one exchange per awake computer but the admitter, \
+         {others}: {reading}"
+    );
+    assert_eq!(
+        idle["acts_moved"], 0,
+        "C4: a step of every awake computer's round, the join heard, moves no act: {idle}"
+    );
+}
+
+/// W2: a join, the admitter's computer closed right after the joiner's one
+/// sync from it. A join is carried by its admitter's round, which in the
+/// product starts as the join is stored (node.rs `on_write`); here the
+/// admitter leaves before it runs. While it is away, [`RING_STEPS`] steps
+/// of every awake computer's round, the joiner's among them, each move 0
+/// acts, and after each no awake computer holds the join (`holders_awake`
+/// 0). The admitter back, its one round on starting carries the join to
+/// every awake computer: the joiner's read after it names none unheard and
+/// none awake unanswered (`arrived_at_step` is that step, `RING_STEPS` + 1).
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+async fn a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (reading, _dirs, nodes, awake) = join_reading(GROUP_OF, ASLEEP_IN_IT, true).await;
+    println!("RING {reading}");
+    close_awake(&nodes, &awake).await;
+    if let Some(at) = reading["unjudged_at_step"].as_u64() {
+        return unjudged::unjudged(&format!(
+            "W2: at step {at} (0 the joiner's sync, which stopped) the admitter's round \
+             reached fewer awake computers than it dialled, or the joiner's {READS} reads after \
+             it each had an awake computer unanswered, so whether the join arrived there is not \
+             judged"
+        ));
+    }
+    let steps = reading["steps"].as_array().unwrap();
+    let away = &steps[..steps.len().min(RING_STEPS)];
+    let still = |s: &serde_json::Value| s["acts_moved"] == 0 && s["holders_awake"] == 0;
+    assert!(
+        reading["admitter_back_at_step"] == RING_STEPS + 1 && away.iter().all(still),
+        "W2: with its admitter away, {RING_STEPS} steps of every awake computer's round each \
+         move 0 acts and leave no awake computer holding the join, the admitter back after \
+         them: {reading}"
+    );
+    assert_eq!(
+        reading["arrived_at_step"],
+        RING_STEPS + 1,
+        "W2: the admitter back, its one round carries the join to every awake computer \
+         (`arrived_at_step` {}, the step it came back): {reading}",
+        RING_STEPS + 1
+    );
+}
+
+/// W3: a computer asleep through a join wakes. After its own one round on
+/// starting, every awake computer, the joiner included, lists it: its read
+/// names it in none of the four lists.
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (dirs, mut nodes, mut awake, mut steps, before) =
+        slept_through_a_join(GROUP_OF, ASLEEP_IN_IT).await;
+    let sleeper = GROUP_OF - 1 - ASLEEP_IN_IT;
+    wake(&dirs, &mut nodes, &mut awake, sleeper).await;
+    steps.push(step(&nodes, &awake, &[sleeper], "woken").await);
+    let woken_missed = dials_missed(steps.last().unwrap(), &awake, sleeper);
+    let readers: Vec<usize> = (0..GROUP_OF)
+        .filter(|&i| awake[i] && i != sleeper)
+        .collect();
+    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let p = person(sleeper);
+    let missed: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
+        .filter(|(_, l)| unlisted_names(l, &p))
+        .map(|(&r, _)| r)
+        .collect();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "woken, the group of 25", "members": GROUP_OF, "asleep": ASLEEP_IN_IT,
+            "before": before, "steps": steps, "readers": readers.len(), "missed": missed,
+            "unjudged": reads.as_ref().err(),
+        })
+    );
+    close_awake(&nodes, &awake).await;
+    if before["judged"] == false {
+        return unjudged::unjudged(&format!(
+            "W3: before the wake, the joiner's sync stopped, the admitter's round reached \
+             fewer awake computers than it dialled, or the joiner's {READS} reads each had an \
+             awake computer unanswered, so whether every awake one heard the join is not judged"
+        ));
+    }
+    if let Err(readers) = reads {
+        return unjudged::unjudged(&format!(
+            "W3: {READS} reads by each of {readers:?} had an awake computer unanswered, so \
+             whether they list the woken computer is not judged"
+        ));
+    }
+    if woken_missed && !missed.is_empty() {
+        return unjudged::unjudged(&format!(
+            "W3: the woken computer's round reached fewer awake computers than it dialled, \
+             and {missed:?} do not list it, so whether its one round is enough is not judged"
+        ));
+    }
+    assert!(
+        missed.is_empty(),
+        "W3: every awake computer, the joiner ({}) included, lists the woken computer \
+         ({sleeper}) after its one round; these did not: {missed:?}",
+        GROUP_OF - 1
+    );
+}
+
+/// The lend W4 declares on the computer over `dir`: a port's, to the group,
+/// with the fixed approval a test writes (node tests_support `approved`).
+/// What answers on its port, nothing here, changes only whether it is
+/// said held (door.rs `answering`), never whether it is listed (`lends`).
+fn lend_film(dir: &std::path::Path) {
+    let at = svrngs_node::lend::lends_dir(dir);
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({
+        "port": 9, "kind": "app", "limit": 3, "groups": [GROUP],
+        "approved": svrngs_node::node::approved(),
+    });
+    std::fs::write(at.join("film.json"), body.to_string()).unwrap();
+}
+
+/// W4, with C1 and C2: member 1 lends, then stops. After the lender's one
+/// round, each other awake computer's read shows the lend; after it stops
+/// and its one round, none shows it, each having heard the lender answer.
+/// Before the lend, one cold read by member 0: C1, the computers it asks,
+/// counted from the transport's line for each request (iroh.rs `kept`), N -
+/// 1; C2, the connections it opens, both ends counted, 2 an awake computer
+/// and none an asleep one (the readings, svrn-docs
+/// RING_OF_25_READINGS_2026-11-30.log).
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    count_folds();
+    let (dirs, nodes) = stand_up(GROUP_OF, 0).await;
+    let awake = asleep_last(&nodes, ASLEEP_IN_IT).await;
+    let awake_others = awake.iter().filter(|&&a| a).count() - 1;
+    take_asks();
+    let (cold, cold_lends) = lends_read(&nodes, 0).await;
+    let cold_judged = heard_awake(&cold_lends, &awake);
+    let asks = take_asks();
+
+    let lender = 1;
+    let key = actor_of(&signing(lender as u8 + 1));
+    let readers: Vec<usize> = (0..GROUP_OF).filter(|&i| awake[i] && i != lender).collect();
+    let shown =
+        |l: &Lends| (l.lent.iter()).any(|x| x.key == key && x.offered.name.as_str() == "film");
+    lend_film(dirs[lender].path());
+    let lent = step(&nodes, &awake, &[lender], "lender").await;
+    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let unseen: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
+        .filter(|(_, l)| !shown(l))
+        .map(|(&r, _)| r)
+        .collect();
+    let name = svrngs_node::lend::LendName::parse("film").unwrap();
+    assert!(
+        svrngs_node::lend::withdraw(dirs[lender].path(), &name).unwrap(),
+        "could not judge: the lend was declared to take back"
+    );
+    let unseen_unjudged = reads.err();
+    let lent_missed = dials_missed(&lent, &awake, lender);
+    let ended = step(&nodes, &awake, &[lender], "lender").await;
+    let ended_missed = dials_missed(&ended, &awake, lender);
+    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let p = person(lender);
+    let unheard: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
+        .filter(|(_, l)| unlisted_names(l, &p))
+        .map(|(&r, _)| r)
+        .collect();
+    let still: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
+        .filter(|(_, l)| shown(l))
+        .map(|(&r, _)| r)
+        .collect();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "lend, the group of 25", "members": GROUP_OF, "asleep": ASLEEP_IN_IT,
+            "cold": cold, "dialled": asks, "steps": [lent, ended],
+            "readers": readers.len(), "unseen": unseen, "still": still, "lender_unlisted": unheard,
+            "unjudged": [unseen_unjudged, reads.as_ref().err()],
+        })
+    );
+    close_awake(&nodes, &awake).await;
+    // C1 and C2 are the cold read's counts, judged when it heard from every
+    // awake computer: a dial past its bound on a loaded host opens no
+    // connection, and is named unanswered.
+    if !cold_judged {
+        return unjudged::unjudged(&format!(
+            "W4: C1 and C2: the cold read named an awake computer unanswered, so its asks \
+             and connections are not judged: {cold}"
+        ));
+    }
+    assert_eq!(
+        asks,
+        GROUP_OF - 1,
+        "C1: one lends read asks every other computer once, N - 1: {cold}"
+    );
+    assert_eq!(
+        cold["conns"],
+        2 * awake_others,
+        "C2: one cold lends read opens 2 connections an awake computer it asks, both ends \
+         counted, and none an asleep one: {cold}"
+    );
+    if lent_missed || ended_missed {
+        return unjudged::unjudged(&format!(
+            "W4: a lender's round reached fewer awake computers than it dialled (lend {}, \
+             end {}), so what every reader reads after it is not judged",
+            lent["unreachable"], ended["unreachable"]
+        ));
+    }
+    if let Some(readers) = unseen_unjudged.or(reads.err()) {
+        return unjudged::unjudged(&format!(
+            "W4: {READS} reads by each of {readers:?} had an awake computer unanswered, so \
+             whether they show the lend, or its end, is not judged"
+        ));
+    }
+    assert!(
+        unseen.is_empty(),
+        "W4: every awake computer's read shows the lend after the lender's one round; these \
+         did not: {unseen:?}"
+    );
+    assert!(
+        unheard.is_empty(),
+        "could not judge: every awake computer heard the lender answer after it stopped \
+         lending; these did not: {unheard:?}"
+    );
+    assert!(
+        still.is_empty(),
+        "W4: no awake computer's read shows the lend after it stopped and the lender's one \
+         round; these did: {still:?}"
+    );
+}
+
+/// W5: member 0, the group's keeper, removes member 1. Every awake computer
+/// answered member 1 before; after the remover's one round, none does:
+/// member 1's read names every other awake computer unheard or refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+async fn a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round() {
+    let _alone = ONE_AT_A_TIME.lock().await;
+    let (_dirs, nodes) = stand_up(GROUP_OF, 0).await;
+    let awake = asleep_last(&nodes, ASLEEP_IN_IT).await;
+    let (remover, removed) = (0, 1);
+    let others: Vec<usize> = (0..GROUP_OF)
+        .filter(|&i| awake[i] && i != removed)
+        .collect();
+    let before = judged_read(&nodes, &awake, removed).await;
+    let removal = svrngs_core::Removal {
+        person: person(removed),
+        joined: None,
+    };
+    let cut = nodes[remover].rail().commit(GROUP, &removal).unwrap();
+    assert!(
+        cut.is_ok(),
+        "could not judge: the keeper's removal is written: {cut:?}"
+    );
+    let s = step(&nodes, &awake, &[remover], "remover").await;
+    let remover_missed = dials_missed(&s, &awake, remover);
+    let after = judged_read(&nodes, &awake, removed).await;
+    let lends = after.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
+    let u = &lends.unlisted;
+    let named =
+        |l: &Vec<svrngs_node::node::Named>, i: usize| l.iter().any(|x| x.person == person(i));
+    let answered: Vec<usize> = (others.iter().copied())
+        .filter(|&i| {
+            ![&u.unheard, &u.refused, &u.unanswered, &u.older]
+                .iter()
+                .any(|l| named(l, i))
+        })
+        .collect();
+    let silent: Vec<usize> = (others.iter().copied())
+        .filter(|&i| named(&u.unanswered, i))
+        .collect();
+    println!(
+        "RING {}",
+        serde_json::json!({
+            "reading": "removal, the group of 25", "members": GROUP_OF, "asleep": ASLEEP_IN_IT,
+            "before": judged_json(&before), "step": s, "after": judged_json(&after),
+            "answered": answered, "silent": silent,
+        })
+    );
+    close_awake(&nodes, &awake).await;
+    if remover_missed && !answered.is_empty() {
+        return unjudged::unjudged(&format!(
+            "W5: the remover's round reached fewer awake computers than it dialled ({}), and \
+             {answered:?} still answer, so whether its one round is enough is not judged",
+            s["unreachable"]
+        ));
+    }
+    let (Ok((before, _)), Ok(_)) = (before, after) else {
+        return unjudged::unjudged(&format!(
+            "W5: {READS} reads by the removed member, before or after its removal, each had an \
+             awake computer unanswered, so who answers it is not judged"
+        ));
+    };
+    assert_eq!(
+        before["answered"],
+        others.len(),
+        "could not judge: every awake computer answered member 1 before the removal: {before}"
+    );
+    assert!(
+        answered.is_empty(),
+        "W5: no awake computer answers a removed member after the remover's one round; these \
+         did: {answered:?}"
+    );
+    assert!(
+        silent.is_empty(),
+        "could not judge: every awake computer answered the removed member's ask, refusing it; \
+         these did not answer at all: {silent:?}"
+    );
 }

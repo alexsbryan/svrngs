@@ -23,6 +23,7 @@
 // what the page showed: never a number guessed.
 import fs from 'node:fs';
 import { launch } from '../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../web/tests/timing.mjs';
 
 // In a page: watch its <video> — whichever element is the video now —
 // every 200 ms, and every event that starts it over or holds it.
@@ -326,14 +327,14 @@ export async function enter(p, run) {
           !document.getElementById('join').hidden ||
           /good|bad/.test(document.getElementById('status').className),
         null,
-        { timeout: 120_000 },
+        { timeout: HANG_GUARD_MS },
       );
       // A link for a person's own devices asks no name (web/app.js `join`).
       if (await page.locator('#join').isVisible()) {
         await page.fill('#name', p.name);
         await page.click('#join button');
       }
-      await page.waitForSelector('#status.good', { timeout: 120_000 });
+      await page.waitForSelector('#status.good', { timeout: HANG_GUARD_MS });
     });
     if (person.list_ms === null) return person;
     person.listed = await page.evaluate(() =>
@@ -341,7 +342,7 @@ export async function enter(p, run) {
     );
     person.open_ms = await timed(person, 'the lend', async () => {
       await page.locator('#lent button', { hasText: args.lend ?? 'jellyfin' }).click();
-      await page.waitForURL((u) => u.pathname.startsWith('/web/'), { timeout: 90_000 });
+      await page.waitForURL((u) => u.pathname.startsWith('/web/'), { timeout: HANG_GUARD_MS });
     });
   } else {
     person.open_ms = await timed(person, 'the lend', () => page.goto(at));
@@ -352,7 +353,7 @@ export async function enter(p, run) {
   // What jellyfin-web shows someone who never used it: a sign-in, or home.
   person.shown_ms = await timed(person, 'a sign-in or home', () =>
     page.waitForSelector('#txtManualName, .manualLoginForm, .btnManual, .card', {
-      timeout: 60_000,
+      timeout: HANG_GUARD_MS,
     }),
   );
   if (person.shown_ms === null) return person;
@@ -375,7 +376,7 @@ export async function enter(p, run) {
         await page.fill('#txtManualName', person.account);
         await page.fill('#txtManualPassword', pw);
         await page.locator('.manualLoginForm button[type=submit]').click();
-        await page.waitForSelector('.card', { timeout: 30_000 });
+        await page.waitForSelector('.card', { timeout: HANG_GUARD_MS });
       })
     : 0;
   if (person.signed_in_ms === null) return person;
@@ -418,7 +419,7 @@ export async function enter(p, run) {
     const arrived = streamed(context, p.film, 60_000);
     const pressed = await timed(person, 'Play', async () => {
       const play = page.locator('.mainDetailButtons .btnPlay:visible');
-      await play.first().waitFor({ timeout: 30_000 });
+      await play.first().waitFor({ timeout: HANG_GUARD_MS });
       await play.first().click({ force: true });
     });
     if (pressed === null) return person;
@@ -429,7 +430,7 @@ export async function enter(p, run) {
   }
   person.play_ms = await timed(person, 'playing', async () => {
     const play = page.locator('.mainDetailButtons .btnPlay:visible');
-    await play.first().waitFor({ timeout: 30_000 });
+    await play.first().waitFor({ timeout: HANG_GUARD_MS });
     await play.first().click({ force: true });
     // Playing; or held — paused at the start with enough to play, 3 s on
     // end — when a person taps the screen for the player's buttons and
@@ -524,7 +525,7 @@ export async function socket(jf, person) {
     TimeoutMs: 15000,
   });
   const shownIn = await person.page
-    .waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: 10_000 })
+    .waitForFunction((t) => document.body.innerText.includes(t), text, { timeout: HANG_GUARD_MS })
     .then(
       () => Date.now() - t0,
       () => null,

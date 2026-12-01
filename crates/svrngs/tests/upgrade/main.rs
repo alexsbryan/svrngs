@@ -25,18 +25,23 @@
 
 #[path = "../common/as_main.rs"]
 mod as_main;
+// The browser tests' engines and `in_both_engines!`, which each journey
+// runs by: before `journey`, whose tests the macro names.
+#[path = "../../../svrngs-node/tests/browser/harness.rs"]
+#[macro_use]
+#[allow(unused_macros, dead_code)]
+mod harness;
 mod journey;
-#[path = "../../../svrngs-node/tests/common/signing.rs"]
-mod signing;
+#[path = "../common/release.rs"]
+mod release;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use ring::digest::{digest, SHA256};
+use release::{host, sha256, signing, tarball};
 use svrngs_node::invite::ORIGIN_FILE;
 use svrngs_node::update::{signed::RELEASE_KEYS, RELEASE_FILE};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// svrngs itself, as each svrngs this test installs runs it.
 #[test]
@@ -54,89 +59,11 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// This computer's tarball, as install.sh names it from `uname`.
-fn tarball() -> String {
-    let os = match std::env::consts::OS {
-        "macos" => "darwin",
-        other => other,
-    };
-    format!("svrngs-{os}-{}.tar.gz", std::env::consts::ARCH)
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    hex::encode(digest(&SHA256, bytes).as_ref())
-}
-
-/// A page host: `site`'s files at their paths on 127.0.0.1, 404 else, as
-/// install.rs's `host` serves one.
-async fn host(site: PathBuf) -> u16 {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        while let Ok((mut sock, _)) = listener.accept().await {
-            let site = site.clone();
-            tokio::spawn(async move {
-                let mut head = vec![0u8; 8192];
-                let n = sock.read(&mut head).await.unwrap_or(0);
-                let head = String::from_utf8_lossy(&head[..n]);
-                let path = head
-                    .split(' ')
-                    .nth(1)
-                    .unwrap_or("/")
-                    .trim_start_matches('/');
-                let file = (!path.contains("..")).then(|| site.join(path));
-                let reply = match file.and_then(|f| std::fs::read(f).ok()) {
-                    Some(body) => {
-                        let ok = format!(
-                            "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        [ok.into_bytes(), body].concat()
-                    }
-                    None => {
-                        b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
-                            .to_vec()
-                    }
-                };
-                let _ = sock.write_all(&reply).await;
-            });
-        }
-    });
-    port
-}
-
 /// The page's release of this build: its tarball of this test binary as
 /// `svrngs` and `keeper`, the sums naming it, and their signature by the
 /// tests' key, made now, after both builds' commits.
 fn site(dir: &Path, keeper: &Path) -> PathBuf {
-    let (stage, get) = (dir.join("stage"), dir.join("site/get"));
-    std::fs::create_dir_all(&stage).unwrap();
-    std::fs::create_dir_all(&get).unwrap();
-    std::fs::copy(std::env::current_exe().unwrap(), stage.join("svrngs")).unwrap();
-    std::fs::copy(keeper, stage.join("svrngs-keeper")).unwrap();
-    let made = std::process::Command::new("tar")
-        .arg("-czf")
-        .arg(get.join(tarball()))
-        .arg("-C")
-        .arg(&stage)
-        .args(["svrngs", "svrngs-keeper"])
-        .status()
-        .unwrap();
-    assert!(made.success(), "the release's tarball is made");
-    let sums = format!(
-        "{}  {}\n",
-        sha256(&std::fs::read(get.join(tarball())).unwrap()),
-        tarball()
-    );
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let sig = signing::Packet::at(u32::try_from(now).unwrap())
-        .sign(sums.as_bytes(), &signing::test_key(SEED));
-    std::fs::write(get.join("SHA256SUMS"), sums).unwrap();
-    std::fs::write(get.join("SHA256SUMS.sig"), sig).unwrap();
-    dir.join("site")
+    release::signed(dir, &std::env::current_exe().unwrap(), keeper, SEED)
 }
 
 /// svrngs as the login service started it, stopped when the test ends.
@@ -172,6 +99,89 @@ fn keeper() -> PathBuf {
         .parent()
         .unwrap()
         .join("svrngs-keeper")
+}
+
+/// **This build's `svrngs update` puts a signed release in place and runs
+/// it** (INTERFACE §9 item 1; svrn-docs CONTRACT_COVERAGE_CLI_2026-11-29.md,
+/// `cli.update.restarts-onto-new`): this build's shipped binary in a folder
+/// of its own, as install.sh puts it, trusting the tests' key alone
+/// (gate.sh), updates from a page on 127.0.0.1 whose release, signed by
+/// that key, holds a `svrngs` that writes down how it was run. The
+/// download is checked against the signed sums, both files are put in
+/// place, `release` keeps the tarball's hash and the signature's time, and
+/// the new svrngs runs as `svrngs restart` over the same data dir, in the
+/// update's own process (the exit is the new one's). What a refused
+/// release and a silent page do: tests/updating.rs.
+#[tokio::test(flavor = "multi_thread")]
+async fn this_build_s_update_puts_the_release_in_place_and_runs_it() {
+    let point = signing::point(&signing::test_key(SEED));
+    assert_eq!(
+        RELEASE_KEYS,
+        [point],
+        "this build trusts the tests' key alone, as gate.sh builds it"
+    );
+    let world = tempfile::tempdir().unwrap();
+    let (home, data, bin, made) = (
+        world.path().join("home"),
+        world.path().join("data"),
+        world.path().join("bin"),
+        world.path().join("made"),
+    );
+    for dir in [&home, &data, &bin, &made] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let exe = bin.join("svrngs");
+    std::fs::copy(env!("CARGO_BIN_EXE_svrngs"), &exe).unwrap();
+    // The release's svrngs: how it was run, beside itself, as `$0.ran`.
+    let (new, keeper) = (made.join("svrngs"), made.join("svrngs-keeper"));
+    std::fs::write(
+        &new,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" \"$SVRNGS_DIR\" >\"$0.ran\"\n",
+    )
+    .unwrap();
+    std::fs::write(&keeper, "the release's Keeper").unwrap();
+    let port = host(release::signed(world.path(), &new, &keeper, SEED)).await;
+    std::fs::write(data.join(ORIGIN_FILE), format!("http://127.0.0.1:{port}/")).unwrap();
+    std::fs::write(data.join(RELEASE_FILE), format!("{}\n", "0".repeat(64))).unwrap();
+
+    let updated = tokio::process::Command::new(&exe)
+        .arg("update")
+        .env_clear()
+        .env("HOME", &home)
+        .env("SVRNGS_DIR", &data)
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .unwrap();
+    assert!(updated.status.success(), "{updated:?}");
+    let ran = std::fs::read_to_string(bin.join("svrngs.ran"));
+    let ran = ran.unwrap_or_else(|e| panic!("the new svrngs never ran ({e}): {updated:?}"));
+    assert_eq!(
+        ran,
+        format!("restart\n{}\n", data.display()),
+        "run as `svrngs restart` over the data dir"
+    );
+    for (put, from) in [(&exe, &new), (&bin.join("svrngs-keeper"), &keeper)] {
+        assert_eq!(
+            std::fs::read(put).unwrap(),
+            std::fs::read(from).unwrap(),
+            "{} is the release's",
+            put.display()
+        );
+    }
+    let sums = std::fs::read_to_string(world.path().join("site/get/SHA256SUMS")).unwrap();
+    let kept = std::fs::read_to_string(data.join(RELEASE_FILE)).unwrap();
+    let kept: Vec<&str> = kept.lines().collect();
+    assert_eq!(
+        kept.first().copied(),
+        sums.split_whitespace().next(),
+        "the release kept is the tarball's hash"
+    );
+    assert!(
+        kept.get(1).is_some_and(|t| t.parse::<u32>().is_ok()),
+        "and the signature's time: {kept:?}"
+    );
 }
 
 async fn legacy_upgrade(last: PathBuf, keeper: PathBuf) {

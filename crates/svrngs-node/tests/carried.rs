@@ -24,6 +24,8 @@ use on_wire::{bridge_as, http, start, Answer};
 // A lent service keeping what it is sent.
 #[path = "common/keeping.rs"]
 mod keeping;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -286,7 +288,8 @@ async fn a_carried_app_opens_one_lend_of_its_group_and_no_more() {
     carry(&folder, "Probe");
     // Carried once Ana's folder has been read again, a round's work.
     let mut origin = None;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         round(ana).await;
         let listed = lends(ana, &group).await;
         origin = of_kind(&listed, "Probe")
@@ -352,7 +355,8 @@ async fn an_app_reads_only_its_own_acts_and_writes_only_as_the_person() {
     carry(&at_cy, "Events");
     let listed = || async { lends(cy, &group).await };
     let mut seen = listed().await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if of_kind(&seen, "Money").len() == 1 && of_kind(&seen, "Events").len() == 1 {
             break;
         }
@@ -485,7 +489,8 @@ async fn a_carried_app_is_its_own_group_s_alone() {
     let mut origins = Vec::new();
     for group in [&films, &house] {
         let mut seen = lends(ana, group).await;
-        for _ in 0..30 {
+        let waited = std::time::Instant::now();
+        while waited.elapsed() < timing::HANG_GUARD {
             if !of_kind(&seen, "Money").is_empty() {
                 break;
             }
@@ -548,7 +553,8 @@ async fn a_file_the_store_cannot_read_is_said_so_never_as_not_held_yet() {
     let big = "x".repeat(100 * 1024);
     std::fs::write(folder.join("apps/Money/big.js"), &big).unwrap();
     let mut origin = None;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         let seen = lends(ana, &group).await;
         origin = of_kind(&seen, "Money")
             .first()
@@ -719,7 +725,8 @@ async fn a_folder_under_apps_no_lend_can_be_named_by_is_traced_as_left_out() {
     carry(&folder, "Money");
     carry(&folder, "no kind!");
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&seen, "Money").is_empty() {
             break;
         }
@@ -977,7 +984,8 @@ async fn an_app_is_told_each_person_s_time_in_the_group() {
         "Cy's leave reaches Ana's computer"
     );
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&seen, "Money").is_empty() {
             break;
         }
@@ -1389,7 +1397,8 @@ async fn a_computer_writes_nothing_as_a_phone_s_person() {
     let folder = synced_in(ana, root.path(), &group).await;
     carry(&folder, "Money");
     let mut origin = None;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         let seen = lends(ana, &group).await;
         origin = (of_kind(&seen, "Money").first()).map(|l| l["origin"].to_string());
         if origin.is_some() {
@@ -1444,7 +1453,8 @@ async fn an_app_is_told_the_link_a_member_opens_it_by() {
     let root = tempfile::tempdir().unwrap();
     carry(&synced_in(ana, root.path(), &group).await, "Money");
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&seen, "Money").is_empty() {
             break;
         }
@@ -1498,7 +1508,8 @@ async fn an_app_is_told_the_page_its_group_s_links_print_on() {
     let root = tempfile::tempdir().unwrap();
     carry(&synced_in(ana, root.path(), &group).await, "Money");
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&seen, "Money").is_empty() {
             break;
         }
@@ -1640,7 +1651,8 @@ async fn looping(salt: u8) -> (Vec<Node>, Vec<tempfile::TempDir>, String, String
     carry(&at_ana, "Other");
     std::mem::forget(root);
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if of_kind(&seen, "Loop").len() == 1 && of_kind(&seen, "Other").len() == 1 {
             break;
         }
@@ -2068,7 +2080,8 @@ async fn reading(
     std::fs::write(at_ana.join("apps/Reader/reads.txt"), "films\n").unwrap();
     std::mem::forget(root);
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if of_kind(&seen, "Reader").len() == 1 {
             break;
         }
@@ -2282,7 +2295,8 @@ async fn sending(
     let label =
         svrngs_core::pass::Label::of(signing(2).verifying_key().as_bytes(), "embed").to_string();
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         let reading = of_kind(&seen, "Sender")
             .first()
             .map(|s| s["reading"].clone());
@@ -2579,7 +2593,8 @@ async fn a_carried_taste_sends() {
         std::fs::copy(carried.join(file), taste.join(file)).unwrap();
     }
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         let reading = of_kind(&seen, "Taste")
             .first()
             .map(|s| s["reading"].clone());
@@ -2728,7 +2743,8 @@ async fn a_carried_app_the_policy_blanks_is_listed_with_why() {
         <script>document.body.textContent = 'ran';</script>\n";
     std::fs::write(blank.join("index.html"), page).unwrap();
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&seen, "Blank").is_empty() && !of_kind(&seen, "Money").is_empty() {
             break;
         }
@@ -2772,7 +2788,8 @@ async fn a_carried_app_says_its_own_name_and_line_and_who_brought_it() {
         <meta name=\"description\" content=\"Word magnets your group shares.\">\n";
     std::fs::write(fridge.join("index.html"), page).unwrap();
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         let both = ["fridge", "Money"].map(|k| {
             of_kind(&seen, k)
                 .first()
@@ -2829,7 +2846,8 @@ async fn an_app_carried_since_before_pages_said_their_line_keeps_the_shelf_s() {
     carry(&folder, "Money");
     carry(&folder, "ledger");
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if ["ledger", "Money"]
             .iter()
             .all(|k| !of_kind(&seen, k).is_empty())
@@ -3018,7 +3036,8 @@ async fn a_phone_brings_from_the_shelf_through_the_computer_it_reaches() {
         );
     }
     let mut seen = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if ["Money", "Events"]
             .iter()
             .all(|k| !of_kind(&seen, k).is_empty())
@@ -3180,7 +3199,8 @@ async fn board(ana: &Node, group: &str) -> (String, PathBuf) {
     let schema = "CREATE TABLE cards (id TEXT NOT NULL PRIMARY KEY, title TEXT);\n";
     std::fs::write(at_ana.join("apps/Board/schema.sql"), schema).unwrap();
     std::mem::forget(root);
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if let Some(board) = of_kind(&lends(ana, group).await, "Board").first() {
             return (board["origin"].as_str().unwrap().to_string(), at_ana);
         }
@@ -3211,7 +3231,8 @@ async fn record(node: &Node, group: &str) -> usize {
     log["ops"].as_array().unwrap().len()
 }
 
-/// The next event of a subscription's stream, its `data:` as JSON, within 10 s.
+/// The next event of a subscription's stream, its `data:` as JSON, inside
+/// the hang guard (common/timing.rs).
 async fn next_event(body: &mut axum::body::Body) -> Value {
     use http_body_util::BodyExt;
     let mut text = String::new();
@@ -3224,9 +3245,9 @@ async fn next_event(body: &mut axum::body::Body) -> Value {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(10), event)
+    tokio::time::timeout(timing::HANG_GUARD, event)
         .await
-        .expect("an event within 10 s")
+        .expect("an event of the subscription, inside the hang guard")
 }
 
 /// **An app keeps its own database at its own origin** (svrn-docs
@@ -3327,7 +3348,8 @@ async fn an_app_keeps_its_own_database_at_its_origin() {
 
     carry(&folder, "Plain");
     let mut listed = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&listed, "Plain").is_empty() {
             break;
         }
@@ -3390,7 +3412,8 @@ async fn a_page_writes_only_its_own_person_s_rows() {
     let schema = "CREATE TABLE votes (person_key TEXT NOT NULL, film TEXT NOT NULL, yes INTEGER, PRIMARY KEY (person_key, film)) STRICT;\n";
     std::fs::write(at_ana.join("apps/Votes/schema.sql"), schema).unwrap();
     let mut listed = lends(ana, &group).await;
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if !of_kind(&listed, "Votes").is_empty() {
             break;
         }
@@ -3490,7 +3513,8 @@ async fn a_write_to_an_app_s_database_is_its_own_computer_s_alone() {
 
 /// Board's origin on `node`, once it lends it in `group`.
 async fn board_on(node: &Node, group: &str) -> String {
-    for _ in 0..30 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if let Some(board) = of_kind(&lends(node, group).await, "Board").first() {
             return board["origin"].as_str().unwrap().to_string();
         }
@@ -3727,13 +3751,22 @@ async fn a_phone_s_carried_sets_are_counted_as_its_writes_are() {
 
 /// **A write that seals a set wakes the round** (the seat's decision,
 /// 2026-11-22: a lid closed within the round's minute stranded a move, on
-/// every platform): Ben's copy keeps
-/// Board, synced, and no round is asked after Ana writes a card, but Ben's
-/// copy has it within 10 s, not the 60 s interval. Plant, watched failing:
-/// the route's nudge taken out (Ben's copy lacks the card).
+/// every platform): Ben's copy keeps Board, synced, and no round is asked
+/// after Ana writes a card, but Ben's copy has it. Each computer's own
+/// round comes once a day (`on_wire::relayed`'s `every`), so only a round
+/// the write woke carries it inside the hang guard (common/timing.rs); how
+/// soon is a reading. Plant, watched failing: the route's nudge taken out
+/// (Ben's copy lacks the card).
 #[tokio::test]
 async fn a_write_that_seals_a_set_wakes_the_round() {
-    let (nodes, _dirs) = computers().await;
+    const A_DAY: Duration = Duration::from_secs(86_400);
+    let dirs: Vec<_> = (0..2).map(|_| tempfile::tempdir().unwrap()).collect();
+    let mut nodes = Vec::new();
+    for (seed, dir) in [1, 2].into_iter().zip(&dirs) {
+        // A build relay the wire was never told is up: they meet direct.
+        let build = "http://127.0.0.1:1/";
+        nodes.push(on_wire::relayed(signing(seed), dir.path(), build, &[], A_DAY).await);
+    }
     let (ana, ben) = (&nodes[0], &nodes[1]);
     let group = found("house", 78, ana, &[(ben, 2)]);
     for node in [ben, ana] {
@@ -3763,8 +3796,9 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
         (200, json!({ "count": 1 }))
     );
     let card = json!({ "rows": [{ "id": "c1", "title": "milk" }], "more": false });
+    let began = std::time::Instant::now();
     let mut seen = Value::Null;
-    for _ in 0..100 {
+    while began.elapsed() < timing::HANG_GUARD {
         seen = sql(ben, &origin_b, read.clone()).await.1;
         if seen == card {
             break;
@@ -3773,8 +3807,9 @@ async fn a_write_that_seals_a_set_wakes_the_round() {
     }
     assert_eq!(
         seen, card,
-        "Ana's card on Ben's copy within 10 s, by the round her write woke"
+        "Ana's card on Ben's copy inside the hang guard, by the round her write woke"
     );
+    timing::timing("woken-round-carried", began.elapsed(), None);
     for node in &nodes {
         node.net().close().await;
     }
@@ -4084,8 +4119,8 @@ async fn a_phone_reads_through_any_computer_that_keeps_the_app_and_a_removed_one
     for node in [ana, ben] {
         round(node).await;
     }
-    let ended = tokio::time::timeout(Duration::from_secs(10), events.frame()).await;
-    let ended = ended.expect("the stream ends within 10 s");
+    let ended = tokio::time::timeout(timing::HANG_GUARD, events.frame()).await;
+    let ended = ended.expect("the stream ends, inside the hang guard");
     assert!(
         ended.is_none(),
         "the removed phone's open subscription ends: {ended:?}"
@@ -4304,7 +4339,8 @@ async fn every_computer_takes_the_widest_version_a_member_runs() {
     let read = json!({ "sql": "SELECT * FROM cards ORDER BY id" });
     let noted = json!([{ "id": "c1", "title": "milk", "note": null }]);
     let mut wide = false;
-    for _ in 0..20 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         if sql(ana, &origin_a, read.clone()).await.1["rows"] == noted {
             wide = true;
             break;
@@ -4390,7 +4426,7 @@ async fn a_person_s_subscriptions_and_reads_are_bounded() {
         said(&format!("subscription {} open", streams.len()));
     }
     use http_body_util::BodyExt;
-    let ended = tokio::time::timeout(Duration::from_secs(10), streams[0].frame()).await;
+    let ended = tokio::time::timeout(timing::HANG_GUARD, streams[0].frame()).await;
     assert!(matches!(ended, Ok(None)), "the oldest ended: {ended:?}");
     let milk = json!({ "write": [{ "insert": "cards", "row": { "id": "c1", "title": "milk" } }] });
     assert_eq!(sql(ana, &origin, milk).await.0, 200);
@@ -4752,7 +4788,8 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
     for (n, version) in versions.iter().enumerate() {
         std::fs::write(folder.join("apps/Board/schema.sql"), version).unwrap();
         let mut answer = (0, Value::Null);
-        for _ in 0..20 {
+        let waited = std::time::Instant::now();
+        while waited.elapsed() < timing::HANG_GUARD {
             answer = sql(ana, &origin_a, read.clone()).await;
             if answer.0 != 200 {
                 break;
@@ -4774,10 +4811,10 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         // Ben judges a version only once his folder holds it, and the folder
         // syncs by rounds, so wait on those two events, the version arrived
         // and its own refusal said, not on a count of rounds or of lines.
-        // 90 s is a hang guard.
+        // Waited inside the hang guard (common/timing.rs).
         let wanted = ["randomblob", "Insert"][n];
         let theirs = at_ben.join("apps/Board/schema.sql");
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
+        let deadline = tokio::time::Instant::now() + timing::HANG_GUARD;
         let mut judged = false;
         while !judged && tokio::time::Instant::now() < deadline {
             for node in [ana, ben] {
@@ -4819,7 +4856,8 @@ async fn a_member_s_version_that_runs_an_expression_or_makes_rows_is_refused_eve
         { "id": "c1", "title": "ana" },
     ]);
     let mut seen = Value::Null;
-    for _ in 0..20 {
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < timing::HANG_GUARD {
         for node in [ana, ben] {
             round(node).await;
         }

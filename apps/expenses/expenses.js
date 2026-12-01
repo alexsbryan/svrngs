@@ -351,8 +351,18 @@ export function reduce(state, act) {
   } else if (op.kind === SETTLE) {
     const to = payee(state, op);
     const key = settleKey(me, to, op.amount_cents, ts);
-    if (has(state.settled, key)) return state;
-    state.settled[key] = true;
+    if (has(state.settled, key)) {
+      if (!state.settled[key].ids.includes(id)) state.settled[key].ids.push(id);
+      return state;
+    }
+    state.settled[key] = {
+      from: me,
+      to,
+      cents: op.amount_cents,
+      at: ts,
+      ids: [id],
+      via: via ?? null,
+    };
     // `by` hands money over, so their debt shrinks; `to` receives it.
     move(me, op.amount_cents);
     move(to, -op.amount_cents);

@@ -106,16 +106,20 @@ pub fn known(nodes: &[&Node]) {
     }
 }
 
+/// One round of `node`'s, waited for inside the hang guard
+/// (common/timing.rs): a round that never ends fails, a slow one does not.
 pub async fn round(node: &Node) {
-    tokio::time::timeout(Duration::from_secs(30), node.round())
+    tokio::time::timeout(crate::timing::HANG_GUARD, node.round())
         .await
-        .expect("a round finishes");
+        .expect("a round finishes inside the hang guard");
 }
 
-/// Up to 30 s, rounds run on `nodes`: whether `done` came true.
+/// Rounds run on `nodes`, a second apart, inside the hang guard
+/// (common/timing.rs): whether `done` came true.
 #[allow(dead_code, reason = "kept.rs's restart waits on its nodes' own rounds")]
 pub async fn until_on(nodes: &[&Node], done: impl Fn() -> bool) -> bool {
-    for _ in 0..30 {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < crate::timing::HANG_GUARD {
         if done() {
             return true;
         }

@@ -172,7 +172,7 @@ pub type Rounds = watch::Sender<Progress>;
 #[derive(Clone)]
 pub struct AskRound {
     nudge: Arc<Notify>,
-    rounds: watch::Receiver<Progress>,
+    pub(crate) rounds: watch::Receiver<Progress>,
 }
 
 impl AskRound {

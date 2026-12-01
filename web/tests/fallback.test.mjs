@@ -38,6 +38,9 @@ test('a group met at its fallback or at n0’s says why in a person’s words, a
   for (const [why, line] of Object.entries(said)) {
     assert.ok(section(why).includes(line), section(why));
     assert.ok(!/relay|node|key/i.test(section(why)), 'none of the words §1 keeps from people');
+    // Folded under a summary that says what it holds. Planted, watched
+    // failing: group.js's summary "Details".
+    assert.ok(section(why).includes(`Connection details${line}`), section(why));
   }
   assert.ok(!section(null).includes('backup'), section(null));
 });

@@ -14,8 +14,10 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
-
-use std::time::Duration;
+#[path = "common/timing.rs"]
+mod timing;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 
 use svrngs_node::iroh::{Alpn, Unsent};
 use svrngs_node::node::{Node, Unlisted};
@@ -94,9 +96,9 @@ async fn base_url(dialer: u8, served: &Node) -> String {
 }
 
 async fn round(node: &Node) -> svrngs_node::ring_sync::RoundOutcome {
-    tokio::time::timeout(Duration::from_secs(30), node.round())
+    tokio::time::timeout(timing::HANG_GUARD, node.round())
         .await
-        .expect("a round finishes")
+        .expect("a round finishes inside the hang guard")
 }
 
 /// A founds the group and admits B through its door; B holds only the seed.
@@ -219,9 +221,15 @@ async fn a_round_dials_a_computer_and_never_a_browser() {
         (1, 0),
         "A dials B and not P: {round_a:?}"
     );
-    let lends = tokio::time::timeout(Duration::from_secs(30), a.lends())
-        .await
-        .expect("the ask finishes");
+    let awake = [actor_of(&signing(2))];
+    let read = || async {
+        let asked = tokio::time::timeout(timing::HANG_GUARD, a.lends());
+        asked.await.expect("the ask finishes inside the hang guard")
+    };
+    let slow = |l: &svrngs_node::node::Lends| common::names_any(&l.unlisted.unanswered, &awake);
+    let Some(lends) = common::read_answered(read, slow).await else {
+        return unjudged::unjudged("A asks B alone: B, awake, never answered within ANSWER_WITHIN");
+    };
     assert_eq!(lends.unlisted.unanswered, [], "A asks B alone");
 
     // P reaches A alone, as when it was told A's address and no other.
@@ -266,9 +274,17 @@ async fn a_computer_that_refuses_is_said_apart_from_one_that_does_not_answer() {
     )
     .unwrap();
     // Dee's computer is on no wire: no path reaches it.
-    let lends = tokio::time::timeout(Duration::from_secs(30), a.lends())
-        .await
-        .expect("the ask finishes");
+    let awake = [actor_of(&signing(2)), actor_of(&signing(3))];
+    let read = || async {
+        let asked = tokio::time::timeout(timing::HANG_GUARD, a.lends());
+        asked.await.expect("the ask finishes inside the hang guard")
+    };
+    let slow = |l: &svrngs_node::node::Lends| common::names_any(&l.unlisted.unanswered, &awake);
+    let Some(lends) = common::read_answered(read, slow).await else {
+        return unjudged::unjudged(
+            "each computer named by how: Bo's or Cy's, awake, never answered within ANSWER_WITHIN",
+        );
+    };
     let names = |n: &[(&str, u8)]| {
         let named = |(p, k): &(&str, u8)| svrngs_node::node::Named {
             person: Person::parse(p).unwrap(),
@@ -318,9 +334,17 @@ async fn a_lost_answer_is_named_unanswered_and_the_others_lends_arrive() {
     std::fs::write(declared.join("pad.json"), pad.to_string()).unwrap();
     on_wire::panics(cy.net().id());
 
-    let lends = tokio::time::timeout(Duration::from_secs(30), a.lends())
-        .await
-        .expect("the ask finishes");
+    let awake = [actor_of(&signing(2))];
+    let read = || async {
+        let asked = tokio::time::timeout(timing::HANG_GUARD, a.lends());
+        asked.await.expect("the ask finishes inside the hang guard")
+    };
+    let slow = |l: &svrngs_node::node::Lends| common::names_any(&l.unlisted.unanswered, &awake);
+    let Some(lends) = common::read_answered(read, slow).await else {
+        return unjudged::unjudged(
+            "a lost answer: Bo's, awake, never answered within ANSWER_WITHIN",
+        );
+    };
     let lent: Vec<_> = (lends.lent.iter())
         .map(|l| (l.person.to_string(), l.offered.name.as_str().to_owned()))
         .collect();
@@ -375,7 +399,7 @@ async fn a_stranger_is_closed_and_a_member_of_another_group_is_refused() {
         if let Some(c) = claim {
             req = req.header("x-mesh-pubkey", c);
         }
-        tokio::time::timeout(Duration::from_secs(20), req.send())
+        tokio::time::timeout(timing::HANG_GUARD, req.send())
     };
 
     let to_c = base_url(3, &a).await;

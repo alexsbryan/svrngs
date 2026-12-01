@@ -16,6 +16,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { arrived, launch } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 // Distinguish the completed attempt's positive origin witnesses from any
@@ -73,15 +74,16 @@ try {
         ),
       `${to}fetched${suffix}`,
     );
+    // A hang guard (timing.mjs): load only makes the frame later.
     const framed = await page.evaluate(
-      (src) =>
+      ([src, guard]) =>
         new Promise((done) => {
           const f = Object.assign(document.createElement('iframe'), { src });
           f.onload = () => done('loaded');
           document.body.append(f);
-          setTimeout(() => done('no load in 10 s'), 10_000);
+          setTimeout(() => done('no load within the hang guard'), guard);
         }),
-      `${to}framed${suffix}`,
+      [`${to}framed${suffix}`, HANG_GUARD_MS],
     );
     await Promise.all([
       page.waitForEvent('load'),

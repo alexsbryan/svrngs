@@ -24,6 +24,7 @@ import {
   may,
   named,
   notRunning,
+  inUse,
   opens,
 } from '../question.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
@@ -74,9 +75,10 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
     ? html`<${Opening} app=${label(lend)} words=${words} reading=${lend.reading} kinds=${lend.reads ?? []} by=${said} id=${`at-${id}`} />`
     : plain;
   // What opening it lets it do is the grid's caption, never said again
-  // here; that it is on is the usual, so only that it is full, or that its
-  // program is not running on its lender's computer, is said.
-  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}`;
+  // here; that it is on is the usual, so only that it is full, that its
+  // program is not running on its lender's computer, or that its lender is
+  // using it, is said.
+  const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${inUse(lend)}`;
   const bringer = brought(lend, state.people, me);
   return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${address}`;
 }

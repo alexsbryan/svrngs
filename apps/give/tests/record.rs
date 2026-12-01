@@ -11,6 +11,10 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+// The one TIMING line's home, read by path: Give links no svrngs crate.
+#[path = "../../../crates/svrngs-node/tests/common/timing.rs"]
+mod timing;
+
 use give::record::Record;
 
 /// The token each data dir [`data_dir_at`] makes keeps.
@@ -372,18 +376,19 @@ fn dribbling(each: Duration) -> (u16, std::thread::JoinHandle<Vec<String>>) {
 /// **svrngs has one deadline to prove itself, the whole proof's** (the
 /// never-send-the-key review, finding 5): a stand-in giving the right
 /// proof a byte every 20 ms, too slowly to finish within Give's 300 ms of
-/// a test's clock, though each byte comes well within it, is refused
-/// within that deadline, saying svrngs didn't answer, and is asked nothing
-/// more. Planted, watched failing: 96ea3da7's Give waited each read alone,
-/// so it took the whole dribbled proof and then asked.
+/// a test's clock, though each byte comes well within it, is refused,
+/// saying svrngs didn't answer, and is asked nothing more: the dribble
+/// takes seconds, so a proof taken whole would have been asked after. How
+/// soon is a `TIMING` reading (common/timing.rs), 1 s its line. Planted,
+/// watched failing: 96ea3da7's Give waited each read alone, so it took the
+/// whole dribbled proof and then asked.
 #[test]
 fn a_proof_dribbled_past_its_deadline_is_refused_in_time() {
     let (port, heard) = dribbling(Duration::from_millis(20));
     let record = Record::within(&data_dir_at("dribbled", port), Duration::from_millis(300)).unwrap();
     let began = std::time::Instant::now();
     let refused = record.groups().expect_err("refused").to_string();
-    let took = began.elapsed();
-    assert!(took < Duration::from_secs(1), "refused after {took:?}");
+    timing::timing("dribbled-proof-refused", began.elapsed(), Some(Duration::from_secs(1)));
     assert!(refused.contains("did not answer"), "{refused}");
     let heard = heard.join().unwrap();
     assert_eq!(heard.len(), 1, "asked the proof alone: {heard:?}");

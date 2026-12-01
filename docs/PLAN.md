@@ -11,6 +11,25 @@
 
 ## 1. Order of work
 
+**One interface, and the behaviors under it, tested** (operator,
+2026-11-30: "let's make this our documented working plan"). Everything a
+person or an app relies on is declared in one directory,
+`crates/svrngs-interface/`: commands, flags, the words a refusal says, exit
+codes, and each route's method, path, request, answer and refusal statuses.
+The rest of svrngs is compiled against it, so changing what a person or an
+app sees means changing that directory, and the operator reads its diff
+before signing the release. The design is svrn-docs
+`rings/current/INTERFACE.md`, in slices, each proven before the next: the
+command first, then `GET`/`POST /update` end to end, then a measure of what
+they cost and what drift now fails, before the rest of the home page; then
+the app surfaces (`svrngs/sql`, `svrngs/acts`, the identity headers, `/v1`,
+OIDC), each with an older client's recording held against this build. Its
+§9 is the behaviors the tests cover next, most harmful first: `svrngs
+update` end to end, a home page across a restart, a group of three, the
+home page in WebKit, and a failed update check. Its demo: a flag renamed in
+the parser alone fails the build; a declared change shows in the release's
+interface diff; and an update with a home page open needs no reload by hand.
+
 **The program now** (operator, 2026-11-09): one extension point, an app is a
 folder and a program is a word, and no beginner's bug does lasting harm to anyone
 else. Its queue is svrn-docs `rings/current/EXTENSION_POINT.md` §10, in order.
@@ -572,6 +591,13 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 
 ## 2. Later, each with the trigger that brings it back
 
+The [former model's edge list](https://github.com/alexsbryan/svrngs/blob/0e9a937076a77bab17d6d3ae11aeb3c0030c07a8/docs/MODEL.md#part-3-the-edges)
+is the inventory for later packaging and wording cleanup: Give's installer,
+the bundled shelf, the Keeper's placement, and consistent language for
+help, invites, lends, approvals, reachability and Stop. Return to an item
+when the corresponding surface is next changed. The model now states the
+database, temporary bytes and port-approval contracts as they are.
+
 | Waits | Trigger |
 |---|---|
 | Native Windows x64, issue #6 on `windows`, paused (operator, 2026-12-01). **Done:** the node builds, joins, reads, lends and self-updates natively; every Windows suite passes on the runner, the browser and conformance suites among them (`.github/workflows/windows-probe.yml`, run 46659732215); there WebKit's tests are could-not-judge, since Playwright's WebKit on Windows can't keep an Ed25519 key or open an RTCPeerConnection (web/tests/browsers.mjs `lacking`), and no Windows browser a person runs is WebKit. **Left:** `install.ps1` and the sign-in task (`conhost --headless`), signing, and the issue's recorded run on desktop Windows 11 | the operator resumes it |
@@ -591,6 +617,9 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 | Android: `VpnService`, a foreground service, Doze (svrn-docs `rings/current/PHONE_REPLICA.md` §6) | a group asks for it, counted, once the iPhone app is on the App Store |
 | a chat's own door: a package that posts a group's link for a person, names a group for its channel, or follows a channel's members (E0's, at tag `e0-bot`, DESIGN §3) | a group asks for one that a pasted link cannot answer, counted |
 | automatic failover for an app Give keeps: today a takeover is always a person's yes, offered once the keeper has not copied the app for fifteen minutes (`apps/give/fold`, `GONE`); a house rule in canon would let the group say when a computer takes it over unasked (svrn-docs `rings/current/GIVE.md` §10) | a group asks for it, as a house rule |
+| one saved address for a Give game across a move: Give's web-app card already follows the recorded host; raw TCP and UDP still open the current host's lend. Check that the same saved address reaches the new host after handover and reports unavailable if that host cannot answer. | a group needs to reconnect after a move without pressing Play on a new row |
+| library borrowing on phones and listing a borrowed lend with the corresponding group's things; today's link is kept per computer and names a shareable grant, not membership. | a group needs that page on a phone or needs to find the lend on its group page |
+| adding and withdrawing a named shared folder from the group page; the older `share --folder` syncs on computers that opted in to the same name and has no withdrawal control. | a group needs to manage a shared folder other than its default one |
 | shipping a kept app's write-ahead log: a copy is minutes old, every 5 minutes and one at each clean stop (`apps/give/src/keep.rs`, `EVERY`), so a takeover loses what was written since the last | a group loses data it cared about to a takeover, counted |
 | members carrying an app's image: a takeover pulls the card's pinned digest from its registry, and members carry state only (GIVE.md §10) | a takeover fails because the registry was down, counted |
 | holders of a kept app's copies who opt in: every member holds every copy, through the group's folder | a kept app's state too large for every member to hold |
@@ -1369,10 +1398,9 @@ exists, each a small app in `apps/` using only DESIGN §3:
   beside the same seeks straight at a canary over the same link
   (`web/tests/control.mjs`) and the host's load, and `scripts/check.sh`
   counts every run's misses on this host (§2 has the trigger).
-  Chromium's stay a gate, but on a host whose load at the run's start is
-  past 3 a core (`BUSY`) a miss is could-not-judge, with that load, and
-  fails nothing; a pass is passed at any load, and `scripts/check.sh`
-  prints each could-not-judge line apart (chk-1; operator, 2026-10-10).
+  Chromium's stay a gate on the last seek playing again within the hang
+  guard; how long it took is a reading against 5 s, never a verdict (the
+  operator, 2026-11-30: no test fails on a time load can move).
   Neither lend's cookie reaches the other's requests, Bo's door names
   Alex's key, no byte Alex receives holds either secret, a lent page finds
   no group whose key it could unseal, and a lent page's post to the record

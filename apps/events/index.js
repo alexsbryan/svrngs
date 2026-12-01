@@ -34,36 +34,110 @@ const el = (tag, text, ...kids) => {
   e.append(text ?? '', ...kids);
   return e;
 };
-const button = (text, id, act) => Object.assign(el('button', text), { id, onclick: act });
-const field = (words, id) => el('label', words, Object.assign(el('input'), { id }));
-const value = (id) => document.getElementById(id).value.trim();
+const button = (text, act) => Object.assign(el('button', text), { type: 'button', onclick: act });
+const field = (words, name, initial = '', id = name) =>
+  el('label', words, Object.assign(el('input'), { name, id, defaultValue: initial }));
+const said = Object.assign(el('p'), { id: 'said', role: 'status' });
+const reading = Object.assign(el('p'), { role: 'status' });
+const focused = new URLSearchParams(location.search).get('event');
+let saved;
+let saving = false;
+let readNumber = 0;
 /** The computers an answer came through, when they were someone else's: ", through cy’s computer". */
 const through = (vias, you) =>
   vias?.length
     ? `, through ${vias.map((v) => (v === you ? 'your' : `${v}’s`)).join(' and ')} computer${vias.length > 1 ? 's' : ''}`
     : '';
 
-async function show() {
-  const r = await fetch(ACTS);
-  const read = await r.json().catch(() => ({}));
-  if (!r.ok)
-    return app.replaceChildren(
-      el('h1', 'Events'),
-      el(
-        'p',
-        `Your group’s events can’t be read just now: ${read.error ?? `it answered ${r.status}`}.`,
-      ),
-    );
-  const { you, you_key, people, spans } = read;
+function form(fields, label, submit) {
+  const f = el('form', '', ...fields.map((f) => el('p', '', f)), el('button', label));
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    submit(Object.fromEntries(new FormData(f).entries()), f);
+  };
+  return f;
+}
+
+function details(label, ...children) {
+  return el('details', '', el('summary', label), ...children);
+}
+
+function eventLink(link, event) {
+  if (typeof link !== 'string') return null;
+  const to = URL.parse(link);
+  if (!to || !['https:', 'http:'].includes(to.protocol)) return null;
+  const place = new URLSearchParams({ event });
+  const fragment = new URLSearchParams(to.hash.slice(1));
+  if (fragment.has('open')) {
+    fragment.set('at', `/?${place}`);
+    to.hash = fragment;
+  } else {
+    to.searchParams.set('event', event);
+  }
+  return to.href;
+}
+
+async function share(link) {
+  if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ url: link });
+      return;
+    } catch (e) {
+      console.debug('events: share sheet closed', e);
+      if (e.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    said.textContent = 'Event link copied.';
+  } catch (e) {
+    console.debug('events: clipboard unavailable', e);
+    said.replaceChildren('Copy this address: ', Object.assign(el('a', link), { href: link }));
+  }
+}
+
+async function show(again = false) {
+  if (again && saving) return;
+  const n = ++readNumber;
+  let text, read;
+  try {
+    const r = await fetch(ACTS);
+    text = await r.text();
+    read = JSON.parse(text);
+    if (!r.ok || !Array.isArray(read.ops))
+      throw new Error(read.words ?? read.error ?? `it answered ${r.status}`);
+  } catch (e) {
+    if (n !== readNumber) return;
+    console.debug('events: could not read', e);
+    if (!app.contains(reading)) app.replaceChildren(el('h1', 'Events'), reading);
+    reading.textContent =
+      saved === undefined
+        ? 'Events can’t be read just now. Trying again…'
+        : 'Can’t check for changes. Showing the last events we saw.';
+    return;
+  }
+  if (n !== readNumber || (again && saving)) return;
+  reading.textContent = '';
+  // A refresh must not discard a draft, including one whose last save failed.
+  if (
+    again &&
+    (text === saved ||
+      document.activeElement?.matches('#app input') ||
+      [...app.querySelectorAll('input')].some((i) => i.value !== i.defaultValue))
+  )
+    return;
+  saved = text;
+  const { you, you_key, spans } = read;
+  document.title = `Events · ${you}`;
   const me = you_key ?? you;
   const state = actsOf(read).reduce(reduce, init());
   const { events, gaps, names } = answers(state);
   const named = (p) =>
     p === me ? 'you' : called(spans, p, Object.hasOwn(names, p) ? names[p] : p);
-  const said = Object.assign(el('p'), { id: 'said' });
   // Each entry checked as events.js would read it, then sent in turn; the
   // page drawn again once they are saved, or why not said.
-  const send = async (...bodies) => {
+  const write = async (bodies, reset) => {
+    if (saving) return;
     for (const body of bodies) {
       const wrong = validate({
         id: 'new',
@@ -75,19 +149,39 @@ async function show() {
       });
       if (wrong.length)
         return said.replaceChildren(`That isn’t saved: ${wrong.map((g) => g.message).join('; ')}.`);
-      const w = await fetch(ACTS, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!w.ok)
-        return said.replaceChildren(
-          `That isn’t saved: ${(await w.json().catch(() => ({}))).error ?? `it answered ${w.status}`}.`,
-        );
     }
-    return show();
+    saving = true;
+    said.textContent = 'Saving…';
+    let written = 0;
+    try {
+      for (const body of bodies) {
+        const w = await fetch(ACTS, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!w.ok) {
+          const answer = await w.json().catch(() => ({}));
+          said.textContent = `${written ? 'Only part was saved' : 'That isn’t saved'}: ${answer.words ?? answer.error ?? `it answered ${w.status}`}.`;
+          if (written) await show();
+          return;
+        }
+        written++;
+      }
+      reset?.();
+      said.textContent = 'Saved.';
+      await show();
+    } catch (e) {
+      console.debug('events: write unconfirmed', e);
+      said.textContent = 'Couldn’t confirm the save. Check Events before trying again.';
+    } finally {
+      saving = false;
+    }
   };
-  const listed = Object.entries(events).map(([event, e]) => {
+  const send = (body, reset) => write([body], reset);
+  const all = Object.entries(events).sort((a, b) => b[1].at - a[1].at);
+  const list = focused ? all.filter(([event]) => event === focused) : all;
+  const listed = list.map(([event, e]) => {
     const coming = Object.entries(e.coming).map(
       ([p, guests]) => [named(p), ...guests].join(' + ') + through(e.via.coming[p], you),
     );
@@ -111,7 +205,12 @@ async function show() {
       'section',
       '',
       el('h2', e.what),
-      el('p', `${e.when || 'Some time'}, ${e.where ? `at ${e.where}` : 'somewhere'}. ${host}`),
+      el(
+        'p',
+        '',
+        el('strong', `${e.when || 'Time to be decided'} · ${e.where || 'Place to be decided'}`),
+      ),
+      el('p', host),
     );
     s.append(
       el(
@@ -123,30 +222,56 @@ async function show() {
     const yours = ownActs(state, me, event, COMING);
     if (yours.length) {
       s.append(
-        button('Say you’re not coming after all', null, () =>
-          send(...yours.map((id) => ({ corrects: id, op: null }))),
-        ),
+        el('p', 'You’re coming.'),
+        button('Take back my RSVP', () => write(yours.map((id) => ({ corrects: id, op: null })))),
       );
     } else {
-      const guest = Object.assign(el('input'), { placeholder: 'their name' });
-      s.append(
-        el('label', 'Bringing someone? ', guest),
-        ' ',
-        button('Say you’re coming', null, () =>
-          send({
-            op: {
-              kind: COMING,
-              event,
-              ...(guestName(guest.value) ? { guests: [guestName(guest.value)] } : {}),
-            },
-          }),
-        ),
+      const guest = Object.assign(el('input'), { placeholder: 'Their name' });
+      const rsvp = el(
+        'form',
+        '',
+        el('button', 'I’m coming'),
+        details('Bringing someone?', el('label', 'Guest name ', guest)),
       );
+      rsvp.onsubmit = (submit) => {
+        submit.preventDefault();
+        const name = guestName(guest.value);
+        if (guest.value.trim() && !name)
+          return said.replaceChildren('That isn’t saved: enter a shorter guest name.');
+        return send({ op: { kind: COMING, event, ...(name && { guests: [name] }) } }, () =>
+          rsvp.reset(),
+        );
+      };
+      s.append(rsvp);
+    }
+    const link = eventLink(read.link, event);
+    if (link) s.append(button('Share event', () => share(link)));
+    if (e.host === me) {
+      const edit = form(
+        [field('When ', 'when', e.when, ''), field('Where ', 'where', e.where, '')],
+        'Save changes',
+        ({ when, where }, f) =>
+          send(
+            {
+              corrects: e.post,
+              op: { kind: EVENT, event, what: e.what, when: when.trim(), where: where.trim() },
+            },
+            () => {
+              f.reset();
+              f.closest('details').open = false;
+            },
+          ),
+      );
+      const panel = details('Edit time or place', edit);
+      panel.dataset.edit = '';
+      s.append(panel);
     }
     if (!e.came.includes(me))
       s.append(
-        ' ',
-        button('Say you came', null, () => send({ op: { kind: CAME, event } })),
+        details(
+          'After the event',
+          button('Say you came', () => send({ op: { kind: CAME, event } })),
+        ),
       );
     return s;
   });
@@ -154,40 +279,36 @@ async function show() {
     [...crypto.getRandomValues(new Uint8Array(8))]
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
-  const everyone =
-    spans?.filter((s) => s.left == null).map((s) => called(spans, s.person_key, s.person)) ??
-    people;
-  const post = el(
-    'p',
-    '',
-    field('What: ', 'what'),
-    ' ',
-    field('When: ', 'when'),
-    ' ',
-    field('Where: ', 'where'),
-    ' ',
-    button('Post it to your group', 'post', () =>
-      send({
-        op: {
-          kind: EVENT,
-          event: id(),
-          what: value('what'),
-          when: value('when'),
-          where: value('where'),
+  const post = form(
+    [field('What ', 'what'), field('When ', 'when'), field('Where ', 'where')],
+    'Post it to your group',
+    ({ what, when, where }, f) =>
+      send(
+        {
+          op: {
+            kind: EVENT,
+            event: id(),
+            what: what.trim(),
+            when: when.trim(),
+            where: where.trim(),
+          },
         },
-      }),
-    ),
+        () => f.reset(),
+      ),
   );
+  post.querySelector('button').id = 'post';
   app.replaceChildren(
     el('h1', 'Events'),
-    ...(listed.length ? listed : [el('p', 'Nobody has posted an event yet.')]),
-    el('h2', 'Post an event'),
-    el(
-      'p',
-      `Everyone in your group — ${everyone.join(', ')} — sees it and can say they’re coming. Nobody is shown saying no.`,
-    ),
-    post,
+    reading,
     said,
+    ...(listed.length
+      ? listed
+      : [el('p', focused ? 'This event isn’t here.' : 'Nobody has posted an event yet.')]),
+    ...(focused
+      ? [Object.assign(el('a', 'All events'), { href: './' })]
+      : listed.length
+        ? [details('Post an event', post)]
+        : [el('h2', 'Post an event'), post]),
   );
   if (gaps.length)
     app.append(
@@ -199,3 +320,6 @@ async function show() {
 }
 
 show();
+setInterval(() => {
+  if (!document.hidden) void show(true);
+}, 5000);

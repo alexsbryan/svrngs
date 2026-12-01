@@ -37,3 +37,34 @@ async fn a_new_build_runs_at_an_invitation_s_address_with_no_reload_by_hand(engi
         "both tabs run build B: {shown:#}"
     );
 }
+
+in_both_engines!(
+    /// **A new build reaches a computer's group page brought back in front
+    /// with no reload by hand** (web/tests/updates.mjs `focused`): the page
+    /// open under build A's worker, build B deployed, and the window put
+    /// behind another app and in front again, which a browser says with a
+    /// blur and a focus and no `visibilitychange`: the page asks for a new
+    /// worker, which takes it and loads it again, every module it runs
+    /// B's. Red before ui/view.js `onBack`, when only `visibilitychange`
+    /// asked: the page ran A until a reload.
+    a_page_brought_back_in_front_runs_the_new_build
+);
+async fn a_page_brought_back_in_front_runs_the_new_build(engine: Engine) {
+    let seen = drive(
+        engine,
+        "updates.mjs",
+        json!({ "site": site(), "only": ["focused"] }),
+        None,
+    )
+    .await;
+    let focused = &seen["results"][0];
+    eprintln!("{focused:#}");
+    assert_eq!(
+        focused["controlled"], true,
+        "A's worker took the page: {focused:#}"
+    );
+    assert_eq!(
+        focused["lands"], true,
+        "the page runs build B alone, every module: {focused:#}"
+    );
+}

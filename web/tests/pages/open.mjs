@@ -8,6 +8,7 @@
 //
 // Exit 0 with the JSON line; 1 on anything else.
 import { launch, pageAt, serve } from '../page.mjs';
+import { HANG_GUARD_MS } from '../timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
@@ -39,8 +40,9 @@ try {
     navigator.clipboard.writeText = (text) => write((window.__written = text));
   });
   await page.click('#copy');
+  // A hang guard (timing.mjs): load only makes the copy later.
   await page.waitForFunction(() => document.getElementById('copy').textContent !== 'Copy', null, {
-    timeout: 10_000,
+    timeout: HANG_GUARD_MS,
   });
   const seen = await page.evaluate(() => ({
     button: document.getElementById('copy').textContent,

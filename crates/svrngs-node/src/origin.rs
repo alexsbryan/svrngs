@@ -931,7 +931,7 @@ async fn carried(
             service,
             (),
             label.to_string(),
-            std::future::pending(),
+            std::future::pending::<()>(),
         );
     }
     let mut response = Response::new(Body::new(body));

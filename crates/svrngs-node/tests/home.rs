@@ -27,6 +27,8 @@ mod origins;
 )]
 #[path = "common/pair.rs"]
 mod pair;
+#[path = "common/timing.rs"]
+mod timing;
 #[path = "common/unjudged.rs"]
 mod unjudged;
 
@@ -138,9 +140,9 @@ async fn ask(
         .header("content-type", "application/json")
         .headers(lines)
         .body(body);
-    let reply = tokio::time::timeout(Duration::from_secs(30), asked.send())
+    let reply = tokio::time::timeout(timing::HANG_GUARD, asked.send())
         .await
-        .expect("an answer")
+        .expect("an answer inside the hang guard")
         .unwrap();
     let status = reply.status().as_u16();
     let mut head = format!("HTTP/1.1 {status}");
@@ -560,9 +562,9 @@ fn sign_in_stand_in(listener: std::net::TcpListener) {
 async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (_alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -743,9 +745,9 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
 async fn a_header_the_door_adds_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let heads = head_on(&sam, 9002);
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();
@@ -920,9 +922,9 @@ async fn a_header_the_door_adds_is_given_on_the_home_page() {
 async fn the_apps_account_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let jellyfin = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = jellyfin.local_addr().unwrap().port();
     sign_in_stand_in(jellyfin);
@@ -1055,9 +1057,9 @@ fn walkdir(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
-    tokio::time::timeout(Duration::from_secs(30), sam.round())
+    tokio::time::timeout(timing::HANG_GUARD, sam.round())
         .await
-        .expect("Sam's computer hears it lets Sam in");
+        .expect("Sam's computer hears it lets Sam in, inside the hang guard");
     let _kept = head_on(&sam, 9001);
     let at = lend::lends_dir(sam_dir.path());
     std::fs::create_dir_all(&at).unwrap();
@@ -1166,6 +1168,111 @@ async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
     assert_eq!(limit(), None, "no longer lent");
     let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
     assert_eq!(listed["lent"], serde_json::json!([]), "{listed:#}");
+    sam.net().close().await;
+    alex.net().close().await;
+}
+
+/// **A limit that would pause sharing asks first** (svrn-docs
+/// rings/current/LENDER_HOLD.md §3.10). Sam lends `shelf` to four at once
+/// and says "I'm using it" from the home page; `GET /lent` says he keeps
+/// one place, and what a hold would do. A limit of 1, or none, would pause
+/// sharing: each is answered with the words that ask, and nothing is
+/// written until his yes. Back to four, from a pause, just applies; done,
+/// any limit just applies. An end already past is refused, 400, saying to
+/// pick a later one (the page's instant taken when the row was drawn).
+/// Planted, each watched failing: the limit's arm writing before it asks;
+/// an end already past written and answered 204.
+#[tokio::test]
+async fn a_limit_that_would_pause_sharing_asks_first() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = alex_lets_sam_in(alex_dir.path(), sam_dir.path()).await;
+    let _kept = head_on(&sam, 9002);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": 9002, "kind": "books", "limit": 4, "groups": [NS] });
+    std::fs::write(at.join("shelf.json"), svrngs_node::node::approving(&body)).unwrap();
+    let name = lend::LendName::parse("shelf").unwrap();
+    let limit = || {
+        lend::read(sam_dir.path(), &name)
+            .unwrap()
+            .unwrap()
+            .terms
+            .limit
+            .map(|n| n.get())
+    };
+    let (browser, home) = (
+        &Browser::of(&sam),
+        format!("svrngs.localhost:{}", sam.api_addr().port()),
+    );
+    let own =
+        format!("Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{home}\r\n");
+    let post = async |to: &str| {
+        ask(
+            browser,
+            "POST",
+            &home,
+            "/lent",
+            &own,
+            &format!(r#"{{"lend":"shelf",{to}}}"#),
+        )
+        .await
+    };
+
+    let past = post(r#""to":{"mine":{"at":1}}"#).await;
+    assert_eq!(past.status, 400, "an end already past: {}", past.body);
+    assert!(past.body.contains("Pick a later one"), "{}", past.body);
+    assert_eq!(post(r#""to":{"mine":"done"}"#).await.status, 204);
+    let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
+    let row = &listed["lent"][0];
+    assert_eq!(
+        row["mine"],
+        serde_json::json!({ "back": "done", "held": { "place": 3 } }),
+        "{listed:#}"
+    );
+    assert_eq!(
+        row["holds"],
+        serde_json::json!({ "place": 3 }),
+        "{listed:#}"
+    );
+    for to in [r#""to":{"limit":1}"#, r#""to":{"limit":null}"#] {
+        let asked = post(to).await;
+        assert_eq!(asked.status, 200, "{to}: {}", asked.body);
+        assert_eq!(
+            asked.json()["confirm"],
+            "This pauses sharing while you use it.",
+            "{to}"
+        );
+        assert_eq!(limit(), Some(4), "{to}: nothing written before the yes");
+    }
+    assert_eq!(post(r#""to":{"limit":1},"pauses":true"#).await.status, 204);
+    assert_eq!(limit(), Some(1));
+    assert_eq!(
+        post(r#""to":{"limit":4}"#).await.status,
+        204,
+        "a pause to one place just applies"
+    );
+    assert_eq!(limit(), Some(4));
+    assert_eq!(post(r#""to":{"mine":null}"#).await.status, 204, "done");
+    assert_eq!(
+        post(r#""to":{"limit":1}"#).await.status,
+        204,
+        "no hold, nothing to ask"
+    );
+    let none = ask(
+        browser,
+        "POST",
+        &home,
+        "/lent",
+        &own,
+        r#"{"lend":"pad","to":{"mine":"done"}}"#,
+    )
+    .await;
+    assert_eq!(
+        none.header("x-svrngs-refused"),
+        Some("unlent"),
+        "{}",
+        none.body
+    );
     sam.net().close().await;
     alex.net().close().await;
 }

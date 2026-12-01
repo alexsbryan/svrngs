@@ -41,7 +41,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::{browsers, relay_url, repo, Engine};
-use crate::people::{late, sees, Browsers, Person, Scene};
+use crate::people::{sees, Browsers, Person, Scene};
 
 /// What Ana puts after the prompt.
 const WORDS: [&str; 3] = ["haunted", "lasagna", "situation"];
@@ -257,12 +257,11 @@ pub(crate) async fn shows(who: &Person, origin: &str, want: &[&str]) {
     }
     let (now, syncing) = board(who, origin).await;
     let log = who.log();
-    late(format!(
+    panic!(
         "{}'s fridge shows {now:?}, syncing {syncing}, never {want:?} synced; its log is {}",
         who.name,
         log.display()
-    ))
-    .await
+    )
 }
 
 scene!(
@@ -323,10 +322,7 @@ async fn magnets_lid(engine: Engine) {
         .await;
     eprintln!("Cy's phone: {moved:#}");
     if moved["failed"] == true {
-        late(format!(
-            "Cy's phone didn't move {CY_S} within its bound: {moved:#}"
-        ))
-        .await;
+        panic!("Cy's phone didn't move {CY_S} within its bound: {moved:#}");
     }
     shows(&bo, &at_bo, &[ANA_S, CY_S]).await;
 

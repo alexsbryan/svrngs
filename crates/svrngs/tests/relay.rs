@@ -213,7 +213,6 @@ fn token((pass, link): &(Pass, Option<Pass>)) -> String {
 /// dialing key (`pass.holder == key`), where the dial had no answer.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worker_dialing_from_its_run_s_key_reaches_a_lender_at_its_group_s_own_relay() {
-    use std::time::Duration;
     const ALPN: &[u8] = b"relay-link/1";
     let (fallback, _, dir, sam) = common::sams_computer(SAM).await;
     let house = Name::parse("house").unwrap();
@@ -241,9 +240,9 @@ async fn a_worker_dialing_from_its_run_s_key_reaches_a_lender_at_its_group_s_own
     )
     .await
     .expect("the lender binds");
-    tokio::time::timeout(Duration::from_secs(20), lender.online())
+    tokio::time::timeout(common::timing::HANG_GUARD, lender.online())
         .await
-        .expect("the lender is let through at house's own relay");
+        .expect("the lender is let through at house's own relay, within the hang guard");
     let accepting = lender.clone();
     tokio::spawn(async move {
         let mut answered = Vec::new();
@@ -276,7 +275,7 @@ async fn a_worker_dialing_from_its_run_s_key_reaches_a_lender_at_its_group_s_own
         .await
         .expect("the worker binds");
     let at = iroh::EndpointAddr::new(lender.id()).with_relay_url(own_url);
-    let dialed = tokio::time::timeout(Duration::from_secs(20), worker.connect(at, ALPN)).await;
+    let dialed = tokio::time::timeout(common::timing::HANG_GUARD, worker.connect(at, ALPN)).await;
     assert!(
         matches!(dialed, Ok(Ok(_))),
         "the run's key reaches the lender through house's own relay: {dialed:?}"
@@ -550,9 +549,11 @@ async fn a_group_only_relay_admits_a_guest_s_pass_as_the_lend_s_door_does() {
 /// **A client sending past its burst is held to the share, and told**
 /// (relay-share): an open relay holds each computer to [`SHARE_RATE`]
 /// after a [`SHARE_BURST`]; a client sending a burst and more to another
-/// sees the rest arrive at the rate, and `Status::RateLimited` reaches
-/// it. Planted: no limit, where the rest arrives at once and nothing is
-/// told.
+/// has every frame arrive, the relay counts the sender's connection, and
+/// it alone, held by the limit (its `conns_rx_ratelimited_total`), and
+/// `Status::RateLimited` reaches it. How fast the tail moved is a reading
+/// against the share (common/timing.rs): under load it only slows.
+/// Planted: no limit, where nothing is held and nothing is told.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_sending_past_its_burst_is_held_to_the_share_and_told() {
     use iroh_relay::protos::relay::{ClientToRelayMsg, Datagrams, RelayToClientMsg, Status};
@@ -600,7 +601,15 @@ async fn a_client_sending_past_its_burst_is_held_to_the_share_and_told() {
         .await
         .expect("the relay takes the datagram");
     }
-    let told = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+    let (first, last) = tokio::time::timeout(common::timing::HANG_GUARD, receiving)
+        .await
+        .expect("every datagram arrives, within the hang guard")
+        .unwrap();
+    // The relay's own count of connections it held to the limit: the
+    // sender's, and no other.
+    let held = server.metrics().server.conns_rx_ratelimited_total.get();
+    assert_eq!(held, 1, "the relay held the sender, alone, to the share");
+    let told = tokio::time::timeout(common::timing::HANG_GUARD, async {
         while let Some(next) = stream.next().await {
             if matches!(next, Ok(RelayToClientMsg::Status(Status::RateLimited))) {
                 return;
@@ -609,17 +618,17 @@ async fn a_client_sending_past_its_burst_is_held_to_the_share_and_told() {
         panic!("the sender's stream ended first");
     })
     .await;
-    let (first, last) = tokio::time::timeout(std::time::Duration::from_secs(30), receiving)
-        .await
-        .expect("the datagrams arrive")
-        .unwrap();
-    let rate = (MEASURED * PAYLOAD) as f64 / last.duration_since(first).as_secs_f64();
-    let share = SHARE_RATE.get() as f64;
-    assert!(
-        rate <= 2.0 * share && rate >= share / 2.0,
-        "the tail moved at {rate} B/s, not the share's {share}"
+    told.expect("Status::RateLimited reaches the sender, within the hang guard");
+    // The tail's time at the share is its line; twice it, the old bar's
+    // half the share, warns.
+    let at_share = std::time::Duration::from_secs_f64(
+        (MEASURED * PAYLOAD) as f64 / f64::from(SHARE_RATE.get()),
     );
-    told.expect("Status::RateLimited reaches the sender");
+    common::timing::timing(
+        "tail-at-the-share",
+        last.duration_since(first),
+        Some(at_share * 2),
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

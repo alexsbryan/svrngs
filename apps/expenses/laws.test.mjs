@@ -109,7 +109,7 @@ export const LAWS = {
       differ(acts, JOURNAL, 'the acts before and after a fold')
     );
   },
-  /** A second act of a keyed kind, with the same author, op and day, changes nothing. */
+  /** A repeated act changes no visible answer. Only its own ID can be added to undo targets. */
   idempotence(app) {
     for (const [i, a] of JOURNAL.entries()) {
       if (!KEYED.has(a.op.kind)) continue;
@@ -118,11 +118,15 @@ export const LAWS = {
         { ...a, id: `${a.id}-again`, ts: a.ts + 1 },
         ...JOURNAL.slice(i + 1),
       ];
-      const why = differ(
-        fold(app, JOURNAL),
-        fold(app, doubled),
-        `the fold with ${a.id} once and twice`,
-      );
+      const single = fold(app, JOURNAL);
+      const repeat = fold(app, doubled);
+      for (const [key, payment] of Object.entries(repeat.settled)) {
+        if (!payment.ids?.includes(`${a.id}-again`)) continue;
+        if (!single.settled[key]?.ids.includes(a.id))
+          return 'a duplicate was filed under another payment';
+        payment.ids = payment.ids.filter((id) => id !== `${a.id}-again`);
+      }
+      const why = differ(single, repeat, `the fold with ${a.id} once and twice`);
       if (why) return why;
     }
     return null;

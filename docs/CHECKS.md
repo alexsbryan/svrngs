@@ -18,7 +18,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a browser decodes a lent film | `cargo test --test browser playback:: && cargo test --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::` (check.sh `playback`) | Actual Chromium and WebKit media decoders, and Jellyfin's player on the night scene's TV through a lend's worker; the one place a test waits on playback |
 | That a film's bytes arrive over the relay after its WebRTC channel closes | `cargo test --quiet --workspace --test browser -- --skip playback::` (check.sh `browser`) | Chromium and WebKit: selected WebRTC path, observed channel close, lender trace switching to the relay, and exact range and digest. Time is logged, with a hang guard on the fetch. |
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
-| First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real Chromium home pages, two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
+| First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
@@ -37,7 +37,18 @@ system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's 
 test finds what it needs on `PATH` or by an environment variable the image
 sets. On another computer, a step whose test finds something missing says
 never-ran with what was missing and how to get it, and the check exits 1
-on it: an absence is never a pass.
+on it: an absence is never a pass. A step's time short of its limit is
+none of these verdicts: it is a row on the scoreboard ("The scoreboard", below), which warns
+and never fails.
+
+On a Mac it exits 0 when every step a Mac can judge passes. It takes
+`.nvmrc`'s Node from nvm when the shell's is another, and says so.
+`keeper e2e` judges systemd's units, which are Linux's: on a Mac it is
+said `could-not-judge`, with that reason, and the gate image judges it.
+The model's tests want llama-server on `PATH` and `SVRNGS_CLUB_MODEL`
+naming the model: set once for a computer in `.cargo/local.toml`, which
+git ignores (`.cargo/config.toml` says how); without them they are
+never-ran.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
@@ -47,6 +58,109 @@ The complete gate also runs Node integration and the apps' tests.
 `--touched` is a conservative regression selector, not an excuse to erase
 another session's work. Unknown reach still runs the complete tier. Shared
 instrument changes are held to all their consumers. The whole gate remains the gate.
+
+### A known failure
+
+A behaviour watched wrong and not yet fixed keeps its test, asserting what
+is right, run and said, never passed: a Node law as node:test's `todo`
+(its failure fails no run, and node prints it under `todo`), a Rust test
+`#[ignore]`d with "known failure" in its reason and its `docs/seams.tsv`
+row `ignored`, run by name with `--ignored`. The fix's commit drops the
+mark.
+
+### Times are readings
+
+A test claims that a thing happens, never how soon (the operator,
+2026-11-30: a time under load is a warning at most). It waits for it
+inside a hang guard, one constant a harness, far past anything load
+reaches (`HANG_GUARD`, 120 s, in `crates/svrngs-node/tests/common/timing.rs`;
+`HANG_GUARD_MS` in `web/tests/timing.mjs`), or under a product interval
+that bounds the claim, by name. How long it took is said in one form,
+
+    TIMING <test> <what> <seconds>s (line <bar>s)[ WARNING over its line]
+
+on stdout and appended to `target/timings/<step>.txt` for a scoreboard to
+read across runs; `(line …)` is the product's own bar where it has one,
+and over it the line warns and nothing fails. A read a loaded host could
+not judge (an awake computer slower than its answer's bound) is read
+again, then said could-not-judge through `common/unjudged.rs`, never
+failed.
+
+### The group of 25
+
+check.sh's `group of 25` holds a group's core size (svrn-docs
+rings/current/RING_OF_25.md §3): 25 real nodes in one process over
+loopback, 5 asleep, in release, each workflow a test in
+`crates/svrngs-node/tests/scale.rs` run by name. N and the asleep are
+constants in `tests/common/ring_of_25.rs`, never read from the
+environment, so every run asserts the
+same counts; times and bytes are printed as `RING` readings and never
+asserted, and the only waits are the product's own. A read that names an
+awake computer unanswered, slower than node.rs `ANSWER_WITHIN` (3 s) as
+one is now and then on a loaded host, judges nothing of it: it is read
+again, three reads at most, and then the claim it stands for is said
+could-not-judge (scale.rs `judged_read`), never failed. Unheard, refused
+and older are answers, so a read naming them is judged. So with a lone
+round that reached fewer awake computers than it dialled, a dial past
+dial.rs `DIAL_WITHIN` (scale.rs `dials_missed`; each recorded one read
+`unreachable` exactly its asleep), and with the browser's home page,
+shown again while it draws an awake person "did not answer". Every round is one the
+test runs, each computer's own loop stopped, so a count of exchanges is
+those rounds, not what a stored act wakes in the product (node.rs
+`on_write`). A join with its admitter away right after it (W2) is heard
+when the admitter is back: until then every awake round moves no act, and
+the admitter's one round on return carries it to all. Its tests cross Q, P
+and C (a read's 3 s for each ask): `fragile`, so the touched tier never
+runs them. Its counts and one day's readings, to compare a run against,
+are in `demo/runs/group-of-25/2026-11-30/README.md`.
+
+A home page on a group of 25 (W6) needs a browser, so it is the `browser`
+step's, which runs every test of that target with no list to keep and
+builds in debug beside the page and Playwright it already has; the `group
+of 25` step names its tests and counts their readings, and its release
+build has no browser. `crates/svrngs-node/tests/browser/group_of_25.rs`
+stands up the same group, 25 nodes in the test's process at the step's
+relay on 127.0.0.1, the last 5 asleep, each computer's own loop stopped;
+web/tests/group-of-25.mjs reads the group's page in Chromium. It holds, in
+the page's words and counts: one member's door with all 25, the 20 awake
+"on now" and the 5 asleep "did not answer", the 5 named in the index's one
+line; a 26th computer let in by a link while that page is open, drawn on
+once the page is shown again, the act the page reads again on
+(ui/view.js `onBack`), as nothing else makes it read when no computer it
+asks is unheard; the joiner's own page, which says computers have not
+heard of it until the admitter's one round, then reads again by itself
+(group-reading.js `later`) until it draws the 20 awake and itself on and
+the 5 off; and the words of the group's page outside its lists' cells the
+same at 25 and at 26 people. Its waits are hang guards that say what the
+page showed; `fragile` (B, Q, R, P, C).
+
+### The interface's record
+
+A commit that changes what a person types or reads of the command says so
+on a line of its message, `Interface: <what changes, for whom>`. The
+commit-msg hook refuses one without it, the `interface` step holds every
+commit since the last release's tag to it, and `scripts/release.sh sign`
+prints the changes and their lines before the passphrase
+(`scripts/interface_check.py --page`). History starts at the commit that
+made the check: what came before is shown on the page, never broken.
+
+What is held is three files, `HELD` in the script, each narrow enough that
+a change to it is a change a person sees:
+
+- `crates/svrngs/src/help.txt`, the verbs and flags `svrngs --help` says,
+  which `tests/words.rs` holds the parser to.
+- `crates/svrngs/src/refusal.rs`, why the command stops, in a person's
+  words, and each stop's exit code.
+- `crates/svrngs-node/src/update/refusal.rs`, why `svrngs update` stops,
+  and whether that is exit 1 or 3.
+
+cli.rs and update.rs are not held: their refusals moved out so the rest,
+hundreds of commits to the parser and the updater, needs no line. So the
+record does not see a flag the parser takes and the help never names, a
+verb `tests/words.rs`'s list leaves out, what a verb prints when it
+succeeds (cli.rs `Said`), refusals in other files (share.rs, the node's
+api.rs, `install.sh`), or the node's routes and pages that apps rely on.
+Those change with no line.
 
 ### The touched tier
 
@@ -76,6 +190,41 @@ one after another is most of `tests`: 104 s at a load of 35, of which 41 s the
 browser binary's one deterministic test, which builds the page. Before, the
 change reached every slow step, about 25 min.
 
+### The scoreboard
+
+A time is logged, not asserted (the operator, 2026-11-30: "If we need
+timings we log them throughout the whole suite and look at them like a
+scoreboard with percentiles. Failures are significant; under load we can hit
+warnings; most of the time we should be green."). Every step check.sh runs,
+`--fast` included, appends a row to `target/scoreboard/runs.tsv`, which git
+ignores: when the run began (UTC), the commit, the host, the 1-minute load
+at the step's end, the step, its verdict and its seconds. Beside it goes a
+`reading` row for each line of the step's output of the form `TIMING <test>
+<what> <seconds>s (line <bar>s)`, which a test prints for a time it no
+longer asserts (the line part is optional), and for the ceiling canary's
+`CEILING idle round` reading.
+
+A whole or `--touched` run ends with `python3 scripts/scoreboard.py`, the
+board: each step of that run, and each reading only when it warns, its
+seconds beside the p50 and p95
+of the same host's earlier passing rows of that name, n, and the load. A row
+past p95, or a reading past its own line, says `WARNING`; under 5 earlier
+rows it says `no history` and judges nothing against p95. Run it by hand for
+the last run, or with `--all` for every name's percentiles on this host,
+readings too.
+
+A warning fails nothing: the board always exits 0 with a file to read. It
+is a question for a person (was the host loaded? did this commit slow
+it?), and a run that is green most of the time is the bar. A failure is a
+claim the code broke, so a time belongs in a test's assertion only when
+missing it is a fault whatever the host's load; otherwise it is a reading
+here. A step's limit (`slowest` in check.sh) is still a constant, since a
+fresh clone has no history. When a person sets a limit or a test's line from
+the board, they copy what they read (`scoreboard.py --all`, and the rows it
+rests on) into `demo/runs/scoreboard/<date>/README.md` with the host and
+why, and cite it where the number lives, as the step limits cite
+`demo/runs/step-limit/`.
+
 ## The release tier
 
 ### First use and ordinary updates
@@ -88,11 +237,11 @@ The source audit found these separate checks and field gaps:
 | What a newcomer expects | Evidence in the gate | What still needs field evidence |
 |---|---|---|
 | One install line, no `sudo`, the browser opens, and there's a way back | `install.rs`: founder install, browser bootstrap and interrupted join recovery; `web/tests/release*.test.mjs`: signed bootstrap and release handoff | Clean Mac and Linux machines, including a Mac without `gpg`; find and use the launcher in a fresh login session. The audit found the install prerequisite only in the guide; it is now in the README too. |
-| Make the group, paste the invite into chat, and join under your own name | `upgrade/journey.rs`: make, Copy read back from Chromium's clipboard, paste and join as the friend; `install.rs`: computer arrival retries with one admission; `scenes/life.rs`: phone join and first open | Find the right arrival path from the real chat app, especially Safari vs. iPhone Home Screen and computer join vs. browser join. |
+| Make the group, paste the invite into chat, and join under your own name | `upgrade/journey.rs`: make, Copy read back from Chromium's clipboard (in WebKit, which refuses a test's read, the link the page hands to `writeText`), paste and join as the friend; `install.rs`: computer arrival retries with one admission; `scenes/life.rs`: phone join and first open | Find the right arrival path from the real chat app, especially Safari vs. iPhone Home Screen and computer join vs. browser join. |
 | Lend one running thing to the people you chose; the friend opens it as themselves | The upgrade journey uses discovery, audience review and an actual HTTP app that observes the friend's name and key. `scenes/life.rs` also checks denial after removal; `scenes/films.rs` uses a real media app. | Can a lightly technical host find the right program and recognize who has access? Does a friend know what to do when the host's computer is asleep? |
 | Files and useful addresses survive; friends needn't update in lockstep | The upgrade journey checks file bytes on both disks, then a new file crossing back after one computer updates, and reopens the original bookmark with the same app-observed identity. `scenes/life.rs` separately checks serving files from another member's copy when one computer stops. | Two machines on separate networks, the actual shared directory in the file manager, a physical sleep/wake, and a previously joined phone opening its saved page after the update. |
 | A group keeps state made in its apps | `scenes/money.rs` exercises the shared record; `scenes/magnets.rs` keeps a sentence across a same-build restart; `scenes/mixed.rs` checks the boundary between clients that do and don't support app databases. | A real carried app with saved edits across a candidate update and the old friend still in the group. The first-use journey checks files and lends, not an app database migration. |
-| An update refuses a bad download, says what happened and leaves a retry; a good one reloads home without a second command | Real `/update`, signed manifest with substituted archive followed by the correct archive, restart on exit 75, installed binary hash and automatic reload. The archive/key are fixtures; the native updater and checks are real. Package ownership and rollback protections are covered separately in `svrngs-node/tests/update.rs`. | Exact release artifacts and real launchd/systemd restart; an Arch package tells people who updates it and does not offer self-update; try the failed-download copy with a newcomer. |
+| An update refuses a bad download, says what happened and leaves a retry; a good one reloads home without a second command | Real `/update`, signed manifest with substituted archive followed by the correct archive, restart on exit 75, installed binary hash and automatic reload. The archive/key are fixtures; the native updater and checks are real. Package ownership and rollback protections are covered separately in `svrngs-node/tests/update.rs`. The terminal's `svrngs update` of this build: `upgrade/main.rs` puts a release signed by the tests' key in place and runs it as `svrngs restart`; `upgrade/journey.rs` `a_home_page_left_open_comes_back_after_svrngs_update` with a home page open; `tests/updating.rs` refuses a release the release key did not sign (exit 1) and says a page that does not answer could not be judged (exit 3), nothing replaced; `words.rs` decides its words and restart with no download. | Exact release artifacts and real launchd/systemd restart; an Arch package tells people who updates it and does not offer self-update; try the failed-download copy with a newcomer. |
 
 The browser journey skips the shell installation itself: the test lays out
 two scratch installs, then uses the home pages. Run it on the exact candidate
@@ -169,16 +318,16 @@ catalog; the old page-laws glob had not covered it.
 | `browser/opens.rs::the_open_says_what_an_app_does_in_one_wording` | Direct question contract | Four exact examples; both pages call the shared formatter |
 | `browser/main.rs::the_index_s_row_is_judged_once_for_both_pages` | Direct question contract | Full/on results; neither page owns competing full/sign-in rules; both call opens |
 | `browser/main.rs::a_lends_alias_never_collides_within_a_group` | Direct question contract | Namesake/device distinctions, one carried copy, UTC+14/UTC-11 equality and all nine exact/ambiguous lookup results |
-| `browser/main.rs::film_seeks_by_load` | `seek_judgment` Rust target | All three original calibration tests, including missing measurements, unknown load, 5,000 ms boundary and actual refusal/abstention distinction |
+| `browser/main.rs::film_seeks_by_load` | `seek_judgment` Rust target | A seek with no time, or an unreadable page, fails naming each; seeks that played again pass however long they took, past 5,000 ms included |
 | Isolated phrase/vector, provider-failure and rejected-ingress cases from resolver tests | Direct resolver contract | Original assertions and actual signature bytes; rejected ingress makes zero store calls |
 | Resolver lifecycle/consumption/limits/expiry/restart | Node integration | Actual Redis and original Lua, concurrent races, before/after write faults, AOF restart and timeout behavior |
 | Page server stylesheet check | Node integration | Real HTTP content type and WebKit computed style; not merely a string or stub |
-| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek again within 5 s judged by `seeks_judged`, and each play and seek playing on 2 s past where it started, not ended; a miss past `load::BUSY` could-not-judge; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
+| `browser/main.rs` runtime test's play, three seeks and play again after the worker stops | `browser/playback.rs::a_lent_film_plays_and_seeks_under_its_worker`, both engines, check.sh `playback` | Each seek playing again within the hang guard, judged by `seeks_judged`, how long a TIMING reading against Demo A's 5 s; each play and seek playing on 2 s past where it started, not ended; Chromium's worker stopped and run again; the `<video>`'s ranges at most 2 MiB naming bo (#53) |
 | Plays in the runtime, the no-store hand-over test and guests.rs (the runtime's own film test retired: its ranges, bounding and refusal marks are `lend-worker.test.mjs`'s laws, its bytes `door::a_range_is_served_206_and_416_through_the_door_sha_exact`'s) | `main.rs::film_answered`: the film's first MiB through the lend's worker, 206, `video/mp4`, its part named, sha-exact, before and after the worker stops | Every non-playback assertion of each test; the hand-over's trace read after the worker has answered |
 | films scene's play, Demo A's seeks and the other's watch | person.mjs `streamed`: each person's own film's stream, 200/206 `video/*`, from their own computer's lend address; seeking's bar is `playback.rs`'s, Demo A's numbers its recorded instrument's (check.sh `pair`) | Signed in as themselves, devices apart, Sam's password in nothing received, the token plant |
 | holyarrs H5's play, `seek(50)` and Jellyfin's now-playing | `streamed` through Bo's lend, by its worker on the phone, not Jellyfin's own address; `/Sessions` names Bo | H1-H4, H6-H8 |
-| night scene's TV playing within three minutes, paused and sought from Ana's phone within 10 s | `night.rs::night_played`, check.sh `playback`; `night` in the scenes step asserts the TV received Ana's film from the room's address, 200/206 `video/*`, and asked nothing else off it but jellyfin-web's Chromecast sender script | Quick Connect sign-in as the room, nobody made an account, the bars' could-not-judge past `BUSY` (people.rs `late`) |
-| `conformance.rs` canary's `seeks` route | `conformance.rs::seeks_back_to_back`, both ways and engines, check.sh `playback` | Chromium a gate with load could-not-judge, WebKit a rate kept in `target/seeks-webkit.log`; the canary keeps its other ten routes |
+| night scene's TV playing, paused, sought and played on from Ana's phone, inside the hang guard; how soon a TIMING reading against three minutes and 10 s | `night.rs::night_played`, check.sh `playback`; `night` in the scenes step asserts the TV received Ana's film from the room's address, 200/206 `video/*`, and asked nothing else off it but jellyfin-web's Chromecast sender script | Quick Connect sign-in as the room, nobody made an account |
+| `conformance.rs` canary's `seeks` route | `conformance.rs::seeks_back_to_back`, both ways and engines, check.sh `playback` | Chromium a gate on the last seek playing again within the hang guard, how long a TIMING reading against 5 s; WebKit a rate kept in `target/seeks-webkit.log`; the canary keeps its other ten routes |
 
 Keep these integration checks: actual HTML build/CSP, native ingress/signing,
 per-person accepted code, real folder replication, withdrawals, resource limits,
@@ -362,13 +511,13 @@ Movie Night's startup is B's own: a module held in flight.
 
 | Seam | Contained place | What moves out of everything else |
 |---|---|---|
-| B | the browser step, one test per engine and page: the home page (Chromium, `the_home_page_says_what_it_is_for`), the group's page and joining by link (WebKit, `join_page`), a carried app's signer frame and cookie in both | a page's words and decisions to Node laws over the composed page (`web/tests/pages/enter.test.mjs` composes the group's page, `web/tests/pages/twin.mjs` runs the home page's); node answers to handlers |
+| B | the browser step, one test per engine and page: the home page (Chromium, `the_home_page_says_what_it_is_for`), the group's page and joining by link (WebKit, `join_page`), a carried app's signer frame and cookie in both; and the `upgrade` step's journeys, the home page across a join and an update, each in both, since a Mac's home page opens in Safari (journey.rs `in_both_engines!`) | a page's words and decisions to Node laws over the composed page (`web/tests/pages/enter.test.mjs` composes the group's page, `web/tests/pages/twin.mjs` runs the home page's); node answers to handlers |
 | W | none needed: a scene says whose pages each step leaves, and an error from one is not judged, whatever its words (`web/tests/leaving.mjs`, its law `leaving.test.mjs`) | holyarrs H8's list of messages, gone |
 | M | the `playback` step, as it is | nothing left |
 | Q | `door::a_range_is_served_206_and_416_through_the_door_sha_exact` (bytes cross the door), `accept::a_handler_reads_the_dialers_verified_key_and_no_header_names_another`, `folders::a_change_by_any_member_reaches_another_s_directory` | header rules, refusals and decisions to door.rs's pure functions and to `door::router` in-process; syncing claims to an in-memory transport |
 | R | `default_relay::a_group_s_own_relay_meets_every_member_and_n0_s_is_never_held`, `relay_fallback::a_fresh_contribution_syncs_after_the_public_reach_is_cut`; and the internet in `internet::the_shipped_svrngs_is_met_at_svrngs_s_relay_by_a_second_computer` alone, check.sh's `internet` step: the shipped binary's Sam met at a home at `relay.svrnme.sh`, Bo joining by the link alone, could-not-judge when that relay does not answer iroh before any svrngs runs, or again after one failed | the internet out of every other test (the CLI's and the scenes': harness 8); tier choices to a pure step (tiers.rs), the shipped build's n0 emergency on one wire (`shipped::the_command_as_shipped_meets_at_n0_s_only_while_ours_does_not_answer`) |
 | P | `play::stop_closes_it_and_nothing_listens_while_it_is_off`, and the home page's port probe run alone | ports to injected probes and in-memory upstreams |
-| C | the ceiling canary; `lend_origin::a_lend_s_computer_asleep_is_said_away_within_the_cap` | every other bar to an ordering claim over a fake clock or `now` passed in |
+| C | the ceiling canary, whose claim is its round's account, its processor time a reading against 0.1 s, a warning over it; `lend_origin::a_lend_s_computer_asleep_is_said_away_within_the_cap` | every other bar to an ordering claim over a fake clock or `now` passed in |
 | D | the films scene (Jellyfin), give (podman), `page integration` (Redis) | holyarrs and night's other claims to handlers and fixtures; give's keeper to fakes of Podman |
 
 ### Harnesses missing, smallest production seam first

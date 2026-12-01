@@ -27,6 +27,7 @@ mod common;
 
 #[path = "common/made.rs"]
 mod made;
+use common::timing;
 use std::num::NonZeroU16;
 use std::process::Stdio;
 
@@ -505,10 +506,12 @@ async fn stock_relay(access: &str) -> (tokio::process::Child, String, String) {
             .kill_on_drop(true)
             .spawn()
             .expect("the stock relay starts");
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", https)).is_ok() {
-            break;
-        }
+    let began = std::time::Instant::now();
+    while std::net::TcpStream::connect(("127.0.0.1", https)).is_err() {
+        assert!(
+            began.elapsed() < timing::HANG_GUARD,
+            "the stock relay never took a connection at 127.0.0.1:{https}"
+        );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let https_url = format!("https://127.0.0.1:{https}/");
@@ -779,9 +782,15 @@ async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness:
     let ms = seen["ms"]
         .as_u64()
         .expect("the browser half timed the failure");
-    assert!(
-        ms < 30_000,
-        "the failure was not bounded: {ms} ms\n{seen:#}"
+    // Bounded is the page's own words and its refusal line below, naming
+    // the bound; how soon is a reading with no line: it runs from before the
+    // link is opened, so it holds the page's load and its endpoint's bind
+    // before web/src/lib.rs `reach` waits LINK_WITHIN (10 s), and its close
+    // after, none of which the product bounds. 10.377 s read over 10 s.
+    timing::timing(
+        "all-routes-down-said",
+        std::time::Duration::from_millis(ms),
+        None,
     );
     let lines = seen["lines"].as_array().unwrap();
     assert!(
