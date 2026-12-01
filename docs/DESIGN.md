@@ -3012,7 +3012,8 @@ that names a page origin: no install, no store, the same token. Computers
 run the node — the `svrngs` process on macOS and Linux — and an always-on
 one is the group's meeting point, its port mapped by iroh; relays carry what
 cannot go direct. A TV is reached through a member's computer on its network,
-never by a page (§3, "The room"). Windows waits in PLAN §2. A svrn daemon on the same computer is an optional neighbour for
+never by a page (§3, "The room"). Windows, paused, waits in PLAN §2, where
+the way Keeper would keep a program there is written. A svrn daemon on the same computer is an optional neighbour for
 local AI; it holds no group state.
 
 **A phone's apps open apart from its page.** The page a group's link opens

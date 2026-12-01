@@ -23,13 +23,6 @@ keeps it alive and starts it again; sharing survives its restarts. The queue is
 package of its own in `apps/`; svrngs's half is naming the job and renewing
 its lend. The design is svrn-docs `rings/current/KEEP_IT_RUNNING_RELEASE.md`.
 
-**Native Windows x64, on its own branch** (operator, 2026-11-29: "kick off
-Windows support work in our lean scrappy startup fashion"): issue #6 on
-`windows`. Step 1 ran on a GitHub Windows runner
-(`demo/runs/windows-socket-probe/README.md`); next is a node that builds
-natively, joins and reads, and refuses to lend until `uid.rs` has a Windows
-reader. Its demo is the issue's recorded run from the packaged build.
-
 **Our own relay, on its own branch** (operator, 2026-11-18: "Let's start a
 branch off main and ralph this Plan up"): the queue `ralph/next/relay-commons/`
 on `ralph/relay-commons`. It is the six units of svrn-docs
@@ -581,6 +574,8 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 
 | Waits | Trigger |
 |---|---|
+| Native Windows x64, issue #6 on `windows`, paused (operator, 2026-12-01). **Done:** the node builds, joins, reads, lends and self-updates natively; every Windows suite passes on the runner but the two that drive a browser (`.github/workflows/windows-probe.yml`). **Left:** those two suites, `install.ps1` and the sign-in task (`conhost --headless`), signing, and the issue's recorded run on desktop Windows 11 | the operator resumes it |
+| Keep it running on Windows. **Today** Keeper builds there and refuses, said (`given::Refusal::NotHere`). **The approach**, from `demo/runs/windows-task-restart-probe/`: 1. a per-user Task Scheduler task, a sign-in trigger and a trigger repeating each minute (`IgnoreNew`), since restart-on-failure starts nothing again; `ExecutionTimeLimit` none, since it defaults to 72 h. 2. The task runs a svrngs supervisor that starts the program in a named Job Object and starts it again at once when it ends; the minute's trigger keeps the supervisor. 3. The kept job is that Job Object's members (`IsProcessInJob`), as Linux's is its unit's cgroup, since every task's program is the Schedule service's child; its grant names the task and a hash of its definition. 4. `given.rs` trusts a file whose ACL lets only this account, SYSTEM and Administrators write; Keeper's own files take the profile's ACL. Estimated 500-700 lines, past the #6 pool: a raise | Windows resumes, and the operator sizes it |
 | The milestone economizing's stages 5-6 (svrn-docs `rings/current/ECONOMIZING_PLAN.md`; stages 1-4 are in §1); and where state must be explicit, most critical first (svrn-docs `rings/current/STATE_AND_INVARIANTS.md`). Read from code and history. | The operator places them in §1. |
 | Development-scene helpers to open the scene host, show its status and stop it, with the data-directory distinction explicit. Prefer the scene tooling over a platform-wide registry of arbitrary development nodes; a normal node already holds multiple groups. | The operator queued this for later during the 2026-11-04 onboarding bug bash; resume after the current welcome and portal fixes when development staging is next touched. |
 | an app SDK, a sandboxed fold engine, signed manifests and install acts (QuickJS behind an `Engine` trait was `crates/svrngs-engine`, deleted 2026-10-04 with no user; it is at tag `e0-bot`); and the runner that would carry an app's function to a person's data, its yes to that code at a version — scoped use's spike served its operation from a program its owner runs, as the survey orders (`rings/current/ACL_AND_SCOPED_USE.md` §4: "a subsequent convenience to earn with a real distributed app"; `demo/runs/su/2026-10-09/` §7) | an app needs its state offline on a device that is not its host, or strangers' code runs on members' devices, or an app sends its function to run beside a person's data |
@@ -664,6 +659,14 @@ The grapevine's standing carries are a row after V1 too (GRAPEVINE_DEMO
 | a server app carried from group to group as a pinned recipe, run on a person's computer only after their yes, never supervised by svrngs ("how will we solve the distribution problem if say someone writes a cool app for their neighborhood"; v1 is to clone and run it) | a group asks for a second app that runs as each of its people, counted |
 
 ## 3. Decisions
+
+By the operator, for Windows (issue #6): the sign-in task runs svrngs
+under `conhost --headless` (2026-11-30); a UDP program on IPv6 alone is
+refused, said, and a dual one is reached at 127.0.0.1 (2026-11-30); a
+Windows node stops on Ctrl-Break too, as SIGTERM asks on Unix
+(2026-11-30); Keeper on Windows builds and refuses, then waits (2026-12-01:
+"Just document the approach. I think I'll leave our support here for
+now").
 
 By the operator, 2026-11-18: "the time has come for us to finally host our
 own relays", after due diligence on scale and cost. The result is svrn-docs
