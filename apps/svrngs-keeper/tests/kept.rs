@@ -1,7 +1,9 @@
 //! `svrngs-keeper keep`, `list`, `stop`, `start` and `remove`, against a
 //! stand-in `systemctl` and `loginctl` that record every argv, as host-kit's
 //! own tests drive its install (src/systemd/tests.rs). The real units are
-//! proved on a host by `tests/host.sh`.
+//! proved on a host by `tests/host.sh`. Unix's: Windows keeps nothing yet
+//! (tests/windows.rs).
+#![cfg(unix)]
 
 use std::fs::File;
 use std::os::unix::fs::PermissionsExt;

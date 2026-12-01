@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use super::words::{self, RUN_UNREAD};
+use super::words::{self, RUN_NOT_HERE, RUN_UNREAD};
 use super::{
     plan, step, Availability, Done, Event, Method, Nature, Plan, Return, RunView, Runs, State,
     Terms,
@@ -37,6 +37,10 @@ pub(crate) async fn keeper<'a>(
     view: &RunView,
     args: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<u8>, String> {
+    if cfg!(windows) {
+        tracing::debug!(target: "plan", ?view, "plan: no Keeper runs on Windows yet, so none is asked");
+        return Err(RUN_NOT_HERE.into());
+    }
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err(RUN_UNREAD.into());
     }

@@ -2,15 +2,19 @@
 //! RUST_LOG=debug shows every decision, each refusal with what refused it.
 #![deny(unsafe_code)]
 
+#[cfg(not(windows))]
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+#[cfg(not(windows))]
 use anyhow::Context;
+#[cfg(not(windows))]
 use svrngs_keeper::kept::{self, Places};
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use svrngs_keeper::kept::{Boot, Stored};
+#[cfg(not(windows))]
 use svrngs_keeper::runtime::Name;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use svrngs_keeper::systemd::SystemdUser;
 
 #[cfg(target_os = "linux")]
@@ -76,6 +80,7 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(not(windows))]
 fn places() -> anyhow::Result<Places> {
     let home = std::env::var_os("HOME").context("HOME is not set, so there is no folder to keep cards in")?;
     let var = |k: &str| std::env::var(k).ok();
@@ -106,7 +111,14 @@ fn run(args: &[String]) -> anyhow::Result<()> {
     {
         run_agent(&places()?, &args)
     }
-    #[cfg(not(target_os = "macos"))]
+    // No service manager is asked on Windows: none keeps a program there
+    // yet (issue #6), so nothing is started, said as the node says it.
+    #[cfg(windows)]
+    {
+        tracing::debug!(?args, "keeper: refused, as Windows keeps nothing yet");
+        anyhow::bail!("{}", svrngs_keeper::given::Refusal::NotHere)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         run_card(&SystemdUser::system(), &places()?, &args)
     }
@@ -149,7 +161,7 @@ fn run_agent(places: &Places, args: &[&str]) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn run_card(systemd: &SystemdUser, places: &Places, args: &[&str]) -> anyhow::Result<()> {
     #[cfg(target_os = "linux")]
     let _lock = match args {
@@ -217,7 +229,7 @@ fn lock(places: &Places, key: &str) -> anyhow::Result<std::fs::File> {
     Ok(file)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn keep(systemd: &SystemdUser, places: &Places, card: &str, name: Option<&str>) -> anyhow::Result<()> {
     let mut path = PathBuf::from(card);
     if path.is_dir() {
@@ -250,13 +262,14 @@ fn keep(systemd: &SystemdUser, places: &Places, card: &str, name: Option<&str>) 
     Ok(())
 }
 
+#[cfg(not(windows))]
 fn json(value: &impl serde::Serialize) -> anyhow::Result<()> {
     println!("{}", serde_json::to_string(value)?);
     Ok(())
 }
 
 /// Ask `question` if stdin is a terminal; `None` when it is not.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn terminal(question: &str) -> Option<bool> {
     use std::io::{IsTerminal, Write};
     std::io::stdin().is_terminal().then(|| {

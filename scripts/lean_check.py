@@ -1393,10 +1393,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # UdpUntold taken back: Windows lists a dual socket in IPv4's table too,
 # so an IPv6-only one is UdpOnIpv6 there, as elsewhere (-4). 30,152.
 # Drawn so far: +522. Left: +278.
+# Keeper builds for Windows and keeps nothing there, said by it and by the
+# node, which asks none (+6). 30,158. Drawn so far: +528. Left: +272.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30153,
+    ".": 30159,
 
     "js": 9078,
 

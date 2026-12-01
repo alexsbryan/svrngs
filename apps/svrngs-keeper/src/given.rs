@@ -12,6 +12,7 @@
 //! or root, and writable by nobody else ([`Account::trusts`]). A group's
 //! synced folder is refused outright, since anyone in the group can change it.
 
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -53,6 +54,21 @@ pub enum Refusal {
     Owner(PathBuf),
     #[error("{0} couldn't be read ({1}), so nothing was kept.")]
     Unread(PathBuf, String),
+    /// Windows: who else may change a file is its ACL's to say, which
+    /// Keeper does not read yet (issue #6).
+    #[error(
+        "Keep it running isn't on Windows yet, so nothing was kept: svrngs shares a program here while you run it."
+    )]
+    NotHere,
+}
+
+/// Whether `m` is marked to run: its execute bits on Unix; on Windows, which
+/// has none, a file is, and [`Account::trusts`] refuses first.
+fn marked(m: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    return m.permissions().mode() & 0o111 != 0;
+    #[cfg(not(unix))]
+    return m.is_file();
 }
 
 fn refused<T>(refusal: Refusal) -> Result<T, Refusal> {
@@ -136,6 +152,9 @@ impl Account {
     /// `/etc/group` say. One they don't list has none: its group's write
     /// bit is refused.
     pub fn read() -> Result<Account, Refusal> {
+        if cfg!(windows) {
+            return refused(Refusal::NotHere);
+        }
         let uid = uid()?;
         let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
         let own_group = own_group(&read("/etc/passwd"), &read("/etc/group"), uid);
@@ -146,6 +165,12 @@ impl Account {
     /// `path`, a file or folder, and every folder above it, owned by this
     /// account or root and writable by nobody else: root's sticky folders
     /// (`/tmp`) aside, where nobody may replace another's file.
+    #[cfg(not(unix))]
+    pub fn trusts(&self, _path: &Path) -> Result<(), Refusal> {
+        refused(Refusal::NotHere)
+    }
+
+    #[cfg(unix)]
     pub fn trusts(&self, path: &Path) -> Result<(), Refusal> {
         for at in path.ancestors() {
             let m = std::fs::symlink_metadata(at).map_err(|e| Refusal::Unread(at.into(), e.to_string()));
@@ -243,7 +268,7 @@ pub fn check(
     account.trusts(&folder)?;
     let mut words = words.into_iter();
     let argv0 = words.next().filter(|w| !w.is_empty()).ok_or(Refusal::Empty)?;
-    let runs = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    let runs = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && marked(&m));
     let program = if argv0.contains('/') {
         folder.join(&argv0)
     } else {
@@ -285,7 +310,7 @@ pub fn check(
         if !m.is_file() {
             return refused(Refusal::NotProgram(program, "isn't a file"));
         }
-        if m.permissions().mode() & 0o111 == 0 {
+        if !marked(&m) {
             return refused(Refusal::NotProgram(program, "isn't marked to run (chmod +x)"));
         }
         unsynced(&file, synced)?;

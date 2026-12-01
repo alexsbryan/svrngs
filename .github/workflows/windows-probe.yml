@@ -244,7 +244,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: |
-          cargo test --locked -p svrngs --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-svrngs.txt
+          cargo test --locked -p svrngs -p svrngs-keeper --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-svrngs.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-svrngs.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: svrngs.exe runs
