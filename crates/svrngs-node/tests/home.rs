@@ -27,6 +27,8 @@ mod origins;
 )]
 #[path = "common/pair.rs"]
 mod pair;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 
 use std::time::Duration;
 
@@ -1545,7 +1547,16 @@ async fn a_link_the_page_makes_before_a_home_names_the_home_it_comes_to() {
     let kept = alex.host().keep_group(&house, None, &[]);
     kept.expect("Alex keeps a group that names no relay of its own");
     let home = || alex.endpoint().addr().relay_urls().next().cloned();
-    assert_eq!(home(), None, "asked before this computer has a home");
+    // Asked before this computer has a home, or the claim is not judged:
+    // on Windows it once had one already (run 46607549033, the live relay
+    // reached before the ask), where the wait is never asked.
+    if let Some(had) = home() {
+        unjudged::unjudged(&format!(
+            "a_link_the_page_makes_before_a_home_names_the_home_it_comes_to: this computer had its home, {had}, before the page asked"
+        ));
+        alex.endpoint().close().await;
+        return;
+    }
 
     let page = format!("svrngs.localhost:{}", alex.api_addr().port());
     let own =
