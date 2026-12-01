@@ -44,7 +44,7 @@ function computer(name) {
   const program = join(home, 'launcher', 'svrngs');
   const log = join(home, 'node.log');
   logs.push(log);
-  const cli = async (...args) => (await run(program, args, { env, timeout: 10_000 })).stdout.trim();
+  const cli = async (...args) => (await run(program, args, { env, ...limit })).stdout.trim();
   let starts = 0;
   let failure;
   function start() {
@@ -240,7 +240,7 @@ try {
 }
 
 async function menuBody(menu) {
-  return JSON.parse(await menu.locator('body').innerText({ timeout: 2000 }));
+  return JSON.parse(await menu.locator('body').innerText(limit));
 }
 
 async function update({ sam, bo, host, menu, pizza, s, b, first }) {
@@ -291,7 +291,7 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
   await until(
     'Bo’s original bookmark works after the upgrade, with the same identity',
     async () => {
-      const response = await menu.goto(bookmark, { timeout: 5000 });
+      const response = await menu.goto(bookmark, limit);
       assert.equal(response.status(), 200);
       assert.deepEqual(await menuBody(menu), first);
       assert.ok(menuReads > beforeReopen, 'the old bookmark reaches the app, not a cached page');

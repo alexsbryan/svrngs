@@ -219,7 +219,7 @@ async fn asked(on: &Node, host: &str, method: &str, path: &str) -> (String, Stri
     let text = as_you_in(&mut sock, browser.token(), &text).await;
     sock.write_all(text.as_bytes()).await.unwrap();
     let mut got = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut got));
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
     read.await.expect("an answer").unwrap();
     let got = String::from_utf8_lossy(&got).into_owned();
     let (head, body) = got.split_once("\r\n\r\n").unwrap_or((&got, ""));
@@ -746,24 +746,23 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     // B's answer closes: its reader goes, and the chunks after find it
     // gone (a write to a socket its reader closed fails only after the
     // first, which the peer's reset answers).
+    // Let in is the claim, inside the hang guard; how soon a reading
+    // against 2 s (common/timing.rs).
     drop(on_b);
     let began = std::time::Instant::now();
     let head = loop {
         b_chunks.release();
         let (head, body) = at_origin(c, &label, "GET", "/x").await;
-        if !head.starts_with("HTTP/1.1 503") || began.elapsed() > two {
+        if !head.starts_with("HTTP/1.1 503") || began.elapsed() > super::timing::HANG_GUARD {
             break format!("{head}\n{body}");
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    eprintln!(
-        "limit: C let in {:?} after B's answer closed",
-        began.elapsed()
-    );
     assert!(
         head.starts_with("HTTP/1.1 200"),
         "C, B's answer closed: {head}"
     );
+    super::timing::timing("let-in-after-close", began.elapsed(), Some(two));
 
     let mut on_d = streamed(d, &label).await;
     let d_chunks = origin.stream(1).await;
@@ -1091,6 +1090,123 @@ async fn chat_on_the_real_model_through_a_borrowed_lend() {
     eprintln!("BORROW_CHAT=passed");
 }
 
+/// **A chat reaches llama-server without its conversation's name, its
+/// lender's own too** (`programs/llama-server.txt`, `drops:`): lent as
+/// shipped, the chat page's request through Film Club's link reaches the
+/// service with no `x-conversation-id`, and so does the same request at the
+/// lend's origin on A, carried as its lender's own person (`Who::Own`, said
+/// in the origin's trace), whose `/v1/stream` is kept back too, so the
+/// header would only keep its Stop from ending the answer. Planted, each
+/// watched failing: the row out of the table (both carry it); the door
+/// sparing its lender's own person (A's carries it).
+#[tokio::test]
+async fn a_chat_reaches_llama_server_without_its_conversation_id_its_lenders_own_too() {
+    let (heard, _heard) = heard("origin=debug");
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let made = lent_as_shipped(&world, origin.port());
+    let (b, dir) = member(&world, 40, |_| {}).await;
+    borrow::keep(dir.path(), &made).unwrap();
+    let label = world.label("model");
+    let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
+    let wait = Duration::from_secs(5);
+    for (on, whose) in [(&b, "a friend's"), (&world.a, "its lender's own")] {
+        let (head, _) = sent(on, &label, chat, CHAT.as_bytes(), wait).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{whose}: {head}");
+        let seen = last(&heads);
+        let kept = header_values(&seen, "x-conversation-id");
+        assert!(kept.is_empty(), "{whose}: {seen}");
+    }
+    // A's request reached its door as its lender's own person (origin.rs
+    // `reach`, `Serving::Own`), so the drop holds there too.
+    let traced = String::from_utf8_lossy(&heard.0.lock().unwrap()).into_owned();
+    assert!(
+        traced.contains("origin: this computer's own lend"),
+        "{traced}"
+    );
+}
+
+/// What llama-server's log at `log` says once it says one of `said`, waited
+/// for inside the hang guard; it never saying one is a failure.
+async fn logged(log: &std::path::Path, said: &[&str]) -> String {
+    let read = || std::fs::read_to_string(log).unwrap_or_default();
+    let seen = async {
+        loop {
+            let text = read();
+            if said.iter().any(|s| text.contains(s)) {
+                return text;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let seen = tokio::time::timeout(super::timing::HANG_GUARD, seen).await;
+    seen.unwrap_or_else(|_| panic!("llama-server's log said none of {said:?}: {}", read()))
+}
+
+/// A question llama-server's model answers at length, streamed as the chat
+/// page asks: `ignore_eos` and 2,000 tokens, so it ends at that limit unless
+/// it is stopped, never at the model's choice (a run without them saw the
+/// model stop after 38 tokens, by itself, 0.2 s past the hold).
+const LONG: &str = r#"{"messages":[{"role":"user","content":"Count from 1 to 3000, one number per line, nothing else."}],"stream":true,"ignore_eos":true,"max_tokens":2000}"#;
+
+/// **A hold's cut frees llama-server from a friend's chat** (the operator,
+/// 2026-11-30; `programs/llama-server.txt`, `drops:`). The real model
+/// under llama-server, its page on, lent as shipped; B keeps Film Club's
+/// link and sends the chat page's request, `X-Conversation-Id` and all,
+/// asking for a long answer. Once the model is decoding it, A's lender
+/// holds the lend, begun past its grace, and the door cuts the answer and
+/// closes its connection to the service. llama-server must say `stop:
+/// cancel task` (state, waited for inside the hang guard), never decode on
+/// to the answer's end, which it does with the header carried. How long
+/// the cancel took after the hold is a `TIMING` reading. Never-ran where
+/// the model or llama-server is not here, as `borrow::chat`. Planted,
+/// watched failing: the `drops:` row out of the table (the log says `stop
+/// processing` with no cancel).
+///
+/// `cargo test -p svrngs-node --test door borrow::cut -- --nocapture`
+#[tokio::test]
+async fn cut_by_a_hold_a_friends_chat_frees_llama_server() {
+    let log = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("borrow-cut-llama.log");
+    let up = match crate::model::here() {
+        Ok(model) => llama_with_its_page(&model, &log).await,
+        Err(missing) => Err(missing),
+    };
+    let (_model, port) = match up {
+        Ok(up) => up,
+        Err(why) => return crate::unjudged::never_ran(&format!("door borrow::cut: {why}")),
+    };
+    let world = World::new(|_| {}).await;
+    let made = lent_as_shipped(&world, port);
+    let (b, dir) = member(&world, 40, |_| {}).await;
+    borrow::keep(dir.path(), &made).unwrap();
+    let label = world.label("model");
+    let chat = ("POST", "/v1/chat/completions", CHAT_HEADERS);
+    let asked = sent(&b, &label, chat, LONG.as_bytes(), super::timing::HANG_GUARD);
+    let held = async {
+        logged(&log, &["launch_slot_"]).await;
+        let name = LendName::parse("model").unwrap();
+        assert!(lend::keep_mine(world.dir.path(), &name, None, 0).unwrap());
+        let back = Some(lend::Back::Done);
+        assert!(lend::keep_mine(world.dir.path(), &name, back, unix_now() - 31).unwrap());
+        let began = std::time::Instant::now();
+        let ended = logged(&log, &["cancel task", "stop processing"]).await;
+        super::timing::timing("llama-server-freed-past-the-hold", began.elapsed(), None);
+        ended
+    };
+    let ((head, _), ended) = tokio::join!(asked, held);
+    assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}");
+    let ends = |l: &&str| l.contains("cancel task") || l.contains("stop processing");
+    let ended: Vec<&str> = ended.lines().filter(ends).collect();
+    eprintln!("llama-server: {ended:?}");
+    assert!(
+        ended
+            .first()
+            .is_some_and(|l| l.contains("stop: cancel task")),
+        "llama-server decoded on past the hold's cut: {ended:?}"
+    );
+    eprintln!("BORROW_CUT=passed");
+}
+
 /// `body` sent to the home page's `/lent` on `on` as its page sends it,
 /// `GET` with none: the answer's status and its JSON, `null` for none.
 async fn lent(on: &Node, body: Option<&str>) -> (u16, serde_json::Value) {
@@ -1114,7 +1230,7 @@ async fn paged(on: &Node, route: &str, body: Option<&str>) -> (u16, serde_json::
     let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
     sock.write_all(text.as_bytes()).await.unwrap();
     let mut got = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut got));
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
     read.await.expect("an answer").unwrap();
     let got = String::from_utf8_lossy(&got).into_owned();
     let (head, rest) = got.split_once("\r\n\r\n").unwrap_or((&got, ""));

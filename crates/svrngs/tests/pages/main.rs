@@ -12,6 +12,8 @@ mod harness;
 #[path = "../../../svrngs-node/tests/browser/drive.rs"]
 #[allow(dead_code)]
 mod drive;
+#[path = "../../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 
 // page-open: the phone page opens into its group; the home reads its groups.
 mod open;

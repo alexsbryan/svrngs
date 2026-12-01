@@ -57,10 +57,10 @@ pub(crate) async fn starts(browsers: &mut Browsers, who: &str, lent: &str) -> Ve
 }
 
 /// Who lends the stand-in in `group`, as `who`'s svrngs lists it, once
-/// the list is `want`, within 60 s.
+/// the list is `want`, within the hang guard.
 pub(crate) async fn lenders(who: &Person, group: &str, want: &[&str]) {
     let mut got = Vec::new();
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
         got = (lends["lent"].as_array().into_iter().flatten())
             .filter(|l| l["name"] == "standin")

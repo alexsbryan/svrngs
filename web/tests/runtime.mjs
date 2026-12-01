@@ -33,10 +33,11 @@ import { fetched, held, inApp, launch, pageAt, play, serve } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
-// A play or a seek is waited 15 s for, to play again and then 2 s on:
-// about 1 MB of the test's film, four of the 256 KiB a seek's first part
-// holds (page.mjs `play`).
-const PLAYED = { within: 15_000, on: 2 };
+// A play or a seek is waited for up to the hang guard (timing.mjs), to
+// play again and then 2 s on: about 1 MB of the test's film, four of the
+// 256 KiB a seek's first part holds (page.mjs `play`). How long it took is
+// the Rust half's reading (browser/playback.rs), never a verdict here.
+const PLAYED = { within: HANG_GUARD_MS, on: 2 };
 
 // In the lend's page: a range of `path` at the lend `lend`'s origin, read
 // whole.
@@ -64,10 +65,12 @@ async function range({ lend, path, range }) {
 // (`__svrngsCloseWebrtc`, shim.js) — a wire-side count, so the close
 // lands mid-film however far the page's reading runs behind. The fallback
 // case also observes the actual close; time from close to EOF is diagnostic.
-async function closedFetch({ path, range, after, fallback }) {
+// The read is cut at `hang`, the hang guard, passed in: load only makes it
+// later.
+async function closedFetch({ path, range, after, hang }) {
   const src = document.querySelector('video')?.currentSrc || document.querySelector('video')?.src;
   try {
-    const signal = AbortSignal.timeout(fallback ? 30_000 : 60_000);
+    const signal = AbortSignal.timeout(hang);
     globalThis.__svrngsCloseWebrtc = after;
     const res = await fetch(new URL(path, location.href), { headers: { range }, signal });
     const reader = res.body.getReader();
@@ -176,7 +179,7 @@ try {
   // through (`closedFetch`, webrtc-page).
   const look = (page) => {
     if (args.seeks) return page.evaluate(play, { at: null, ...PLAYED });
-    if (args.close) return page.evaluate(closedFetch, { ...args.close, fallback: args.fallback });
+    if (args.close) return page.evaluate(closedFetch, { ...args.close, hang: HANG_GUARD_MS });
     return page.evaluate(fetched, args.film);
   };
   const first = await look(page);

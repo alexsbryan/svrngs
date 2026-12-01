@@ -7,6 +7,9 @@ use std::{
     time::Duration,
 };
 
+#[path = "../../../crates/svrngs-node/tests/common/timing.rs"]
+mod timing;
+
 #[test]
 fn refuses_every_listen_address_before_writing() {
     for addr in ["0.0.0.0:0", "127.0.0.1:0", "[::1]:0"] {
@@ -48,7 +51,7 @@ fn readiness_needs_an_answer_and_llama_must_finish_loading() {
         let port = listener.local_addr().unwrap().port();
         let serving = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            stream.set_read_timeout(Some(timing::HANG_GUARD)).unwrap();
             let mut reader = BufReader::new(&mut stream);
             let mut line = String::new();
             assert_ne!(reader.read_line(&mut line).unwrap(), 0);
@@ -63,11 +66,14 @@ fn readiness_needs_an_answer_and_llama_must_finish_loading() {
             }
             write!(stream, "HTTP/1.0 {status} test\r\nContent-Length: 0\r\n\r\n").unwrap();
         });
-        assert_eq!(
-            wait_for_answer(port, true, Duration::from_millis(500)),
-            ready,
-            "llama health {status}"
-        );
+        // Ready is waited for inside the hang guard, as load only makes the
+        // answer later; not ready is the 503's answer, read in 500 ms.
+        let within = if ready {
+            timing::HANG_GUARD
+        } else {
+            Duration::from_millis(500)
+        };
+        assert_eq!(wait_for_answer(port, true, within), ready, "llama health {status}");
         serving.join().unwrap();
     }
 }
@@ -100,10 +106,13 @@ fn a_foreign_answer_after_the_busy_check_does_not_verify_run() {
                     *) echo ActiveState={state}; echo ControlGroup={group}
                        echo ExecMainCode=1; echo ExecMainStatus=3 ;;
                 esac ;;
-                enable) touch starting; for i in $(seq 100); do
+                enable) touch starting; for i in $(seq {tries}); do
                     if test -f bound; then exit 0; fi; sleep .02
                 done; exit 1 ;;
-            esac\n"
+            esac\n",
+                    // The stand-in waits for the fixture's bind inside the
+                    // hang guard, 20 ms a look.
+                    tries = timing::HANG_GUARD.as_millis() / 20,
                 ),
             ),
         ] {
@@ -113,15 +122,18 @@ fn a_foreign_answer_after_the_busy_check_does_not_verify_run() {
         }
         let dir = scratch.path().to_owned();
         let serving = std::thread::spawn(move || {
-            let end = Instant::now() + Duration::from_secs(5);
+            let end = Instant::now() + timing::HANG_GUARD;
             while !dir.join("starting").exists() {
-                assert!(Instant::now() < end, "the stand-in manager did not start the unit");
+                assert!(
+                    Instant::now() < end,
+                    "the stand-in manager did not start the unit within the hang guard"
+                );
                 std::thread::sleep(Duration::from_millis(5));
             }
             let listener = TcpListener::bind(addr).unwrap();
             fs::write(dir.join("bound"), "").unwrap();
             let (mut stream, _) = listener.accept().unwrap();
-            stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            stream.set_read_timeout(Some(timing::HANG_GUARD)).unwrap();
             let mut reader = BufReader::new(&mut stream);
             loop {
                 let mut line = String::new();

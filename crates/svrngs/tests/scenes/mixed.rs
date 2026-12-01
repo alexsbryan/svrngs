@@ -35,7 +35,7 @@ use serde_json::{json, Value};
 
 use crate::harness::{repo, Engine};
 use crate::magnets::{asked, carry, put, shows, ANA_S, CY_S};
-use crate::people::{late, Person, Scene};
+use crate::people::{Person, Scene};
 
 /// The last release, which keeps no app database.
 const LAST: &str = "v1.13.3";
@@ -93,12 +93,11 @@ async fn hold(people: &[&Person], group: &str, marks: &[String]) {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         if !lacks.is_empty() {
-            late(format!(
+            panic!(
                 "{}'s copy of the record lacks {lacks:?}; its log is {}",
                 who.name,
                 who.log().display()
-            ))
-            .await;
+            );
         }
     }
 }
@@ -158,13 +157,12 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
     let log = traced_since(who, from);
     let rounds = ended(&log);
     if rounds.len() < 2 {
-        late(format!(
+        panic!(
             "{}'s computer ended {} rounds in two minutes past Ana's move, not two; its log is {}",
             who.name,
             rounds.len(),
             who.log().display()
-        ))
-        .await;
+        );
     }
     for round in &rounds {
         let (reached, failed) = (
@@ -220,19 +218,18 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
 /// Within a minute, `who`'s copy at `origin` answers `read` with `want`'s
 /// rows; else the scene is late, saying what it answered.
 async fn rows(who: &Person, origin: &str, read: &Value, want: &Value) {
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         if &asked(who, origin, read.clone()).await["rows"] == want {
             return;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let now = asked(who, origin, read.clone()).await;
-    late(format!(
+    panic!(
         "{}'s copy answers {now}, never {want}; its log is {}",
         who.name,
         who.log().display()
-    ))
-    .await
+    )
 }
 
 /// `who`'s computer traced, past `from` bytes of its log, the files of
@@ -269,8 +266,7 @@ mod mixed {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "a release's recorded run (docs/DESIGN.md §7): last-release.sh, then this by name with --ignored"]
     async fn chromium() {
-        let played = super::mixed(crate::harness::Engine::Chromium);
-        crate::people::judged("mixed-chromium".into(), played).await
+        super::mixed(crate::harness::Engine::Chromium).await
     }
 }
 async fn mixed(engine: Engine) {

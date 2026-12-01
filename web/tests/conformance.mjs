@@ -149,7 +149,7 @@ async function realm(page) {
   const n = policies.push(policy) - 1;
   const probe = await context.newPage();
   await probe.goto(`http://127.0.0.1:${realms.address().port}/${n}/`);
-  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: 30_000 });
+  await probe.waitForFunction(() => document.title !== 'realm', null, { timeout: HANG_GUARD_MS });
   const said = await probe.title();
   await probe.close();
   return { ok: said === 'EvalError', saw: `${said} under ${policy}` };
@@ -228,24 +228,27 @@ try {
   };
   // The lend's own scripts answered 404 end `ready` at once, by address:
   // the canary's checks would never run, and waiting says nothing more.
+  // Kept in `gone`, since a script is asked for while the document loads,
+  // before `ready` is waiting.
   let lost = () => {};
+  let gone = null;
   let label = '';
   context.on('response', (r) => {
-    if (r.status() === 404 && r.request().resourceType() === 'script' && r.url().includes(label))
-      lost(
-        new Error(
-          `the lend's script ${r.url()} answered 404, ${r.fromServiceWorker() ? 'by' : 'not by'} the worker`,
-        ),
+    if (r.status() === 404 && r.request().resourceType() === 'script' && r.url().includes(label)) {
+      gone = new Error(
+        `the lend's script ${r.url()} answered 404, ${r.fromServiceWorker() ? 'by' : 'not by'} the worker`,
       );
+      lost(gone);
+    }
   });
   const ready = () =>
     Promise.race([
       page.waitForFunction(() => window.conformance, null, { timeout: 60_000 }),
-      new Promise((_, no) => (lost = no)),
+      new Promise((_, no) => (gone ? no(gone) : (lost = no))),
     ]);
   const out = {};
   for (const lend of args.lends) {
-    label = lend.label;
+    [label, gone] = [lend.label, null];
     if (phone) {
       await page.goto('about:blank');
       await page.goto(`${pageOrigin}#${args.token}`);

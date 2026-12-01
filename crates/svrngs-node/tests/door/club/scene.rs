@@ -49,6 +49,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use super::super::{actor_of, header_values, pass, signing, unix_now};
 use super::one_connection::{Asked, Held};
 use super::rings::{Ring, Rings, ELI, FILM_KEY, KIM, MEI, NORA, WALLER_KEY};
+use crate::timing::HANG_GUARD;
 use svrngs_node::declared;
 use svrngs_node::origin::OWN_PASS_FOR;
 
@@ -62,7 +63,6 @@ const WINDOW: u64 = 3600;
 /// lets in may carry (I7).
 const STAFF: &str = "Bearer library-staff-only";
 const TWO: Duration = Duration::from_secs(2);
-const SOON: Duration = Duration::from_secs(10);
 
 /// How a bar ended.
 pub(super) enum Verdict {
@@ -153,7 +153,7 @@ impl Proc {
             port: 0,
         };
         let at = "at http://127.0.0.1:";
-        let Some(line) = proc.saw(0, |l| l.contains(at), SOON).await else {
+        let Some(line) = proc.saw(0, |l| l.contains(at), HANG_GUARD).await else {
             let ended = proc.child.try_wait().ok().flatten();
             return Err(format!(
                 "`node {script}` never said where it listens (exited: {ended:?})"
@@ -276,7 +276,7 @@ impl Answer {
 
     /// Its status, once its head has come.
     pub(super) async fn status(&mut self) -> u16 {
-        if !self.carries("\r\n\r\n", SOON).await {
+        if !self.carries("\r\n\r\n", HANG_GUARD).await {
             unjudged!("no answer's head came: {:?}", self.text());
         }
         let text = self.text();
@@ -302,7 +302,7 @@ impl Answer {
 
     /// Its whole text, once it ends.
     pub(super) async fn whole(&mut self) -> String {
-        if self.ends_within(SOON).await.is_none() {
+        if self.ends_within(HANG_GUARD).await.is_none() {
             unjudged!("the answer did not end: {:?}", self.text());
         }
         self.text()
@@ -465,7 +465,7 @@ impl Scene {
     async fn job(&self, n: u64) -> String {
         let began = Instant::now();
         while self.starts().await < n {
-            if began.elapsed() > SOON {
+            if began.elapsed() > HANG_GUARD {
                 unjudged!("the backend never started job {n}");
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -515,7 +515,7 @@ impl Scene {
             .unwrap();
         stdin.flush().await.unwrap();
         let stepped = |l: &str| l.contains("test clock stepped");
-        if self.club.saw(from, stepped, SOON).await.is_none() {
+        if self.club.saw(from, stepped, HANG_GUARD).await.is_none() {
             unjudged!("the allocator's test clock did not step");
         }
         eprintln!("$ echo 'step {WINDOW}' > the allocator's standard input: a fresh window");
@@ -638,7 +638,10 @@ async fn c2(s: &mut Scene) {
         s.ask(&mut mei, &second).await,
     );
     let (sa, sb) = (a.status().await, b.status().await);
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    // The one let in has started once the backend says so; a second start
+    // is judged here if it came first, and by the count after the next
+    // ask below ("a refused or retried ask started a job") if it came later.
+    s.job(base + 1).await;
     let started = s.starts().await - base;
     assert_eq!(
         started, 1,
@@ -768,21 +771,14 @@ async fn c3(s: &mut Scene) {
     s.write(&waller_job, "waller chunk 1").await;
     // Set-up waits are hang guards (common/timing.rs): a loaded host only
     // makes them later.
-    if !(film
-        .carries("film chunk 1", crate::timing::HANG_GUARD)
-        .await
-        && waller
-            .carries("waller chunk 1", crate::timing::HANG_GUARD)
-            .await)
+    if !(film.carries("film chunk 1", HANG_GUARD).await
+        && waller.carries("waller chunk 1", HANG_GUARD).await)
     {
         unjudged!("the two live answers did not both stream");
     }
     let queued = s.chat(&s.pass(FILM_KEY, NORA), 30, "");
     let mut queued = s.ask(&mut nora, &queued).await;
-    if !queued
-        .carries(": waits in line", crate::timing::HANG_GUARD)
-        .await
-    {
+    if !queued.carries(": waits in line", HANG_GUARD).await {
         unjudged!(
             "Film Club's second ask is not waiting in line: {}",
             queued.text()
@@ -800,9 +796,9 @@ async fn c3(s: &mut Scene) {
     let gave = s.write(&film_job, "film chunk 2").await;
     // Ended is the claim, inside the hang guard; how soon a reading against
     // the door's 2 s (common/timing.rs).
-    let cut = film.ends_within(crate::timing::HANG_GUARD).await;
+    let cut = film.ends_within(HANG_GUARD).await;
     let at = began.elapsed();
-    let left = queued.ends_within(crate::timing::HANG_GUARD).await;
+    let left = queued.ends_within(HANG_GUARD).await;
     let left_at = began.elapsed();
     let ended = |cut: Option<Duration>, at: Duration| match cut {
         Some(_) => format!("ended {at:?} after the removal's return"),
@@ -827,9 +823,7 @@ async fn c3(s: &mut Scene) {
     // Waller Block's already-open answer carries a chunk written after the cut.
     s.write(&waller_job, "waller chunk 2").await;
     assert!(
-        waller
-            .carries("waller chunk 2", crate::timing::HANG_GUARD)
-            .await,
+        waller.carries("waller chunk 2", HANG_GUARD).await,
         "{}",
         waller.text()
     );
@@ -838,7 +832,7 @@ async fn c3(s: &mut Scene) {
     // The stop is the backend's to confirm; the slot is held until it does.
     let began = Instant::now();
     while s.state(&film_job).await != "stopping" {
-        if began.elapsed() > crate::timing::HANG_GUARD {
+        if began.elapsed() > HANG_GUARD {
             unjudged!(
                 "{film_job} never began stopping: {}",
                 s.state(&film_job).await
@@ -846,16 +840,6 @@ async fn c3(s: &mut Scene) {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let freed = |l: &str| l.contains(" free, ");
-    let early = s.club.lines()[from..]
-        .iter()
-        .any(|l| l.contains(&format!(" club: {}, ", who(FILM_KEY))) && freed(l));
-    assert!(
-        !early,
-        "Film Club's slot freed before the backend confirmed: {:#?}",
-        &s.club.lines()[from..]
-    );
     s.fixture(&format!("jobs/{film_job}/confirm"), json!({}))
         .await;
     let confirmed = s
@@ -863,37 +847,38 @@ async fn c3(s: &mut Scene) {
         .saw(
             from,
             |l| l.contains("free, the model says it stopped"),
-            SOON,
+            HANG_GUARD,
         )
         .await;
     assert!(confirmed.is_some(), "{:#?}", &s.club.lines()[from..]);
+    // Judged by the allocator's own order, not a wait: its lines are kept
+    // as it prints them, so a free before the confirmation is among them
+    // by now, ahead of the confirmation's.
+    let film = format!(" club: {}, ", who(FILM_KEY));
+    let lines = s.club.lines();
+    let first_free = lines[from..]
+        .iter()
+        .find(|l| l.contains(&film) && l.contains(" free, "));
+    assert!(
+        first_free.is_some_and(|l| l.contains("free, the model says it stopped")),
+        "Film Club's slot freed before the backend confirmed: {:#?}",
+        &lines[from..]
+    );
     eprintln!(
         "C3: Film Club's job stopping; its slot freed only once the backend confirmed the stop"
     );
 
-    // A slot open, the waiting ask never starts.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(
-        s.starts().await,
-        base + 2,
-        "a job started after the removal"
-    );
-    let lines = s.club.lines();
-    let after: Vec<_> = lines[from..]
-        .iter()
-        .filter(|l| l.contains(&format!(" club: {}, ", who(FILM_KEY))))
-        .collect();
+    // A slot open, the waiting ask never starts: it leaves the line, and
+    // the count after Waller Block's next job, below, says nothing else
+    // started.
+    let left_line = |l: &str| l.contains(&film) && l.contains("left the line before it started");
+    let left = s.club.saw(from, left_line, HANG_GUARD).await;
     assert!(
-        after
-            .iter()
-            .any(|l| l.contains("left the line before it started")),
-        "{after:#?}"
+        left.is_some(),
+        "Film Club's waiting ask never left the line: {:#?}",
+        &s.club.lines()[from..]
     );
-    assert!(!after.iter().any(|l| l.contains("reserved")), "{after:#?}");
-    eprintln!(
-        "C3: a slot open, Film Club's waiting ask never started: the backend's starts stayed at {}",
-        base + 2
-    );
+    eprintln!("C3: a slot open, Film Club's waiting ask left the line");
 
     // No new ask under that entry, on the connection held or a new one.
     let mut fresh = s.dial(MEI).await;
@@ -924,6 +909,21 @@ async fn c3(s: &mut Scene) {
     next.whole().await;
     s.fixture("hold-stops", json!({ "hold": false })).await;
     eprintln!("C3: Waller Block started another job ({job})");
+    // Counted after a later start the allocator made: Film Club's waiting
+    // ask, had the open slot started it, would be one more job here, and a
+    // reservation of Film Club's after the removal.
+    assert_eq!(
+        s.starts().await,
+        base + 3,
+        "a job started after the removal"
+    );
+    let lines = s.club.lines();
+    let after: Vec<_> = lines[from..].iter().filter(|l| l.contains(&film)).collect();
+    assert!(!after.iter().any(|l| l.contains("reserved")), "{after:#?}");
+    eprintln!(
+        "C3: Film Club's waiting ask never started: the backend's starts are {} with Waller Block's next",
+        base + 3
+    );
 }
 
 /// C4 · Removal stays local to the club.
@@ -936,16 +936,6 @@ async fn c4(s: &mut Scene) {
     }
     let (base, from) = (s.starts().await, s.club.lines().len());
     s.trust(FILM_KEY, "Film Club");
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert_eq!(s.starts().await, base, "re-admission revived a job");
-    let lines = s.club.lines();
-    assert_eq!(
-        of(&lines[from..], FILM_KEY).count(),
-        0,
-        "{:#?}",
-        &lines[from..]
-    );
-    eprintln!("C4: Film Club trusted again: nothing it had waiting or open came back");
 
     let mut mei = s.dial(MEI).await;
     let request = s.chat(&s.pass(FILM_KEY, MEI), 30, "");
@@ -954,6 +944,16 @@ async fn c4(s: &mut Scene) {
     s.end(&job, 10).await;
     assert!(answer.whole().await.starts_with("HTTP/1.1 200"));
     eprintln!("C4: under the fresh entry, a new ask from Film Club starts ({job})");
+    // Counted after that ask, not after a wait: anything of Film Club's the
+    // re-admission revived, waiting or open, is one more start, reservation
+    // or place in line than Mei's one ask.
+    assert_eq!(s.starts().await, base + 1, "re-admission revived a job");
+    let lines = s.club.lines();
+    let film: Vec<_> = of(&lines[from..], FILM_KEY).collect();
+    let reserved = film.iter().filter(|l| l.contains("reserved")).count();
+    let waiting = film.iter().filter(|l| l.contains("waits in line")).count();
+    assert_eq!((reserved, waiting), (1, 0), "{film:#?}");
+    eprintln!("C4: Film Club trusted again: nothing it had waiting or open came back");
 
     // What reached the model, every job of the scene: nothing of svrngs,
     // the library's credential or a ring.

@@ -13,7 +13,8 @@ const FOR: u64 = 60_000;
 in_webkit!(
     /// **Two tabs of the group's page reach the group** (#176). Bo opens
     /// house's page, then opens it again in a second tab of the same
-    /// browser. For 60 s each tab in turn asks "What apps use" of ada's
+    /// browser. For 60 s, and on until at least four asks are kept however
+    /// long each took, each tab in turn asks "What apps use" of ada's
     /// shelf, which asks, so each dials ada's computer through its page's
     /// own endpoint. Every ask in tab one is answered, and in tab two too,
     /// or tab two says house is open in another tab and asks nothing; then

@@ -59,7 +59,7 @@ function computer(name) {
   const program = join(home, 'launcher', 'svrngs');
   const log = join(home, 'node.log');
   logs.push(log);
-  const cli = async (...args) => (await run(program, args, { env, timeout: 20_000 })).stdout.trim();
+  const cli = async (...args) => (await run(program, args, { env, ...limit })).stdout.trim();
   let child;
   function start() {
     const fd = openSync(log, 'a');

@@ -63,8 +63,12 @@ async fn connection(lent: Lending<'_>, mut send: SendStream, mut recv: RecvStrea
     };
     let _ = send.write_all(b"ok\n").await;
     tracing::debug!(target: "door", actor, lend = %lend.name, port, counted = held.is_some(), "tcp: a connection opened to the lent port");
-    let copied = copy_bidirectional(&mut to, &mut join(recv, send)).await;
-    tracing::debug!(target: "door", actor, lend = %lend.name, ?copied, "tcp: a connection closed, both its sides or by a failure");
+    let mut stream = join(recv, send);
+    let copied = tokio::select! {
+        copied = copy_bidirectional(&mut to, &mut stream) => copied,
+        () = super::udp::held_past(door, actor, lend) => Err(std::io::ErrorKind::ConnectionAborted.into()),
+    };
+    tracing::debug!(target: "door", actor, lend = %lend.name, ?copied, "tcp: a connection closed, both its sides, by a failure, or aborted by its lender's lock past its grace");
 }
 
 /// Open the TCP lend `lend` of the computer at `to`, each connection a

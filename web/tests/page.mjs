@@ -312,7 +312,7 @@ async function opened(context) {
       const at = asked.open;
       const enrollment = await context.newPage();
       await enrollment.goto(at);
-      await enrollment.waitForURL('**/svrngs-session-ready', { timeout: 30000 });
+      await enrollment.waitForURL('**/svrngs-session-ready', { timeout: HANG_GUARD_MS });
       await enrollment.close();
     }
   }
@@ -446,7 +446,7 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
 // Answered: the response its last whole-tab navigation got, the page it
 // arrived at's own, where `page.goto`'s is the bootstrap's (each page of
 // a context `launch` made, `landing`).
-export async function arrived(page, timeout = 30_000) {
+export async function arrived(page, timeout = HANG_GUARD_MS) {
   await page.waitForURL((u) => u.pathname !== '/svrngs-open', { timeout });
   return landed.get(page) ?? null;
 }
@@ -471,7 +471,7 @@ function landing(page) {
 export async function unfold(page) {
   const acts = page.locator('#acts > details');
   if (!(await acts.evaluate((d) => d.open, null, { timeout: 90_000 })))
-    await acts.locator('> summary').click({ timeout: 10_000 });
+    await acts.locator('> summary').click({ timeout: HANG_GUARD_MS });
 }
 
 // What a stranger takes in at one look of the screen as it stands, up to

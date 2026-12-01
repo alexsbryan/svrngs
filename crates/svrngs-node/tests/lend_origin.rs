@@ -91,7 +91,7 @@ async fn ask(on: &Browser<'_>, host: &str, rest: &str) -> (String, tokio::net::T
     let mut reply = Vec::new();
     let mut byte = [0u8; 1];
     while !reply.ends_with(b"\r\n\r\n") {
-        let n = tokio::time::timeout(Duration::from_secs(20), sock.read(&mut byte))
+        let n = tokio::time::timeout(timing::HANG_GUARD, sock.read(&mut byte))
             .await
             .expect("an answer")
             .unwrap();
@@ -126,7 +126,7 @@ async fn asked(on: &Browser<'_>, host: &str, rest: &str) -> (String, tokio::net:
 /// A whole reply's body after its head, read to the close.
 async fn body(mut sock: tokio::net::TcpStream) -> String {
     let mut rest = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(20), sock.read_to_end(&mut rest)).await;
+    let _ = tokio::time::timeout(timing::HANG_GUARD, sock.read_to_end(&mut rest)).await;
     clean(&rest);
     String::from_utf8_lossy(&rest).into_owned()
 }
@@ -256,7 +256,7 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     for word in ["ping", "pong"] {
         sock.write_all(word.as_bytes()).await.unwrap();
         let mut echo = vec![0u8; 4];
-        tokio::time::timeout(Duration::from_secs(20), sock.read_exact(&mut echo))
+        tokio::time::timeout(timing::HANG_GUARD, sock.read_exact(&mut echo))
             .await
             .expect("the echo comes back through both doors")
             .unwrap();
@@ -1408,4 +1408,35 @@ async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
     let off = asked("/v1/models", "").await;
     assert!(off.starts_with("HTTP/1.1 401"), "Play stopped: {off}");
     assert_eq!(reached(), 2, "Play stopped: the service was asked");
+}
+
+/// **A held lend's refusal keeps its `Retry-After` across computers**
+/// (svrn-docs rings/current/LENDER_HOLD.md §3.6; a Mac↔Fedora run,
+/// 2026-11-30): Sam holds `model` for ten minutes, and a program Play lets
+/// in on Alex's computer is told he is using it, 503 `using`, with the
+/// seconds until it is back in `Retry-After`, as Sam's door said it.
+#[tokio::test]
+async fn a_held_lends_refusal_keeps_its_retry_after_across_computers() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    let heads = served(&sam, TELLY);
+    let at = lend::lends_dir(sam_dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": TELLY, "kind": "llama-server", "groups": [NS] });
+    std::fs::write(at.join("model.json"), svrngs_node::node::approving(&body)).unwrap();
+    let name = LendName::parse("model").unwrap();
+    let now = svrngs_node::door::unix_now().unwrap();
+    let back = Some(lend::Back::At(now + 600));
+    assert!(lend::keep_mine(sam_dir.path(), &name, back, now).unwrap());
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "model");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    play(&alex, "on", "model").await;
+    let rest = "GET /v1/models HTTP/1.1\r\nConnection: close\r\n";
+    let (head, body) = ask_on(alex.api_addr(), &host, rest).await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}{body}");
+    assert!(body.contains(r#""kind":"using""#), "{body}");
+    let retry = header_values(&head, "retry-after");
+    let secs: i64 = retry.first().and_then(|s| s.parse().ok()).unwrap_or(0);
+    assert!((1..=600).contains(&secs), "{head}");
+    assert_eq!(heads.lock().unwrap().len(), 0, "the service was asked");
 }

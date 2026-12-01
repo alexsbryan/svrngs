@@ -887,7 +887,7 @@ async fn joining_places_the_groups_folder() {
     assert!(place.is_dir(), "{} not made", place.display());
 
     let mut running = svrngs(&[]).spawn().unwrap();
-    let groups = tokio::time::timeout(Duration::from_secs(30), async {
+    let groups = tokio::time::timeout(common::timing::HANG_GUARD, async {
         loop {
             let api = std::fs::read_to_string(home.path().join(".svrngs/api")).unwrap_or_default();
             let token =
@@ -900,7 +900,7 @@ async fn joining_places_the_groups_folder() {
         }
     })
     .await
-    .expect("svrngs answers at the API it wrote");
+    .expect("svrngs answers at the API it wrote, within the hang guard");
     eprintln!("/v1/groups: {groups}");
     assert_eq!(
         groups["groups"][0]["folders"],

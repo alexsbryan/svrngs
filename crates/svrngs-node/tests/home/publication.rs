@@ -101,10 +101,10 @@ impl Resolver {
     }
 
     async fn call(&mut self) -> Call {
-        tokio::time::timeout(Duration::from_secs(15), self.calls.recv())
+        tokio::time::timeout(crate::timing::HANG_GUARD, self.calls.recv())
             .await
-            .unwrap()
-            .unwrap()
+            .expect("the resolver is called, inside the hang guard")
+            .expect("the resolver's calls still open")
     }
 
     async fn ok(&mut self) -> Value {
@@ -411,9 +411,11 @@ async fn publication_late_answers_cannot_override_new_links_or_closure() {
     let browser = Browser::of(&node);
     let race = async {
         let call = resolver.call().await;
-        // This must finish while the network request is outstanding.
+        // This must finish while the network request is outstanding: it
+        // is answered only after, so a link that waited on it never ends,
+        // and the hang guard (common/timing.rs) says so.
         let newer = tokio::time::timeout(
-            Duration::from_secs(2),
+            crate::timing::HANG_GUARD,
             publish(
                 &browser,
                 "POST",
@@ -422,7 +424,7 @@ async fn publication_late_answers_cannot_override_new_links_or_closure() {
             ),
         )
         .await
-        .unwrap();
+        .expect("a new link made while the resolver's answer is outstanding");
         assert_eq!(newer.status, 200, "{}", newer.body);
         let current = node.rail().current_invite(NS).unwrap();
         call.reply
@@ -497,10 +499,10 @@ fn publication_recovers_pending_open_closing_and_closed_across_process_restarts(
                 assert!(status.success(), "restart phase {phase}: {status}");
                 break;
             }
-            if began.elapsed() > Duration::from_secs(30) {
+            if began.elapsed() > crate::timing::HANG_GUARD {
                 child.kill().unwrap();
                 child.wait().unwrap();
-                panic!("restart phase {phase} timed out");
+                panic!("restart phase {phase} never exited, inside the hang guard");
             }
             std::thread::sleep(Duration::from_millis(20));
         }

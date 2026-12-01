@@ -14,12 +14,13 @@
 //! 200 or 206 with a video/* type (person.mjs `streamed`): what the room
 //! owns, which no decoder's pace changes. `night_played`, in scripts/
 //! check.sh's `playback` step and nowhere else, plays it: the film plays
-//! on the TV within three minutes of the link, and Ana pauses and seeks it
-//! there from her phone within 10 s. Jellyfin hears of the TV's play, and
+//! on the TV from the link, and Ana pauses, seeks and plays it on there
+//! from her phone, each inside the hang guard; how soon is a reading
+//! against demo B's bars, three minutes from the link and 10 s for each
+//! of the three (common/timing.rs). Jellyfin hears of the TV's play, and
 //! acts on a pause or a seek of it, only once the TV's <video> has
 //! started, so that is a claim of playback, judged with the others in one
-//! step (demo/runs/flakes/2026-11-12): a bar missed on a host past load.rs
-//! `BUSY` a core is could-not-judge (people.rs `late`).
+//! step (demo/runs/flakes/2026-11-12).
 //!
 //! Sam's Jellyfin is the films check's scratch one (films.rs
 //! [`Jellyfin`]), never-ran where Jellyfin is not installed; the TV and
@@ -37,7 +38,13 @@ use svrngs_node::room::Served;
 
 use crate::films::{node, Jellyfin};
 use crate::harness::{relay_url, Engine};
-use crate::people::{at_page_host, late, Scene};
+use crate::people::{at_page_host, Scene};
+
+/// Demo B's bar from the link to the film on the TV (demo/b.md): a
+/// reading's line, never a claim.
+const MINUTES_3: std::time::Duration = std::time::Duration::from_secs(180);
+/// Demo B's bar for each of a pause, a seek and playing on, from the phone.
+const SECONDS_10: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// `scheme://host:port` of the room's address `at`, as a browser writes a
 /// response's origin.
@@ -224,22 +231,28 @@ async fn evening(name: &str, engine: Engine, played: bool) {
     eprintln!("the evening: {night:#}");
     assert!(night.get("stopped").is_none(), "{night:#}");
     let ana = &night["people"][0];
-    assert!(
-        ana.get("stopped").is_none_or(Value::is_null),
-        "Ana gets from the link to the film on the TV: {ana:#}"
-    );
+    // night.mjs stops a turn at the first state it did not reach, and
+    // names it: said first, the readings it kept after.
+    if let Some(stopped) = ana["stopped"].as_str() {
+        panic!("Ana's evening stopped: {stopped}; {ana:#}");
+    }
     if played {
-        if ana["within_3_min"] != true {
-            late(format!(
-                "Ana's film does not play on the TV within three minutes of the link: {ana:#}"
-            ))
-            .await;
-        }
-        if ana["pause_seek_within_10s"] != true {
-            late(format!(
-                "Ana does not pause and seek it on the TV from her phone within 10 s: {ana:#}"
-            ))
-            .await;
+        // The film played on the TV, Remote Control was offered, and the
+        // TV paused, sought and played on, each inside the hang guard (a
+        // state not reached stopped the turn, above): how soon each was is
+        // a reading.
+        let ms = |v: &Value| v.as_u64().map(std::time::Duration::from_millis);
+        let clock = ms(&ana["clock_ms"]).expect("the film plays on the TV, timed from the link");
+        crate::timing::timing("link-to-film-on-the-tv", clock, Some(MINUTES_3));
+        assert_eq!(
+            ana["remote_control_offered"], true,
+            "Ana's phone offers the TV's Remote Control: {ana:#}"
+        );
+        for step in ["paused", "sought", "played_on"] {
+            let took = ms(&ana[step]["ms"]).unwrap_or_else(|| {
+                panic!("Ana's phone has the TV {step}, within the hang guard: {ana:#}")
+            });
+            crate::timing::timing(&format!("tv-{step}"), took, Some(SECONDS_10));
         }
     } else {
         // The TV received her film at the room's address, and asked nowhere

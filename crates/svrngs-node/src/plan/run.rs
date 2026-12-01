@@ -157,6 +157,8 @@ pub struct Share<'a> {
     pub replace: bool,
     pub door: Return,
     pub contract: &'a str,
+    /// Its lender's yes to a limit that pauses sharing while they use it.
+    pub pauses: bool,
 }
 
 type Read = Result<Answering, Unread>;
@@ -230,7 +232,7 @@ impl Share<'_> {
             ready,
             self.lend.clone(),
             witness.granted.clone(),
-            secret,
+            (secret, self.pauses),
         )
     }
 }
@@ -307,7 +309,7 @@ pub fn publish(
     plan: &Plan<'_>,
     mut lend: Lend,
     (approved, keep): Granted,
-    secret: Credentials<'_>,
+    secret: (Credentials<'_>, bool),
 ) -> Done {
     let (nature, port) = (plan.nature, plan.nature.port);
     let ids: BTreeSet<_> = lend.terms.audience.ids().into_iter().flatten().collect();

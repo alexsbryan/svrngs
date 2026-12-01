@@ -15,7 +15,7 @@
 use serde_json::{json, Value};
 
 use crate::harness::{repo, Engine};
-use crate::people::{late, Browsers, Person, Scene};
+use crate::people::{Browsers, Person, Scene};
 
 const QUIET: &str = "Quiet hours are 10pm to 7am";
 const WHY: &str = "I work late on Fridays";
@@ -55,10 +55,7 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     if got["failed"] == true
         && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
     {
-        late(format!(
-            "{who}'s steps did not go as demo/house-rules.md says within their bound: {last:#}"
-        ))
-        .await;
+        panic!("{who}'s steps did not go as demo/house-rules.md says within their bound: {last:#}");
     }
     assert!(
         got["failed"] != true && got["errors"].as_array().is_none_or(|e| e.is_empty()),

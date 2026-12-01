@@ -573,6 +573,8 @@ async fn a_lend_that_asks_keeps_its_lender_s_words() {
 
 #[path = "common/program.rs"]
 mod program;
+#[path = "../../svrngs-node/tests/common/timing.rs"]
+mod timing;
 use program::Program;
 #[path = "common/as_main.rs"]
 mod as_main;
@@ -848,11 +850,8 @@ fn room_asks_svrngs_running_here_and_keeps_it_across_a_restart() {
     let mut again = Program::start(dir.path(), &logs.path().join("again"), &[], "");
     again.until("Leave this running");
     // Its owner reads the network as it starts, the moment after.
-    let mut kept = room_of(dir.path());
-    for _ in 0..50 {
-        if kept[0]["served"] == room[0]["served"] {
-            break;
-        }
+    let (mut kept, began) = (room_of(dir.path()), std::time::Instant::now());
+    while kept[0]["served"] != room[0]["served"] && began.elapsed() < timing::HANG_GUARD {
         std::thread::sleep(Duration::from_millis(100));
         kept = room_of(dir.path());
     }
@@ -860,7 +859,7 @@ fn room_asks_svrngs_running_here_and_keeps_it_across_a_restart() {
     if let Some(at) = room[0]["served"]["at"].as_str() {
         let at: std::net::SocketAddr = at.parse().unwrap();
         assert!(
-            std::net::TcpStream::connect_timeout(&at, Duration::from_secs(5)).is_ok(),
+            std::net::TcpStream::connect_timeout(&at, timing::HANG_GUARD).is_ok(),
             "not served again at {at}"
         );
     }

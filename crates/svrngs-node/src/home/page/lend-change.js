@@ -12,6 +12,7 @@
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
+import { nextAt } from '../question.js?v=__VERSION__';
 
 // Why a group's computers at once typed is refused.
 const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
@@ -95,6 +96,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  *   | { type: 'at-once', to: string, value: string }
  *   | { type: 'change', to: To }
  *   | { type: 'hour' }
+ *   | { type: 'until' }
  *   | { type: 'ask', words: string, to: To }
  *   | { type: 'pause', to: To }
  *   | { type: 'audience' }
@@ -203,6 +205,8 @@ export const CHANGE = (lend, home) => ({
         return change(state, message.to);
       case 'hour':
         return change(state, { mine: { at: Math.floor(Date.now() / 1000) + 3600 } });
+      case 'until':
+        return change(state, { mine: { at: nextAt(state.until ?? '') } });
       case 'ask':
         return go(state, { change: 'idle' }, { asking: { words: message.words, to: message.to } });
       case 'pause':

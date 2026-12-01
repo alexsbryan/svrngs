@@ -8,6 +8,14 @@ use std::time::Duration;
 use svrngs_node::iroh::Net as _;
 
 use super::common::loopback_sockets;
+
+// Its own copy: perf.rs, which loads this file too, has none.
+#[allow(
+    clippy::duplicate_mod,
+    reason = "kept.rs, which loads this file, loads it too"
+)]
+#[path = "timing.rs"]
+mod timing;
 use svrngs_node::iroh::{EndpointAddr, MemoryLookup, PublicKey, RelayConfig};
 use svrngs_node::node::Node;
 use svrngs_node::seed::Seed;
@@ -113,7 +121,7 @@ pub async fn node() {
         std::fs::write(&admitted, b"").unwrap();
     }
     if path == "relay" {
-        tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+        tokio::time::timeout(timing::HANG_GUARD, node.endpoint().online())
             .await
             .ok();
     }

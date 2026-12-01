@@ -42,7 +42,7 @@ use crate::give::{
 };
 use crate::give_move::{lenders, runs, starts};
 use crate::harness::Engine;
-use crate::people::{late, Browsers, Person, Scene};
+use crate::people::{Browsers, Person, Scene};
 
 /// What this scene's pods are named by (give.rs `prefix`).
 const SCENE: &str = "gone";
@@ -103,10 +103,7 @@ async fn changed(
         }
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
-    late(format!(
-        "the stand-in on Dee's computer still shows {not:?}"
-    ))
-    .await
+    panic!("the stand-in on Dee's computer still shows {not:?}")
 }
 
 scene!(
@@ -167,7 +164,7 @@ async fn give_gone(engine: Engine) {
     // Bo's computer copies it, and the copy reaches Dee's whole.
     let (bos_folder, dees_folder) = (folder(&bo, &elm).await, folder(&dee, &elm).await);
     let mut copy = None;
-    for _ in 0..180 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let said = copies(&dee, &elm).await;
         let from = said
             .last()
@@ -180,11 +177,10 @@ async fn give_gone(engine: Engine) {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let Some(copy) = copy else {
-        late(format!(
-            "no copy of Bo's reached Dee's computer whole within 90 s; Bo's says {:#?}",
+        panic!(
+            "no copy of Bo's reached Dee's computer whole within the hang guard; Bo's says {:#?}",
             copies(&bo, &elm).await
-        ))
-        .await
+        )
     };
     eprintln!("Bo's copy {copy} is whole on Dee's computer");
 

@@ -17,7 +17,7 @@ pub(super) fn carry(folder: &Path, app: &str, files: &[(&str, String)]) {
 }
 
 /// Where `at`'s browser opens the app `app` house carries, once its
-/// folder has taken the app and `at` lists it, within 30 s.
+/// folder has taken the app and `at` lists it, within the hang guard.
 pub(super) async fn carried_at(at: &Node, app: &str) -> String {
     carried_in(at, app, NS).await
 }
@@ -25,7 +25,8 @@ pub(super) async fn carried_at(at: &Node, app: &str) -> String {
 /// [`carried_at`], the app carried by `group`.
 pub(super) async fn carried_in(at: &Node, app: &str, group: &str) -> String {
     let path = format!("/v1/lends?namespace={group}");
-    for _ in 0..60 {
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while std::time::Instant::now() < by {
         let lends: Value = serde_json::from_str(&at.ask_as_you(&path, None).await.1).unwrap();
         let listed = lends["lent"].as_array().into_iter().flatten();
         if let Some(l) = listed.into_iter().find(|l| l["kind"] == app) {
@@ -33,7 +34,7 @@ pub(super) async fn carried_in(at: &Node, app: &str, group: &str) -> String {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    panic!("{app} is never listed on the computer");
+    panic!("{app} is never listed on the computer within the hang guard");
 }
 
 in_chromium!(
@@ -117,7 +118,8 @@ in_webkit!(
     /// Money into house's folder; it reaches cy's. Bo's phone opens the
     /// group while ada's answers; ada's stops; the phone reaches the group
     /// through cy's, lists Money, opens it, and the page writes an expense
-    /// and reads it back as bo's, within the 3.3 bar. Planted: a carried
+    /// and reads it back as bo's, how long it took a reading against the 3.3
+    /// bar (main.rs `REACHED_WITHIN`). Planted: a carried
     /// app served only by whoever brought it — the phone lists no Money.
     an_app_one_computer_brought_opens_and_writes_on_a_phone_through_another_s
 );
@@ -147,7 +149,8 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         &[("index.html", page.into()), ("money.js", script.into())],
     );
     let held = || at_cy.join("apps/Money/money.js").exists();
-    for _ in 0..60 {
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while std::time::Instant::now() < by {
         if held() {
             break;
         }
@@ -156,7 +159,10 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    assert!(held(), "Money reaches cy's folder");
+    assert!(
+        held(),
+        "Money never reached cy's folder within the hang guard"
+    );
     carried_at(&cy, "Money").await;
     let ready = dirs[2].path().join("ready");
     let (go, release) = tokio::sync::oneshot::channel();
@@ -169,7 +175,6 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         "open": "Money",
         "title": title,
     });
-    let start = load::load().await;
     let phone = tokio::spawn(drive(engine, "reach.mjs", args, Some(release)));
     tokio::time::timeout(Duration::from_secs(120), async {
         while !ready.exists() {
@@ -210,20 +215,11 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         !text.contains("Money-") && !text.contains("ada’s Money"),
         "{seen:#}"
     );
-    let opened = &seen["opened"];
-    assert_eq!(opened["title"], title, "Money opens and writes:\n{seen:#}");
-    let ms = opened["ms"].as_u64().unwrap_or(u64::MAX);
-    if ms > REACHED_WITHIN {
-        let missed = format!("Money opened and wrote in {ms} ms, past the bar's {REACHED_WITHIN}");
-        match load::past_busy(&start, load::cores()) {
-            Some(why) => could_not_judge(&format!(
-                "an_app_one_computer_brought_opens_and_writes_on_a_phone_through_another_s::{}: {missed}; {why}; {start} … {}",
-                engine.as_str(),
-                load::load().await
-            )),
-            None => panic!("{missed}, at {start}:\n{seen:#}"),
-        }
-    }
+    reached_in("money-opened-and-wrote", &seen);
+    assert_eq!(
+        seen["opened"]["title"], title,
+        "Money never opened and wrote within reach.mjs's hang guard:\n{seen:#}"
+    );
     drop(cy);
 }
 
@@ -275,7 +271,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     // reach the group through.
     let ada_key = actor_of(&signing(1));
     let mut listed = false;
-    for _ in 0..60 {
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while std::time::Instant::now() < by {
         let asked = cy
             .ask_as_you(&format!("/v1/lends?namespace={NS}"), None)
             .await;
@@ -290,7 +287,10 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    assert!(listed, "cy's computer lists ada's lends");
+    assert!(
+        listed,
+        "cy's computer never listed ada's lends within the hang guard"
+    );
     let ready = dirs[2].path().join("ready");
     let (go, release) = tokio::sync::oneshot::channel();
     let args = json!({
@@ -315,14 +315,18 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     );
     let cy_key = actor_of(&signing(2));
     let mut out = false;
-    for _ in 0..60 {
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while std::time::Instant::now() < by {
         out = ada.rail().standing_anywhere(&cy_key).is_none();
         if out {
             break;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    assert!(out, "cy's leave reaches ada's computer");
+    assert!(
+        out,
+        "cy's leave never reached ada's computer within the hang guard"
+    );
     go.send(()).unwrap();
     let seen = phone.await.unwrap();
     eprintln!("the phone's run: {seen:#}");

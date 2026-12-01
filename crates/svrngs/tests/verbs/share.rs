@@ -685,7 +685,8 @@ async fn share_4533_alone_lends_navidrome_asking_nothing_and_says_what_to_set() 
 /// (`/v1/programs`, the ask `share` makes); its answer.
 async fn until_read(sam: &crate::Computer, group: &str, word: &str, text: &str) -> String {
     let asked = serde_json::json!([[group], word]);
-    for _ in 0..600 {
+    let began = std::time::Instant::now();
+    while began.elapsed() < crate::timing::HANG_GUARD {
         let (_, said) = crate::ask(
             &sam.node,
             "POST",
@@ -698,7 +699,7 @@ async fn until_read(sam: &crate::Computer, group: &str, word: &str, text: &str) 
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    panic!("{word}: never read with {text}");
+    panic!("{word}: never read with {text} within the hang guard");
 }
 
 /// **`svrngs share` keeps what a group's own `programs/<word>.txt` adds,

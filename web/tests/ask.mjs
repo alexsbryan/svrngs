@@ -25,6 +25,7 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { held, inApp, launch, pageAt, serve, unfold } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
@@ -125,16 +126,27 @@ try {
   });
   out.unlent = await page.locator('#response').textContent();
 
-  // 4. The group's page, framed by the lent page.
+  // 4. The group's page, framed by the lent page, read once the frame has
+  // settled: loaded, its document parsed (the group's page says "Opening…"
+  // from its first byte, index.html), or refused, the browser's console
+  // line naming `frame-ancestors` (a frame refused may never say it
+  // loaded). Waited for under the hang guard (timing.mjs); `out.frame`
+  // says which, or null when neither came.
   await page.goto(`${lendOrigin}/`, { waitUntil: 'load' });
+  const before = logs.length;
   await page.evaluate((src) => {
     const f = document.createElement('iframe');
     f.src = src;
+    f.onload = () => (window.__frameLoaded = true);
     document.body.append(f);
-    // A frame refused may never say it loaded.
-    return new Promise((done) => ((f.onload = done), setTimeout(done, 5000)));
   }, `${origin}#ask=x&app=y&at=/`);
-  await page.waitForTimeout(2000);
+  out.frame = null;
+  for (const by = Date.now() + HANG_GUARD_MS; out.frame === null && Date.now() < by;) {
+    const refused = logs.slice(before).find((l) => l.includes('frame-ancestors'));
+    if (refused) out.frame = `refused: ${refused}`;
+    else if (await page.evaluate(() => window.__frameLoaded === true)) out.frame = 'loaded';
+    else await new Promise((r) => setTimeout(r, 100));
+  }
   const framed = await Promise.all(
     page
       .frames()

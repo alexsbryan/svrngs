@@ -36,7 +36,8 @@ async fn leave_from(node: &Node, group: &str) -> Outcome {
     serde_json::from_str(&text).unwrap()
 }
 
-/// Up to 30 s: whether `node` holds `key` out of `group`.
+/// Whether `node` holds `key` out of `group`, inside the hang guard
+/// (common/timing.rs).
 async fn out_of(node: &Node, group: &str, key: &str) -> bool {
     let out = || {
         node.rail()
@@ -45,7 +46,7 @@ async fn out_of(node: &Node, group: &str, key: &str) -> bool {
             .removed
             .contains_key(key)
     };
-    let held = tokio::time::timeout(Duration::from_secs(30), async {
+    let held = tokio::time::timeout(crate::timing::HANG_GUARD, async {
         while !out() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -152,7 +153,7 @@ async fn a_cut_by_a_handed_on_keeper_reaches_a_computer_off_as_it_landed() {
             .commit(&trip, &svrngs_core::Take(bo_actor.clone()));
         bo.rail().register(&trip).unwrap().keeper == Some(bo_actor.clone())
     };
-    let kept = tokio::time::timeout(Duration::from_secs(30), async {
+    let kept = tokio::time::timeout(crate::timing::HANG_GUARD, async {
         while !keeps() {
             let _ = tokio::time::timeout(Duration::from_secs(10), bo.round()).await;
         }
@@ -170,7 +171,7 @@ async fn a_cut_by_a_handed_on_keeper_reaches_a_computer_off_as_it_landed() {
     let _ = tokio::time::timeout(Duration::from_secs(10), bo.round()).await;
     assert!(
         out_of(&sam, &trip, &two_actor).await,
-        "control: Sam's computer holds Ana's second out of Trip within 30 s"
+        "control: Sam's computer holds Ana's second out of Trip"
     );
 
     let again = tempfile::tempdir().unwrap();
@@ -202,6 +203,8 @@ async fn a_cut_by_a_handed_on_keeper_reaches_a_computer_off_as_it_landed() {
 /// to a computer that was off, and never again.
 #[tokio::test]
 async fn a_leave_reaches_a_computer_off_as_it_landed() {
+    // Ana's round's telling, which says each computer it found no path to.
+    let (heard, _heard) = crate::node_common::heard("removal=warn");
     let wire = Wire::default();
     let sam_dir = tempfile::tempdir().unwrap();
     let sam = on(&wire, sam_dir.path(), &SigningKey::from_bytes(&[6; 32])).await;
@@ -234,9 +237,23 @@ async fn a_leave_reaches_a_computer_off_as_it_landed() {
         Outcome::Left,
         "Ana leaves Trip while Sam's computer is off"
     );
-    // Off past the leave's first telling, which found no path to it: on
-    // one thread, a pause lets every task that is ready run.
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Off past the leave's first telling, by the round the leave woke on
+    // Ana's computer (removal.rs `cut`), which found no path to it: its
+    // warning heard (removal.rs `tell`), so Sam is back on after it, never
+    // before it, where that telling alone would carry the leave.
+    let not_told = || {
+        let said = heard.0.lock().unwrap();
+        String::from_utf8_lossy(&said).contains("not told the cut")
+    };
+    let first = tokio::time::timeout(crate::timing::HANG_GUARD, async {
+        while !not_told() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    assert!(
+        first.await.is_ok(),
+        "Ana's round told Sam's computer, off, of her leave, and found no path to it"
+    );
     let again = tempfile::tempdir().unwrap();
     held_again(sam_dir.path(), again.path());
     let sam = on(&wire, again.path(), &SigningKey::from_bytes(&[6; 32])).await;
@@ -338,7 +355,7 @@ async fn a_leave_on_the_home_page_is_held_as_a_leave_everywhere() {
     let ana_actor = actor_of(&ana_key);
     assert!(
         out_of(&sam, &trip, &ana_actor).await,
-        "Sam's computer holds Ana's leave within 30 s"
+        "Sam's computer holds Ana's leave"
     );
     let removals = listed(&sam, &trip).await["removals"].clone();
     let said: Vec<_> = (removals.as_array().into_iter().flatten())
@@ -440,7 +457,7 @@ async fn a_leave_reaches_the_leavers_other_computer_on_or_off() {
     assert_eq!(leave_from(&one, &films).await, Outcome::Left);
     assert!(
         out_of(&sam, &films, &two_actor).await,
-        "control: Sam's computer holds Ana's second out of Films within 30 s"
+        "control: Sam's computer holds Ana's second out of Films"
     );
     let again = tempfile::tempdir().unwrap();
     held_again(two_dir.path(), again.path());
@@ -453,7 +470,7 @@ async fn a_leave_reaches_the_leavers_other_computer_on_or_off() {
     // On as the leave of Trip lands, as her first's home page asks it.
     assert_eq!(leave_from(&one, &trip).await, Outcome::Left);
     assert!(
-        until_left(&two, &trip, Duration::from_secs(30), false).await,
+        until_left(&two, &trip, crate::timing::HANG_GUARD, false).await,
         "on, Ana's second computer says she left Trip"
     );
 

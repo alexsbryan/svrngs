@@ -103,7 +103,7 @@ use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
 use crate::register::Member;
 use crate::ring_routes::err;
-use crate::share::ShareRefusal;
+use crate::share::{dropped_of, ShareRefusal};
 use crate::surface::AppRoute;
 use crate::uid::Unread;
 use crate::{register::Visiting, Person, RingRail};
@@ -897,7 +897,7 @@ pub(crate) fn splice<H: Send + 'static>(
     service: hyper::upgrade::OnUpgrade,
     held: H,
     lend: String,
-    cut: impl std::future::Future<Output = ()> + Send + 'static,
+    cut: impl std::future::Future + Send + 'static,
 ) {
     let name = lend.clone();
     let spliced = async move {
@@ -918,7 +918,7 @@ pub(crate) fn splice<H: Send + 'static>(
     tokio::spawn(async move {
         tokio::select! {
             () = spliced => {}
-            () = cut => tracing::info!(target: "door", lend = name, "door: an upgraded connection cut — its asker is no longer let in"),
+            _ = cut => tracing::info!(target: "door", lend = name, "door: an upgraded connection cut — its asker is no longer let in"),
         }
     });
 }
@@ -936,6 +936,34 @@ enum Watched {
     Vouched(lend::Key, String),
 }
 
+/// Why a use is cut (AGENTS 9): no longer let in, a removal's `closed`; or
+/// its lender's lock past its grace, the hold's own `using`, told to a
+/// link's holder (`true`) that it still works ([`mine::refused`]).
+enum Cut {
+    Withdrawn,
+    Held(mine::Waited, bool),
+}
+
+/// What a use cut is told, by the one decider of each: `closed`, or the
+/// hold's refusal, its words alone where an answer is already streaming.
+impl Cut {
+    fn said(self, door: &Door, lend: &Lend) -> Response {
+        match self {
+            Cut::Withdrawn => LendRefusal::closed(NO_LONGER),
+            Cut::Held(held, linked) => mine::refused(door, lend, held, linked),
+        }
+    }
+
+    fn words(self, door: &Door, lend: &Lend) -> String {
+        match self {
+            Cut::Withdrawn => NO_LONGER.into(),
+            Cut::Held(held, linked) => mine::words(door, lend, &held, linked).0,
+        }
+    }
+}
+
+const NO_LONGER: &str = "this is no longer lent to you";
+
 /// When the use `watched` would no longer be let in, the live declaration
 /// asked every [`udp::SWEEP`] whether or not the asker reads, by the one
 /// decision that let it in: a member's standing as a raw lend's is
@@ -951,7 +979,7 @@ fn withdrawn(
     door: &Door,
     lend: &Lend,
     watched: Option<(Watched, Option<i64>)>,
-) -> impl std::future::Future<Output = ()> + Send + 'static {
+) -> impl std::future::Future<Output = Cut> + Send + 'static {
     let (door, lend) = (door.clone(), lend.clone());
     async move {
         let Some((watched, until)) = watched else {
@@ -989,11 +1017,17 @@ fn withdrawn(
                 Watched::Member(device) => Some(device.as_str()),
                 _ => None,
             };
-            let let_in = let_in && !mine::past_grace(&door, &lend, device);
+            let linked = matches!(watched, Watched::Vouched(..));
+            let cut = match mine::past_grace(&door, &lend, device) {
+                Some(held) if let_in => Cut::Held(held, linked),
+                _ => Cut::Withdrawn,
+            };
+            let let_in = let_in && matches!(cut, Cut::Withdrawn);
             // No clock, no pass judged: as at the door ([`unix_now`]).
             let live = rules::recheck(&door.key, lend.name.as_str(), let_in, until, unix_now());
             if !live {
-                return tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+                tracing::debug!(target: "door", lend = %lend.name, ?watched, until, let_in, ?facts, "door: a use no longer let in — its standing or visit gone, or its lender's lock past its grace; for a listed key's use, its facts (signer removed, holder removed, still listed, unlisted too when its declaration cannot be read); or the pass carrying it lapsed, by the community profile's rules — so it is cut");
+                return cut;
             }
             every.tick().await;
         }
@@ -1019,7 +1053,7 @@ pub(crate) fn guest_admitted(rail: &RingRail, key: &str, lend: &Lend) -> bool {
 /// reading is cut all the same.
 fn cut_by<B>(
     mut body: B,
-    cut: impl std::future::Future<Output = ()> + Send + 'static,
+    cut: impl std::future::Future<Output = String> + Send + 'static,
     lend: String,
 ) -> Body
 where
@@ -1035,13 +1069,13 @@ where
                 }
             }
         };
-        tokio::select! {
+        let words = tokio::select! {
             () = pump => return,
-            () = cut => {}
-        }
+            words = cut => words,
+        };
         drop(body);
-        tracing::info!(target: "door", lend, "door: an answer cut — its asker is no longer let in");
-        let _ = tx.send(Err("this is no longer lent to you".into())).await;
+        tracing::info!(target: "door", lend, words, "door: an answer cut — its asker is no longer let in");
+        let _ = tx.send(Err(words.into())).await;
     });
     let frames =
         n0_future::stream::unfold(rx, |mut rx| async move { Some((rx.recv().await?, rx)) });
@@ -1789,7 +1823,7 @@ pub(crate) async fn lend_for(
     door: &Door,
     who: Who,
     via: Option<Via>,
-    req: Request,
+    mut req: Request,
 ) -> Result<Response, Response> {
     let actor = match &who {
         Who::Member(dialer) | Who::Holder(dialer) => dialer.actor(),
@@ -1809,6 +1843,12 @@ pub(crate) async fn lend_for(
         );
     };
     let lend = choices::found(door, raw_name)?;
+    // What its program's terms drop ([`dropped_of`]), off every request, its
+    // lender's own too: what the header asks for is kept back from them all.
+    let dropped: Vec<_> = dropped_of(&lend.kind)
+        .filter(|n| req.headers_mut().remove(n).is_some())
+        .collect();
+    tracing::debug!(target: "door", actor, lend = %lend.name, ?dropped, "door: the headers its program's terms drop, taken off the request");
     // A carried app's reach is its own group; a declared lend's is its
     // explicit audience (LENDING_SCOPE). The audience is read from the
     // declaration just read, so a narrowing takes effect at the next
@@ -1849,7 +1889,10 @@ pub(crate) async fn lend_for(
         (_, Opened::ByKey(_)) => false,
     };
     let facing = match mine::facing(door, &lend, own) {
-        mine::Facing::Waits(held) => return Err(mine::refused(door, &lend, held)),
+        mine::Facing::Waits(held) => {
+            let linked = matches!(opened, Opened::ByKey(_));
+            return Err(mine::refused(door, &lend, held, linked));
+        }
         facing => facing,
     };
     let mut asker = match opened {
@@ -2156,7 +2199,8 @@ fn busy_words(lend: &Lend, using: u32, limit: std::num::NonZeroU16, keeps: Optio
     let limit = limit.get();
     if let Some(by) = keeps {
         let all = limit + 1;
-        return format!("{} is lent to {all} people at once. {by} is using one place and {using} others the rest: try again when one stops.", lend.name);
+        let others = if using == 1 { "other person" } else { "others" };
+        return format!("{} is lent to {all} people at once. {by} is using one place and {using} {others} the rest: try again when one stops.", lend.name);
     }
     format!(
         "{} is lent to {limit} {} at once, and {using} {} using it now: try again when one stops. \
@@ -2349,7 +2393,7 @@ async fn forward(
     let mut cut = Box::pin(withdrawn(door, lend, watched));
     let sent = tokio::select! {
         sent = send_to((door, lend), request) => sent,
-        () = &mut cut => return Err(LendRefusal::Closed.say(StatusCode::FORBIDDEN, "this is no longer lent to you")),
+        cut = &mut cut => return Err(cut.said(door, lend)),
     };
     let mut answer = match sent {
         Ok(answer) => answer,
@@ -2415,8 +2459,13 @@ async fn forward(
         carried.sent += frame.data_ref().map_or(0, |d| d.len() as u64);
         frame
     });
+    let (door, lent) = (door.clone(), lend.clone());
     let body = match cut {
-        Some(cut) => cut_by(body, cut, lend.name.to_string()),
+        Some(cut) => cut_by(
+            body,
+            async move { cut.await.words(&door, &lent) },
+            lend.name.to_string(),
+        ),
         None => Body::new(body),
     };
     Ok((parts.status, parts.headers, body).into_response())

@@ -114,9 +114,9 @@ async fn the_phone_reads_its_group_again_when_shown(engine: Engine) {
             .id
             .clone()
     });
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(crate::timing::HANG_GUARD, node.endpoint().online())
         .await
-        .expect("the node reaches the relay on 127.0.0.1");
+        .expect("the node reaches the relay on 127.0.0.1, within the hang guard");
     let token = Token {
         issuer: ada.verifying_key(),
         secret: [0; 16],

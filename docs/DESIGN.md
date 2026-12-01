@@ -1747,7 +1747,14 @@ or change the server for everyone (`/slots`, `/v1/stream`, `/v1/streams`,
 `/v1/chat/completions/control`, `/lora-adapters`, `/metrics`, `/tools`,
 `/cors-proxy`, `/models`). The door refuses a path for every method alike,
 and never changes an answer: llama-server's `/props`, which its chat page
-reads, shows everyone where the model's file is on the lender's disk.
+reads, shows everyone where the model's file is on the lender's disk. A
+request it changes only where a header would have the service do what is
+kept back: the table's `drops:` rows (`share::dropped_of`), read as each
+request is, so a lend made before a row holds to it too, are taken off every
+request, its lender's own too. llama-server's is `x-conversation-id`,
+which its chat page sends and which keeps the model decoding after its asker
+has gone, to be read again from `/v1/stream`, kept back: dropped, a hold's
+cut, a closed tab or the page's Stop frees the model.
 A group writes its own terms as a file in its folder, `programs/<word>.txt`,
 in the table's form (svrn-docs `rings/current/CONTRACTS.md` §2). A lend
 under that word, from `svrngs share` or the home page, has svrngs running
@@ -1760,7 +1767,8 @@ wrote them, before it lends; the press after posts back the text it drew,
 and the lend keeps that, so a file edited in between changes nothing. How
 apps read a lend on the home page follows its groups' terms read then, or
 says why they can't be read. For a word
-svrngs ships, a group's file may only add `keeps:` and `sends:`. Its `accounts:` and
+svrngs ships, a group's file may only add `keeps:` and `sends:`, and no
+group's file says `drops:`. Its `accounts:` and
 `header:` are advice, not terms, and `share` says them as the words of the
 member who wrote the file, in that group. Its port column is not read:
 the file is found by its word, so a port can't name it before the word is
@@ -2580,19 +2588,18 @@ number:
   Neither lend's cookie reaches the other's requests, no byte holds either
   secret, and a lent page finds no key it could unseal.
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
-  members and 10,000 acts an idle round costs under 0.1 s of processor. The
-  round's digest, its signatures and the register are each folded from the
-  journal's tail, never rebuilt from the whole journal on each exchange,
-  and the round's account of its folds, which no load moves, holds that
-  exactly. Load only adds processor time, so the time fails only when the
-  cheapest reading after the first is over the line; a median over it is
-  printed as a warning (`crates/svrngs-node/tests/scale.rs` is the
-  instrument).
+  members and 10,000 acts an idle round's digest, its signatures and the
+  register are each folded from the journal's tail, never rebuilt from the
+  whole journal on each exchange, and the round's account of its folds,
+  which no load moves, holds that exactly. Its processor time is a reading
+  against 0.1 s, never a verdict: the median and the cheapest after the
+  first are printed, a warning when over the line
+  (`crates/svrngs-node/tests/scale.rs` is the instrument).
 
 WebKit's seeks back to back through a lend are a rate, printed beside the
-same seeks straight at the canary, not a gate. Chromium's are a gate, but on
-a host whose load is past 3 a core (`crates/svrngs-node/tests/browser/load.rs`,
-`BUSY`) a miss is could-not-judge and fails nothing. Tap, a third canary once
+same seeks straight at the canary, not a gate. Chromium's are a gate on
+what happened: the last seek playing again within the hang guard. How long
+it took is a reading against 5 s, never a verdict. Tap, a third canary once
 named, is not built, and nothing runs it.
 
 **The pages draw one way.** The group's page and the home page each have

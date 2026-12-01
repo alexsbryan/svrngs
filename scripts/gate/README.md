@@ -28,7 +28,7 @@ restarts a test unit and checks the kernel's fresh listener and cgroup IDs.
 From a svrngs checkout:
 
     podman build -t svrngs-gate -f scripts/gate/Containerfile scripts/gate
-    podman run --rm --init --userns=keep-id:uid=1000,gid=1000 \
+    podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
       --security-opt label=disable --shm-size=2g --pids-limit=-1 \
       --security-opt unmask=ALL --security-opt seccomp=unconfined \
       --device /dev/net/tun \
@@ -41,6 +41,12 @@ From a svrngs checkout:
 
 The build takes about 10 minutes, once. Each flag is for a reason:
 
+- `--user 0:0` enters as the image's root, which its entrypoint needs
+  for the one step below (delegate.sh) before it runs everything as
+  `gate`. The image says so itself (`USER root`), but podman 6.2.1's
+  `keep-id` enters as the kept user in its place: the entrypoint then
+  ended at once, "setpriv: initgroups failed: Operation not permitted",
+  exit 127 (Fedora 45, 2026-12-01).
 - `keep-id` maps you onto the image's user, `gate`, uid 1000, so the
   checkout's `target/` and `web/node_modules/` stay yours and no test runs
   as root: one that makes a file unreadable and expects it unread would

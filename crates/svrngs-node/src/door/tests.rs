@@ -580,6 +580,25 @@ fn a_list_ask_is_scope_aware_only_marked_at_5_or_later() {
     }
 }
 
+/// **Past the others' limit while its lender keeps a place, the count
+/// agrees with its number** (svrn-docs LENDER_HOLD §3.6): one other, two
+/// others. Planted, watched failing: "1 others" (the scene writer's run,
+/// 2026-11-30).
+#[test]
+fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
+    let shelf = port_lend("shelf", &["house"]);
+    let limit = |n| NonZeroU16::new(n).unwrap();
+    assert_eq!(
+        busy_words(&shelf, 1, limit(1), Some("ada")),
+        "shelf is lent to 2 people at once. ada is using one place and 1 other person the rest: try again when one stops."
+    );
+    let two = busy_words(&shelf, 2, limit(2), Some("ada"));
+    assert!(
+        two.contains("ada is using one place and 2 others the rest"),
+        "{two}"
+    );
+}
+
 /// A newcomer past the limit is told why, how many, and that the number is
 /// the lender's choice, in a 503 marked `full` with the figures (tests/door at 5e20d0b3, at 5e20d0b3,
 /// limit.rs:186-200). Planted, watched failing: "people" said of one.
@@ -905,21 +924,18 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
 /// shelf 2,000 times). Ana's app reads shelf: its first READS_A_MINUTE
 /// asks are let in, the next is `TooFast`, holding no use, while a read
 /// with no app, the person's own, is never held to the rate; the
-/// refusal is 429 `limit`, its wait in whole seconds.
-#[tokio::test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the rate refills on the real clock"
-)]
+/// refusal is 429 `limit`, its wait in whole seconds. On a paused clock
+/// (door.rs `now` is the runtime's), so no refill falls between the asks
+/// however slowly a loaded host makes them: the burst is a count. The
+/// refill is judged on a clock passed in, in limit/tests.rs
+/// `an_app_reads_a_burst_at_once_then_one_each_refill`.
+#[tokio::test(start_paused = true)]
 async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again() {
     let shelf = port_lend("shelf", &["house"]);
     let app = Label::of(&[1; 32], "page");
     let using = Using::spawn();
-    // The rate refills on the real clock (door.rs `now`), so what it lets
-    // in is judged by how long the asks took, as Reads' own test does.
-    let began = std::time::Instant::now();
     let (mut taken, mut refused) = (0u64, None);
-    while refused.is_none() && taken < 2 * u64::from(READS_A_MINUTE) {
+    while refused.is_none() && taken <= u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
             .ask((&shelf, None), &actor(7), Whereabouts::Away, Some(&app))
             .await
@@ -930,14 +946,13 @@ async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again()
             other => panic!("read {taken}: {other:?}"),
         }
     }
-    let burst = u64::from(READS_A_MINUTE);
-    let ms = u64::try_from(began.elapsed().as_millis()).unwrap();
-    assert!(
-        (burst..=burst + ms * burst / 60_000 + 1).contains(&taken),
-        "{burst} at once, then ten a second: {taken} taken in {ms} ms"
+    assert_eq!(
+        taken,
+        u64::from(READS_A_MINUTE),
+        "the burst at once, no more"
     );
     let Some((wait, unheld)) = refused else {
-        panic!("never refused: {taken} taken in {ms} ms")
+        panic!("never refused: {taken} taken")
     };
     assert!(unheld && wait > Duration::ZERO, "{wait:?}");
     let own = using
@@ -2107,4 +2122,19 @@ fn a_transient_job_is_never_named_a_unit_so_never_granted() {
         );
         assert_eq!(kept(&[], false), None);
     }
+}
+
+/// **An answer cut mid-stream ends in the cut's own words** (svrn-docs
+/// LENDER_HOLD §3.4, §3.6): what `cut` says is the error the asker's body
+/// ends in, so a use cut by its lender's hold carries the hold's words
+/// (`Cut::words`), never a removal's. Planted, watched failing: `cut_by`
+/// ending every cut in "this is no longer lent to you".
+#[tokio::test]
+async fn an_answer_cut_mid_stream_ends_in_the_cuts_words() {
+    type Frames = Result<hyper::body::Frame<axum::body::Bytes>, std::convert::Infallible>;
+    let never = http_body_util::StreamBody::new(n0_future::stream::pending::<Frames>());
+    let said = async { "ada is using films until they’re done.".to_string() };
+    let ended = cut_by(never, said, "films".into()).collect().await;
+    let ended = ended.map(|_| ()).unwrap_err();
+    assert_eq!(ended.to_string(), "ada is using films until they’re done.");
 }

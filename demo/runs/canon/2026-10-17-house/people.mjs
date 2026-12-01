@@ -42,6 +42,7 @@
 //   node people.mjs
 import { createInterface } from 'node:readline';
 import { arrived, launch } from '../../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 
 const people = {};
 const words = async (page) => {
@@ -52,8 +53,13 @@ const words = async (page) => {
   }
 };
 
-/** Until `page`'s words match `re`, read every 200 ms through any navigation, or `within` ms pass. */
-async function until(page, re, within = 30_000) {
+/**
+ * Until `page`'s words match `re`, read every 200 ms through any navigation,
+ * or the hang guard passes: a step's `within`, its old bar, is raised to it,
+ * so load only makes a step later, never failed.
+ */
+async function until(page, re, bar) {
+  const within = Math.max(bar ?? 0, HANG_GUARD_MS);
   const t0 = Date.now();
   for (;;) {
     const text = await words(page);
@@ -68,7 +74,7 @@ async function step(page, s) {
     await page.goto('about:blank');
     await page.goto(s.goto);
     // Through an open, on to where it leads (page.mjs `arrived`).
-    await arrived(page, 90_000);
+    await arrived(page, HANG_GUARD_MS);
     return;
   }
   if (s.wait) return until(page, s.wait, s.within);
@@ -77,31 +83,32 @@ async function step(page, s) {
     for (;;) {
       await page.goto('about:blank');
       await page.goto(s.poll);
-      await arrived(page, 90_000);
+      await arrived(page, HANG_GUARD_MS);
       const got = await until(page, s.re, Math.min(10_000, s.every ?? 10_000)).catch(() => null);
       if (got) return got;
-      if (Date.now() - t0 > (s.within ?? 60_000)) throw new Error(`${s.poll} never said ${s.re} within ${s.within ?? 60_000} ms`);
+      const within = Math.max(s.within ?? 0, HANG_GUARD_MS);
+      if (Date.now() - t0 > within) throw new Error(`${s.poll} never said ${s.re} within ${within} ms`);
     }
   }
   if (s.click) {
     const before = await words(page);
     const at = s.in ? page.locator('main li, #home section, #shelf p', { hasText: s.in }).last() : page;
-    await at.getByRole('button', { name: s.click, exact: true }).first().click({ timeout: 30_000 });
+    await at.getByRole('button', { name: s.click, exact: true }).first().click({ timeout: HANG_GUARD_MS });
     if (s.until) return until(page, s.until, s.within);
     const t0 = Date.now();
     while ((await words(page)) === before) {
-      if (Date.now() - t0 > 30_000) throw new Error(`nothing changed after pressing ${s.click}`);
+      if (Date.now() - t0 > HANG_GUARD_MS) throw new Error(`nothing changed after pressing ${s.click} within ${HANG_GUARD_MS} ms`);
       await new Promise((r) => setTimeout(r, 100));
     }
     return;
   }
-  if (s.summary) return page.locator('summary', { hasText: s.summary }).first().click({ timeout: 30_000 });
-  if (s.check) return page.locator(s.check).first().check({ timeout: 30_000 });
-  if (s.uncheck) return page.locator(s.uncheck).first().uncheck({ timeout: 30_000 });
-  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: 30_000 });
+  if (s.summary) return page.locator('summary', { hasText: s.summary }).first().click({ timeout: HANG_GUARD_MS });
+  if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
+  if (s.uncheck) return page.locator(s.uncheck).first().uncheck({ timeout: HANG_GUARD_MS });
+  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
   if (s.lent) {
-    await page.locator('#lent button', { hasText: s.lent }).first().click({ timeout: 90_000 });
-    return until(page, s.until, s.within ?? 120_000);
+    await page.locator('#lent button', { hasText: s.lent }).first().click({ timeout: HANG_GUARD_MS });
+    return until(page, s.until, s.within);
   }
   if (s.count) return page.locator(s.count).count();
   if (s.read) return;
@@ -126,13 +133,13 @@ async function act(c) {
     await page.goto(c.link);
     await page.waitForFunction(
       () => !document.getElementById('join').hidden || /good|bad/.test(document.getElementById('status').className),
-      null, { timeout: 90_000 });
+      null, { timeout: HANG_GUARD_MS });
     const asked = await page.evaluate(() => !document.getElementById('join').hidden);
     if (asked) {
       await page.fill('#name', c.name);
       await page.click('#join button');
     }
-    await page.waitForSelector('#status.good, #status.bad', { timeout: 90_000 });
+    await page.waitForSelector('#status.good, #status.bad', { timeout: HANG_GUARD_MS });
     return { ms: Date.now() - t0, asked, status: await page.textContent('#status'), errors: errors.splice(0), logs: logs.splice(0).slice(-60) };
   }
   if (c.do === 'steps') {

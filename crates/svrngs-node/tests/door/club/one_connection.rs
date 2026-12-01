@@ -14,8 +14,6 @@
 //!
 //! [`bridge_as`]: super::super::common::bridge_as
 
-use std::time::Duration;
-
 use iroh::endpoint::{Builder as EndpointBuilder, Connection, Endpoint, RecvStream, SendStream};
 use svrngs_node::guest::ring_crypto_provider;
 use svrngs_node::iroh::{EndpointAddr, SecretKey};
@@ -89,10 +87,11 @@ impl Held {
             "{method} {path} HTTP/1.1\r\nHost: local\r\n{headers}{body}Connection: close\r\n\r\n"
         );
         let mut asked = self.send(request.as_bytes()).await;
-        let reply = tokio::time::timeout(Duration::from_secs(30), asked.recv.read_to_end(1 << 20))
-            .await
-            .expect("the door answers")
-            .expect("the answer's stream ends cleanly");
+        let reply =
+            tokio::time::timeout(crate::timing::HANG_GUARD, asked.recv.read_to_end(1 << 20))
+                .await
+                .expect("the door answers")
+                .expect("the answer's stream ends cleanly");
         Reply::of(reply)
     }
 

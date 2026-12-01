@@ -33,7 +33,7 @@ use svrngs_core::pass::Label;
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
-pub use mine::{keep_mine, mine, mine_path, pauses, Back, Held, Mine, Using};
+pub use mine::{keep_mine, limit, mine, mine_path, pauses, Back, Held, Limited, Mine, Using};
 
 mod mine;
 
@@ -885,6 +885,10 @@ pub enum LendError {
     Unclosed(LendName, String),
     #[error("{0} changed since you reviewed it")]
     RevisionChanged(LendName),
+    #[error("It isn’t held: that time has already passed. Pick a later one.")]
+    Passed,
+    #[error("This pauses sharing while you use it, and you didn’t say to pause it.")]
+    Pauses,
     #[error("{0} is not a readable share revision: {1}")]
     BadRevision(PathBuf, String),
 }
@@ -1143,21 +1147,28 @@ pub fn mutate(
 }
 
 /// Publish the complete declaration at the reviewed revision. The existing
-/// credential and choice files are outside this change.
+/// credential and choice files are outside this change. A limit that would
+/// pause sharing while its lender uses it is refused under the lock without
+/// their yes, `pauses` (LENDER_HOLD §3.10).
 pub(crate) fn publish(
     dir: &Path,
     lend: Lend,
     if_rev: u64,
-    secret: Credentials<'_>,
+    (secret, pauses): (Credentials<'_>, bool),
 ) -> Result<u64, LendError> {
     let mut lend = lend;
     changed(dir, &lend.name.clone(), Some(if_rev), secret, |had, _| {
+        let had_limit = had.as_ref().map(|h| h.terms.limit);
+        let turns = |l| mine::turns(dir, &lend.name, l, lend.terms.limit);
+        if had_limit.and_then(turns).is_some() && !pauses {
+            return None;
+        }
         // A key is added and taken away by its own command, never by a
         // declaration published again.
         lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
         Some(lend)
-    })
-    .map(|rev| rev.expect("publication supplies a declaration"))
+    })?
+    .ok_or(LendError::Pauses)
 }
 
 /// What [`trust`] found, judged inside the change that adds the key, so

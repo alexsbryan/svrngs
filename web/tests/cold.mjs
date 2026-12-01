@@ -24,13 +24,15 @@
 // Exit 0 with the JSON line; 3, naming the install command, when Playwright
 // or its browser is absent; 1 on anything else.
 import { appAt, driving } from './page.mjs';
+import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
 
 // Where `page` lands: a lent page (titled "the app…"), the group's page
 // refusing or saying why it opened nothing, or a lend's start saying it
-// could not; what it says either way.
-async function landed(page, within = 90_000) {
+// could not; what it says either way, which the Rust half asserts. Waited
+// for under the hang guard (timing.mjs): load only makes a landing later.
+async function landed(page) {
   await page
     .waitForFunction(
       () =>
@@ -39,7 +41,7 @@ async function landed(page, within = 90_000) {
         /[^…]$/.test(document.getElementById('response')?.textContent ?? '') ||
         /[^…]$/.test(document.getElementById('said')?.textContent ?? ''),
       null,
-      { timeout: within },
+      { timeout: HANG_GUARD_MS },
     )
     .catch(() => {});
   return page.evaluate(() => ({
@@ -106,14 +108,14 @@ await driving(args, async ({ page, origin }) => {
       .entries()) {
       if (i) await page.goto('about:blank');
       await page.goto(at);
-      seen.kept.push({ at, ...(await landed(page, 45_000)) });
+      seen.kept.push({ at, ...(await landed(page)) });
     }
   }
   seen.aliases = [];
   for (const alias of args.aliases ?? []) {
     await page.goto('about:blank');
     await page.goto(`${origin}#open=${alias}`);
-    seen.aliases.push({ alias, ...(await landed(page, 45_000)) });
+    seen.aliases.push({ alias, ...(await landed(page)) });
   }
   return seen;
 });

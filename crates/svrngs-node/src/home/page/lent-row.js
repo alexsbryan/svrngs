@@ -21,7 +21,7 @@ import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
-import { clock, notRunning } from '../question.js?v=__VERSION__';
+import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning } from './keep-running.js?v=__VERSION__';
 import { Borrowing } from './lent-borrow.js?v=__VERSION__';
@@ -243,20 +243,9 @@ function Programs({ lend, doing, send }) {
 // (`holds`), then its three ends; while held, what it does now, I'm done
 // and Change end time. A time picked is this computer's, the page's clock
 // the node's, and one already past today is tomorrow's, said on its button
-// before it is pressed. A hold the node can't read says so, and I'm done
-// stays its way out.
-/**
- * The time typed as the next instant it names, in Unix seconds, and
- * "tomorrow at " when that is tomorrow's.
- * @param {string} [typed]
- */
-const nextAt = (typed) => {
-  if (!typed) return { at: 0, day: '' };
-  const picked = new Date(`${new Date().toDateString()} ${typed}`);
-  if (picked <= new Date()) picked.setDate(picked.getDate() + 1);
-  const day = picked.getDate() === new Date().getDate() ? '' : 'tomorrow at ';
-  return { at: Math.floor(picked.getTime() / 1000), day };
-};
+// before it is pressed, and its instant taken when it is (lend-change.js
+// `until`). A hold the node can't read says so, and I'm done stays its way
+// out.
 
 // What a held lend's row says it does now, from the node's decision.
 /** @param {NonNullable<Lend['mine']>} mine */
@@ -271,7 +260,7 @@ const holding = ({ back, held }) => {
 /** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
 function Mine({ lend: { name, mine, holds }, state, doing, send }) {
   if (mine === undefined && holds === undefined) return null;
-  const { at, day } = nextAt(state.until);
+  const at = state.until ? nextAt(state.until) : 0;
   const to = (/** @type {{ at: number } | 'done' | null} */ back) => ({
     type: 'change',
     to: { mine: back },
@@ -279,7 +268,7 @@ function Mine({ lend: { name, mine, holds }, state, doing, send }) {
   const ends = html`
     <${Act} words="For an hour" doing=${doing} on=${{ type: 'hour' }} send=${send} />
     <${Field} words="Until: " name="until" value=${state.until ?? ''} attrs=${{ type: 'time' }} send=${send} />
-    ${at > 0 && html`<${Act} words=${`Until ${day}${clock(at)}`} doing=${doing} on=${to({ at })} send=${send} />`}
+    ${at > 0 && html`<${Act} words=${`Until ${clock(at)}`} doing=${doing} on=${{ type: 'until' }} send=${send} />`}
     <${Act} words="Until I’m done" doing=${doing} on=${to('done')} send=${send} />
   `;
   if (!mine) {

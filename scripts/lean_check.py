@@ -1413,12 +1413,32 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scripts/scoreboard.py, the board. The 3 past 37 say where the file is
 # written when there is none. It replaces no code: slowest() stays, since
 # a fresh clone has no history. 30,269, the cap one past it.
+# The operator's raise for the hold's review fixes (2026-11-30, "Yes,
+# +130 Rust / +15 JS"): a fresh review and a Mac-Fedora run found a cut
+# told a removal's words, a past end taken as held, `--for` panicking and
+# wrapping, the pause question asked outside the lend's lock, a held raw
+# lend closing a member's connection unexplained, and words. The pass
+# kept to the hold's own code (traces folded, `listed` a match, nextAt's
+# second path gone, -11 JS); what is left is the closed sets and parsed
+# types the findings ask for (door.rs `Cut`, lend `Limited`, cli `ForSpan`).
+# 30,395 and 9,183: the caps one past.
+# The operator's raise of 2026-11-30 ("Approved", +1), for the timer
+# ruling: cli.rs `claim_file` takes what happens between its two tries, so
+# the test of a start waiting out a command's look at the lock is judged
+# by a state, not a race of two sleeps. The economizing pass found the
+# hook's own lines (a const for the moment, no function) and none beside
+# it. The cap one past the count, as before.
+# The operator's raise for llama-server's conversation header (2026-11-30,
+# "Yes, +7"): a hold's cut never freed the model while a chat carried
+# X-Conversation-Id. +7 as built: share.rs `dropped_of` and door.rs
+# `lend_for` taking those headers off every request. The table row is
+# data, not code; nothing else on that path could go. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30270,
+    ".": 30404,
 
-    "js": 9173,
+    "js": 9184,
 
     "swift": 1,
 }

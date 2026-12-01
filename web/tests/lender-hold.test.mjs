@@ -8,7 +8,7 @@ import { register } from 'node:module';
 import { test } from 'node:test';
 
 register('./pages/layout.mjs', import.meta.url);
-const { inUse, clock } =
+const { inUse, clock, nextAt } =
   await import('../../crates/svrngs-node/src/home/question.js?v=__VERSION__');
 const { CHANGE } =
   await import('../../crates/svrngs-node/src/home/page/lend-change.js?v=__VERSION__');
@@ -29,6 +29,47 @@ test('a member is told who is using it, from the node’s decision', () => {
     ' Lin is using one of its 4 places.',
   );
   assert.equal(inUse({ person: 'Lin' }), '');
+});
+
+// A Unix second at `hour`:`minute`, `days` from today on this clock.
+const on = (/** @type {number} */ days, /** @type {number} */ hour, minute = 0) => {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  day.setHours(hour, minute, 0, 0);
+  return Math.floor(day.getTime() / 1000);
+};
+const time = (/** @type {number} */ at) =>
+  new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+// Planted, watched failing: `clock` saying the bare time of any day, so a
+// hold of 48 hours read as today's.
+test('a time not today says its day', () => {
+  assert.equal(clock(on(0, 23, 59)), time(on(0, 23, 59)));
+  assert.equal(clock(on(1, 21)), `tomorrow at ${time(on(1, 21))}`);
+  const later = clock(on(2, 21));
+  assert.ok(later.endsWith(` at ${time(on(2, 21))}`) && !later.startsWith('tomorrow'), later);
+});
+
+// Planted, watched failing: a time already past today kept as today's.
+test('a typed time is the next instant it names, past midnight too', () => {
+  const now = new Date(2026, 10, 30, 23, 30);
+  const at = (/** @type {Date} */ d) => Math.floor(d.getTime() / 1000);
+  assert.equal(nextAt('23:45', now), at(new Date(2026, 10, 30, 23, 45)));
+  assert.equal(nextAt('00:15', now), at(new Date(2026, 11, 1, 0, 15)));
+  assert.equal(nextAt('23:30', now), at(new Date(2026, 11, 1, 23, 30)), 'now is past');
+});
+
+// Planted, watched failing: the end's instant taken when the row was drawn
+// (no `until` press for the machine to read the typed time at).
+test('Until a time sends the instant the typed time names when pressed', () => {
+  const { step } = CHANGE('films', () => {});
+  const state = { at: { change: 'idle' }, said: '', groups: [], until: '00:15' };
+  const {
+    effects: [until],
+  } = step(state, { type: 'until' });
+  assert.equal(until.run, 'change');
+  assert.equal(until.to.mine.at, nextAt('00:15'));
+  assert.ok(until.to.mine.at > Date.now() / 1000, JSON.stringify(until));
 });
 
 // Planted, watched failing: `pause` sent without `pauses`.

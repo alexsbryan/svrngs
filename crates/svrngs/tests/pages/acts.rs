@@ -3,7 +3,6 @@
 //! rest of page-acts (d), on both pages, is web/tests/pages/again.test.mjs.
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use svrngs_node::iroh::RelayConfig;
@@ -61,9 +60,9 @@ async fn ada(dir: &Path, relay: &iroh_relay::server::Server) -> (Node, String, S
         )
         .unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(20), node.endpoint().online())
+    tokio::time::timeout(crate::timing::HANG_GUARD, node.endpoint().online())
         .await
-        .expect("the node reaches the relay on 127.0.0.1");
+        .expect("the node reaches the relay on 127.0.0.1, within the hang guard");
     let home = format!("http://svrngs.localhost:{}/", node.api_addr().port());
     (node, home, seed.id())
 }

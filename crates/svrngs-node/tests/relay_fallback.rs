@@ -25,6 +25,8 @@
 mod common;
 #[path = "common/on_wire.rs"]
 mod on_wire;
+#[path = "common/timing.rs"]
+mod timing;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -275,7 +277,7 @@ async fn cut_and_contribute() {
         .commit(&house.id(), &Batch(vec![record("after the cut")]))
         .unwrap()
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(30), ada.round())
+    tokio::time::timeout(timing::HANG_GUARD, ada.round())
         .await
         .expect("Ada's round finishes");
     assert!(
@@ -357,7 +359,7 @@ async fn a_public_only_group_does_not_pin_a_computer_to_a_relay_that_is_gone() {
         .commit(&house.id(), &Batch(vec![record("after the cut")]))
         .unwrap()
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(30), ada.round())
+    tokio::time::timeout(timing::HANG_GUARD, ada.round())
         .await
         .expect("Ada's round finishes");
     assert!(

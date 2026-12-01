@@ -18,8 +18,8 @@
 //! by that key's entry still listed.
 //!
 //! Each bar has one verdict: passed; failed, with the assertion that
-//! failed; could-not-judge, a wait that ran out past the load bar
-//! (people.rs `late`), or a bar after one that did not pass; never-ran,
+//! failed (a wait that ran out past the hang guard among them);
+//! could-not-judge, a bar after one that did not pass; never-ran,
 //! the model or llama-server not where `crate::model::here` finds them,
 //! said with what is missing and how to get it. The scene prints
 //! `BORROW_SCENE=passed` only when every bar passed.
@@ -40,7 +40,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::Engine;
-use crate::people::{late, Browsers, Person, Scene, Unjudged};
+use crate::people::{Browsers, Person, Scene};
 
 const DRIVER: &str = "crates/svrngs/tests/scenes/borrow.mjs";
 /// The lend's name, as Lin types it.
@@ -52,6 +52,13 @@ const WALLER: &str = "Waller Block";
 /// The most an open answer may run on once its group's link is stopped
 /// (LENDING_CLUB_BORROW.md B5: within about a second).
 const TWO: Duration = Duration::from_secs(2);
+/// How many times a streaming answer's page changes, read every 100 ms
+/// (borrow.mjs `cut`), to say it streams: before Stop, each answer; after
+/// it, Eli's past Mei's last, so hers ended while his went on.
+const CHANGES: usize = 10;
+/// How many of a page's last reads before Stop are looked at for a change,
+/// to say its answer still streams as Lin presses (100 ms apart).
+const STILL: usize = 5;
 const PROMPT: &str = "Describe a day at a small neighborhood library, from opening to closing.";
 
 /// The one error llama-server's own chat page raises, and the scene lets
@@ -61,11 +68,14 @@ const PROMPT: &str = "Describe a day at a small neighborhood library, from openi
 /// chat go on (L2 reads the answer streaming after it).
 const WORKBOX: &str = "ReferenceError: FetchEvent is not defined";
 
-/// How a bar ended.
-enum Verdict {
+/// How a bar ended (AGENTS 6), for this scene's bars and the hold's
+/// (hold.rs): never-ran, with what is missing, is the hold's film night's
+/// alone, where Jellyfin is not installed.
+pub(crate) enum Verdict {
     Passed,
     Failed(String),
     CouldNotJudge(String),
+    NeverRan(String),
 }
 
 impl std::fmt::Display for Verdict {
@@ -74,13 +84,13 @@ impl std::fmt::Display for Verdict {
             Verdict::Passed => write!(f, "passed"),
             Verdict::Failed(why) => write!(f, "failed: {why}"),
             Verdict::CouldNotJudge(why) => write!(f, "could-not-judge: {why}"),
+            Verdict::NeverRan(why) => write!(f, "never-ran: {why}"),
         }
     }
 }
 
-/// A bar run to its end or its first panic: a wait past the load bar
-/// ([`late`]) is could-not-judge, any other panic failed, its words kept.
-struct Caught<'a>(Pin<Box<dyn Future<Output = ()> + Send + 'a>>);
+/// A bar run to its end or its first panic: a panic failed, its words kept.
+pub(crate) struct Caught<'a>(pub(crate) Pin<Box<dyn Future<Output = ()> + Send + 'a>>);
 
 impl Future for Caught<'_> {
     type Output = Verdict;
@@ -89,14 +99,11 @@ impl Future for Caught<'_> {
         match std::panic::catch_unwind(AssertUnwindSafe(|| bar.as_mut().poll(cx))) {
             Ok(Poll::Pending) => Poll::Pending,
             Ok(Poll::Ready(())) => Poll::Ready(Verdict::Passed),
-            Err(payload) => Poll::Ready(match payload.downcast_ref::<Unjudged>() {
-                Some(unjudged) => Verdict::CouldNotJudge(unjudged.0.clone()),
-                None => Verdict::Failed(
-                    (payload.downcast_ref::<String>().cloned())
-                        .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-                        .unwrap_or_else(|| "a panic with no words".into()),
-                ),
-            }),
+            Err(payload) => Poll::Ready(Verdict::Failed(
+                (payload.downcast_ref::<String>().cloned())
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "a panic with no words".into()),
+            )),
         }
     }
 }
@@ -115,22 +122,13 @@ struct Cast {
 }
 
 /// `steps` pressed on `who`'s page by the driver: each step's answer. A
-/// wait that ran out is [`late`]; any other step that failed fails the bar.
+/// step that failed, a wait past the hang guard among them, fails the bar.
 async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     let got = browsers
         .tell(json!({ "do": "steps", "who": who, "steps": steps }))
         .await;
     let done = got["done"].as_array().cloned().unwrap_or_default();
     let last = done.last().cloned().unwrap_or(got.clone());
-    let error = last["error"].as_str().unwrap_or_default();
-    if got["failed"] == true
-        && (error.contains(" ms") && error.contains("within") || error.contains("Timeout"))
-    {
-        late(format!(
-            "{who}'s steps did not go as demo/lending-club.md says within their bound: {last:#}"
-        ))
-        .await;
-    }
     assert!(
         got["failed"] != true
             && got["errors"]
@@ -143,7 +141,7 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
 }
 
 /// `words` as a JavaScript regular expression matching them exactly.
-fn exact(words: &str) -> String {
+pub(crate) fn exact(words: &str) -> String {
     let mut re = String::new();
     for c in words.chars() {
         if "\\^$.|?*+()[]{}/".contains(c) {
@@ -155,13 +153,13 @@ fn exact(words: &str) -> String {
 }
 
 /// The page's words after the last of `done`.
-fn text(done: &[Value]) -> String {
+pub(crate) fn text(done: &[Value]) -> String {
     let last = done.last().map(|d| d["text"].as_str().unwrap_or_default());
     last.unwrap_or_default().to_string()
 }
 
 /// The link the page says to send `group`, in `text`.
-fn link_for(text: &str, group: &str) -> String {
+pub(crate) fn link_for(text: &str, group: &str) -> String {
     let said = format!("Send {group} this link: ");
     let at = text
         .find(&said)
@@ -347,18 +345,23 @@ fn last_after(changed: &[(i64, i64)], from: i64) -> Option<i64> {
 }
 
 /// L3. With both answers streaming, Lin stops Film Club from her home
-/// page, asked once: Mei's answer ends inside 2 s while Eli's goes on, and
-/// Lin's row says what stopped and who is unaffected.
+/// page, asked once: Mei's answer ends while Eli's goes on, how soon a
+/// reading against [`TWO`], and Lin's row says what stopped and who is
+/// unaffected.
 async fn stops(c: &mut Cast) {
     let stop = format!("details:has(> summary[aria-label=\"Stop lending to {FILM}\"])");
     let ask = json!([{ "unfold": stop }, { "shot": "lin-ask", "say": "Lin stops lending to Film Club, and is asked once.", "at": stop }]);
     steps(&mut c.browsers, "lin", ask).await;
-    let (before, after) = (1_500, 6_000);
+    let from = crate::grapevine::mark(&c.lin);
     let cut = c
         .browsers
-        .tell(json!({ "do": "cut", "who": "lin", "click": "Yes, stop lending", "in": format!("{FILM}:"), "watch": ["mei", "eli"], "before": before, "after": after }))
+        .tell(json!({ "do": "cut", "who": "lin", "click": "Yes, stop lending", "in": format!("{FILM}:"), "watch": ["mei", "eli"], "ends": "mei", "changes": CHANGES }))
         .await;
     let pressed = cut["pressed"].as_i64().expect("the press's time");
+    let told =
+        format!("{FILM} can no longer use {LEND}. 1 answer was stopped. {WALLER} is unaffected.");
+    steps(&mut c.browsers, "lin", json!([{ "wait": exact(&told) }])).await;
+    eprintln!("L3: Lin's row says {told:?}");
     for (who, shot, say) in [
         (
             "lin",
@@ -381,32 +384,75 @@ async fn stops(c: &mut Cast) {
     let (mei, eli) = (seen("mei"), seen("eli"));
     eprintln!("L3: Mei's page's words, (ms from the press, length) at each change: {mei:?}");
     eprintln!("L3: Eli's: {eli:?}");
+    let before = |seen: &[(i64, i64)]| seen.iter().filter(|c| c.0 < 0).count();
     assert!(
-        mei.iter().any(|c| c.0 < 0) && eli.iter().any(|c| c.0 < 0),
-        "both answers stream before Stop"
+        before(&mei) >= CHANGES && before(&eli) >= CHANGES,
+        "both answers stream before Stop, {CHANGES} changes each"
     );
-    let said = cut["text"].as_str().unwrap_or_default();
-    let told =
-        format!("{FILM} can no longer use {LEND}. 1 answer was stopped. {WALLER} is unaffected.");
-    assert!(said.contains(&told), "Lin's row says {told:?}: {said}");
-    eprintln!("L3: Lin's row says {told:?}");
-    let ended = last_after(&mei, 0).unwrap_or(0);
-    eprintln!("L3: Mei's answer last changed {ended} ms after Stop was pressed");
-    let two = TWO.as_millis() as i64;
-    let on = last_after(&eli, two);
+    // Still streaming as Lin pressed, so neither had ended by itself: each
+    // page's words changed among its last reads before the press.
+    for who in ["mei", "eli"] {
+        let lengths = cut["seen"][who]["lengths"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let last: Vec<i64> = (lengths.iter())
+            .filter(|l| l[0].as_i64().is_some_and(|t| t <= pressed))
+            .map(|l| l[1].as_i64().unwrap_or(0))
+            .collect();
+        let last = &last[last.len().saturating_sub(STILL)..];
+        assert!(
+            last.windows(2).any(|w| w[0] != w[1]),
+            "{who}'s answer still streams as Lin presses Stop: its last {STILL} reads before it {last:?}"
+        );
+    }
+    // Mei's answer ended BY THE STOP: the door on Lin's computer cut a use
+    // of the lend (door.rs `withdrawn`, "so it is cut"), waited for in its
+    // log inside the hang guard; an answer the model ended by itself leaves
+    // no such line. And it ended while Eli's went on: past Mei's last
+    // change, Eli's changed CHANGES times while hers did not (the driver
+    // read until it did, or the hang guard). Counts and states, no clock:
+    // how soon after the press it ended is a reading against B5's bar.
+    let mut cuts = door_cuts(&c.lin, from);
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        if !cuts.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        cuts = door_cuts(&c.lin, from);
+    }
     assert!(
-        on.is_some(),
-        "Eli's answer goes on past 2 s after Film Club's stop"
+        !cuts.is_empty(),
+        "the stop cut Mei's open answer: Lin's door cut no use of {LEND} within the hang guard; her log is {}",
+        c.lin.log().display()
+    );
+    eprintln!("L3: Lin's door: {cuts:#?}");
+    let ended = last_after(&mei, 0).unwrap_or(0);
+    let on = eli.iter().filter(|c| c.0 > ended).count();
+    assert!(
+        on >= CHANGES,
+        "Mei's answer ends while Eli's goes on: Eli's changed {on} times after Mei's last, {ended} ms after Stop was pressed, not {CHANGES}"
     );
     eprintln!(
-        "L3: Eli's answer still grew {} ms after Stop was pressed",
-        on.unwrap_or(0)
+        "L3: Mei's answer last changed {ended} ms after Stop was pressed; Eli's {on} times since"
     );
-    if ended > two {
-        let why =
-            format!("Mei's answer went on {ended} ms after Lin stopped Film Club, past {TWO:?}");
-        late(why).await;
-    }
+    let ended = Duration::from_millis(u64::try_from(ended).unwrap_or(0));
+    crate::timing::timing("film-club-answer-ended", ended, Some(TWO));
+}
+
+/// The door's cuts of a use of [`LEND`] in `lin`'s log past `from`: each
+/// line door.rs `withdrawn` traces as it cuts one (target `door`, at
+/// debug, as people.rs `TRACED` keeps it).
+fn door_cuts(lin: &Person, from: u64) -> Vec<String> {
+    let log = std::fs::read(lin.log()).unwrap_or_default();
+    let past = log
+        .get(usize::try_from(from).unwrap_or(0)..)
+        .unwrap_or_default();
+    let lend = format!("lend={LEND}");
+    (String::from_utf8_lossy(past).lines())
+        .filter(|l| l.contains("so it is cut") && l.contains(&lend))
+        .map(str::to_string)
+        .collect()
 }
 
 /// L4. Kim, in no group, pastes a link naming the library, its lend and
@@ -488,7 +534,7 @@ async fn after_the_stop(c: &mut Cast) {
 
 /// llama-server on a free port of Lin's computer, its own chat page on,
 /// once `/health` answers; why not, otherwise.
-async fn llama(
+pub(crate) async fn llama(
     model: &crate::model::Model,
     log: PathBuf,
 ) -> Result<(tokio::process::Child, u16), String> {
@@ -521,7 +567,7 @@ async fn llama(
         .map_err(|e| format!("llama-server did not start: {e}"))?;
     let health = format!("http://127.0.0.1:{port}/health");
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         if http
             .get(&health)
             .send()
@@ -533,7 +579,7 @@ async fn llama(
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     Err(format!(
-        "llama-server did not answer /health within a minute; see {}",
+        "llama-server did not answer /health within the hang guard; see {}",
         log.display()
     ))
 }
@@ -614,10 +660,5 @@ async fn borrow(engine: Engine) {
         !failed,
         "a bar failed; each person's svrngs.log is under target/scenes/borrow-chromium/"
     );
-    if let Some(Verdict::CouldNotJudge(why)) =
-        verdicts.iter().find(|v| !matches!(v, Verdict::Passed))
-    {
-        std::panic::panic_any(Unjudged(why.clone()));
-    }
     eprintln!("BORROW_SCENE=passed");
 }

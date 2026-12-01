@@ -176,20 +176,22 @@ fn same(a: SocketAddr, b: SocketAddr) -> bool {
 }
 
 /// `look`'s answer once it finds one, looked at again, waiting longer each
-/// time, until [`ACCEPT_WITHIN`] has passed; none past it.
+/// time, until [`ACCEPT_WITHIN`] has passed since its first miss; none past
+/// it. Counted from the miss, so a first look a loaded host made slow
+/// never leaves it unlooked at again.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[expect(
     clippy::disallowed_methods,
     reason = "the reader's wait for an accept, at the edge"
 )]
 fn waited<T, E>(mut look: impl FnMut() -> Result<Option<T>, E>) -> Result<Option<T>, E> {
-    let began = std::time::Instant::now();
-    let mut wait = std::time::Duration::from_millis(1);
+    let (mut began, mut wait) = (None, std::time::Duration::from_millis(1));
     loop {
         if let Some(found) = look()? {
             return Ok(Some(found));
         }
-        let left = ACCEPT_WITHIN.saturating_sub(began.elapsed());
+        let missed = *began.get_or_insert_with(std::time::Instant::now);
+        let left = ACCEPT_WITHIN.saturating_sub(missed.elapsed());
         tracing::debug!(target: "uid", ?left, "uid: the end asked for isn't listed now");
         if left.is_zero() {
             return Ok(None);

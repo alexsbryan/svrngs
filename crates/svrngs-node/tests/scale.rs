@@ -6,8 +6,8 @@
 //! `scripts/check.sh` does run here is the account's hand count, below, and
 //! by name, in release, the ceiling's canary,
 //! `an_idle_round_is_under_the_ceiling`: at 25 members and 10,000 acts an
-//! idle round's account as every run reads it, and its processor under
-//! 0.1 s at its cheapest (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"),
+//! idle round's account as every run reads it, its processor a reading
+//! against 0.1 s (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"),
 //! and its step `group of 25`, the workflows and counts at the end of this
 //! file (docs/CHECKS.md, "The group of 25").
 //!
@@ -316,6 +316,8 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 use common::loopback_sockets;
+#[path = "common/timing.rs"]
+mod timing;
 #[path = "common/unjudged.rs"]
 mod unjudged;
 use svrngs_node::iroh::Net as _;
@@ -788,36 +790,48 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     (dirs, nodes)
 }
 
-/// Three rounds of node 0 with nothing to move: their wall and processor
-/// times, and the last one's cost. A round that did not reach every member
-/// (a dial past its bound on a loaded host), or moved an act, is not an
-/// idle round, so it is no reading: `Err`, why, for the caller to say
-/// could-not-judge.
-async fn idle_rounds(nodes: &[Node]) -> Result<(Vec<f64>, Vec<f64>, Cost), String> {
+/// Three rounds of node 0 with nothing to move that each reached every
+/// member: their wall and processor times, and the last one's cost. A
+/// round that did not reach every member (a dial past its own bound on a
+/// loaded host) is no idle round, so it is no reading: it is said and
+/// another runs, until three have reached everyone, inside
+/// [`timing::HANG_GUARD`]. An idle round that moved an act fails: the
+/// group was converged before it (`stand_up`), so nothing was there to move.
+async fn idle_rounds(nodes: &[Node]) -> (Vec<f64>, Vec<f64>, Cost) {
     let (mut wall, mut cpu, mut last) = (Vec::new(), Vec::new(), None);
-    for _ in 0..3 {
+    let began = Instant::now();
+    while wall.len() < 3 {
         let cost = timed_round(&nodes[0]).await;
         let out = &cost.out;
+        assert_eq!(
+            out.ops_pulled + out.ops_pushed,
+            0,
+            "an idle round moved acts: {out:?}"
+        );
         if out.peers_reached != nodes.len() - 1 {
-            return Err(format!(
-                "an idle round reached fewer than every member: {out:?}"
-            ));
-        }
-        if out.ops_pulled + out.ops_pushed != 0 {
-            return Err(format!("an idle round moved acts: {out:?}"));
+            assert!(
+                began.elapsed() < timing::HANG_GUARD,
+                "no three idle rounds reached every member within the hang guard; the last \
+                 reached {} of {}: {out:?}",
+                out.peers_reached,
+                nodes.len() - 1
+            );
+            println!("an idle round reached fewer than every member, so another runs: {out:?}");
+            continue;
         }
         wall.push(cost.wall_s);
         cpu.push(cost.cpu_s);
         last = Some(cost);
     }
-    Ok((wall, cpu, last.expect("three idle rounds ran")))
+    (wall, cpu, last.expect("three idle rounds ran"))
 }
 
 /// The ceiling (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"): at 25
-/// members and 10,000 acts an idle round costs under this much processor.
+/// members and 10,000 acts an idle round costs under this much processor:
+/// the line its readings are said against, never a verdict (the
+/// operator's ruling, 2026-11-30: no test fails on a time load can move).
 /// Load only adds processor time, so the cheapest reading after the first
-/// is the one held; the median beside it is a reading, said WARNING when
-/// over.
+/// is the round's own; over the line, the `CEILING` line says WARNING.
 const CEILING_CPU_S: f64 = 0.1;
 
 /// The idle round's account at 25 x 10,000, the ceiling's claim that load
@@ -857,39 +871,30 @@ fn the_idle_account() -> serde_json::Value {
 
 /// The ceiling's canary (ceiling-4), the one scale number
 /// `scripts/check.sh` holds, run there by name, in release. It fails on
-/// the idle round's account ([`the_idle_account`]), which no load moves,
-/// and on time only when the cheapest reading after the first (a warm-up
-/// that folds each register once) is over [`CEILING_CPU_S`]: a round that
-/// cost that much at its cheapest was never under it. Processor, not wall
-/// time: an asleep member's ten-second timeout is its own dial's, the
-/// others dialled beside it (asleep-1-none-held), not this bar. A round
-/// that could not be read ([`idle_rounds`]) is said could-not-judge, its
-/// `CEILING` line saying so, never a pass with a smaller number.
+/// the idle round's account ([`the_idle_account`]), which no load moves.
+/// Its processor time is a reading on its `CEILING` line, against
+/// [`CEILING_CPU_S`]: the median of three and the cheapest after the first
+/// (a warm-up that folds each register once), said WARNING over the line,
+/// never failed. Processor, not wall time: an asleep member's ten-second
+/// timeout is its own dial's, the others dialled beside it
+/// (asleep-1-none-held). Only rounds that reached every member are read
+/// ([`idle_rounds`]).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "the ceiling's canary: run by name, in release, by scripts/check.sh"]
 async fn an_idle_round_is_under_the_ceiling() {
     let _alone = ONE_AT_A_TIME.lock().await;
     count_folds();
     let (_dirs, nodes) = stand_up(25, 10_000).await;
-    let (_, cpu, last) = match idle_rounds(&nodes).await {
-        Ok(read) => read,
-        Err(why) => {
-            println!("CEILING could not judge: {why}");
-            for node in &nodes {
-                node.endpoint().close().await;
-            }
-            return unjudged::unjudged(&format!("the ceiling: {why}"));
-        }
-    };
+    let (_, cpu, last) = idle_rounds(&nodes).await;
     let idle = median(cpu.clone());
     let cheapest = cpu[1..].iter().copied().fold(f64::INFINITY, f64::min);
-    // Over the line at the median and under it at the cheapest: the
-    // round's own cost is the cheapest, and the rest is this computer's.
-    let warning = if idle < CEILING_CPU_S {
-        ""
-    } else {
+    let warning = if cheapest >= CEILING_CPU_S {
+        "; WARNING: the cheapest is over the ceiling, so the round itself may cost more than it"
+    } else if idle >= CEILING_CPU_S {
         "; WARNING: the median is over the ceiling and the cheapest under it, \
          so load on this computer moved the reading"
+    } else {
+        ""
     };
     let mut account = last.account();
     println!(
@@ -904,11 +909,6 @@ async fn an_idle_round_is_under_the_ceiling() {
         account,
         the_idle_account(),
         "the idle round's account at 25 x 10,000 against the one every run reads"
-    );
-    assert!(
-        cheapest < CEILING_CPU_S,
-        "an idle round at 25 x 10,000 cost {cheapest} s of processor at its cheapest, over the \
-         ceiling of {CEILING_CPU_S} s: {cpu:?}"
     );
     for node in &nodes {
         node.endpoint().close().await;
@@ -966,7 +966,7 @@ async fn scale() {
     // reaching everyone.
     let push = timed_round(&nodes[0]).await;
 
-    let (idle_wall, idle_cpu, idle) = idle_rounds(&nodes).await.expect("an idle round, to read");
+    let (idle_wall, idle_cpu, idle) = idle_rounds(&nodes).await;
     // What the process spends with no round running, every node idle: a
     // round's processor reading includes it for as long as the round takes.
     let c = cpu_secs();

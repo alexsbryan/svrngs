@@ -7,38 +7,29 @@
 //! is said here alone. Run as a step of its own: `browser` skips
 //! `playback::`, `playback` runs only it.
 //!
-//! A miss on a host whose load was past `load::BUSY` a core when the film
-//! started is could-not-judge with that load, never a pass
-//! (`target/could-not-judge/playback.txt`, which scripts/check.sh prints);
-//! on a quieter host it fails.
+//! The claim is that each play and seek plays again and on, within
+//! runtime.mjs's hang guard; how long each took is a `TIMING` reading
+//! against its old bar (the operator's ruling, 2026-11-30: no test fails on
+//! a time load can move), Demo A's 5 s for a seek.
 
 use super::*;
 
-/// A check the playback step could not judge, said on its output and added
-/// to `target/could-not-judge/playback.txt`, which scripts/check.sh prints
-/// after the step: never a pass (AGENTS.md 6).
-fn unjudged(line: &str) {
-    use std::io::Write;
-    eprintln!("could-not-judge: {line}");
-    let kept = repo().join("target/could-not-judge");
-    std::fs::create_dir_all(&kept).unwrap();
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(kept.join("playback.txt"))
-        .unwrap();
-    writeln!(file, "{line}").unwrap();
-}
+/// Demo A's seek bar, the line a seek's time is read against: a person
+/// scrubbing waits about this long for the film to play again.
+const SEEK_LINE: Duration = Duration::from_secs(5);
+
+/// The wait each play had before the hang guard (runtime.mjs's `PLAYED`
+/// once), the line a play's time is read against.
+const PLAY_LINE: Duration = Duration::from_secs(15);
 
 in_both_engines!(
     /// A lent film plays under its worker (u4-6, u5-2; the runtime test's
     /// playing, moved here from main.rs, whose test now holds its bytes):
     /// ada's computer lends a page and a film, an H.264 mp4 from upstream's
     /// Range origin, and the phone, holding bo's key, opens it from its list
-    /// at the lend's own origin, whose worker serves the `<video>` every byte
     /// range from ada's door. The film plays, and seeks three times, each
-    /// playing again within five seconds (Demo A's seek bar, `seeks_judged`)
-    /// and each, as every play, playing on two seconds past where it
+    /// playing again (`seeks_judged`; its time a reading against Demo A's
+    /// 5 s) and each, as every play, playing on two seconds past where it
     /// started, not ended: more film than a seek's first part holds, so one
     /// that played that part and ended there is a miss (page.mjs `play`).
     /// The browser stops the worker before the third and the film plays on:
@@ -76,8 +67,6 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
     let page = one_origin(page_origin(html).await, film_origin).await;
     lend(dir.path(), "page", page.port());
 
-    // The host's load as the film starts, which every miss is judged at.
-    let began = load::load().await;
     let seen = drive(
         engine,
         "runtime.mjs",
@@ -104,14 +93,9 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
     assert!(at_origin(&seen["opened"], &label(1, "page")), "{shown:#}");
 
     // The first play, the play again after the browser was opened again
-    // (WebKit's), each a `play` that answers its ms within its 15 s; the
-    // seeks, each within five seconds (`seeks_judged`); and each of them
-    // playing on (`on`). Any miss on a host past `load::BUSY` a core when
-    // the film started could not be judged.
-    let name = format!(
-        "a_lent_film_plays_and_seeks_under_its_worker::{}",
-        engine.as_str()
-    );
+    // (WebKit's), each a `play` that answers its ms within the hang guard;
+    // the seeks, each playing again (`seeks_judged`); and each of them
+    // playing on (`on`). How long each took is a reading.
     let mut plays = vec![("first", &seen["first"])];
     if matches!(engine, Engine::Webkit) {
         assert_eq!(seen["reopened"], seen["opened"], "{shown:#}");
@@ -119,7 +103,6 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
     }
     let seeks = seen["seeks"].as_array().cloned().unwrap_or_default();
     assert_eq!(seeks.len(), 3, "{shown:#}");
-    let cores = load::cores();
     let mut missed: Vec<String> = (plays.iter())
         .filter(|(_, p)| !p["ms"].is_u64())
         .map(|(when, p)| format!("the play {when}: {p}"))
@@ -127,25 +110,29 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
     // Each play and each seek played on, two seconds past where it started.
     let stopped = (plays.iter().map(|(_, p)| *p).chain(&seeks)).filter(|p| !p["on"].is_number());
     missed.extend(stopped.map(|p| format!("a film that did not play on: {p}")));
-    match seeks_judged(&seeks, &began, cores) {
-        Ok(None) => {}
-        Ok(Some(_)) => missed.push("a seek past five seconds".into()),
-        Err(seeks) => missed.push(format!("the seeks {seeks}")),
+    if let Err(seeks) = seeks_judged(&seeks) {
+        missed.push(format!("the seeks that never played again {seeks}"));
     }
-    if !missed.is_empty() {
-        match load::past_busy(&began, cores) {
-            Some(busy) => unjudged(&format!(
-                "{name} plays, and each seek within five seconds: {busy}, the host at \
-                 {began}; missed {}",
-                missed.join("; ")
-            )),
-            None => panic!(
-                "the film must play, and each seek play again within five seconds, the host \
-                 at {began}; missed {}:\n{seen:#}",
-                missed.join("; ")
-            ),
+    let took = |p: &Value| p["ms"].as_u64().map(Duration::from_millis);
+    for (when, play) in [
+        ("play-first", plays[0].1),
+        ("play-reopened", &seen["replayed"]),
+    ] {
+        if let Some(ms) = took(play) {
+            timing::timing(when, ms, Some(PLAY_LINE));
         }
     }
+    for (i, seek) in seeks.iter().enumerate() {
+        if let Some(ms) = took(seek) {
+            timing::timing(&format!("seek-{}", i + 1), ms, Some(SEEK_LINE));
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "the film must play, and play again after each seek, within the hang guard; missed \
+         {}:\n{seen:#}",
+        missed.join("; ")
+    );
     if matches!(engine, Engine::Chromium) {
         stopped_and_ran_again(&seen, &shown);
     }

@@ -24,7 +24,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::harness::Engine;
-use crate::people::{late, Browsers, Person};
+use crate::people::{Browsers, Person};
 
 /// The line Cy's page says of Bo while Bo's computer has not heard of
 /// Cy's (index.js `UNLISTED.unheard`, question.js `computers`).
@@ -42,19 +42,18 @@ async fn names_unheard(who: &Person, group: &str, person: &str) -> bool {
 /// Until `who`'s node says `person` unheard or not, as `heard` is false or
 /// true: the state the page is read in, reached before it is read.
 async fn until_node(who: &Person, group: &str, person: &str, heard: bool) {
-    for _ in 0..120 {
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         if names_unheard(who, group, person).await != heard {
             return;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let state = if heard { "heard" } else { "unheard" };
-    late(format!(
-        "{}'s node did not name {person} {state} within 60 s; logs under {}",
+    panic!(
+        "{}'s node did not name {person} {state} within the hang guard; logs under {}",
         who.name,
         who.home.parent().unwrap().display()
-    ))
-    .await
+    )
 }
 
 /// `steps` on Cy's page; what each said, or the scene fails with the

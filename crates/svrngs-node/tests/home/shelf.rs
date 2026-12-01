@@ -55,8 +55,8 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
         std::fs::read(repo.join("apps/canon/vendor/canon.js")).unwrap(),
         "House rules brings canon's build as vendored"
     );
-    let mut listed = Vec::new();
-    for _ in 0..30 {
+    let (mut listed, t0) = (Vec::new(), std::time::Instant::now());
+    while t0.elapsed() < crate::timing::HANG_GUARD {
         let url = format!("http://{}/v1/lends?namespace={group}", ana.api_addr());
         let seen: Value = (http().get(url).asked_as_you().send())
             .await
@@ -77,7 +77,7 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     assert_eq!(
         listed,
         ["Events", "House-rules", "Money"],
-        "each the group's"
+        "each the group's, inside the hang guard"
     );
     ana.net().close().await;
 }

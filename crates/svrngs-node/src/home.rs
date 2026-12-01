@@ -533,20 +533,19 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
     let dir = &at.door.data_dir;
     let to = kind_of(&c.to);
     let done = match c.to {
-        // Its limit, through `mutate` like every change, so it never
-        // restores an audience another narrowed (LENDING_SCOPE).
-        LendChange::Limit(limit) if !c.pauses && lend::pauses(dir, &c.lend, limit).is_some() => {
-            let words = lend::pauses(dir, &c.lend, limit);
-            return Ok(Json(serde_json::json!({ "confirm": words })).into_response());
-        }
+        // Its limit, under its lock like every change, so it never restores
+        // an audience another narrowed (LENDING_SCOPE), and asked first,
+        // nothing written, where it would pause sharing (LENDER_HOLD §3.10).
+        LendChange::Limit(limit) => match lend::limit(dir, &c.lend, limit, c.pauses) {
+            Ok(lend::Limited::Asks(words)) => {
+                return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
+            }
+            done => done.map(|l| l == lend::Limited::Set),
+        },
         LendChange::Mine(back) => {
             let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
             lend::keep_mine(dir, &c.lend, back, now)
         }
-        LendChange::Limit(limit) => lend::mutate(dir, &c.lend, |lend| {
-            tracing::debug!(target: "lend", lend = %c.lend, was = ?lend.terms.limit, now = ?limit, "lend: its limit changed");
-            lend.terms.limit = limit;
-        }),
         LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
@@ -640,6 +639,10 @@ async fn lent_with_terms(at: &Asking, name: &LendName) -> Result<(lend::Lend, St
 fn unchanged_said(name: &LendName, done: Result<bool, lend::LendError>) -> Response {
     match done {
         Ok(_) => LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "you lend nothing by that name"),
+        Err(e @ lend::LendError::Passed) => {
+            tracing::debug!(target: "home", lend = %name, "home: refused — the end picked has passed");
+            LendRefusal::Closed.say(StatusCode::BAD_REQUEST, e.to_string())
+        }
         Err(e @ lend::LendError::Busy { .. }) => {
             tracing::debug!(target: "home", lend = %name, error = %e, "home: refused — another change to it is being saved");
             let words = "another change to it is being saved: try again";
@@ -1021,6 +1024,7 @@ async fn lend_one(
             availability: Availability::Keep,
         },
         door: run::door_return(Some(std::process::id())),
+        pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;
     let unshown = format!("svrngs can’t tell which program answers on port {port}, so it can’t be lent from here: `svrngs share {port} --group <group>` lends it.");

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{lends_dir, lock_lend, removed, unwritable, LendError, LendName};
+use super::{changed, lends_dir, lock_lend, removed, unwritable, Credentials, LendError, LendName};
 
 /// When a lend its lender is using is back for everyone else: the closed
 /// set they pick from, an hour or a time both said as an instant.
@@ -73,15 +73,57 @@ pub struct Using {
 }
 
 /// What its lender is asked before setting the lend `name`'s limit to
-/// `limit` (LENDER_HOLD §3.10): words when that would turn the place they
-/// keep while using it into a pause for everyone else; none when it
-/// wouldn't, the other way round included, which just applies.
+/// `limit` (LENDER_HOLD §3.10), as it reads now: before a command's plan,
+/// whose write asks again under the lock ([`super::publish`]).
 pub fn pauses(data_dir: &Path, name: &LendName, limit: Option<NonZeroU16>) -> Option<&'static str> {
     let had = super::read(data_dir, name).ok()??.terms.limit;
+    turns(data_dir, name, had, limit)
+}
+
+/// Words when a limit from `had` to `limit` would turn the place the lend
+/// `name`'s lender keeps while using it into a pause for everyone else;
+/// none when it wouldn't, the other way round included, which just applies.
+pub(super) fn turns(
+    data_dir: &Path,
+    name: &LendName,
+    had: Option<NonZeroU16>,
+    limit: Option<NonZeroU16>,
+) -> Option<&'static str> {
     mine(data_dir, name, crate::door::unix_now()).ok()??;
     let turns = matches!(Held::of(had), Held::OnePlace(_)) && Held::of(limit) == Held::Lock;
     tracing::debug!(target: "lend", lend = %name, ?had, ?limit, turns, "lend: a limit change while its lender uses it, asked first when it would pause sharing");
     turns.then_some("This pauses sharing while you use it.")
+}
+
+/// How a change of limit met its lender's hold ([`limit`]): a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limited {
+    Set,
+    Unlent,
+    /// Nothing written: words that ask first, as it would pause sharing.
+    Asks(&'static str),
+}
+
+/// The lend `name`'s limit set to `limit` under its lock, the question
+/// [`turns`] asks read inside the same change as the write, so both see
+/// one state (LENDER_HOLD §3.10): asked, nothing written, unless its
+/// lender has said yes (`pauses`).
+pub fn limit(
+    data_dir: &Path,
+    name: &LendName,
+    limit: Option<NonZeroU16>,
+    pauses: bool,
+) -> Result<Limited, LendError> {
+    let mut asked = Limited::Unlent;
+    changed(data_dir, name, None, Credentials::Keep, |had, _| {
+        let mut lend = had?;
+        let asks = turns(data_dir, name, lend.terms.limit, limit).filter(|_| !pauses);
+        asked = asks.map_or(Limited::Set, Limited::Asks);
+        tracing::debug!(target: "lend", lend = %name, was = ?lend.terms.limit, now = ?limit, ?asked, "lend: its limit changed, or asked first");
+        lend.terms.limit = limit;
+        (asked == Limited::Set).then_some(lend)
+    })?;
+    Ok(asked)
 }
 
 /// Where the lend `name`'s lender keeps that they are using it.
@@ -96,7 +138,10 @@ pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option
     let path = mine_path(data_dir, name);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            tracing::debug!(target: "lend", lend = %name, "lend: no hold kept by its lender");
+            return Ok(None);
+        }
         Err(source) => return Err(LendError::Unreadable { path, source }),
     };
     let kept: Mine =
@@ -109,7 +154,8 @@ pub fn mine(data_dir: &Path, name: &LendName, now: Option<i64>) -> Result<Option
 /// Keep that the lend `name`'s lender is using it until `back`, from `now`
 /// or from when a hold still kept began; or, with none, that they are done.
 /// Under its lock like every change, and nothing of its declaration read
-/// or written. `false` when this computer lends nothing by that name.
+/// or written. `false` when this computer lends nothing by that name; an
+/// end at or before `now` refused, which would read as shared at once.
 pub fn keep_mine(
     data_dir: &Path,
     name: &LendName,
@@ -124,6 +170,10 @@ pub fn keep_mine(
     let Some(back) = back else {
         return forget_if(data_dir, name, true).map(|()| true);
     };
+    if matches!(back, Back::At(at) if at <= now) {
+        tracing::debug!(target: "lend", lend = %name, ?back, now, "lend: not kept as its lender's — the end picked has passed");
+        return Err(LendError::Passed);
+    }
     let kept = mine(data_dir, name, Some(now)).ok().flatten();
     let from = kept.map_or(now, |k| k.from);
     tracing::debug!(target: "lend", lend = %name, ?back, from, kept = kept.is_some(), "lend: its lender using it until then, its grace from when the hold began");

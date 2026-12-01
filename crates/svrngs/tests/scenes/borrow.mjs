@@ -32,14 +32,23 @@
 //                                               as NN-name.png in the folder
 //                                               SVRNGS_PICTURES names; with
 //                                               none named, nothing
-//   {"do": "cut", "who", "click", "in", "watch": [who...], "before", "after"}
-//                                               each watched person's page's
+//   {"do": "cut", "who", "click", "in", "watch": [who...], "ends": who,
+//    "changes": n}                              each watched person's page's
 //                                               words, their length read every
-//                                               100 ms, from `before` ms ahead
-//                                               of pressing `click` on `who`'s
+//                                               100 ms: from once each has
+//                                               changed `changes` times, when
+//                                               `click` is pressed on `who`'s
 //                                               page (in the item holding
-//                                               `in`) to `after` ms past it:
-//                                               [ms from the press, length]
+//                                               `in`), until every other
+//                                               watched page has changed
+//                                               `changes` times since `ends`'s
+//                                               last changed, or the hang
+//                                               guard: [ms from the first
+//                                               read, length], and `pressed`
+//                                               in the same ms
+//
+// A wait's `within` (and a `grows`'s ms) is its old bar, raised to the
+// tests' hang guard (web/tests/timing.mjs): load only makes a step later.
 //
 // Every step's answer is the page's words then; a step that fails ends the
 // command, said with the words as they were. A page's errors are answered
@@ -53,6 +62,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { arrived, launch } from '../../../../web/tests/page.mjs';
+import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 
 const people = {};
 const words = async (page) => {
@@ -67,8 +77,9 @@ const pictures = process.env.SVRNGS_PICTURES;
 if (pictures) mkdirSync(pictures, { recursive: true });
 let shots = 0;
 
-/** Until `page`'s words match `re`, read every 200 ms, or `within` ms pass. */
-async function until(page, re, within = 30_000) {
+/** Until `page`'s words match `re`, read every 200 ms, or the hang guard passes. */
+async function until(page, re, bar) {
+  const within = Math.max(bar ?? 0, HANG_GUARD_MS);
   const t0 = Date.now();
   for (;;) {
     const text = await words(page);
@@ -86,7 +97,7 @@ async function step(person, s) {
   if (s.goto) {
     await page.goto('about:blank');
     await page.goto(s.goto);
-    await arrived(page, 90_000);
+    await arrived(page, HANG_GUARD_MS);
     return;
   }
   if (s.wait) return until(page, s.wait, s.within);
@@ -94,42 +105,45 @@ async function step(person, s) {
     await within(page, s.in)
       .getByRole('button', { name: s.click, exact: true })
       .first()
-      .click({ timeout: 30_000 });
+      .click({ timeout: HANG_GUARD_MS });
     if (s.until) return until(page, s.until, s.within);
     return;
   }
   if (s.unfold) {
     const fold = page.locator(s.unfold).first();
-    await fold.waitFor({ timeout: 30_000 });
+    await fold.waitFor({ timeout: HANG_GUARD_MS });
     if (!(await fold.evaluate((d) => d.open)))
-      await fold.locator('> summary').click({ timeout: 30_000 });
+      await fold.locator('> summary').click({ timeout: HANG_GUARD_MS });
     return;
   }
-  if (s.check) return page.locator(s.check).first().check({ timeout: 30_000 });
+  if (s.check) return page.locator(s.check).first().check({ timeout: HANG_GUARD_MS });
   if (s.see)
     return page
       .locator(s.see)
       .first()
-      .waitFor({ timeout: s.within ?? 30_000 });
-  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: 30_000 });
-  if (s.press) return page.locator(s.on).first().press(s.press, { timeout: 30_000 });
+      .waitFor({ timeout: Math.max(s.within ?? 0, HANG_GUARD_MS) });
+  if (s.fill) return page.locator(s.fill).first().fill(s.value, { timeout: HANG_GUARD_MS });
+  if (s.press) return page.locator(s.on).first().press(s.press, { timeout: HANG_GUARD_MS });
   if (s.tab) {
     const [tab] = await Promise.all([
-      page.context().waitForEvent('page', { timeout: 30_000 }),
-      page.getByRole('link', { name: s.tab, exact: true }).first().click({ timeout: 30_000 }),
+      page.context().waitForEvent('page', { timeout: HANG_GUARD_MS }),
+      page
+        .getByRole('link', { name: s.tab, exact: true })
+        .first()
+        .click({ timeout: HANG_GUARD_MS }),
     ]);
     watched(person, tab);
-    await arrived(tab, 90_000);
+    await arrived(tab, HANG_GUARD_MS);
     person.page = tab;
-    if (s.until) return until(tab, s.until, s.within ?? 90_000);
+    if (s.until) return until(tab, s.until, s.within);
     return;
   }
   if (s.grows) {
-    const t0 = Date.now();
+    const [t0, within] = [Date.now(), Math.max(s.grows, HANG_GUARD_MS)];
     let [last, grew] = [(await words(page)).length, 0];
     while (grew < 2) {
-      if (Date.now() - t0 > s.grows)
-        throw new Error(`the page's words did not grow within ${s.grows} ms`);
+      if (Date.now() - t0 > within)
+        throw new Error(`the page's words did not grow within ${within} ms`);
       await pause(250);
       const now = (await words(page)).length;
       if (now > last) grew += 1;
@@ -141,7 +155,7 @@ async function step(person, s) {
     if (!pictures) return;
     if (s.at) {
       const at = page.locator(s.at).first();
-      await at.waitFor({ timeout: 30_000 });
+      await at.waitFor({ timeout: HANG_GUARD_MS });
       await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     }
     shots += 1;
@@ -177,7 +191,7 @@ async function step(person, s) {
   }
   if (s.reload) {
     await page.reload();
-    await arrived(page, 90_000);
+    await arrived(page, HANG_GUARD_MS);
     return until(page, s.until, s.within);
   }
   throw new Error(`no such step: ${JSON.stringify(s)}`);
@@ -185,16 +199,6 @@ async function step(person, s) {
 
 function watched(person, page) {
   page.on('pageerror', (e) => person.errors.push(String(e).slice(0, 400)));
-}
-
-/** `page`'s words' length every 100 ms from now until `end`, by the ms from `t0`. */
-async function lengths(page, t0, end) {
-  const seen = [];
-  while (Date.now() < end) {
-    seen.push([Date.now() - t0, (await words(page)).length]);
-    await pause(100);
-  }
-  return seen;
 }
 
 async function act(c) {
@@ -236,19 +240,44 @@ async function act(c) {
     return { ms: Date.now() - t0, done, ...said() };
   }
   if (c.do === 'cut') {
-    const press = Date.now() + c.before;
-    const end = press + c.after;
-    const watching = c.watch.map((who) => lengths(people[who].page, press, end));
-    await pause(c.before);
+    const t0 = Date.now();
+    const seen = Object.fromEntries(c.watch.map((who) => [who, []]));
+    // Each watched page's words' length, read once more, then 100 ms on.
+    const read = async () => {
+      for (const who of c.watch)
+        seen[who].push([Date.now() - t0, (await words(people[who].page)).length]);
+      await pause(100);
+    };
+    // The ms of each change of `who`'s words.
+    const changed = (who) =>
+      seen[who].filter((l, i) => i > 0 && l[1] !== seen[who][i - 1][1]).map((l) => l[0]);
+    const since = (who, ms) => changed(who).filter((t) => t > ms).length;
+    const guarded = () => Date.now() - t0 < HANG_GUARD_MS;
+    // Pressed once every watched answer is streaming: counts, not a window,
+    // so a slow page is waited for, never taken for a still one.
+    while (c.watch.some((who) => since(who, -1) < c.changes) && guarded()) await read();
+    // A cut means nothing of answers that never streamed: stopped there.
+    const still = c.watch.filter((who) => since(who, -1) < c.changes);
+    if (still.length)
+      return {
+        failed: true,
+        error: `${still.join(' and ')}'s answer did not stream within the hang guard, so Stop was not pressed`,
+        seen,
+        ...said(),
+      };
     const button = within(person.page, c.in).getByRole('button', { name: c.click, exact: true });
-    await button.first().click({ timeout: 5_000 });
-    const pressed = Date.now() - press;
-    const seen = await Promise.all(watching);
+    await button.first().click({ timeout: HANG_GUARD_MS });
+    const pressed = Date.now() - t0;
+    // Then until every other answer changed `changes` times since `ends`'s
+    // last changed past the press: `ends` still changing moves that on.
+    const last = () => Math.max(pressed, ...changed(c.ends));
+    const others = c.watch.filter((who) => who !== c.ends);
+    while (others.some((who) => since(who, last()) < c.changes) && guarded()) await read();
     const texts = await Promise.all(c.watch.map((who) => words(people[who].page)));
     return {
       pressed,
       seen: Object.fromEntries(
-        c.watch.map((who, i) => [who, { lengths: seen[i], text: texts[i] }]),
+        c.watch.map((who, i) => [who, { lengths: seen[who], text: texts[i] }]),
       ),
       text: await words(person.page),
       ...said(),

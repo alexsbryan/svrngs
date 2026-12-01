@@ -229,9 +229,9 @@ pub enum Verb {
     /// and its lender's yes to a limit that pauses sharing while they use
     /// it (`--pause`, [`lend::pauses`]).
     Share(Share, Vec<String>, bool, bool, bool),
-    /// `mine`: its lender using it for so many minutes, until they say
-    /// (`None`), or done (`--done`).
-    Mine(LendName, Option<Option<u64>>),
+    /// `mine`: its lender using it for so long, until they say (`None`),
+    /// or done (`--done`).
+    Mine(LendName, Option<Option<ForSpan>>),
     /// Each `--group` as typed: only those taken from its audience; else
     /// each `--key`, a key or its name as typed, taken from its keys; with
     /// neither, it is withdrawn.
@@ -416,11 +416,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             "--joined" if valued => joined = Some(joined_of(&raw)?),
             "--token" if valued => token = Some(raw),
             "--for" if valued => {
-                let (n, unit) = raw.split_at(raw.len().saturating_sub(1));
-                let each = [("m", 1), ("h", 60)].into_iter().find(|(u, _)| *u == unit);
-                let n = n.parse::<u64>().ok().filter(|n| *n > 0);
-                let minutes_of = n.zip(each).map(|(n, (_, each))| n * each);
-                minutes = Some(minutes_of.ok_or_else(|| not("a time: 1h, or 90m"))?);
+                let span = ForSpan::parse(&raw).ok_or_else(|| not("a time: 1h, or 90m, up to a year"));
+                minutes = Some(span?);
             }
             "--done" if verb == "mine" => done = true,
             "--pause" if verb == "share" => pause = true,
@@ -698,14 +695,18 @@ pub fn claim(root: &Path) -> Result<File, Refusal> {
         .map_err(|e| Unjudged::DataDir(root.to_path_buf(), e))?;
     let path = root.join("lock");
     let file = File::create(&path).map_err(|e| Unjudged::DataDir(path.clone(), e))?;
-    claim_file(path, file)
+    claim_file(path, file, || std::thread::sleep(A_MOMENT))
 }
 
-fn claim_file(path: PathBuf, file: File) -> Result<File, Refusal> {
-    // A command looks whether svrngs holds it by taking it a moment
-    // (`Here::ask`), so a start that finds it held looks once more.
+/// As long as a command's look at the lock lasts (`Here::ask`).
+const A_MOMENT: Duration = Duration::from_millis(50);
+
+/// The lock taken, looked at once more after `between` when it is held:
+/// a command looks whether svrngs holds it by taking it a moment, so a
+/// start that finds it held waits that out ([`A_MOMENT`], svrngs's).
+pub fn claim_file(path: PathBuf, file: File, between: impl FnOnce()) -> Result<File, Refusal> {
     let taken = file.try_lock().or_else(|_| {
-        std::thread::sleep(Duration::from_millis(50));
+        between();
         file.try_lock()
     });
     match taken {
@@ -867,7 +868,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let claimed = if preview {
                 let path = root.join("lock");
                 match File::open(&path) {
-                    Ok(file) => claim_file(path, file).map(Some),
+                    Ok(file) => claim_file(path, file, || std::thread::sleep(A_MOMENT)).map(Some),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                     Err(e) => return Err(Unjudged::DataDir(path, e).into()),
                 }
@@ -905,6 +906,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 pid: asked.pid,
                 replace: asked.replace,
                 contract: theirs,
+                pauses: pause,
                 door: if availability == Availability::Keep
                     && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
                 {
@@ -2460,23 +2462,63 @@ pub fn open_to(root: &Path, lend: &Lend) -> String {
     Some(said).filter(|s| !s.is_empty()).unwrap_or(paused)
 }
 
+/// How long `svrngs mine --for` holds a lend, read once from `1h` or `90m`
+/// (LENDER_HOLD §3.9): whole minutes, from one to a year, so its end is a
+/// time to come, never a span that wraps into the past.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForSpan(u32);
+
+impl ForSpan {
+    pub fn parse(typed: &str) -> Option<Self> {
+        let (n, each) = match typed.strip_suffix('h') {
+            Some(n) => (n, 60),
+            None => (typed.strip_suffix('m')?, 1),
+        };
+        let minutes = n.parse::<u32>().ok()?.checked_mul(each)?;
+        (1..=366 * 24 * 60)
+            .contains(&minutes)
+            .then_some(Self(minutes))
+    }
+
+    pub fn minutes(self) -> u32 {
+        self.0
+    }
+}
+
+/// As a person says it: "1 hour", "90 minutes".
+impl std::fmt::Display for ForSpan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (n, unit) = if self.0.is_multiple_of(60) {
+            (self.0 / 60, "hour")
+        } else {
+            (self.0, "minute")
+        };
+        write!(f, "{n} {unit}{}", if n == 1 { "" } else { "s" })
+    }
+}
+
 /// The refusal of a lend this computer does not lend, with what it does.
-/// `svrngs mine`: its lender using `name` for `minutes`, until they say,
-/// or done (svrn-docs rings/current/LENDER_HOLD.md §3.9), said by what the
+/// `svrngs mine`: its lender using `name` for `span`, until they say, or
+/// done (svrn-docs rings/current/LENDER_HOLD.md §3.9), said by what the
 /// hold does now ([`lend::Held::of`]), never decided here.
-pub fn mine(root: &Path, name: &LendName, minutes: Option<Option<u64>>) -> Result<String, Refusal> {
+pub fn mine(
+    root: &Path,
+    name: &LendName,
+    span: Option<Option<ForSpan>>,
+) -> Result<String, Refusal> {
     let still = "is shared as it was";
     let now = svrngs_node::door::unix_now()
         .ok_or(Refused::Said("this computer's clock can't be read".into()))?;
-    let back = minutes.map(|m| m.map_or(lend::Back::Done, |m| lend::Back::At(now + 60 * m as i64)));
+    let at = |m: ForSpan| lend::Back::At(now + 60 * i64::from(m.minutes()));
+    let back = span.map(|m| m.map_or(lend::Back::Done, at));
     let lent = lend::read(root, name).map_err(unkept(name, still))?;
     let limit = lent.ok_or_else(|| not_lent(root, name))?.terms.limit;
     lend::keep_mine(root, name, back, now).map_err(unkept(name, still))?;
     tracing::debug!(target: "cli", lend = %name, ?back, ?limit, "cli: mine — its lender using it, or done");
-    let until = match minutes {
+    let until = match span {
         None => return Ok(format!("You’re done with {name}. It’s shared again.\n")),
         Some(None) => format!("until you say: `svrngs mine {name} --done`"),
-        Some(Some(m)) => format!("for {m} minutes"),
+        Some(Some(m)) => format!("for {m}"),
     };
     Ok(match lend::Held::of(limit) {
         lend::Held::Lock => format!("Sharing is paused while you use {name}, {until}.\n"),

@@ -17,6 +17,7 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 
+import { HANG_GUARD_MS } from '../../web/tests/timing.mjs';
 import { CAME, COMING, EVENT, actsOf, fold } from './events.js';
 import { svrngs } from './svrngs.mjs';
 
@@ -37,7 +38,7 @@ const CY = on("Cy's computer", cyAt);
 const COMPUTERS = [SAM, ALEX, BO, CY];
 const PEOPLE = { [group]: ['alex', 'bo', 'cy', 'sam'], [second]: ['di', 'sam'] };
 /** How long one copy is given to hold an act the other wrote (apps/expenses/canary.mjs, WAIT_MS). */
-const WAIT_MS = 10_000;
+const WAIT_MS = HANG_GUARD_MS;
 
 async function call(computer, door, at, body) {
   const route = `/v1/rail/${door}?namespace=${encodeURIComponent(at)}`;
@@ -74,7 +75,7 @@ async function unheld(computer, ids) {
 /** An app writes about what its copy holds: wait for `id` on `computer`. */
 async function arrived(computer, id) {
   if ((await unheld(computer, [id])).length)
-    throw new Error(`${computer.name} never held ${id} within ${WAIT_MS} ms`);
+    throw new Error(`${computer.name} never held ${id} inside the hang guard, ${WAIT_MS} ms`);
 }
 
 async function main() {
