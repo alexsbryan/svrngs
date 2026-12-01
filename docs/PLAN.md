@@ -1389,10 +1389,9 @@ exists, each a small app in `apps/` using only DESIGN §3:
   beside the same seeks straight at a canary over the same link
   (`web/tests/control.mjs`) and the host's load, and `scripts/check.sh`
   counts every run's misses on this host (§2 has the trigger).
-  Chromium's stay a gate, but on a host whose load at the run's start is
-  past 3 a core (`BUSY`) a miss is could-not-judge, with that load, and
-  fails nothing; a pass is passed at any load, and `scripts/check.sh`
-  prints each could-not-judge line apart (chk-1; operator, 2026-10-10).
+  Chromium's stay a gate on the last seek playing again within the hang
+  guard; how long it took is a reading against 5 s, never a verdict (the
+  operator, 2026-11-30: no test fails on a time load can move).
   Neither lend's cookie reaches the other's requests, Bo's door names
   Alex's key, no byte Alex receives holds either secret, a lent page finds
   no group whose key it could unseal, and a lent page's post to the record

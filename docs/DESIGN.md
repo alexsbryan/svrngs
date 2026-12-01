@@ -2580,19 +2580,18 @@ number:
   Neither lend's cookie reaches the other's requests, no byte holds either
   secret, and a lent page finds no key it could unseal.
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
-  members and 10,000 acts an idle round costs under 0.1 s of processor. The
-  round's digest, its signatures and the register are each folded from the
-  journal's tail, never rebuilt from the whole journal on each exchange,
-  and the round's account of its folds, which no load moves, holds that
-  exactly. Load only adds processor time, so the time fails only when the
-  cheapest reading after the first is over the line; a median over it is
-  printed as a warning (`crates/svrngs-node/tests/scale.rs` is the
-  instrument).
+  members and 10,000 acts an idle round's digest, its signatures and the
+  register are each folded from the journal's tail, never rebuilt from the
+  whole journal on each exchange, and the round's account of its folds,
+  which no load moves, holds that exactly. Its processor time is a reading
+  against 0.1 s, never a verdict: the median and the cheapest after the
+  first are printed, a warning when over the line
+  (`crates/svrngs-node/tests/scale.rs` is the instrument).
 
 WebKit's seeks back to back through a lend are a rate, printed beside the
-same seeks straight at the canary, not a gate. Chromium's are a gate, but on
-a host whose load is past 3 a core (`crates/svrngs-node/tests/browser/load.rs`,
-`BUSY`) a miss is could-not-judge and fails nothing. Tap, a third canary once
+same seeks straight at the canary, not a gate. Chromium's are a gate on
+what happened: the last seek playing again within the hang guard. How long
+it took is a reading against 5 s, never a verdict. Tap, a third canary once
 named, is not built, and nothing runs it.
 
 **The pages draw one way.** The group's page and the home page each have
