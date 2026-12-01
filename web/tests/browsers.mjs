@@ -44,20 +44,27 @@ async function serve(name, at) {
   });
   return server;
 }
-// What an engine lacks of what the page needs, asked of a blank page in
-// it: Ed25519 signing in WebCrypto, a private key imported as a JWK and a
-// message signed, as the page signs (web/sign.js), and RTCPeerConnection,
-// its direct path's. Playwright's WebKit on Windows refused the page's
-// every signature ("SIGN: refused: The operation is not supported", run
-// 46579519201), though it imports a public key to verify (run 46596187921),
-// and has no RTCPeerConnection (run 46550434905); a test needing one there
+// What an engine lacks of what the page needs, asked of a page of its own
+// at a secure origin (`PROBE`, served by the route here, so it has
+// IndexedDB): Ed25519 keys as the page keeps them, a private key imported
+// as a JWK, kept in IndexedDB, read back and signed with (web/sign.js
+// `answered`), and RTCPeerConnection, its direct path's. Playwright's
+// WebKit on Windows refused the page's every signature ("SIGN: refused:
+// The operation is not supported", run 46579519201) though it imports and
+// signs (runs 46596187921, 46607549033, the probe without IndexedDB), and
+// has no RTCPeerConnection (run 46550434905); a test needing one there
 // says it could not judge (harness.rs `unable`). Only NotSupportedError
-// counts as lacking: a key refused otherwise, or no `crypto.subtle`, lacks
-// nothing, and the tests run. The key's seed is 32 sevens.
+// counts as lacking: anything else, the probe's own failure among them,
+// lacks nothing, said, and the tests run. The key's seed is 32 sevens.
+const PROBE = 'https://probe.invalid/';
 async function lacking(name) {
   const browser = await types[name].connect(servers[name].wsEndpoint());
   try {
     const page = await browser.newPage();
+    await page.route(PROBE, (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    );
+    await page.goto(PROBE);
     return await page.evaluate(async () => {
       const lacks = typeof RTCPeerConnection === 'function' ? [] : ['RTCPeerConnection'];
       const d = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc';
@@ -67,16 +74,39 @@ async function lacking(name) {
         d,
         x: '6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw',
       };
+      const kept = (/** @type {CryptoKey} */ key) =>
+        new Promise((done, failed) => {
+          const open = indexedDB.open('probe', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('keys');
+          open.onerror = () => failed(open.error);
+          open.onsuccess = () => {
+            try {
+              const keys = open.result.transaction('keys', 'readwrite').objectStore('keys');
+              keys.put(key, 'k');
+              const got = keys.get('k');
+              got.onsuccess = () => done(got.result);
+              got.onerror = () => failed(got.error);
+            } catch (e) {
+              failed(e);
+            }
+          };
+        });
       const signed = async () => {
         const key = await crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['sign']);
         await crypto.subtle.sign('Ed25519', key, new Uint8Array([1]));
+        await crypto.subtle.sign('Ed25519', await kept(key), new Uint8Array([1]));
       };
-      const refused = await (crypto.subtle ? signed() : Promise.resolve()).then(
+      const refused = await signed().then(
         () => null,
         (/** @type {Error} */ e) => e.name,
       );
       return refused === 'NotSupportedError' ? [...lacks, 'Ed25519'] : lacks;
     });
+  } catch (e) {
+    console.error(
+      `browsers.mjs: ${name} could not be asked what it lacks, so it lacks nothing: ${e}`,
+    );
+    return [];
   } finally {
     await browser.close();
   }
