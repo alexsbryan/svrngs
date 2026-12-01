@@ -34,24 +34,33 @@ At the measured 25, 50 and 75 points, the idle round had ample margin; the
 cost to look at next is a round that actually moves acts. Its account reads
 the offer and membership register anew for the peers that receive the write.
 
-## Journal length
+## Journal length and size, apart
 
-One reading each on Fedora at 50 computers, 10 asleep for the asleep round,
-the same executable as the diagnostic rerun, journal length the only change
-([fedora-journal-length.jsonl](fedora-journal-length.jsonl)):
+One reading each on Fedora, the same executable as the diagnostic rerun, a
+fifth of the computers asleep for the asleep round only
+([fedora-journal-length.jsonl](fedora-journal-length.jsonl),
+[fedora-sweep.jsonl](fedora-sweep.jsonl)):
 
-| App acts held | Five-act push, wall | Push, CPU | Whole-log offers | Deliveries |
-|---:|---:|---:|---:|---:|
-| 1,000 | 1.35 s | 12.7 s | 98 | 245/245 |
-| 10,000 | 5.41 s | 33.8 s | 98 | 245/245 |
+| Computers | App acts held | Five-act push, wall | Push, CPU | One commit (`append_s`) | Delivered |
+|---:|---:|---:|---:|---:|---|
+| 50 | 1,000 | 1.35 s | 12.7 s | 0.085 s | 245/245 |
+| 50 | 3,000 | 1.97 s | 14.8 s | 0.117 s | 245/245 |
+| 50 | 10,000 | 5.41 s | 33.8 s | 0.326 s | 245/245 |
+| 50 | 30,000 | 14.98 s | 88.2 s | 0.543 s | 235/245, 2 of 49 not reached |
+| 25 | 1,000 | 0.26 s | 1.3 s | 0.016 s | 120/120 |
+| 75 | 1,000 | 4.58 s | 50.3 s | 0.278 s | 370/370 |
+| 100 | 1,000 | 12.93 s | 141.2 s | 0.722 s | 395/495, 20 of 99 not reached |
 
-Ten times the journal took 4.0 times the wall. A line through the two
-readings puts about 0.9 s outside the journal and 0.45 ms on each act held,
-so at 10,000 about five sixths of the push follows journal length. Every
-fold count is the same in both: the offer was read whole 98 times, twice
-for each of the 49 peers, and the register rebuilt 98 times; the two are
-not told apart here. About 10 s of the processor time does not follow
-journal length. Two readings fit any line; a third length would test it.
+At 50 computers the wall follows journal length across the four lengths.
+With a short journal the processor time still rises about as the cube of
+the computers, so the miss at 100 is not journal length. In both rounds
+that fell short every computer was up: the round counted peers that
+answered late as not reached. The offer is read whole once on the writer
+and once on the receiver for each peer, and the register is refolded after
+each ingest; the instrument stops every computer's own round
+(`stop_sync`), so the rounds a receiver's ingest wakes in the product are
+not in any reading here. The 75 and 100 processes printed their readings
+and then did not exit before the 300 s guard.
 
 ## Join, wake and discovery
 
