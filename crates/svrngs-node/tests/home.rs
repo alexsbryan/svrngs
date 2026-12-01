@@ -1170,8 +1170,10 @@ async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
 /// one place, and what a hold would do. A limit of 1, or none, would pause
 /// sharing: each is answered with the words that ask, and nothing is
 /// written until his yes. Back to four, from a pause, just applies; done,
-/// any limit just applies. Planted, watched failing: the limit's arm
-/// writing before it asks.
+/// any limit just applies. An end already past is refused, 400, saying to
+/// pick a later one (the page's instant taken when the row was drawn).
+/// Planted, each watched failing: the limit's arm writing before it asks;
+/// an end already past written and answered 204.
 #[tokio::test]
 async fn a_limit_that_would_pause_sharing_asks_first() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1208,6 +1210,9 @@ async fn a_limit_that_would_pause_sharing_asks_first() {
         .await
     };
 
+    let past = post(r#""to":{"mine":{"at":1}}"#).await;
+    assert_eq!(past.status, 400, "an end already past: {}", past.body);
+    assert!(past.body.contains("Pick a later one"), "{}", past.body);
     assert_eq!(post(r#""to":{"mine":"done"}"#).await.status, 204);
     let listed = ask(browser, "GET", &home, "/lent", &own, "").await.json();
     let row = &listed["lent"][0];

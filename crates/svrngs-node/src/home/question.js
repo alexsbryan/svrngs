@@ -607,11 +607,33 @@ export const notRunning = (lend, words = ' Not running now.') =>
   lend.answering === false ? words : '';
 
 /**
- * A Unix second as this reader's clock says it: "9:00 PM".
+ * A Unix second as this reader's clock says it: "9:00 PM" today, "tomorrow
+ * at 9:00 PM", else its day first, "Wed, Dec 2 at 9:00 PM".
  * @param {number} at
  */
-export const clock = (at) =>
-  new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const clock = (at) => {
+  const when = new Date(at * 1000);
+  const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const midnight = (/** @type {Date} */ date) => new Date(date).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(when) - midnight(new Date())) / 86_400_000);
+  if (days === 0) return time;
+  if (days === 1) return `tomorrow at ${time}`;
+  const date = when.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${date} at ${time}`;
+};
+
+/**
+ * The time typed, "HH:MM", as the next instant it names after `now`, in
+ * Unix seconds: today's, else tomorrow's.
+ * @param {string} typed
+ */
+export const nextAt = (typed, now = new Date()) => {
+  const [hour = 0, minute = 0] = typed.split(':').map(Number);
+  const picked = new Date(now);
+  picked.setHours(hour, minute, 0, 0);
+  if (picked <= now) picked.setDate(picked.getDate() + 1);
+  return Math.floor(picked.getTime() / 1000);
+};
 
 /**
  * What a member is told of a lend its lender is using (LENDER_HOLD §3.7),

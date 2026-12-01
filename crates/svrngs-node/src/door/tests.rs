@@ -580,6 +580,25 @@ fn a_list_ask_is_scope_aware_only_marked_at_5_or_later() {
     }
 }
 
+/// **Past the others' limit while its lender keeps a place, the count
+/// agrees with its number** (svrn-docs LENDER_HOLD §3.6): one other, two
+/// others. Planted, watched failing: "1 others" (the scene writer's run,
+/// 2026-11-30).
+#[test]
+fn past_the_others_limit_the_lenders_place_is_said_in_agreement() {
+    let shelf = port_lend("shelf", &["house"]);
+    let limit = |n| NonZeroU16::new(n).unwrap();
+    assert_eq!(
+        busy_words(&shelf, 1, limit(1), Some("ada")),
+        "shelf is lent to 2 people at once. ada is using one place and 1 other person the rest: try again when one stops."
+    );
+    let two = busy_words(&shelf, 2, limit(2), Some("ada"));
+    assert!(
+        two.contains("ada is using one place and 2 others the rest"),
+        "{two}"
+    );
+}
+
 /// A newcomer past the limit is told why, how many, and that the number is
 /// the lender's choice, in a 503 marked `full` with the figures (tests/door at 5e20d0b3, at 5e20d0b3,
 /// limit.rs:186-200). Planted, watched failing: "people" said of one.
@@ -2107,4 +2126,19 @@ fn a_transient_job_is_never_named_a_unit_so_never_granted() {
         );
         assert_eq!(kept(&[], false), None);
     }
+}
+
+/// **An answer cut mid-stream ends in the cut's own words** (svrn-docs
+/// LENDER_HOLD §3.4, §3.6): what `cut` says is the error the asker's body
+/// ends in, so a use cut by its lender's hold carries the hold's words
+/// (`Cut::words`), never a removal's. Planted, watched failing: `cut_by`
+/// ending every cut in "this is no longer lent to you".
+#[tokio::test]
+async fn an_answer_cut_mid_stream_ends_in_the_cuts_words() {
+    type Frames = Result<hyper::body::Frame<axum::body::Bytes>, std::convert::Infallible>;
+    let never = http_body_util::StreamBody::new(n0_future::stream::pending::<Frames>());
+    let said = async { "ada is using films until they’re done.".to_string() };
+    let ended = cut_by(never, said, "films".into()).collect().await;
+    let ended = ended.map(|_| ()).unwrap_err();
+    assert_eq!(ended.to_string(), "ada is using films until they’re done.");
 }

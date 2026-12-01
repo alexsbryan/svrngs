@@ -31,9 +31,10 @@ key signs only when the person who releases svrngs types its passphrase
 Tonight she wants the whole GPU for herself. On her home page, on the
 model's line, she presses **I'm using it**; it tells her sharing will pause,
 and she picks **Until 9:00 PM**. Sam, halfway through a long answer, gets
-thirty seconds for it to finish. Bo, opening it a minute later, reads "Lin
-is using it. Try again after 9:00 PM." Ana's club, on a borrow link, is told
-the same and keeps its link. At nine it is shared again, with nothing for
+thirty seconds for it to finish; past them he is told Lin is using it.
+Bo, opening it a minute later, reads "Lin is using it. Try again after 9:00
+PM." Ana's club, on a borrow link, is told Lin is using the model, about how
+long until it is back, and that its link still works. At nine it is shared again, with nothing for
 anyone to do, and nothing Lin chose about who can use it changed. From a
 terminal: `svrngs mine model --for 1h`, and `--done`.
 

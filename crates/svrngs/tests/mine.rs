@@ -16,8 +16,11 @@ fn argv(args: &[&str]) -> Vec<String> {
 }
 
 /// **`mine` reads an hour, minutes, until said, or done, and nothing
-/// else.** Planted, watched failing: `--for` reading a bare number as
-/// minutes.
+/// else**: a span ending in a letter not ASCII is refused, never a panic,
+/// and one too long to be a hold is refused, never wrapped into the past.
+/// Planted, each watched failing: `--for` reading a bare number as
+/// minutes; `5é` split inside its last letter (a panic); `99999999999h`
+/// multiplied unchecked (taken).
 #[test]
 fn mine_reads_how_long_or_done() {
     let name = LendName::parse("films").unwrap();
@@ -27,14 +30,18 @@ fn mine_reads_how_long_or_done() {
         (&["mine", "films", "--for", "90m"][..], Some(Some(90))),
         (&["mine", "films", "--done"][..], None),
     ] {
-        let Ok(Verb::Mine(got, minutes)) = cli::parse(argv(args)) else {
+        let Ok(Verb::Mine(got, span)) = cli::parse(argv(args)) else {
             panic!("{args:?}")
         };
+        let minutes = span.map(|s| s.map(cli::ForSpan::minutes));
         assert_eq!((got, minutes), (name.clone(), want), "{args:?}");
     }
     for bad in [
         &["mine", "films", "--for", "90"][..],
         &["mine", "films", "--for", "0h"],
+        &["mine", "films", "--for", "0m"],
+        &["mine", "films", "--for", "5é"],
+        &["mine", "films", "--for", "99999999999h"],
         &["mine", "films", "--for", "1h", "--done"],
         &["share", "80", "--for", "1h"],
         &["mine"],
@@ -46,9 +53,10 @@ fn mine_reads_how_long_or_done() {
 /// **`mine` keeps the hold, says what it does, and leaves the lend's terms
 /// as they were**: no limit is a pause; four keeps one place; done is
 /// shared again; nothing lent is refused. And `share --limit 1` on a lend
-/// held as one place is refused, asking for `--pause`. Planted, watched
-/// failing: `mine` saying a pause for a limit of 4 (its words decided here,
-/// not by `Held::of`).
+/// held as one place is refused, asking for `--pause`. Its span is said as
+/// typed, one minute or hour singular. Planted, watched failing: `mine`
+/// saying a pause for a limit of 4 (its words decided here, not by
+/// `Held::of`); "for 1 minutes" (a Mac↔Fedora run, 2026-11-30).
 #[tokio::test]
 async fn mine_keeps_the_hold_and_says_what_it_does() {
     let root = tempfile::tempdir().unwrap();
@@ -71,10 +79,12 @@ async fn mine_keeps_the_hold_and_says_what_it_does() {
         before,
         "its terms untouched"
     );
-    let said = cli::mine(root.path(), &name, Some(Some(60))).unwrap();
+    let said = cli::mine(root.path(), &name, Some(cli::ForSpan::parse("1h"))).unwrap();
+    assert_eq!(said, "Sharing is paused while you use films, for 1 hour.\n");
+    let said = cli::mine(root.path(), &name, Some(cli::ForSpan::parse("1m"))).unwrap();
     assert_eq!(
         said,
-        "Sharing is paused while you use films, for 60 minutes.\n"
+        "Sharing is paused while you use films, for 1 minute.\n"
     );
 
     assert!(lend::mutate(root.path(), &name, |l| l.terms.limit = NonZeroU16::new(4)).unwrap());

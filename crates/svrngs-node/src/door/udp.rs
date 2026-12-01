@@ -181,10 +181,21 @@ pub(super) fn stands(door: &Door, actor: &str, lend: &Lend) -> bool {
     live(door, lend).is_ok_and(|live| member_for(&door.rail, &live, actor).is_some())
 }
 
-/// When `actor` no longer [`stands`] for `lend`, asked every [`SWEEP`].
+/// When `actor` no longer [`stands`] for `lend`, asked every [`SWEEP`]. A
+/// hold closes no connection: a new use is refused by [`admitted`] in the
+/// hold's words, and one carried is cut by itself ([`held_past`]).
 async fn unstood(door: &Door, actor: &str, lend: &Lend) {
     let mut every = tokio::time::interval(SWEEP);
-    while stands(door, actor, lend) && !super::mine::past_grace(door, lend, Some(actor)) {
+    while stands(door, actor, lend) {
+        every.tick().await;
+    }
+}
+
+/// When a use of `lend` by `actor`, carried already, is cut by its lender's
+/// lock past its grace ([`super::mine::past_grace`]), asked every [`SWEEP`].
+pub(super) async fn held_past(door: &Door, actor: &str, lend: &Lend) {
+    let mut every = tokio::time::interval(SWEEP);
+    while super::mine::past_grace(door, lend, Some(actor)).is_none() {
         every.tick().await;
     }
 }
@@ -289,7 +300,7 @@ pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<In
     let counted = match facing {
         Facing::Counted(counted) | Facing::Kept(counted) => counted,
         Facing::Own => return Ok(None),
-        Facing::Waits(held) => return Err(super::mine::words(door, &live, &held).0),
+        Facing::Waits(held) => return Err(super::mine::words(door, &live, &held, false).0),
     };
     let at = crate::network::guess(Via(conn.clone()).observe().and_then(|o| o.addr));
     match door.using.ask((&counted, None), &whose, at, None).await {
@@ -387,12 +398,14 @@ async fn flowing(
             },
             _ = every.tick() => {
                 let kept = live(&door, &lend).map(|l| l.terms.approved.is_some_and(|a| !a.held));
-                if past(last, IDLE, now()) || kept != Ok(true) { break } else { continue }
+                let actor = key_actor(&conn.remote_id());
+                let cut = super::mine::past_grace(&door, &lend, Some(&actor)).is_some();
+                if past(last, IDLE, now()) || kept != Ok(true) || cut { break } else { continue }
             }
         };
         last = now();
     }
-    tracing::debug!(target: "door", flow, idle = past(last, IDLE, now()), counted = held.is_some(), "udp: a flow closed, idle past its expiry, its connection gone, or held");
+    tracing::debug!(target: "door", flow, idle = past(last, IDLE, now()), counted = held.is_some(), "udp: a flow closed, idle past its expiry, its connection gone, its port held, or its lender's lock past its grace");
 }
 
 /// Whether a flow whose check refused a batch, or an answer, `unsent`, stays

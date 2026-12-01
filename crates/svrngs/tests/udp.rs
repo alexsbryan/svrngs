@@ -538,7 +538,7 @@ fn hold(sam: &Computer, lend: &Lend, back: Option<Back>, ago: i64) {
 /// A new flow to `local` refused: nothing of it carried back, and the
 /// lender's words for it, told. The waits guard a hang, never the claim.
 async fn refused(local: SocketAddr, told: &mut mpsc::UnboundedReceiver<String>) -> String {
-    let heard = asks(&program().await, local, b"waits").await;
+    let heard = asks(&program().await, local, b"waits", NOT_CARRIED).await;
     assert_eq!(heard, None, "a flow carried while it should wait");
     let said = tokio::time::timeout(Duration::from_secs(60), told.recv()).await;
     said.expect("told why").expect("the lender's words")
@@ -552,18 +552,20 @@ fn still_open(told: &mut mpsc::UnboundedReceiver<String>) -> bool {
 /// **Held whole, a member's new flow waits, told why** (LENDER_HOLD §3.3-3.4,
 /// door/udp.rs `admitted`): echo, lent with no limit, is Sam's alone while
 /// Sam uses it; Alex's new flow carries nothing and Alex is told what the
-/// raw door says. Planted, watched failing: a lock counted as no hold
-/// (carried), and the raw door's refusal said as `LENDS_NOTHING` (the words).
+/// raw door says, a member told nothing of a link, at any age of the hold.
+/// Planted, watched failing: a lock counted as no hold (carried), the raw
+/// door's refusal said as `LENDS_NOTHING` (the words), and the hold, begun
+/// past `WINDOW`, closing Alex's connection at the door (`NotAdmitted`).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_a_members_new_flow_waits_told_why() {
     let (sam, them) = house(&[(2, "Alex")]).await;
     let lend = share_udp(&sam, echo().await.port(), &[]);
-    hold(&sam, &lend, Some(Back::Done), 0);
+    hold(&sam, &lend, Some(Back::Done), 31);
     let (carried, local) = open(&them[0], &sam, &lend).await;
     let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo; a flow waits");
     assert_eq!(
         refused(local, &mut told).await,
-        "Sam is using echo until they’re done. Try again later. Your link still works."
+        "Sam is using echo until they’re done. Try again later."
     );
 }
 
@@ -571,9 +573,10 @@ async fn held_whole_a_members_new_flow_waits_told_why() {
 /// (LENDER_HOLD §3.4, door/udp.rs `unstood`): Alex's program keeps sending;
 /// a hold just begun leaves the flow carried and the lend open through two
 /// sweeps; the hold written as begun 31 s ago, past `WINDOW`, Sam's
-/// computer closes Alex's use of echo. Planted, watched failing: the grace
-/// not counted (the young hold cuts), and the sweep not asking the hold
-/// (never cut).
+/// computer cuts Alex's flow, and its next packet, a new use, is refused in
+/// the hold's words, the lend still open. Planted, watched failing: the
+/// grace not counted (the young hold cuts), and the sweep not asking the
+/// hold (never cut).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     let (sam, them) = house(&[(2, "Alex")]).await;
@@ -582,7 +585,9 @@ async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
     let mut hears = keeps_sending(program().await, local, b"alex");
     assert!(
-        asks(&program().await, local, b"control").await.is_some(),
+        asks(&program().await, local, b"control", timing::HANG_GUARD)
+            .await
+            .is_some(),
         "control: echo answers Alex"
     );
 
@@ -598,9 +603,9 @@ async fn held_whole_an_open_flow_is_cut_past_its_grace() {
     // The claim is that it is cut, not how soon: the wait guards a hang.
     let cut = tokio::time::timeout(Duration::from_secs(60), told.recv()).await;
     assert_eq!(
-        cut.expect("cut"),
-        None,
-        "past its grace, Sam's computer closes Alex's use of echo"
+        cut.expect("cut").as_deref(),
+        Some("Sam is using echo until they’re done. Try again later."),
+        "past its grace, Alex's flow is cut and asks again, refused"
     );
 }
 
@@ -619,7 +624,7 @@ async fn held_whole_the_lenders_own_computer_is_let_in() {
     let _ = refused(local, &mut told).await;
     let (carried, local) = open(&other, &sam, &lend).await;
     let _own = carried.expect("Sam's other computer opens echo");
-    let heard = asks(&program().await, local, b"mine").await;
+    let heard = asks(&program().await, local, b"mine", timing::HANG_GUARD).await;
     assert_eq!(heard.as_deref(), Some(&b"mine"[..]), "Sam's own is let in");
 }
 
@@ -637,7 +642,9 @@ async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
     let (mut alex_told, _alex) = carried.expect("Alex's computer opens Sam's echo");
     let mut hears = keeps_sending(program().await, alex_s, b"alex");
     assert!(
-        asks(&program().await, alex_s, b"control").await.is_some(),
+        asks(&program().await, alex_s, b"control", timing::HANG_GUARD)
+            .await
+            .is_some(),
         "control: echo answers Alex"
     );
 
@@ -671,7 +678,7 @@ async fn once_the_hold_ends_a_new_flow_is_let_in() {
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
     hold(&sam, &lend, None, 0);
-    let heard = asks(&program().await, local, b"done").await;
+    let heard = asks(&program().await, local, b"done", timing::HANG_GUARD).await;
     assert_eq!(
         heard.as_deref(),
         Some(&b"done"[..]),
@@ -681,8 +688,9 @@ async fn once_the_hold_ends_a_new_flow_is_let_in() {
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
     let past = unix_now().expect("a clock") - 1;
-    hold(&sam, &lend, Some(Back::At(past)), 0);
-    let heard = asks(&program().await, local, b"back").await;
+    // Kept from two seconds ago, when its end was still to come.
+    hold(&sam, &lend, Some(Back::At(past)), 2);
+    let heard = asks(&program().await, local, b"back", timing::HANG_GUARD).await;
     assert_eq!(
         heard.as_deref(),
         Some(&b"back"[..]),

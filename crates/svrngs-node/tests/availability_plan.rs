@@ -325,7 +325,7 @@ fn w2_failed_publication_leaves_the_listener_running_and_review_reuses_it() {
                 ready,
                 template,
                 granted.clone(),
-                Credentials::Keep,
+                (Credentials::Keep, false),
             )
         })
     };

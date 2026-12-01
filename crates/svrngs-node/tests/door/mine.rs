@@ -7,7 +7,7 @@
 //! a hold does is decided by the limit, a lock with none, one place of
 //! more.
 
-use super::live::{ends_within, opened};
+use super::live::{cut, ends_within, opened};
 use super::{actor_of, ask, kind, origins, pass, signing, unix_now, World, NS, SAM};
 use std::time::Duration;
 use svrngs_core::alpn::Alpn;
@@ -68,10 +68,12 @@ fn waits(reply: &super::Reply, why: &str) {
 /// waiting);
 /// Film Club's borrow link, Sam's visit and bo wait, each told why; bo's
 /// list says it is held, and so when its hold can't be read, which is a
-/// fault, never shared; done, bo is answered again. Planted, each watched failing: `lenders_own`
+/// fault, never shared; done, bo is answered again. Only the link is told
+/// it still works (§3.6). Planted, each watched failing: `lenders_own`
 /// answering yes to anyone (bo answered), the door letting a key's
-/// request past the hold (Film Club answered), and `mine::listed` leaving
-/// out a hold it can't read.
+/// request past the hold (Film Club answered), `mine::listed` leaving
+/// out a hold it can't read, and the link's words told to every asker
+/// (bo told "Your link still works").
 #[tokio::test]
 async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
     let world = World::new(with_tv).await;
@@ -95,9 +97,12 @@ async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
 
     let club = world.as_key(40, Alpn::Lend).await;
     let link = pass(FILM, 40, &label, &[], unix_now() + 60);
-    waits(
-        &ask(club, "GET", &format!("/lend/{label}/x"), &link).await,
-        "Film Club's link",
+    let reply = ask(club, "GET", &format!("/lend/{label}/x"), &link).await;
+    waits(&reply, "Film Club's link");
+    assert!(
+        reply.text.contains("Your link still works"),
+        "{}",
+        reply.text
     );
     let sam = world.as_key(11, Alpn::Lend).await;
     let visit = pass(SAM, 11, &label, &[], until);
@@ -108,6 +113,7 @@ async fn the_lenders_phone_and_tv_still_work_while_a_friends_pass_waits() {
     let bo = world.as_key(2, Alpn::Member).await;
     let reply = ask(bo, "GET", "/lend/films/x", "").await;
     waits(&reply, "bo");
+    assert!(!reply.text.contains("link"), "a member: {}", reply.text);
     assert!(
         reply.text.contains(r#""back":"done""#),
         "its end, for a page: {}",
@@ -198,11 +204,16 @@ async fn a_held_lend_with_no_limit_or_a_limit_of_one_is_the_lenders_alone() {
     let young = ends_within(&mut open, Duration::from_secs(2)).await;
     assert_eq!(young, None, "work underway runs on while the hold is young");
 
+    let began = std::time::Instant::now();
     hold(&world, Some(Back::Done), 31);
-    // The claim is that it is cut, not how soon: the wait only guards a hang,
-    // since the cut comes on the door's sweep, which load can delay.
-    let cut = ends_within(&mut open, Duration::from_secs(60)).await;
-    assert!(cut.is_some(), "an answer still open past its grace is cut");
+    // The claim is that it is cut; how soon is a reading against the sweep.
+    cut(
+        &mut open,
+        began,
+        "cut-past-the-hold-s-grace",
+        Duration::from_secs(2),
+    )
+    .await;
     let tv = world.as_key(TV, Alpn::Member).await;
     assert_eq!(
         ask(tv, "GET", "/lend/films/x", "").await.status,
@@ -244,5 +255,46 @@ async fn a_held_lend_of_more_places_keeps_the_lender_one() {
     );
     let kept = ends_within(&mut open, Duration::from_secs(2)).await;
     assert_eq!(kept, None, "one place cuts nothing");
+    world.a.endpoint().close().await;
+}
+
+/// **A use cut by the hold is told the hold's words** (LENDER_HOLD §3.4,
+/// §3.6): bo's ask, let in and not yet answered, is cut once ada's lock
+/// passes its grace, and told `using`, 503, that ada is using films, with
+/// `Retry-After`, as a new ask would be; never `closed`, which is a
+/// removal's. Planted, watched failing: the cut answered as before, 403
+/// `closed`, "this is no longer lent to you".
+#[tokio::test]
+async fn a_use_cut_by_the_hold_is_told_the_holds_words() {
+    let world = World::new(with_tv).await;
+    let (origin, heads) = origins::streaming_origin().await;
+    films(&world, origin.port(), &[NS], None);
+    let bo = world.as_key(2, Alpn::Member).await;
+    let asked = tokio::spawn(ask(bo, "GET", "/lend/films/silent", ""));
+    // A hang guard: the ask reaches the service, its answer's head unsent.
+    let reached = async {
+        while !heads.lock().unwrap().iter().any(|h| h.contains("/silent")) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(super::timing::HANG_GUARD, reached)
+        .await
+        .expect("bo's ask reaches films");
+    hold(&world, Some(Back::At(unix_now() + 40 * 60)), 31);
+    let reply = tokio::time::timeout(super::timing::HANG_GUARD, asked)
+        .await
+        .expect("the cut is answered")
+        .unwrap();
+    waits(&reply, "bo, cut");
+    assert!(
+        reply.text.contains("back in about 40 minutes"),
+        "{}",
+        reply.text
+    );
+    assert!(
+        reply.text.to_lowercase().contains("retry-after: "),
+        "{}",
+        reply.text
+    );
     world.a.endpoint().close().await;
 }

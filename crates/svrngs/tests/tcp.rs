@@ -542,19 +542,21 @@ async fn refused(local: SocketAddr, told: &mut mpsc::UnboundedReceiver<String>) 
 /// **Held whole, a member's new connection waits, told why** (LENDER_HOLD
 /// §3.3-3.4, door/udp.rs `admitted`): echo, lent with no limit, is Sam's
 /// alone while Sam uses it; Alex's new connection is closed, nothing
-/// carried, and Alex is told what the raw door says. Planted, watched
-/// failing: a lock counted as no hold (carried), and the raw door's refusal
-/// said as `LENDS_NOTHING` (the words).
+/// carried, and Alex is told what the raw door says, a member told nothing
+/// of a link, at any age of the hold. Planted, watched failing: a lock
+/// counted as no hold (carried), the raw door's refusal said as
+/// `LENDS_NOTHING` (the words), and the hold, begun past `WINDOW`, closing
+/// Alex's connection at the door (`NotAdmitted`).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_a_members_new_connection_waits_told_why() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
     let lend = share_tcp(&sam, echo().await, &[]);
-    hold(&sam, &lend, Some(Back::Done), 0);
+    hold(&sam, &lend, Some(Back::Done), 31);
     let (carried, local) = open(&them[0], &sam, &lend).await;
     let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo; a connection waits");
     assert_eq!(
         refused(local, &mut told).await,
-        "Sam is using echo until they’re done. Try again later. Your link still works."
+        "Sam is using echo until they’re done. Try again later."
     );
 }
 
@@ -562,14 +564,15 @@ async fn held_whole_a_members_new_connection_waits_told_why() {
 /// passed** (LENDER_HOLD §3.4, door/udp.rs `unstood`): a hold just begun
 /// leaves Alex's connection carrying through two sweeps; the hold written
 /// as begun 31 s ago, past `WINDOW`, Sam's computer closes it, read to its
-/// end. Planted, watched failing: the grace not counted (the young hold
-/// cuts), and the sweep not asking the hold (never cut).
+/// end, and a new connection is refused in the hold's words, the lend
+/// still open. Planted, watched failing: the grace not counted (the young
+/// hold cuts), and the sweep not asking the hold (never cut).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_an_open_connection_is_cut_past_its_grace() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
     let lend = share_tcp(&sam, echo().await, &[]);
     let (carried, local) = open(&them[0], &sam, &lend).await;
-    let _alex = carried.expect("Alex's computer opens Sam's echo");
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
     let mut alexs = TcpStream::connect(local).await.unwrap();
     assert_eq!(asks(&mut alexs, b"one").await.as_deref(), Some(&b"one"[..]));
 
@@ -593,6 +596,10 @@ async fn held_whole_an_open_connection_is_cut_past_its_grace() {
         rest.is_empty(),
         "Alex hears {} bytes after the cut",
         rest.len()
+    );
+    assert_eq!(
+        refused(local, &mut told).await,
+        "Sam is using echo until they’re done. Try again later."
     );
 }
 
@@ -673,7 +680,8 @@ async fn once_the_hold_ends_a_new_connection_is_let_in() {
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
     let past = unix_now().expect("a clock") - 1;
-    hold(&sam, &lend, Some(Back::At(past)), 0);
+    // Kept from two seconds ago, when its end was still to come.
+    hold(&sam, &lend, Some(Back::At(past)), 2);
     let mut back = TcpStream::connect(local).await.unwrap();
     let heard = asks(&mut back, b"back").await;
     assert_eq!(

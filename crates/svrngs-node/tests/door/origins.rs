@@ -354,8 +354,8 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
 
 /// The door's own (u3-6): an origin that keeps every request head, and
 /// answers a path under `/stream` with a chunk every 50 ms for as long as
-/// someone reads it, as a player's stream is fed, and any other path with
-/// 200 `ok` at once.
+/// someone reads it, as a player's stream is fed; `/silent` with nothing,
+/// its head never sent; and any other path with 200 `ok` at once.
 pub async fn streaming_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
     let mut listener = Listener::bind().await;
     let addr = listener.local_addr().unwrap();
@@ -373,7 +373,12 @@ pub async fn streaming_origin() -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
                     .nth(1)
                     .unwrap_or("")
                     .starts_with("/stream");
-                kept.lock().unwrap().push(head);
+                kept.lock().unwrap().push(head.clone());
+                // `/silent` is read and never answered, until its asker goes.
+                if head.split_whitespace().nth(1) == Some("/silent") {
+                    let _ = sock.read(&mut [0u8; 1]).await;
+                    return;
+                }
                 if !streams {
                     let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
                     let _ = sock.write_all(ok).await;
