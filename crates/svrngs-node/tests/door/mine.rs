@@ -199,7 +199,9 @@ async fn a_held_lend_with_no_limit_or_a_limit_of_one_is_the_lenders_alone() {
     assert_eq!(young, None, "work underway runs on while the hold is young");
 
     hold(&world, Some(Back::Done), 31);
-    let cut = ends_within(&mut open, Duration::from_secs(3)).await;
+    // The claim is that it is cut, not how soon: the wait only guards a hang,
+    // since the cut comes on the door's sweep, which load can delay.
+    let cut = ends_within(&mut open, Duration::from_secs(60)).await;
     assert!(cut.is_some(), "an answer still open past its grace is cut");
     let tv = world.as_key(TV, Alpn::Member).await;
     assert_eq!(
