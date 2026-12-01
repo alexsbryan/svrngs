@@ -1440,10 +1440,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # conversion type; dropped_of's dedup loop and a group_drops helper gone);
 # what is left is the clause's parser, its error, the field and the door's
 # wiring. The cap one past.
+# The operator's raise for Eudoxia's generic kernel (2026-12-01, "Raise"):
+# Eudoxia's profile returns closed reasons, not sentences, so the words a
+# person reads move into svrngs word for word: +8 in the core (grant.rs
+# words, the record API's message for each of seven reasons) and +20 in
+# all. The pass cut 3 core lines (ContentHash::of_str, a second way to
+# hash text) and 23 more by wording only the reasons a path can give
+# (surface.rs reaches, door.rs one write refusal). The cap one past.
 BUDGET = {
-    "crates/svrngs-core": 3530,
+    "crates/svrngs-core": 3538,
 
-    ".": 30426,
+    ".": 30446,
 
     "js": 9184,
 
