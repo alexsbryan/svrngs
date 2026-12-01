@@ -1043,19 +1043,18 @@ fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
 /// (the 1.13.3 proof review, finding 10): a command that hears 404 looks
 /// whether a svrngs holds this data dir by taking its lock a moment, so a
 /// svrngs starting then finds it held; it looks again a moment on, and
-/// takes it. Planted, watched failing: 4ece5ae5's `claim` refused at once,
+/// takes it (`claim_file`). Planted, watched failing: 4ece5ae5's `claim` refused at once,
 /// "svrngs is already running on this computer".
 #[test]
 fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     let dir = tempfile::tempdir().unwrap();
-    let looked = std::fs::File::create(dir.path().join("lock")).unwrap();
+    let path = dir.path().join("lock");
+    let looked = std::fs::File::create(&path).unwrap();
     looked.try_lock().unwrap();
-    let let_go = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(10));
-        drop(looked);
-    });
-    let claimed = cli::claim(dir.path());
-    let_go.join().unwrap();
+    // The look ends between the start's two tries: a state, not a race
+    // of two sleeps.
+    let file = std::fs::File::open(&path).unwrap();
+    let claimed = cli::claim_file(path, file, || drop(looked));
     assert!(
         claimed.is_ok(),
         "{:?}",

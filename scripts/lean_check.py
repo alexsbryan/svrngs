@@ -1422,10 +1422,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # second path gone, -11 JS); what is left is the closed sets and parsed
 # types the findings ask for (door.rs `Cut`, lend `Limited`, cli `ForSpan`).
 # 30,395 and 9,183: the caps one past.
+# The operator's raise of 2026-11-30 ("Approved", +1), for the timer
+# ruling: cli.rs `claim_file` takes what happens between its two tries, so
+# the test of a start waiting out a command's look at the lock is judged
+# by a state, not a race of two sleeps. The economizing pass found the
+# hook's own lines (a const for the moment, no function) and none beside
+# it. The cap one past the count, as before.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30396,
+    ".": 30397,
 
     "js": 9184,
 

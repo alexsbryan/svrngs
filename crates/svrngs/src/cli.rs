@@ -695,14 +695,18 @@ pub fn claim(root: &Path) -> Result<File, Refusal> {
         .map_err(|e| Unjudged::DataDir(root.to_path_buf(), e))?;
     let path = root.join("lock");
     let file = File::create(&path).map_err(|e| Unjudged::DataDir(path.clone(), e))?;
-    claim_file(path, file)
+    claim_file(path, file, || std::thread::sleep(A_MOMENT))
 }
 
-fn claim_file(path: PathBuf, file: File) -> Result<File, Refusal> {
-    // A command looks whether svrngs holds it by taking it a moment
-    // (`Here::ask`), so a start that finds it held looks once more.
+/// As long as a command's look at the lock lasts (`Here::ask`).
+const A_MOMENT: Duration = Duration::from_millis(50);
+
+/// The lock taken, looked at once more after `between` when it is held:
+/// a command looks whether svrngs holds it by taking it a moment, so a
+/// start that finds it held waits that out ([`A_MOMENT`], svrngs's).
+pub fn claim_file(path: PathBuf, file: File, between: impl FnOnce()) -> Result<File, Refusal> {
     let taken = file.try_lock().or_else(|_| {
-        std::thread::sleep(Duration::from_millis(50));
+        between();
         file.try_lock()
     });
     match taken {
@@ -864,7 +868,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let claimed = if preview {
                 let path = root.join("lock");
                 match File::open(&path) {
-                    Ok(file) => claim_file(path, file).map(Some),
+                    Ok(file) => claim_file(path, file, || std::thread::sleep(A_MOMENT)).map(Some),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                     Err(e) => return Err(Unjudged::DataDir(path, e).into()),
                 }
