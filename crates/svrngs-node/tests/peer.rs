@@ -206,6 +206,10 @@ async fn plain_as(
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .ok()?;
+    eprintln!(
+        "peer: {port} connected, asking {}",
+        head.lines().next().unwrap_or("")
+    );
     let ask = format!(
         "{head}Host: {host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -215,6 +219,7 @@ async fn plain_as(
         None => ask,
     };
     sock.write_all(ask.as_bytes()).await.ok()?;
+    eprintln!("peer: {port} written");
     let mut reply = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), sock.read_to_end(&mut reply))
         .await
@@ -236,11 +241,19 @@ async fn plain_as(
 #[tokio::test]
 async fn no_loopback_port_reaches_a_friends_door() {
     let _one = ONE_AT_A_TIME.lock().await;
+    // Each phase said with its time, so a run that stops names where:
+    // Windows's ran past its step's 30 minutes here (run 46550434905),
+    // where the run before took 0.3 s.
+    let began = std::time::Instant::now();
+    let said = |what: &str| eprintln!("peer: {:.1?} {what}", began.elapsed());
     let two = Dialled::new().await;
+    said("dialled");
     let yes = json!({ "app": nobody(), "said": "yes" }).to_string();
     let ports = listening();
+    said(&format!("asking ports {ports:?}"));
     let mut answered = Vec::new();
     for &port in &ports {
+        said(&format!("asking {port}"));
         let host = format!("127.0.0.1:{port}");
         plain(
             port,
@@ -267,7 +280,9 @@ async fn no_loopback_port_reaches_a_friends_door() {
             answered.push(format!("{port}: Sam's door kept a yes as Alex's: {said}"));
         }
     }
+    said("asked every port");
     let reached = [two.reached(&ports), answered].concat();
+    said("read what reached Sam");
     assert!(
         reached.is_empty(),
         "a program holding no key reached Sam's door through a port on this computer:\n{}",
