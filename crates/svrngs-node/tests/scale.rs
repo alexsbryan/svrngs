@@ -102,7 +102,8 @@
 //!   waiting on its last answer, each read's start and end from the first
 //!   tick, and `in_flight_max`, the most reads running at once; and
 //!   `group_tick`, every awake computer reading at once: `readers`,
-//!   `asks`, `bytes`, `conns`, `wall_s`, `cpu_s`.
+//!   `complete` (only the asleep computers unanswered), `asks`, `bytes`,
+//!   `conns`, `wall_s`, `cpu_s`.
 //! - `ring_wake`: `ring_join`'s group, at least one asleep, the admitter up
 //!   and its round run, so every awake computer has heard the join
 //!   (`before`, the joiner's read then). The first sleeper comes back,
@@ -1546,8 +1547,19 @@ async fn ring_lends() {
         .max();
     // Every awake computer's page asking at once: the group's tick.
     let (w, c, t) = (wire(&nodes), cpu_secs(), Instant::now());
-    n0_future::join_all(nodes[..n - k].iter().map(|node| node.lends())).await;
+    let burst = n0_future::join_all(nodes[..n - k].iter().map(|node| node.lends())).await;
     let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(&nodes));
+    let complete = burst
+        .iter()
+        .filter(|read| {
+            let u = &read.unlisted;
+            u.unanswered.len() == k
+                && heard_awake(read, &awake)
+                && u.unheard.is_empty()
+                && u.refused.is_empty()
+                && u.older.is_empty()
+        })
+        .count();
     let wall = |r: &serde_json::Value| r["wall_s"].as_f64().unwrap();
     let cpu = |r: &serde_json::Value| r["cpu_s"].as_f64().unwrap();
     println!(
@@ -1560,6 +1572,7 @@ async fn ring_lends() {
             "every_s": every.as_secs(), "polled": spans, "in_flight_max": in_flight,
             "group_tick": {
                 "readers": n - k, "asks": (n - k) * (n - 1),
+                "complete": complete,
                 "bytes": after.0 - w.0, "conns": after.1 - w.1,
                 "wall_s": wall_s, "cpu_s": cpu_s,
             },

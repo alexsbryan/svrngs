@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+:root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; overflow-wrap: anywhere; }
+h1, h2 { line-height: 1.15; }
+form { display: grid; gap: 0.5rem; }
+textarea, input, button { font: inherit; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+input[type=file] { max-width: 100%; }
+button { justify-self: start; min-height: 2.75rem; padding: 0.3rem 1.1rem; }
+ol { padding: 0; list-style: none; }
+li { border-top: 1px solid GrayText; padding: 0.75rem 0; }
+li p { margin: 0.25rem 0; white-space: pre-wrap; }
+li a { display: block; padding-block: 0.3rem; }
+small, time { font-size: 0.875rem; }
+#posting:empty, #status:empty { display: none; }

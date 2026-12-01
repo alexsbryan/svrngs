@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drop</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="index.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Drop</h1>
+    <p id="intro">Leave a note or a file for everyone in this group.</p>
+    <form id="post">
+      <label for="note">Write a note</label>
+      <textarea id="note" name="note" rows="3"></textarea>
+      <label for="file">Attach a file <small id="limit"></small></label>
+      <input id="file" name="file" type="file">
+      <button id="send" type="submit" disabled>Post</button>
+    </form>
+    <p id="posting" role="status"></p>
+    <h2>Posts</h2>
+    <p id="status" role="status">Opening Drop…</p>
+    <ol id="posts"></ol>
+  </main>
+</body>
+</html>

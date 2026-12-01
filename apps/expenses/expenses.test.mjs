@@ -262,6 +262,24 @@ test("a correction counts only from its author: another member's leaves the expe
   assert.match(state.gaps[0].message, /cy tried to change sam’s entry, which only sam can change/);
 });
 
+test('settlement history identifies each counted payment and the duplicate records to undo', () => {
+  const entry = (id, person, payload, corrects) => ({ id, person, payload, corrects, ts_unix: 7 });
+  const paid = { kind: SETTLE, to: 'sam', amount_cents: 1800 };
+  const ops = [entry('a', 'ana', paid), entry('b', 'ana', paid)];
+  const book = (extra = []) => fold(actsOf({ ops: [...ops, ...extra] }));
+  const [payment] = Object.values(book().settled);
+  assert.deepEqual(payment, {
+    from: 'ana',
+    to: 'sam',
+    cents: 1800,
+    at: 7,
+    ids: ['a', 'b'],
+    via: null,
+  });
+  assert.deepEqual(book([entry('c', 'sam', null, 'a')]).balances, { ana: 1800, sam: -1800 });
+  assert.deepEqual(book([entry('c', 'ana', null, 'a'), entry('d', 'ana', null, 'b')]).balances, {});
+});
+
 // Two people of one name are two authors (capability-keys; svrn-docs
 // rings/current/WHAT_CAN_ACT_AS_YOU.md §7.4): the record says each op's
 // writer by their first key, `person_key`, beside the name two may share.

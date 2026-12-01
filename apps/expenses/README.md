@@ -9,8 +9,23 @@ yes themselves.
   already in your group's folder after that, at `apps/Money/`.
 - **How it's made:** `index.html` and `index.js` are the page. `expenses.js`
   folds the group's entries into balances, and holds the one validator.
-- **Change it:** in a group of your own, edit `apps/Money/index.js`
-  ([open one up](../../docs/guide/examples.md#2-open-one-up)).
+- **Change it:** [try a small fork](#try-a-small-fork).
+
+## Try a small fork
+
+Run `node apps/preview.mjs` and open **Money as Sam**. Add a pizza and
+name Ana and Bo. In separate tabs, open Money as each and confirm.
+Pending shares are estimates; the confirmed balance only includes people
+who said they were in. A payment is a record of money that already moved.
+The person who recorded it can undo that entry.
+
+First change: show **Paid so far** under the confirmed balance in
+`index.js`. Sum the `cents` in `state.settled` for payments whose `from`
+equals `me`, then show it with `money(total)`. Refresh the preview and
+check that taking back a record changes the total too. No new entry or
+change to the split rules is needed.
+[Bring the fork to a group](../../docs/guide/build.md#share-the-finished-app)
+once you like it.
 
 Tests: `expenses.test.mjs` and `laws.test.mjs` (the sums and their laws),
 `canary.mjs` (two computers' copies fold the same). `scripts/check.sh` runs

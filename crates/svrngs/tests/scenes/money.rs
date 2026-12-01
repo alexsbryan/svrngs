@@ -199,14 +199,13 @@ async fn money(engine: Engine) {
     // Ada names Bo in on dinner (the operator, 2026-10-26; demo/xenia/
     // findings/split-leaves-out-ana.md) while Bo's Money is open: his page,
     // not opened again, asks him (the fifth set: Ana never asked, 0 of 6,
-    // demo/xenia/findings/index.md); her line says he owes his half once he
-    // says so, and it counts only then (Kim expected it at once, the fifth
-    // set's `together` run 2). Planted, watched failing: Money's page as
+    // demo/xenia/findings/index.md); her page separates who hasn't answered
+    // from confirmed balances. Planted, watched failing: Money's page as
     // 5c6e3b0d left it, drawn once at load, and "waiting on Bo".
     let drawn = tempfile::tempdir().unwrap();
     let ready = drawn.path().join("bo-money-drawn");
     let url = money_at(engine, &bo).await;
-    let ask = "Ada says you were in on dinner: $10.00.";
+    let ask = "Ada says you were in on dinner. Confirming puts $10.00 on your balance now.";
     let watching = sees(
         engine,
         "carried.mjs",
@@ -228,8 +227,8 @@ async fn money(engine: Engine) {
     eprintln!("Bo's Money, open as Ada adds dinner: {watched:#}");
     let after = seen["after"][0].as_str().unwrap_or_default();
     assert!(
-        after.contains("You paid $20.00 for dinner, split between Ada; Bo owes you $10.00 once they say they were in on it."),
-        "Ada's line says what Bo owes once he says so: {seen:#}"
+        after.contains("Waiting for Bo. Only confirmed shares count above."),
+        "Ada sees Bo hasn't answered yet: {seen:#}"
     );
     let first = watched["first"].as_str().unwrap_or_default();
     assert!(!first.contains("dinner"), "{watched:#}");

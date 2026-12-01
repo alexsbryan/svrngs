@@ -11,8 +11,25 @@ budget (`scripts/lean_check.py`).
 - **Run it:** bring it from your home page (**Add an app**, Events). Its
   server alone: the last paragraph here.
 - **How it's made:** the list below. `events.js` is the fold both shapes share.
-- **Change it:** in a group of your own, edit `apps/Events/index.js`
-  ([open one up](../../docs/guide/examples.md#2-open-one-up)).
+- **Change it:** [try a small fork](#try-a-small-fork).
+
+## Try a small fork
+
+Run `node apps/preview.mjs` from the checkout and open the address it prints.
+Open **Events as Sam** to post, then **Events as Ana** in a second tab to
+answer. **Share event** links to the one event; editing its time or place
+keeps its answers. The local preview uses a throwaway record in memory.
+
+First change: put a line about what to bring on the event card in
+`index.js`, beside its time and place, then refresh. To make it different
+for each event, add it to the form and `event` payload in `index.js`, and
+teach the `FIELDS`, `validate` and `answers` in `events.js` to read it as
+an optional field. Keep posting and editing the same event ID; also carry
+the field forward in the edit so an RSVP still refers to the same event.
+[Bring the fork to a group](../../docs/guide/build.md#share-the-finished-app)
+once you like it.
+
+## How it works
 
 - `events.js`: the fold: `event`, `coming` and `came`, a correction counted
   only from its own person, nothing that records "no", and the host's view
