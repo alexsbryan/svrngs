@@ -30,4 +30,31 @@ separate evidence.
 
 ## Result
 
-Not yet run.
+Run [46549446667](https://github.com/alexsbryan/svrngs/actions/runs/46549446667),
+2026-12-01, Windows Server 2025 Datacenter 10.0.26100. Output in
+`2026-12-01-runner/` (`said.txt`, each case's log, `events.txt`).
+
+| Case | Starts in 5 min | Read |
+| --- | --- | --- |
+| `control` | 1 | the count is read |
+| `exit0` | 1 | not started again |
+| `exit1` | 1 | not started again |
+| `killed` | 1 (last result 0xFFFFFFFF) | not started again |
+| `repeat` | 5, at 60 s apart | started again within a minute of an exit |
+
+Task Scheduler's log has 9 starts (event 100) and 9 ends (102) in all, and no
+restart: restart-on-failure does not start a program again once it ends,
+whether it exits 0, exits 1 or is killed.
+
+So for Keeper on Windows:
+
+- A kept program comes back by a trigger repeating each minute with
+  `MultipleInstances IgnoreNew`, beside its sign-in trigger: within a minute,
+  where systemd and launchd restart at once.
+- `ExecutionTimeLimit` defaults to 72 hours, past which the task is stopped:
+  Keeper sets it to none.
+- Every task's program is a child of the one Task Scheduler service
+  (`svchost.exe -k netsvcs -p -s Schedule`), so a kept job is told by the
+  task's own running process and its descendants, not by its parent.
+
+Still owed: the same under a standard user's sign-in task on desktop Windows.

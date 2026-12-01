@@ -1,0 +1,63 @@
+2026-12-01T00:57:55.5678039+00:00 106 User "runnervmop6rv\runneradmin" registered Task Scheduler task "\svrngs-probe-exit0"
+2026-12-01T00:57:55.5800072+00:00 325 Task Scheduler queued instance "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" of task "\svrngs-probe-exit0".
+2026-12-01T00:57:55.5801191+00:00 110 Task Scheduler launched "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" instance of task "\svrngs-probe-exit0" for user "runneradmin" .
+2026-12-01T00:57:55.5978732+00:00 129 Task Scheduler launch task "\svrngs-probe-exit0" , instance "powershell.exe" with process ID 2324.
+2026-12-01T00:57:55.5980979+00:00 100 Task Scheduler started "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" instance of the "\svrngs-probe-exit0" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:57:55.5980994+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" of task "\svrngs-probe-exit0".
+2026-12-01T00:57:55.6168299+00:00 106 User "runnervmop6rv\runneradmin" registered Task Scheduler task "\svrngs-probe-exit1"
+2026-12-01T00:57:55.6265935+00:00 325 Task Scheduler queued instance "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" of task "\svrngs-probe-exit1".
+2026-12-01T00:57:55.6267020+00:00 110 Task Scheduler launched "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" instance of task "\svrngs-probe-exit1" for user "runneradmin" .
+2026-12-01T00:57:55.6378270+00:00 129 Task Scheduler launch task "\svrngs-probe-exit1" , instance "powershell.exe" with process ID 3580.
+2026-12-01T00:57:55.6379981+00:00 100 Task Scheduler started "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" instance of the "\svrngs-probe-exit1" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:57:55.6379992+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" of task "\svrngs-probe-exit1".
+2026-12-01T00:57:55.6593247+00:00 106 User "runnervmop6rv\runneradmin" registered Task Scheduler task "\svrngs-probe-killed"
+2026-12-01T00:57:55.6686582+00:00 325 Task Scheduler queued instance "{fee321e5-1700-4df1-b33d-0c0490770317}" of task "\svrngs-probe-killed".
+2026-12-01T00:57:55.6687545+00:00 110 Task Scheduler launched "{fee321e5-1700-4df1-b33d-0c0490770317}" instance of task "\svrngs-probe-killed" for user "runneradmin" .
+2026-12-01T00:57:55.6805534+00:00 129 Task Scheduler launch task "\svrngs-probe-killed" , instance "powershell.exe" with process ID 8364.
+2026-12-01T00:57:55.6807158+00:00 100 Task Scheduler started "{fee321e5-1700-4df1-b33d-0c0490770317}" instance of the "\svrngs-probe-killed" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:57:55.6807170+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{fee321e5-1700-4df1-b33d-0c0490770317}" of task "\svrngs-probe-killed".
+2026-12-01T00:57:55.7292413+00:00 106 User "runnervmop6rv\runneradmin" registered Task Scheduler task "\svrngs-probe-repeat"
+2026-12-01T00:57:55.7608892+00:00 106 User "runnervmop6rv\runneradmin" registered Task Scheduler task "\svrngs-probe-control"
+2026-12-01T00:57:55.7714352+00:00 325 Task Scheduler queued instance "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" of task "\svrngs-probe-control".
+2026-12-01T00:57:55.7715345+00:00 110 Task Scheduler launched "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" instance of task "\svrngs-probe-control" for user "runneradmin" .
+2026-12-01T00:57:55.7810060+00:00 129 Task Scheduler launch task "\svrngs-probe-control" , instance "powershell.exe" with process ID 1396.
+2026-12-01T00:57:55.7811812+00:00 100 Task Scheduler started "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" instance of the "\svrngs-probe-control" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:57:55.7811824+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" of task "\svrngs-probe-control".
+2026-12-01T00:58:00.7434219+00:00 107 Task Scheduler launched "{f9534430-834f-4a23-8d3c-53a9f2acd20c}" instance of task "\svrngs-probe-repeat" due to a time trigger condition.
+2026-12-01T00:58:00.7539988+00:00 129 Task Scheduler launch task "\svrngs-probe-repeat" , instance "powershell.exe" with process ID 7064.
+2026-12-01T00:58:00.7541756+00:00 100 Task Scheduler started "{f9534430-834f-4a23-8d3c-53a9f2acd20c}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:58:00.7541767+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{f9534430-834f-4a23-8d3c-53a9f2acd20c}" of task "\svrngs-probe-repeat".
+2026-12-01T00:58:18.7022856+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-control" , instance "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T00:58:18.7025883+00:00 102 Task Scheduler successfully finished "{b57ba231-a7a4-4fea-abd0-82c1ae1f301c}" instance of the "\svrngs-probe-control" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:58:18.7029225+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-exit1" , instance "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T00:58:18.7030804+00:00 102 Task Scheduler successfully finished "{243d22d9-82f1-449d-a4f9-5ce5a91cf44c}" instance of the "\svrngs-probe-exit1" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:58:18.7033523+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-exit0" , instance "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" , action "powershell.exe" with return code 0.
+2026-12-01T00:58:18.7034805+00:00 102 Task Scheduler successfully finished "{debd6558-cdb0-43fc-9d19-6343a7ebd424}" instance of the "\svrngs-probe-exit0" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:58:21.1105857+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-repeat" , instance "{f9534430-834f-4a23-8d3c-53a9f2acd20c}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T00:58:21.1108155+00:00 102 Task Scheduler successfully finished "{f9534430-834f-4a23-8d3c-53a9f2acd20c}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:58:25.8020103+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-killed" , instance "{fee321e5-1700-4df1-b33d-0c0490770317}" , action "powershell.exe" with return code 4294967295.
+2026-12-01T00:58:25.8022858+00:00 102 Task Scheduler successfully finished "{fee321e5-1700-4df1-b33d-0c0490770317}" instance of the "\svrngs-probe-killed" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:59:01.7439679+00:00 107 Task Scheduler launched "{b3e22b7f-fed5-4abb-8d10-5c4576fa7e85}" instance of task "\svrngs-probe-repeat" due to a time trigger condition.
+2026-12-01T00:59:01.7541202+00:00 129 Task Scheduler launch task "\svrngs-probe-repeat" , instance "powershell.exe" with process ID 8676.
+2026-12-01T00:59:01.7542911+00:00 100 Task Scheduler started "{b3e22b7f-fed5-4abb-8d10-5c4576fa7e85}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T00:59:01.7542923+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{b3e22b7f-fed5-4abb-8d10-5c4576fa7e85}" of task "\svrngs-probe-repeat".
+2026-12-01T00:59:22.1222319+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-repeat" , instance "{b3e22b7f-fed5-4abb-8d10-5c4576fa7e85}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T00:59:22.1225209+00:00 102 Task Scheduler successfully finished "{b3e22b7f-fed5-4abb-8d10-5c4576fa7e85}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:00:01.7468778+00:00 107 Task Scheduler launched "{b15511f7-0771-4aea-9ee7-0f45cb2983eb}" instance of task "\svrngs-probe-repeat" due to a time trigger condition.
+2026-12-01T01:00:01.7563921+00:00 129 Task Scheduler launch task "\svrngs-probe-repeat" , instance "powershell.exe" with process ID 7572.
+2026-12-01T01:00:01.7565676+00:00 100 Task Scheduler started "{b15511f7-0771-4aea-9ee7-0f45cb2983eb}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:00:01.7565687+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{b15511f7-0771-4aea-9ee7-0f45cb2983eb}" of task "\svrngs-probe-repeat".
+2026-12-01T01:00:22.1044627+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-repeat" , instance "{b15511f7-0771-4aea-9ee7-0f45cb2983eb}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T01:00:22.1047349+00:00 102 Task Scheduler successfully finished "{b15511f7-0771-4aea-9ee7-0f45cb2983eb}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:01:01.7575318+00:00 107 Task Scheduler launched "{b6dd4527-4d8a-4260-a45b-8813116a770e}" instance of task "\svrngs-probe-repeat" due to a time trigger condition.
+2026-12-01T01:01:01.7669433+00:00 129 Task Scheduler launch task "\svrngs-probe-repeat" , instance "powershell.exe" with process ID 1184.
+2026-12-01T01:01:01.7671310+00:00 100 Task Scheduler started "{b6dd4527-4d8a-4260-a45b-8813116a770e}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:01:01.7671323+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{b6dd4527-4d8a-4260-a45b-8813116a770e}" of task "\svrngs-probe-repeat".
+2026-12-01T01:01:22.1352041+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-repeat" , instance "{b6dd4527-4d8a-4260-a45b-8813116a770e}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T01:01:22.1354782+00:00 102 Task Scheduler successfully finished "{b6dd4527-4d8a-4260-a45b-8813116a770e}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:02:01.7598933+00:00 107 Task Scheduler launched "{fdb61134-5fee-49ef-b37e-ef41838e0696}" instance of task "\svrngs-probe-repeat" due to a time trigger condition.
+2026-12-01T01:02:01.7696549+00:00 129 Task Scheduler launch task "\svrngs-probe-repeat" , instance "powershell.exe" with process ID 2356.
+2026-12-01T01:02:01.7698420+00:00 100 Task Scheduler started "{fdb61134-5fee-49ef-b37e-ef41838e0696}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
+2026-12-01T01:02:01.7698431+00:00 200 Task Scheduler launched action "powershell.exe" in instance "{fdb61134-5fee-49ef-b37e-ef41838e0696}" of task "\svrngs-probe-repeat".
+2026-12-01T01:02:22.1738349+00:00 201 Task Scheduler successfully completed task "\svrngs-probe-repeat" , instance "{fdb61134-5fee-49ef-b37e-ef41838e0696}" , action "powershell.exe" with return code 2147942401.
+2026-12-01T01:02:22.1740953+00:00 102 Task Scheduler successfully finished "{fdb61134-5fee-49ef-b37e-ef41838e0696}" instance of the "\svrngs-probe-repeat" task for user "runnervmop6rv\runneradmin".
