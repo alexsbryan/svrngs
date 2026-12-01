@@ -68,8 +68,9 @@ const PROMPT: &str = "Describe a day at a small neighborhood library, from openi
 /// chat go on (L2 reads the answer streaming after it).
 const WORKBOX: &str = "ReferenceError: FetchEvent is not defined";
 
-/// How a bar ended.
-enum Verdict {
+/// How a bar ended (AGENTS 6), for this scene's bars and the hold's
+/// (hold.rs).
+pub(crate) enum Verdict {
     Passed,
     Failed(String),
     CouldNotJudge(String),
@@ -86,7 +87,7 @@ impl std::fmt::Display for Verdict {
 }
 
 /// A bar run to its end or its first panic: a panic failed, its words kept.
-struct Caught<'a>(Pin<Box<dyn Future<Output = ()> + Send + 'a>>);
+pub(crate) struct Caught<'a>(pub(crate) Pin<Box<dyn Future<Output = ()> + Send + 'a>>);
 
 impl Future for Caught<'_> {
     type Output = Verdict;
@@ -137,7 +138,7 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
 }
 
 /// `words` as a JavaScript regular expression matching them exactly.
-fn exact(words: &str) -> String {
+pub(crate) fn exact(words: &str) -> String {
     let mut re = String::new();
     for c in words.chars() {
         if "\\^$.|?*+()[]{}/".contains(c) {
@@ -149,13 +150,13 @@ fn exact(words: &str) -> String {
 }
 
 /// The page's words after the last of `done`.
-fn text(done: &[Value]) -> String {
+pub(crate) fn text(done: &[Value]) -> String {
     let last = done.last().map(|d| d["text"].as_str().unwrap_or_default());
     last.unwrap_or_default().to_string()
 }
 
 /// The link the page says to send `group`, in `text`.
-fn link_for(text: &str, group: &str) -> String {
+pub(crate) fn link_for(text: &str, group: &str) -> String {
     let said = format!("Send {group} this link: ");
     let at = text
         .find(&said)
@@ -530,7 +531,7 @@ async fn after_the_stop(c: &mut Cast) {
 
 /// llama-server on a free port of Lin's computer, its own chat page on,
 /// once `/health` answers; why not, otherwise.
-async fn llama(
+pub(crate) async fn llama(
     model: &crate::model::Model,
     log: PathBuf,
 ) -> Result<(tokio::process::Child, u16), String> {
