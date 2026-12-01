@@ -56,7 +56,7 @@ use svrngs_node::lend::{self, Back, Held, LendName, Mine};
 use crate::borrow::{exact, link_for, llama, text, Caught, Verdict};
 use crate::films::{node, Jellyfin};
 use crate::harness::Engine;
-use crate::people::{late, open_of, Browsers, Person, Scene, Unjudged};
+use crate::people::{late, Browsers, Person, Scene, Unjudged};
 
 const DRIVER: &str = "crates/svrngs/tests/scenes/hold.mjs";
 /// The lend's name, as Lin types it.
@@ -111,6 +111,11 @@ struct Cast {
     mei_task: i64,
     /// Mei's and Sam's tasks as Lin keeps one place.
     tasks: Vec<i64>,
+    /// When llama-server was started, by the wall clock: its log stamps
+    /// time since then.
+    llama_t0: f64,
+    /// When Lin's door traced Mei's cut.
+    cut_at: f64,
     /// llama-server's log, where it says each task it cancelled.
     llama_log: PathBuf,
     /// Jellyfin, kept until the scene ends.
@@ -247,6 +252,71 @@ async fn decoding_n(port: u16, n: usize, within: f64, why: &str) -> Vec<i64> {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+}
+
+/// What llama-server holds now, said at `when` after the cut: every TCP
+/// connection on its port and whose (`lsof`), and each slot's task, whether
+/// it is processing, and how many tokens it has decoded (`/slots`).
+async fn snapshot(c: &Cast, when: &str) {
+    let at = format!("-iTCP:{}", c.port);
+    let held = std::process::Command::new("lsof")
+        .args(["-nP", &at])
+        .output();
+    let held = held.map_or_else(
+        |e| e.to_string(),
+        |o| String::from_utf8_lossy(&o.stdout).into_owned(),
+    );
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let got = http
+        .get(format!("http://127.0.0.1:{}/slots", c.port))
+        .send()
+        .await;
+    let slots = match got {
+        Ok(got) => serde_json::from_slice::<Value>(&got.bytes().await.unwrap_or_default())
+            .unwrap_or(Value::Null),
+        Err(e) => Value::String(e.to_string()),
+    };
+    let slots: Vec<String> = slots
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            let next = &s["next_token"];
+            let decoded = next[0]["n_decoded"].as_i64().or(next["n_decoded"].as_i64());
+            format!(
+                "slot {} task {} processing {} decoded {decoded:?}",
+                s["id"], s["id_task"], s["is_processing"]
+            )
+        })
+        .collect();
+    eprintln!(
+        "B5 {when} (wall {:.3}, cut+{:.3} s): slots {slots:?}; lsof:\n{held}",
+        now(),
+        now() - c.cut_at
+    );
+}
+
+/// llama-server's log lines for `task`, each with its uptime stamp put on
+/// the wall clock (`M.SS.mmm.uuu` since [`Cast::llama_t0`]).
+fn llama_lines(c: &Cast, task: i64) -> Vec<String> {
+    let log = std::fs::read_to_string(&c.llama_log).unwrap_or_default();
+    let of = format!("task {task} |");
+    let cancel = format!("id_task = {task}");
+    let wall = |stamp: &str| {
+        let p: Vec<f64> = stamp.split('.').filter_map(|n| n.parse().ok()).collect();
+        (p.len() == 4).then(|| c.llama_t0 + p[0] * 60.0 + p[1] + p[2] / 1e3 + p[3] / 1e6)
+    };
+    let kept = log.lines().filter(|l| {
+        (l.contains(&of)
+            && (l.contains("launch") || l.contains("release") || l.contains("n_decoded")))
+            || l.ends_with(&cancel)
+    });
+    let said = kept.map(|l| {
+        let stamp = l.split_whitespace().next().unwrap_or_default();
+        let at = wall(stamp).map_or("?".into(), |w| format!("{w:.3}, cut{:+.3} s", w - c.cut_at));
+        format!("[{at}] {l}")
+    });
+    said.collect()
 }
 
 /// Until llama-server's own log says it cancelled `task`, read every half
@@ -507,6 +577,8 @@ async fn cut(c: &mut Cast) {
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
     let at = traced_at(&line);
+    c.cut_at = at;
+    snapshot(c, "at the cut").await;
     let due = (c.from + grace()) as f64;
     assert!(
         at >= due,
@@ -543,6 +615,27 @@ async fn cut(c: &mut Cast) {
 /// A task that ran to its context's end would also leave /slots idle, so
 /// the cancel is the claim. The waits are hang guards.
 async fn freed(c: &mut Cast) {
+    for off in [1.0, 3.0, 10.0] {
+        let wait = c.cut_at + off - now();
+        if wait > 0.0 {
+            tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+        }
+        snapshot(c, &format!("cut+{off}")).await;
+    }
+    let posts = std::fs::read_to_string(c.lin.log()).unwrap_or_default();
+    let posts = posts
+        .lines()
+        .filter(|l| l.contains("method=POST path=\"/v1/chat/completions\""));
+    let posts: Vec<String> = posts
+        .map(|l| format!("{:.3} {}", traced_at(l), &l[..l.len().min(160)]))
+        .collect();
+    eprintln!("B5: chat POSTs Lin's door carried: {posts:#?}");
+    eprintln!(
+        "B5: llama-server started {:.3}; task {}: {:#?}",
+        c.llama_t0,
+        c.mei_task,
+        llama_lines(c, c.mei_task)
+    );
     cancelled(c, c.mei_task, 60.0, "Mei's answer cut").await;
     decoding_n(c.port, 0, 60.0, "Mei's answer cut").await;
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -986,12 +1079,14 @@ async fn asks_first(c: &mut Cast) {
     );
 }
 
-/// B11. Film night: Sam watches Lin's Jellyfin in House; Lin holds it
-/// until she's done, seeing first that sharing will pause; Sam's player is
-/// refused its next request, and nothing of the film reaches him while it
-/// is held; Ana, opening her saved Film Club link, reads that Lin is using
-/// it until she's done and that the link still works; after I'm done the
-/// same link plays.
+/// B11. Film night: Sam watches Lin's Jellyfin in House, and Bo, in House
+/// too, has signed in to it and played before; Lin holds it until she's
+/// done, seeing first that sharing will pause. Sam's player is refused its
+/// next request, and nothing of the film reaches him while it is held; Bo,
+/// opening Jellyfin at his address of it, reads that Lin is using it until
+/// she's done; after I'm done his same page plays, still signed in. A
+/// borrow link still working after a hold is B8's, with the model:
+/// Jellyfin has no `sends:` rows, so a link holder cannot sign in to it.
 async fn film_night(c: &mut Cast) {
     let jf = match Jellyfin::up(c.scene.scratch("jellyfin")).await {
         Ok(jf) => jf,
@@ -1011,47 +1106,30 @@ async fn film_night(c: &mut Cast) {
         .find(|l| l.contains("asks each person to sign in once"))
         .unwrap_or_else(|| panic!("share tells Lin nothing of accounts: {shared}"));
     // check.sh's own account for Jellyfin's owner is `sam`; Sam watches as `samuel`.
-    let made = node(
-        "lender.mjs",
-        &[how, &jf.at(), "sam", "samuel", "ana"],
-        &secrets_env,
-    )
-    .await;
+    let at = jf.at();
+    let accounts = [how, at.as_str(), "sam", "samuel", "bo"];
+    let made = node("lender.mjs", &accounts, &secrets_env).await;
     assert!(
         made.get("stopped").is_none(),
         "Lin makes the accounts: {made:#}"
     );
-    let trusted = ["trust", "jellyfin", "--name", FILM, "--from", LIBRARY];
-    let said = c.scene.command(&c.lin, &trusted, "").await;
-    let link = said
-        .split_whitespace()
-        .find(|w| w.starts_with(svrngs_node::borrow::PREFIX))
-        .map(|w| w.trim_end_matches(['.', ',', '`']).to_string())
-        .unwrap_or_else(|| panic!("no link for {FILM}: {said}"));
     let (two, server) = (jf.env("TWO"), jf.env("SERVER"));
     let password = |who: &str| jf.read(&format!("secrets/{who}_pw")).trim().to_string();
+    let film = |who: &str, account: &str| json!({ "do": "film", "who": who, "account": account, "password": password(account), "film": two, "server": server });
 
-    let kept = format!("jellyfin, lent to “{FILM}” by “{LIBRARY}”. Open it below.");
-    steps(
-        &mut c.browsers,
-        "ana",
-        json!([
-            { "goto": format!("{}?view=join", c.ana.home_page()) },
-            { "see": "input[name=link]" },
-            { "fill": "input[name=link]", "value": link },
-            { "wait": exact(&kept) },
-        ]),
-    )
-    .await;
+    // Bo's place in Jellyfin: signed in as himself, the film played, left.
+    let at_bo = c.bo.lent_by(&c.house, "Lin", "jellyfin").await;
+    steps(&mut c.browsers, "bo", json!([{ "goto": at_bo }])).await;
+    let played = c.browsers.tell(film("bo", "bo")).await;
+    assert!(
+        played.get("failed").is_none() && played["streamed"]["ms"].is_number(),
+        "Bo plays the film first: {played:#}"
+    );
+    steps(&mut c.browsers, "bo", json!([{ "goto": c.bo.home_page() }])).await;
 
     let at_sam = c.sam.lent_by(&c.house, "Lin", "jellyfin").await;
-    let (_, opened) = open_of(&at_sam).expect("svrngs opens it");
-    eprintln!("B11: Sam opens {opened}");
     steps(&mut c.browsers, "sam", json!([{ "goto": at_sam }])).await;
-    let watching = c
-        .browsers
-        .tell(json!({ "do": "film", "who": "sam", "account": "samuel", "password": password("samuel"), "film": two, "server": server }))
-        .await;
+    let watching = c.browsers.tell(film("sam", "samuel")).await;
     assert!(
         watching.get("failed").is_none() && watching["streamed"]["ms"].is_number(),
         "Sam watches the film: {watching:#}"
@@ -1101,25 +1179,23 @@ async fn film_night(c: &mut Cast) {
     };
     eprintln!("B11: Sam's player stopped at its next request: {stop}");
 
+    let waits = "Lin is using jellyfin until they’re done. Try again later.";
     let done = steps(
         &mut c.browsers,
-        "ana",
+        "bo",
         json!([
-            { "tab": "Open jellyfin", "until": exact("Lin is using jellyfin until they’re done. Try again later. Your link still works."), "within": 60_000 },
-            { "shot": "borrower-ana-film-waits", "say": "Ana opens her saved Jellyfin link. Lin is using it until she’s done; the link still works." },
+            { "goto": at_bo },
+            { "wait": exact(waits), "within": 60_000 },
         ]),
     )
     .await;
     assert_eq!(
         landed(&done, 0),
         (503, "using".to_string()),
-        "Ana's tab: {:#}",
+        "Bo's Jellyfin while Lin holds it: {:#}",
         done[0]
     );
-    assert!(
-        !stopped(&c.ana, &link),
-        "Ana's computer marks the Jellyfin link stopped"
-    );
+    eprintln!("B11: Bo opening Jellyfin reads {waits:?}");
 
     let done_at = now();
     steps(
@@ -1145,33 +1221,24 @@ async fn film_night(c: &mut Cast) {
         "the film reached Sam while Lin held it: {reached:?}"
     );
 
-    let done = steps(&mut c.browsers, "ana", json!([{ "again": true }])).await;
+    let done = steps(&mut c.browsers, "bo", json!([{ "again": true }])).await;
     assert_eq!(
         landed(&done, 0).0,
         200,
-        "Ana's same link, after I’m done: {:#}",
+        "Bo's same page, after I’m done: {:#}",
         done[0]
     );
-    let playing = c
-        .browsers
-        .tell(json!({ "do": "film", "who": "ana", "account": "ana", "password": password("ana"), "film": two, "server": server }))
-        .await;
+    let playing = c.browsers.tell(film("bo", "bo")).await;
     assert!(
         playing.get("failed").is_none() && playing["streamed"]["ms"].is_number(),
-        "Ana's same link plays: {playing:#}"
+        "Bo's same page plays after I’m done: {playing:#}"
     );
-    steps(
-        &mut c.browsers,
-        "ana",
-        json!([{ "shot": "borrower-ana-film-plays", "say": "When Lin is done, the same link plays. Nothing was pasted again." }]),
-    )
-    .await;
-    assert!(
-        !stopped(&c.ana, &link),
-        "Ana's computer marks the Jellyfin link stopped"
+    assert_eq!(
+        playing["asked"], false,
+        "Bo is still signed in: {playing:#}"
     );
     eprintln!(
-        "B11: after I’m done, Ana's same link plays: {:#}",
+        "B11: after I’m done, Bo's same page plays, still signed in: {:#}",
         playing["streamed"]
     );
     c.jellyfin = Some(jf);
@@ -1194,7 +1261,7 @@ async fn hold(engine: Engine) {
         "B8 · The hold ends by itself, and the same links answer",
         "B9 · With a limit of 2, Lin keeps one place: nobody cut, Bo told",
         "B10 · Letting everyone in while she keeps a place asks first",
-        "B11 · Film night: Sam's player stops, Ana waits, the same link plays",
+        "B11 · Film night: Sam's player stops, Bo waits, his same page plays",
     ];
     // Which bars each needs passed: the model's in order, film night only
     // its people (B1).
@@ -1212,6 +1279,7 @@ async fn hold(engine: Engine) {
         &[0],
     ];
     let scene = Scene::new("hold", engine).await;
+    let llama_t0 = now();
     let up = match crate::model::here() {
         Ok(model) => llama(&model, scene.scratch("llama-server.log")).await,
         Err(missing) => Err(missing),
@@ -1251,6 +1319,8 @@ async fn hold(engine: Engine) {
         never: None,
         mei_task: -1,
         tasks: Vec::new(),
+        llama_t0,
+        cut_at: 0.0,
         jellyfin: None,
         llama_log,
     };
