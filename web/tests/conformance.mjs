@@ -217,6 +217,15 @@ try {
     await page.evaluate(hold, { hex: args.key, token: args.token, person: 'alex' });
   }
   const run = (name, ...a) => page.evaluate(([n, a]) => window.conformance[n](...a), [name, a]);
+  // A lend's document answered other than 2xx is said at once, by its
+  // address and status, never waited out in `ready`: nothing on the page
+  // svrngs answers it with (home/away.html) reads again, so the canary's
+  // checks would never run (502 from origin.rs `away`, door.rs on a
+  // connect past its bound).
+  const opened = (response, at) => {
+    if (response && !response.ok())
+      throw new Error(`the lend's document at ${at} answered ${response.status()}`);
+  };
   const ready = () => page.waitForFunction(() => window.conformance, null, { timeout: 60_000 });
   const out = {};
   for (const lend of args.lends) {
@@ -229,7 +238,7 @@ try {
       const opened = (u) => u.href.includes(lend.label) && !u.pathname.endsWith('open.html');
       await Promise.all([page.waitForURL(opened, { timeout: 90_000 }), button.click()]);
     } else {
-      await page.goto(lend.origin);
+      opened(await page.goto(lend.origin), lend.origin);
     }
     await ready();
     const seen = { at: page.url(), load: [load()] };
@@ -257,7 +266,7 @@ try {
       continue;
     }
     seen.stored = await run('stored', lend.who);
-    await page.reload();
+    opened(await page.reload(), page.url());
     await ready();
     seen.cookie = await run('cookie', lend.who);
     seen.storage = await run('storage', lend.who);
@@ -285,7 +294,11 @@ try {
   }
   console.log(JSON.stringify({ lends: out, leaked, logs }));
 } catch (e) {
-  console.error(`the page did not finish: ${e}\n${logs.join('\n')}`);
+  // What the browser asked and was answered since the last lend's checks
+  // began, beside its console: the request that failed is the evidence.
+  console.error(
+    `the page did not finish: ${e}\nrequests:\n${sent.join('\n')}\nconsole:\n${logs.join('\n')}`,
+  );
   process.exitCode = 1;
 } finally {
   clearInterval(sampler);
