@@ -1413,12 +1413,21 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scripts/scoreboard.py, the board. The 3 past 37 say where the file is
 # written when there is none. It replaces no code: slowest() stays, since
 # a fresh clone has no history. 30,269, the cap one past it.
+# The operator's raise for the hold's review fixes (2026-11-30, "Yes,
+# +130 Rust / +15 JS"): a fresh review and a Mac-Fedora run found a cut
+# told a removal's words, a past end taken as held, `--for` panicking and
+# wrapping, the pause question asked outside the lend's lock, a held raw
+# lend closing a member's connection unexplained, and words. The pass
+# kept to the hold's own code (traces folded, `listed` a match, nextAt's
+# second path gone, -11 JS); what is left is the closed sets and parsed
+# types the findings ask for (door.rs `Cut`, lend `Limited`, cli `ForSpan`).
+# 30,395 and 9,183: the caps one past.
 BUDGET = {
     "crates/svrngs-core": 3530,
 
-    ".": 30270,
+    ".": 30396,
 
-    "js": 9173,
+    "js": 9184,
 
     "swift": 1,
 }

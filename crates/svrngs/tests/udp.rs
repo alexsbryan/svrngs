@@ -24,13 +24,15 @@ use svrngs::cli::{self, Said, Verb};
 use svrngs::group::{self, Name};
 use svrngs::share;
 use svrngs_node::door::udp::{self, Carried, Unopened};
+use svrngs_node::door::unix_now;
 use svrngs_node::iroh::{EndpointAddr, MemoryLookup, RelayConfig};
-use svrngs_node::lend::{Lend, Raw, Source};
+use svrngs_node::lend::{Back, Lend, Raw, Source};
 use svrngs_node::link::Link;
 use svrngs_node::node::Node;
 use svrngs_node::{actor_of, SigningKey};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TryRecvError;
 
 fn no_relay() -> RelayConfig {
     RelayConfig {
@@ -88,16 +90,30 @@ async fn house(joiners: &[(u8, &str)]) -> (Computer, Vec<Computer>) {
     let (_, printed) = made.await.expect("Sam makes house");
     let mut them = Vec::new();
     for (seed, who) in joiners {
-        let c = computer(*seed).await;
-        let book = MemoryLookup::new();
-        book.add_endpoint_info(at(&sam.node));
-        c.node.endpoint().address_lookup().unwrap().add(book);
-        let link = Link::parse(&printed.client).unwrap();
-        let joined = made::join_group(&c.node, &link, &name(who)).await;
-        joined.unwrap_or_else(|e| panic!("{who} is let in: {e:?}"));
-        them.push(c);
+        them.push(let_in(&sam, *seed, &printed.client, who).await);
     }
     (sam, them)
+}
+
+/// A computer of `seed` let in by `client`, a link Sam's computer printed,
+/// as `who`.
+async fn let_in(sam: &Computer, seed: u8, client: &str, who: &str) -> Computer {
+    let c = computer(seed).await;
+    let book = MemoryLookup::new();
+    book.add_endpoint_info(at(&sam.node));
+    c.node.endpoint().address_lookup().unwrap().add(book);
+    let link = Link::parse(client).unwrap();
+    let joined = made::join_group(&c.node, &link, &name(who)).await;
+    joined.unwrap_or_else(|e| panic!("{who} is let in: {e:?}"));
+    c
+}
+
+/// Sam's other computer, let in by a link for Sam's devices: it stands in
+/// the house as Sam, by Sam's first key.
+async fn sams_other(sam: &Computer) -> Computer {
+    let linked = made::link_to(&sam.node, "house", None, true, &[]).await;
+    let (_, printed, _) = linked.expect("Sam's computer makes a link for Sam's devices");
+    let_in(sam, 4, &printed.client, "whoever").await
 }
 
 /// A program on Sam's computer that answers each packet with itself.
@@ -506,6 +522,191 @@ async fn a_flow_open_on_a_share_that_is_held_stops() {
         ))
     })
     .await;
+}
+
+/// Sam holds `lend`, using it until `back`, the hold begun `ago` seconds
+/// since, as `svrngs mine` keeps it; with no `back`, Sam is done.
+fn hold(sam: &Computer, lend: &Lend, back: Option<Back>, ago: i64) {
+    let dir = sam.dir.path();
+    assert!(svrngs_node::lend::keep_mine(dir, &lend.name, None, 0).unwrap());
+    if back.is_some() {
+        let now = unix_now().expect("a clock") - ago;
+        assert!(svrngs_node::lend::keep_mine(dir, &lend.name, back, now).unwrap());
+    }
+}
+
+/// A new flow to `local` refused: nothing of it carried back, and the
+/// lender's words for it, told. The waits guard a hang, never the claim.
+async fn refused(local: SocketAddr, told: &mut mpsc::UnboundedReceiver<String>) -> String {
+    let heard = asks(&program().await, local, b"waits").await;
+    assert_eq!(heard, None, "a flow carried while it should wait");
+    let said = tokio::time::timeout(Duration::from_secs(60), told.recv()).await;
+    said.expect("told why").expect("the lender's words")
+}
+
+/// That the lend `told` is of is still open: its lender has not closed it.
+fn still_open(told: &mut mpsc::UnboundedReceiver<String>) -> bool {
+    matches!(told.try_recv(), Err(TryRecvError::Empty))
+}
+
+/// **Held whole, a member's new flow waits, told why** (LENDER_HOLD §3.3-3.4,
+/// door/udp.rs `admitted`): echo, lent with no limit, is Sam's alone while
+/// Sam uses it; Alex's new flow carries nothing and Alex is told what the
+/// raw door says. Planted, watched failing: a lock counted as no hold
+/// (carried), and the raw door's refusal said as `LENDS_NOTHING` (the words).
+#[tokio::test(flavor = "multi_thread")]
+async fn held_whole_a_members_new_flow_waits_told_why() {
+    let (sam, them) = house(&[(2, "Alex")]).await;
+    let lend = share_udp(&sam, echo().await.port(), &[]);
+    hold(&sam, &lend, Some(Back::Done), 0);
+    let (carried, local) = open(&them[0], &sam, &lend).await;
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo; a flow waits");
+    assert_eq!(
+        refused(local, &mut told).await,
+        "Sam is using echo until they’re done. Try again later. Your link still works."
+    );
+}
+
+/// **Held whole, a flow already open is cut once its grace has passed**
+/// (LENDER_HOLD §3.4, door/udp.rs `unstood`): Alex's program keeps sending;
+/// a hold just begun leaves the flow carried and the lend open through two
+/// sweeps; the hold written as begun 31 s ago, past `WINDOW`, Sam's
+/// computer closes Alex's use of echo. Planted, watched failing: the grace
+/// not counted (the young hold cuts), and the sweep not asking the hold
+/// (never cut).
+#[tokio::test(flavor = "multi_thread")]
+async fn held_whole_an_open_flow_is_cut_past_its_grace() {
+    let (sam, them) = house(&[(2, "Alex")]).await;
+    let lend = share_udp(&sam, echo().await.port(), &[]);
+    let (carried, local) = open(&them[0], &sam, &lend).await;
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
+    let mut hears = keeps_sending(program().await, local, b"alex");
+    assert!(
+        asks(&program().await, local, b"control").await.is_some(),
+        "control: echo answers Alex"
+    );
+
+    hold(&sam, &lend, Some(Back::Done), 0);
+    drained(&mut hears);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(
+        !drained(&mut hears).is_empty() && still_open(&mut told),
+        "a hold just begun cuts an open flow"
+    );
+
+    hold(&sam, &lend, Some(Back::Done), 31);
+    // The claim is that it is cut, not how soon: the wait guards a hang.
+    let cut = tokio::time::timeout(Duration::from_secs(60), told.recv()).await;
+    assert_eq!(
+        cut.expect("cut"),
+        None,
+        "past its grace, Sam's computer closes Alex's use of echo"
+    );
+}
+
+/// **Held whole, the lender's own computer is let in** (LENDER_HOLD §3.2):
+/// Sam's other computer, which stands as Sam, is answered while Alex waits.
+/// Planted, watched failing: `lenders_own` asked as no one (Sam's other
+/// computer waits).
+#[tokio::test(flavor = "multi_thread")]
+async fn held_whole_the_lenders_own_computer_is_let_in() {
+    let (sam, them) = house(&[(2, "Alex")]).await;
+    let other = sams_other(&sam).await;
+    let lend = share_udp(&sam, echo().await.port(), &[]);
+    hold(&sam, &lend, Some(Back::Done), 0);
+    let (carried, local) = open(&them[0], &sam, &lend).await;
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
+    let _ = refused(local, &mut told).await;
+    let (carried, local) = open(&other, &sam, &lend).await;
+    let _own = carried.expect("Sam's other computer opens echo");
+    let heard = asks(&program().await, local, b"mine").await;
+    assert_eq!(heard.as_deref(), Some(&b"mine"[..]), "Sam's own is let in");
+}
+
+/// **Held with a limit of 2, Sam keeps one place** (LENDER_HOLD §3.3):
+/// Alex's flow, open before, carries on past the hold's grace; Dee, past the
+/// one place left, is told Sam is using one. Planted, watched failing:
+/// the grace cutting one place too (Alex cut), one place counted as no hold
+/// (Dee carried), and the words not naming who keeps the place.
+#[tokio::test(flavor = "multi_thread")]
+async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
+    let (sam, them) = house(&[(2, "Alex"), (3, "Dee")]).await;
+    let lend = share_udp(&sam, echo().await.port(), &["--limit", "2"]);
+    let (alex, dee) = (&them[0], &them[1]);
+    let (carried, alex_s) = open(alex, &sam, &lend).await;
+    let (mut alex_told, _alex) = carried.expect("Alex's computer opens Sam's echo");
+    let mut hears = keeps_sending(program().await, alex_s, b"alex");
+    assert!(
+        asks(&program().await, alex_s, b"control").await.is_some(),
+        "control: echo answers Alex"
+    );
+
+    hold(&sam, &lend, Some(Back::Done), 31);
+    let (carried, dee_s) = open(dee, &sam, &lend).await;
+    let (mut dee_told, _dee) = carried.expect("Dee's computer opens Sam's echo");
+    let said = refused(dee_s, &mut dee_told).await;
+    assert!(
+        said.starts_with("echo is lent to 2 people at once. Sam is using one place"),
+        "{said}"
+    );
+    drained(&mut hears);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(
+        !drained(&mut hears).is_empty() && still_open(&mut alex_told),
+        "one place cuts an open flow"
+    );
+}
+
+/// **Once the hold ends, a new flow is let in** (LENDER_HOLD §2.3): Sam done
+/// (`keep_mine(None)`), and an end that has passed, each lets Alex's next
+/// flow in, as nothing has to be undone. Planted, watched failing: done
+/// leaving the hold kept, and an end passed still read as held.
+#[tokio::test(flavor = "multi_thread")]
+async fn once_the_hold_ends_a_new_flow_is_let_in() {
+    let (sam, them) = house(&[(2, "Alex")]).await;
+    let lend = share_udp(&sam, echo().await.port(), &[]);
+    let (carried, local) = open(&them[0], &sam, &lend).await;
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
+
+    hold(&sam, &lend, Some(Back::Done), 0);
+    let _ = refused(local, &mut told).await;
+    hold(&sam, &lend, None, 0);
+    let heard = asks(&program().await, local, b"done").await;
+    assert_eq!(
+        heard.as_deref(),
+        Some(&b"done"[..]),
+        "Sam done, shared again"
+    );
+
+    hold(&sam, &lend, Some(Back::Done), 0);
+    let _ = refused(local, &mut told).await;
+    let past = unix_now().expect("a clock") - 1;
+    hold(&sam, &lend, Some(Back::At(past)), 0);
+    let heard = asks(&program().await, local, b"back").await;
+    assert_eq!(
+        heard.as_deref(),
+        Some(&b"back"[..]),
+        "its end passed, shared again"
+    );
+}
+
+/// **A hold that can't be read keeps others out** (LENDER_HOLD §3.1, ARCH 6):
+/// Sam's hold file holds a field it doesn't know, and Alex's new flow is
+/// refused in words saying so, never read as shared. Planted, watched
+/// failing: a hold that can't be read counted as none (carried).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hold_that_cant_be_read_keeps_others_out() {
+    let (sam, them) = house(&[(2, "Alex")]).await;
+    let lend = share_udp(&sam, echo().await.port(), &[]);
+    hold(&sam, &lend, Some(Back::Done), 0);
+    let kept = svrngs_node::lend::mine_path(sam.dir.path(), &lend.name);
+    std::fs::write(&kept, r#"{"from":1,"back":"done","why":1}"#).unwrap();
+    let (carried, local) = open(&them[0], &sam, &lend).await;
+    let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");
+    assert_eq!(
+        refused(local, &mut told).await,
+        "Sam’s computer can’t read whether they are using echo. Try again later."
+    );
 }
 
 /// A Python program on Sam's computer, as its first argument says: `echo`,
