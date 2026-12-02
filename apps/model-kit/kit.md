@@ -29,8 +29,9 @@ How fast each job runs on your computer is not known until you run it.
    beside the one that didn't match. Nothing runs if one fails. Already
    have the model, or a program that runs it? Skip this line.
 2. Paste line 2; if you skipped line 1, put your own file's path where
-   line 2 names the one line 1 downloads. It starts with `svrngs keep <port> --`: svrngs shows you
-   what it will run and in which folder. Press Enter, and svrngs keeps it
+   line 2 names the one line 1 downloads. It starts with `svrngs run <job>
+   --port <port> --`: svrngs shows you what it will run and in which folder.
+   Press Enter, and svrngs keeps it
    running, even after a restart. svrngs keeps it only if it answers on its
    port within 30 seconds; if not, it stops it and shows what it printed.
 3. On your home page, press **Look for programs running on this
@@ -82,8 +83,15 @@ mkdir -p ~/model-kit/embed && cd ~/model-kit/embed && curl -fL -o llama.tar.gz h
 Line 2, both:
 
 ```
-svrngs keep 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~/model-kit/embed/Qwen3-Embedding-0.6B-Q8_0.gguf --alias embed --embedding --pooling last --host 127.0.0.1 --port 8101
+svrngs run embed --port 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~/model-kit/embed/Qwen3-Embedding-0.6B-Q8_0.gguf --alias embed --embedding --pooling last --host 127.0.0.1 --port 8101
 ```
+
+Lend it as `embed`, then under **What you lend** tick **For programs** on its
+row. The group sees Play and its address first, because this job returns
+numbers to a program; llama-server's chat page can produce text, but it is
+not an embedding test. The address still answers `GET /v1/models` and
+`POST /v1/embeddings` with model `embed`. Test it through Pantry's
+`describe.mjs`, which sends a real embedding request.
 
 ## transcribe
 
@@ -114,7 +122,7 @@ Transcribe audio, and say who spoke when.
   `{"text"}`; with `response_format=verbose_json` and `diarization=true` it
   also gives each word its start, end and speaker.
 - **Seen running** on an M2 Max: it answered its port 24 seconds after
-  starting, under `svrngs keep`'s 30, so a slower computer may need a
+  starting, under `svrngs run`'s 30, so a slower computer may need a
   second try. A 5-second clip took under a tenth of a second.
 - **Your own file:** another GGUF of Parakeet TDT 0.6B v3 that nemo-speech
   reads will do in `--asr-model`, but nemo-speech lists it by that file's
@@ -146,7 +154,7 @@ mkdir -p ~/model-kit/transcribe && cd ~/model-kit/transcribe && curl -fL -o nemo
 Line 2, both:
 
 ```
-svrngs keep 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --host 127.0.0.1 --port 8102
+svrngs run transcribe --port 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --host 127.0.0.1 --port 8102
 ```
 
 svrngs doesn't know nemo-speech by name yet, so on your home page fill in
@@ -189,8 +197,8 @@ Lines 2 and 3, the first for whisper.cpp's server, the second for the
 wrapper, run from svrngs's source folder:
 
 ```
-svrngs keep 8106 -- whisper-server -m ~/model-kit/transcribe-any/ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8106
-svrngs keep 8110 -- node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110 --model transcribe-any
+svrngs run whisper-model --port 8106 -- whisper-server -m ~/model-kit/transcribe-any/ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8106
+svrngs run transcribe-any --port 8110 -- node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110 --model transcribe-any
 ```
 
 Lend only the wrapper, on port 8110. Fill in **Its name:**
@@ -312,7 +320,7 @@ mkdir -p ~/model-kit/fast && cd ~/model-kit/fast && curl -fL -o llama.tar.gz htt
 Line 2, both:
 
 ```
-svrngs keep 8104 -- ~/model-kit/fast/llama-b12835/llama-server -m ~/model-kit/fast/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf --alias fast --jinja --reasoning off -ngl 99 -c 32768 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --presence-penalty 1.5 --host 127.0.0.1 --port 8104
+svrngs run fast --port 8104 -- ~/model-kit/fast/llama-b12835/llama-server -m ~/model-kit/fast/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf --alias fast --jinja --reasoning off -ngl 99 -c 32768 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --presence-penalty 1.5 --host 127.0.0.1 --port 8104
 ```
 
 ## coder
@@ -371,7 +379,7 @@ mkdir -p ~/model-kit/coder && cd ~/model-kit/coder && curl -fL -o llama.tar.gz h
 Line 2, both:
 
 ```
-svrngs keep 8105 -- ~/model-kit/coder/llama-b12835/llama-server -m ~/model-kit/coder/Inkling-2-Mini-UD-Q4_K_M.gguf --mmproj ~/model-kit/coder/mmproj-F16.gguf --alias coder --jinja -ngl 99 -c 32768 --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 --host 127.0.0.1 --port 8105
+svrngs run coder --port 8105 -- ~/model-kit/coder/llama-b12835/llama-server -m ~/model-kit/coder/Inkling-2-Mini-UD-Q4_K_M.gguf --mmproj ~/model-kit/coder/mmproj-F16.gguf --alias coder --jinja -ngl 99 -c 32768 --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 --host 127.0.0.1 --port 8105
 ```
 
 ## images
@@ -428,7 +436,7 @@ mkdir -p ~/model-kit/images && cd ~/model-kit/images && curl -fL -o sd.zip https
 Line 2, both:
 
 ```
-svrngs keep 8107 -- ~/model-kit/images/sd/sd-server --diffusion-model ~/model-kit/images/flux-2-klein-4b-Q4_0.gguf --llm ~/model-kit/images/Qwen3-4B-Q4_K_M.gguf --vae ~/model-kit/images/flux2-vae.safetensors --cfg-scale 1.0 --steps 4 --listen-ip 127.0.0.1 --listen-port 8107
+svrngs run images --port 8107 -- ~/model-kit/images/sd/sd-server --diffusion-model ~/model-kit/images/flux-2-klein-4b-Q4_0.gguf --llm ~/model-kit/images/Qwen3-4B-Q4_K_M.gguf --vae ~/model-kit/images/flux2-vae.safetensors --cfg-scale 1.0 --steps 4 --listen-ip 127.0.0.1 --listen-port 8107
 ```
 
 svrngs doesn't know sd-server by name yet, so on your home page fill in
@@ -486,7 +494,7 @@ mkdir -p ~/model-kit/decide && cd ~/model-kit/decide && curl -fL -o llama.tar.gz
 Line 2, both:
 
 ```
-svrngs keep 8108 -- ~/model-kit/decide/llama-b12835/llama-server -m ~/model-kit/decide/Clef-Flash-Q4_K_M.gguf --alias decide -ngl 99 -c 8192 -b 4096 -ub 4096 --host 127.0.0.1 --port 8108
+svrngs run decide --port 8108 -- ~/model-kit/decide/llama-b12835/llama-server -m ~/model-kit/decide/Clef-Flash-Q4_K_M.gguf --alias decide -ngl 99 -c 8192 -b 4096 -ub 4096 --host 127.0.0.1 --port 8108
 ```
 
 Lend it as **Its name:** `decide`: that name is the second part of the

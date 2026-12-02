@@ -29,9 +29,12 @@ it needs. Paste its two lines into a terminal. Line 1 downloads the program
 and the model, checks that each file is the one the kit means (by its
 sha256), and prints `OK`, or `FAILED` beside the file that isn't. Already
 have the model? Skip line 1 and put your file's path in line 2. Line 2
-starts it with `svrngs keep`, so it keeps running after a restart. Then, on
+starts it with `svrngs run`, so it keeps running after a restart. Then, on
 your home page, press **Look for programs running on this computer**, and
 lend it to your group under the job's name ([lend.md](../../docs/guide/lend.md)).
+
+For **embed**, tick **For programs** after lending it. Your friends see
+its address first and use `/v1/embeddings`; the chat page is not its job.
 
 What your friends send it goes to your computer and nowhere else.
 
