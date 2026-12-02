@@ -1062,10 +1062,12 @@ fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     let path = dir.path().join("lock");
     let looked = std::fs::File::create(&path).unwrap();
     looked.try_lock().unwrap();
-    // The look ends between the start's two tries: a state, not a race
-    // of two sleeps.
+    // A concurrent Unix spawn can inherit the open description until exec.
+    // Keep a duplicate to exercise that case without racing two processes.
+    #[cfg(unix)]
+    let _inherited = looked.try_clone().unwrap();
     let file = std::fs::File::open(&path).unwrap();
-    let claimed = cli::claim_file(path, file, || drop(looked));
+    let claimed = cli::claim_file(path, file, || looked.unlock().unwrap());
     assert!(
         claimed.is_ok(),
         "{:?}",
