@@ -182,14 +182,15 @@ Here's how it goes. Ana's laptop hosts `transcribe`, `embed` and `voice`. Bo's 3
 
 Open [kit.md](../../apps/model-kit/kit.md) and pick a job your computer can hold: each section's **Hardware** line says what it needs. Its lines are for an Apple silicon Mac and for Linux on x86-64.
 
-1. Open a terminal, paste the job's line 1 for your computer and press Enter. It downloads the program and the model into `~/model-kit/<job>`, and prints `OK` beside each file that is the one the kit means, or `FAILED` beside one that isn't; then nothing else runs. Already have the model? Skip line 1, and put your file's path where line 2 names the downloaded one.
-2. Paste line 2. svrngs shows what it will run; press Enter, and it keeps it running, even after a restart.
-3. On your home page, under **Already running here**, press **Look for programs running on this computer** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Lend it to** your group, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
+1. Open a terminal, paste the job's setup commands for your computer and press Enter. They download the program and the model into `~/model-kit/<job>`, and print `OK` beside each file that is the one the kit means, or `FAILED` beside one that isn't; then nothing else runs. Already have the model? Skip its download and put your file's path in the run command.
+2. Paste the job's `svrngs run` command. svrngs shows what it will run; press Enter, and it keeps it running, even after a restart.
+3. From svrngs's source folder, run `node apps/model-kit/check-local.mjs <job> http://127.0.0.1:<port>` with the job and port you will lend. It checks `/v1/models`, makes a real request of the job's kind, and checks the browser root for a job marked **Open: page**. If several models are listed after a swap, add the chosen model id as a third argument.
+4. On your home page, under **Already running here**, press **Look for programs running on this computer** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Lend it to** your group, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
 
-For `embed`, after lending it, open its row under **What you lend** and tick
-**For programs**. Friends see its address first, to use for
-`POST /v1/embeddings`; opening llama-server's chat page does not test this
-model's job.
+For each job marked **Open: address** in the kit, open its row under
+**What you lend** and tick **For programs**. Friends see its address first.
+For a job marked **Open: page**, open it on a phone and make one real request. The
+program route is checked separately with `describe.mjs` below.
 
 For `voice`, the kit starts both the model and its small page. Lend the page
 on 8113, not llama-server on 8103: a friend can type and play speech in a
@@ -218,7 +219,16 @@ It sends each model your groups lend one small real request of its job's kind, a
 - **asleep**, or *what it lends can't be seen now*: that friend's computer didn't answer. It comes back when they do.
 - **not in the kit**: a friend lends it, but the kit doesn't describe it, so the page says nothing about it and sends it nothing.
 
-Under each job it prints what the kit says that model is good and bad at, and it ends with the jobs nobody lends now.
+Under each matching id it prints the kit's suggested strengths and limits,
+marked **host file unknown** because a listed alias does not identify the
+loaded weight. It ends with the jobs nobody lends now.
+If the host swaps a file and its server lists one different model id,
+`describe` tries it under the same lend's job name. With several new ids
+it reports **could-not-judge** until the host sets **Listed as** to the
+intended id in the kit. It omits claims about the suggested model. A
+pipeline should read `GET /v1/models` again and use the returned id; if
+it stored embeddings, changing the embedding model requires rebuilding
+them. A page that loads on a phone is not proof that these requests work.
 
 Then give your coding agent this, with what you want in its first line:
 

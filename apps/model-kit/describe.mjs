@@ -21,7 +21,7 @@ const HERE = new URL('.', import.meta.url).pathname;
 export const ASK_WITHIN = 60000;
 
 /// Glassbox: with MODEL_KIT_LOG=debug, every request, join and skip is written.
-function note(...words) {
+export function note(...words) {
   if (process.env.MODEL_KIT_LOG === 'debug') console.error('model-kit:', ...words);
 }
 
@@ -64,7 +64,17 @@ export function readKit(text) {
     const kind = field('Kind');
     // A section with no kind is the kit's own words, not a job.
     if (!kind) continue;
-    kit.set(listed ?? job, { job, kind, summary, good: field('Good at'), bad: field('Bad at') });
+    const open = field('Open');
+    if (open !== 'page' && open !== 'address')
+      throw new Error(`kit job ${job} must say Open: page or Open: address`);
+    kit.set(listed ?? job, {
+      job,
+      kind,
+      open,
+      summary,
+      good: field('Good at'),
+      bad: field('Bad at'),
+    });
   }
   return kit;
 }
@@ -156,7 +166,9 @@ const KINDS = {
   // A decision names no model, so it goes by path, and the body must name
   // none: Pantry routes any body that names a model by that model.
   decisions: (_id, lend) => ({
-    path: `/${encodeURIComponent(lend.handle)}/${encodeURIComponent(lend.name)}/v1/systemone`,
+    path: lend
+      ? `/${encodeURIComponent(lend.handle)}/${encodeURIComponent(lend.name)}/v1/systemone`
+      : '/v1/systemone',
     byPath: true,
     init: asJson({
       state: 'The sky is blue.',
@@ -168,10 +180,11 @@ const KINDS = {
 
 /// One request through Pantry: `answering`, `asleep` (Pantry's own 503: the
 /// computer didn't answer) or `failed`, each with why.
-async function tryKind(pantry, ask, kind, id, lend) {
+export async function tryKind(pantry, ask, kind, id, lend) {
   const { path, init, holds } = KINDS[kind](id, lend);
   const started = Date.now();
-  const headers = { ...init.headers, authorization: `Bearer ${pantry.key}` };
+  const headers = { ...init.headers };
+  if (pantry.key) headers.authorization = `Bearer ${pantry.key}`;
   let res;
   try {
     res = await ask(`${pantry.url}${path}`, {
@@ -215,6 +228,7 @@ export async function describe({ pantry = pantryAt(), kit, ask = fetch } = {}) {
   const { lends, unlisted, looked } = lendsFrom(await res.json());
   const rows = [];
   const listed = new Set();
+  const byJob = new Map([...kit].map(([id, section]) => [section.job, { id, section }]));
   for (const lend of lends) {
     const who = `${lend.person}'s computer`;
     if (lend.protocol === 'tool') {
@@ -233,15 +247,42 @@ export async function describe({ pantry = pantryAt(), kit, ask = fetch } = {}) {
         ]),
       );
     }
+    const job = byJob.get(lend.name);
+    // Some servers list several ids without their job kinds (NeMo lists
+    // transcription and diarization). A changed id cannot be guessed.
+    if (
+      lend.protocol === 'model' &&
+      job &&
+      lend.models.length > 1 &&
+      !lend.models.some((model) => kit.has(model.id))
+    ) {
+      const ids = lend.models.map((model) => model.id).join(', ');
+      note('could not choose model', lend.name, ids);
+      listed.add(job.id);
+      rows.push(
+        Promise.resolve([
+          `${lend.handle}/${lend.name}`,
+          `${who} · ${job.section.kind} · could-not-judge: multiple listed ids: ${ids} · open: ${job.section.open}`,
+        ]),
+      );
+      continue;
+    }
     for (const model of lend.protocol === 'model' ? lend.models : []) {
-      const section = kit.get(model.id);
+      const exact = kit.get(model.id);
+      // A file swap may rename a server's listed model. The lend still
+      // names the job, so probe its kind with the new id. Do not apply
+      // claims about the suggested model to that replacement.
+      const replacement = !exact && lend.models.length === 1 ? byJob.get(lend.name) : undefined;
+      const section = exact ?? replacement?.section;
       if (!section) {
         note('not in the kit', model.as);
         rows.push(Promise.resolve([model.as, `${who} · lists a model · not in the kit`]));
         continue;
       }
-      listed.add(model.id);
-      const about = `${section.summary} Good at: ${section.good} Bad at: ${section.bad} (from the kit)`;
+      listed.add(replacement?.id ?? model.id);
+      const about = exact
+        ? `${section.summary} Good at: ${section.good} Bad at: ${section.bad} (kit suggestion; host file unknown)`
+        : undefined;
       if (!Object.hasOwn(KINDS, section.kind)) {
         note('unknown kind', section.job, section.kind);
         rows.push(
@@ -262,7 +303,12 @@ export async function describe({ pantry = pantryAt(), kit, ask = fetch } = {}) {
             asleep: `asleep: ${seen.why}`,
             failed: `lists a model, didn't answer: ${seen.why}`,
           }[seen.state];
-          return [model.as, `${who} · ${section.kind} · ${said}`, about];
+          const swap = replacement ? ` · listed id differs from kit in ${section.job} job` : '';
+          return [
+            model.as,
+            `${who} · ${section.kind} · ${said}${swap} · open: ${section.open}`,
+            about,
+          ];
         }),
       );
     }
@@ -275,10 +321,14 @@ export async function describe({ pantry = pantryAt(), kit, ask = fetch } = {}) {
     lines.push(`${id.padEnd(18)} ${line}`);
     if (about) lines.push(`${''.padEnd(18)} ${about}`);
   }
-  for (const person of unlisted)
+  for (const person of unlisted) {
+    // /v1/lends names an unanswering peer with {person, person_key}; older
+    // Pantry fixtures used the name directly.
+    const name = typeof person.person === 'string' ? person.person : person.person?.person;
     lines.push(
-      `${`${person.person}'s computer`.padEnd(18)} ${person.why}: what it lends can't be seen now`,
+      `${`${name ?? 'Unknown person'}'s computer`.padEnd(18)} ${person.why}: what it lends can't be seen now`,
     );
+  }
   const missing = [...kit]
     .filter(([id]) => !listed.has(id))
     .map(([id, s]) => (id === s.job ? id : `${s.job} (${id})`));

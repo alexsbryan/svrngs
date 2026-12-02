@@ -21,10 +21,10 @@
       <a id="download" download="voice.wav" hidden>Download WAV</a>
       <section aria-labelledby="for-programs">
         <h2 id="for-programs">For programs</h2>
-        <p>This address also answers OpenAI-compatible speech requests. Use this base URL with model <code>voice</code>:</p>
+        <p>This address also answers OpenAI-compatible speech requests. Use this base URL with model <code id="model-id">loading…</code>:</p>
         <code id="base-url"></code>
         <p>Send JSON to <code>POST /v1/audio/speech</code>. The answer is WAV audio. Choose <code>response_format: "wav"</code>; this model does not make MP3.</p>
-        <pre><code>{"model":"voice","input":"Hello from your group.","response_format":"wav"}</code></pre>
+        <pre><code id="example">Loading model…</code></pre>
       </section>
     </main>
   </body>
