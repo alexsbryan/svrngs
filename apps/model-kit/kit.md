@@ -146,7 +146,7 @@ mkdir -p ~/model-kit/transcribe && cd ~/model-kit/transcribe && curl -fL -o nemo
 Line 2, both:
 
 ```
-svrngs keep 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --no-ui --host 127.0.0.1 --port 8102
+svrngs keep 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --host 127.0.0.1 --port 8102
 ```
 
 svrngs doesn't know nemo-speech by name yet, so on your home page fill in
