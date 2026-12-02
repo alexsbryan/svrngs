@@ -1210,11 +1210,14 @@ async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> 
 /// What [`restart`] left starting, for [`up`] to watch: svrngs's login
 /// entry, asked to run it, with what asks launchd or systemd how it is;
 /// this program, started by hand; or a svrngs that was starting already,
-/// which holds the data dir.
+/// which holds the data dir. Task Scheduler can accept a start before
+/// the program has been launched.
 enum Started {
     Entry(Command),
     ByHand(std::process::Child),
     Already,
+    #[cfg(any(windows, test))]
+    Scheduled,
 }
 
 /// How long [`up`] waits on a svrngs that is alive and has not answered,
@@ -1229,12 +1232,19 @@ const START_CEILING: u32 = 300;
 /// what launchd or systemd says of it ([`login::stopped`]) and one that
 /// was starting already by letting go of the data dir, the wait ends at
 /// once with that and the log's last lines. [`START_CEILING`] ends it only
-/// for a svrngs still alive then, saying so.
+/// for a svrngs still alive then, saying so. For a Windows start request
+/// Task Scheduler accepted, wait for the new node's proof directly.
 async fn up<T>(
     root: &Path,
     mut started: Started,
     mut asked: impl AsyncFnMut() -> Option<T>,
 ) -> Result<T, Refusal> {
+    let (limit, waiting) = (u64::from(START_CEILING), "it is running and");
+    #[cfg(any(windows, test))]
+    let (limit, waiting) = match &started {
+        Started::Scheduled => (PROVE_WITHIN.as_secs(), "the Windows sign-in task"),
+        _ => (limit, waiting),
+    };
     let log = root.join(LOG);
     let last = |lines: usize| {
         let said = std::fs::read_to_string(&log).unwrap_or_default();
@@ -1254,15 +1264,17 @@ async fn up<T>(
             Started::ByHand(svrngs) => svrngs.try_wait().ok().flatten().map(|s| s.to_string()),
             Started::Entry(how) => how.output().ok().and_then(|how| login::stopped(&said(how))),
             Started::Already => claim(root).is_ok().then(|| "it let go of its data".into()),
+            #[cfg(any(windows, test))]
+            Started::Scheduled => None,
         };
         tracing::debug!(target: "cli", waited, ?stopped, "cli: start — svrngs has not answered yet, and whether what was started is still alive");
         let pending = match stopped {
             Some(how) => format!("it stopped as it started ({how})"),
-            None if waited < START_CEILING => {
+            None if waited < limit => {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
-            None => format!("it is running and had not answered after {waited} seconds"),
+            None => format!("{waiting} had not answered after {waited} seconds"),
         };
         return Err(
             Refused::Stuck(format!("{pending}. {} ends:\n{}", log.display(), last(5))).into(),
@@ -1270,6 +1282,10 @@ async fn up<T>(
     }
     unreachable!("the wait ends by an answer, a stop or its ceiling")
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;
 
 /// `tried` again every 100 ms until it gives something, for as long as a
 /// proof is waited for ([`PROVE_WITHIN`]): what it gave, or none in time.
@@ -1350,7 +1366,7 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     }
     #[cfg(windows)]
     if windows::start(root)? {
-        return Ok(Started::Already);
+        return Ok(Started::Scheduled);
     }
     let mut svrngs = program(root)?;
     // Only svrngs's own binary, in a home, keeps itself: a test's, which

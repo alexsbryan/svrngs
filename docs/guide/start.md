@@ -192,9 +192,9 @@ To remove svrngs and keep your data in `~/.svrngs`, run:
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- --uninstall
 ```
 
-On Windows, stop svrngs with `& "$env:LOCALAPPDATA\svrngs\svrngs.exe" stop`.
-Remove the **svrngs** entry for your account in Task Scheduler and the
-svrngs shortcut from the Start menu (`shell:programs` in File Explorer).
+On Windows, stop and remove the **svrngs-…** task for your account in Task
+Scheduler. Remove the svrngs shortcut from the Start menu (`shell:programs`
+in File Explorer).
 Remove `%LOCALAPPDATA%\svrngs` to remove the program. Your data and shared
 files are in the separate folders described above.
 

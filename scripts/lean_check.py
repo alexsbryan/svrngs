@@ -1562,10 +1562,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # check and HTTP client with publication. What remains is the short-address
 # lookup and the handoff of the reviewed invitation to Join. The cap one past.
 # Merging main adds that +46 beside the existing Windows draw from #6.
+# The Windows sign-in task can be queued before its node has a lock.
+# Reuse the startup and API proof waits instead of a scheduler poller.
+# Eight lines from #6: +763 drawn, +37 left. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 31247,
+    ".": 31255,
 
     "js": 9179,
 

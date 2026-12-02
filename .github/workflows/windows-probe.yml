@@ -312,7 +312,11 @@ jobs:
           $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
           try {
             & $program setup $encoded
-            if ($LASTEXITCODE) { throw 'Initial setup failed' }
+            if ($LASTEXITCODE) {
+              Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue |
+                Format-List LastRunTime, LastTaskResult
+              throw 'Initial setup failed'
+            }
             $task = Get-ScheduledTask -TaskName $taskName
             if ($task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or
                 $task.Principal.RunLevel -ne 'Limited' -or
@@ -329,7 +333,7 @@ jobs:
               throw 'A fresh home page must have an empty group list'
             }
           } finally {
-            & $program stop
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
           }
