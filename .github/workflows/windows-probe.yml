@@ -296,11 +296,18 @@ jobs:
       - name: Set up from an empty profile
         id: first-run
         run: |
-          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "svrngs-first-run-$([guid]::NewGuid())"
+          # Windows resolves Start's Programs folder through the real user profile.
+          $env:SVRNGS_DIR = Join-Path $env:USERPROFILE '.svrngs'
           $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
           $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           $taskName = "svrngs-$sid"
-          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'svrngs.lnk'
+          $programs = [Environment]::GetFolderPath('Programs', 'Create')
+          if (-not $programs) { throw 'Windows did not give the runner a Start menu Programs folder' }
+          $shortcut = Join-Path $programs 'svrngs.lnk'
+          if ((Test-Path -LiteralPath $env:SVRNGS_DIR) -or (Test-Path -LiteralPath $shortcut) -or
+              (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+            throw 'First-run setup needs a runner profile where svrngs has not been installed'
+          }
           $request = '{"address":"https://group.svrnme.sh/"}'
           $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
           try {
