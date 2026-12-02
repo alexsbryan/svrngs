@@ -1692,14 +1692,14 @@ the issuing computer's current person's name; `/ask` without that option keeps
 its existing wire shape. The page believes the seed as before and shows who
 invited the attendee and which group it is, then quotes the chosen name as one
 literal shell argument. It makes no browser redemption or persisted browser
-membership. That is the arrival of a computer that takes the line, as
-`computer.js` `lines` decides: a fine pointer, and not Windows, which has no
-`sh` to pipe the line to. Any other device opens a short address as any link
-(`enter.js` `addressed`): a phone joins in the browser, or holds the group it
-is in already, and a Windows computer is offered no line, at a short address
-or a link, and told that svrngs runs on Mac and Linux for now and that the
-same address or link joins from its phone. The canonical page supplies the
-installer and the saved page origin.
+membership. `computer.js` `lines` offers the Unix installer on a computer
+with a fine pointer. A phone opens the short address as an ordinary link,
+joining in the browser or holding its existing group (`enter.js` `addressed`).
+Windows also shows its preview setup and a copyable ordinary invitation for
+the native home page. It can still join in the browser. The canonical page
+supplies the Unix installer and the saved page origin. On Windows,
+`home::opened` sends the home address and shared folders to the Windows shell
+to open in the default browser and File Explorer.
 The installer keeps the existing identity and join idempotence, restores a
 previously stopped service on failure or interruption, and retains its refusal
 exit status. Its optional `--at` is carried by `svrngs open <local destination>`
@@ -3067,7 +3067,7 @@ that names a page origin: no install, no store, the same token. Computers
 run the node — the `svrngs` process on macOS and Linux — and an always-on
 one is the group's meeting point, its port mapped by iroh; relays carry what
 cannot go direct. A TV is reached through a member's computer on its network,
-never by a page (§3, "The room"). Windows, paused, waits in PLAN §2, where
+never by a page (§3, "The room"). Windows preview and release scope are in PLAN §2, where
 the way Keeper would keep a program there is written. A svrn daemon on the same computer is an optional neighbour for
 local AI; it holds no group state.
 

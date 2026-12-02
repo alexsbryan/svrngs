@@ -151,12 +151,7 @@ test('a phone in the group already, at its short address, holds it and joins nob
   assert.equal(asked.effects[0].m.type, 'hold');
 });
 
-// A Windows computer takes no line (computer.js `lines`), so a short
-// address opens on it as any link (enter.js `addressed`): it is told what
-// a Windows computer is told at any link, that svrngs runs on Mac and
-// Linux for now and the same address joins from its phone, and it can
-// join in the browser, as a phone does.
-test('a Windows computer at a short address is offered no line, and told to use its phone', () => {
+test('a Windows short address offers the canonical invitation and can still join in the browser', () => {
   const windows = { fine: true, windows: true };
   const looked = parts.step(parts.first(windows), {
     type: 'looked',
@@ -168,6 +163,6 @@ test('a Windows computer at a short address is offered no line, and told to use 
   assert.deepEqual(offer.m, { type: 'offer', token });
   const where = parts.step(looked.state, offer.m);
   const told = parts.step(where.state, { type: 'offered', ...where.effects[0], page });
-  assert.deepEqual(told.state.line, ['windows', '']);
+  assert.deepEqual(told.state.line, ['windows', `${page}#${token}`]);
   assert.equal(parts.heading(atShortAddress([], windows).state)[0], 'Join House');
 });

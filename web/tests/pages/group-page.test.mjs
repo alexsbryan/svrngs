@@ -618,27 +618,28 @@ test('a computer is offered one line, a founder’s with no link and a joiner’
   }
 });
 
-// A Windows computer has no `sh` to pipe the line to, so it is offered
-// none, at a link or with none: it is told svrngs runs on Mac and Linux
-// for now, and that the same link joins from its phone (computer.js
-// `lines`). Its pointer is fine, so it is still a computer, never told
-// what a phone is.
-test('a Windows computer is offered no line, and told the same link joins from its phone', async (t) => {
+test('a Windows computer gets setup steps and can copy an invitation for its native home', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
+  const origin = 'https://page.example/';
   runtime({ tokens: { TOKEN: ADA }, computers: {} });
   for (const fragment of ['', 'TOKEN']) {
     const windows = await opened(fragment, { kept: [], fine: true, windows: true });
-    assert.deepEqual(windows.state.line, ['windows', ''], fragment);
+    const link = fragment ? `${origin}#${fragment}` : '';
+    assert.deepEqual(windows.state.line, ['windows', link], fragment);
     const drawn = windows.drawn(ComputerLine);
     assert.equal(byId(drawn, 'computer').props.hidden, false, `${fragment}: told`);
     const shown = tagged(drawn, 'p').filter((p) => !p.props.hidden);
-    assert.deepEqual(
-      shown.map((p) => p.props.id),
-      ['windows'],
-    );
-    assert.match(text(shown), /Mac and Linux for now.+phone/);
-    assert.deepEqual([byId(drawn, 'line'), byId(drawn, 'copy')], [undefined, undefined]);
-    assert.ok(!JSON.stringify(windows.state).includes('curl'), 'no line anywhere');
+    assert.deepEqual(shown.map((p) => p.props.id).filter(Boolean), ['windows']);
+    assert.match(text(shown), /Windows x64/);
+    assert.match(tagged(drawn, 'a')[0].props.href, /#try-svrngs-on-windows-x64$/);
+    if (link) {
+      assert.equal(text([byId(drawn, 'line')]), link);
+      assert.match(text(shown), /Join a group.*this browser below/);
+      await windows.press(ComputerLine, 'Copy');
+      assert.deepEqual(windows.written, [link]);
+    } else {
+      assert.deepEqual([byId(drawn, 'line'), byId(drawn, 'copy')], [undefined, undefined]);
+    }
   }
 });
 

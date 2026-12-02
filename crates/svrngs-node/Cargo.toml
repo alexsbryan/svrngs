@@ -135,6 +135,7 @@ test-support = []
 # tables, a process's times, token and image, and Toolhelp, by the
 # windows-sys the lock already holds.
 [target.'cfg(windows)'.dependencies]
+open = { version = "=5.3.4", default-features = false, features = ["shellexecute-on-windows"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
 
 [dev-dependencies]

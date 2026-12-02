@@ -4,8 +4,8 @@
 // the link's `#` part, which no request carries. With no token, it is a
 // founder's line, which joins nothing and opens the home page. A phone's
 // pointer is coarse and a phone has no terminal, so no line is offered
-// there; a Windows computer has no `sh` to pipe it to, so it is told so
-// (`lines`). #how (how-it-reaches.js) says how this page reaches you.
+// there. A Windows computer follows the native preview setup and can copy
+// the link into its local home page; it takes no Unix installer.
 import { go, no } from '../ui/machine.js?v=__VERSION__';
 import { ComputerLine } from './computer-line.js?v=__VERSION__';
 import { HowItReaches } from './how-it-reaches.js?v=__VERSION__';
@@ -36,8 +36,7 @@ import { HowItReaches } from './how-it-reaches.js?v=__VERSION__';
 export const owns = ['line'];
 export const states = /** @type {const} */ ({ offer: ['unoffered', 'offered'] });
 const quote = (/** @type {string} */ text) => `'${text.replaceAll("'", "'\\''")}'`;
-// The one decider of whether this device takes the line: a computer, by
-// its pointer, that svrngs runs on, which a Windows one does not yet.
+// The one decider of whether the computer takes the Unix installer.
 export const lines = (/** @type {State} */ state) => state.fine && !state.windows;
 
 /** @type {Takes<State, Message, Effect>} */
@@ -56,11 +55,12 @@ export const takes = {
       : no(state, 'no link offered: not a computer'),
   offered: (state, { token, page, href, name, destination }) => {
     const more = name === undefined ? '' : ` --at ${quote(destination ?? '/')} --as ${quote(name)}`;
-    const install = `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- ${quote(`${page}${token && `#${token}`}`)}${more}`;
+    const address = `${page}${token ? `#${token}` : ''}`;
+    const install = `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- ${quote(address)}${more}`;
     const joined = token ? 'joins' : 'founds';
     const installs = name !== undefined ? 'installs' : joined;
     /** @type {Fields['line']} */
-    const told = lines(state) ? [installs, install] : ['windows', ''];
+    const told = lines(state) ? [installs, install] : ['windows', token ? address : ''];
     /** @type {Fields['line']} */
     const line = href ? ['opens', href] : told;
     return go(state, { offer: 'offered' }, { line });

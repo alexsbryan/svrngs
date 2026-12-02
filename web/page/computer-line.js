@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // #computer: the line computer.js offers, in a terminal's words, with Copy
-// (ui/copy.js). Each line's words are drawn once, hidden unless they are
-// the line's, so the words a person reads (web/tests/pages/
-// group-page.test.mjs, each `p` not `hidden`) are the only ones shown.
+// (ui/copy.js). Only the current line's instructions are drawn.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
 /** @import { Props } from './page.js?v=__VERSION__' */
@@ -16,8 +14,7 @@ const SAYS = {
     'To make your group, paste this line in a terminal on your computer: it gets svrngs and opens your home page, where you make your group and invite people to it.',
   opens:
     'Copy this link, open your svrngs home page, and paste it under “Open a link from your group”: it opens there. If svrngs is not on this computer, open the link on your phone.',
-  windows:
-    'svrngs runs on Mac and Linux for now, not on Windows. To join from your phone, open this same link or address on it.',
+  windows: 'Try svrngs for Windows x64.',
 };
 
 const WORDS = { copy: 'Copy', copied: 'Copied', unwritten: 'Select the line and copy it' };
@@ -26,13 +23,11 @@ const WORDS = { copy: 'Copy', copied: 'Copied', unwritten: 'Select the line and 
 export function ComputerLine({ s: state }) {
   // No line offered draws nothing: no words, and an empty line.
   const [says, text = ''] = state.line ?? [];
-  const words = Object.entries(SAYS)
-    .filter(([id]) => !['installs', 'windows'].includes(id) || says === id)
-    .map(([id, said]) => html`<p id=${id} hidden=${id !== says}>${said}</p>`);
   return html`
     <section id="computer" hidden=${!says}>
-      ${words}
-      ${says !== 'windows' && html`<pre id="line">${text}</pre><${Copy} id="copy" text=${text} words=${WORDS} />`}
+      ${says && html`<p id=${says}>${SAYS[says]}</p>`}
+      ${says === 'windows' && html`<a href="https://github.com/alexsbryan/svrngs/blob/main/docs/guide/start.md#try-svrngs-on-windows-x64">Windows setup</a>${text && html`<p>Already set up? Copy this link and paste it under “Join a group” on your svrngs home page. You can also join in this browser below.</p>`}`}
+      ${text && html`<pre id="line">${text}</pre><${Copy} id="copy" text=${text} words=${WORDS} />`}
     </section>
   `;
 }

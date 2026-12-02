@@ -50,11 +50,13 @@ This is a general, self-service feature. Making the next invitation needs
 no deployment, hosting credentials, configuration edit, or developer.
 An operator-provisioned address per demo was considered and rejected.
 
-The first build assumes working internet and the existing Mac/Linux
-one-command installer. Native Windows support and graphical installers
-are separate work; browser-only joining does not meet this demo's bar. A
-Windows computer at the address is offered no line: it is told that svrngs
-runs on Mac and Linux for now, and that the same address joins from a phone.
+The one-command installer is for Mac and Linux. A Windows x64 computer
+at the same address gets the [native preview setup](guide/start.md#try-svrngs-on-windows-x64)
+and can copy the ordinary invitation to its native home page. The name is
+entered on that page and the shared folder opens through File Explorer.
+Joining in the browser is also available, but does not meet this demo's
+bar of keeping the group's files on disk. The Windows preview does not
+start at sign-in.
 
 ## 2. The host and attendee paths
 
@@ -66,13 +68,17 @@ this computer on and awake until everyone's in. **Close joining** ends
 admission through that invitation. The invitation and controls survive
 reloading and restarting.
 
-**Attendee:** type the address, see who invited them and which group it
+**Attendee on Mac or Linux:** type the address, see who invited them and which group it
 is, give their name, and copy one installation command. The command
 carries the ordinary invitation and chosen name through installation.
 It opens their authenticated local group page, with the actual local
 folder path under **Folder location** and **Open shared files in Finder**
 easy to find. An existing installation
 is reused; retrying preserves identity and does not duplicate membership.
+
+**Attendee on Windows:** open the address and copy the invitation. On the
+native home page, choose **Join a group**, paste the invitation and enter
+your name there. Open the group to find its shared files.
 
 The host prepares an ordinary `WELCOME.txt` and an example text file in
 the group's existing root folder. Suggested welcome text:

@@ -61,7 +61,7 @@ const page = machine(
   parts,
   parts.first({
     fine: matchMedia('(pointer: fine)').matches,
-    // A Windows computer takes no line (web/page/computer.js `lines`).
+    // A Windows computer takes the preview setup path (computer.js).
     windows: /Windows/.test(navigator.userAgent),
     // iPhone Safari's own: false outside a Home Screen web app, absent in
     // every other browser (web/page/name-form.js `NameForm`), so no lib declares it.

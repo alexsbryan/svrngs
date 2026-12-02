@@ -18,10 +18,8 @@ const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
 const origin = pageAt(server);
 const link = `${origin}#${args.token}`;
-// A Mac or Linux computer, which the line is for, and Windows is offered
-// none (computer.js `lines`): Chromium said to be a Mac's, since as itself it
-// is its host's, which on Windows was offered no line (run 46579519201), and
-// Playwright's 'Desktop Chrome' says Windows NT 10.0 in its user agent.
+// The Unix installer uses a Mac user agent even on the Windows runner.
+// Playwright's Desktop Chrome says Windows NT 10.0: use it for the preview.
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
 const DESKTOP = {
   chromium: { userAgent: `${MAC} (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36` },
@@ -88,10 +86,11 @@ async function opened(device) {
 
 try {
   const computer = await opened(DESKTOP[args.engine]);
+  const windows = await opened('Desktop Chrome');
   const phone = await opened('iPhone 15');
   const served = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
   const asked = server.asked;
-  console.log(JSON.stringify({ origin, computer, phone, served, requests, asked, logs }));
+  console.log(JSON.stringify({ origin, computer, windows, phone, served, requests, asked, logs }));
 } catch (e) {
   console.error(`the page did not finish: ${e}\n${logs.join('\n')}`);
   process.exitCode = 1;

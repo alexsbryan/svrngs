@@ -186,6 +186,7 @@ jobs:
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/clippy.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: cargo build --release, svrngs
+        id: build-preview
         continue-on-error: true
         run: |
           cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/build.txt
@@ -292,6 +293,32 @@ jobs:
           cargo build --locked --release -p iroh -p rustls-platform-verifier --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/transport.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/transport.txt
           if ($LASTEXITCODE) { exit 1 }
+      - name: First run from an empty data directory
+        id: first-run
+        run: |
+          $env:SVRNGS_DIR = Join-Path $env:RUNNER_TEMP "svrngs-first-run-$([guid]::NewGuid())"
+          $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
+          try {
+            # This runner has no desktop to observe. Check the address a
+            # person can open and that the new node answers authenticated asks.
+            $opened = & $program open --print
+            if ($LASTEXITCODE -or ($opened -join "`n") -notmatch '(?m)^Open this in your browser within a minute: http://svrngs\.localhost:\d+/') {
+              throw 'First run did not give a local home page'
+            }
+            $groups = & $program ask /v1/groups | ConvertFrom-Json
+            if ($LASTEXITCODE -or $null -eq $groups.groups -or $groups.groups.Count -ne 0) {
+              throw 'A fresh home page must have an empty group list'
+            }
+          } finally {
+            & $program stop
+          }
+      - name: Keep the Windows x64 preview for testers
+        if: steps.build-preview.outcome == 'success' && steps.first-run.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: svrngs-windows-x64-preview
+          path: target/x86_64-pc-windows-msvc/release/svrngs.exe
+          if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

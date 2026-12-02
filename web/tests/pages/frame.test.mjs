@@ -214,6 +214,8 @@ test('the flows compose, every flow built, their places web/index.html’s body 
     .slice(page.indexOf('<section id="computer"'), page.indexOf('<pre id="response">'))
     .replace(/>\s*\n\s*</g, '><')
     .trim()
+    // The computer instructions now wait for a platform and a line.
+    .replace(/(<section id="computer" hidden>)[\s\S]*?(<\/section>)/, '$1$2')
     // v1's, the name box described by #why since (heard.test.mjs).
     .replace('id="name"', 'aria-describedby="why" id="name"')
     .replace(/<input([^>]*)>/g, '<input$1></input>')

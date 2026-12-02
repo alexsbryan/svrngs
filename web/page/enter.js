@@ -250,8 +250,7 @@ const lendingIn = (kept, wants) =>
 // A short address's `native` asks a computer to install, one that takes
 // the line (computer.js `lines`). Any other device opens it as any link
 // (`addressed`): a phone joins in the browser, held by the groups it keeps
-// if it is in this one already, and a Windows computer is told why it is
-// offered no line.
+// if it is in this one already. Windows also offers the native preview.
 const installs = (/** @type {State} */ state, /** @type {URLSearchParams} */ parts) =>
   parts.has('native') && lines(state);
 

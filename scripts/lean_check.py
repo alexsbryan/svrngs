@@ -1545,12 +1545,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # all. The pass cut 3 core lines (ContentHash::of_str, a second way to
 # hash text) and 23 more by wording only the reasons a path can give
 # (surface.rs reaches, door.rs one write refusal). The cap one past.
+# Windows opens its home address and shared folders through the Windows
+# shell (+2 after folding the Unix opener's table and wait into their
+# only caller). Issue #6: +549 drawn, +251 left. Drawing only the current
+# invite instructions takes JavaScript down two lines. Caps one past.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 30993,
+    ".": 30995,
 
-    "js": 9183,
+    "js": 9181,
 
     "swift": 1,
 }

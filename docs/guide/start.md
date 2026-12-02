@@ -47,8 +47,29 @@ In this guide, `svrngs` in a command means `~/.local/bin/svrngs`. In a new
 terminal window the short name works; if it says *command not found*,
 type the long one.
 
-There is no Windows build yet. On Windows, join a group in the browser,
-the way a phone does (below).
+### Try svrngs on Windows x64
+
+You can make or join a group, keep its files on your PC, and use or share
+apps with the native Windows preview.
+
+1. Sign in to GitHub and open the latest successful
+   [Windows build](https://github.com/alexsbryan/svrngs/actions/workflows/windows-probe.yml).
+   Under **Artifacts**, download **svrngs-windows-x64-preview** and extract
+   the ZIP to a folder you keep. This is an unsigned test build. If Windows
+   blocks it, leave that protection on and [build from source](../../CONTRIBUTING.md#windows-x64)
+   or join in your browser.
+2. Open the extracted folder in File Explorer. Type `powershell` in the
+   address bar and press Enter. In PowerShell, type `.\svrngs.exe open` and
+   press Enter. Your home page opens in your default browser. Choose
+   **Make a group** or **Join a group**.
+3. Keep the extracted folder so you can run the same command again. svrngs
+   stays on when you close PowerShell, but you need to open it again after
+   you sign out or restart Windows.
+
+The preview uses your Windows account, needs no administrator access, and
+keeps its data in `%USERPROFILE%\.svrngs` and your group folders in
+`%USERPROFILE%\svrngs`. **Folder location** shows the actual path for each
+group. To stop svrngs, run `.\svrngs.exe stop` from the same folder.
 
 ## Make a group
 
@@ -95,9 +116,14 @@ Then Bo's home page opens, with Lab on it. svrngs names you by the name
 your computer knows you by. To choose another, add `--as` and your name to
 the end of the line, after the link: `... '<the link>' --as 'Bo'`.
 
-Below the line, the page also has a name box and **Join**. That joins the
-browser, the way a phone does, not the computer. On a Mac or Linux
-computer, use the line.
+On Windows, choose **Copy** on the invitation page. Open your native svrngs
+home page and follow [Already have svrngs?](#already-have-svrngs-join-from-your-home-page).
+This works for invitations from chat and for a short address someone reads
+to you. Give your name on your svrngs home page.
+
+The invitation page's own name box and **Join** join in the browser.
+Use that option if you want to open the group's apps without setting up
+the computer. It won't put the group's shared files on your disk.
 
 ### Already have svrngs? Join from your home page
 
@@ -163,6 +189,9 @@ stay where they were. If the update doesn't finish, read the reason and
 press **Try again** when you're ready. If a package manager installed
 svrngs, update it through that package manager instead.
 
+To update the Windows preview, stop svrngs, replace `svrngs.exe` with the
+new preview, and run `.\svrngs.exe open` again from the same folder.
+
 ## Uninstall
 
 To remove svrngs and keep your data in `~/.svrngs`, run:
@@ -170,6 +199,9 @@ To remove svrngs and keep your data in `~/.svrngs`, run:
 ```sh
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- --uninstall
 ```
+
+On Windows, stop svrngs and remove the extracted program folder. Your
+data and shared files are in the separate folders described above.
 
 ## Next
 

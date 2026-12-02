@@ -50,6 +50,14 @@ naming the model: set once for a computer in `.cargo/local.toml`, which
 git ignores (`.cargo/config.toml` says how); without them they are
 never-ran.
 
+The native Windows x64 [workflow](../.github/workflows/windows-probe.yml)
+builds the MSVC binary, runs the command, node and browser suites, and
+checks that `svrngs open --print` starts a fresh home page and that it
+answers with an empty group list. The `svrngs-windows-x64-preview` artifact
+is an unsigned test build. The runner proves startup through the command;
+whether the default browser and File Explorer visibly open on a person's
+desktop requires a desktop Windows run.
+
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
 there its trust floor step says could-not-judge, and the commit-msg hook
