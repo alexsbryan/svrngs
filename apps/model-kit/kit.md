@@ -220,6 +220,12 @@ Read text aloud.
   named, it speaks with the model's first voice, `af_heart`; `GET /props`
   lists the 54 names `voice` takes. On an M2 Max it answered 10 s after
   starting, and spoke 4.3 s of audio in 1.0 s, using 0.5 GB of memory.
+- **Browser and program address:** llama-server's own page is a chat page;
+  asking this speech model through it returns `_Map_base::at`. Run the small
+  page below on 8113 and lend that port as `voice`. On a phone it gives a
+  text box, playback and a WAV download. The same address answers
+  `GET /v1/models` and `POST /v1/audio/speech` for programs, with model
+  `voice`. The model itself stays on 8103, on this computer alone.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -239,11 +245,25 @@ Linux, line 1:
 mkdir -p ~/model-kit/voice && cd ~/model-kit/voice && curl -fL -o llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12835/llama-b12835-bin-ubuntu-x64.tar.gz -o Kokoro-82M-F32.gguf https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98eab16351c7d803ff011e88267a5b036666/Kokoro-82M-F32.gguf -o mmproj-Kokoro-82M-F16.gguf https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98eab16351c7d803ff011e88267a5b036666/mmproj-Kokoro-82M-F16.gguf && printf '%s  %s\n' 8837fe8133ed9da785b83d694ebec67cee71bb7ccbfb507440c70d5694b6eff1 llama.tar.gz be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e Kokoro-82M-F32.gguf 071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d mmproj-Kokoro-82M-F16.gguf | sha256sum -c && tar xzf llama.tar.gz
 ```
 
-Line 2, both:
+Lines 2 and 3, from svrngs's source folder with Node 24 or later:
 
 ```
-svrngs keep 8103 -- ~/model-kit/voice/llama-b12835/llama-server -m ~/model-kit/voice/Kokoro-82M-F32.gguf --mmproj ~/model-kit/voice/mmproj-Kokoro-82M-F16.gguf --alias voice --host 127.0.0.1 --port 8103
+svrngs run voice-model --port 8103 -- ~/model-kit/voice/llama-b12835/llama-server -m ~/model-kit/voice/Kokoro-82M-F32.gguf --mmproj ~/model-kit/voice/mmproj-Kokoro-82M-F16.gguf --alias voice --host 127.0.0.1 --port 8103
+svrngs run voice-page --port 8113 -- node apps/model-kit/voice-page/server.mjs --port 8113 --upstream http://127.0.0.1:8103
 ```
+
+Then lend only the page, as **Its name:** `voice` and **Which program:**
+`voice-page` on your home page, or at a terminal:
+
+```
+svrngs share 8113 --program voice-page --name voice --group <group>
+```
+
+If `voice` was already lent directly from 8103, add `--replace` to move the
+same lend to 8113. The browser page and the model are two kept jobs; both
+must answer for speech to work. The page deliberately exposes only the
+model list and speech route, so a program sending a chat request gets a
+clear 404 rather than the model's server error.
 
 ## fast
 

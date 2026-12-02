@@ -14,6 +14,10 @@ agent, say what they want, and the agent writes the program.
 The story, and the steps for each person in it, are in the guide:
 [Host a set of models with friends, and build on them](../../docs/guide/models.md#host-a-set-of-models-with-friends-and-build-on-them).
 
+For **voice**, lend the page on port 8113 after starting the model on 8103.
+The page works in a phone browser and carries the same `/v1/audio/speech`
+API for programs. The exact lines are in [kit.md](kit.md#voice).
+
 It's made to copy and bend. Swap a model, add or drop a job, or write a kit
 for 16 GB laptops. Pantry doesn't change: the kit only adds words to what
 your friends' programs already list.

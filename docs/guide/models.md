@@ -186,6 +186,10 @@ Open [kit.md](../../apps/model-kit/kit.md) and pick a job your computer can hold
 2. Paste line 2. svrngs shows what it will run; press Enter, and it keeps it running, even after a restart.
 3. On your home page, under **Already running here**, press **Look for programs running on this computer** and open the line for the job's port. Type the job's name, such as `embed`, in **Its name:**, tick your group, press **Lend it to** your group, then **Yes, lend it**. Where svrngs doesn't know the program yet, the job's section says what to type in **Which program:**.
 
+For `voice`, the kit starts both the model and its small page. Lend the page
+on 8113, not llama-server on 8103: a friend can type and play speech in a
+phone browser, and a program uses that same address with `/v1/audio/speech`.
+
 What your friends send that job comes to your computer and nowhere else. Your computer has to be on for them to use it.
 
 ### If you build
