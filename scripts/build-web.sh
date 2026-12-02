@@ -109,6 +109,10 @@ PAGE=(index.html app.js store.js sw.js open.html open.js lend.js shim.js authori
 mkdir -p "$OUT/page" "$OUT/ui" "$OUT/vendor"
 cp "${SHARED[@]}" "${PAGE[@]/#/$APP/}" "$OUT/"
 cp "$APP"/page/*.js "$OUT/page/"
+if [ -n "${SVRNGS_WINDOWS_RELEASE:-}" ]; then
+  sed '/^export const windowsRelease =/d' "$APP/page/windows-release.js" >"$OUT/page/windows-release.js"
+  printf 'export const windowsRelease = %s;\n' "$(cat "$SVRNGS_WINDOWS_RELEASE")" >>"$OUT/page/windows-release.js"
+fi
 cp crates/svrngs-node/src/home/ui/*.js "$OUT/ui/"
 cp "$APP"/vendor/*.js "$OUT/vendor/"
 # install.sh, the line a computer pastes, served at the page's address with

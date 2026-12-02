@@ -52,11 +52,13 @@ never-ran.
 
 The native Windows x64 [workflow](../.github/workflows/windows-probe.yml)
 builds the MSVC binary, runs the command, node and browser suites, and
-checks that `svrngs open --print` starts a fresh home page and that it
-answers with an empty group list. The `svrngs-windows-x64-preview` artifact
-is an unsigned test build. The runner proves startup through the command;
-whether the default browser and File Explorer visibly open on a person's
-desktop requires a desktop Windows run.
+checks that Windows setup registers a limited sign-in task and Start
+shortcut, gives a local home address, and answers with an empty group
+list. The `svrngs-windows-x64-preview` artifact is an unsigned test build.
+The runner checks registration and startup. Sign-in as a standard user,
+the browser handoff, and File Explorer require the [desktop release
+run](../RELEASES.md#signing-windows). Browser laws exercise signed and
+unsigned page builds, both kinds of invite, and names as literal data.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so

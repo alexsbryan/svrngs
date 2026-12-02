@@ -50,13 +50,10 @@ This is a general, self-service feature. Making the next invitation needs
 no deployment, hosting credentials, configuration edit, or developer.
 An operator-provisioned address per demo was considered and rejected.
 
-The one-command installer is for Mac and Linux. A Windows x64 computer
-at the same address gets the [native preview setup](guide/start.md#try-svrngs-on-windows-x64)
-and can copy the ordinary invitation to its native home page. The name is
-entered on that page and the shared folder opens through File Explorer.
-Joining in the browser is also available, but does not meet this demo's
-bar of keeping the group's files on disk. The Windows preview does not
-start at sign-in.
+Mac, Linux and Windows x64 have one-command setup. The Windows page
+offers its PowerShell command when a [signed release](../RELEASES.md#signing-windows)
+is staged with the page. Joining in the browser is also available; the
+demo's shared-files bar requires native setup.
 
 ## 2. The host and attendee paths
 
@@ -76,9 +73,11 @@ folder path under **Folder location** and **Open shared files in Finder**
 easy to find. An existing installation
 is reused; retrying preserves identity and does not duplicate membership.
 
-**Attendee on Windows:** open the address and copy the invitation. On the
-native home page, choose **Join a group**, paste the invitation and enter
-your name there. Open the group to find its shared files.
+**Attendee on Windows:** open the address or chat link, see who invited
+you, and type your name. Copy the setup command and paste it into
+PowerShell. The native welcome page opens at the group you joined. Open
+its shared folder in File Explorer. Sign out and in again: svrngs starts
+for your account, and its Start shortcut reopens your home page.
 
 The host prepares an ordinary `WELCOME.txt` and an example text file in
 the group's existing root folder. Suggested welcome text:

@@ -19,7 +19,8 @@ const server = await serve(args.site);
 const origin = pageAt(server);
 const link = `${origin}#${args.token}`;
 // The Unix installer uses a Mac user agent even on the Windows runner.
-// Playwright's Desktop Chrome says Windows NT 10.0: use it for the preview.
+// Playwright's Desktop Chrome says Windows NT 10.0: the unsigned site
+// should offer browser joining there.
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
 const DESKTOP = {
   chromium: { userAgent: `${MAC} (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36` },

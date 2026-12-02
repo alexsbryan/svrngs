@@ -1686,8 +1686,8 @@ in_chromium!(
     /// The group's link on a computer (v1-onboarding (c); DESIGN §7): the
     /// page offers the one line that gets svrngs, composed from the
     /// link's `#` part, and a button that copies it, which puts it on the
-    /// clipboard; on Windows it copies the invitation alone, and on a phone
-    /// it offers none. No request these pages make,
+    /// clipboard. On Windows an unsigned site offers no command, and on a
+    /// phone it offers none. No request these pages make,
     /// the worker's and the relay's included, carries the token, and the
     /// page host's answer to `/` previews the link as an invitation,
     /// naming no group. The link here lets nobody in, so each page settles
@@ -1720,11 +1720,7 @@ async fn the_page_offers_a_computer_one_line_and_sends_the_token_nowhere(engine:
     assert_eq!(computer["button"], "Copied", "{computer:#}");
     assert_eq!(computer["written"], line, "{computer:#}");
     assert_eq!(computer["copied"], line, "{computer:#}");
-    let windows = &seen["windows"];
-    let invite = format!("{origin}#{token}");
-    assert_eq!(windows["offered"], true, "{windows:#}");
-    assert_eq!(windows["line"], invite, "{windows:#}");
-    assert_eq!(windows["copied"], invite, "{windows:#}");
+    assert_eq!(seen["windows"]["offered"], false, "{:#}", seen["windows"]);
     assert_eq!(seen["phone"]["offered"], false, "{:#}", seen["phone"]);
     let requests = seen["requests"].as_array().unwrap();
     eprintln!(

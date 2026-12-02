@@ -1,0 +1,84 @@
+name: windows-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the release commit on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build exactly the release commit
+        env:
+          RELEASE_COMMIT: ${{ inputs.commit }}
+        run: |
+          if ($env:RELEASE_COMMIT -cnotmatch '^[0-9a-f]{40}$') { throw 'Use a full commit SHA' }
+          git merge-base --is-ancestor $env:RELEASE_COMMIT HEAD
+          if ($LASTEXITCODE) { throw 'The release commit is not on main' }
+          git checkout --detach $env:RELEASE_COMMIT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git submodule update --init --recursive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:SOURCE_DATE_EPOCH = git log -1 --format=%ct
+          $env:SVRNGS_COMMIT = git rev-parse --short HEAD
+          cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-windows
+          path: target/x86_64-pc-windows-msvc/release/svrngs.exe
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    runs-on: windows-2025
+    environment: windows-release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned-windows
+          path: signed
+      - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: azure/artifact-signing-action@060bd64444f20b44a416ec642dfcc1e6a862fae3
+        with:
+          endpoint: ${{ vars.WINDOWS_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.WINDOWS_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.WINDOWS_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\signed\svrngs.exe
+      - name: Verify publisher and timestamp
+        env:
+          WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+          RELEASE_COMMIT: ${{ inputs.commit }}
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath signed/svrngs.exe
+          if (-not $env:WINDOWS_PUBLISHER -or $signature.Status -ne 'Valid' -or
+              $signature.SignerCertificate.Subject -cne $env:WINDOWS_PUBLISHER -or
+              -not $signature.TimeStamperCertificate) {
+            throw 'The Windows release must have the approved publisher and a valid timestamp'
+          }
+          @{ commit = $env:RELEASE_COMMIT; publisher = $env:WINDOWS_PUBLISHER } |
+            ConvertTo-Json -Compress | Set-Content -Encoding utf8 signed/build.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-windows-${{ inputs.commit }}
+          path: signed
+          if-no-files-found: error

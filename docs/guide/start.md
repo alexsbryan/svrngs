@@ -47,29 +47,19 @@ In this guide, `svrngs` in a command means `~/.local/bin/svrngs`. In a new
 terminal window the short name works; if it says *command not found*,
 type the long one.
 
-### Try svrngs on Windows x64
+### Set up Windows x64
 
-You can make or join a group, keep its files on your PC, and use or share
-apps with the native Windows preview.
+Open `https://group.svrnme.sh/` and choose **Copy Windows setup command**.
+Open PowerShell from Start, paste the command, and press Enter. It checks
+the publisher’s signature, installs for your Windows account, and opens
+your svrngs home page. Choose **Make a group**. No GitHub account or administrator
+access is needed. If setup isn’t offered, that page has no signed Windows
+release; you can still join a friend's invitation in your browser.
 
-1. Sign in to GitHub and open the latest successful
-   [Windows build](https://github.com/alexsbryan/svrngs/actions/workflows/windows-probe.yml).
-   Under **Artifacts**, download **svrngs-windows-x64-preview** and extract
-   the ZIP to a folder you keep. This is an unsigned test build. If Windows
-   blocks it, leave that protection on and [build from source](../../CONTRIBUTING.md#windows-x64)
-   or join in your browser.
-2. Open the extracted folder in File Explorer. Type `powershell` in the
-   address bar and press Enter. In PowerShell, type `.\svrngs.exe open` and
-   press Enter. Your home page opens in your default browser. Choose
-   **Make a group** or **Join a group**.
-3. Keep the extracted folder so you can run the same command again. svrngs
-   stays on when you close PowerShell, but you need to open it again after
-   you sign out or restart Windows.
-
-The preview uses your Windows account, needs no administrator access, and
-keeps its data in `%USERPROFILE%\.svrngs` and your group folders in
-`%USERPROFILE%\svrngs`. **Folder location** shows the actual path for each
-group. To stop svrngs, run `.\svrngs.exe stop` from the same folder.
+svrngs starts when you sign in. Find **svrngs** in Start to reopen your
+home page. Shared files open in File Explorer. **Folder location** shows
+the path for each group. By default, groups are in `%USERPROFILE%\svrngs`
+and svrngs keeps its data in `%USERPROFILE%\.svrngs`.
 
 ## Make a group
 
@@ -116,10 +106,10 @@ Then Bo's home page opens, with Lab on it. svrngs names you by the name
 your computer knows you by. To choose another, add `--as` and your name to
 the end of the line, after the link: `... '<the link>' --as 'Bo'`.
 
-On Windows, choose **Copy** on the invitation page. Open your native svrngs
-home page and follow [Already have svrngs?](#already-have-svrngs-join-from-your-home-page).
-This works for invitations from chat and for a short address someone reads
-to you. Give your name on your svrngs home page.
+On Windows, open the link or short address and enter your name. Choose
+**Copy Windows setup command**, paste it into PowerShell, and press Enter.
+The command carries the invitation. svrngs opens **Welcome to Lab** with
+**Open shared files**; running the same command again keeps your membership.
 
 The invitation page's own name box and **Join** join in the browser.
 Use that option if you want to open the group's apps without setting up
@@ -189,8 +179,8 @@ stay where they were. If the update doesn't finish, read the reason and
 press **Try again** when you're ready. If a package manager installed
 svrngs, update it through that package manager instead.
 
-To update the Windows preview, stop svrngs, replace `svrngs.exe` with the
-new preview, and run `.\svrngs.exe open` again from the same folder.
+On Windows, you can also update and restart from PowerShell:
+`& "$env:LOCALAPPDATA\svrngs\svrngs.exe" update`.
 
 ## Uninstall
 
@@ -200,8 +190,11 @@ To remove svrngs and keep your data in `~/.svrngs`, run:
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- --uninstall
 ```
 
-On Windows, stop svrngs and remove the extracted program folder. Your
-data and shared files are in the separate folders described above.
+On Windows, stop svrngs with `& "$env:LOCALAPPDATA\svrngs\svrngs.exe" stop`.
+Remove the **svrngs** entry for your account in Task Scheduler and the
+svrngs shortcut from the Start menu (`shell:programs` in File Explorer).
+Remove `%LOCALAPPDATA%\svrngs` to remove the program. Your data and shared
+files are in the separate folders described above.
 
 ## Next
 

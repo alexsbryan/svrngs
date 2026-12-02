@@ -25,7 +25,7 @@ const said = (state) => {
     case 'updated':
       return 'Updated. Restarting svrngs…';
     case 'stuck':
-      return 'Updated. If this page does not come back, run svrngs open in a terminal, or open svrngs from your Applications or applications menu if installed there.';
+      return 'Updated. If this page does not come back, open svrngs from Start, Applications, or your applications menu.';
     case 'refused':
       return `The update did not finish: ${(state.why ?? 'the page’s answer could not be used').replace(/\.$/, '')}.`;
     case 'unread':

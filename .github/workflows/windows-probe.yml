@@ -293,14 +293,26 @@ jobs:
           cargo build --locked --release -p iroh -p rustls-platform-verifier --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/transport.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/transport.txt
           if ($LASTEXITCODE) { exit 1 }
-      - name: First run from an empty data directory
+      - name: Set up from an empty profile
         id: first-run
         run: |
-          $env:SVRNGS_DIR = Join-Path $env:RUNNER_TEMP "svrngs-first-run-$([guid]::NewGuid())"
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "svrngs-first-run-$([guid]::NewGuid())"
           $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $taskName = "svrngs-$sid"
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'svrngs.lnk'
+          $request = '{"address":"https://group.svrnme.sh/"}'
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
           try {
-            # This runner has no desktop to observe. Check the address a
-            # person can open and that the new node answers authenticated asks.
+            & $program setup $encoded
+            if ($LASTEXITCODE) { throw 'Initial setup failed' }
+            $task = Get-ScheduledTask -TaskName $taskName
+            if ($task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or
+                $task.Principal.RunLevel -ne 'Limited' -or
+                $task.Settings.ExecutionTimeLimit -ne 'PT0S' -or
+                -not (Test-Path -LiteralPath $shortcut)) {
+              throw 'Setup must keep a limited sign-in task and Start shortcut'
+            }
             $opened = & $program open --print
             if ($LASTEXITCODE -or ($opened -join "`n") -notmatch '(?m)^Open this in your browser within a minute: http://svrngs\.localhost:\d+/') {
               throw 'First run did not give a local home page'
@@ -311,6 +323,8 @@ jobs:
             }
           } finally {
             & $program stop
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
           }
       - name: Keep the Windows x64 preview for testers
         if: steps.build-preview.outcome == 'success' && steps.first-run.outcome == 'success'

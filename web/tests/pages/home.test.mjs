@@ -607,7 +607,7 @@ test('the page says what it is for, and in no group offers joining, then making,
     'This page is yours, and only this computer opens it: nobody in your groups sees it.',
   );
   assert.deepEqual(served('again'), [
-    'To open it again, run svrngs open in a terminal, or open svrngs from your Applications or applications menu if installed there. A bookmark opens it in this browser while svrngs is running.',
+    'Reopen svrngs from Start on Windows, Applications on Mac, or the applications menu on Linux. You can also run svrngs open in a terminal. A bookmark opens it in this browser while svrngs is running.',
   ]);
   const page = await home(ada({ groups: [] }));
   assert.deepEqual(page.text('#home > p.none'), [
@@ -1841,7 +1841,7 @@ test('a lapsed session is said as how to open the page again, once, beside its b
   );
   await leaving.press('#home section button', 'Leave house');
   const said =
-    'house cannot be changed on this computer now: this page’s session has ended. Run svrngs open in a terminal';
+    'house cannot be changed on this computer now: this page’s session has ended. Open svrngs from Start';
   assert.ok(
     leaving.text('#home .leave').join().includes(said),
     `${leaving.text('#home .leave')} ${leaving.unanswered}`,

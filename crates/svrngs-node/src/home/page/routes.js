@@ -7,7 +7,7 @@
 // What a route refused for the page's lapsed session (home.rs:198,
 // session.rs `refused`) is said as: how to open the page again.
 export const ENDED =
-  'this page’s session has ended. Run svrngs open in a terminal, or open svrngs from your Applications or applications menu if installed there';
+  'this page’s session has ended. Open svrngs from Start, Applications, or your applications menu, or run svrngs open in a terminal';
 
 // A response's JSON, or `{}` where it has none, so a refusal with no body
 // is said by its status.

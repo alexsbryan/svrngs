@@ -151,6 +151,10 @@ use crate::share::{self, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, RunView::Terminal};
 
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod windows;
+
 pub use crate::refusal::{Refusal, Refused, Unjudged};
 
 pub const USAGE: &str = include_str!("help.txt");
@@ -275,6 +279,8 @@ pub enum Verb {
     /// `open` (give-session): the home page, in this computer's browser,
     /// or with `--print` shown for another.
     Open(Option<String>, bool),
+    #[cfg(windows)]
+    Setup(windows::Setup),
     /// `update`: the newest svrngs from the page this computer came from.
     Update,
     /// `version`: this build's release, and the commit it was built from.
@@ -323,6 +329,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
     if verb == "keep" {
         return Ok(Verb::Keep(it.next().unwrap_or_default(), it.collect()));
+    }
+    #[cfg(windows)]
+    if verb == "setup" {
+        return windows::Setup::parse(it).map(Verb::Setup);
     }
     let mut positional: Option<String> = None;
     let mut person = None;
@@ -782,6 +792,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
+        #[cfg(windows)]
+        Verb::Setup(setup) => setup.install(&root).await?,
         Verb::Ask(route, body) => {
             let (status, text) = here.asked(&route, body).await?;
             tracing::debug!(target: "cli", route, status, "cli: ask — svrngs's answer printed, or its refusal said");
@@ -807,8 +819,11 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 #[cfg(unix)]
                 let ran = new.arg("restart").exec();
                 #[cfg(not(unix))]
-                let ran = (new.arg("restart").status())
-                    .map_or_else(|e| e, |s| std::io::Error::other(s.to_string()));
+                let ran = match new.arg("restart").status() {
+                    Ok(status) if status.success() => return Ok(String::new()),
+                    Ok(status) => std::io::Error::other(status.to_string()),
+                    Err(error) => error,
+                };
                 Err(Refused::Stuck(ran.to_string()))?
             }
         },
@@ -1314,7 +1329,11 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         });
         Started::Entry(how)
     };
-    let entry = login::entry(&home, root);
+    let entry = if cfg!(windows) {
+        Entry::None
+    } else {
+        login::entry(&home, root)
+    };
     let kept = entry == Entry::Here && asked(how);
     tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
     if kept {
@@ -1329,11 +1348,15 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
             false => return Ok(Started::Already),
         }
     }
+    #[cfg(windows)]
+    if windows::start(root)? {
+        return Ok(Started::Already);
+    }
     let mut svrngs = program(root)?;
     // Only svrngs's own binary, in a home, keeps itself: a test's, which
     // says how it starts one (`STARTS_AS`), is started by hand as before.
     let exe = PathBuf::from(svrngs.get_program());
-    let own = STARTS_AS.get().is_none() && home.is_absolute();
+    let own = !cfg!(windows) && STARTS_AS.get().is_none() && home.is_absolute();
     let installed = own.then(|| Installed::of(&exe, root)).flatten();
     let step = login::step(installed, entry);
     let kept = match step {
@@ -2684,7 +2707,7 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
         Verb::Room(names) => room(here, names).await?.to_string(),
         Verb::Join { link, person, .. } => {
             let person = person.or_else(user_name).ok_or(Refused::NoNameToJoin)?;
-            join_running(here, &link, &person).await?
+            join_running(here, &link, &person).await?.1
         }
         Verb::Link {
             group,
@@ -2710,7 +2733,11 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
 /// `Link::parse` here already proved is sent as it was given; the running
 /// svrngs that answers none of it is an older build: [`Refused::Older`],
 /// never the lock's own refusal, which would send someone to stop it.
-async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<String, Refusal> {
+async fn join_running(
+    here: &impl Here,
+    link: &Link,
+    person: &Name,
+) -> Result<(String, String), Refusal> {
     let whole = match &link.origin {
         Some(page) => https_link(page, &link.token),
         None => client_link(&link.token),
@@ -2738,12 +2765,18 @@ async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<St
                 seed: seed.clone(),
                 person,
             };
-            format!("{joined}{}", Said::told_folder(&seed, dir, placed))
+            (
+                seed.id(),
+                format!("{joined}{}", Said::told_folder(&seed, dir, placed)),
+            )
         }
         JoinOutcome::AlreadyIn { seed, dir, placed } => {
             let seed = held(seed)?;
             let already = Said::AlreadyIn(seed.clone());
-            format!("{already}{}", Said::told_folder(&seed, dir, placed))
+            (
+                seed.id(),
+                format!("{already}{}", Said::told_folder(&seed, dir, placed)),
+            )
         }
         JoinOutcome::Not(why) => return Err(why.into()),
     })

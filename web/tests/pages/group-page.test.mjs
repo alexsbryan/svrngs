@@ -618,28 +618,14 @@ test('a computer is offered one line, a founder’s with no link and a joiner’
   }
 });
 
-test('a Windows computer gets setup steps and can copy an invitation for its native home', async (t) => {
+test('a Windows computer can join in the browser when no signed release was shipped', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const origin = 'https://page.example/';
   runtime({ tokens: { TOKEN: ADA }, computers: {} });
   for (const fragment of ['', 'TOKEN']) {
     const windows = await opened(fragment, { kept: [], fine: true, windows: true });
-    const link = fragment ? `${origin}#${fragment}` : '';
-    assert.deepEqual(windows.state.line, ['windows', link], fragment);
     const drawn = windows.drawn(ComputerLine);
-    assert.equal(byId(drawn, 'computer').props.hidden, false, `${fragment}: told`);
-    const shown = tagged(drawn, 'p').filter((p) => !p.props.hidden);
-    assert.deepEqual(shown.map((p) => p.props.id).filter(Boolean), ['windows']);
-    assert.match(text(shown), /Windows x64/);
-    assert.match(tagged(drawn, 'a')[0].props.href, /#try-svrngs-on-windows-x64$/);
-    if (link) {
-      assert.equal(text([byId(drawn, 'line')]), link);
-      assert.match(text(shown), /Join a group.*this browser below/);
-      await windows.press(ComputerLine, 'Copy');
-      assert.deepEqual(windows.written, [link]);
-    } else {
-      assert.deepEqual([byId(drawn, 'line'), byId(drawn, 'copy')], [undefined, undefined]);
-    }
+    assert.equal(byId(drawn, 'computer').props.hidden, true, fragment);
+    assert.equal(windows.state.line, undefined);
   }
 });
 

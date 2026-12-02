@@ -1693,13 +1693,12 @@ its existing wire shape. The page believes the seed as before and shows who
 invited the attendee and which group it is, then quotes the chosen name as one
 literal shell argument. It makes no browser redemption or persisted browser
 membership. `computer.js` `lines` offers the Unix installer on a computer
-with a fine pointer. A phone opens the short address as an ordinary link,
-joining in the browser or holding its existing group (`enter.js` `addressed`).
-Windows also shows its preview setup and a copyable ordinary invitation for
-the native home page. It can still join in the browser. The canonical page
-supplies the Unix installer and the saved page origin. On Windows,
-`home::opened` sends the home address and shared folders to the Windows shell
-to open in the default browser and File Explorer.
+with a fine pointer. On Windows with a signed release, a chat link and a
+short address both show the inviter, group and name box, with a PowerShell
+command and a separate browser join button. The command carries the name
+and invite as UTF-8 data. Copying the command does not join anything.
+A phone or a Windows browser without a signed release can join in that
+browser or hold its existing group (`enter.js` `addressed`).
 The installer keeps the existing identity and join idempotence, restores a
 previously stopped service on failure or interruption, and retains its refusal
 exit status. Its optional `--at` is carried by `svrngs open <local destination>`
@@ -3272,6 +3271,20 @@ make their group. With `--relay <name> [--open]` after it, it keeps `svrngs
 relay` running instead: a LaunchAgent of its own on macOS; on Linux, where
 only the system gives ports 80 and 443, it prints a system unit for whoever
 runs the server to install as root, and installs none.
+
+**Windows x64 setup.** The release page offers a PowerShell command only
+when the release build has pulled the successful Authenticode run for
+that exact commit. The command checks the downloaded bytes and Windows
+publisher before running them. Download location and checksum come
+from the release, not the invitation. The command keeps the executable
+in `%LOCALAPPDATA%\svrngs`; its `setup` verb holds the setup lock, keeps
+the current user's sign-in task and Start shortcut, and uses the existing
+join route. The task starts now and at sign-in under `conhost --headless`.
+It starts the new executable after a successful update; Stop still ends
+the task. The welcome destination is the ID of the group that answered
+the join. `home::opened` hands the welcome address and shared folders to
+the Windows shell. The update tarball holds the same Authenticode-signed
+executable as the direct download.
 
 **A computer updates only from a signed release.** `svrngs update`, and the
 home page's offer, which makes the same check (`crates/svrngs-node/src/update.rs`

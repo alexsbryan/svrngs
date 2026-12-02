@@ -1549,12 +1549,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # shell (+2 after folding the Unix opener's table and wait into their
 # only caller). Issue #6: +549 drawn, +251 left. Drawing only the current
 # invite instructions takes JavaScript down two lines. Caps one past.
+# Signed Windows setup, task startup and release staging draw 209 from the #6 pool,
+# after reusing the node's join and the release archive instead of a second
+# installer program. Issue #6: +758 drawn, +42 left. Sharing the invite
+# name and button paths cuts two JavaScript lines. Caps one past.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 30995,
+    ".": 31204,
 
-    "js": 9181,
+    "js": 9179,
 
     "swift": 1,
 }

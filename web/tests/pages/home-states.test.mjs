@@ -15,7 +15,7 @@ import { open } from './twin.mjs';
 const AT = 'http://svrngs.localhost:4000';
 const ADA = 'a1'.repeat(32);
 const ENDED =
-  'this page’s session has ended. Run svrngs open in a terminal, or open svrngs from your Applications or applications menu if installed there';
+  'this page’s session has ended. Open svrngs from Start, Applications, or your applications menu, or run svrngs open in a terminal';
 const alone = (more) => ({
   'GET /v1/groups': { groups: [], key: ADA },
   'GET /lent': { lent: [], signing: [], readers: {} },

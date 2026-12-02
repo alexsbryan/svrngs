@@ -25,6 +25,36 @@ exactly the file you checked, and the link's page only joins:
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
 
+### Signing Windows
+
+The `windows-release` workflow builds the named release commit from `main`
+on Windows, then signs `svrngs.exe` through Azure Artifact Signing in a job
+that cannot publish. Set up a public-trust certificate profile. Configure
+the `windows-release` GitHub environment with a required reviewer,
+deployments from `main` only, and an Azure federated identity for
+`repo:alexsbryan/svrngs:environment:windows-release`. Grant that identity
+the Certificate Profile Signer role on this profile. Set `AZURE_CLIENT_ID`,
+`AZURE_TENANT_ID`, `WINDOWS_SIGNING_ENDPOINT`, `WINDOWS_SIGNING_ACCOUNT`,
+`WINDOWS_SIGNING_PROFILE`, and `WINDOWS_PUBLISHER` there. The last is the
+verified certificate subject, as `Get-AuthenticodeSignature` reports it.
+No private signing key is kept in GitHub.
+
+Dispatch the workflow on `main` with the full release commit SHA. Use the
+successful run ID in `SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`.
+The build gives the page the versioned download and its checksum, and packs
+the same signed bytes in `svrngs-windows-x86_64.tar.gz` for self-update.
+`scripts/release.sh sign` signs the standalone executable and archive with
+the usual release key before publishing to GitHub. `page` publishes setup
+only after those assets are available. Without a Windows run, the page
+offers browser joining on Windows. The unsigned `windows-probe` downloads
+serve testers.
+
+Before publishing the setup page, prove the command on desktop Windows 11
+x64 as a standard user: join a Linux or Mac peer's group from a chat link
+and a short address, open a shared file, rerun without duplicating membership,
+sign out and in, and open from Start. Refuse a tampered download and an
+expired invitation. Record the run under `demo/runs/`.
+
 ## V1.16.0, 1 December 2026
 
 V1.16.0 lets you take back something you lend for a while without changing

@@ -21,6 +21,6 @@ phone’s browser. Add an example app like **Money** to split the pizza bill,
 or share an app from **This computer → Already running here**.
 [Step-by-step setup](docs/guide/start.md)
 
-On Windows x64, [try the native preview](docs/guide/start.md#try-svrngs-on-windows-x64).
+On Windows x64, [set up this PC](docs/guide/start.md#set-up-windows-x64).
 
 [User guide](docs/guide/README.md) · [The model](docs/MODEL.md) · [Local Hosting Inspiration](docs/guide/local-hosting-inspiration.md) · [How it works (diagram)](docs/diagrams/01-group.svg) · [Build an app](docs/guide/build.md) · [Self-host](docs/guide/self-host.md) · [Contribute](CONTRIBUTING.md) · [Release notes](RELEASES.md)

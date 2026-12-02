@@ -18,6 +18,7 @@ import * as acts from './page/acts.js?v=__VERSION__';
 import * as among from './page/among.js?v=__VERSION__';
 import * as ask from './page/ask.js?v=__VERSION__';
 import * as computer from './page/computer.js?v=__VERSION__';
+import { windowsRelease } from './page/windows-release.js?v=__VERSION__';
 import * as door from './page/door.js?v=__VERSION__';
 import * as enter from './page/enter.js?v=__VERSION__';
 import * as index from './page/index.js?v=__VERSION__';
@@ -61,8 +62,8 @@ const page = machine(
   parts,
   parts.first({
     fine: matchMedia('(pointer: fine)').matches,
-    // A Windows computer takes the preview setup path (computer.js).
     windows: /Windows/.test(navigator.userAgent),
+    windowsRelease,
     // iPhone Safari's own: false outside a Home Screen web app, absent in
     // every other browser (web/page/name-form.js `NameForm`), so no lib declares it.
     standalone: /** @type {Navigator & { standalone?: boolean }} */ (navigator).standalone,

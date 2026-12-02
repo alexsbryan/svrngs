@@ -24,7 +24,8 @@ cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc
 .\target\x86_64-pc-windows-msvc\release\svrngs.exe open
 ```
 
-See the [Windows quickstart](docs/guide/start.md#try-svrngs-on-windows-x64)
+The `windows-probe` workflow also uploads an unsigned build for testers.
+See the [Windows quickstart](docs/guide/start.md#set-up-windows-x64)
 for joining a group and reopening the home page.
 
 ## Run the checks

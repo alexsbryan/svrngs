@@ -12,7 +12,7 @@ short name.
 
 - **`svrngs: svrngs runs on Mac and Linux computers, Intel or ARM; this one is … so nothing was installed.`**
   This is the Mac/Linux install script. For Windows x64, follow the
-  [Windows quickstart](start.md#try-svrngs-on-windows-x64). You can also
+  [Windows quickstart](start.md#set-up-windows-x64). You can also
   use your group in the browser: open its link, type your name, press **Join**.
 - **`svrngs: paste the whole line from your group's page, its link included: it says where svrngs comes from.`**
   The line was cut short. Press **Copy** on the page again and paste the
@@ -29,9 +29,10 @@ short name.
   open`. After that, your bookmark works again. To use another browser,
   type `svrngs open --print` and open the address it shows in that
   browser within a minute.
-- **On Windows, the home page didn't open.** In PowerShell from the folder
-  that holds `svrngs.exe`, run `.\svrngs.exe open --print`. Open the address
-  it prints in Edge, Chrome, or Firefox within a minute.
+- **On Windows, the home page didn't open.** Find **svrngs** in Start.
+  To print the address instead, run
+  `& "$env:LOCALAPPDATA\svrngs\svrngs.exe" open --print` in PowerShell.
+  Open the address it prints in your browser within a minute.
 - **``svrngs: svrngs is not running on this computer: start it with `svrngs`, then run this again``**, or the home page doesn't open at all.
   Type `svrngs`: it starts svrngs and opens your home page. Pasting the
   install line again does too, and keeps svrngs running whenever you log in.

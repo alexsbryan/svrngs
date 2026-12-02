@@ -9,6 +9,7 @@
 import { go, no } from '../ui/machine.js?v=__VERSION__';
 import { ComputerLine } from './computer-line.js?v=__VERSION__';
 import { HowItReaches } from './how-it-reaches.js?v=__VERSION__';
+import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Io, Takes } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Wants } from './enter.js?v=__VERSION__' */
@@ -44,7 +45,7 @@ export const takes = {
   // The line asked for, its token, and a native arrival's name and
   // destination, carried to `where` as asked.
   offer: (state, { type, ...asked }) =>
-    state.fine && /^[A-Za-z0-9_-]*$/.test(asked.token)
+    (lines(state) || windowsSetup(state)) && /^[A-Za-z0-9_-]*$/.test(asked.token)
       ? go(state, {}, {}, { run: 'where', ...asked, failed: 'failed' })
       : no(state, 'no line offered: not a computer, or not a token'),
   // A link into a lend on a computer keeping no group here, its person's
@@ -60,10 +61,8 @@ export const takes = {
     const joined = token ? 'joins' : 'founds';
     const installs = name !== undefined ? 'installs' : joined;
     /** @type {Fields['line']} */
-    const told = lines(state) ? [installs, install] : ['windows', token ? address : ''];
-    /** @type {Fields['line']} */
-    const line = href ? ['opens', href] : told;
-    return go(state, { offer: 'offered' }, { line });
+    const told = lines(state) ? [installs, install] : ['windows', address];
+    return go(state, { offer: 'offered' }, { line: href ? ['opens', href] : told });
   },
 };
 
