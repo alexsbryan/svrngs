@@ -100,7 +100,10 @@ awake computer unanswered, slower than node.rs `ANSWER_WITHIN` (3 s) as
 one is now and then on a loaded host, judges nothing of it: it is read
 again, three reads at most, and then the claim it stands for is said
 could-not-judge (scale.rs `judged_read`), never failed. Unheard, refused
-and older are answers, so a read naming them is judged. So with a lone
+and older are answers, so a read naming them is judged. W3's reads about
+the woken computer and W4's about the lender still ask the whole group,
+but only that computer's silence leaves their claim unjudged (`reads_about`).
+So with a lone
 round that reached fewer awake computers than it dialled, a dial past
 dial.rs `DIAL_WITHIN` (scale.rs `dials_missed`; each recorded one read
 `unreachable` exactly its asleep), and with the browser's home page,

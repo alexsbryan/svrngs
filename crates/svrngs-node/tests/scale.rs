@@ -1213,6 +1213,7 @@ async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends)
         "asks": asks,
         "answered": asks.map(|a| a - unlisted),
         "unheard": u.unheard.len(), "unanswered": u.unanswered.len(),
+        "unanswered_people": u.unanswered,
         "refused": u.refused.len(), "older": u.older.len(),
         "lent": lends.lent.len(),
         "bytes": after.0 - w.0, "conns": after.1 - w.1,
@@ -1295,24 +1296,35 @@ async fn judged_read(
     Err(last)
 }
 
-/// A read by each of `readers` at once, each asked again by itself
-/// ([`judged_read`]) while an awake computer is `unanswered`: every one
-/// judged, or the readers none of whose reads was.
-async fn judged_reads(
+/// Every reader asks the whole group, but W3 and W4 judge what it learns
+/// about one computer. A silent third computer cannot undo that answer.
+async fn reads_about(
     nodes: &[Node],
-    awake: &[bool],
     readers: &[usize],
+    subject: usize,
 ) -> Result<Vec<Lends>, Vec<usize>> {
+    let who = person(subject);
+    let actor = actor_of(&signing(subject as u8 + 1));
+    for &r in readers {
+        assert!(
+            nodes[r].rail().standing_anywhere(&actor).is_some(),
+            "reader {r} must know {who} to ask it"
+        );
+    }
     let reads = n0_future::join_all(readers.iter().map(|&r| nodes[r].lends())).await;
     let (mut judged, mut unjudged) = (Vec::new(), Vec::new());
-    for (&r, lends) in readers.iter().zip(reads) {
-        if heard_awake(&lends, awake) {
-            judged.push(lends);
-            continue;
+    let silent = |lends: &Lends| lends.unlisted.unanswered.iter().any(|n| n.person == who);
+    for (&r, mut lends) in readers.iter().zip(reads) {
+        for _ in 1..READS {
+            if !silent(&lends) {
+                break;
+            }
+            lends = nodes[r].lends().await;
         }
-        match judged_read(nodes, awake, r).await {
-            Ok((_, lends)) => judged.push(lends),
-            Err(_) => unjudged.push(r),
+        if silent(&lends) {
+            unjudged.push(r);
+        } else {
+            judged.push(lends);
         }
     }
     if unjudged.is_empty() {
@@ -1847,7 +1859,7 @@ async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
     let readers: Vec<usize> = (0..GROUP_OF)
         .filter(|&i| awake[i] && i != sleeper)
         .collect();
-    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let reads = reads_about(&nodes, &readers, sleeper).await;
     let p = person(sleeper);
     let missed: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
         .filter(|(_, l)| unlisted_names(l, &p))
@@ -1871,7 +1883,7 @@ async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
     }
     if let Err(readers) = reads {
         return unjudged::unjudged(&format!(
-            "W3: {READS} reads by each of {readers:?} had an awake computer unanswered, so \
+            "W3: {READS} reads by each of {readers:?} had the woken computer unanswered, so \
              whether they list the woken computer is not judged"
         ));
     }
@@ -1931,7 +1943,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
         |l: &Lends| (l.lent.iter()).any(|x| x.key == key && x.offered.name.as_str() == "film");
     lend_film(dirs[lender].path());
     let lent = step(&nodes, &awake, &[lender], "lender").await;
-    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let reads = reads_about(&nodes, &readers, lender).await;
     let unseen: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
         .filter(|(_, l)| !shown(l))
         .map(|(&r, _)| r)
@@ -1945,7 +1957,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
     let lent_missed = dials_missed(&lent, &awake, lender);
     let ended = step(&nodes, &awake, &[lender], "lender").await;
     let ended_missed = dials_missed(&ended, &awake, lender);
-    let reads = judged_reads(&nodes, &awake, &readers).await;
+    let reads = reads_about(&nodes, &readers, lender).await;
     let p = person(lender);
     let unheard: Vec<usize> = (readers.iter().zip(reads.as_deref().unwrap_or_default()))
         .filter(|(_, l)| unlisted_names(l, &p))
@@ -1994,7 +2006,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
     }
     if let Some(readers) = unseen_unjudged.or(reads.err()) {
         return unjudged::unjudged(&format!(
-            "W4: {READS} reads by each of {readers:?} had an awake computer unanswered, so \
+            "W4: {READS} reads by each of {readers:?} had the lender unanswered, so \
              whether they show the lend, or its end, is not judged"
         ));
     }
