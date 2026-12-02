@@ -3273,18 +3273,20 @@ only the system gives ports 80 and 443, it prints a system unit for whoever
 runs the server to install as root, and installs none.
 
 **Windows x64 setup.** The release page offers a PowerShell command only
-when the release build has pulled the successful Authenticode run for
-that exact commit. The command checks the downloaded bytes and Windows
-publisher before running them. Download location and checksum come
-from the release, not the invitation. The command keeps the executable
+when the release build has pulled the successful Windows build for that
+exact commit. The preview uses the project's signed release manifest.
+The command checks the executable against the release page's SHA-256
+before running it. Windows may still refuse it because the executable
+has no Authenticode signature. Download location and checksum come from
+the release, not the invitation. The command keeps the executable
 in `%LOCALAPPDATA%\svrngs`; its `setup` verb holds the setup lock, keeps
 the current user's sign-in task and Start shortcut, and uses the existing
 join route. The task starts now and at sign-in under `conhost --headless`.
 It starts the new executable after a successful update; Stop still ends
 the task. The welcome destination is the ID of the group that answered
 the join. `home::opened` hands the welcome address and shared folders to
-the Windows shell. The update tarball holds the same Authenticode-signed
-executable as the direct download.
+the Windows shell. The update tarball holds the same executable as the
+direct download; the release key signs both.
 
 **A computer updates only from a signed release.** `svrngs update`, and the
 home page's offer, which makes the same check (`crates/svrngs-node/src/update.rs`

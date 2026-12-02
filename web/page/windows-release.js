@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// An unsigned site build has no Windows setup command. The release build
-// replaces null with the exact signed payload and its public download.
+// A site without a Windows release has no setup command. Release staging
+// supplies the public download and checksum for the exact build.
 /** @type {string | null} */
 export const windowsRelease = null;
 

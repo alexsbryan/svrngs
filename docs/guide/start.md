@@ -51,10 +51,10 @@ type the long one.
 
 Open `https://group.svrnme.sh/` and choose **Copy Windows setup command**.
 Open PowerShell from Start, paste the command, and press Enter. It checks
-the publisher’s signature, installs for your Windows account, and opens
-your svrngs home page. Choose **Make a group**. No GitHub account or administrator
-access is needed. If setup isn’t offered, that page has no signed Windows
-release; you can still join a friend's invitation in your browser.
+the download against the release checksum, installs for your Windows account,
+and opens your svrngs home page. Choose **Make a group**. No GitHub account
+or administrator access is needed. If Windows blocks the preview or setup
+isn’t offered, you can still join a friend's invitation in your browser.
 
 svrngs starts when you sign in. Find **svrngs** in Start to reopen your
 home page. Shared files open in File Explorer. **Folder location** shows

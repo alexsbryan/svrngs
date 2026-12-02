@@ -14,7 +14,7 @@ const SAYS = {
     'To make your group, paste this line in a terminal on your computer: it gets svrngs and opens your home page, where you make your group and invite people to it.',
   opens:
     'Copy this link, open your svrngs home page, and paste it under “Open a link from your group”: it opens there. If svrngs is not on this computer, open the link on your phone.',
-  windows: 'Open PowerShell from Start, paste the setup command, and press Enter.',
+  windows: 'Open PowerShell from Start, paste and press Enter. Windows may block this preview.',
 };
 
 const WORDS = { copy: 'Copy', copied: 'Copied', unwritten: 'Select the line and copy it' };

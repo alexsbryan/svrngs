@@ -69,25 +69,22 @@ meets() {
   esac
 }
 
-# The release-only workflow returns Authenticode-verified bytes. Pack those
-# same bytes for self-update and pin the standalone file in the page.
+# The release uses one Windows build: pack it for self-update and pin the
+# standalone download in the page. The release key signs both in sign().
 windows() {
   local run="$1" out="$2" exe=svrngs-windows-x86_64.exe archive=svrngs-windows-x86_64.tar.gz
-  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq '[.path,.head_branch,.event,.conclusion]|join(" ")')" \
-      = ".github/workflows/windows-release.yml main workflow_dispatch success" ] ||
-    stop "Windows signing run $run did not succeed on main"
-  gh run download "$run" --name "signed-windows-$COMMIT" --dir "$out"
+  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq '[.path,.head_branch,.event,.conclusion,.head_sha]|join(" ")')" \
+      = ".github/workflows/windows-release.yml main workflow_dispatch success $COMMIT" ] ||
+    stop "Windows build $run did not succeed on main for this release commit"
+  gh run download "$run" --name windows-x86_64 --dir "$out"
   tar -czf "$out/$archive" -C "$out" svrngs.exe
   mv "$out/svrngs.exe" "$out/$exe"
-  python3 - "$out" "$COMMIT" "$TAG" "$exe" "$archive" <<'PY'
-import base64, hashlib, json, sys
+  python3 - "$out" "$TAG" "$exe" "$archive" <<'PY'
+import hashlib, json, sys
 from pathlib import Path
 
-out, commit, tag, exe, archive = sys.argv[1:]
+out, tag, exe, archive = sys.argv[1:]
 out = Path(out)
-build = json.loads((out / "build.json").read_text(encoding="utf-8-sig"))
-if build["commit"] != commit or not build["publisher"]:
-    sys.exit("Windows signing run named another commit or no publisher")
 
 def digest(name):
     with (out / name).open("rb") as payload:
@@ -96,8 +93,7 @@ def digest(name):
 lines = Path("web/install-windows.ps1").read_text().splitlines()
 script = " ".join(line.strip() for line in lines if not line.lstrip().startswith("#"))
 url = f"https://github.com/alexsbryan/svrngs/releases/download/{tag}/{exe}"
-publisher = base64.b64encode(build["publisher"].encode()).decode()
-command = f"& {{ {script} }} '{url}' '{digest(exe)}' '{publisher}' '{digest(archive)}'"
+command = f"& {{ {script} }} '{url}' '{digest(exe)}' '{digest(archive)}'"
 (out / "setup.json").write_text(json.dumps(command))
 PY
 }
@@ -125,7 +121,7 @@ build() {
   if [ -n "$staged" ]; then
     mv "$staged"/svrngs-windows-x86_64.* "$SITE/get/"
     (cd "$SITE/get" && shasum -a 256 svrngs-windows-x86_64.* >>SHA256SUMS)
-    rm "$staged"/{build,setup}.json
+    rm "$staged/setup.json"
     rmdir "$staged"
   fi
   cp web/vercel.json "$SITE/vercel.json"
@@ -203,6 +199,7 @@ page() {
   gpg --homedir "$KEYRING" --batch --verify "$SITE/get/SHA256SUMS.sig" "$SITE/get/SHA256SUMS" 2>/dev/null \
     || stop "$SITE/get/SHA256SUMS has no valid signature by the release key (svrngs-release-key.asc) beside it, so it is not published: every svrngs would refuse the update. Sign it first: scripts/release.sh sign"
   if [ -f "$SITE/get/svrngs-windows-x86_64.exe" ]; then
+    (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
     gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
     cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
       stop "the public Windows executable does not match what the page offers"

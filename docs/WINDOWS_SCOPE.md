@@ -145,10 +145,9 @@ never travel between computers, and `Approved` is lender-local.
   the Mac — or cargo-xwin, the operator's toolchain call).
   `web/install.sh` gains an `install.ps1` twin spelling the same
   `RELEASE_FILE`; `update.rs`'s sums line takes the new tarball name.
-  Signing: darwin builds are signed and notarized today; Windows
-  unsigned means SmartScreen's first-run warning — an Authenticode
-  certificate costs money yearly and is the operator's, with "ship
-  unsigned, say so on the page" a real option.
+  For the preview the svrngs release key signs the download and archive.
+  The executable has no Authenticode signature, so SmartScreen may warn
+  and Smart App Control may block it. See [Signing Windows](../RELEASES.md#signing-windows).
 - The gate: `check.sh` is bash with `lockf`, `ulimit`, `caffeinate` —
   macOS-shaped, and there is no CI to extend. The Windows tier is its
   own runner on the VM (a small `windows-check` step-set: the reader's
@@ -257,8 +256,9 @@ Each in plain words, with what each choice changes:
 3. **The budget**: product +395–660 against `.` 23,102, incremental
    per row after the share-binding landing; and whether `.ps1` joins
    the counted kinds (consistency says yes).
-4. **Signing**: Authenticode (yearly cost, no SmartScreen warning)
-   or unsigned with the warning said on the page.
+4. **Signing**: the preview uses the svrngs release key. An Authenticode
+   signature can satisfy Smart App Control but does not guarantee a
+   warning-free first download.
 5. **The toolchain**: build the Windows release on the VM (simple,
    slow, honest) or cargo-xwin from the Mac (fast, one more moving
    part).

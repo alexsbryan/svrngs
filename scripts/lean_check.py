@@ -1553,10 +1553,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # after reusing the node's join and the release archive instead of a second
 # installer program. Issue #6: +758 drawn, +42 left. Sharing the invite
 # name and button paths cuts two JavaScript lines. Caps one past.
+# The early Windows preview drops the external signer and its manifest;
+# GitHub gives the run's commit directly. Three lines go back to #6:
+# +755 drawn, +45 left. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 31204,
+    ".": 31201,
 
     "js": 9179,
 

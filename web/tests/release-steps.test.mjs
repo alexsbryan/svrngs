@@ -196,22 +196,22 @@ test('build refuses a release tree with changes of its own, and builds nothing',
 
 test('Windows release setup and update use the executable from the verified run for this commit', (t) => {
   const f = fixture(t);
-  const executable = 'signed payload fixture';
+  const executable = 'Windows release fixture';
   f.env.SVRNGS_WINDOWS_RUN = '73';
   const gh = join(f.at, 'bin/gh');
-  const artifact = (commit) => `#!/bin/sh
+  const artifact = (head) => `#!/bin/sh
 case "$1" in
-  api) echo ".github/workflows/windows-release.yml main workflow_dispatch success" ;;
-  run) [ "$3" = 73 ] && [ "$5" = signed-windows-${f.prepare} ] || exit 1
-       printf '%s' '${executable}' >"$7/svrngs.exe"
-       printf '%s' '{"commit":"${commit}","publisher":"CN=Release Test"}' >"$7/build.json" ;;
+  api) case "$4" in *head_sha*) head=' ${head}';; esac
+       echo ".github/workflows/windows-release.yml main workflow_dispatch success$head" ;;
+  run) [ "$3" = 73 ] && [ "$5" = windows-x86_64 ] || exit 1
+       printf '%s' '${executable}' >"$7/svrngs.exe" ;;
   *) exit 1 ;;
 esac
 `;
   writeFileSync(gh, artifact(f.after));
   const wrong = f.release('build');
   assert.equal(wrong.status, 1, wrong.stderr);
-  assert.match(wrong.stderr, /named another commit/);
+  assert.match(wrong.stderr, /did not succeed on main for this release commit/);
 
   writeFileSync(gh, artifact(f.prepare));
   const built = f.release('build');
