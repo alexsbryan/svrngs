@@ -125,7 +125,9 @@ if [ "$os" = darwin ]; then
   # bootout returns before launchd lets go, and until then a bootstrap fails
   # with 5. No limit: launchd ends a service, and Give (ExitTimeOut 0) finishes.
   stop() { launchctl bootout "gui/$(id -u)/$label" 2>/dev/null && while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; do sleep 0.1; done; }
-  load() { launchctl bootstrap "gui/$(id -u)" "$kept"; }
+  # Bootstrapping a job launchd already has is an I/O error (5), which the
+  # cleanup after a start that failed would report as if the install broke.
+  load() { launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 || launchctl bootstrap "gui/$(id -u)" "$kept"; }
 else
   at() { kept="$HOME/.config/systemd/user/$unit.service"; }
   stop() { systemctl --user is-active --quiet $unit.service && systemctl --user stop $unit.service; }
@@ -184,10 +186,7 @@ restart=""
 cleanup() {
   status=$?
   trap - EXIT
-  if [ -n "$restart" ]; then
-    say "Restarting $unit after the interrupted installation. You can retry the same installation line."
-    load || status=1
-  fi
+  [ -z "$restart" ] || { say "Restarting $unit after the interrupted installation. You can retry the same installation line."; load || status=1; }
   rm -rf "$tmp"
   exit "$status"
 }
@@ -346,16 +345,20 @@ EOF
   say "$unit runs now, and whenever you log in ($kept)."
 }
 [ -z "$relay" ] || { keep; exit 0; }
+# An entry this line stopped above is written again to the program just
+# put here: one left naming a build that is gone, as an update from a
+# checkout leaves it, would otherwise be kicked and fail with launchd's 78.
+[ -z "$restart" ] || keep
 # The home page opened: `svrngs open` asks svrngs for it as any program
 # asks it, with the token beside the address svrngs writes to its data and
 # keeps at each start after (start-address, give-token). Where svrngs does
 # not run, `open` starts it. Installed by this line (the release kept
 # above), the first time it also keeps svrngs running whenever this person
 # logs in and puts its opener in their Applications, or their applications
-# menu on Linux, saying so; an entry this line stopped above, it loads
-# (crates/svrngs/src/login.rs, the same code a package's svrngs runs).
-# It waits for svrngs by what svrngs is doing, saying so as it goes, and
-# says why if it stops (cli.rs `up`): the one wait, so none is here.
+# menu on Linux, saying so (crates/svrngs/src/login.rs, the same code a
+# package's svrngs runs). It waits for svrngs by what svrngs is doing,
+# saying so as it goes, and says why if it stops (cli.rs `up`): the one
+# wait, so none is here.
 said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination")" || exit
 restart=""
 # Give's program, asked for: `give keep` beside svrngs, waited for as it

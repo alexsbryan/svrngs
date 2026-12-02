@@ -1556,10 +1556,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The early Windows preview drops the external signer and its manifest;
 # GitHub gives the run's commit directly. Three lines go back to #6:
 # +755 drawn, +45 left. Cap one past.
+# The operator's +46 for pasting an invitation into the installed home
+# page (2026-12-02, "Approved"). The pass reused the kept-file reader
+# and Axum's bounded body reader, and shares the resolver endpoint, phrase
+# check and HTTP client with publication. What remains is the short-address
+# lookup and the handoff of the reviewed invitation to Join. The cap one past.
+# Merging main adds that +46 beside the existing Windows draw from #6.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 31201,
+    ".": 31247,
 
     "js": 9179,
 

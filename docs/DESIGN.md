@@ -44,6 +44,9 @@ computers that lend: *join once from the chat link; everything your group
 lends has an address that never changes; bookmark it on your phone or your
 laptop, and it opens* (svrn-docs `rings/current/IN_THE_BROWSER.md`; §3,
 "Lent apps", call 1). Nothing is installed on a phone.
+Twenty-five is the design point; the
+[group-scale run](../demo/runs/group-scale/2026-12-01/README.md) records the
+measurements at 25 and above.
 
 **For developers:** *anything you can run on localhost, you can share with
 your group.* The group is the platform. An app gets three things and needs
@@ -1630,11 +1633,18 @@ the resolver is unavailable and survive reload and restart, and a closing,
 closed or ended invitation's link is never shown again. The resolver's native mutation contract and
 fake-resolver proof are in `demo/runs/onboarding/2026-11-04-native/README.md`.
 The resolver endpoint is the one the host's `join-resolver` file names, else
-svrngs's own, `https://join.svrnme.sh/` (`publication.rs` `resolver`):
+svrngs's own, `https://join.svrnme.sh/` (`publication.rs` `resolver_at`):
 batteries included, never the only choice, and a file there that cannot be
 read is said, never passed over for ours. The native status includes the short address at that resolver's
 origin; the browser never constructs a distribution origin from it. The
-group's link machine and view (`home/page/group-link.js` and
+**Join a group** box on a computer accepts the full invitation, the short
+address on svrngs's resolver or the one configured here, and the address
+the short link opened (with `&native`). Only the short address needs a
+resolver lookup, through the same bounded client. The box submits the
+resolved invitation when the person confirms, so a short address
+changing after review cannot change what they join.
+
+The group's link machine and view (`home/page/group-link.js` and
 `group-links.js`) offer **Invite people**: one invitation, shown three ways,
 its link to paste in a chat and the large short address to read aloud, each
 with Copy, and the link's QR code, named for a screen reader, which a phone

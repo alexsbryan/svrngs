@@ -19,8 +19,8 @@ import { get, post } from './routes.js?v=__VERSION__';
 /**
  * What a link is for, as the computer that sent it says (home.rs
  * `asked`): the group's name, and whom it joins as, `null` when the
- * person names themselves.
- * @typedef {[group: string, person: string | null]} For
+ * person names themselves, and the invitation that was checked.
+ * @typedef {[group: string, person: string | null, invitation: string]} For
  */
 
 /**
@@ -82,13 +82,12 @@ export const who = (state) => state.for?.[1] ?? state.person.trim();
 export const JOIN = (home) => ({
   states: { join: ['typing', 'checking', 'checked', 'refused', 'joining', 'keeping'] },
   io: {
-    check: ({ link, n: serial }) =>
-      get(`/join?${new URLSearchParams({ link })}`).then((answer) => ({
-        type: 'checked',
-        n: serial,
-        for: answer,
-        why: answer[0],
-      })),
+    check: async ({ link, n }) => {
+      const [group, person, invitation = link] = await get(
+        `/join?${new URLSearchParams({ link })}`,
+      );
+      return { type: 'checked', n, for: [group, person, invitation], why: group };
+    },
     join: ({ link, person }) =>
       // The group joined, as whom, `null` when it was in already, and why
       // its folder could not be made, `null` when it was (home.rs `join`).
@@ -114,20 +113,21 @@ export const JOIN = (home) => ({
       case 'typed': {
         if (message.field === 'person') return go(state, {}, { person: message.value });
         const link = message.value.trim();
+        const [asked, serial] = ask(state, 'link');
         if (link.startsWith('svrngs://borrow/'))
           return go(
             state,
             { join: 'keeping' },
-            { link, for: undefined, why: 'Keeping the link on this computer…' },
+            { link, asked, for: undefined, why: 'Keeping the link on this computer…' },
             { run: 'keep', link, failed: 'unjoined' },
           );
-        const [asked, serial] = ask(state, 'link');
         return go(
           state,
           { join: 'checking' },
           {
             link: message.value,
             asked,
+            for: undefined,
             why: 'Asking the computer that sent it what it is for…',
           },
           { run: 'check', link: message.value, n: serial, failed: 'refused' },
@@ -145,7 +145,7 @@ export const JOIN = (home) => ({
           state,
           { join: 'joining' },
           {},
-          { run: 'join', link: state.link, person: who(state), failed: 'unjoined' },
+          { run: 'join', link: state.for[2], person: who(state), failed: 'unjoined' },
         );
       case 'joined':
         return go(state, FIRST.at, FIRST);

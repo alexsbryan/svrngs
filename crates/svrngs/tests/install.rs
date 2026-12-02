@@ -390,7 +390,13 @@ fn holding(home: &Path) -> String {
 /// naming the svrngs in `~/.local/bin` over `~/.svrngs`, then started by the
 /// stub as launchd or systemd starts it.
 fn kept_at_login(home: &Path, linux: bool) {
-    let (run, dir) = (home.join(".local/bin/svrngs"), home.join(".svrngs"));
+    kept_at_login_as(home, linux, &home.join(".local/bin/svrngs"));
+}
+
+/// [`kept_at_login`] with the program its entry names, `run`: a build that
+/// is gone is what an entry left by a checkout names.
+fn kept_at_login_as(home: &Path, linux: bool, run: &Path) {
+    let dir = home.join(".svrngs");
     let (run, dir) = (run.display(), dir.display());
     let (kept, text, load) = match linux {
         false => (
@@ -629,6 +635,16 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
     );
     assert!(said.contains(&address), "not said: {address}\n{said}");
 
+    // The first line started svrngs by hand. Stop it, and keep the
+    // installed one at login under a path that is gone, as a computer that
+    // ran the line from a checkout has it: the second line stops that
+    // entry, joins, and must write the entry again to the program it just
+    // put here, or `svrngs open` kicks the gone build and launchd says 78.
+    let _ = std::process::Command::new("kill")
+        .arg(holding(home.path()))
+        .status();
+    kept_at_login_as(home.path(), false, &home.path().join(".local/bin/gone"));
+
     let again = paste(port, &link, home.path(), None).await;
     let said = String::from_utf8_lossy(&again.stdout);
     assert!(
@@ -637,13 +653,22 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
         String::from_utf8_lossy(&again.stderr)
     );
     for line in [
-        "Stopped the svrngs running here, to update it.".to_string(),
+        "Stopped svrngs, to update it.".to_string(),
         format!("Updated svrngs in {}.", bin.display()),
         "You're in house already, on this computer.".to_string(),
         address,
     ] {
         assert!(said.contains(&line), "not said again: {line}\n{said}");
     }
+    let kept = std::fs::read_to_string(
+        home.path()
+            .join("Library/LaunchAgents/sh.svrnme.svrngs.plist"),
+    )
+    .unwrap();
+    assert!(
+        kept.contains(&format!("<string>{}/svrngs</string>", bin.display())),
+        "the entry still names another program: {kept}"
+    );
 
     let id = seed.id();
     let file = sam.rail().group_dir(&id).unwrap().join("ring_oplog.jsonl");

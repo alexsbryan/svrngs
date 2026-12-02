@@ -18,14 +18,15 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { given, ledger, read } from './owed.mjs';
 
 const APPS = new URL('../../../apps/', import.meta.url);
 
 // A document of plain objects, as much of one as the apps' pages touch:
 // elements and words, attributes, `dataset`, `hidden`, properties set by
-// `Object.assign`, and listeners a law fires (`press`, `change`).
+// `Object.assign`, listeners a law fires (`press`, `change`), and a form's
+// fields: what each holds, read by `FormData`, and put back by `reset`.
 class Words {
   constructor(data) {
     Object.assign(this, { nodeType: 3, data, parentNode: null });
@@ -46,8 +47,6 @@ class Element {
       dataset: {},
       listeners: {},
     });
-    // An input nobody has typed in reads as the empty string.
-    if (name === 'input') this.value = '';
   }
   get id() {
     return this.attributes.id ?? '';
@@ -67,6 +66,13 @@ class Element {
   set hidden(on) {
     if (on) this.attributes.hidden = '';
     else delete this.attributes.hidden;
+  }
+  // What a field holds: what was last put in it, or else what it began with.
+  get value() {
+    return this.held ?? this.defaultValue ?? this.attributes.value ?? '';
+  }
+  set value(value) {
+    this.held = String(value);
   }
   get textContent() {
     return this.childNodes.map((child) => child.textContent).join('');
@@ -110,41 +116,15 @@ class Element {
   contains(other) {
     return other === this || under(this).includes(other);
   }
-  // A form's fields as they were drawn.
+  // A form's fields as they began: a tick keeps its value and loses its
+  // tick, any other field holds what it began with.
   reset() {
-    for (const field of under(this)) if (field.localName === 'input') field.value = '';
+    for (const field of fields(this)) {
+      if (ticked(field)) field.checked = field.defaultChecked ?? false;
+      else delete field.held;
+    }
   }
 }
-
-// A form's named fields as a browser's FormData reads them: each input's
-// value, a box only while it is ticked. `new FormData()` holds nothing.
-class Fields {
-  constructor(form) {
-    this.all = (form ? under(form) : [])
-      .filter((el) => el.name && (el.type !== 'checkbox' || el.checked))
-      .map((el) => [el.name, el.value ?? '']);
-  }
-  entries() {
-    return this.all.values();
-  }
-  values() {
-    return this.all.map(([, value]) => value).values();
-  }
-  get(name) {
-    return this.all.find(([key]) => key === name)?.[1] ?? null;
-  }
-  getAll(name) {
-    return this.all.filter(([key]) => key === name).map(([, value]) => value);
-  }
-}
-
-// The form a button submits: the one it is in, unless it is `type=button`.
-const submits = (el) => {
-  if (el.localName !== 'button' || el.type === 'button') return null;
-  let at = el.parentNode;
-  while (at && at.localName !== 'form') at = at.parentNode;
-  return at;
-};
 
 // Every element under `root`, in the order a reader meets them.
 const under = (root) =>
@@ -168,6 +148,30 @@ const matches = (selector) => {
       want === undefined ? value(el, name) !== undefined : value(el, name) === want,
     );
 };
+
+// A form's fields, in the order a reader meets them.
+const fields = (form) =>
+  under(form).filter((el) => ['input', 'select', 'textarea'].includes(el.localName));
+// What a page set on an element, as a property or in its markup.
+const set = (el, name) => el[name] ?? el.getAttribute(name);
+const ticked = (field) => ['checkbox', 'radio'].includes(set(field, 'type'));
+
+// `FormData` over a stand-in form: each named field's value, a tick's only
+// while it is ticked, as a browser gathers them. Node's own takes no form,
+// and is put back once this file's laws have run.
+const NodeFormData = globalThis.FormData;
+class FormFields extends NodeFormData {
+  constructor(form) {
+    super();
+    for (const field of form ? fields(form) : []) {
+      const name = set(field, 'name');
+      if (name && (!ticked(field) || field.checked)) this.append(name, field.value);
+    }
+  }
+}
+after(() => {
+  globalThis.FormData = NodeFormData;
+});
 
 const VOID = new Set(['input', 'meta', 'link', 'br', 'img']);
 
@@ -221,11 +225,14 @@ async function open(dir, origin, answer, kept = new Map()) {
   document.createElement = (name) => new Element(name);
   const window = { addEventListener: () => {} };
   const interval = globalThis.setInterval;
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
   Object.assign(globalThis, {
     document,
     window,
+    // Where the page was opened, read as it loads (apps/events/index.js,
+    // `focused`).
     location: new URL(origin),
-    FormData: Fields,
+    FormData: FormFields,
     localStorage: {
       getItem: (key) => kept.get(key) ?? null,
       setItem: (key, value) => kept.set(key, String(value)),
@@ -252,6 +259,8 @@ async function open(dir, origin, answer, kept = new Map()) {
     await import(new URL(`${dir}/index.js?page=${++loads}`, APPS).href);
   } finally {
     globalThis.setInterval = interval;
+    if (location) Object.defineProperty(globalThis, 'location', location);
+    else delete globalThis.location;
   }
   Object.assign(page, {
     document,
@@ -268,14 +277,30 @@ async function open(dir, origin, answer, kept = new Map()) {
       assert.ok(el, `nothing to fill: ${selector}`);
       el.value = value;
     },
-    // A button or link pressed, by its selector and the words it holds.
+    // A button or link pressed, by its selector and the words it holds. A
+    // button in a form submits it, as a browser does, unless it is a
+    // `type=button` or its click was prevented.
     press: (selector, holding = '') => {
       const el = page.all(selector).find((at) => words(at).includes(holding));
       assert.ok(el, `nothing to press: ${selector} holding ${holding}`);
-      const event = { type: 'click', target: el, preventDefault() {} };
-      el.onclick?.(event);
-      for (const listener of el.listeners.click ?? []) listener(event);
-      submits(el)?.onsubmit?.({ type: 'submit', target: submits(el), preventDefault() {} });
+      const fire = (target, type) => {
+        const event = {
+          type,
+          target,
+          defaultPrevented: false,
+          preventDefault() {
+            event.defaultPrevented = true;
+          },
+        };
+        target[`on${type}`]?.(event);
+        for (const listener of target.listeners[type] ?? []) listener(event);
+        return event;
+      };
+      const clicked = fire(el, 'click');
+      let form = el.parentNode;
+      while (form && form.localName !== 'form') form = form.parentNode;
+      const submits = el.localName === 'button' && (set(el, 'type') ?? 'submit') === 'submit';
+      if (form && submits && !clicked.defaultPrevented) fire(form, 'submit');
       return page.settle();
     },
     // A file chosen in an `<input type=file>`.
@@ -362,10 +387,15 @@ test('Events, carried, posts ada’s party as hers and says she’s coming', asy
   page.fill('#when', 'Saturday');
   page.fill('#where', 'Elm Street');
   await page.press('#post');
-  assert.ok(page.said().includes('Saturday · Elm StreetYou host it.'), page.said());
-  assert.ok(page.said().includes('Nobody has said they’re coming yet.'), page.said());
-  await page.press('button', 'I’m coming');
+  assert.deepEqual(page.text('section h2'), ['a party']);
+  assert.deepEqual(page.text('section p').slice(0, 3), [
+    'Saturday · Elm Street',
+    'You host it.',
+    'Nobody has said they’re coming yet.',
+  ]);
+  await page.press('section button', 'I’m coming');
   assert.ok(page.said().includes('Coming: you.'), page.said());
+  assert.ok(page.said().includes('You’re coming.'), page.said());
   const posted = page.asked.filter(([method]) => method === 'POST').map(([, , sent]) => sent.op);
   assert.deepEqual(
     posted.map(({ kind, what, when, where }) => ({ kind, what, when, where })),

@@ -11,7 +11,10 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use reqwest13::{Client, Url};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::Path;
 
 const RECEIPT: &str = "publication.json";
 const UNAVAILABLE: &str =
@@ -111,13 +114,55 @@ fn qr(link: &str) -> Option<serde_json::Value> {
 /// none: batteries included, and never the only choice.
 const RESOLVER: &str = "https://join.svrnme.sh/";
 
-/// The resolver this computer's `join-resolver` file names, `named`, else
-/// svrngs's own: a file that is there and cannot be read is said, never
-/// passed over for ours.
-fn resolver(named: std::io::Result<String>) -> Result<String, Fault> {
-    match named {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(RESOLVER.into()),
-        named => named.map_err(fault),
+/// An absent `join-resolver` uses ours; an unreadable one is an error.
+fn resolver_at(root: &Path) -> Result<Url, Fault> {
+    let named = crate::group::kept(&root.join("join-resolver")).map_err(fault)?;
+    let url = Url::parse(named.as_deref().unwrap_or(RESOLVER).trim()).map_err(fault)?;
+    let local = matches!(url.host_str(), Some("127.0.0.1" | "[::1]"));
+    if !(url.scheme() == "https" || url.scheme() == "http" && local)
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(fault("resolver must use HTTPS (HTTP only on loopback)"));
+    }
+    Ok(url)
+}
+
+/// Resolve only short addresses from the release's resolver or the one
+/// this computer has configured. The full invitation needs no lookup.
+pub(crate) async fn resolve(root: &Path, address: &str) -> Result<Option<String>, String> {
+    let address = address.trim();
+    let Some((origin, _)) = address
+        .rsplit_once('/')
+        .filter(|(_, phrase)| issued_phrase(phrase))
+    else {
+        return Ok(None);
+    };
+    if origin != RESOLVER.trim_end_matches('/')
+        && !resolver_at(root).is_ok_and(|url| url.origin().ascii_serialization() == origin)
+    {
+        tracing::debug!(target: "publication", "publication: no short lookup — address is not at a known resolver");
+        return Ok(None);
+    }
+    let unread =
+        || "Couldn’t check that short address. Try again or paste the full invitation.".to_owned();
+    let reply = async {
+        let response = client()?.get(address).send().await.map_err(fault)?;
+        Ok::<_, Fault>((response.status(), read(response).await?))
+    }
+    .await;
+    tracing::debug!(target: "publication", answered = reply.is_ok(), "publication: short lookup finished");
+    let (status, reply) = reply.map_err(|_| unread())?;
+    tracing::debug!(target: "publication", %status, open = reply["state"] == "open", "publication: short lookup answered");
+    if !status.is_success() || reply["state"] != "open" {
+        return Err(reply["message"].as_str().map_or_else(unread, str::to_owned));
+    }
+    let token = reply["token"].as_str().ok_or_else(unread)?;
+    match reply.get("page") {
+        Some(Value::String(page)) => Ok(Some(format!("{page}#{token}"))),
+        Some(Value::Null) => Ok(Some(token.to_owned())),
+        _ => Err(unread()),
     }
 }
 
@@ -165,18 +210,7 @@ async fn change(host: &Host, q: &Request, closing: bool) -> Result<serde_json::V
             }
             _ if closing => return Err(Fault("no publication to close".into())),
             _ => {
-                let resolver = resolver(std::fs::read_to_string(
-                    host.rail.root().join("join-resolver"),
-                ))?;
-                let url = reqwest13::Url::parse(resolver.trim()).map_err(fault)?;
-                let local = matches!(url.host_str(), Some("127.0.0.1" | "[::1]"));
-                if !(url.scheme() == "https" || url.scheme() == "http" && local)
-                    || url.fragment().is_some()
-                    || !url.username().is_empty()
-                    || url.password().is_some()
-                {
-                    return Err(fault("resolver must use HTTPS (HTTP only on loopback)"));
-                }
+                let url = resolver_at(host.rail.root())?;
                 let made = host.link_held(&q.group, false, None, None).map_err(fault)?;
                 let latest = host.rail.current_invite(&q.group).map_err(fault)?;
                 let (_, invite) = latest.ok_or_else(|| fault("invitation absent"))?;
@@ -236,7 +270,26 @@ async fn change(host: &Host, q: &Request, closing: bool) -> Result<serde_json::V
     receipt.shown(host, &q.group)
 }
 
-#[expect(clippy::disallowed_methods, reason = "dial: a group's page")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "dial: the short invitation resolver"
+)]
+fn client() -> Result<Client, Fault> {
+    crate::http::builder()
+        .map_err(Fault)?
+        .redirect(reqwest13::redirect::Policy::none())
+        .retry(reqwest13::retry::never())
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(fault)
+}
+
+async fn read(response: reqwest13::Response) -> Result<Value, Fault> {
+    let body = axum::body::Body::new(reqwest13::Body::from(response));
+    let bytes = axum::body::to_bytes(body, 8192).await.map_err(fault)?;
+    serde_json::from_slice(&bytes).map_err(fault)
+}
+
 async fn send(
     host: &Host,
     group: &str,
@@ -254,33 +307,19 @@ async fn send(
     }))
     .map_err(fault)?;
     let app = svrngs_core::app::App::parse("onboarding").map_err(fault)?;
-    let request = crate::http::builder()
-        .map_err(Fault)?
-        .redirect(reqwest13::redirect::Policy::none())
-        .retry(reqwest13::retry::never())
-        .build()
-        .map_err(fault)?
+    let response = client()?
         .post(&r.resolver)
         .header("x-svrngs-key", &host.actor)
         .header("x-svrngs-signature", app.sign(host.rail.signer(), &body))
         .header("content-type", "application/json")
-        .body(body);
-    let reply = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        let mut response = request.send().await.map_err(fault)?;
-        if !response.status().is_success() || response.url().as_str() != r.resolver {
-            return Err(Fault("resolver refused or redirected".into()));
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(fault)? {
-            if bytes.len() + chunk.len() > 8192 {
-                return Err(Fault("resolver response exceeds 8 KiB".into()));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        serde_json::from_slice::<serde_json::Value>(&bytes).map_err(fault)
-    })
-    .await
-    .map_err(fault)??;
+        .body(body)
+        .send()
+        .await
+        .map_err(fault)?;
+    if !response.status().is_success() || response.url().as_str() != r.resolver {
+        return Err(fault("resolver refused or redirected"));
+    }
+    let reply = read(response).await?;
     if reply["id"].as_str() != Some(&r.id) {
         return Err(Fault("resolver acknowledged another publication".into()));
     }
@@ -292,15 +331,17 @@ async fn send(
     let phrase = reply["phrase"]
         .as_str()
         .ok_or_else(|| Fault("resolver omitted phrase".into()))?;
-    // Three words and a number (resolver/handler.mjs `phrase`), or five words
-    // from a resolver not yet redeployed.
-    if !(4..=5).contains(&phrase.split('-').count())
-        || phrase.contains(|c: char| !matches!(c, 'a'..='z' | '0'..='9' | '-'))
-        || phrase.split('-').any(str::is_empty)
-    {
-        return Err(Fault("resolver returned an invalid phrase".into()));
-    }
-    Ok(Some(phrase.into()))
+    issued_phrase(phrase)
+        .then(|| Some(phrase.into()))
+        .ok_or_else(|| fault("resolver returned an invalid phrase"))
+}
+
+/// Three words and a number (resolver/handler.mjs `phrase`), or five
+/// words from an older resolver.
+fn issued_phrase(phrase: &str) -> bool {
+    (4..=5).contains(&phrase.split('-').count())
+        && !phrase.contains(|c: char| !matches!(c, 'a'..='z' | '0'..='9' | '-'))
+        && !phrase.split('-').any(str::is_empty)
 }
 
 #[cfg(test)]

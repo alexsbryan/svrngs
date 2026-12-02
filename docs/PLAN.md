@@ -206,6 +206,14 @@ use one, open one up, run one, make your own (DESIGN §1). In order:
    (`demo/runs/examples/2026-11-18-v1.11.1/`). A newcomer's session is
    separate, the operator's.
 
+**Downloadable examples, after the current push** (operator, 2026-12-02):
+[Example distribution](EXAMPLE_DISTRIBUTION.md). One app folder and its
+declaration produce both a signed download under `svrnme.sh/apps/` and an
+entry on the svrngs shelf. Start with Drop, prove the same packaging takes
+Model Kit and a real starter model, then add a third example without
+changing the release job, launcher or UI. The people bar: a first local
+result within 15 minutes on a clean computer.
+
 **V1 — the cut line** (after events; operator, 2026-10-15, of the
 grapevine demo app: "And then I think that's our V1 cut line"; asked, "arch,
 groups, grapevine; V1 on n0" and "arch → groups → grapevine"; svrn-docs

@@ -1187,7 +1187,7 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/tiers.rs", "dial: a relay"),
         ("crates/svrngs-node/src/network.rs", "dial: the route out"),
         ("crates/svrngs-node/src/update.rs", "dial: the update page"),
-        ("crates/svrngs-node/src/publication.rs", "dial: a group's page"),
+        ("crates/svrngs-node/src/publication.rs", "dial: the short invitation resolver"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
         ("crates/svrngs-node/src/http.rs", "dial: the one client"),
         ("apps/svrngs-keeper/src/host.rs", "dial: local readiness, without share credentials"),

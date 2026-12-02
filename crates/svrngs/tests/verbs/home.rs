@@ -2,8 +2,9 @@
 //! on the wire: home_group.rs's claims whose decision is the node's, its
 //! home routes (home.rs `found`, `link`, `asked`, `join`) asked as the
 //! page asks them, and `svrngs new`'s, as cli.rs `serve` runs it. Each
-//! computer on one [`Wire`]: no browser, endpoint, relay or socket. What
-//! the page says of each answer is web/tests/pages/home.test.mjs's.
+//! computer on one [`Wire`]: no browser, endpoint or relay. Only the short
+//! invitation test opens a socket, for its fake resolver. What the page
+//! says of each answer is web/tests/pages/home.test.mjs's.
 
 use crate::made;
 use axum::http::StatusCode;
@@ -196,6 +197,87 @@ async fn a_group_joined_on_the_home_page_is_joined_as_the_command_joins() {
         .collect();
     assert!(whose.contains(&(json!("Trip"), json!("Sam"))), "{groups}");
     assert!(whose.contains(&(json!("Lab"), Value::Null)), "{groups}");
+}
+
+/// The paste box checks a short address, full link and browser address.
+/// Once reviewed, only the full link is needed to join as the named person.
+#[tokio::test]
+async fn the_join_box_checks_a_short_address_and_the_address_it_opens() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 6).await;
+    let second = computer(&wire, 5).await;
+    new(&second, "Lab").await;
+    let (trip, _) = made::new_group(&sam.node, name("Trip"), name("Sam"), None, &[])
+        .await
+        .unwrap();
+    let token = sam
+        .node
+        .host()
+        .link(&trip.id(), true, None, None)
+        .unwrap()
+        .token
+        .encode();
+    let page = "https://groups.example/";
+    let canonical = format!("{page}#{token}");
+    let reply = json!({"state": "open", "page": page, "token": token});
+    let resolver = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", resolver.local_addr().unwrap());
+    let ended = "That invitation has ended.";
+    let router = axum::Router::new()
+        .route(
+            "/acorn-basil-robin-0042",
+            axum::routing::get(move || async move { axum::Json(reply) }),
+        )
+        .route(
+            "/acorn-basil-robin-0043",
+            axum::routing::get(move || async move {
+                axum::Json(json!({"state": "ended", "message": ended}))
+            }),
+        );
+    let task = tokio::spawn(async move { axum::serve(resolver, router).await.unwrap() });
+
+    let check = |link: &str| format!("/join?link={}", urlencoding(link));
+    let short = check(&format!("{address}/acorn-basil-robin-0042"));
+    assert_eq!(
+        paged(&second.node, "GET", &short, Value::Null).await.0,
+        StatusCode::BAD_REQUEST,
+        "a pasted loopback address alone cannot choose the resolver"
+    );
+    std::fs::write(second.dir.path().join("join-resolver"), &address).unwrap();
+    let preview = paged(&second.node, "GET", &short, Value::Null).await;
+    assert_eq!(preview, (StatusCode::OK, json!(["Trip", "Sam", canonical])));
+    let expired = check(&format!("{address}/acorn-basil-robin-0043"));
+    assert_eq!(
+        paged(&second.node, "GET", &expired, Value::Null).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"kind": "closed", "error": ended})
+        )
+    );
+    task.abort();
+    for link in [&canonical, &format!("{canonical}&native")] {
+        assert_eq!(
+            paged(&second.node, "GET", &check(link), Value::Null).await,
+            (StatusCode::OK, json!(["Trip", "Sam"]))
+        );
+    }
+    assert!(group::groups(second.dir.path())
+        .iter()
+        .all(|s| s.id() != trip.id()));
+
+    let confirmed = json!({"link": preview.1[2], "person": "Sam"});
+    assert_eq!(
+        paged(&second.node, "POST", "/join", confirmed).await,
+        (StatusCode::OK, json!(["Trip", "Sam", null]))
+    );
+    let kept = second.node.rail().group_dir(&trip.id()).unwrap();
+    assert_eq!(std::fs::read_to_string(kept.join("origin")).unwrap(), page);
+    let register = sam.node.rail().register(&trip.id()).unwrap();
+    let members = register.members;
+    assert_eq!(
+        members[&actor_of(&second.key)].person_key,
+        members[&actor_of(&sam.key)].person_key
+    );
 }
 
 /// `link` as a query's value, each byte not plain percent-encoded.

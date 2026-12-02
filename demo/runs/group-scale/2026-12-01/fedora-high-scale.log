@@ -1,0 +1,16 @@
+    PID COMMAND
+2973431 python3 - target/release/deps/scale-a686f230b5373cf0 scale 50 75 100 150 --repeats 1
+2026-12-01T08:28:34-08:00
+ 08:28:34 up 22:04,  3 users,  load average: 12.19, 8.89, 7.59
+
+running 1 test
+test scale has been running for over 60 seconds
+ 08:30:34 up 22:06,  2 users,  load average: 16.62, 10.27, 8.18
+N=100 exit=124
+2026-12-01T08:30:34-08:00
+ 08:30:34 up 22:06,  2 users,  load average: 16.62, 10.27, 8.18
+
+running 1 test
+test scale has been running for over 60 seconds
+ 08:32:34 up 22:08,  2 users,  load average: 7.97, 8.87, 7.90
+N=150 exit=124
