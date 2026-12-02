@@ -95,7 +95,8 @@ export const appAt = (label, port) => `https://${label}.${PAGE_HOST}:${port}`;
 export const inApp = (url) => url.hostname.endsWith(`.${PAGE_HOST}`);
 // A path, on Windows too, where a URL's pathname is `/D:/…` and mkdir made
 // `D:\D:\…`, ending the run's browsers.mjs at its first page (run 46516120345).
-const TLS = fileURLToPath(new URL('../../target/tls/', import.meta.url));
+// Leave cached certificates with explicit curve parameters behind.
+const TLS = fileURLToPath(new URL('../../target/tls/named-curve/', import.meta.url));
 
 // The certificate the proxy ends TLS with, made once a checkout by openssl,
 // which macOS and every Linux carry, in a directory of its own put in
@@ -122,6 +123,9 @@ export function certified() {
           'ec',
           '-pkeyopt',
           'ec_paramgen_curve:P-256',
+          // Apple's LibreSSL defaults to explicit parameters, refused by browsers.
+          '-pkeyopt',
+          'ec_param_enc:named_curve',
           '-nodes',
           '-days',
           '3650',
