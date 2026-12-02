@@ -113,6 +113,9 @@ class Element {
   querySelector(selector) {
     return this.querySelectorAll(selector)[0] ?? null;
   }
+  contains(other) {
+    return other === this || under(this).includes(other);
+  }
   // A form's fields as they began: a tick keeps its value and loses its
   // tick, any other field holds what it began with.
   reset() {

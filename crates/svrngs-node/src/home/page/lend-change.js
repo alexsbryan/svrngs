@@ -38,7 +38,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * typed on this row and sent once, to this computer alone, or the key
  * pasted there, or a header svrngs adds to each request, an empty value
  * stopping it; or whether it is for programs; or its lender's yes to the
- * sends its borrowers lack (`'sends'`); or a group's borrow link
+ * sends apps lack (`'sends'`); or a group's borrow link
  * made, stopped, or both, by the group's name, the library's for a link,
  * and whether the one before is stopped, and how many of the group's
  * computers at once (lent-borrow.js). An audience-only change preserves

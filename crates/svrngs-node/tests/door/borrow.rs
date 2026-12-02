@@ -28,8 +28,12 @@
 //! every app route to scripts/surface.txt.
 //!
 //! The chat (new 5): llama-server lent under its shipped terms, nothing
-//! typed, serves its own chat page through a borrowed lend, the chat a send
-//! those terms declare, and `/slots` and the model-loading routes kept back.
+//! typed, serves its own chat page through a borrowed lend, and `/slots`
+//! and the model-loading routes kept back.
+//!
+//! Use, fully: a link's holder uses the lend as a member of its group does,
+//! every method and path but what its lender keeps back from everyone, and
+//! the door's own fixed refusals; Jellyfin's sign-in among them.
 
 use super::common::{as_you_in, heard, loopback_sockets, Browser};
 use super::key::carries;
@@ -267,12 +271,13 @@ fn untold(made: &Borrow, heard: &super::common::Said, extra: &str) {
 
 /// **A member's computer opens a borrowed lend with the link (B2, B3).**
 /// B, in no group with A, keeps Film Club's link, readable by its person
-/// alone; keeping it again changes nothing. At B's origin a read and the
-/// declared send pass, the service told the link's key and no person and
-/// no secret; a write is refused in the lend's words; a label nothing was
+/// alone; keeping it again changes nothing. At B's origin a read, the
+/// declared send and a write no `sends:` row names each reach the service,
+/// told the link's key and no person and no secret; a label nothing was
 /// borrowed as is 404. Every request went on one connection to A. No
 /// trace carries the link. Planted, watched failing: the origin signing
-/// with the computer's own key (403).
+/// with the computer's own key (403); the door before links used a lend
+/// fully, the write refused (403).
 #[tokio::test]
 async fn reach_opens_a_borrowed_lend_as_nobody_on_one_connection() {
     let (heard, _heard) = heard("debug");
@@ -315,16 +320,14 @@ async fn reach_opens_a_borrowed_lend_as_nobody_on_one_connection() {
         "a declared send: {head}\n{body}"
     );
     let (head, body) = at_origin(&b, &label, "PUT", "/x").await;
-    assert!(head.starts_with("HTTP/1.1 403"), "a write: {head}\n{body}");
-    assert!(
-        body.contains("to read and to send to, nothing else"),
-        "{body}"
-    );
-    assert_eq!(
-        heads.lock().unwrap().len(),
-        2,
-        "the service was asked for the write"
-    );
+    assert!(head.starts_with("HTTP/1.1 200"), "a write: {head}\n{body}");
+    let seen = last(&heads);
+    assert!(seen.starts_with("PUT /x "), "{seen}");
+    assert_eq!(header_values(&seen, "x-svrngs-vouched"), [key.as_str()]);
+    for absent in ["x-svrngs-person", "x-svrngs-key", "authorization"] {
+        assert!(header_values(&seen, absent).is_empty(), "{absent}: {seen}");
+    }
+    assert!(!seen.contains("a-key-1234"), "{seen}");
     let (head, body) = at_origin(&b, &world.label("shelf"), "GET", "/x").await;
     assert!(
         head.starts_with("HTTP/1.1 404"),
@@ -859,9 +862,10 @@ const CHAT: &str = r#"{"messages":[{"role":"user","content":"Say hi in three wor
 /// and B keeps Film Club's link: at B's origin the chat page's own requests,
 /// `GET /props`, `GET /v1/models` and `POST /v1/chat/completions`, reach the
 /// service; `/slots`, `/models/load` and `/v1/chat/completions/control` stay
-/// kept back, refused before the service is asked. Planted, watched failing:
-/// the terms as they were, with no chat send (the chat is refused as a
-/// write).
+/// kept back, refused before the service is asked, in the words a member is
+/// told. Planted, watched failing: the terms as they were, with no chat
+/// send (the chat is refused as a write); the door before links used a
+/// lend fully, a kept path told "to read and to send to, nothing else".
 #[tokio::test]
 async fn chat_is_a_send_the_shipped_terms_declare() {
     let world = World::new(|_| {}).await;
@@ -892,6 +896,7 @@ async fn chat_is_a_send_the_shipped_terms_declare() {
             head.starts_with("HTTP/1.1 403"),
             "{method} {path}: {head}\n{body}"
         );
+        assert!(body.contains("model is lent without /"), "{path}: {body}");
     }
     assert_eq!(
         heads.lock().unwrap().len(),
@@ -900,18 +905,18 @@ async fn chat_is_a_send_the_shipped_terms_declare() {
     );
 }
 
-/// **A lend from before chat was a send says so, and its lender allows
-/// it in place.** A lends llama-server as v1.14.0 lent it, apps sending to
-/// its embeddings alone, and makes Film Club's link on the home page: the
-/// group's line says where borrowers can't send yet. At B's origin the chat
-/// is refused before the service is asked, in words that say what stopped
-/// and whom to ask; any other write is refused as it was. `POST /lent`
-/// `"sends"`, its lender's yes, adds the sends its shipped terms say, the
-/// link's key left as listed: the line says no more of it, and the same
-/// link's chat reaches the service. Planted, watched failing: no `sends`
-/// change, and the door's one refusal for every write.
+/// **A lend from before chat was a send answers a link's chat, and its
+/// lender allows apps to send in place.** A lends llama-server as v1.14.0
+/// lent it, apps sending to its embeddings alone, and makes Film Club's
+/// link on the home page: the group's line says where apps can't send yet.
+/// At B's origin the chat and any other write reach the service: a link
+/// uses the lend as its group does, `sends:` rows or none. `POST /lent`
+/// `"sends"`, its lender's yes for apps, adds the sends its shipped terms
+/// say, the link's key left as listed, and the line says no more of it.
+/// Planted, watched failing: the door before links used a lend fully, the
+/// chat refused (403, "can only be read here so far").
 #[tokio::test]
-async fn a_lend_from_before_chat_was_a_send_says_so_and_is_allowed_in_place() {
+async fn a_lend_from_before_chat_was_a_send_answers_a_link_and_allows_apps_in_place() {
     let world = World::new(|_| {}).await;
     let (origin, heads) = origins::head_origin().await;
     let kind = lend::Program::parse("llama-server").unwrap();
@@ -938,16 +943,11 @@ async fn a_lend_from_before_chat_was_a_send_says_so_and_is_allowed_in_place() {
     let second = Duration::from_secs(5);
     let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), second).await;
     let body = String::from_utf8_lossy(&body).into_owned();
-    assert!(head.starts_with("HTTP/1.1 403"), "the chat: {head}\n{body}");
-    let words = "model can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
-    assert!(body.contains(words), "{body}");
+    assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
+    assert!(last(&heads).starts_with("POST /v1/chat/completions "));
     let (head, body) = at_origin(&b, &label, "PUT", "/x").await;
-    assert!(head.starts_with("HTTP/1.1 403"), "a write: {head}\n{body}");
-    assert!(
-        body.contains("to read and to send to, nothing else"),
-        "{body}"
-    );
-    assert!(heads.lock().unwrap().is_empty(), "the service was asked");
+    assert!(head.starts_with("HTTP/1.1 200"), "a write: {head}\n{body}");
+    assert!(last(&heads).starts_with("PUT /x "));
 
     let (status, said) = lent(&world.a, Some(r#"{"lend":"model","to":"sends"}"#)).await;
     assert_eq!(status, 204, "{said:#}");
@@ -957,7 +957,157 @@ async fn a_lend_from_before_chat_was_a_send_says_so_and_is_allowed_in_place() {
     let (head, body) = sent(&b, &label, chat, CHAT.as_bytes(), second).await;
     let body = String::from_utf8_lossy(&body);
     assert!(head.starts_with("HTTP/1.1 200"), "the chat: {head}\n{body}");
-    assert!(last(&heads).starts_with("POST /v1/chat/completions "));
+}
+
+/// Jellyfin's own sign-in: its client named in `X-Emby-Authorization`, the
+/// account's name and password in the body. Jellyfin reads its client from
+/// either that or `Authorization`; this test's transport asks as a program
+/// does, whose `Authorization` is svrngs's own, so it names the other.
+const JELLYFIN_SIGN_IN: &str = "Content-Type: application/json\r\nX-Emby-Authorization: MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\"\r\n";
+
+/// The web page's own: its client and, once signed in, its token, in
+/// `Authorization`, as Jellyfin Web 10.10 sends each request.
+const JELLYFIN_PAGE_AUTH: &str = "MediaBrowser Client=\"Jellyfin Web\", Device=\"Firefox\", DeviceId=\"mei-1\", Version=\"10.10.0\", Token=\"mei-session-1\"";
+
+/// `method path` of the lend `label` at `on`'s origin as a page there sends
+/// it, with the session svrngs opened at that origin and `extra` headers
+/// and `body`: the answer's head.
+async fn as_page(
+    on: &Node,
+    label: &Label,
+    (method, path, extra): (&str, &str, &str),
+    body: &str,
+) -> String {
+    let browser = Browser::of(on);
+    let host = format!("{label}.localhost:{}", on.api_addr().port());
+    let page = format!(
+        "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nOrigin: http://{host}\r\n{extra}"
+    );
+    let proof = browser.proof(method, &host, path, &page, body).await;
+    assert!(!proof.is_empty(), "no session opened at {host}");
+    let text = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{page}{proof}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let mut sock = tokio::net::TcpStream::connect(on.api_addr()).await.unwrap();
+    sock.write_all(text.as_bytes()).await.unwrap();
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(super::timing::HANG_GUARD, sock.read_to_end(&mut got));
+    read.await.expect("an answer").unwrap();
+    let got = String::from_utf8_lossy(&got).into_owned();
+    got.split_once("\r\n\r\n")
+        .map_or(got.clone(), |(h, _)| h.to_string())
+}
+
+/// **A browser on a link signs in to Jellyfin, its own `Authorization` as
+/// sent.** A lends Jellyfin as shipped, keeping an account for apps that
+/// read it, and B keeps Film Club's link. At the lend's origin on B, the
+/// page's `POST /Users/AuthenticateByName` and then `GET /Users/Me`, each
+/// with Jellyfin Web's `Authorization: MediaBrowser Client=…, Token=…`,
+/// reach the service with that header exactly as sent, one value, and
+/// none of the lender's: not its readers' account. Planted, watched
+/// failing: the door before links used a lend fully, the sign-in refused
+/// (403 closed), the service never asked.
+#[tokio::test]
+async fn a_browser_on_a_link_signs_in_to_jellyfin_its_header_as_sent() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let kind = lend::Program::parse("jellyfin").unwrap();
+    let body = serde_json::json!({ "port": origin.port(), "kind": "jellyfin", "groups": [],
+        "refused": share::kept_of(&kind, ""), "sends": share::sends_of(&kind, "") });
+    world.lend("jellyfin", body);
+    let (dir, name) = (world.dir.path(), LendName::parse("jellyfin").unwrap());
+    let readers = lend::readers_dir(dir, &name);
+    let lenders = r#"MediaBrowser Token="the-readers-token""#;
+    svrngs_node::declared::write_declared_in(&readers, "authorization", lenders).unwrap();
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    let made = lend_to(dir, at, &name, film, library).unwrap().unwrap();
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("jellyfin");
+    let auth = format!("Authorization: {JELLYFIN_PAGE_AUTH}\r\n");
+    let json = format!("Content-Type: application/json\r\n{auth}");
+    let asks = [
+        (
+            "POST",
+            "/Users/AuthenticateByName",
+            json.as_str(),
+            r#"{"Username":"mei","Pw":"popcorn"}"#,
+        ),
+        ("GET", "/Users/Me", auth.as_str(), ""),
+    ];
+    for (method, path, extra, body) in asks {
+        let head = as_page(&b, &label, (method, path, extra), body).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{method} {path}: {head}");
+        let seen = last(&heads);
+        assert!(seen.starts_with(&format!("{method} {path} ")), "{seen}");
+        assert_eq!(
+            header_values(&seen, "authorization"),
+            [JELLYFIN_PAGE_AUTH],
+            "{seen}"
+        );
+        assert!(!seen.contains("the-readers-token"), "{seen}");
+        assert!(header_values(&seen, "x-svrngs-person").is_empty(), "{seen}");
+        eprintln!("{method} {path}: the service saw Authorization: {JELLYFIN_PAGE_AUTH}");
+    }
+}
+
+/// **A link signs in to Jellyfin with an account its lender made.** A
+/// lends Jellyfin as `share --program jellyfin` does, nothing typed, and B
+/// keeps Film Club's link. At B's origin Jellyfin's sign-in, `POST
+/// /Users/AuthenticateByName`, reaches the service with the client's own
+/// header, as sent, and no person told; so does what its pages
+/// send once signed in, `POST /Sessions/Playing`. Planted, watched failing:
+/// the door before links used a lend fully, the sign-in refused (403, "to
+/// read and to send to, nothing else"), the service never asked.
+#[tokio::test]
+async fn a_link_signs_in_to_jellyfin_with_an_account_its_lender_made() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let kind = lend::Program::parse("jellyfin").unwrap();
+    let body = serde_json::json!({ "port": origin.port(), "kind": "jellyfin", "groups": [],
+        "refused": share::kept_of(&kind, ""), "sends": share::sends_of(&kind, "") });
+    world.lend("jellyfin", body);
+    let (dir, name) = (world.dir.path(), LendName::parse("jellyfin").unwrap());
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    let made = lend_to(dir, at, &name, film, library).unwrap().unwrap();
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("jellyfin");
+    let second = Duration::from_secs(5);
+
+    let sign_in = ("POST", "/Users/AuthenticateByName", JELLYFIN_SIGN_IN);
+    let account = br#"{"Username":"mei","Pw":"popcorn"}"#;
+    let (head, body) = sent(&b, &label, sign_in, account, second).await;
+    let body = String::from_utf8_lossy(&body);
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "the sign-in: {head}\n{body}"
+    );
+    let seen = last(&heads);
+    assert!(
+        seen.starts_with("POST /Users/AuthenticateByName "),
+        "{seen}"
+    );
+    let client = header_values(&seen, "x-emby-authorization");
+    assert_eq!(client.len(), 1, "{seen}");
+    assert!(
+        client[0].starts_with("MediaBrowser Client=\"Jellyfin Web\""),
+        "{seen}"
+    );
+    let key = actor_of(&made.token.key());
+    assert_eq!(header_values(&seen, "x-svrngs-vouched"), [key.as_str()]);
+    for absent in ["x-svrngs-person", "x-svrngs-key", "x-svrngs-user"] {
+        assert!(header_values(&seen, absent).is_empty(), "{absent}: {seen}");
+    }
+
+    let playing = ("POST", "/Sessions/Playing", JELLYFIN_SIGN_IN);
+    let (head, body) = sent(&b, &label, playing, b"{}", second).await;
+    let body = String::from_utf8_lossy(&body);
+    assert!(head.starts_with("HTTP/1.1 200"), "playing: {head}\n{body}");
+    assert!(last(&heads).starts_with("POST /Sessions/Playing "));
 }
 
 /// llama-server, `--port` free on loopback, its own chat page on, once
@@ -1124,6 +1274,45 @@ async fn a_chat_reaches_llama_server_without_its_conversation_id_its_lenders_own
         traced.contains("origin: this computer's own lend"),
         "{traced}"
     );
+}
+
+/// **A group's drop is taken off every request, as the table's** (`drops:`
+/// in a group's own `programs/<word>.txt`, copied into the lend as it is
+/// lent): A lends `notes`, a word svrngs ships no terms for, its group's
+/// file dropping `x-session`; the request through Film Club's link and the
+/// lender's own at the lend's origin each reach the service without it,
+/// another header kept. Planted, watched failing: the door reading the
+/// table's drops alone (both carry it).
+#[tokio::test]
+async fn a_group_s_drop_is_taken_off_every_request() {
+    let world = World::new(|_| {}).await;
+    let (origin, heads) = origins::head_origin().await;
+    let body = serde_json::json!({ "port": origin.port(), "kind": "notes", "groups": [],
+        "drops": ["x-session"] });
+    world.lend("notes", body);
+    let (dir, name) = (world.dir.path(), LendName::parse("notes").unwrap());
+    let at = (world.a.net().id(), Vec::new());
+    let (film, library) = ("Film Club".to_string(), "Elm Street Library".to_string());
+    let made = lend_to(dir, at, &name, film, library).unwrap().unwrap();
+    let (b, kept) = member(&world, 40, |_| {}).await;
+    borrow::keep(kept.path(), &made).unwrap();
+    let label = world.label("notes");
+    let ask = (
+        "POST",
+        "/save",
+        "X-Session: keep-going\r\nX-Other: kept\r\n",
+    );
+    let wait = Duration::from_secs(5);
+    for (on, whose) in [(&b, "a friend's"), (&world.a, "its lender's own")] {
+        let (head, _) = sent(on, &label, ask, b"{}", wait).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{whose}: {head}");
+        let seen = last(&heads);
+        assert!(
+            header_values(&seen, "x-session").is_empty(),
+            "{whose}: {seen}"
+        );
+        assert_eq!(header_values(&seen, "x-other"), ["kept"], "{whose}: {seen}");
+    }
 }
 
 /// What llama-server's log at `log` says once it says one of `said`, waited

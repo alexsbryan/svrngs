@@ -329,7 +329,7 @@ impl<K: crate::Journaled> crate::Op<K> {
         let input = alloc::format!("{}|{ts_unix}|{actor}|{body}", K::ID_PREFIX);
         let v = kind.line_version();
         Self {
-            id: OpId::from_hash(ContentHash::of_str(&input)),
+            id: OpId::from_hash(ContentHash::of(input.as_bytes())),
             v,
             ts_unix,
             actor,

@@ -28,7 +28,7 @@ It first asks:
 People in your group can use all of coder that isn't kept back. Apps your friends open on their computers can only read it, unless you let them also send to it at /v1/embeddings and /v1/chat/completions; even then, each app sends only after the friend who opened it says yes. Let apps send? Type y, then press Enter:
 ```
 
-Your friends chat with coder, and call it from their programs, either way. This is about an app such as [Taste](examples.md), which sends coder the films in your friends' libraries to make its guesses, and about coder's own chat page when you lend it to a group by a link, which sends each question to /v1/chat/completions: type `y` if your group uses such an app or you lend it by a link, or press Enter and apps only read coder.
+Your friends chat with coder, and call it from their programs, either way. So does a group you lend it to by a link. This is about an app such as [Taste](examples.md), which sends coder the films in your friends' libraries to make its guesses: type `y` if your group uses such an app, or press Enter and apps only read coder.
 
 Then it asks *"If coder takes a password on each request, …"*. Press Enter, unless you started llama-server with `--api-key abc123`; then paste `Bearer abc123`. The key stays on your computer. (Lent from your home page, add it as a header in its line under **What you lend** instead: [Lend something that takes a password on each request](lend.md#lend-something-that-takes-a-password-on-each-request).) Then:
 

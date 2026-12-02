@@ -12,6 +12,11 @@ Block.
 
 ## What to know first
 
+**They use all of it.** The group uses the lend as your own group does:
+everything but what you keep back. If it signs people in, such as
+Jellyfin, make each of them an account in it, and they sign in as
+themselves.
+
 **The link is the key.** Anyone the link is passed to can use the lend as
 the group until the library stops it. That includes someone the group
 removes. The library can't stop one person, only a whole group's link.
@@ -44,13 +49,6 @@ Block's link is one name and one press away.
 The link is for a group you're not in. For a group you're in on this
 computer, check its box under **Who can open it** instead; if you type
 its name here, the page says so and makes no link.
-
-If you lent the model with an older svrngs, or answered no when it asked
-whether apps could send to it, the row says *"People who borrow model by a
-link can open it but can’t send to it yet, so its chat won’t answer
-them."* Press **Let them send**. The links you've given out stay the
-same. The trade: apps your friends open can then send to it too, each
-only after the friend who opened it says yes.
 
 Each group then has its own line on the row, such as Film Club's *"used
 from 6 computers, last used 3 minutes ago"*. It never names a person.
@@ -99,11 +97,6 @@ take this computer's ask for model, though it still lends it to Film Club.
 Check that this computer sets its date and time automatically, then try
 again. If it goes on, tell Elm Street Library."*
 
-If a chat with the model gets no answer and says *"model can only be read
-here so far, so it can’t answer you yet. Ask whoever lent it to allow
-sending to it; your link stays the same."*, tell the library. They press
-one button, and you paste nothing again.
-
 If the library stopped the link, the row says *"The library this link
 names, “Elm Street Library”, does not take it for “Film Club”: it was
 stopped, or never lent. Ask them for a new link."* in place of **Open
@@ -122,10 +115,6 @@ model is open to whoever holds a pass from Film Club.
 Film Club can use model, as lent; they cannot see your files, your other programs, or who else borrows it. Anyone they pass the link to can use it too, until you stop it: `svrngs unshare model --key "Film Club"`. Send Film Club this link:
 svrngs://borrow/…?lend=model&from=Elm+Street+Library&to=Film+Club
 ```
-
-If the group can't send to the model yet, the command says so before the
-link, with the `svrngs share` line that asks you again; type `y` at *"Let
-apps send?"* and the link stays the same.
 
 Name a group you're in on this computer and no link is made: the command
 says so, with the `svrngs share … --group` line that lends it to that group.

@@ -1467,7 +1467,7 @@ async fn holder_of(
         svrngs_core::authority::resolve(&pass, link.as_ref(), &key, &label, now, || {
             (pass.person.clone(), pass.app.clone())
         })
-        .map_err(|fault| refused(&fault.to_string()))?;
+        .map_err(|fault| refused(&format!("{fault:?}")))?;
     // A group the lend does not reach grants nothing, so the signer's
     // identity is resolved only through a group this lend is lent to.
     let stands = || {
@@ -1525,10 +1525,6 @@ const VOUCHED_HEADER: &str = "x-svrngs-vouched";
 /// The holder, the lend and the client's `Idempotency-Key`, hashed: a retry
 /// is told as the same ask whichever listed key's pass it comes with.
 const ASK_HEADER: &str = "x-svrngs-ask";
-/// What a request a listed key vouched for may do, said when it asks more.
-const READS_AND_SENDS: &str = "is lent to you to read and to send to, nothing else";
-/// What it is told when it sends where the lend's lender has yet to allow.
-const READS_SO_FAR: &str = "can only be read here so far, so it can’t answer you yet. Ask whoever lent it to allow sending to it; your link stays the same.";
 
 /// The entry of `lend`'s listed keys whose key signed the pass `headers`
 /// present, matched as exact text, with the pass: that entry alone judges
@@ -1546,29 +1542,23 @@ fn listed(lend: &Lend, headers: &HeaderMap) -> Option<(lend::Key, Pass)> {
 /// Whether the pass a listed key `by` signed opens `lend` to `holder` for
 /// `req`: the pass's own rules (signed, held by the key dialling, for this
 /// lend, not lapsed), then the facts stated to Eudoxia's `lend::vouch`.
+/// Nothing of what `req` asks is stated: a pass that opens the lend opens
+/// all of it its lender lends ([`carry_vouched`]).
 fn vouched_by(
     door: &Door,
     dialer: &Dialer,
     (by, pass): (lend::Key, Pass),
-    (req, path): (&Request, &str),
+    req: &Request,
     lend: &Lend,
 ) -> Result<Vouched, Response> {
     let (holder, label) = (dialer.actor(), lend.label(&door.key));
-    let refused = |why: &dyn std::fmt::Display, kind: Option<rules::Refusal>| {
-        tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, %why, "door: refused — a listed key's pass that does not open this lend");
+    let refused = |why: &dyn std::fmt::Debug, kind: Option<rules::Refusal>| {
+        tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, ?why, "door: refused — a listed key's pass that does not open this lend");
         let (name, whose) = (&lend.name, &by.name);
         // A key is named by its lender's words only once the pass's own
         // rules hold (`kind` is Eudoxia's), never to a pass that merely
         // names it.
         let words = match kind {
-            Some(rules::Refusal::ReadsAndSends) => {
-                // A send its lender has yet to allow is said as that, with
-                // whom to ask, never as a path no one may write.
-                let waits = crate::share::unsent(lend);
-                let waits = waits.iter().any(|s| s.is(req.method().as_str(), path));
-                let words = if waits { READS_SO_FAR } else { READS_AND_SENDS };
-                return LendRefusal::closed(format!("{name} {words}"));
-            }
             Some(rules::Refusal::Outlasts) => format!("{name} takes a pass from {whose} only if it ends within the longest its lender accepts, and this one ends later; ask them for one that ends sooner"),
             Some(rules::Refusal::Removed) => format!("{name} is not open to you: a group on this computer removed you, or {whose}'s key, so no new pass opens it"),
             _ => format!("{name} is open only with a current pass; ask whoever gave you yours for a new one"),
@@ -1585,7 +1575,6 @@ fn vouched_by(
         linked: req.headers().contains_key(LINK_HEADER),
         until: pass.until,
         longest: by.longest.get(),
-        asked: asked(lend, req, path),
         removed: (removed(&pass.person), removed(&holder)),
     };
     let until = rules::vouch(&door.key, label.as_str(), now, stated)
@@ -1594,10 +1583,12 @@ fn vouched_by(
     Ok(Vouched { by, holder })
 }
 
-/// One request a listed key vouched for, carried to a port's page: a read,
-/// or a send its lender named, never its sign-in or a path it refuses;
-/// with none of the lender's credential, counted as no person, and told
-/// only the key that vouched and the ask's mark.
+/// One request a listed key vouched for, carried to a port's page as its
+/// group's would be, any method and path, but never a path its lender keeps
+/// back from everyone, nor svrngs's sign-in, which signs in a person and the
+/// holder is none: Jellyfin and the like sign them in with an account of
+/// their own. With none of the lender's credential, counted as no person,
+/// and told only the key that vouched and the ask's mark.
 async fn carry_vouched(
     door: &Door,
     lend: &Lend,
@@ -1606,15 +1597,25 @@ async fn carry_vouched(
     req: Request,
 ) -> Result<Response, Response> {
     let holder = vouched.holder.as_str();
-    let closed = |why: &str| {
-        tracing::debug!(target: "door", holder, lend = %lend.name, path, why, "door: refused — a request a listed key vouched for asks what it may not");
-        LendRefusal::closed(format!("{} {READS_AND_SENDS}", lend.name))
+    let name = &lend.name;
+    let refused = |why: &str, refusal: LendRefusal, words: String| {
+        tracing::debug!(target: "door", holder, lend = %name, path, why, "door: refused — a request a listed key vouched for asks what no link opens");
+        Err(refusal.say(StatusCode::FORBIDDEN, words))
     };
     let Source::Port(port) = lend.source else {
-        return Err(closed("not a port's page"));
+        return refused(
+            "not a port's page",
+            LendRefusal::Closed,
+            format!("{name} is not lent by a link"),
+        );
     };
-    if lend.refusing(&path).is_some() || path == crate::oidc::AUTHORIZE_PATH {
-        return Err(closed("a path the lend refuses, or its sign-in"));
+    if let Some(kept) = lend.refusing(&path) {
+        let words = format!("{name} is lent without {}", kept.as_str());
+        return refused("a path its lender keeps back", LendRefusal::Path, words);
+    }
+    if path == crate::oidc::AUTHORIZE_PATH {
+        let words = format!("{name} signs in with svrngs only the people of its lender's groups; sign in to it with an account its lender made you");
+        return refused("svrngs's sign-in, for a person", LendRefusal::Closed, words);
     }
     let said = |v: &str| HeaderValue::from_str(v).expect("hex is a header");
     let by = said(vouched.by.key.as_str());
@@ -1774,7 +1775,7 @@ fn own_app(
         Some(p) if p.person != key => Some("signed by another key than the one dialling".into()),
         Some(p) => unix_now().map_or(Some("this computer's clock cannot be read".into()), |now| {
             let fault = svrngs_core::authority::resolve(p, None, &key, &label, now, || ()).err();
-            fault.map(|f| f.to_string())
+            fault.map(|f| format!("{f:?}"))
         }),
     };
     if let Some(why) = fault {
@@ -1843,10 +1844,14 @@ pub(crate) async fn lend_for(
         );
     };
     let lend = choices::found(door, raw_name)?;
-    // What its program's terms drop ([`dropped_of`]), off every request, its
-    // lender's own too: what the header asks for is kept back from them all.
-    let dropped: Vec<_> = dropped_of(&lend.kind)
-        .filter(|n| req.headers_mut().remove(n).is_some())
+    // What its program's terms drop, off every request, its lender's own
+    // too: what the header asks for is kept back from them all. The shipped
+    // table's read now ([`dropped_of`]), its groups' as the lend copied them.
+    let drops = dropped_of(&lend.kind, "")
+        .into_iter()
+        .chain(lend.terms.drops.clone());
+    let dropped: Vec<_> = drops
+        .filter(|h| req.headers_mut().remove(h.as_str()).is_some())
         .collect();
     tracing::debug!(target: "door", actor, lend = %lend.name, ?dropped, "door: the headers its program's terms drop, taken off the request");
     // A carried app's reach is its own group; a declared lend's is its
@@ -1875,7 +1880,7 @@ pub(crate) async fn lend_for(
             Opened::ByGroup(Asker::new(whose, actor, (group, member.person), None))
         }
         Who::Holder(dialer) => match listed(&lend, req.headers()) {
-            Some(by) => Opened::ByKey(vouched_by(door, dialer, by, (&req, &service_path), &lend)?),
+            Some(by) => Opened::ByKey(vouched_by(door, dialer, by, &req, &lend)?),
             None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
         },
     };
@@ -1917,7 +1922,10 @@ pub(crate) async fn lend_for(
                 wrote = app::writes(&door.key, (group, actor), carried.as_str(), class);
                 tracing::debug!(target: "door", actor, lend = %lend.name, group, path = service_path, ?class, ?wrote, "door: a carried app's write, refused for an app that reads others' lends by the kernel's check of its class: here to the record, at its database's route by its form");
                 if route == AppRoute::Acts {
-                    wrote.map_err(|why| LendRefusal::closed(why.to_string()))?;
+                    // `app::writes` refuses only a reader's write (`Unwritten::Reads`).
+                    let reads =
+                        "An app that reads your friends’ apps can’t write in the group’s record.";
+                    wrote.map_err(|_| LendRefusal::closed(reads))?;
                 }
             }
             let at = (asker.device.as_str(), service_path.as_str(), route, wrote);

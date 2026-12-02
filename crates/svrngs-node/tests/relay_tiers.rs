@@ -465,23 +465,31 @@ async fn the_door_says_which_relay_carried_an_action() {
 /// endpoint is the connection the relay reports rate limited (iroh's
 /// `relay_conns_ratelimited`, read by `Host::watch_share`) however slowly
 /// a loaded host sends: a bucket that refills only to its burst is spent
-/// by any one packet, not by a rate a host has to keep up. The limit is
-/// lifted once the lender is told, so the pull ends; the door then
-/// answers the next range over that relay `429`, `x-svrngs-refused:
-/// share`, in the design's words, while a request under the door's line
-/// passes. Planted, watched red: `Net::ratelimited` answering zero, where
-/// the range after the pull was served again and the poll timed out.
+/// by any one packet, not by a rate a host has to keep up. Before the
+/// limit, the range is served whole. Under it, the endpoint's own idle
+/// packets can spend the bucket before a request reaches the door (seen
+/// with the request held back 4 s: one report counted, the range `429`),
+/// so the range asked under the limit may be served or refused, and
+/// which is not judged. The limit is lifted once the lender is told, so
+/// that ask ends; the door then answers the next range over that relay
+/// `429`, `x-svrngs-refused: share`, in the design's words, while a
+/// request under the door's line passes. Planted, watched red:
+/// `Net::ratelimited` answering zero, where the range after the report
+/// was served again and the poll timed out.
 #[tokio::test]
 async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_range() {
     let (said, _heard) = common::heard("share=debug");
     let any = "127.0.0.1:0".parse::<SocketAddr>().unwrap();
     let (server, url) = relay(RelayServer::new(any)).await;
     let (_dir, node, dialer, conn, label) = sam_reaches_ada_at(&url, 256 * 1024).await;
+    let whole = ask(&conn, &label, "Range: bytes=0-\r\n").await;
+    assert!(whole.starts_with("HTTP/1.1 206"), "{whole}");
+    assert!(whole.len() > 256 * 1024, "whole: {}", whole.len());
     let mut share = ClientRateLimit::new(NonZeroU32::new(16 * 1024).unwrap());
     share.max_burst_bytes = NonZeroU32::new(1024);
     let limits = server.relay_service().expect("a relay serves");
     limits.set_client_rate_limit(Some(share));
-    // The pull: its first packet up through the relay spends the bucket.
+    // Any one packet up through the relay spends the bucket.
     // Read off the endpoint itself, apart from `Net::ratelimited`, the
     // product's reader, which the 429 below judges.
     let counted = || {
@@ -500,8 +508,8 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
         limits.set_client_rate_limit(None);
     };
     let (pulled, ()) = tokio::join!(ask(&conn, &label, "Range: bytes=0-\r\n"), told);
-    assert!(pulled.starts_with("HTTP/1.1 206"), "{pulled}");
-    assert!(pulled.len() > 256 * 1024, "whole: {}", pulled.len());
+    let served = pulled.starts_with("HTTP/1.1 206") && pulled.len() > 256 * 1024;
+    assert!(served || pulled.starts_with("HTTP/1.1 429"), "{pulled}");
     // The next range is refused once the watch, each second, has read the report.
     let refused = tokio::time::timeout(timing::HANG_GUARD, async {
         loop {

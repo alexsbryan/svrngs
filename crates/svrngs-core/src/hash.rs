@@ -51,12 +51,6 @@ impl ContentHash {
         ContentHash(*blake3::hash(content).as_bytes())
     }
 
-    /// Hash text. Convenience for the overwhelmingly common case; identical to
-    /// `ContentHash::of(s.as_bytes())`.
-    pub fn of_str(s: &str) -> Self {
-        ContentHash::of(s.as_bytes())
-    }
-
     /// Adopt a digest computed elsewhere. Named `from_bytes` rather than
     /// `new` so a reader sees that no hashing happened here and asks where it
     /// did.

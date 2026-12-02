@@ -455,10 +455,11 @@ pass holders' protocol `listed` finds the entry whose key signed the pass,
 and that entry alone judges it, never falling through to a group;
 `vouched_by` checks the pass through `authority::resolve` and states the
 facts to Eudoxia's `lend::vouch` (the pass's app and end, the entry's
-longest, the read/send/write sort, and whether a group held here removed
-the signer or the holder, `removed_anywhere`). `carry_vouched` carries it
-as nobody: not counted, without the lend's secret, never to a refused path
-or the sign-in, the service told only `x-svrngs-vouched`, `x-svrngs-ask`
+longest, and whether a group held here removed the signer or the holder,
+`removed_anywhere`), nothing of what the request asks. `carry_vouched`
+carries it as nobody, any method and path a member's may: without the
+lend's secret, never to a path its `keeps:` hold back or svrngs's sign-in,
+the service told only `x-svrngs-vouched`, `x-svrngs-ask`
 and `x-svrngs-label`. The use is watched as `Watched::Vouched` from
 admission to its end, before the service's head as after it, held to that
 exact entry, to removal and to the pass's end; every watch ticks on each
@@ -879,8 +880,9 @@ no app's noun; each row may say how the kind signs a person in, `Signs`:
 with accounts its lender makes, or from the door's `x-svrngs-user`, and
 then no password is asked; or the paths every lend of it keeps back,
 `kept_of`, added to `--refuse`'s; or the headers the door takes off a
-request to it, `dropped_of`, read
-by `door::lend_for` as each request is; a row with `-` for its port is a kind
+request to it, `dropped_of(kind, terms)`, the table's read by
+`door::lend_for` as each request is and a group's own copied by `lend_of`
+into the lend's `drops`; a row with `-` for its port is a kind
 known by `--program` alone, as llama-server is) or `--program`, its name from
 `--name` or the program's, its limit from `--limit` or none, its upload from `--upload` in Mbit/s or none (u3-6),
 and decides the lend in `lend_of`, which touches

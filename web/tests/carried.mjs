@@ -7,7 +7,10 @@
 // page's console said is kept: a refusal by the policy is said there.
 // With `do` (v1ui-shelf (b), the apps' pages), once the page has drawn
 // what it read, each [selector, value?] in turn: filled with the value,
-// else clicked and the page's words read once it has drawn them again;
+// else clicked and the page's words read once it has drawn them again, or,
+// with [selector, null, <words>], once it says those words: a page that
+// says "Saving…" and then "Saved." before it draws what was saved has drawn
+// again twice before the words a law is about;
 // or ["wait", <words>], nothing pressed, the page's words read once it
 // says them by itself, within 60 s (Money drawn again as another's computer
 // writes). With `ready`, a path written once the page has first drawn, and
@@ -41,7 +44,7 @@ try {
   const first = await words();
   if (args.ready) writeFileSync(args.ready, '');
   const after = [];
-  for (const [selector, value] of args.do ?? []) {
+  for (const [selector, value, until] of args.do ?? []) {
     if (selector === 'wait') {
       await page.waitForFunction((w) => document.body.innerText.includes(w), value, {
         timeout: 60_000,
@@ -54,15 +57,17 @@ try {
       await page.locator(selector).first().check({ timeout: HANG_GUARD_MS });
       continue;
     }
-    if (value !== undefined) {
+    if (value !== undefined && value !== null) {
       await page.locator(selector).first().fill(value);
       continue;
     }
     const before = await words();
     await page.locator(selector).first().click();
-    await page.waitForFunction((b) => document.body.innerText !== b, before, {
-      timeout: HANG_GUARD_MS,
-    });
+    await page.waitForFunction(
+      ([b, u]) => (u ? document.body.innerText.includes(u) : document.body.innerText !== b),
+      [before, until],
+      { timeout: HANG_GUARD_MS },
+    );
     after.push(await words());
   }
   console.log(
