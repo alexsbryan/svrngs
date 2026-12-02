@@ -1,6 +1,6 @@
 --- /tmp/scale.rs.before-react	2026-12-01 13:44:45.280335233 -0800
-+++ crates/svrngs-node/tests/scale.rs	2026-12-01 14:08:45.989671160 -0800
-@@ -965,6 +965,42 @@
++++ crates/svrngs-node/tests/scale.rs	2026-12-01 16:41:19.511158083 -0800
+@@ -965,6 +965,53 @@
      // The five appends put node 0 ahead: its next round is one write
      // reaching everyone.
      let push = timed_round(&nodes[0]).await;
@@ -15,9 +15,17 @@
 +        let folds = take_folds();
 +        // The same step again, warm: every connection kept, nothing changed since.
 +        take_asks();
++        let w2 = wire(&nodes);
 +        let (c2, t2) = (cpu_secs(), Instant::now());
 +        let outs2 = n0_future::join_all(nodes[1..].iter().map(|n| n.round())).await;
 +        let (wall2_s, cpu2_s) = (t2.elapsed().as_secs_f64(), cpu_secs() - c2);
++        let w3 = wire(&nodes);
++        tokio::time::sleep(Duration::from_secs(10)).await;
++        let w4 = wire(&nodes);
++        tokio::time::sleep(Duration::from_secs(40)).await;
++        let w5 = wire(&nodes);
++        tokio::time::sleep(Duration::from_secs(10)).await;
++        let w6 = wire(&nodes);
 +        let folds2 = take_folds();
 +        let asks2 = take_asks();
 +        let again = serde_json::json!({
@@ -25,6 +33,9 @@
 +            "unreachable": outs2.iter().map(|o| o.peers_unreachable as u64).sum::<u64>(),
 +            "acts_moved": outs2.iter().map(|o| (o.ops_pulled + o.ops_pushed) as u64).sum::<u64>(),
 +            "asks": asks2, "wall_s": wall2_s, "cpu_s": cpu2_s, "folds": format!("{folds2:?}"),
++            "bytes": w3.0 - w2.0, "conns": w3.1 - w2.1,
++            "quiet_10s_bytes": w4.0 - w3.0, "quiet_10s_conns": w4.1 - w3.1,
++            "later_10s_bytes": w6.0 - w5.0, "later_10s_conns": w6.1 - w5.1,
 +        });
 +        Some(serde_json::json!({
 +            "rounds": outs.len(),
@@ -43,7 +54,7 @@
  
      let idle = idle_rounds(&nodes).await;
      // What the process spends with no round running, every node idle: a
-@@ -978,6 +1014,7 @@
+@@ -978,6 +1025,7 @@
          "push": push.account(),
          "idle": idle.as_ref().ok().map(|(_, _, cost)| cost.account()),
      });

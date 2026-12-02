@@ -99,6 +99,27 @@ every other. The last column is the whole process with no round running,
 once every computer holds a connection to every other; before any of these
 rounds it read 0.01 to 0.04. The wall is one process on one host.
 
+## Bytes on the wire
+
+The same second pass with every endpoint's sent bytes read before and after
+it, then over ten quiet seconds at once and again 40 s later
+([fedora-bytes.jsonl](fedora-bytes.jsonl), one or two readings each; the
+patch is [react.patch](react.patch)):
+
+| Computers | Digest, encoded | Bytes an idle exchange, both ways | Twice the digest | Quiet, 40 s on: bytes a second a kept connection |
+|---:|---:|---:|---:|---:|
+| 25 | 4,069 | 8,790 and 8,835 | 8,138 | 132 |
+| 50 | 8,120 | 17,161 and 17,154 | 16,240 | 130 |
+| 75 | 12,170 | 43,115 | 24,340 | not read |
+
+At 25 and 50 an idle exchange is the two digests and about 650 to 920
+bytes more. The 75 pass ran over a second, so what the endpoints send
+between exchanges is in its figure. With no round running and no connection
+opened, each kept connection still sends about 130 bytes a second each way:
+3.2 and 6.3 kB a second a computer at 25 and 50. In the first ten seconds
+after the pass the same reading was 31 to 93 kB a second a computer; what
+that settling is was not traced.
+
 ## Join, wake and discovery
 
 One probe per host/size where shown. No apps were lent in these probes;
