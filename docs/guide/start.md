@@ -102,10 +102,12 @@ computer, use the line.
 ### Already have svrngs? Join from your home page
 
 No terminal needed. On your home page, choose **Join a group**, then
-paste the link in *The link someone sent you*. The button then says
-**Join Lab**. Type your name in *Your name in it*, and it says **Join Lab
-as Bo**. Press it. The page says *"You’re in Lab, as Bo."* Open
-**All your groups** and choose **Lab** to see what your friends share.
+paste what was shared in *The link someone sent you*: the full invitation,
+the short address, or the browser address the short one opened. Type your
+name in *Your name in it*, then press **Join Lab as Bo**. A link to add
+your own computer already names you, so it asks no name. The page says
+*"You’re in Lab, as Bo."* Open **All your groups** and choose **Lab** to
+see what your friends share.
 
 ## Join on a phone
 

@@ -8,10 +8,18 @@ use super::*;
 /// passed over for ours.
 #[test]
 fn a_computer_naming_no_resolver_publishes_to_svrngs_s_own() {
-    let absent = std::io::Error::from(std::io::ErrorKind::NotFound);
-    assert_eq!(resolver(Err(absent)).unwrap(), "https://join.svrnme.sh/");
-    let named = "http://127.0.0.1:9/\n";
-    assert_eq!(resolver(Ok(named.into())).unwrap(), named);
-    let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-    assert!(resolver(Err(unreadable)).is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("join-resolver");
+    assert_eq!(
+        resolver_at(dir.path()).unwrap().as_str(),
+        "https://join.svrnme.sh/"
+    );
+    std::fs::write(&at, "http://127.0.0.1:9/\n").unwrap();
+    assert_eq!(
+        resolver_at(dir.path()).unwrap().as_str(),
+        "http://127.0.0.1:9/"
+    );
+    std::fs::remove_file(&at).unwrap();
+    std::fs::create_dir(&at).unwrap();
+    assert!(resolver_at(dir.path()).is_err());
 }

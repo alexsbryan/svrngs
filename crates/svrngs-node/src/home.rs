@@ -1246,7 +1246,11 @@ struct Joining {
 /// `link`, or the page's refusal of what is not a whole one, or is
 /// another kind ([`crate::borrow::joining`]).
 fn link_of(link: &str) -> Result<Link, Response> {
-    crate::borrow::joining(link).map_err(|why| {
+    let arrival = link
+        .trim()
+        .strip_suffix("&native")
+        .filter(|url| url.contains('#'));
+    crate::borrow::joining(arrival.unwrap_or(link)).map_err(|why| {
         tracing::debug!(target: "home", "home: refused — not a whole group's link");
         let why = why.unwrap_or("That is not a whole link: paste all of it, to its end.".into());
         LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why)
@@ -1261,16 +1265,23 @@ fn not_joined(why: NotJoined) -> Response {
 /// `GET /join?link=`: what a link someone sent is for, asked of the
 /// computer that sent it ([`Host::asked`]), for the page to say on its
 /// button before it joins: the group's name, and the person a link to add
-/// a computer of theirs joins as, else none. With no link, the borrow
-/// links kept here ([`borrowed`]).
+/// a computer of theirs joins as, else none. A short address adds the
+/// resolved invitation for confirmation. With no link, see [`borrowed`].
 async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Response, Response> {
     let Some(link) = j.link else {
         return Ok(borrowed(&at));
     };
-    let asked = at.host.asked(&link_of(&link)?).await;
-    let (asked, seed) = asked.map_err(not_joined)?;
+    let resolved = crate::publication::resolve(at.host.rail.root(), &link)
+        .await
+        .map_err(|why| LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why))?;
+    let checked = link_of(resolved.as_deref().unwrap_or(&link))?;
+    let (asked, seed) = at.host.asked(&checked).await.map_err(not_joined)?;
     tracing::debug!(target: "home", group = %seed.id(), person = ?asked.person, "home: what a link is for, asked");
-    Ok(Json((seed.name().as_str(), asked.person)).into_response())
+    let name = seed.name().as_str();
+    Ok(match resolved {
+        Some(link) => Json((name, asked.person, link)).into_response(),
+        None => Json((name, asked.person)).into_response(),
+    })
 }
 
 /// `POST /join`: the group a link is for joined by the svrngs running

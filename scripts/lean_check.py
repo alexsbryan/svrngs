@@ -1447,10 +1447,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # all. The pass cut 3 core lines (ContentHash::of_str, a second way to
 # hash text) and 23 more by wording only the reasons a path can give
 # (surface.rs reaches, door.rs one write refusal). The cap one past.
+# The operator's +46 for pasting an invitation into the installed home
+# page (2026-12-02, "Approved"). The pass reused the kept-file reader
+# and Axum's bounded body reader, and shares the resolver endpoint, phrase
+# check and HTTP client with publication. What remains is the short-address
+# lookup and the handoff of the reviewed invitation to Join. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 30446,
+    ".": 30492,
 
     "js": 9184,
 
