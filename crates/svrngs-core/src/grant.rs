@@ -13,6 +13,20 @@ use alloc::format;
 /// Why a holder may not: the community profile's (EUDOXIA_JUDGE §3, R1).
 pub use crate::authority::Why;
 
+/// What a person reads for [`Why`]. The profile gives a closed reason; the
+/// words are svrngs's.
+pub fn words(why: &Why) -> &'static str {
+    match why {
+        Why::Unapproved => "its person did not approve this exact entry",
+        Why::Unsigned => "its pass is not signed by the person it names",
+        Why::NotTheHolder => "its pass is another key's",
+        Why::Lapsed => "its pass had lapsed",
+        Why::OtherKind => "an app writes only its own part of the record",
+        Why::Decides => "an app decides nothing for its person",
+        Why::Unheld => "what it corrects is not held here yet",
+    }
+}
+
 /// The content a per-entry grant binds, before that grant is attached.
 pub fn bare_id(line: &crate::Op<crate::SignedOp>, group: &str) -> crate::OpId {
     let mut bare = line.clone();

@@ -1467,7 +1467,7 @@ async fn holder_of(
         svrngs_core::authority::resolve(&pass, link.as_ref(), &key, &label, now, || {
             (pass.person.clone(), pass.app.clone())
         })
-        .map_err(|fault| refused(&fault.to_string()))?;
+        .map_err(|fault| refused(&format!("{fault:?}")))?;
     // A group the lend does not reach grants nothing, so the signer's
     // identity is resolved only through a group this lend is lent to.
     let stands = || {
@@ -1552,8 +1552,8 @@ fn vouched_by(
     lend: &Lend,
 ) -> Result<Vouched, Response> {
     let (holder, label) = (dialer.actor(), lend.label(&door.key));
-    let refused = |why: &dyn std::fmt::Display, kind: Option<rules::Refusal>| {
-        tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, %why, "door: refused — a listed key's pass that does not open this lend");
+    let refused = |why: &dyn std::fmt::Debug, kind: Option<rules::Refusal>| {
+        tracing::debug!(target: "door", holder, by = by.name, lend = %lend.name, ?why, "door: refused — a listed key's pass that does not open this lend");
         let (name, whose) = (&lend.name, &by.name);
         // A key is named by its lender's words only once the pass's own
         // rules hold (`kind` is Eudoxia's), never to a pass that merely
@@ -1775,7 +1775,7 @@ fn own_app(
         Some(p) if p.person != key => Some("signed by another key than the one dialling".into()),
         Some(p) => unix_now().map_or(Some("this computer's clock cannot be read".into()), |now| {
             let fault = svrngs_core::authority::resolve(p, None, &key, &label, now, || ()).err();
-            fault.map(|f| f.to_string())
+            fault.map(|f| format!("{f:?}"))
         }),
     };
     if let Some(why) = fault {
@@ -1922,7 +1922,10 @@ pub(crate) async fn lend_for(
                 wrote = app::writes(&door.key, (group, actor), carried.as_str(), class);
                 tracing::debug!(target: "door", actor, lend = %lend.name, group, path = service_path, ?class, ?wrote, "door: a carried app's write, refused for an app that reads others' lends by the kernel's check of its class: here to the record, at its database's route by its form");
                 if route == AppRoute::Acts {
-                    wrote.map_err(|why| LendRefusal::closed(why.to_string()))?;
+                    // `app::writes` refuses only a reader's write (`Unwritten::Reads`).
+                    let reads =
+                        "An app that reads your friends’ apps can’t write in the group’s record.";
+                    wrote.map_err(|_| LendRefusal::closed(reads))?;
                 }
             }
             let at = (asker.device.as_str(), service_path.as_str(), route, wrote);

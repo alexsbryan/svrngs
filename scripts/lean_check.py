@@ -1538,10 +1538,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # main merged into `windows` again (2026-12-01, the operator's "Main
 # should be fixed"): main's raise for drops beside (+22). Merged,
 # 30,972, their sum; JavaScript as it was. The cap one past.
+# The operator's raise for Eudoxia's generic kernel (2026-12-01, "Raise"):
+# Eudoxia's profile returns closed reasons, not sentences, so the words a
+# person reads move into svrngs word for word: +8 in the core (grant.rs
+# words, the record API's message for each of seven reasons) and +20 in
+# all. The pass cut 3 core lines (ContentHash::of_str, a second way to
+# hash text) and 23 more by wording only the reasons a path can give
+# (surface.rs reaches, door.rs one write refusal). The cap one past.
 BUDGET = {
-    "crates/svrngs-core": 3530,
+    "crates/svrngs-core": 3538,
 
-    ".": 30973,
+    ".": 30993,
 
     "js": 9183,
 

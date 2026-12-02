@@ -668,10 +668,22 @@ pub(crate) async fn reaches(
     let sending = (send, matches!(app.whose(), Whose::Carried));
     let reached = lend::reach(&at.door.key, label.as_str(), (reads, lender), yes, sending);
     tracing::debug!(target: "surface", %app, %label, reads, lender, ?yes, ?sending, ?unlisted, ?reached, "surface: whether the page reaches the lend, by the community profile's rules");
-    reached.map_err(|refused| match refused {
-        lend::Refusal::Silent => crate::origin::away(),
-        lend::Refusal::NotRead => LendRefusal::closed(refused.to_string()),
-        _ => LendRefusal::Unasked.say(StatusCode::FORBIDDEN, refused.to_string()),
+    // The profile gives the reason, svrngs the words. `lend::reach` refuses
+    // only as below, or else as unasked (community `lend.rs` `judged`).
+    reached.map_err(|refused| {
+        let words = match refused {
+            lend::Refusal::Silent => return crate::origin::away(),
+            lend::Refusal::NotRead => {
+                let words = "this page does not read that; only what its lender declared it reads";
+                return LendRefusal::closed(words);
+            }
+            lend::Refusal::Unopened => "Open it from your home page first.",
+            lend::Refusal::Unsent => {
+                "This app sends here only once you say so: open it from your home page, and tick where it sends."
+            }
+            _ => "only an app its person said yes to uses it",
+        };
+        LendRefusal::Unasked.say(StatusCode::FORBIDDEN, words)
     })
 }
 

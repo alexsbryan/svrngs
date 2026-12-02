@@ -160,7 +160,7 @@ fn pass_holds(key: &str, token: &str) -> Option<(Pass, i64)> {
     // pair the door takes for any lend the pass names it takes for its app
     // (`resolve`'s `Wider`: a link names the pass's app).
     if let Err(why) = resolve(pass, link.as_ref(), key, &pass.app, now, || ()) {
-        tracing::debug!(target: "relay", key, person = %pass.person, %why, "relay: refused — a pass that does not admit this dialer");
+        tracing::debug!(target: "relay", key, person = %pass.person, ?why, "relay: refused — a pass that does not admit this dialer");
         return None;
     }
     Some((pass.clone(), now))

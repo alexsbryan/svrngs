@@ -4,13 +4,13 @@ use super::*;
 
 #[test]
 fn hex_round_trips() {
-    let h = ContentHash::of_str("the quick brown fox");
+    let h = ContentHash::of(b"the quick brown fox");
     assert_eq!(ContentHash::from_hex(&h.to_hex()), Some(h));
 }
 
 #[test]
 fn to_hex_is_64_lowercase_hex() {
-    let h = ContentHash::of_str("x");
+    let h = ContentHash::of(b"x");
     assert_eq!(h.to_hex().len(), 64);
     assert!(h
         .to_hex()
@@ -33,14 +33,14 @@ fn matches_the_encoding_corpus_engine_already_writes() {
 fn short_is_the_16_char_prefix_three_modules_hand_rolled() {
     // enrichment/atlas/atoms.rs, enrichment/governance.rs and
     // enrichment/code_intel/mod.rs each computed `full[..16]`.
-    let h = ContentHash::of_str("atom");
+    let h = ContentHash::of(b"atom");
     assert_eq!(h.short().len(), 16);
     assert_eq!(h.short(), h.to_hex()[..16]);
 }
 
 #[test]
 fn a_truncated_hash_is_refused_not_zero_extended() {
-    let h = ContentHash::of_str("anything");
+    let h = ContentHash::of(b"anything");
     assert_eq!(ContentHash::from_hex(&h.short()), None);
 }
 
@@ -61,7 +61,7 @@ fn a_sha256_hex_string_is_not_silently_adopted_as_blake3() {
 fn serde_wire_form_is_a_plain_hex_string() {
     // Upstream asserts this through kernel-types' `wire` module, which
     // the fork does not carry; the claim is the same, asserted directly.
-    let h = ContentHash::of_str("wire");
+    let h = ContentHash::of(b"wire");
     let json = serde_json::to_string(&h).unwrap();
     assert_eq!(json, format!("\"{}\"", h.to_hex()));
     assert_eq!(serde_json::from_str::<ContentHash>(&json).unwrap(), h);
