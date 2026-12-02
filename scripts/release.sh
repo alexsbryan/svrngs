@@ -162,9 +162,10 @@ case "${1:-}" in
   build) [ $# -le 2 ] || stop "build takes one commit at most: scripts/release.sh build [<commit>]"; shift; build "$@" ;;
   # What build saved, TAG, COMMIT, SITE and LOG, as shell assignments.
   sign | page) [ $# -eq 1 ] || stop "$1 takes nothing after it: it reads what scripts/release.sh build saved"
-    . "$STATE" 2>/dev/null || stop "there is no release built for $1 to read: $STATE is missing. Build it first: scripts/release.sh build"
-    meets
-    "$1" ;;
+    # Bash 3.2 can exit on a missing sourced file before running its fallback.
+    [ -r "$STATE" ] || stop "there is no release built for $1 to read: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
+    . "$STATE"
+    meets; "$1" ;;
   *) say "svrngs is released in three steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;
