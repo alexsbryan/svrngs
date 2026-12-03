@@ -34,7 +34,8 @@ mod join;
 mod relay;
 // How long a dial to a lender's computer waits to be answered, the node's
 // one constant, so a phone and a computer are told an asleep one alike
-// (events-asleep).
+// (events-asleep); and the node's one reader of the key exchange group a
+// dial settled on.
 #[path = "../../crates/svrngs-node/src/dial.rs"]
 mod dial;
 // This build's version, and the one check of it, the node's (arch-version);
@@ -252,7 +253,10 @@ async fn bind(
     // (relay-default), as upstream refused a dial string with no relay
     // (ring-runtime/src/lib.rs:91-99). Dotless, as WebKit reaches them.
     relays.iter().for_each(|relay| t!("LAYER parse: ok — relay {relay}"));
+    // The preset's provider is ring's (iroh's `tls-ring`); the page's is
+    // ring's with the hybrid key exchange offered first (svrngs-kx).
     let builder = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+        .crypto_provider(std::sync::Arc::new(svrngs_kx::provider()))
         .secret_key(secret)
         .relay_mode(presented_at(&relays, token));
 
@@ -375,6 +379,7 @@ async fn reach(
                     "LAYER tls/alpn: negotiated ALPN = {:?}",
                     String::from_utf8_lossy(conn.alpn())
                 );
+                t!("LAYER tls/kx: negotiated key exchange = {:?}", dial::kx_group(&conn));
                 // The HTTP rides a bi-stream per request, opened by
                 // `Dialled::fetch`. The tries still in flight are dropped
                 // with the set, so no losing route is left dialling.
@@ -947,6 +952,7 @@ pub async fn direct_start(
         let _ = sent.send(datagram.to_vec());
     });
     let data = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+        .crypto_provider(std::sync::Arc::new(svrngs_kx::provider()))
         .secret_key(secret)
         .relay_mode(presented_at(&parsed, Some(presenting(&pass, Some(&link)))))
         .add_custom_transport(wire::Wire::new(&me, arrivals, send))
@@ -1033,7 +1039,13 @@ impl Direct {
         let (data, peer) = (&self.data.0, self.peer);
         let dial = |at: Vec<iroh::TransportAddr>, what: &'static str| async move {
             let to = iroh::EndpointAddr::from_parts(peer, at);
-            (data.connect(to, Alpn::Lend.bytes()).await).map_err(|e| JsError::new(&format!("{what}: {e}")))
+            let dialled = data.connect(to, Alpn::Lend.bytes()).await;
+            // Each of the two handshakes says its group: `dial webrtc` has
+            // the window's channel alone to cross, so its hello rode it.
+            if let Ok(kx) = dialled.as_ref().map(dial::kx_group) {
+                t!("LAYER tls/kx: {what}: negotiated key exchange = {kx:?}");
+            }
+            dialled.map_err(|e| JsError::new(&format!("{what}: {e}")))
         };
         let custom = iroh::TransportAddr::Custom(wire::addr_of(self.peer.as_bytes()));
         let first = dial(vec![custom.clone()], "dial webrtc").await?;

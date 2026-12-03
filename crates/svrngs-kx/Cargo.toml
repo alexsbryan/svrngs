@@ -1,0 +1,37 @@
+[package]
+name = "svrngs-kx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The phone page's key exchange: ring's rustls provider with the hybrid group X25519MLKEM768 offered first, in Rust alone, so it builds for a browser. A crate of its own so its tests meet rustls's aws-lc hybrid, which a computer offers, natively."
+
+[dependencies]
+# The page's rustls and ring, at the versions its lock already holds through
+# iroh (web/Cargo.lock): the provider this one starts from, its X25519, and
+# the randomness both halves draw.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+ring = "0.17"
+# ML-KEM-768 in Rust alone, no_std, so it builds for wasm32. `zeroize`: a
+# decapsulation key is wiped when dropped (ml-kem-0.3.4
+# src/decapsulation_key.rs:158-170). `hazmat`: the encapsulation given its
+# 32 random bytes, drawn from ring as the X25519 half's are (src/lib.rs
+# `start_and_complete`), so the page keeps one source of randomness.
+ml-kem = { version = "=0.3.4", default-features = false, features = ["zeroize", "hazmat"] }
+# What is drawn for a key or an encapsulation, wiped when dropped; rustls
+# wipes the shared secret itself. Already in both locks through rustls.
+zeroize = "1"
+# A refused share, traced at debug (src/lib.rs `refused`).
+tracing = { workspace = true }
+
+# ring's randomness in a browser is `crypto.getRandomValues`, as noq-proto's
+# own manifest turns it on (noq-proto-1.4.0 Cargo.toml:250-252), said here
+# too so this crate does not lean on iroh's doing it.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
+
+[dev-dependencies]
+# The other end of tests/interop.rs: rustls's own hybrid, aws-lc's, the one
+# a computer offers (svrngs-node guest.rs `crypto_provider`); and a
+# certificate made there. Both already in the lock.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "aws_lc_rs"] }
+rcgen = "0.14"

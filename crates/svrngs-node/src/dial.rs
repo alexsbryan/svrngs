@@ -85,3 +85,15 @@ pub fn held(window: Option<u32>, queued: Option<u32>) -> iroh::endpoint::QuicTra
 /// same connection: 256 KiB keeps the 3.8 MB/s the phone's direct path
 /// carried (that run's trace, 05:36:48-05:37:00) up to a 69 ms round trip.
 pub const QUEUED: u32 = 256 * 1024;
+
+/// The key exchange group a dial's handshake settled on, as rustls names
+/// it: `X25519MLKEM768` between two ends that offer the hybrid (a computer,
+/// `guest.rs` `crypto_provider`; a phone's page, svrngs-kx), `X25519` with
+/// one that does not. One reader for both, and each traces what it reads
+/// (`iroh.rs`, `kx=`; `web/src/lib.rs`, `LAYER tls/kx`). iroh hands the
+/// handshake's data back as `dyn Any`; `None` were it not rustls's.
+pub fn kx_group(conn: &iroh::endpoint::Connection) -> Option<noq_proto::rustls::NamedGroup> {
+    let data = conn.handshake_data()?;
+    let data = data.downcast::<noq_proto::crypto::rustls::HandshakeData>();
+    data.ok()?.negotiated_key_exchange_group
+}

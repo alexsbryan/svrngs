@@ -627,7 +627,7 @@ pub(crate) async fn dialled(
     let dialled = timeout(cap, connect)
         .await
         .unwrap_or(Err(Unsent::Asleep(cap)));
-    tracing::debug!(target: "transport", %peer, ?within, error = ?dialled.as_ref().err(), "iroh: a dial, answered or not; one not answered in time is a computer taken as asleep");
+    tracing::debug!(target: "transport", %peer, ?within, kx = ?dialled.as_ref().ok().and_then(crate::dial::kx_group), error = ?dialled.as_ref().err(), "iroh: a dial, answered or not; one not answered in time is a computer taken as asleep");
     dialled
 }
 
@@ -833,6 +833,7 @@ where
                 // certificate). Admit this connection's streams by both.
                 let alpn = conn.alpn().to_vec();
                 let dialer = Dialer(conn.remote_id());
+                tracing::debug!(target: "transport", dialer = %dialer.actor(), kx = ?crate::dial::kx_group(&conn), "iroh acceptor: a handshake done, on this key exchange group");
                 let router = match admit(&alpn, &dialer.0) {
                     Admit::Refuse => {
                         tracing::warn!(
