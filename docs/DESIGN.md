@@ -505,11 +505,13 @@ seconds, whatever their own computer does (`door::udp::serve`).
   so a half-close crosses (`crates/svrngs-node/src/door/tcp.rs`). A TCP
   port is lent only when something answers on it, as a page's is.
 - **Play.** On a member's home page a port's row offers Play, not a tab.
-  Pressed, the member's computer listens on `127.0.0.1` at the lend's own
-  port (`room::port_of`, by its label, the same each time), UDP or TCP as
-  the lender's computer says the lend travels, and the row says "Connect
-  to 127.0.0.1:<port>." with the address copied. Which lends have Play on
-  is kept in `play.json`, so they open again as svrngs starts. Each is
+  Pressed, the member's computer listens on `127.0.0.1` at the port the
+  person entered in **Local port (optional)**, or at the lend's usual
+  port (`room::port_of`, by its label, the same each time). It uses UDP
+  or TCP as the lender's computer says the lend travels. The row says
+  "Connect to 127.0.0.1:<port>." with the address copied, or why the port
+  could not be opened. Which lends have Play on and any ports chosen are
+  kept in `play.json`, so they open again as svrngs starts. Each is
   open only while the member and its lender stand in a group held there
   together, read every 5 s, and nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw

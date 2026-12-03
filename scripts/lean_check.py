@@ -1565,12 +1565,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # The Windows sign-in task can be queued before its node has a lock.
 # Reuse the startup and API proof waits instead of a scheduler poller.
 # Eight lines from #6: +763 drawn, +37 left. Cap one past.
+# The operator's +32 Rust and +9 JavaScript for fixed-port Play (2026-12-02,
+# "Raise it"). Reusing the Play store, carrier and controls leaves the
+# optional port, listener replacement and conflict handling, and one field.
+# Merging main adds those approved lines beside the Windows budget.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 31255,
+    ".": 31287,
 
-    "js": 9179,
+    "js": 9188,
 
     "swift": 1,
 }

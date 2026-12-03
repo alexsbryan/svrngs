@@ -43,20 +43,18 @@ passed on one Mac. The console, two-network path and game feel are **never-ran**
    ```
 
    Approve the bridge svrngs shows. A restarted bridge needs approval again.
-4. On the client, `svrngs open` and press **Play** on all three rows. Take
-   the port number from each row's `Connect to 127.0.0.1:…`, in **session,
-   stream, probe** order:
-
-   ```sh
-   python3 apps/ps5-remote-play/bridge.py client SESSION_PORT STREAM_PORT PROBE_PORT
-   ```
+4. Open **svrngs** on the Deck and find the three lends in `ps5-demo`. On
+   each row fill in **Local port (optional)** and press **Play**:
+   `ps5-session` **9295**, `ps5-stream` **9296**, and `ps5-probe` **9297**.
+   If Play is already on at a different port, press **Stop** first. Check
+   that each row shows its requested `127.0.0.1` address.
 
    Add a **manual** console in Chiaki-ng at `127.0.0.1` (no port) and select
-   the existing PS5 registration. Use this entry and leave the bridge
-   running. Play through the bridge on the LAN first; connect the Deck to
-   a phone hotspot for a quick off-LAN check before the visit. Avoid
-   Chiaki's **Remote Connection via PSN** entry for these runs: it would
-   use a different transport.
+   the existing PS5 registration. Play through this entry on the LAN
+   first, then reboot the Deck and confirm the saved entry works from
+   Game Mode. Connect the Deck to a phone hotspot for a quick off-LAN
+   check before the visit. Avoid Chiaki's **Remote Connection via PSN**
+   entry for these runs: it would use a different transport.
 
 ## At the friend's house
 
@@ -83,7 +81,7 @@ passed on one Mac. The console, two-network path and game feel are **never-ran**
    `svrngs unshare ps5-stream`. The picture should stop updating and a
    fresh attempt should fail to stream until the owner lends it again.
    Record the cut, then unshare `ps5-session` and `ps5-probe`, Stop the
-   Plays on the client, and exit both bridges. On a borrowed computer,
+   Plays on the client, and exit the home bridge. On a borrowed computer,
    remove the saved Chiaki registration and the computer's group access.
 
 Keep a recording and a short result under `demo/runs/ps5-remote-play/`:

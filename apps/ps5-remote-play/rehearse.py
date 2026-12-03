@@ -123,16 +123,17 @@ def rehearse(binary):
             return rows if all(n in rows for n in names) else None
 
         lent = wait_for(offers, "all three lends")
-        for n in names:
-            ask("/v1/play", {"on": {"key": lent[n]["key"], "name": n}})
+        for name, port in zip(names, PORTS):
+            ask("/v1/play", {"on": {"key": lent[name]["key"], "name": name, "local_port": port}})
 
         def ready():
             rows = {r["name"]: r for r in ask("/v1/play")}
-            if all(n in rows and rows[n]["open"]["is"] == "at" for n in names):
-                return [rows[n]["at"].split(":")[-1] for n in names]
+            return all(
+                name in rows and rows[name]["open"]["is"] == "at" and rows[name]["at"] == f"{LOOPBACK}:{port}"
+                for name, port in zip(names, PORTS)
+            )
 
-        inbound = start(python + [str(here / "bridge.py"), "client", *wait_for(ready, "all three Play ports")])
-        listen(inbound, PORTS[0])
+        wait_for(ready, "all three fixed Play ports")
         with socket.create_connection((LOOPBACK, PORTS[0]), timeout=4) as sock:
             sock.sendall(b"session")
             sock.shutdown(socket.SHUT_WR)

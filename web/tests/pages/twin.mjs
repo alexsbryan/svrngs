@@ -100,6 +100,19 @@ class Element {
   set value(words) {
     this.typed = String(words);
   }
+  get valueAsNumber() {
+    return this.value === '' ? NaN : Number(this.value);
+  }
+  // The integer number fields used by this page have min and max.
+  reportValidity() {
+    if (this.attributes.type !== 'number' || this.value === '') return true;
+    const number = this.valueAsNumber;
+    return (
+      Number.isInteger(number) &&
+      number >= Number(this.attributes.min) &&
+      number <= Number(this.attributes.max)
+    );
+  }
   get checked() {
     return Boolean(this.ticked);
   }

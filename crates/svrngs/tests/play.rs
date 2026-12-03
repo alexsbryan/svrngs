@@ -244,23 +244,49 @@ async fn play_opens_a_lent_port_at_its_kept_address_udp_or_tcp() {
     );
 }
 
-/// **The port is the same after a restart**: Play stays on across Alex's
-/// svrngs starting again, at the same address, before anyone presses it
-/// again. Red at HEAD: no `/v1/play`.
+/// Play restores both its usual port and a fixed port. Plant: the old
+/// Play ignores `local_port` and keeps listening on the usual port.
 #[tokio::test(flavor = "multi_thread")]
 async fn play_stays_on_at_the_same_port_across_a_restart() {
     let (sam_dir, alex_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (sam, alex, _) = house(sam_dir.path(), alex_dir.path()).await;
     lend(sam_dir.path(), "rudp", udp_echo().await, "udp");
+    lend(sam_dir.path(), "rtcp", tcp_echo().await, "tcp");
     let (status, on) = play(&alex, turn("on", "rudp")).await;
     assert_eq!(status, 200, "{on}");
     let to = kept("rudp");
     assert!(udp_asks(to, b"before").await.is_some(), "Play is on: {on}");
 
+    let usual = kept("rtcp");
+    let (status, on) = play(&alex, turn("on", "rtcp")).await;
+    assert_eq!(status, 200, "{on}");
+    assert!(tcp_asks(usual, b"usual").await.is_some());
+    let occupied = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fixed = occupied.local_addr().unwrap();
+    let mut ask = turn("on", "rtcp").unwrap();
+    ask["on"]["local_port"] = json!(fixed.port());
+    let (status, on) = play(&alex, Some(ask)).await;
+    assert_eq!(status, 200, "{on}");
+    let tcp = on
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "rtcp")
+        .unwrap();
+    assert_eq!(tcp["at"], fixed.to_string());
+    assert_eq!(tcp["open"]["is"], "taken", "{tcp}");
+    assert!(within(|| nothing_at(usual)).await, "old listener closes");
+    drop(occupied);
+    play(&alex, None).await;
+    assert_eq!(
+        tcp_asks(fixed, b"fixed").await.as_deref(),
+        Some(&b"fixed"[..])
+    );
+
     drop(alex);
     assert!(
-        within(|| nothing_at(to)).await,
-        "nothing listens while svrngs is off"
+        within(|| async { nothing_at(to).await && nothing_at(fixed).await }).await,
+        "neither port listens while svrngs is off"
     );
     // Started again from a copy of its data dir, key, record and Plays
     // alike: a node dropped in this process leaves a blocking task its
@@ -281,6 +307,16 @@ async fn play_stays_on_at_the_same_port_across_a_restart() {
         again.await,
         "Play is on again at {to}: {:?}",
         play(&alex, None).await
+    );
+    play(&alex, None).await;
+    assert_eq!(
+        tcp_asks(fixed, b"again").await.as_deref(),
+        Some(&b"again"[..])
+    );
+    play(&alex, turn("off", "rtcp")).await;
+    assert!(
+        within(|| nothing_at(fixed)).await,
+        "Stop closes the fixed port"
     );
 }
 

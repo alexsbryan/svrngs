@@ -105,7 +105,7 @@ const ada = ({
 // are the node's: crates/svrngs/tests/play.rs.
 test('Play says where to connect and copies it, and its Stop under what acts as you is the row’s own', async () => {
   const played = lend('played', { key: CY, person: 'cy', kind: 'echo', raw: 'udp' });
-  const port = 41000;
+  const port = 9296;
   const on = [
     {
       person: 'cy',
@@ -130,6 +130,10 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
   assert.ok(cells(page).includes('Play'), cells(page));
   assert.ok(!cells(page).includes('Copy its address for a program'), cells(page));
   assert.ok(!cells(page).includes('Connect to'), cells(page));
+  await page.type('#home .index li input[type=number]', '0');
+  await page.press('#home .index li button', 'Play');
+  assert.deepEqual(turns, [], 'an invalid port does not turn on ordinary Play');
+  await page.type('#home .index li input[type=number]', String(port));
   await page.press('#home .index li button', 'Play');
   assert.ok(cells(page).includes(`Connect to 127.0.0.1:${port}`), cells(page));
   assert.deepEqual(page.copied, [`127.0.0.1:${port}`]);
@@ -142,7 +146,7 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
   assert.ok(!cells(again).includes('Connect to') && cells(again).includes('Play'), cells(again));
   assert.ok(!again.text('#acts p').includes(line), again.text('#acts p').join('\n'));
   assert.deepEqual(turns, [
-    { on: { key: CY, name: 'played' } },
+    { on: { key: CY, name: 'played', local_port: port } },
     { off: { key: CY, name: 'played' } },
   ]);
   assert.deepEqual([page.went, again.went, again.unanswered], [[], [], []]);

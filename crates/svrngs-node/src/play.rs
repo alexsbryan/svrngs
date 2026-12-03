@@ -3,9 +3,8 @@
 //! another computer of the group lends ([`Raw`]), opened on this computer
 //! at `127.0.0.1:<port>` while its person has Play on, so a program here
 //! connects to it as to the lent port: the member's half of the door
-//! ([`udp::carried`], [`tcp::carried`]). The port is the room's for the
-//! lend's label ([`port_of`]), the same each time, so a program's saved
-//! address keeps working.
+//! ([`udp::carried`], [`tcp::carried`]). A person can choose the port their
+//! program expects. Otherwise Play uses the lend's usual port ([`port_of`]).
 //!
 //! **One owner** ([`spawn`]), on the room's model ([`crate::room::owner`]):
 //! which Plays are on is kept in [`PLAY_FILE`] by the room's store, so they
@@ -31,6 +30,7 @@
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+use std::num::NonZeroU16;
 
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
@@ -63,6 +63,8 @@ pub(crate) struct On {
     key: String,
     name: LendName,
     raw: Option<Raw>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_port: Option<NonZeroU16>,
 }
 
 /// What has Play on, as Play's owner last looked ([`play`]): where
@@ -123,8 +125,15 @@ pub struct Playing {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PlayAsk {
-    On { key: String, name: LendName },
-    Off { key: String, name: LendName },
+    On {
+        key: String,
+        name: LendName,
+        local_port: Option<NonZeroU16>,
+    },
+    Off {
+        key: String,
+        name: LendName,
+    },
 }
 
 /// A change to what has Play on, sent to its owner.
@@ -132,7 +141,7 @@ pub(crate) type Turn = kept::Turn<On>;
 
 /// Each lend open, by its label: the member's half of the door, and its
 /// lender's last words of a program refused.
-type Opened = BTreeMap<Label, (udp::Carried, Option<String>)>;
+type Opened = BTreeMap<Label, ((u16, Raw), udp::Carried, Option<String>)>;
 
 /// Play's owner's handle ([`spawn`]), held by the node's routers.
 pub(crate) type Plays = kept::Owner<Turn, Playing>;
@@ -159,23 +168,27 @@ async fn play(at: &Asking, on: &[On], open: &mut Opened) -> Vec<Playing> {
         let Some(label) = Label::of_hex(&o.key, o.name.as_str()) else {
             continue;
         };
-        let port = port_of(&label);
-        let kept = (was.remove(&label)).filter(|((_, task), _)| !task.is_finished());
+        let port = o
+            .local_port
+            .map_or_else(|| port_of(&label), NonZeroU16::get);
+        let kept = was.remove(&label).filter(|((bound, raw), (_, task), _)| {
+            *bound == port && Some(*raw) == o.raw && !task.is_finished()
+        });
         let now = match (at.host.shared_with(&o.key), kept) {
             (Err(_), _) => Open::Unread,
             (Ok((_, None)), _) => Open::Apart,
-            (Ok(_), Some(((mut told, task), mut last))) => {
+            (Ok(_), Some((bound, (mut told, task), mut last))) => {
                 while let Ok(words) = told.try_recv() {
                     last = Some(words);
                 }
-                open.insert(label.clone(), ((told, task), last.clone()));
+                open.insert(label.clone(), (bound, (told, task), last.clone()));
                 Open::At(last)
             }
             (Ok(_), None) => opened(at, o, (label.clone(), port), open).await,
         };
         let to = (o.raw.map(|_| format!("127.0.0.1:{port}")))
             .unwrap_or_else(|| crate::origin::origin(&label, at.host.api_port));
-        tracing::debug!(target: "play", key = o.key, lend = %o.name, to, ?now, "play: open only while its person and its lender stand in a group together, a port at its label's port, a lend at an address there alone");
+        tracing::debug!(target: "play", key = o.key, lend = %o.name, to, ?now, "play: open only while its person and its lender stand in a group together");
         plays.push(Playing {
             person: (at.host.rail.standing_anywhere(&o.key)).map(|(_, m)| m.person),
             key: o.key.clone(),
@@ -199,24 +212,30 @@ async fn opened(at: &Asking, o: &On, (label, port): (Label, u16), open: &mut Ope
     let (Some(to), net, name) = (to, &*at.host.transport, &o.name) else {
         return Open::Apart;
     };
-    let taken = |e: std::io::Error| {
-        tracing::debug!(target: "play", lend = %name, port, error = %e, "play: not open — another program holds its port");
-        Open::Taken
+    let Some(raw) = o.raw else {
+        return Open::At(None);
     };
-    let carried = match o.raw {
-        None => return Open::At(None),
-        Some(Raw::Udp) => match UdpSocket::bind(local).await {
+    let not_bound = |e: std::io::Error| {
+        tracing::debug!(target: "play", lend = %name, port, error = %e, "play: could not bind the local port");
+        if e.kind() == std::io::ErrorKind::AddrInUse {
+            Open::Taken
+        } else {
+            Open::Unopened(e.to_string())
+        }
+    };
+    let carried = match raw {
+        Raw::Udp => match UdpSocket::bind(local).await {
             Ok(socket) => udp::carried(net, to, name, socket).await,
-            Err(e) => return taken(e),
+            Err(e) => return not_bound(e),
         },
-        Some(Raw::Tcp) => match TcpListener::bind(local).await {
+        Raw::Tcp => match TcpListener::bind(local).await {
             Ok(listener) => tcp::carried(net, to, name, listener).await,
-            Err(e) => return taken(e),
+            Err(e) => return not_bound(e),
         },
     };
     tracing::info!(target: "play", lend = %name, port, refused = ?carried.as_ref().err(), "play: opened on 127.0.0.1 and carried to its lender, or not");
     match carried {
-        Ok(carried) => drop(open.insert(label, (carried, None))),
+        Ok(carried) => drop(open.insert(label, ((port, raw), carried, None))),
         Err(e) => return Open::Unopened(e.to_string()),
     }
     Open::At(None)
@@ -238,23 +257,37 @@ async fn listed(State(at): State<Asking>) -> Response {
 /// computer, never taken from the page. A carried app, the group's page
 /// and no program's, is not Play's.
 async fn turn(State(at): State<Asking>, Json(ask): Json<PlayAsk>) -> Response {
-    let (key, name) = match ask {
+    let (key, name, local_port) = match ask {
         PlayAsk::Off { key, name } => return turned(&at, Turn::Off(key, name)).await,
-        PlayAsk::On { key, name } => (key, name),
+        PlayAsk::On {
+            key,
+            name,
+            local_port,
+        } => (key, name, local_port),
     };
     let lent = match at.host.shared_with(&key) {
         Ok((groups, Some(_))) => at.host.lends_in(&groups, None).await.lent,
         _ => Vec::new(),
     };
-    let asked = |l: &&crate::node::Lent| l.key == key && l.offered.name == name;
-    let raw =
-        (lent.iter().find(asked)).map(|l| (l.offered.group.is_none()).then_some(l.offered.raw));
-    tracing::debug!(target: "play", key, lend = %name, ?raw, "play: turned on only as its lender lends it now, a port or at an address, and never a carried app");
-    let Some(Some(raw)) = raw else {
+    let raw = lent
+        .iter()
+        .find(|l| l.key == key && l.offered.name == name && l.offered.group.is_none())
+        .map(|l| l.offered.raw);
+    tracing::debug!(target: "play", key, lend = %name, ?raw, ?local_port, "play: turned on only as its lender lends it now; only a raw lend can open a local port");
+    let Some(raw) = raw else {
         let words = format!("{name} is not lent to this computer now");
         return LendRefusal::Unlent.say(StatusCode::CONFLICT, words);
     };
-    turned(&at, Turn::On(vec![On { key, name, raw }])).await
+    if local_port.is_some() && raw.is_none() {
+        return LendRefusal::bad_path("Only a TCP or UDP lend can use a fixed port.");
+    }
+    let on = On {
+        key,
+        name,
+        raw,
+        local_port,
+    };
+    turned(&at, Turn::On(vec![on])).await
 }
 
 /// Why Play lets in no program at a lend's address it opened, in the words
