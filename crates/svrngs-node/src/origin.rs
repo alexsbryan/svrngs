@@ -934,10 +934,7 @@ async fn carried(
             std::future::pending::<()>(),
         );
     }
-    let mut response = Response::new(Body::new(body));
-    *response.status_mut() = parts.status;
-    *response.headers_mut() = parts.headers;
-    Ok(response.into_response())
+    Ok((parts.status, parts.headers, Body::new(body)).into_response())
 }
 
 #[cfg(test)]
