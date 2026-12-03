@@ -33,6 +33,40 @@ pub fn unit_name(name: &Name) -> String {
 /// `a.slice`, one level too low.
 pub const SLICE: &str = "kept.slice";
 
+/// What a kept program is given to the kernel as when memory runs short:
+/// the most there is, so it goes before anything of its person's own, and
+/// (`OOMPolicy=kill`) it goes whole, never left half running. The slice's
+/// weight ranks the processor and the disk and says nothing of memory.
+/// Measured 2026-12-03 in an Omarchy 4.5 VM (7,921 MB of memory, swap off),
+/// the person's own program holding 55% of memory and a shared one growing
+/// beside it:
+///
+/// ```text
+/// kept.slice as built today | first death after 5.9 s | shared program: active (success) | the person's own: failed (oom-kill)
+/// kept.slice + OOMScoreAdjust=1000, OOMPolicy=kill | first death after 5.3 s | shared program: failed (oom-kill) | the person's own: active (success)
+/// ```
+///
+/// One home: a unit's `OOMScoreAdjust=` and the `--oom-score-adj` of each
+/// container the runtime starts (runtime.rs `run_args`).
+pub const OOM_SCORE: &str = "1000";
+
+/// The lines that put a kept unit behind its person's own work: the slice
+/// for the processor and the disk, [`OOM_SCORE`] for memory.
+fn first() -> String {
+    format!(
+        "Slice={SLICE}\n\
+         # If this computer runs short of memory, this goes first, and whole.\n\
+         OOMScoreAdjust={OOM_SCORE}\n\
+         OOMPolicy=kill\n"
+    )
+}
+
+/// A unit as Keeper wrote it before it put what it keeps behind its
+/// person's own work: an older Keeper's unit, for kept.rs `saved_unit`.
+pub fn before_first(unit: &str) -> String {
+    unit.replace(&first(), "")
+}
+
 /// [`SLICE`]'s file, beside the units. Inside it kept programs share evenly.
 pub const SLICE_FILE: &str = "# svrngs-keeper runs every program it keeps in this slice, behind your own work.\n\
      # svrngs-keeper writes this file again before it starts one: a change here does not last.\n\
@@ -77,6 +111,7 @@ pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &st
 }
 
 fn render(name: &str, version: &str, service: &str) -> String {
+    let first = first();
     format!(
         "# svrngs-keeper keeps {name} from its card, version {version}.\n\
          # svrngs-keeper keep writes this file again: change the card, not this file.\n\
@@ -87,8 +122,7 @@ fn render(name: &str, version: &str, service: &str) -> String {
          \n\
          [Service]\n\
          Nice=10\n\
-         Slice={SLICE}\n\
-         {service}Restart=on-failure\n\
+         {first}{service}Restart=on-failure\n\
              RestartSec=2\n\
              # A program that dies of the SIGTERM a stop sends may exit 143: a stop.\n\
              SuccessExitStatus=143\n\

@@ -17,7 +17,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::card::{Ask, Card, HealthTest, Service};
 use crate::podman::{Podman, PodmanError};
 #[cfg(any(target_os = "linux", test))]
-use crate::{kept, kept::Places, systemd::SystemdUser, unit::SLICE};
+use crate::{
+    kept,
+    kept::Places,
+    systemd::SystemdUser,
+    unit::{OOM_SCORE, SLICE},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {
@@ -376,6 +381,17 @@ impl<'a> App<'a> {
         if let Some(bytes) = s.memory {
             a.extend(["--memory".into(), bytes.to_string()]);
         }
+        // Its person first, in memory too: each container is given to the
+        // kernel as its unit is (unit.rs `OOM_SCORE`, with the run it rests
+        // on), since a container is no child of the unit's cgroup. Rootless
+        // Podman takes it: one may always raise one's own score, and a
+        // value below this process's is clamped to it, not refused
+        // (podman-run(1), --oom-score-adj). The runtime writes it for the
+        // container's process, so no cgroup manager has a say. Linux's
+        // alone, as `slice` is: a Mac's containers run in Podman's machine,
+        // whose kernel is not the one their person works on.
+        #[cfg(any(target_os = "linux", test))]
+        a.extend(["--oom-score-adj".into(), OOM_SCORE.into()]);
         if let Some(u) = &s.user {
             a.extend(["--user".into(), u.clone()]);
         }

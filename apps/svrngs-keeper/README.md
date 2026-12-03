@@ -15,6 +15,8 @@ svrngs crate and no Give (`tests/surface.rs`).
   it (`tests/native.rs`).
 - `src/runtime.rs`: start, health, snapshot, restore and stop, for one card
   under one name, on Podman's command line (`src/podman.rs`). On Linux
+  every container it starts is the first to go when this computer runs
+  short of memory (`--oom-score-adj 1000`), under any cgroup manager, and
   every pod it starts, a kept card's, an app Give keeps for a group and an
   author's check alike, is made in `kept.slice` (below), so its containers
   step back for their person's own work, where Podman's cgroup manager is
@@ -34,7 +36,10 @@ svrngs crate and no Give (`tests/surface.rs`).
   The slice's file, `kept.slice`, gives it the least weight systemd has on
   the processor and the disk (`CPUWeight=1`, `IOWeight=1`), so what is kept
   steps back for its lender's own work. A container card's unit is in the
-  slice too, under any cgroup manager.
+  slice too, under any cgroup manager. Memory has no weight, so each unit
+  says who goes when it runs short: `OOMScoreAdjust=1000`, the most there
+  is, and `OOMPolicy=kill`, so what is kept stops whole and its person's
+  own programs stay.
 - `src/host.rs` and `src/promote.rs`: read which program holds a port,
   with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
   (`src/host/mac.rs`). Keeper never reads how a program was started: you

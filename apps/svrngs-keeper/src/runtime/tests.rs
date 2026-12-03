@@ -109,6 +109,36 @@ fn every_pod_is_made_in_the_slice_where_systemd_makes_its_cgroup() {
     }
 }
 
+/// Every container the runtime starts is the first to go when memory runs
+/// short, as a kept unit is, whoever starts it and whatever the cgroup
+/// manager: the flag is the container's own, not its pod's.
+#[test]
+fn every_container_goes_first_when_memory_runs_short() {
+    let dir = tempfile::tempdir().unwrap();
+    for (who, start) in [("given", given as fn(&App)), ("kept", kept)] {
+        for manager in [Ok("systemd"), Ok("cgroupfs"), Err("no runtime")] {
+            let (calls, called) = mpsc::channel();
+            let units = dir.path().join(who).join(format!("{manager:?}"));
+            let podman = Podman::by(Arc::new(Recorded(calls, manager, units.join("kept.slice"))));
+            let card = Card::parse(RECIPES).unwrap();
+            let places = Places {
+                data: units.join("data"),
+                units: units.clone(),
+            };
+            let app = App::new(&podman, &card, Name::new("recipes").unwrap());
+            start(&app.in_account(SystemdUser::at("true", "true"), places));
+            let runs: Vec<String> = called.try_iter().filter(|c| c.starts_with("run ")).collect();
+            let [run] = &runs[..] else {
+                panic!("{who}, {manager:?}: one container, {runs:?}")
+            };
+            assert!(
+                run.contains(" --oom-score-adj 1000 -- docker.io/library/nginx:1@"),
+                "{who}, {manager:?}: {run}"
+            );
+        }
+    }
+}
+
 /// A slice whose file can't be put right would be systemd's own, at a
 /// weight that ranks nothing: the pod is made outside it, and started.
 #[test]

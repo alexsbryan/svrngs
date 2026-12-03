@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::card::{Card, Refused};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
-use crate::unit::{SLICE, SLICE_FILE, native, unit_name};
+use crate::unit::{SLICE, SLICE_FILE, before_first, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
@@ -452,9 +452,10 @@ fn saved_unit(places: &Places, name: &Name, text: &str) -> Result<(), KeptError>
     let ours = match seal.as_deref() {
         Some(seal) => card.is_some() && seal == blake3::hash(text.as_bytes()).to_hex().as_str(),
         // An older native card can prove its exact generated fragment, as
-        // Keeper wrote it then: before the seal, so before the slice too.
+        // Keeper wrote it then: before the seal, so before the slice and
+        // what goes first for memory too.
         None => card.and_then(|c| Card::parse(&c).ok()).is_some_and(|c| {
-            let older = |n| native(name, &c, n).replace(&format!("Slice={SLICE}\n"), "") == text;
+            let older = |n| before_first(&native(name, &c, n)) == text;
             c.native.as_ref().is_some_and(older)
         }),
     };

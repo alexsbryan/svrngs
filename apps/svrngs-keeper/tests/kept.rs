@@ -36,6 +36,9 @@ StartLimitBurst=4
 [Service]
 Nice=10
 Slice=kept.slice
+# If this computer runs short of memory, this goes first, and whole.
+OOMScoreAdjust=1000
+OOMPolicy=kill
 WorkingDirectory=%h/models
 ExecStart="/usr/bin/llama-server" "-m" "%h/models/q.gguf" "--alias" "50%% \"$$HOME\" \\n" "--port" "8101"
 PassEnvironment=HIP_VISIBLE_DEVICES
@@ -403,14 +406,20 @@ fn an_edited_unit_is_not_started_and_a_failed_stop_keeps_its_setup() {
     assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), saved);
 }
 
-/// A unit an older Keeper wrote, before the seal and so before the slice,
-/// is still its own: it starts, and the next keep puts it in the slice.
+/// A unit an older Keeper wrote, before the seal and so before the slice
+/// and what goes first for memory, is still its own: it starts, and the
+/// next keep puts it behind its person's own work.
 #[test]
 fn a_unit_kept_before_the_seal_and_the_slice_is_still_its_own() {
     let here = Here::new();
     here.keep(CODER).unwrap();
-    let older = std::fs::read_to_string(here.unit()).unwrap();
-    std::fs::write(here.unit(), older.replace("Slice=kept.slice\n", "")).unwrap();
+    let now = std::fs::read_to_string(here.unit()).unwrap();
+    let first = "Slice=kept.slice\n\
+                 # If this computer runs short of memory, this goes first, and whole.\n\
+                 OOMScoreAdjust=1000\nOOMPolicy=kill\n";
+    let older = now.replace(first, "");
+    assert_ne!(older, now);
+    std::fs::write(here.unit(), older).unwrap();
     std::fs::remove_file(here.places.data.join("coder/unit.hash")).unwrap();
     kept::start(&here.systemd, &here.places, "coder").unwrap();
     here.keep(CODER).unwrap();
