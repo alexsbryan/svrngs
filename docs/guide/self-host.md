@@ -35,10 +35,8 @@ own, pass your checked archive to your locally built `install.sh` with
 
 ## Publish your own builds
 
-You don't need this to use your own relay: a group made or moved with
-`--relay` already meets there. It's only for publishing svrngs builds for
-other people to install. A build carries a default relay for new groups,
-which is also every group's backup when its own relay doesn't answer. To
-change it, set `DEFAULT_RELAY` in
-[`crates/svrngs/src/cli.rs`](../../crates/svrngs/src/cli.rs) and rebuild
-with `cargo build --release -p svrngs`.
+A build carries a default relay: new groups meet there unless made with
+`--relay`, and every group falls back to it when its own relay doesn't
+answer. To publish builds with your relay as that default, set
+`DEFAULT_RELAY` in [`crates/svrngs/src/cli.rs`](../../crates/svrngs/src/cli.rs)
+and rebuild with `cargo build --release -p svrngs`.
