@@ -2124,7 +2124,9 @@ async fn reading_loop(
     let client = http();
     let one = || async {
         let (mut read, mut refused, mut last) = (0, 0, None);
-        while std::time::Instant::now() < until_at {
+        // A loop that stops ends at its refusal or past twice the rate: no
+        // time a loaded machine can move decides it.
+        while stops || std::time::Instant::now() < until_at {
             let ask = client.get(&url).header("host", host);
             let answer = ask.asked_as_you().send().await.unwrap();
             if answer.status().is_success() {
