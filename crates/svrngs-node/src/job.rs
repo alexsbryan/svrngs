@@ -43,13 +43,6 @@ pub struct Now {
     pub scope: Scope,
 }
 
-/// By which hash a grant is one of a unit as it is now ([`Now::grants`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum By {
-    Runs,
-    Whole,
-}
-
 impl Now {
     /// Whether `granted` is a grant of this unit as it is now: by what
     /// runs, as every grant made now is ([`runs`]); or by its files whole,
@@ -58,13 +51,10 @@ impl Now {
     /// stands, for as long as that file is as it was. The one comparison
     /// of a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
     pub fn grants(&self, granted: &Keep) -> bool {
-        let by = match granted {
-            g if *g == self.keep => Some(By::Runs),
-            g if g.unit == self.keep.unit && g.files == self.whole => Some(By::Whole),
-            _ => None,
-        };
-        tracing::debug!(target: "job", unit = %self.keep.unit, ?by, "job: a grant against its unit now, by what runs, by its files whole, or by neither");
-        by.is_some()
+        let runs = *granted == self.keep;
+        let whole = granted.unit == self.keep.unit && granted.files == self.whole;
+        tracing::debug!(target: "job", unit = %self.keep.unit, runs, whole, "job: a grant against its unit now, by what runs, by its files whole, or by neither");
+        runs || whole
     }
 }
 
@@ -144,21 +134,21 @@ pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
 /// and its body, the length that of the body as hashed, so a file with
 /// none of [`Added`]'s lines hashes the same both ways, as it always did.
 pub fn hashes(files: &[(String, Vec<u8>)]) -> (String, String) {
-    let hashed = |covered: &dyn Fn(&str, &[u8]) -> Vec<u8>| {
+    let hashed = |files: &[(String, Vec<u8>)]| {
         let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
         for (path, body) in files {
-            let body = covered(path, body);
             hash.update(format!("{path}\0{}\0", body.len()).as_bytes());
-            hash.update(&body);
+            hash.update(body);
         }
         hex::encode(hash.finish())
     };
-    let covered = |path: &str, body: &[u8]| {
+    let cover = |(path, body): &(String, Vec<u8>)| {
         let (kept, left) = runs(body);
         tracing::debug!(target: "job", path, ?left, "job: the lines of Keeper's left out of one of a unit's files, as its grant covers it");
-        kept
+        (path.clone(), kept)
     };
-    (hashed(&covered), hashed(&|_, body| body.to_vec()))
+    let covered: Vec<_> = files.iter().map(cover).collect();
+    (hashed(&covered), hashed(files))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
