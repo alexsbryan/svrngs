@@ -77,7 +77,9 @@ impl Now {
 /// its own user manager; `OomScore` and `OomPolicy` rank it when memory is
 /// short, and stop it whole; `Cores`, `Memory` and `NoSwap` bound its
 /// processor and memory. This set is the door's: any other line Keeper
-/// writes is its person's here, hashed, and asks its lender again.
+/// writes is its person's here, hashed, and asks its lender again. The
+/// two programs do not link, so tests.rs holds Keeper's own render to it:
+/// what Keeper adds for a rule is these lines and no other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Added {
     /// `Slice=kept.slice`

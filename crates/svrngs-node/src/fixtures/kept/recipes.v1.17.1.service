@@ -1,0 +1,21 @@
+# svrngs-keeper keeps recipes from its card, version 54ffe0e856600d5ef0cdccef5a7de96a9dd155f184863624f653effa9f9772c4.
+# svrngs-keeper keep writes this file again: change the card, not this file.
+[Unit]
+Description=recipes, kept by svrngs-keeper
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Nice=10
+Type=exec
+KillMode=process
+ExecStart="/home/sam/.local/bin/svrngs-keeper" serve-card recipes "/home/sam/.local/share/svrngs-keeper/recipes/compose.yaml" 0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11 54ffe0e856600d5ef0cdccef5a7de96a9dd155f184863624f653effa9f9772c4
+ExecStop="/home/sam/.local/bin/svrngs-keeper" serve-card recipes "/home/sam/.local/share/svrngs-keeper/recipes/compose.yaml" 0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11 54ffe0e856600d5ef0cdccef5a7de96a9dd155f184863624f653effa9f9772c4 --stop
+ExecStopPost="/home/sam/.local/bin/svrngs-keeper" serve-card recipes "/home/sam/.local/share/svrngs-keeper/recipes/compose.yaml" 0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11 54ffe0e856600d5ef0cdccef5a7de96a9dd155f184863624f653effa9f9772c4 --stop
+Restart=on-failure
+RestartSec=2
+# A program that dies of the SIGTERM a stop sends may exit 143: a stop.
+SuccessExitStatus=143
+
+[Install]
+WantedBy=default.target
