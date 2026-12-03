@@ -35,8 +35,9 @@ svrngs crate and no Give (`tests/surface.rs`).
   word that is no rule, and what each way of running can be held to.
 - `src/machine.rs`: Podman's machine on a Mac.
 - `src/check.rs`: the author's check of a card (`give check`).
-- `src/systemd.rs`: a user unit written, driven and read back, and linger
-  turned on; forked from commonwealth-ai host-kit's `service.rs`.
+- `src/systemd.rs`: a user unit written, driven and read back, linger
+  turned on, and the results the journal keeps of a unit's stops; forked
+  from commonwealth-ai host-kit's `service.rs`.
 - `src/unit.rs`: a card as its unit, `svrngs-keeper-<name>.service`, in
   the slice every kept unit runs in (`Slice=kept.slice`), at `Nice=10`,
   with the spike's settings: `Restart=on-failure`, `RestartSec=2`, at most
@@ -170,10 +171,45 @@ and it was not), a refusal as
 `{"kind":"refused","why":…}` with exit 0, as `run --json` does, and on a
 Mac `{"kind":"not_available","unit":…,"why":…}` for a program run
 directly. `list --json` gives each kept program's `rules`, only those set,
-and in its `status` `"stopped":"memory"` when systemd says the unit's
-`Result` is `oom-kill`.
+and in its `status` `"stopped":"memory"` when its last stop was for memory
+(below).
 
-`tests/kept.rs` drives it through a stand-in `systemctl` and `loginctl`;
+### A stop for memory
+
+`list` says when memory was why a program stopped, by systemd's own
+account, in this order:
+
+1. the unit's `Result`, when it is `oom-kill`.
+2. else its journal, for a unit left stopped after its restarts
+   (`failed`, `start-limit-hit`) or running again with restarts counted:
+   `journalctl --user USER_UNIT=<unit> -o json --output-fields=UNIT_RESULT
+   -n 40`, read by that field and as JSON, never by a message's words.
+   The last result that is not `start-limit-hit` decides, and `oom-kill`
+   is memory. A unit left stopped is asked only of what was written since
+   it last became active (`--since`, from its `ActiveEnterTimestamp`); a
+   running one has no such time, its stop having come before this run.
+
+`Result` alone does not hold it: systemd starts a kept unit again after a
+failure, so `Result` says `oom-kill` for the two seconds before each
+restart and `start-limit-hit` once the unit is left stopped (Fedora,
+2026-12-03: `unit failed/failed result start-limit-hit restarts 4`, its
+journal holding `oom-kill` four times before that). A journal that cannot
+be read, or holds no result, is not known, and nothing is said of memory.
+
+The row then says, for a program left stopped, why and what to do:
+
+```
+coder   kept needing more than the 64m of memory you gave it, so it was left stopped · starts when this computer starts · 4 restarts · port 8101 · at most 64m of memory
+    To give it more: svrngs-keeper rules coder --memory <size>, or none for no limit. Then start it: svrngs-keeper start coder
+```
+
+With no size set: "this computer ran short of memory, and what you keep
+for others goes first, so it was left stopped", and "Start it again when
+this computer has room: svrngs-keeper start coder". A program running
+again says it by its count: "3 restarts, the last for memory".
+
+`tests/kept.rs` drives it through a stand-in `systemctl`, `loginctl` and
+`journalctl`;
 `tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
 for Podman;
 `tests/systemctl.sh` is the user manager a pod's start asks

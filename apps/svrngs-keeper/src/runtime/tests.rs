@@ -71,7 +71,7 @@ fn account(home: &Path) -> (SystemdUser, Places) {
         data: home.join("data"),
         units: home.join("units"),
     };
-    (SystemdUser::at(systemctl, "true"), places)
+    (SystemdUser::at(systemctl, "true", "true"), places)
 }
 
 /// Everything a start of `card` as `recipes` tells Podman on the computer

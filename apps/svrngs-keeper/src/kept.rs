@@ -958,12 +958,15 @@ pub enum Starts {
 }
 
 /// Why a kept card's unit last stopped, where its owner says: a closed
-/// set, and absent where the owner keeps no account (launchd).
+/// set, and absent where the owner keeps no account (launchd) or its
+/// account could not be read. Never a guess.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stopped {
-    /// systemd's `Result=oom-kill`: the kernel stopped it for memory, this
-    /// computer short of it or the program past the most its person set.
+    /// systemd's result `oom-kill`, in the unit's `Result` or, where that
+    /// says something later, in its journal ([`last_stop`]): the kernel
+    /// stopped it for memory, this computer short of it or the program
+    /// past the most its person set.
     Memory,
 }
 
@@ -1045,6 +1048,83 @@ pub fn status(show: &str, lingers: Result<bool, String>) -> Result<Status, Strin
     })
 }
 
+/// When the unit last became active, as `--since` takes it
+/// (`2026-12-03 11:20:05`), from the `ActiveEnterTimestamp` in `show`
+/// (`Thu 2026-12-03 11:20:05 PST`); none where systemd gave none in that
+/// shape, as for a unit that never ran.
+fn active_since(show: &str) -> Option<String> {
+    let at = show.lines().find_map(|l| l.strip_prefix("ActiveEnterTimestamp="))?;
+    let mut words = at.split_whitespace().skip(1);
+    let (day, time) = (words.next()?, words.next()?);
+    let shaped =
+        |word: &str, len, between| word.len() == len && word.bytes().all(|b| b.is_ascii_digit() || b == between);
+    (shaped(day, 10, b'-') && shaped(time, 8, b':')).then(|| format!("{day} {time}"))
+}
+
+/// Why a unit last stopped, where its `Result` does not say, from the
+/// journal systemd keeps ([`SystemdUser::results`]). `Result` holds only
+/// the last result, and systemd starts a kept unit again after a failure
+/// (`Restart=on-failure`, four starts a minute), so a program stopped for
+/// memory says `oom-kill` there for the two seconds before each restart
+/// and `start-limit-hit` once it is left stopped. Fedora, 2026-12-03
+/// (systemd 262, kernel 7.3.6, rootless), a growing program held to 64m,
+/// seconds after its start, with nothing saying memory was why:
+///
+///   unit failed/failed result start-limit-hit restarts 4 | budgetprobe4   keeps stopping, so it was left stopped · starts when this computer starts · 4 restarts · port 18481 · at most 64m of memory
+///
+/// while the journal held, for the same unit:
+///
+///   "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"start-limit-hit"
+///
+/// So it is asked of two states, and the last result that is not
+/// `start-limit-hit` decides, `oom-kill` being memory:
+///
+/// - left stopped (`failed`, `start-limit-hit`): of what was written
+///   since the unit last became active, the run that ended it. A unit
+///   restarted by hand too often is left stopped too, and a stop for
+///   memory from days before is no part of that.
+/// - running or starting, with restarts: of its last entries. No time
+///   systemd gives bounds them, since the stop came before this run; but
+///   each restart counted follows a failure, whose result is the newest
+///   the journal holds.
+///
+/// Any other failure's `Result` is its own last result, and a unit that
+/// has not been restarted has no stop to explain: neither asks. A journal
+/// that cannot be read, or holds no result, is not known: `None`.
+fn last_stop(systemd: &SystemdUser, unit: &str, status: &Status, show: &str) -> Option<Stopped> {
+    let since = match &status.running {
+        Running::Failed(result) if result == "start-limit-hit" => active_since(show),
+        Running::Since(_) | Running::Starting if status.restarts > 0 => None,
+        Running::Failed(_) | Running::Since(_) | Running::Starting | Running::Stopped => {
+            tracing::debug!(unit, running = ?status.running, restarts = status.restarts, "kept: why it last stopped is not asked of the journal");
+            return None;
+        }
+    };
+    let results = match systemd.results(unit, since.as_deref()) {
+        Ok(results) => results,
+        Err(why) => {
+            tracing::debug!(
+                unit,
+                ?since,
+                why,
+                "kept: the journal could not be read, so why it last stopped is not known"
+            );
+            return None;
+        }
+    };
+    let last = results.iter().rfind(|result| *result != "start-limit-hit");
+    let stopped = (last.map(String::as_str) == Some("oom-kill")).then_some(Stopped::Memory);
+    tracing::debug!(
+        unit,
+        ?since,
+        ?results,
+        ?last,
+        ?stopped,
+        "kept: why it last stopped, by the journal's last result"
+    );
+    stopped
+}
+
 /// Every card kept here, in name order.
 pub fn list(systemd: &SystemdUser, places: &Places) -> Result<Vec<Row>, KeptError> {
     let lingers = systemd.lingers();
@@ -1057,10 +1137,21 @@ pub fn list(systemd: &SystemdUser, places: &Places) -> Result<Vec<Row>, KeptErro
         systemd.owns(&unit_name(name), &path)?;
         let mut properties = SHOWN.to_vec();
         properties.push("ActiveEnterTimestamp");
-        systemd
-            .show(&unit_name(name), &properties)
-            .and_then(|show| status(&show, lingers.clone()))
-            .map(Some)
+        let show = systemd.show(&unit_name(name), &properties)?;
+        let mut status = status(&show, lingers.clone())?;
+        // `Result` first; where it says something later, the journal.
+        status.stopped = match status.stopped {
+            Some(by_result) => {
+                tracing::debug!(
+                    name = name.as_str(),
+                    ?by_result,
+                    "kept: why it last stopped, by its Result"
+                );
+                Some(by_result)
+            }
+            None => last_stop(systemd, &unit_name(name), &status, &show),
+        };
+        Ok(Some(status))
     })
 }
 
@@ -1130,11 +1221,24 @@ impl std::fmt::Display for Row {
                     (First::On, None) => "this computer ran short of memory, and what you share goes first".into(),
                     (First::Off, None) => "this computer ran short of memory".into(),
                 };
+                let for_memory = status.stopped == Some(Stopped::Memory);
+                // Left stopped after its restarts, each stop for memory:
+                // what to do about it is a line of its own, below.
+                let left = for_memory && matches!(&status.running, Running::Failed(r) if r == "start-limit-hit");
                 let running = match &status.running {
                     Running::Since(Some(at)) => format!("running since {at}"),
                     Running::Since(None) => "running".into(),
                     Running::Starting => "starting".into(),
                     Running::Stopped => "stopped".into(),
+                    Running::Failed(_) if left => match (rules.memory, rules.first) {
+                        (Some(most), _) => {
+                            format!("kept needing more than the {most} of memory you gave it, so it was left stopped")
+                        }
+                        (None, First::On) => "this computer ran short of memory, and what you keep for others goes \
+                                              first, so it was left stopped"
+                            .into(),
+                        (None, First::Off) => "this computer ran short of memory, so it was left stopped".into(),
+                    },
                     Running::Failed(_) if status.stopped == Some(Stopped::Memory) => format!("stopped: {short}"),
                     Running::Failed(r) if r == "start-limit-hit" => "keeps stopping, so it was left stopped".into(),
                     Running::Failed(r) => format!("stopped: it failed ({r})"),
@@ -1147,11 +1251,14 @@ impl std::fmt::Display for Row {
                     }
                     Starts::ByHand => format!("starts only when you start it (svrngs-keeper start {name})"),
                 };
+                // Running again after a stop for memory: said by its count.
+                let again = for_memory && matches!(&status.running, Running::Since(_) | Running::Starting);
                 write!(
                     f,
-                    "{name}   {running} · {starts} · {} restart{} · port {port}",
+                    "{name}   {running} · {starts} · {} restart{}{} · port {port}",
                     status.restarts,
-                    if status.restarts == 1 { "" } else { "s" }
+                    if status.restarts == 1 { "" } else { "s" },
+                    if again { ", the last for memory" } else { "" }
                 )?;
                 if rules.first == First::Off {
                     write!(f, " · not behind your own work")?;
@@ -1162,7 +1269,18 @@ impl std::fmt::Display for Row {
                 if let Some(memory) = rules.memory {
                     write!(f, " · at most {memory} of memory")?;
                 }
-                Ok(())
+                match (left, rules.memory) {
+                    (false, _) => Ok(()),
+                    (true, Some(_)) => write!(
+                        f,
+                        "\n    To give it more: svrngs-keeper rules {name} --memory <size>, or none for no limit. \
+                         Then start it: svrngs-keeper start {name}"
+                    ),
+                    (true, None) => write!(
+                        f,
+                        "\n    Start it again when this computer has room: svrngs-keeper start {name}"
+                    ),
+                }
             }
             Row::Removed { name, dir } => write!(
                 f,

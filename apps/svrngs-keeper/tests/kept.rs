@@ -1,5 +1,5 @@
 //! `svrngs-keeper keep`, `list`, `stop`, `start` and `remove`, against a
-//! stand-in `systemctl` and `loginctl` that record every argv, as host-kit's
+//! stand-in `systemctl`, `loginctl` and `journalctl` that record every argv, as host-kit's
 //! own tests drive its install (src/systemd/tests.rs). The real units are
 //! proved on a host by `tests/host.sh`. Unix's: Windows keeps nothing yet
 //! (tests/windows.rs).
@@ -127,12 +127,25 @@ impl Here {
         )
         .unwrap();
         std::fs::write(root.join("lingers"), "").unwrap();
-        for p in [&systemctl, &loginctl] {
+        // The journal is the file `journal.txt`, printed as it is; with
+        // none, a journal that cannot be read, as its own program says it.
+        let journalctl = root.join("journalctl");
+        std::fs::write(
+            &journalctl,
+            format!(
+                "#!/bin/sh\necho \"$@\" >> {root}/journalctl.log\n\
+                 if [ -f {root}/journal.txt ]; then cat {root}/journal.txt; exit 0; fi\n\
+                 echo 'No journal files were opened due to insufficient permissions.' >&2\nexit 1\n",
+                root = root.display()
+            ),
+        )
+        .unwrap();
+        for p in [&systemctl, &loginctl, &journalctl] {
             std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         Here {
             _dir: dir,
-            systemd: SystemdUser::at(systemctl, loginctl),
+            systemd: SystemdUser::at(systemctl, loginctl, journalctl),
             root,
             places,
             _guard: guard,
@@ -173,6 +186,50 @@ impl Here {
         std::fs::write(self.root.join("MemoryCurrent"), format!("{said}\n")).unwrap();
     }
 
+    /// What the journal holds of coder's unit from now on: an entry for
+    /// each of `results`, oldest first, as `journalctl -o json
+    /// --output-fields=UNIT_RESULT` prints them, each after an entry about
+    /// the unit that is no stop and so has no result.
+    fn journal(&self, results: &[&str]) {
+        let entry = |n: usize, result: Option<&str>| {
+            let result = result.map_or_else(String::new, |r| format!(",\"UNIT_RESULT\":\"{r}\""));
+            format!(
+                "{{\"__CURSOR\":\"s=5f0c;i={n:x}\",\"__REALTIME_TIMESTAMP\":\"17965{n:011}\",\
+                 \"__MONOTONIC_TIMESTAMP\":\"{n}\",\"_BOOT_ID\":\"8d1f6f0c2b7e4c0f9d5a3e1b7c9d2f40\"{result}}}\n"
+            )
+        };
+        let lines = results.iter().enumerate();
+        let text: String = lines
+            .flat_map(|(n, result)| [entry(2 * n, None), entry(2 * n + 1, Some(result))])
+            .collect();
+        std::fs::write(self.root.join("journal.txt"), text).unwrap();
+        self.asked_journal();
+    }
+
+    /// Every argv journalctl was given since the last call.
+    fn asked_journal(&self) -> Vec<String> {
+        let log = self.root.join("journalctl.log");
+        let argv = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_file(&log);
+        argv.lines().map(str::to_string).collect()
+    }
+
+    /// What systemd shows of coder's unit from now on, for `list`.
+    fn shows(&self, active: &str, result: &str, restarts: u32) {
+        let show = format!(
+            "LoadState=loaded\nActiveState={active}\nResult={result}\nNRestarts={restarts}\nUnitFileState=enabled\n\
+             ActiveEnterTimestamp=Thu 2026-12-03 11:20:05 PST\n"
+        );
+        std::fs::write(self.root.join("show.txt"), show).unwrap();
+    }
+
+    /// `list`'s one row, coder's, and what was traced at debug reading it.
+    fn listed(&self) -> (Row, String) {
+        let (rows, traced) = traced(|| kept::list(&self.systemd, &self.places).unwrap());
+        let [row] = <[Row; 1]>::try_from(rows).unwrap();
+        (row, traced)
+    }
+
     fn rules_file(&self) -> PathBuf {
         self.places.data.join("coder/rules.json")
     }
@@ -210,6 +267,30 @@ impl Here {
         );
         (asked, boot, turned_on)
     }
+}
+
+/// What was traced at debug while `f` ran, on this thread.
+fn traced<T>(f: impl FnOnce() -> T) -> (T, String) {
+    #[derive(Clone)]
+    struct Sink(std::sync::mpsc::Sender<Vec<u8>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(bytes.to_vec());
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let (to, written) = std::sync::mpsc::channel();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(move || Sink(to.clone()))
+        .finish();
+    let out = tracing::subscriber::with_default(subscriber, f);
+    let text = String::from_utf8_lossy(&written.try_iter().flatten().collect::<Vec<u8>>()).into_owned();
+    (out, text)
 }
 
 fn body(unit: &Path) -> String {
@@ -1277,6 +1358,179 @@ fn list_says_the_rules_set_and_a_stop_for_memory() {
             && rows[0].to_string().ends_with(" · at most 2g of memory"),
         "{}",
         rows[0]
+    );
+}
+
+/// The journal asked of coder's unit: its entries by field, as JSON.
+const JOURNAL: &str = "--user USER_UNIT=svrngs-keeper-coder.service -o json --output-fields=UNIT_RESULT -n 40";
+
+/// A program stopped for memory is started again by systemd, four times a
+/// minute at most, and then left stopped, its `Result` saying only
+/// `start-limit-hit` (Fedora, 2026-12-03: `unit failed/failed result
+/// start-limit-hit restarts 4`, and the row "keeps stopping, so it was
+/// left stopped"). The journal keeps each result, so its last that is not
+/// `start-limit-hit`, since the unit last became active, says why: memory,
+/// in the row's words with what to do on a line of its own, and in
+/// `list --json`.
+#[test]
+fn a_program_left_stopped_after_stops_for_memory_says_so_and_what_to_do() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.shows("failed", "start-limit-hit", 4);
+    here.journal(&["oom-kill", "oom-kill", "oom-kill", "oom-kill", "start-limit-hit"]);
+    let since = format!("{JOURNAL} --since 2026-12-03 11:20:05");
+
+    // No size set: this computer ran short, and what is kept goes first.
+    let (row, _) = here.listed();
+    assert_eq!(
+        serde_json::to_value(&row).unwrap()["status"],
+        serde_json::json!({
+            "running": {"failed": "start-limit-hit"}, "starts": "at_boot", "restarts": 4, "stopped": "memory"
+        })
+    );
+    assert_eq!(
+        row.to_string(),
+        "coder   this computer ran short of memory, and what you keep for others goes first, so it was left stopped \
+         · starts when this computer starts · 4 restarts · port 8101\n    \
+         Start it again when this computer has room: svrngs-keeper start coder"
+    );
+    assert_eq!(
+        here.asked_journal(),
+        [since.as_str()],
+        "only what was written since it last ran"
+    );
+
+    here.rule(Some("off"), None, None).unwrap();
+    assert_eq!(
+        here.listed().0.to_string(),
+        "coder   this computer ran short of memory, so it was left stopped \
+         · starts when this computer starts · 4 restarts · port 8101 · not behind your own work\n    \
+         Start it again when this computer has room: svrngs-keeper start coder"
+    );
+
+    // A size set: it needed more than that, and the rule is where to give it.
+    here.rule(Some("on"), None, Some("64m")).unwrap();
+    assert_eq!(
+        here.listed().0.to_string(),
+        "coder   kept needing more than the 64m of memory you gave it, so it was left stopped \
+         · starts when this computer starts · 4 restarts · port 8101 · at most 64m of memory\n    \
+         To give it more: svrngs-keeper rules coder --memory <size>, or none for no limit. \
+         Then start it: svrngs-keeper start coder"
+    );
+}
+
+/// Only the journal's own word for memory is memory. A program left
+/// stopped after plain failures, or one whose last stop was a failure
+/// though an earlier one was for memory, keeps the words it had. A journal
+/// that cannot be read, or holds no result, is not known, which is traced
+/// and never guessed. And a unit whose `Result` already says why it
+/// stopped, or that has no stop to explain, asks the journal nothing.
+#[test]
+fn a_stop_the_journal_does_not_call_memory_is_never_called_memory() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.shows("failed", "start-limit-hit", 4);
+    let kept_stopping = "coder   keeps stopping, so it was left stopped · starts when this computer starts \
+                         · 4 restarts · port 8101";
+    let not_memory = |why: &str| {
+        let (row, traced) = here.listed();
+        assert!(
+            matches!(&row, Row::Kept { status, .. } if status.stopped.is_none()),
+            "{why}: {row:?}"
+        );
+        assert_eq!(row.to_string(), kept_stopping, "{why}");
+        assert_eq!(here.asked_journal().len(), 1, "{why}: the journal is asked once");
+        traced
+    };
+    for results in [
+        &["exit-code", "exit-code", "exit-code", "exit-code", "start-limit-hit"][..],
+        &["oom-kill", "oom-kill", "oom-kill", "signal", "start-limit-hit"],
+        &["start-limit-hit"],
+        &[],
+    ] {
+        here.journal(results);
+        let traced = not_memory(&format!("{results:?}"));
+        assert!(
+            traced.contains("kept: why it last stopped, by the journal's last result")
+                && traced.contains("stopped=None"),
+            "{results:?}: {traced}"
+        );
+    }
+    // Lines that are no entry, and a result that is no one word.
+    std::fs::write(
+        here.root.join("journal.txt"),
+        "-- No entries --\n{\"UNIT_RESULT\":[\"oom-kill\",\"oom-kill\"]}\n[\"oom-kill\"]\n",
+    )
+    .unwrap();
+    not_memory("no entry with a result");
+    std::fs::remove_file(here.root.join("journal.txt")).unwrap();
+    let traced = not_memory("a journal that cannot be read");
+    assert!(
+        traced.contains("kept: the journal could not be read, so why it last stopped is not known")
+            && traced.contains("No journal files were opened due to insufficient permissions."),
+        "{traced}"
+    );
+
+    // Nothing to ask: its `Result` is its last stop's, or it has not been
+    // started again, or it was stopped as asked.
+    here.journal(&["oom-kill"]);
+    for (active, result, restarts, memory) in [
+        ("failed", "exit-code", 2, false),
+        ("failed", "oom-kill", 2, true),
+        ("activating", "oom-kill", 1, true),
+        ("active", "success", 0, false),
+        ("inactive", "success", 0, false),
+    ] {
+        here.shows(active, result, restarts);
+        let (row, traced) = here.listed();
+        assert!(
+            matches!(&row, Row::Kept { status, .. } if status.stopped.is_some() == memory),
+            "{active} {result}: {row:?}"
+        );
+        assert_eq!(here.asked_journal(), [""; 0], "{active} {result}: not asked");
+        let said = if memory {
+            "kept: why it last stopped, by its Result"
+        } else {
+            "kept: why it last stopped is not asked of the journal"
+        };
+        assert!(traced.contains(said), "{active} {result}: {traced}");
+    }
+}
+
+/// A program running again after systemd restarted it says, by its count
+/// of restarts, that the last was for memory, when the journal's last
+/// result for it is `oom-kill`: its `Result` is `success` again by then.
+/// No time bounds the question, since that stop came before this run.
+#[test]
+fn a_program_running_again_after_a_stop_for_memory_says_so_by_its_restarts() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.rule(None, None, Some("64m")).unwrap();
+    here.journal(&["exit-code", "oom-kill"]);
+    for (active, running, json) in [
+        ("active", "running since 11:20", serde_json::json!({"since": "11:20"})),
+        ("activating", "starting", serde_json::json!("starting")),
+    ] {
+        here.shows(active, "success", 3);
+        let (row, _) = here.listed();
+        assert_eq!(
+            row.to_string(),
+            format!(
+                "coder   {running} · starts when this computer starts · 3 restarts, the last for memory · port 8101 \
+                 · at most 64m of memory"
+            )
+        );
+        assert_eq!(
+            serde_json::to_value(&row).unwrap()["status"],
+            serde_json::json!({"running": json, "starts": "at_boot", "restarts": 3, "stopped": "memory"})
+        );
+        assert_eq!(here.asked_journal(), [JOURNAL]);
+    }
+    // Its last stop was a plain failure: the count alone, as before.
+    here.journal(&["oom-kill", "exit-code"]);
+    assert_eq!(
+        here.listed().0.to_string(),
+        "coder   starting · starts when this computer starts · 3 restarts · port 8101 · at most 64m of memory"
     );
 }
 

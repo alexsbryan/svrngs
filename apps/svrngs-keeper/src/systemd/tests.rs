@@ -130,7 +130,7 @@ fn stand_ins(dir: &Path) -> SystemdUser {
     for p in [&systemctl, &loginctl] {
         std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    SystemdUser::at(systemctl, loginctl)
+    SystemdUser::at(systemctl, loginctl, dir.join("journalctl"))
 }
 
 #[cfg(unix)]

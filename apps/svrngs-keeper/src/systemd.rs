@@ -22,13 +22,21 @@
 
 use std::path::{Path, PathBuf};
 
-/// The two programs a user-unit install drives. [`Self::system`] is the
-/// host's; a test points both at stand-ins.
+/// The two programs a user-unit install drives, and the one that reads the
+/// journal the user manager writes. [`Self::system`] is the host's; a test
+/// points each at a stand-in.
 #[derive(Debug, Clone)]
 pub struct SystemdUser {
     systemctl: PathBuf,
     loginctl: PathBuf,
+    journalctl: PathBuf,
 }
+
+/// How many of the journal's last entries about a unit [`SystemdUser::results`]
+/// reads. Only some hold a result, and the one wanted is among the newest:
+/// on Fedora (systemd 262, 2026-12-03) the last 40 about a unit stopped
+/// four times for memory and then left stopped held all five results.
+pub const JOURNAL_LAST: u32 = 40;
 
 /// One unit, as its program spells it.
 #[derive(Debug, Clone, Copy)]
@@ -61,16 +69,21 @@ pub enum UnitState {
 }
 
 impl SystemdUser {
-    /// The host's `systemctl` and `loginctl`, resolved on `PATH`.
+    /// The host's `systemctl`, `loginctl` and `journalctl`, resolved on `PATH`.
     pub fn system() -> Self {
-        Self::at("systemctl", "loginctl")
+        Self::at("systemctl", "loginctl", "journalctl")
     }
 
     /// Named programs, for a test's stand-ins.
-    pub fn at(systemctl: impl Into<PathBuf>, loginctl: impl Into<PathBuf>) -> Self {
+    pub fn at(
+        systemctl: impl Into<PathBuf>,
+        loginctl: impl Into<PathBuf>,
+        journalctl: impl Into<PathBuf>,
+    ) -> Self {
         Self {
             systemctl: systemctl.into(),
             loginctl: loginctl.into(),
+            journalctl: journalctl.into(),
         }
     }
 
@@ -162,6 +175,39 @@ impl SystemdUser {
             return Err(format!("systemctl --user show {name} -P {property} failed: {}", stderr.trim()));
         }
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    /// The results the user manager's journal keeps of `unit`'s stops,
+    /// oldest first, from the last [`JOURNAL_LAST`] entries about it and,
+    /// with `since` (`YYYY-MM-DD HH:MM:SS`, this computer's time), none
+    /// from before then: `journalctl --user USER_UNIT=<unit> -o json
+    /// --output-fields=UNIT_RESULT -n <n> [--since <since>]`. An entry is
+    /// found by its field and read as JSON, never by a message's words,
+    /// which change with systemd's version and its person's language. A
+    /// unit's `Result` holds only its last result, and a unit left stopped
+    /// after its restarts says `start-limit-hit` there; the journal keeps
+    /// each one. Fedora, 2026-12-03 (systemd 262), a program held to 64m
+    /// and stopped four times for memory:
+    ///
+    ///   "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"start-limit-hit"
+    ///
+    /// `Err` is a journal that could not be read, with why; no entry with
+    /// a result is `Ok` and empty. Neither is ever a result.
+    pub fn results(&self, unit: &str, since: Option<&str>) -> Result<Vec<String>, String> {
+        let (of, last) = (format!("USER_UNIT={unit}"), JOURNAL_LAST.to_string());
+        let mut args = vec!["--user", &of, "-o", "json", "--output-fields=UNIT_RESULT", "-n", &last];
+        if let Some(since) = since {
+            args.extend(["--since", since]);
+        }
+        let out = std::process::Command::new(&self.journalctl)
+            .args(&args)
+            .output()
+            .map_err(|e| format!("journalctl {}: {e}", args.join(" ")))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("journalctl {} failed: {}", args.join(" "), stderr.trim()));
+        }
+        Ok(unit_results(&String::from_utf8_lossy(&out.stdout)))
     }
 
     /// The user manager must be using this fragment without app overrides.
@@ -261,6 +307,19 @@ fn stock_timeout(file: &str) -> bool {
             text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
                 .eq(["[Service]", "TimeoutStopFailureMode=abort"])
         })
+}
+
+/// Each `UNIT_RESULT` in `journalctl -o json` output, a JSON object a line,
+/// in the order given. A line that is no object, or an entry without the
+/// field as one string, holds no result and is passed over: the journal
+/// prints entries about a unit that are no stop, and a line of its own
+/// when it has none.
+pub fn unit_results(journal: &str) -> Vec<String> {
+    journal
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|entry| entry.get("UNIT_RESULT")?.as_str().map(str::to_owned))
+        .collect()
 }
 
 /// `systemctl --user enable [--now] <name>`.
