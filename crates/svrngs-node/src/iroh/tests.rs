@@ -315,7 +315,7 @@ async fn an_answer_whose_body_never_ends_is_slow_at_ten_seconds() {
     let endless = Streamed::new(axum::body::Body::from_stream(never));
     let said = tokio::time::timeout(ANSWERED_WITHIN * 2, whole(async { Ok(endless) })).await;
     assert!(
-        matches!(&said, Ok(Err(Unsent::Failed(why))) if why.starts_with("no whole answer within 10s")),
+        matches!(&said, Ok(Err(e @ Unsent::Late(_))) if e.to_string().starts_with("no whole answer within 10s")),
         "{said:?}"
     );
     assert_eq!(
@@ -390,4 +390,29 @@ async fn which_connection_a_request_went_on_is_traced() {
             .all(|l| l.contains("alpn=Member")),
         "{log}"
     );
+}
+
+/// **A request that failed or was late on a kept connection is sent again
+/// on one dialled afresh, and no other** ([`sent_again`], which
+/// [`IrohTransport::fetch`] asks): a computer that restarted, or answers
+/// late on a connection that went quiet, is dialled again once; one that
+/// answered, was asleep, refused this computer or has no path is not.
+#[test]
+fn a_request_late_or_failed_on_a_kept_connection_is_sent_again() {
+    let again = [
+        Err(Unsent::Failed("reset".into())),
+        Err(Unsent::Late(ANSWERED_WITHIN)),
+    ];
+    let not = [
+        Ok(Whole::new(axum::body::Bytes::new())),
+        Err(Unsent::Asleep(crate::dial::DIAL_WITHIN)),
+        Err(Unsent::NotAdmitted),
+        Err(Unsent::NoPath),
+    ];
+    for answered in &again {
+        assert!(sent_again(answered), "{answered:?} not sent again");
+    }
+    for answered in &not {
+        assert!(!sent_again(answered), "{answered:?} sent again");
+    }
 }

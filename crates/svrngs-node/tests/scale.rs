@@ -98,9 +98,10 @@
 //!   what the joiner's one exchange pulled and pushed; `after_sync`, the
 //!   joiner's first read, the scene's (every field of a read below); each
 //!   step's `who`, `rounds`, and summed over them `reached` (exchanges),
-//!   `refused`, `unreachable` (an asleep computer, and every dial by the
+//!   `refused`, `asleep` (a dial not answered within its cap), `late` (an
+//!   answer not whole within its bound), `unreached` (every dial by the
 //!   joiner of a computer that has not heard of it, which closes it as
-//!   not admitted), `acts_moved`, `holders` (computers but the joiner whose
+//!   not admitted, and any other failure), `failed_here`, `acts_moved`, `holders` (computers but the joiner whose
 //!   register names the joiner), `holders_awake`, `bytes` and `conns` (see
 //!   below), `wall_s`, `cpu_s`, and `read`, the joiner's read after it;
 //!   totals `rounds`, `exchanges`, `step_bytes`, and `wall_s` from the
@@ -761,7 +762,7 @@ async fn a_write(nodes: &[Node]) -> serde_json::Value {
         );
         let outs = n0_future::join_all(woken.iter().map(|&i| nodes[i].round())).await;
         exchanges += (outs.iter())
-            .map(|o| o.peers_reached + o.peers_refused + o.peers_unreachable)
+            .map(|o| o.peers_reached + o.peers_refused + not_reached(o))
             .sum::<usize>();
         let now = digests();
         woken = (0..nodes.len()).filter(|&i| now[i] != held[i]).collect();
@@ -776,6 +777,12 @@ async fn a_write(nodes: &[Node]) -> serde_json::Value {
         "failed": take_failures(), "folds": folds,
         "wall_s": wall_s, "cpu_s": cpu_s,
     })
+}
+
+/// The exchanges of a round that reached nobody: asleep, late, unreached,
+/// and stopped here.
+fn not_reached(o: &RoundOutcome) -> usize {
+    o.peers_asleep + o.peers_late + o.peers_unreached + o.failed_here
 }
 
 /// One round's own account of what it cost.
@@ -798,14 +805,17 @@ impl Cost {
     }
 
     /// Every member the round offered the group to is dialled, and lands in
-    /// exactly one of reached, refused and unreachable (ring_sync.rs
-    /// `run_one_round`, the end of its peer loop); unreachable is asleep.
+    /// exactly one of reached, refused, asleep, late, unreached and failed
+    /// here (ring_sync.rs `run_one_round`, the end of its peer loop).
     fn account(&self) -> serde_json::Value {
         let o = &self.out;
         serde_json::json!({
-            "dialled": o.peers_reached + o.peers_refused + o.peers_unreachable,
+            "dialled": o.peers_reached + o.peers_refused + not_reached(o),
             "reached": o.peers_reached,
-            "asleep": o.peers_unreachable,
+            "asleep": o.peers_asleep,
+            "late": o.peers_late,
+            "unreached": o.peers_unreached,
+            "failed_here": o.failed_here,
             "refused": o.peers_refused,
             "acts_moved": o.ops_pulled + o.ops_pushed,
             "cpu_s": self.cpu_s,
@@ -1023,7 +1033,8 @@ const CEILING_CPU_S: f64 = 0.1;
 /// change to what a round reads changes it, and that commit says why.
 fn the_idle_account() -> serde_json::Value {
     serde_json::json!({
-        "dialled": 24, "reached": 24, "asleep": 0, "refused": 0,
+        "dialled": 24, "reached": 24, "asleep": 0, "late": 0, "unreached": 0,
+        "failed_here": 0, "refused": 0,
         "acts_moved": 0,
         "folds": {
             "digest": {"kept": 97, "rebuilt": 0},
@@ -1157,7 +1168,7 @@ async fn scale() {
             node.endpoint().close().await;
         }
         let cost = timed_round(&nodes[0]).await;
-        asleep_round = Some((cost.wall_s, cost.out.peers_unreachable));
+        asleep_round = Some((cost.wall_s, not_reached(&cost.out)));
         rounds["asleep"] = cost.reading();
     }
 
@@ -1292,7 +1303,8 @@ async fn the_account_matches_a_hand_count() {
     //   member's admit rebuilt and its posts 1 and 2 kept: kept 4 + 2 x 2,
     //   rebuilt 2.
     let hand = serde_json::json!({
-        "dialled": 3, "reached": 2, "asleep": 1, "refused": 0,
+        "dialled": 3, "reached": 2, "asleep": 1, "late": 0, "unreached": 0,
+        "failed_here": 0, "refused": 0,
         "acts_moved": 4,
         "cpu_s": null, "wall_s": null,
         "folds": {
@@ -1374,15 +1386,17 @@ async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends)
 }
 
 /// Whether `s`, a step of computer `who`'s round alone, reached fewer
-/// awake computers than it dialled: `unreachable` past the asleep it
-/// dials, every one but `who` asleep in `awake`. A dial past its bound
-/// (dial.rs DIAL_WITHIN, 4 s) on a loaded host is such a miss, and leaves
-/// that computer without what the round carried, so a claim on it after
-/// that step is not judged. Every recorded step of one computer's round
-/// read `unreachable` exactly its asleep (demo/runs/group-of-25/).
+/// awake computers than it dialled: `asleep` past the asleep it dials,
+/// every one but `who` asleep in `awake`, or any `late`, `unreached` or
+/// `failed_here`. A dial past its bound (dial.rs DIAL_WITHIN, 4 s) on a
+/// loaded host is such a miss, and leaves that computer without what the
+/// round carried, so a claim on it after that step is not judged. Every
+/// recorded step of one computer's round read its not reached exactly its
+/// asleep (demo/runs/group-of-25/).
 fn dials_missed(s: &serde_json::Value, awake: &[bool], who: usize) -> bool {
     let asleep = (0..awake.len()).filter(|&i| i != who && !awake[i]).count();
-    s["unreachable"].as_u64() != Some(asleep as u64)
+    let apart = ["late", "unreached", "failed_here"].map(|k| s[k].as_u64());
+    s["asleep"].as_u64() != Some(asleep as u64) || apart.iter().any(|n| *n != Some(0))
 }
 
 /// One step: the rounds of `who`, all at once, as each computer's own clock
@@ -1401,7 +1415,10 @@ async fn step(nodes: &[Node], awake: &[bool], who: &[usize], name: &str) -> serd
         "who": name, "rounds": who.len(),
         "reached": sum(|o| o.peers_reached),
         "refused": sum(|o| o.peers_refused),
-        "unreachable": sum(|o| o.peers_unreachable),
+        "asleep": sum(|o| o.peers_asleep),
+        "late": sum(|o| o.peers_late),
+        "unreached": sum(|o| o.peers_unreached),
+        "failed_here": sum(|o| o.failed_here),
         "acts_moved": sum(|o| o.ops_pulled + o.ops_pushed),
         "holders": holders.len(),
         "holders_awake": holders.iter().filter(|&&i| awake[i]).count(),
@@ -2152,7 +2169,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
         return unjudged::unjudged(&format!(
             "W4: a lender's round reached fewer awake computers than it dialled (lend {}, \
              end {}), so what every reader reads after it is not judged",
-            lent["unreachable"], ended["unreachable"]
+            lent, ended
         ));
     }
     if let Some(readers) = unseen_unjudged.or(reads.err()) {
@@ -2231,7 +2248,7 @@ async fn a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_r
         return unjudged::unjudged(&format!(
             "W5: the remover's round reached fewer awake computers than it dialled ({}), and \
              {answered:?} still answer, so whether its one round is enough is not judged",
-            s["unreachable"]
+            s
         ));
     }
     let (Ok((before, _)), Ok(_)) = (before, after) else {

@@ -292,7 +292,12 @@ async fn told(host: &Host, group: &str, to: To<'_>) -> Result<&'static str, Stri
         let answer = match crate::ring_sync::post(to, &request).await {
             Ok(answer) => answer.digest,
             Err(ExchangeStop::Refused { .. }) => return Ok("it refused this computer"),
-            Err(ExchangeStop::Failed(e)) => return Err(e),
+            Err(
+                stop @ (ExchangeStop::Asleep(_)
+                | ExchangeStop::Late(_)
+                | ExchangeStop::Unreached(_)
+                | ExchangeStop::Here(_)),
+            ) => return Err(stop.to_string()),
         };
         tracing::debug!(target: "removal", group, sent = request.ops.len(), "removal: a computer asked its digest, or sent the cut's chain it lacked");
         if theirs.as_ref() == Some(&answer) {

@@ -165,9 +165,15 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
         );
     }
     for round in &rounds {
+        let failed = [
+            "peers_asleep",
+            "peers_late",
+            "peers_unreached",
+            "failed_here",
+        ];
         let (reached, failed) = (
             number(round, "peers_reached"),
-            number(round, "peers_unreachable"),
+            failed.map(|f| number(round, f)).iter().sum::<u64>(),
         );
         let refused = number(round, "peers_refused");
         assert!(

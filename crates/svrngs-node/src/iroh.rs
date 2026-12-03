@@ -227,23 +227,34 @@ pub type Fetched<'a> = Sent<'a, Whole>;
 impl Fetch for IrohTransport {
     /// [`Net::send`] of a request held whole, its answer read whole
     /// within [`ANSWERED_WITHIN`]; sent again once, on a connection dialled
-    /// afresh, when it failed on one kept. A computer that restarted
-    /// leaves the connection kept to its old self open until it has been
-    /// silent for [`crate::dial::DIAL_WITHIN`], and a request on it fails
-    /// then, though the computer answers a fresh dial (capability-scenes'
-    /// Grapevine scene: the next round was a minute away).
+    /// afresh, when it failed or was late on one kept ([`sent_again`]). A
+    /// computer that restarted leaves the connection kept to its old self
+    /// open until it has been silent for [`crate::dial::DIAL_WITHIN`], and a
+    /// request on it fails then, though the computer answers a fresh dial
+    /// (capability-scenes' Grapevine scene: the next round was a minute away).
     fn fetch<'a>(&'a self, peer: &'a Contact, req: WholeRequest) -> Fetched<'a> {
         Box::pin(async move {
             let kept = self.open(peer, Alpn::Member).is_some();
             let again = kept.then(|| req.clone());
             let answered = whole(self.send(peer, Alpn::Member, req.map(Into::into))).await;
-            let (Err(Unsent::Failed(failed)), Some(again)) = (&answered, again) else {
+            let (Err(failed), Some(again)) = (&answered, again.filter(|_| sent_again(&answered)))
+            else {
                 return answered;
             };
-            tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), failed, "iroh: a request failed on the connection kept to it, as one to a computer that restarted does: sent again, once, on one dialled afresh");
+            tracing::debug!(target: "transport", peer = %peer.key.fmt_short(), %failed, "iroh: a request failed or was late on the connection kept to it, as one to a computer that restarted is: sent again, once, on one dialled afresh");
             self.close_every(&peer.key);
             whole(self.send(peer, Alpn::Member, again.map(Into::into))).await
         })
+    }
+}
+
+/// Whether a request that came to `answered` on a kept connection is sent
+/// again on one dialled afresh: every way it can stop is named here, so a
+/// new one does not compile until it is placed.
+pub(crate) fn sent_again(answered: &Result<Whole, Unsent>) -> bool {
+    match answered {
+        Err(Unsent::Failed(_) | Unsent::Late(_)) => true,
+        Ok(_) | Err(Unsent::NoPath | Unsent::NotAdmitted | Unsent::Asleep(_)) => false,
     }
 }
 
@@ -547,6 +558,10 @@ pub enum Unsent {
     /// A dial not answered within its cap: a computer taken as asleep.
     #[error("not answered within {0:?}")]
     Asleep(Duration),
+    /// Asked, and its whole answer not read within the bound
+    /// ([`ANSWERED_WITHIN`]): a computer up, and late.
+    #[error("no whole answer within {0:?}")]
+    Late(Duration),
     #[error("{0}")]
     Failed(String),
 }
@@ -568,8 +583,8 @@ pub(crate) async fn whole(
             body.map_err(Unsent::Failed)?.to_bytes(),
         ))
     };
-    let slow = Unsent::Failed(format!("no whole answer within {ANSWERED_WITHIN:?}"));
-    timeout(ANSWERED_WITHIN, read).await.unwrap_or(Err(slow))
+    let late = Unsent::Late(ANSWERED_WITHIN);
+    timeout(ANSWERED_WITHIN, read).await.unwrap_or(Err(late))
 }
 
 /// A connection to `to` on `alpn`, dialled within `within` when given, and

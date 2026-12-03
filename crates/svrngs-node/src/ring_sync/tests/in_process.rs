@@ -311,7 +311,7 @@ async fn a_peer_that_answers_403_or_413_is_refused_rather_than_unreachable() {
     let dead = crate::iroh::tests::bare(crate::iroh::SecretKey::from_bytes(&[8; 32]).public());
     let out = exchange((&nobody, &dead), rail.as_ref(), NS).await;
     assert!(
-        matches!(out.stop, Some(ExchangeStop::Failed(_))),
+        matches!(out.stop, Some(ExchangeStop::Unreached(_))),
         "an unreachable member is not a refusal: {:?}",
         out.stop
     );
@@ -485,4 +485,90 @@ async fn one_exchange_leaves_both_holding_every_line_with_a_write_between_posts(
             "{mine} and {theirs}: two copies, one claim"
         );
     }
+}
+
+/// A member that stops every ask one way: its answer's body never ending,
+/// read through [`crate::iroh::whole`] as every answer is, or its dial not
+/// answered within the cap.
+enum Stops {
+    Late,
+    Asleep,
+}
+
+impl Fetch for Stops {
+    fn fetch<'a>(
+        &'a self,
+        _: &'a Contact,
+        _: crate::iroh::WholeRequest,
+    ) -> crate::iroh::Fetched<'a> {
+        Box::pin(async move {
+            match self {
+                Stops::Late => {
+                    let never =
+                        n0_future::stream::pending::<Result<axum::body::Bytes, std::io::Error>>();
+                    let endless = crate::iroh::Streamed::new(axum::body::Body::from_stream(never));
+                    crate::iroh::whole(async { Ok(endless) }).await
+                }
+                Stops::Asleep => Err(Unsent::Asleep(crate::dial::DIAL_WITHIN)),
+            }
+        })
+    }
+}
+
+/// The journal file under `dir`, wherever the rail keeps it.
+fn oplog_under(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let found = |p: std::path::PathBuf| match p.is_dir() {
+        true => oplog_under(&p),
+        false => (p.file_name()? == "ring_oplog.jsonl").then_some(p),
+    };
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find_map(|e| found(e.path()))
+}
+
+/// **An exchange says how it stopped, each way apart** (svrn-docs
+/// group-scale/RECHECK_TIER1.md §5): a member whose whole answer does not
+/// come within the bound is late, at the bound on tokio's paused clock; one
+/// whose dial is not answered is asleep; a member reached while this
+/// computer's own journal cannot be read is stopped here, never asleep or
+/// unreached.
+#[tokio::test(start_paused = true)]
+async fn late_asleep_and_stopped_here_are_said_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rail, _journal) = node(dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+    let member = crate::iroh::tests::bare(crate::iroh::SecretKey::from_bytes(&[8; 32]).public());
+    let t0 = tokio::time::Instant::now();
+    let late = exchange((&Stops::Late, &member), rail.as_ref(), NS).await;
+    assert!(
+        matches!(late.stop, Some(ExchangeStop::Late(_))),
+        "{:?}",
+        late.stop
+    );
+    assert_eq!(
+        t0.elapsed(),
+        crate::iroh::ANSWERED_WITHIN,
+        "said at the bound"
+    );
+    let asleep = exchange((&Stops::Asleep, &member), rail.as_ref(), NS).await;
+    assert!(
+        matches!(asleep.stop, Some(ExchangeStop::Asleep(_))),
+        "{:?}",
+        asleep.stop
+    );
+
+    let peer_dir = tempfile::tempdir().unwrap();
+    let (peer, _) = node(peer_dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+    let reached = serve(peer, &SigningKey::from_bytes(&[1u8; 32]));
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(oplog_under(dir.path()).unwrap())
+        .unwrap();
+    std::io::Write::write_all(&mut f, b"\xff\xfe not text\n").unwrap();
+    let here = exchange(reached.to(), rail.as_ref(), NS).await;
+    assert!(
+        matches!(here.stop, Some(ExchangeStop::Here(_))),
+        "{:?}",
+        here.stop
+    );
 }
