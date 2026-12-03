@@ -19,10 +19,7 @@ import { computers, joinedSaid, label, personOf, removal } from '../question.js?
  * @param {PlaceProps['s']} state
  * @returns {Lends | null | undefined}
  */
-const judged = (state) => {
-  if (state.at.lends === 'unread') return null;
-  return state.lends;
-};
+const judged = (state) => (state.at.lends === 'unread' ? null : state.lends);
 
 /**
  * A person of the door, their name and how they stand as the door says
