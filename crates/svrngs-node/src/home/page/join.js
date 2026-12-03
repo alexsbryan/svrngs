@@ -12,7 +12,7 @@
 // (borrow.rs `PREFIX`) is kept as it is pasted, nothing asked: what it opens
 // is said below, and HOME reads again, so BORROWED lists it.
 import { ask, assertNever, go, late, no, reads } from '../ui/machine.js?v=__VERSION__';
-import { get, post } from './routes.js?v=__VERSION__';
+import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
@@ -96,10 +96,9 @@ export const JOIN = (home) => ({
         return { type: 'joined', why: 'said, the groups read again' };
       }),
     keep: ({ link }) =>
-      post('/join', { link }).then((row) => {
-        home({ type: 'again' });
-        return { type: 'kept', row, why: 'kept, the groups read again' };
-      }),
+      post('/join', { link }).then(
+        again(home, (row) => ({ type: 'kept', row, why: 'kept, the groups read again' })),
+      ),
   },
   // An answer to an ask older than the last is refused by name, before any
   // case takes it.

@@ -10,7 +10,7 @@
 // change or the number is refused is said once, beside the buttons, the
 // last in place of the one before.
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
-import { post } from './routes.js?v=__VERSION__';
+import { again, post } from './routes.js?v=__VERSION__';
 import { chosen } from './group-choice.js?v=__VERSION__';
 import { nextAt } from '../question.js?v=__VERSION__';
 
@@ -148,17 +148,13 @@ const changing = (state, effect) => {
  */
 const change = (state, to) => changing(state, { run: 'change', to, failed: 'refused' });
 
-// A change made: HOME told to read the groups and the list again, and
-// `why` it changed said, with its answer.
+// A change made, said with `why` it changed and its answer, once HOME is
+// told to read again (routes.js `again`).
 /**
- * @param {HOME.PlaceProps['home']} home
  * @param {string} why
  * @returns {(answer: Partial<Borrowed>) => Message}
  */
-const again = (home, why) => (answer) => {
-  home({ type: 'again' });
-  return { type: 'changed', why, answer };
-};
+const changed = (why) => (answer) => ({ type: 'changed', why, answer });
 
 /**
  * @param {string} lend
@@ -174,14 +170,14 @@ export const CHANGE = (lend, home) => ({
       post('/lent', { lend, to, pauses }).then((answer) =>
         typeof answer?.confirm === 'string'
           ? { type: 'ask', words: answer.confirm, to }
-          : again(home, 'the groups read again')(answer),
+          : again(home, changed('the groups read again'))(answer),
       ),
     // Keep sharing it: what answers now approved only as it was listed, by
     // its token, with the process shown and its start (SHARE_BINDING §5.4),
     // and nothing else of it changed. A pid and start left undefined are
     // left out of the JSON, so with no process shown the token goes alone.
     approve: ({ shown }) =>
-      post(`/v1/lends/${lend}/approve`, shown).then(again(home, 'what answers approved')),
+      post(`/v1/lends/${lend}/approve`, shown).then(again(home, changed('what answers approved'))),
     sign: () =>
       post('/lent', { lend, to: 'sign-in' }).then((signIn) => ({
         type: 'signed',

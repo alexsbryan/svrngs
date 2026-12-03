@@ -74,16 +74,28 @@ export async function back(was) {
   throw new Error('this page did not hear from svrngs again');
 }
 
+// An `io`'s answer once its act changed what HOME's read shows: HOME told
+// to read the groups and the list again, then the message `say` makes of
+// the route's answer.
+/**
+ * @template Answer, Message
+ * @param {(message: { type: 'again' }) => void} home
+ * @param {(answer: Answer) => Message} say
+ * @returns {(answer: Answer) => Message}
+ */
+export const again = (home, say) => (answer) => {
+  home({ type: 'again' });
+  return say(answer);
+};
+
 // An `io` effect that has HOME read the groups again and says so: asked by
 // the sections whose own act changed what the groups' read shows.
 /**
  * @param {(message: { type: 'again' }) => void} home
- * @returns {() => { type: 'told', why: string }}
+ * @returns {(effect?: unknown) => { type: 'told', why: string }}
  */
-export const groupsAgain = (home) => () => {
-  home({ type: 'again' });
-  return { type: 'told', why: 'the groups read again' };
-};
+export const groupsAgain = (home) =>
+  again(home, () => ({ type: 'told', why: 'the groups read again' }));
 
 // A route's answer, or its words when it refuses, never read as empty;
 // refused for the page's lapsed session, said as `ENDED`.

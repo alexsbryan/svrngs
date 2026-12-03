@@ -6,7 +6,7 @@
 // HOME reads the groups again (`again`), since a read sooner would still
 // list the guest. Each refusal is said after the ones before it.
 import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
-import { post } from './routes.js?v=__VERSION__';
+import { again, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 
@@ -72,9 +72,8 @@ export const VISITS = (home) => ({
         why: `its Stop is at ${answer.ts_unix}`,
       })),
     wait: ({ ts }) =>
-      new Promise((resolve) => setTimeout(resolve, ts * 1000 - Date.now())).then(() => {
-        home({ type: 'again' });
-        return { type: 'waited', why: 'the groups are read again' };
-      }),
+      new Promise((resolve) => setTimeout(resolve, ts * 1000 - Date.now())).then(
+        again(home, () => ({ type: 'waited', why: 'the groups are read again' })),
+      ),
   },
 });

@@ -6,7 +6,7 @@
 // with until when (ui/visitors.js).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
 import { assertNever, go, machine } from '../ui/machine.js?v=__VERSION__';
-import { post } from './routes.js?v=__VERSION__';
+import { again, post } from './routes.js?v=__VERSION__';
 import { Visiting } from '../ui/visitors.js?v=__VERSION__';
 import { until } from '../question.js?v=__VERSION__';
 import { VISITS } from './visit.js?v=__VERSION__';
@@ -64,10 +64,9 @@ export const SLOTS = (home) => ({
   },
   io: {
     change: ({ g, n }) =>
-      post('/slots', [g, n]).then(() => {
-        home({ type: 'again' });
-        return { type: 'changed', why: `${n} at once, the groups read again` };
-      }),
+      post('/slots', [g, n]).then(
+        again(home, () => ({ type: 'changed', why: `${n} at once, the groups read again` })),
+      ),
   },
 });
 
