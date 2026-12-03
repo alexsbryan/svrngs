@@ -222,7 +222,9 @@ again with nothing to do, the door reading the hold at each request
 is cut 30 s (`WINDOW`) after the hold began; with more, the lender keeps
 one place and others share the rest. Who waits is decided by how the
 door resolved the request: the lender's own person never; a key's and a
-guest's always (`door::mine`). A declaration written where none was
+guest's always (`door::mine`). With no hold the lender's own person is
+counted on the lend as anyone is, and never refused by its limit ("Too many
+at once"). A declaration written where none was
 clears a hold left from a lend of its name before. Every change to a declaration — its groups, its limit, turning on
 sign-in, stopping it, sharing it again — holds that lend's lock (`locks/<lend>.lock`, `File::try_lock`)
 from its read to its write (`lend::mutate`), so no change writes back
@@ -2161,9 +2163,11 @@ in three homes on Sam's library at once is the normal evening.
   request, with no restart. A person counts while a request of theirs is in
   flight or within 30 s of one (`door/limit.rs`, `WINDOW`); nothing queues.
   Past the limit the door refuses with its reason in a person's words, the
-  figures, and that the number is the lender's to change. While its lender
-  uses it with a limit above 1, the limit others share is one fewer, and a
-  change that would make it a pause asks first.
+  figures, and that the number is the lender's to change. Its lender's own
+  person is counted on it and never refused by it: they are let in past the
+  limit, and others share what is left (`door::mine::ask`). While its lender
+  keeps a hold on it ("I'm using it") with a limit above 1, the limit others
+  share is one fewer, and a change that would make it a pause asks first.
 - *The same room* counts as one person, whoever holds the remote ("The
   room").
 

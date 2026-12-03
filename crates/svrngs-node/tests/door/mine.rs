@@ -5,7 +5,7 @@
 //! is asked where it is lent there too. Who waits is decided by how the
 //! door resolved the request, the lender's own person never waiting; what
 //! a hold does is decided by the limit, a lock with none, one place of
-//! more.
+//! more. With no hold she is counted, and never refused by her own limit.
 
 use super::live::{cut, ends_within, opened};
 use super::{actor_of, ask, kind, origins, pass, signing, unix_now, World, NS, SAM};
@@ -255,6 +255,34 @@ async fn a_held_lend_of_more_places_keeps_the_lender_one() {
     );
     let kept = ends_within(&mut open, Duration::from_secs(2)).await;
     assert_eq!(kept, None, "one place cuts nothing");
+    world.a.endpoint().close().await;
+}
+
+/// **A lender is never refused by their own limit** (DESIGN §3, "Too many
+/// at once"): `films` lent to one at once and no hold kept, bo has it open,
+/// so cy is refused, one using it; ada's TV, away as they are, is answered
+/// and counted, so cy is refused again, two using it. Planted, watched
+/// failing: the door as it was, asking whose a request is only of a held
+/// lend (her TV told 503 `full`).
+#[tokio::test]
+async fn a_lender_is_never_refused_by_their_own_limit() {
+    let world = World::new(with_tv).await;
+    let (origin, _) = origins::streaming_origin().await;
+    films(&world, origin.port(), &[NS, "yard"], Some(1));
+    let bo = world.as_key(2, Alpn::Member).await;
+    let _open = opened(bo, "GET /lend/films/stream HTTP/1.1\r\n").await;
+    let cy = world.as_key(3, Alpn::Member).await;
+    let full = |using: u8| async move {
+        let reply = ask(cy, "GET", "/lend/films/x", "").await;
+        assert_eq!(kind(&reply).as_deref(), Some("full"), "{}", reply.text);
+        let using = format!(r#""using":{using}"#);
+        assert!(reply.text.contains(&using), "{using}: {}", reply.text);
+    };
+    full(1).await;
+    let tv = world.as_key(TV, Alpn::Member).await;
+    let reply = ask(tv, "GET", "/lend/films/x", "").await;
+    assert_eq!(reply.status, 200, "the lender: {}", reply.text);
+    full(2).await;
     world.a.endpoint().close().await;
 }
 

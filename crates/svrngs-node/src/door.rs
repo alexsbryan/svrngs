@@ -1904,15 +1904,14 @@ pub(crate) async fn lend_for(
             None => Opened::ByGroup(holder_of(door, dialer, req.headers(), &lend).await?),
         },
     };
-    // The lender's own person never waits on their own hold; a key's and a
-    // guest's always do (LENDER_HOLD §3.2).
-    let own = || match (&who, &opened) {
-        (Who::Own(_), _) => true,
-        (_, Opened::ByGroup(a)) => {
-            a.host.is_none() && mine::lenders_own(door, &a.group, a.actor.as_str())
-        }
-        (_, Opened::ByKey(_)) => false,
+    // The lender's own person never waits on their own hold, nor is refused
+    // by their own limit ([`mine::ask`]); a key's and a guest's always do
+    // (LENDER_HOLD §3.2).
+    let lender = |a: &Asker| {
+        let own = matches!(who, Who::Own(_));
+        own || a.host.is_none() && mine::lenders_own(door, &a.group, a.actor.as_str())
     };
+    let own = || matches!(&opened, Opened::ByGroup(a) if lender(a));
     let facing = match mine::facing(door, &lend, own) {
         mine::Facing::Waits(held) => {
             let linked = matches!(opened, Opened::ByKey(_));
@@ -2039,7 +2038,8 @@ pub(crate) async fn lend_for(
         mine::Facing::Counted(counted) | mine::Facing::Kept(counted) => (counted, whereabouts),
         _ => (&lend, Whereabouts::Home),
     };
-    let asked = door.using.ask((counted, None), actor, whereabouts, reading);
+    let (faced, theirs) = ((&facing, counted), || lender(&asker));
+    let asked = mine::ask(door, faced, (actor, whereabouts), reading, theirs);
     let Some((verdict, held)) = asked.await else {
         tracing::warn!(target: "door", lend = %lend.name, "door: refused — no count of who uses the lend, so none can be let in");
         return Err(LendRefusal::fault(UNCOUNTED));

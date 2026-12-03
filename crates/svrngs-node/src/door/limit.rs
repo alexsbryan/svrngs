@@ -18,6 +18,9 @@
 //! **Who is counted** on a lend: each person with a request through the door
 //! to it in flight, or one that ended within [`WINDOW`] — a player between
 //! requests is still watching. A person already counted is never refused.
+//! Nor is the lend's lender: the door asks again for them of the lend with
+//! no limit ([`super::mine::ask`]), so they are counted here as anyone is
+//! and others share what is left.
 //!
 //! **A key's computers** (svrn-docs rings/current/LENDING_CLUB_BORROW.md,
 //! "What is reused, and what is new" 6; B4): a key a lend lists is counted

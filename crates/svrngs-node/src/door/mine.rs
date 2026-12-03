@@ -13,13 +13,18 @@
 //! [`WINDOW`] has passed since the hold began; **one place** asks the count
 //! against one fewer and cuts nothing. The lender's own use while they hold
 //! it is their place, never counted.
+//!
+//! **With no hold** the lender's own person is counted on their lend as
+//! anyone is, and never refused by its limit ([`ask`]).
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
-use super::limit::WINDOW;
-use super::{lender_of, member_for, unix_now, Door, LendRefusal};
+use super::limit::{Verdict, WINDOW};
+use super::{lender_of, member_for, unix_now, Door, InFlight, LendRefusal};
 use crate::lend::{self, Back, Held, Lend, Mine};
+use crate::network::Whereabouts;
+use svrngs_core::pass::Label;
 
 /// How a request meets its lender's hold: counted against the lend as it
 /// reads now; counted against one fewer while they keep a place; let in as
@@ -50,6 +55,33 @@ pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Fa
             Facing::Kept(counted)
         }
     }
+}
+
+/// The count asked for `actor` at `at`, through the app `reading` if one is
+/// ([`super::Using::ask`]), of the lend as `facing` counts it; and where it
+/// refuses them as past the limit of a lend with no hold, asked again of
+/// that lend with no limit if the request is its lender's `own`: a lender
+/// is counted on their own lend and never refused by its limit (DESIGN §3,
+/// "Too many at once"). Whose it is walks the register, so it is asked only
+/// of that refusal, and never under a hold, where [`facing`] asked it and
+/// was told no. The app's read was counted by the first ask, so the second
+/// names none.
+pub(super) async fn ask(
+    door: &Door,
+    (facing, counted): (&Facing, &Lend),
+    (actor, at): (&str, Whereabouts),
+    reading: Option<&Label>,
+    own: impl FnOnce() -> bool,
+) -> Option<(Verdict, Option<InFlight>)> {
+    let asked = door.using.ask((counted, None), actor, at, reading).await;
+    let full = matches!(asked, Some((Verdict::Full { .. }, _)));
+    if !(full && matches!(facing, Facing::Counted(_)) && own()) {
+        return asked;
+    }
+    tracing::debug!(target: "door", actor, lend = %counted.name, "door: its lender's own request, past the limit, let in and counted — a lender is never refused by their own limit");
+    let mut unlimited = counted.clone();
+    unlimited.terms.limit = None;
+    door.using.ask((&unlimited, None), actor, at, None).await
 }
 
 /// The lender's name where they keep a place, for the words of someone past

@@ -297,13 +297,13 @@ pub(super) async fn admitted(lent: &Lending<'_>, what: &str) -> Result<Option<In
     let own = || super::mine::lenders_own(door, &group, &whose);
     let facing = super::mine::facing(door, &live, own);
     let keeps = super::mine::keeps(door, &facing);
-    let counted = match facing {
+    let counted = match &facing {
         Facing::Counted(counted) | Facing::Kept(counted) => counted,
         Facing::Own => return Ok(None),
-        Facing::Waits(held) => return Err(super::mine::words(door, &live, &held, false).0),
+        Facing::Waits(held) => return Err(super::mine::words(door, &live, held, false).0),
     };
     let at = crate::network::guess(Via(conn.clone()).observe().and_then(|o| o.addr));
-    match door.using.ask((&counted, None), &whose, at, None).await {
+    match super::mine::ask(door, (&facing, counted), (&whose, at), None, own).await {
         Some((Verdict::Full { using, limit }, _)) => {
             tracing::info!(target: "door", person = whose, lend = %lend.name, what, using, limit,
                 "raw: a use refused — as many people as the lend's limit are using it");
