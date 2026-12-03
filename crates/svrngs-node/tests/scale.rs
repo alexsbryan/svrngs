@@ -1285,7 +1285,10 @@ async fn the_account_matches_a_hand_count() {
     //   member's exchange, that the member's app databases are judged by
     //   (ring_sync.rs `states`, `bound`), with none kept here posting
     //   nothing, 2; and the digest and the register read before it dials,
-    //   which app databases it keeps (carried.rs `Folders::kept`), 2: 39.
+    //   which app databases it keeps (carried.rs `Folders::kept`), 2; and
+    //   node 0's folder layout, which its own two acts made stale, asking
+    //   the admission (folder.rs `layout`), now caught up from the kept fold
+    //   (journal.rs `RingJournal::admission`), 1: 40.
     // - register: node 0 asks whether its group already names its relay
     //   before it dials (ring_sync.rs `run_one_round`, `Host::say_relay`:
     //   it does, so no `RelayAt` is committed), lists its members (node.rs
@@ -1308,7 +1311,7 @@ async fn the_account_matches_a_hand_count() {
         "acts_moved": 4,
         "cpu_s": null, "wall_s": null,
         "folds": {
-            "write_index": {"kept": 39, "rebuilt": 0},
+            "write_index": {"kept": 40, "rebuilt": 0},
             "digest": {"kept": 18, "rebuilt": 0},
             "offer": {"kept": 5, "rebuilt": 3},
             "register": {"kept": 8, "rebuilt": 2},
