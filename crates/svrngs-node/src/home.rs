@@ -612,7 +612,8 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                     "It signs each person in, so svrngs adds no header to it.",
                 ));
             }
-            lend::keep_header(dir, &c.lend, (&name, value.trim())).map(|()| true)
+            let headers = lend::secret_dir(dir, &c.lend);
+            lend::keep(dir, &c.lend, headers, (&name, value.trim())).map(|()| true)
         }
     };
     tracing::debug!(target: "home", lend = %c.lend, to, done = ?done.as_ref().ok(), "home: the person changed a lend");

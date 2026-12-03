@@ -964,14 +964,11 @@ pub fn keep_readers(data_dir: &Path, name: &LendName, pair: (&str, &str)) -> Res
     keep(data_dir, name, readers_dir(data_dir, name), pair)
 }
 
-/// Keep `(header, value)` as a header the lend `name`'s door adds to each
-/// request ([`secret_dir`]), in place of one of that name, the others and its
-/// readers' left as they are; an empty value stops adding it.
-pub fn keep_header(data_dir: &Path, name: &LendName, pair: (&str, &str)) -> Result<(), LendError> {
-    keep(data_dir, name, secret_dir(data_dir, name), pair)
-}
-
-fn keep(
+/// Keep `(header, value)` in `path`, held as every change to the lend
+/// `name` is: [`readers_dir`]'s, or [`secret_dir`]'s for a header the lend's
+/// door adds to each request, in place of one of that name, the others left
+/// as they are; an empty value stops adding it.
+pub(crate) fn keep(
     data_dir: &Path,
     name: &LendName,
     path: PathBuf,

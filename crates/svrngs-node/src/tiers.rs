@@ -214,10 +214,7 @@ impl Host {
             let kept = !pressed && at_first && !answered && reached && misses < LEFT_AFTER;
             reached = at_first && (answered || kept);
             tracing::debug!(target: "tiers", first = first.len(), ?tier, answered, misses, reached, pressed, kept, wait, "tiers: whether the tier that comes first answers, at it whether this endpoint is registered there; a miss short of LEFT_AFTER in a row keeps one this computer reached");
-            let answer = match answered || kept {
-                true => Answer::First,
-                false => self.second(&meeting).await,
-            };
+            let answer = self.second(answered || kept, &meeting).await;
             // An answer is about the meeting asked. A `new` or `join` that
             // changed it while the ask ran (5 s at most, REGISTERED_WITHIN)
             // leaves it about another: decided on, a group's own relay never
@@ -247,10 +244,7 @@ impl Host {
         let meeting = self.held.borrow().meeting.clone();
         let (first, _, first_is_own) = tiers(&meeting);
         let answered = first.is_empty() || any_answers(&*self.transport, &first).await;
-        let answer = match answered {
-            true => Answer::First,
-            false => self.second(&meeting).await,
-        };
+        let answer = self.second(answered, &meeting).await;
         self.decide((!answered).then_some(answer)).await;
         let (tier, held) = meeting.decide(answer);
         let moved = !answered && self.registered(&held).await;
@@ -269,8 +263,11 @@ impl Host {
     /// other of ours — the build's behind an own HTTPS relay, a group's
     /// plain-HTTP own behind the build's, none for a group naming none —
     /// asked once, else neither, and n0's comes in (the audit,
-    /// RELAY_COMMONS 2).
-    async fn second(&self, meeting: &Meeting) -> Answer {
+    /// RELAY_COMMONS 2). The first, unasked, when it answered (`first`).
+    async fn second(&self, first: bool, meeting: &Meeting) -> Answer {
+        if first {
+            return Answer::First;
+        }
         let (_, second, _) = tiers(meeting);
         let answers = !second.is_empty() && any_answers(&*self.transport, &second).await;
         tracing::debug!(target: "tiers", second = second.len(), answers, "tiers: the first tier silent, whether the other of ours answers; n0's only while neither does");

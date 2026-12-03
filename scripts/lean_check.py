@@ -1603,10 +1603,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (2026-12-03) The pass before a phone's page says "Reaching…" over what
 # its tab kept: people.js `judged` one expression (-3), the heading's
 # `reached` +1. JavaScript 9,244 -> 9,242, the cap lowered to one past.
+# (2026-12-03) An economizing pass before the check's parallel scheduler:
+# `pub` demoted to `pub(crate)` in svrngs-node, svrngs and svrngs-runtime and
+# each needed one put back found nothing dead the product reaches; by hand,
+# cli.rs `join_running`'s two arms one tail, lend.rs `keep_header` folded
+# into `keep`, ring_routes.rs `standing_asker` opening the dialer's
+# extension for its four callers, tiers.rs `second` taking the first's
+# answer. -16 non-JavaScript, 31,534 -> 31,518, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
-    ".": 31578,
+    ".": 31519,
 
     "js": 9243,
 

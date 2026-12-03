@@ -88,11 +88,11 @@ pub fn router(state: RingInbound) -> axum::Router {
 /// live route, named by `route` in the trace.
 pub(crate) fn standing_asker(
     rail: &RingRail,
-    dialer: Option<Dialer>,
+    dialer: Option<Extension<Dialer>>,
     route: &'static str,
     namespace: &str,
 ) -> Result<(String, Member), String> {
-    let Some(dialer) = dialer else {
+    let Some(Extension(dialer)) = dialer else {
         tracing::warn!(
             target: "rails",
             route,
@@ -185,8 +185,7 @@ pub async fn ring_sync(
     let request_bytes = body.len();
     let req: RingSyncRequest = serde_json::from_slice(&body)
         .map_err(|e| err(StatusCode::BAD_REQUEST, format!("malformed body: {e}")))?;
-    let dialer = dialer.map(|Extension(d)| d);
-    let asker = dialer.map(|d| d.actor());
+    let asker = dialer.map(|Extension(d)| d.actor());
     if let Err(refusal) = standing_asker(&state.rail, dialer, "sync", &req.namespace) {
         if let Some(told) = told_cut(&state.rail, &req, asker.as_deref()) {
             return Ok(told);
@@ -264,7 +263,6 @@ pub async fn ring_state(
     let ((group, app), call): ((svrngs_db::Name, svrngs_db::Name), &[u8]) =
         postcard::take_from_bytes(&body).map_err(malformed)?;
     let (group, app) = (group.as_str(), app.as_str());
-    let dialer = dialer.map(|Extension(d)| d);
     let (asker, _) = standing_asker(&state.rail, dialer, "state", group)
         .map_err(|why| err(StatusCode::FORBIDDEN, why))?;
     // The one database the call names, opened alone, and only one already
@@ -327,7 +325,6 @@ pub async fn ring_live(
     // not hold is refused in the same words.
     // onair-live: and the key it dialled with is kept with the payload,
     // with its person's first key, so a drain says who spoke (ON_AIR §4.3).
-    let dialer = dialer.map(|Extension(d)| d);
     let (key, member) = standing_asker(&state.rail, dialer, "live", &namespace)
         .map_err(|refusal| err(StatusCode::FORBIDDEN, refusal))?;
     let bytes = payload.len();

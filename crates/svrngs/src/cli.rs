@@ -2780,33 +2780,26 @@ async fn join_running(
     };
     let said: JoinOutcome = serde_json::from_str(&text).map_err(|e| older(e.to_string()))?;
     let held = |text: String| Seed::from_text(&text).map_err(&older);
-    Ok(match said {
+    let (seed, person, dir, placed) = match said {
         JoinOutcome::In {
             seed,
             person,
             dir,
             placed,
-        } => {
-            let seed = held(seed)?;
-            let joined = Said::Joined {
-                seed: seed.clone(),
-                person,
-            };
-            (
-                seed.id(),
-                format!("{joined}{}", Said::told_folder(&seed, dir, placed)),
-            )
-        }
-        JoinOutcome::AlreadyIn { seed, dir, placed } => {
-            let seed = held(seed)?;
-            let already = Said::AlreadyIn(seed.clone());
-            (
-                seed.id(),
-                format!("{already}{}", Said::told_folder(&seed, dir, placed)),
-            )
-        }
+        } => (seed, Some(person), dir, placed),
+        JoinOutcome::AlreadyIn { seed, dir, placed } => (seed, None, dir, placed),
         JoinOutcome::Not(why) => return Err(why.into()),
-    })
+    };
+    let seed = held(seed)?;
+    let first = match person {
+        Some(person) => Said::Joined {
+            seed: seed.clone(),
+            person,
+        },
+        None => Said::AlreadyIn(seed.clone()),
+    };
+    let folder = Said::told_folder(&seed, dir, placed);
+    Ok((seed.id(), format!("{first}{folder}")))
 }
 
 /// The name a group knows its founder or a joiner by when `--as` names

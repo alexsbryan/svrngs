@@ -280,7 +280,6 @@ pub(super) async fn asked(
     Path(hash): Path<Hash>,
     Query(BlobQuery { group, .. }): Query<BlobQuery>,
 ) -> Response {
-    let dialer = dialer.map(|Extension(d)| d);
     let rail = &f.host.rail;
     if let Err(refusal) = crate::ring_routes::standing_asker(rail, dialer, "blob", &group) {
         return err(StatusCode::FORBIDDEN, refusal);

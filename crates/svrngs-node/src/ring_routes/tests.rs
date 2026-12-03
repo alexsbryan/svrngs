@@ -374,7 +374,7 @@ fn the_routes_serve_the_keys_the_register_names() {
         for key in [key(), stranger.clone()] {
             let actor = crate::actor_of(&key);
             let dialer = crate::iroh::tests::dialer(&key);
-            let served = standing_asker(&rail, Some(dialer), "test", ns);
+            let served = standing_asker(&rail, Some(axum::Extension(dialer)), "test", ns);
             assert_eq!(
                 served.is_ok(),
                 standing.names(&actor),
