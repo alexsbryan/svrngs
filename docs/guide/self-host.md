@@ -33,10 +33,12 @@ it still loads the installer from `group.svrnme.sh`. For a build of your
 own, pass your checked archive to your locally built `install.sh` with
 `--archive`.
 
-## Replace the default relay in your build
+## Publish your own builds
 
-Set `DEFAULT_RELAY` in [`crates/svrngs/src/cli.rs`](../../crates/svrngs/src/cli.rs)
-to your relay, then rebuild with `cargo build --release -p svrngs`. That
-replaces `relay.svrnme.sh` as the build's default, the relay every group
-falls back to when its own doesn't answer. Behind it, n0's public relays
-still stand in as an emergency fallback.
+You don't need this to use your own relay: a group made or moved with
+`--relay` already meets there. It's only for publishing svrngs builds for
+other people to install. A build carries a default relay for new groups,
+which is also every group's backup when its own relay doesn't answer. To
+change it, set `DEFAULT_RELAY` in
+[`crates/svrngs/src/cli.rs`](../../crates/svrngs/src/cli.rs) and rebuild
+with `cargo build --release -p svrngs`.
