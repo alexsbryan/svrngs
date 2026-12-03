@@ -246,6 +246,14 @@ impl Change {
     }
 }
 
+/// What the person of a program run directly on a Mac can do in place of
+/// a rule: said where a rule is refused there, and under its rules.
+pub fn aside(name: &str) -> String {
+    format!(
+        "To have it out of your way while you work: svrngs-keeper stop {name}, and svrngs-keeper start {name} after."
+    )
+}
+
 /// Why a rule was not set, in its person's words.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
@@ -257,8 +265,8 @@ pub enum Refusal {
     Memory(String),
     #[error(
         "{name} is run directly on this Mac, and its rules are not available there: macOS has nothing that holds one \
-         program back for your own work, or to a number of cores or an amount of memory. Nothing was changed. \
-         To have it out of your way while you work: svrngs-keeper stop {name}, and svrngs-keeper start {name} after."
+         program back for your own work, or to a number of cores or an amount of memory. Nothing was changed. {}",
+        aside(.name)
     )]
     MacNative { name: String },
     #[error(

@@ -203,11 +203,13 @@ fn on_a_mac_a_program_run_directly_has_no_rules() {
     assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
     let na = "not available on a Mac for a program run directly";
     let said = format!("Rules for coder:\n  first: {na}\n  cores: {na}\n  memory: {na}");
+    let after =
+        "To have it out of your way while you work: svrngs-keeper stop coder, and svrngs-keeper start coder after.";
     assert_eq!(
         json(&keeper(home.path(), &["rules", "coder", "--json"])),
-        serde_json::json!({"kind": "not_available", "unit": "svrngs-keeper-coder", "why": na, "said": said})
+        serde_json::json!({"kind": "not_available", "unit": "svrngs-keeper-coder", "why": na, "said": said, "after": after})
     );
-    assert_eq!(String::from_utf8_lossy(&read.stdout), format!("{said}\n"));
+    assert_eq!(String::from_utf8_lossy(&read.stdout), format!("{said}\n{after}\n"));
     for set in [["--cores", "2"], ["--memory", "2g"], ["--first", "off"]] {
         let plain = keeper(home.path(), &[&["rules", "coder"], &set[..]].concat());
         assert_eq!(plain.status.code(), Some(2));

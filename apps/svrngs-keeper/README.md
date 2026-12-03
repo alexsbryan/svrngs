@@ -159,8 +159,8 @@ pod Podman knows, nor has rules already is refused.
 On a Mac a program run directly has no rules: launchd has no slice, no
 quota and no memory limit for one program, and no scheduling class both
 steps back and keeps an idle machine. `rules` says each is not available
-there, and refuses a set with what its person can do (stop it while they
-work). A pod on a Mac is inside Podman's machine: `cores` and `memory`
+there, with what its person can do under them (stop it while they work),
+and refuses a set with the same. A pod on a Mac is inside Podman's machine: `cores` and `memory`
 bound it there, and `first` is refused.
 
 `--json` answers `{"kind":"rules","unit":…,"rules":{…},"restarted":true|false,"said":…,"after":…}`
@@ -169,10 +169,12 @@ after a memory size was set for a running native program: `"over"` when
 it held more and was restarted, `"unknown"` when that could not be read
 and it was not), a refusal as
 `{"kind":"refused","why":…}` with exit 0, as `run --json` does, and on a
-Mac `{"kind":"not_available","unit":…,"why":…,"said":…}` for a program run
-directly. `said` is the rules as the command prints them without `--json`
-and `after` the line it prints under them, so `svrngs rules` and the home
-page say Keeper's words and word none of their own.
+Mac `{"kind":"not_available","unit":…,"why":…,"said":…,"after":…}` for a
+program run directly. `said` is the rules as the command prints them
+without `--json` and `after` the line it prints under them (for a program
+run directly on a Mac, what its person can do in place of a rule), so
+`svrngs rules` and the home page say Keeper's words and word none of their
+own.
 
 `list --json` gives each kept program's `rules`, only those set; `typed`,
 the same, each in the word `rules` takes for it (`"off"`, `"0.5"`,

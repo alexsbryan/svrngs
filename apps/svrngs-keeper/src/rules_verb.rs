@@ -45,6 +45,8 @@ enum Outcome {
         unit: String,
         why: &'static str,
         said: String,
+        /// What its person can do in place of a rule (rules.rs `aside`).
+        after: String,
     },
     /// Nothing changed, and why, in the person's words.
     Refused { why: String },
@@ -110,8 +112,8 @@ pub fn run(places: &Places, name: &str, args: &[&str]) -> anyhow::Result<()> {
         outcome if asked.json => super::json(&outcome),
         Outcome::Refused { why } => bail!("{why}"),
         #[cfg(target_os = "macos")]
-        Outcome::NotAvailable { said, .. } => {
-            println!("{said}");
+        Outcome::NotAvailable { said, after, .. } => {
+            println!("{said}\n{after}");
             Ok(())
         }
         Outcome::Rules { said, after, .. } => {
@@ -146,6 +148,7 @@ fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<Outcome> 
                     unit,
                     why,
                     said: format!("Rules for {name}:\n  first: {why}\n  cores: {why}\n  memory: {why}"),
+                    after: svrngs_keeper::rules::aside(name),
                 });
             }
             None => kept::rules_given(&Podman::default(), places, name, &change, Under::MachinePod)?,
