@@ -1734,10 +1734,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A grant the last release made of a Quadlet container stands once (job.rs
 # `hashes`, door/bound.rs `renewed`): +4 to all code but JavaScript, from
 # the same pool. Non-JavaScript 32,448, the cap one past.
+# The operator, 2026-12-03, for sign-in held to the door's clock
+# (oidc/provider.rs, oidc/front.rs, session.rs: no code minted or
+# redeemed, and no token issued or verified, while the clock cannot be
+# read; the provider's own clock reading goes): +11. Its economizing pass
+# is the activity feed's of the same day, which found nothing more to cut
+# outside the feed's files (the four `economize:` commits before 842de232).
+# Merged after the release candidate's fixes: non-JavaScript 32,448 ->
+# 32,459, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 32449,
+    ".": 32460,
 
     "js": 9294,
 

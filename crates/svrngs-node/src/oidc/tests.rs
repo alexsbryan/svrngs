@@ -512,3 +512,29 @@ async fn a_guest_s_code_names_the_guest_and_holds_to_their_visit() {
     let why = answer["error_description"].as_str().unwrap_or_default();
     assert!(why.contains("guest"), "refused for the visit: {answer:#}");
 }
+
+/// **While this computer's clock cannot be read, no code is minted and none
+/// redeemed**, a sign-in's or an open's: when one lapses cannot be judged.
+/// The store is given the time: with none, a mint answers no code and
+/// keeps nothing, and a redemption is refused in those words with the code
+/// left unspent, so the same code is redeemed once the clock is read, once,
+/// until its time and not at it. Planted, each watched failing: a mint
+/// reading no clock as 0 (a code minted); a redemption reading no clock as
+/// 0 (the code redeemed, not refused).
+#[test]
+fn a_code_is_neither_minted_nor_redeemed_while_the_clock_cannot_be_read() {
+    use super::provider::{Codes, CODE_LIFETIME};
+    let codes = Codes::<u8>::new();
+    assert_eq!(codes.mint(7, None), None, "no clock, no code");
+    let code = codes
+        .mint(7, Some(100))
+        .expect("minted by a clock that is read");
+    let unread = Err("this computer's clock cannot be read");
+    assert_eq!(codes.redeem(&code, None), unread);
+    assert_eq!(codes.redeem(&code, Some(100 + CODE_LIFETIME - 1)), Ok(7));
+    let spent = Err("that code was already redeemed");
+    assert_eq!(codes.redeem(&code, Some(101)), spent);
+    let late = codes.mint(8, Some(100)).unwrap();
+    let lapsed = Err("no code was minted with that value, or it lapsed");
+    assert_eq!(codes.redeem(&late, Some(100 + CODE_LIFETIME)), lapsed);
+}

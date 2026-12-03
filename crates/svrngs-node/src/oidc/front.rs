@@ -71,7 +71,7 @@ pub(crate) fn authorize(
             Err(why) => return refused(lend, why),
         };
     let (sub, pkce) = (who.sub.clone(), challenge.is_some());
-    let code = provider.mint(Code {
+    let minted = provider.mint(Code {
         lend: lend.name.clone(),
         client: client.client_id.clone(),
         who,
@@ -81,6 +81,9 @@ pub(crate) fn authorize(
         challenge,
         nonce: asked("nonce").map(Into::into),
     });
+    let Some(code) = minted else {
+        return LendRefusal::fault("this computer's clock cannot be read, so it signs nobody in");
+    };
     let query = [("code", code.as_str())].into_iter();
     let location = back.location(query.chain(asked("state").map(|state| ("state", state))));
     tracing::debug!(target: "oidc", lend = %lend.name, client = %client.client_id, sub = %sub,
