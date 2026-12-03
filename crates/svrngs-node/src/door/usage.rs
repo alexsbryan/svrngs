@@ -111,14 +111,11 @@ impl Usage {
 }
 
 fn snapshot(db: &Connection) -> Result<Snapshot, String> {
-    let since = db
-        .query_row("SELECT since FROM usage_meta", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
-    let mut statement = db
-        .prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")
-        .map_err(|e| e.to_string())?;
-    let rows = statement
-        .query_map([], |r| {
+    let read = || {
+        let since = db.query_row("SELECT since FROM usage_meta", [], |r| r.get(0))?;
+        let mut statement =
+            db.prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")?;
+        let rows = statement.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 Totals {
@@ -129,8 +126,9 @@ fn snapshot(db: &Connection) -> Result<Snapshot, String> {
                     last_at: r.get(5)?,
                 },
             ))
-        })
-        .map_err(|e| e.to_string())?;
-    let lends = rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-    Ok(Snapshot { since, lends })
+        })?;
+        let lends = rows.collect::<Result<_, _>>()?;
+        Ok(Snapshot { since, lends })
+    };
+    read().map_err(|e: rusqlite::Error| e.to_string())
 }
