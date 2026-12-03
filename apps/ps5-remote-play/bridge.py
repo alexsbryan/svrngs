@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Loopback port adapters for a paired, already-awake PS5."""
+"""Loopback port adapters for a paired PS5."""
 
 import argparse
 import asyncio
@@ -11,7 +11,8 @@ import socket
 
 
 LOOPBACK = "127.0.0.1"
-PORTS = (9295, 9296, 9297)  # TCP session/control, UDP media/input, UDP network probe
+WAKE_PORT = 9302
+PORTS = (9295, 9296, 9297, WAKE_PORT)  # TCP session, UDP stream, probe, discovery/wake
 HOME_PORTS = tuple(port + 10000 for port in PORTS)
 PRIVATE = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 IDLE = 60  # seconds without packets in either direction
@@ -86,6 +87,8 @@ class UdpBridge:
                 upstream, _ = self.flows[peer]
             self.flows[peer] = upstream, self.loop.time()
             upstream.send(packet)
+            if self.target[1] == WAKE_PORT and packet.startswith(b"WAKEUP "):
+                LOG.debug("PS5 wake request forwarded to %s:%d", *self.target)
         except OSError as err:
             LOG.debug("UDP to %s dropped: %s", self.target, err)
 
@@ -108,7 +111,8 @@ async def bridge(ports, targets):
                 local.bind((LOOPBACK, port))
                 cleanup.callback(UdpBridge(local, target).close)
             await server.start_serving()
-            for protocol, port, target in zip(("TCP", "UDP", "UDP"), ports, targets):
+            for port, target in zip(ports, targets):
+                protocol = "TCP" if port == ports[0] else "UDP"
                 LOG.info("%s %s:%d -> %s:%d", protocol, LOOPBACK, port, *target)
             await server.serve_forever()
 
@@ -119,7 +123,7 @@ def main():
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("home").add_argument("ps5", type=IPv4Address)
     modes.add_parser("client").add_argument(
-        "ports", metavar="PLAY_PORT", nargs=3, type=int, help="session, stream, probe (in that order)"
+        "ports", metavar="PLAY_PORT", nargs="+", type=int, help="session, stream, probe, and optional wake"
     )
     args = parser.parse_args()
     if args.mode == "home":
@@ -127,9 +131,13 @@ def main():
             parser.error("use the PS5's private IPv4 address on your home LAN")
         ports, targets = HOME_PORTS, [(str(args.ps5), port) for port in PORTS]
     else:
-        if len(set(args.ports)) != 3 or any(not 1 <= p <= 65535 or p in PORTS for p in args.ports):
-            parser.error("give the three distinct port numbers shown by svrngs Play")
-        ports, targets = PORTS, [(LOOPBACK, p) for p in args.ports]
+        count = len(args.ports)
+        ports = PORTS[:count]
+        if count not in (3, len(PORTS)) or len(set(args.ports)) != count or any(
+            not 1 <= p <= 65535 or p in ports for p in args.ports
+        ):
+            parser.error("give the three or four distinct port numbers shown by svrngs Play")
+        targets = [(LOOPBACK, p) for p in args.ports]
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO, format="%(message)s")
     try:
         asyncio.run(bridge(ports, targets))

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""One-machine wiring rehearsal: three stand-in sockets, two real svrngs nodes."""
+"""One-machine wiring rehearsal: four stand-in sockets, two real svrngs nodes."""
 from contextlib import ExitStack
 import json
 import os
@@ -53,7 +53,9 @@ def probe(sock, port, want):
 
 def rehearse(binary):
     group = "ps5-rehearsal"
-    names = ("ps5-session", "ps5-stream", "ps5-probe")
+    names = ("ps5-session", "ps5-stream", "ps5-probe", "ps5-wake")
+    # Run beside the actual home bridge, which may already hold HOME_PORTS.
+    home_ports = tuple(port + 1000 for port in HOME_PORTS)
     here = Path(__file__).resolve().parent
     python = [sys.executable, "-B"]
     with ExitStack() as cleanup:
@@ -104,14 +106,16 @@ def rehearse(binary):
         run(client, "join", link[0], "--as", "Client")
 
         targets = []
-        for cls, handler in [(socketserver.ThreadingTCPServer, Control), (socketserver.UDPServer, Datagram), (socketserver.UDPServer, Datagram)]:
+        fixtures = [(socketserver.ThreadingTCPServer, Control)]
+        fixtures.extend((socketserver.UDPServer, Datagram) for _ in PORTS[1:])
+        for cls, handler in fixtures:
             server = cleanup.enter_context(cls((LOOPBACK, 0), handler))
             Thread(target=server.serve_forever, daemon=True).start()
             cleanup.callback(server.shutdown)
             targets.append(server.server_address)
-        outbound = start(python + ["-c", f"import asyncio; from bridge import bridge; asyncio.run(bridge({HOME_PORTS!r}, {targets!r}))"])
-        listen(outbound, HOME_PORTS[0])
-        for port, raw, name in zip(HOME_PORTS, ("--tcp", "--udp", "--udp"), names):
+        outbound = start(python + ["-c", f"import asyncio; from bridge import bridge; asyncio.run(bridge({home_ports!r}, {targets!r}))"])
+        listen(outbound, home_ports[0])
+        for port, raw, name in zip(home_ports, ("--tcp", "--udp", "--udp", "--udp"), names):
             run(home, "share", str(port), raw, "--name", name, "--program", "ps5", "--group", group, "--limit", "1")
 
         def ask(route, msg=None):
@@ -122,7 +126,7 @@ def rehearse(binary):
             rows = {l["name"]: l for l in ask(f"/v1/lends?namespace={namespace}")["lent"]}
             return rows if all(n in rows for n in names) else None
 
-        lent = wait_for(offers, "all three lends")
+        lent = wait_for(offers, "all four lends")
         for name, port in zip(names, PORTS):
             ask("/v1/play", {"on": {"key": lent[name]["key"], "name": name, "local_port": port}})
 
@@ -133,7 +137,7 @@ def rehearse(binary):
                 for name, port in zip(names, PORTS)
             )
 
-        wait_for(ready, "all three fixed Play ports")
+        wait_for(ready, "all four fixed Play ports")
         with socket.create_connection((LOOPBACK, PORTS[0]), timeout=4) as sock:
             sock.sendall(b"session")
             sock.shutdown(socket.SHUT_WR)
@@ -142,7 +146,8 @@ def rehearse(binary):
         print("passed TCP session with half-close", flush=True)
         media = cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         network = cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
-        for i, size, sock in [(1, 1468, media), (2, 128, network)]:
+        wake = cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        for i, size, sock in [(1, 1468, media), (2, 128, network), (3, 128, wake)]:
             data = os.urandom(size)
             expected = str(targets[i][1]).encode() + b":" + data
             assert probe(sock, PORTS[i], data) == expected, f"UDP port {PORTS[i]} answered incorrectly"
