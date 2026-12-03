@@ -86,10 +86,11 @@ pub fn now(label: &str) -> super::Read {
     let files = hex::encode(ring::digest::digest(&ring::digest::SHA256, &body));
     let keep = super::Keep {
         unit: label.into(),
-        files,
+        files: files.clone(),
     };
     Ok(super::Now {
         keep,
+        whole: files,
         scope: super::Scope::Agent((pid, start)),
     })
 }

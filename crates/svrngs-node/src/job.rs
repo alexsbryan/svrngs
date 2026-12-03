@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 /// and a hash of its files they control, those under `~/.config` (its
 /// Quadlet source, its unit file, its drop-ins there). Systemd's generated
 /// unit and vendor drop-ins are left out, so an update of Podman or the
-/// distribution asks nothing again.
+/// distribution asks nothing again; and so are the lines svrngs-keeper
+/// adds for a program's rules ([`Added`]), so neither does a rule.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keep {
@@ -31,11 +32,131 @@ impl std::fmt::Display for Keep {
 }
 
 /// A unit as its user manager says now, to renew: its grant as one made
-/// now would be, and the cgroups of its subtree, this boot's ids.
+/// now would be, its files hashed whole, and the cgroups of its subtree,
+/// this boot's ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Now {
     pub keep: Keep,
+    /// Its files hashed whole, as a grant was made before [`Added`]'s lines
+    /// were left out of one. On a Mac, where none are, `keep`'s own hash.
+    pub whole: String,
     pub scope: Scope,
+}
+
+/// By which hash a grant is one of a unit as it is now ([`Now::grants`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    Runs,
+    Whole,
+}
+
+impl Now {
+    /// Whether `granted` is a grant of this unit as it is now: by what
+    /// runs, as every grant made now is ([`runs`]); or by its files whole,
+    /// as an older svrngs granted, so that a grant made then over a unit
+    /// of its person's own that holds one of [`Added`]'s lines still
+    /// stands, for as long as that file is as it was. The one comparison
+    /// of a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
+    pub fn grants(&self, granted: &Keep) -> bool {
+        let by = match granted {
+            g if *g == self.keep => Some(By::Runs),
+            g if g.unit == self.keep.unit && g.files == self.whole => Some(By::Whole),
+            _ => None,
+        };
+        tracing::debug!(target: "job", unit = %self.keep.unit, ?by, "job: a grant against its unit now, by what runs, by its files whole, or by neither");
+        by.is_some()
+    }
+}
+
+/// A line svrngs-keeper adds to a unit it renders, for a program's rules
+/// (its unit.rs `first`, `most`): a closed set of six settings, each read
+/// whole and from its first column. A grant leaves them out of what it
+/// hashes ([`runs`]), since an approval binds what runs and not how much
+/// of this computer it may take. None of them can change what runs, where
+/// it listens or what it can read: `Slice` moves a unit between slices of
+/// its own user manager; `OomScore` and `OomPolicy` rank it when memory is
+/// short, and stop it whole; `Cores`, `Memory` and `NoSwap` bound its
+/// processor and memory. This set is the door's: any other line Keeper
+/// writes is its person's here, hashed, and asks its lender again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Added {
+    /// `Slice=kept.slice`
+    Slice,
+    /// `OOMScoreAdjust=1000`
+    OomScore,
+    /// `OOMPolicy=kill`
+    OomPolicy,
+    /// `CPUQuota=<digits>%`
+    Cores,
+    /// `MemoryMax=<digits>`
+    Memory,
+    /// `MemorySwapMax=0`
+    NoSwap,
+}
+
+impl Added {
+    /// `line`, without its newline, as one of them; none is its person's.
+    pub fn read(line: &[u8]) -> Option<Added> {
+        let digits = |n: &[u8]| !n.is_empty() && n.iter().all(u8::is_ascii_digit);
+        let cores = line.strip_prefix(b"CPUQuota=");
+        let cores = cores.and_then(|n| n.strip_suffix(b"%"));
+        match (line, cores, line.strip_prefix(b"MemoryMax=")) {
+            (b"Slice=kept.slice", ..) => Some(Added::Slice),
+            (b"OOMScoreAdjust=1000", ..) => Some(Added::OomScore),
+            (b"OOMPolicy=kill", ..) => Some(Added::OomPolicy),
+            (b"MemorySwapMax=0", ..) => Some(Added::NoSwap),
+            (_, Some(n), _) if digits(n) => Some(Added::Cores),
+            (_, _, Some(n)) if digits(n) => Some(Added::Memory),
+            _ => None,
+        }
+    }
+}
+
+/// `body`, a unit file's, as a grant covers it, and the lines left out of
+/// it: each of [`Added`]'s that stands as a setting of its own. systemd
+/// joins a line to the one above it after a trailing backslash, comment
+/// lines between passed over, and a line joined so is part of that
+/// setting, so it is hashed as it stands. One is therefore left out only
+/// where the line before it, if there is one, begins at a letter in its
+/// first column, does not end in a backslash and holds no carriage return
+/// or NUL, at which systemd also ends a line: a setting's own line or its
+/// last, after which nothing is joined. Lines end at `\n` alone here, so
+/// a line with anything else in it is never one of the six.
+pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
+    let (mut kept, mut left, mut whole) = (Vec::with_capacity(body.len()), Vec::new(), true);
+    for line in body.split_inclusive(|&b| b == b'\n') {
+        let text = line.strip_suffix(b"\n").unwrap_or(line);
+        match Added::read(text).filter(|_| whole) {
+            Some(added) => left.push(added),
+            None => kept.extend_from_slice(line),
+        }
+        whole = text.first().is_some_and(u8::is_ascii_alphabetic)
+            && !text.ends_with(b"\\")
+            && !text.iter().any(|b| matches!(b, b'\r' | 0));
+    }
+    (kept, left)
+}
+
+/// The two hashes of a unit's `files`, each its path and body: as a grant
+/// made now covers them ([`runs`]), and whole. Each file is `path\0len\0`
+/// and its body, the length that of the body as hashed, so a file with
+/// none of [`Added`]'s lines hashes the same both ways, as it always did.
+pub fn hashes(files: &[(String, Vec<u8>)]) -> (String, String) {
+    let hashed = |covered: &dyn Fn(&str, &[u8]) -> Vec<u8>| {
+        let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+        for (path, body) in files {
+            let body = covered(path, body);
+            hash.update(format!("{path}\0{}\0", body.len()).as_bytes());
+            hash.update(&body);
+        }
+        hex::encode(hash.finish())
+    };
+    let covered = |path: &str, body: &[u8]| {
+        let (kept, left) = runs(body);
+        tracing::debug!(target: "job", path, ?left, "job: the lines of Keeper's left out of one of a unit's files, as its grant covers it");
+        kept
+    };
+    (hashed(&covered), hashed(&|_, body| body.to_vec()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,13 +215,10 @@ pub fn now(unit: &str) -> Read {
     let paths = paths.iter().flatten().flat_map(|v| v.split_whitespace());
     let mut files = paths.filter(|p| p.starts_with(&config)).peekable();
     files.peek().ok_or("it has no file of yours")?;
-    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
-    for file in files {
-        let body = std::fs::read(file).map_err(|_| "one of its files can't be read")?;
-        hash.update(format!("{file}\0{}\0", body.len()).as_bytes());
-        hash.update(&body);
-    }
-    let (unit, files) = (unit.to_owned(), hex::encode(hash.finish()));
+    let read = |file: &str| std::fs::read(file).map(|body| (file.to_owned(), body));
+    let read: Result<Vec<_>, _> = files.map(read).collect();
+    let (files, whole) = hashes(&read.map_err(|_| "one of its files can't be read")?);
+    let unit = unit.to_owned();
     let keep = Keep { unit, files };
     let cgroup = said.remove("ControlGroup").filter(|c| !c.is_empty());
     let mut stack = vec![format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?).into()];
@@ -119,12 +237,16 @@ pub fn now(unit: &str) -> Read {
     }
     Ok(Now {
         keep,
+        whole,
         scope: Scope::Cgroups(cgroups),
     })
 }
 
 #[cfg(target_os = "macos")]
 pub use mac::now;
+
+#[cfg(test)]
+mod tests;
 
 /// What `/usr/bin/systemctl --user show` says of `unit`, by property, each
 /// read traced.

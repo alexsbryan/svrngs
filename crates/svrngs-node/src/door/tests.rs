@@ -1913,6 +1913,7 @@ fn a_job_approval_requires_both_its_listeners_and_its_taker() {
             unit: "svrngs-keeper-coder.service".into(),
             files: "f1".into(),
         },
+        whole: "f1".into(),
         scope: crate::job::Scope::Cgroups([4, 5].into()),
     };
     let (read, _) = in_unit(1, 4, 1);
@@ -1977,6 +1978,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
         };
         Ok(Now {
             keep,
+            whole: files.into(),
             scope: crate::job::Scope::Cgroups(cgroups.iter().copied().collect()),
         })
     };
@@ -2085,6 +2087,45 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
         "a renewal cannot write over a byte-for-byte redeclaration"
     );
     assert_eq!(now().terms.approved, recreated.terms.approved);
+}
+
+/// **A grant is renewed by what runs or by its unit's files whole, and by
+/// neither it is `Changed`**: coder's grant was made by an older svrngs,
+/// a hash of its unit's files whole (`then`). The unit now hashes to
+/// something else with svrngs-keeper's lines left out (`runs`), as a unit
+/// of its person's own that holds one of them does. With its files as
+/// they were the grant stands and the lend is renewed; with a file
+/// changed, so that neither hash is the grant, it is held `Changed`, and
+/// so is another unit whose files hash to the grant. Planted, watched
+/// failing: `Now::grants` without its whole-file arm (the older grant
+/// held `Changed`).
+#[test]
+fn a_grant_made_of_a_unit_s_files_whole_still_stands_and_one_matching_neither_is_changed() {
+    use crate::job::{Keep, Now, Scope};
+    let dir = tempfile::tempdir().unwrap();
+    let mut coder = Lend::carried("coder", "house").unwrap();
+    coder.source = Source::Port(std::num::NonZeroU16::new(9001).unwrap());
+    coder.terms.approved = binding::approve(&in_unit(1, 4, 1).0, None).ok();
+    let grant = |unit: &str, files: &str| Keep {
+        unit: unit.into(),
+        files: files.into(),
+    };
+    let keep = grant("recipes.service", "then");
+    coder.terms.keep = Some(keep.clone());
+    crate::lend::declare(dir.path(), &coder, None).unwrap();
+    let kept = crate::lend::read(dir.path(), &coder.name).unwrap().unwrap();
+    let renewed = |unit: &str, whole: &str| {
+        let job = Now {
+            keep: grant(unit, "runs"),
+            whole: whole.into(),
+            scope: Scope::Cgroups([5].into()),
+        };
+        bound::renewed(dir.path(), &kept, &keep, (&in_unit(2, 5, 1), Ok(job)))
+    };
+    let changed = Err(bound::Unsent::Held(Hold::Changed));
+    assert_eq!(renewed("recipes.service", "since"), changed, "by neither");
+    assert_eq!(renewed("other.service", "then"), changed, "another unit");
+    assert_eq!(renewed("recipes.service", "then"), Ok(()), "whole");
 }
 
 /// **A transient job is never named a unit, so never granted**

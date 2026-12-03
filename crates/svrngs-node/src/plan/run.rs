@@ -299,6 +299,7 @@ fn deployment(
             Ok(job::Now {
                 keep,
                 scope: job::Scope::Cgroups(ids),
+                ..
             }) if !cgroups.is_empty() && cgroups.is_subset(&ids) => (
                 Runs::OwnService(keep.clone()),
                 service_return(unit),
