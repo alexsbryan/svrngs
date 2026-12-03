@@ -35,6 +35,8 @@ const ABSENT: &str = "--user show svrngs-keeper-coder.service -p LoadState";
 /// The slice's weight, asked of systemd before anything starts in it.
 const WEIGHT: &str = "--user show kept.slice -p CPUWeight";
 const RELOAD: &str = "--user daemon-reload";
+/// What a running unit holds, asked after a memory size is set or lowered.
+const HELD: &str = "--user show svrngs-keeper-coder.service -P MemoryCurrent";
 
 /// The unit `CODER` renders to, every word quoted and escaped.
 const CODER_UNIT: &str = r#"[Unit]
@@ -84,6 +86,7 @@ impl Here {
             &systemctl,
             format!(
                 "#!/bin/sh\necho \"$@\" >> {log}\n\
+                 if [ \"$2\" = show ] && [ \"$4\" = -P ]; then cat {root}/\"$5\" 2>/dev/null; exit 0; fi\n\
                  if [ \"$2\" = show ] && [ \"$3\" = kept.slice ]; then\n\
                    if [ -s {read} ]; then cat {read}; else echo 'CPUWeight=[not set]'; fi; exit 0\n\
                  elif [ \"$2\" = daemon-reload ] && [ ! -f {root}/deaf ]; then\n\
@@ -107,6 +110,8 @@ impl Here {
         // The slice as the manager last read it is the file `slice-read`,
         // which a `daemon-reload` writes from the slice's file unless the
         // file `deaf` is there; with none, the slice has no weight set.
+        // One property asked alone (`show <unit> -P <property>`) is the
+        // file named for it, and nothing said where there is none.
         // Linger is the file `lingers`, as `enable-linger` leaves it.
         let loginctl = root.join("loginctl");
         std::fs::write(
@@ -161,6 +166,11 @@ impl Here {
     fn active(&self, state: &str) {
         std::fs::write(self.root.join("show.txt"), format!("ActiveState={state}\n")).unwrap();
         self.argv();
+    }
+
+    /// What systemd says coder's unit holds of memory from now on.
+    fn holds(&self, said: &str) {
+        std::fs::write(self.root.join("MemoryCurrent"), format!("{said}\n")).unwrap();
     }
 
     fn rules_file(&self) -> PathBuf {
@@ -760,6 +770,7 @@ fn a_native_program_takes_cores_and_memory_as_it_runs() {
     assert_eq!(here.argv(), [SHOW], "reading asks only whose unit it is");
     assert!(!here.rules_file().exists(), "nothing set, so no file");
 
+    here.holds("75497472");
     let set = here.rule(None, Some("2"), Some("2g")).unwrap();
     assert_eq!(set.took, Took::Running);
     assert_eq!(
@@ -780,8 +791,8 @@ fn a_native_program_takes_cores_and_memory_as_it_runs() {
     );
     assert_eq!(
         here.argv(),
-        [SHOW, RELOAD, SHOW],
-        "a reload and no restart: systemd reads the new bounds for the running program"
+        [SHOW, WEIGHT, RELOAD, SHOW, HELD],
+        "a reload and no restart: systemd reads the new bounds for the running program, which holds less than its size"
     );
     // Its own again, so a start goes on, and a keep of the same card
     // writes the same unit, rules and all.
@@ -798,6 +809,71 @@ fn a_native_program_takes_cores_and_memory_as_it_runs() {
     assert_eq!((none.took, none.rules), (Took::Running, Rules::default()));
     assert_eq!(body(&here.unit()), CODER_UNIT);
     assert_eq!(std::fs::read_to_string(here.rules_file()).unwrap(), "{}\n");
+}
+
+/// A memory size set under what a running program already holds is taken
+/// by the kernel and leaves the program above it, so the size would not be
+/// true until its next start (Fedora, 2026-12-03: holding 72 MB, given 32m,
+/// `memory.current 72 MB, memory.max 33554432 … oom_kill 0`, `unit active,
+/// restarts 0`). So systemd is asked what it holds once it has read the
+/// size: over it, the unit is started again, once; within it, nothing is;
+/// and with no number to read, nothing is, and that is its own answer. A
+/// size raised or taken away, cores alone, and a program that is not
+/// running ask nothing.
+#[test]
+fn a_memory_size_under_what_a_running_program_holds_starts_it_again() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.active("active");
+    let restart = "--user try-restart svrngs-keeper-coder.service";
+    let size = |text: &str| svrngs_keeper::rules::Memory::parse(text).unwrap();
+
+    here.holds("75497472");
+    let over = here.rule(None, None, Some("32m")).unwrap();
+    assert_eq!(over.took, Took::Over(size("32m")));
+    assert_eq!(
+        here.argv(),
+        [SHOW, WEIGHT, RELOAD, SHOW, HELD, restart],
+        "started again once, after systemd read the size and said what the program holds"
+    );
+
+    here.holds("20971520");
+    let within = here.rule(None, None, Some("24m")).unwrap();
+    assert_eq!(within.took, Took::Running);
+    assert_eq!(here.argv(), [SHOW, WEIGHT, RELOAD, SHOW, HELD]);
+    // Exactly the size is within it: the kernel stops what takes more.
+    here.holds("16777216");
+    assert_eq!(here.rule(None, None, Some("16m")).unwrap().took, Took::Running);
+    here.argv();
+
+    let sizes = ["15m", "14m", "13m", "12m"];
+    for (said, most) in ["[not set]", "", "a lot", "18446744073709551615"]
+        .into_iter()
+        .zip(sizes)
+    {
+        here.holds(said);
+        let untold = here.rule(None, None, Some(most)).unwrap();
+        assert_eq!(untold.took, Took::Unmeasured(size(most)), "systemd saying {said:?}");
+        assert_eq!(
+            here.argv(),
+            [SHOW, WEIGHT, RELOAD, SHOW, HELD],
+            "systemd saying {said:?}: nothing is started again on a guess"
+        );
+    }
+
+    // More room, no size, or cores alone: nothing it could be over.
+    here.holds("75497472");
+    for (cores, memory) in [(None, Some("2g")), (None, Some("none")), (Some("2"), None)] {
+        assert_eq!(here.rule(None, cores, memory).unwrap().took, Took::Running);
+        assert_eq!(here.argv(), [SHOW, RELOAD, SHOW], "{cores:?} {memory:?}");
+    }
+    here.active("inactive");
+    assert_eq!(here.rule(None, None, Some("32m")).unwrap().took, Took::NextStart);
+    assert_eq!(
+        here.argv(),
+        [SHOW, RELOAD, SHOW],
+        "not running: nothing is asked or started"
+    );
 }
 
 /// Turning "its person first" off takes the unit out of the slice and

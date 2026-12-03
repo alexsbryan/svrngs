@@ -153,6 +153,17 @@ impl SystemdUser {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
+    /// `systemctl --user show <name> -P <property>`: that one property's
+    /// value alone, as it printed it, less the space around it.
+    pub fn value(&self, name: &str, property: &str) -> Result<String, String> {
+        let out = self.systemctl(&["--user", "show", name, "-P", property])?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("systemctl --user show {name} -P {property} failed: {}", stderr.trim()));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
     /// The user manager must be using this fragment without app overrides.
     pub(crate) fn owns(&self, unit: &str, path: &Path) -> Result<String, String> {
         let shown = self.show(unit, &["LoadState", "FragmentPath", "DropInPaths", "NeedDaemonReload", "ActiveState"])?;

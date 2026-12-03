@@ -131,6 +131,15 @@ has systemd read it, and says whether the program was restarted:
 - a native program's cores and memory: not restarted. systemd applies a
   changed `CPUQuota=` and `MemoryMax=` on its reload, the process left as
   it is.
+- but a memory size set or lowered under what a running native program
+  already holds: restarted, and said so. The kernel takes such a size and
+  leaves the program above it until its next start (Fedora, 2026-12-03,
+  holding 72 MB and given 32m: `memory.max 33554432`, `oom_kill 0`,
+  `unit active, restarts 0`). So after the reload systemd is asked what the
+  program holds (`systemctl --user show <unit> -P MemoryCurrent`): more
+  than the size, and it is started again under it. With no number to read
+  (`[not set]`), nothing is started again, and the output says the size
+  holds only from the program's next start, with the command for it.
 - a change of `first`, or any rule of a container card: restarted if it is
   running, since a unit changes slices only at a start and a pod's bounds
   are fixed when it is made. A container card's unit holds only `first`;
@@ -154,7 +163,10 @@ work). A pod on a Mac is inside Podman's machine: `cores` and `memory`
 bound it there, and `first` is refused.
 
 `--json` answers `{"kind":"rules","unit":…,"rules":{…},"restarted":true|false}`
-(no `unit` for an app Keeper keeps no card for), a refusal as
+(no `unit` for an app Keeper keeps no card for; and `"memory_held"`, only
+after a memory size was set for a running native program: `"over"` when
+it held more and was restarted, `"unknown"` when that could not be read
+and it was not), a refusal as
 `{"kind":"refused","why":…}` with exit 0, as `run --json` does, and on a
 Mac `{"kind":"not_available","unit":…,"why":…}` for a program run
 directly. `list --json` gives each kept program's `rules`, only those set,

@@ -29,12 +29,28 @@ enum Outcome {
         unit: Option<String>,
         rules: Rules,
         restarted: bool,
+        /// Only after a memory size was set for a running program that
+        /// held more than it, or whose holding could not be read.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        memory_held: Option<Held>,
     },
     /// A program run directly on a Mac: there is no rule it can be held to.
     #[cfg(target_os = "macos")]
     NotAvailable { unit: String, why: &'static str },
     /// Nothing changed, and why, in the person's words.
     Refused { why: String },
+}
+
+/// What a running program held beside a memory size just set, said only
+/// when that is why something happened or could not: a closed set.
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Held {
+    /// More than the size: it was started again, under it.
+    Over,
+    /// It could not be read, so nothing was started again: the size holds
+    /// fully only from the program's next start.
+    Unknown,
 }
 
 /// What a program run directly on a Mac is told of each of its rules.
@@ -145,7 +161,12 @@ fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<(Outcome,
         Outcome::Rules {
             unit,
             rules,
-            restarted: took == Took::Restarted,
+            restarted: matches!(took, Took::Restarted | Took::Over(_)),
+            memory_held: match took {
+                Took::Over(_) => Some(Held::Over),
+                Took::Unmeasured(_) => Some(Held::Unknown),
+                Took::Read | Took::Same | Took::Restarted | Took::Running | Took::NextStart => None,
+            },
         },
         Some((took, kept)),
     ))
@@ -174,7 +195,14 @@ fn said(name: &str, rules: &Rules, took: Option<(Took, bool)>) -> String {
         }
         Some((Took::Same, _)) => format!("These were the rules for {name} already. Nothing was changed or restarted."),
         Some((Took::Restarted, _)) => format!("{name} was restarted to take them."),
+        Some((Took::Over(most), _)) => {
+            format!("{name} was using more than {most} of memory, so it was started again under that size.")
+        }
         Some((Took::Running, _)) => format!("{name} was not restarted: it took them as it runs."),
+        Some((Took::Unmeasured(most), _)) => format!(
+            "{name} was not restarted. How much memory it is using could not be read: if that is more than {most}, \
+             the size holds only from its next start. To be sure now: svrngs-keeper restart {name}"
+        ),
         Some((Took::NextStart, true)) => {
             format!("{name} is not running, so nothing was restarted: it takes them when it starts.")
         }
@@ -183,4 +211,37 @@ fn said(name: &str, rules: &Rules, took: Option<(Took, bool)>) -> String {
         }
     };
     format!("Rules for {name}:\n  first: {first}\n  cores: {cores}\n  memory: {memory}\n{after}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use svrngs_keeper::rules::Memory;
+
+    /// A memory size set for a running program says what became of it: over
+    /// the size, it was started again and why; within it, nothing; and not
+    /// read, that the size holds only from its next start, and the command
+    /// that makes it hold now.
+    #[test]
+    fn a_memory_size_says_whether_the_program_was_started_again_and_why() {
+        let most = Memory::parse("32m").unwrap();
+        let rules = Rules {
+            memory: Some(most),
+            ..Rules::default()
+        };
+        let last = |took| {
+            let said = said("coder", &rules, Some((took, true)));
+            said.lines().last().unwrap().to_string()
+        };
+        assert_eq!(
+            last(Took::Over(most)),
+            "coder was using more than 32m of memory, so it was started again under that size."
+        );
+        assert_eq!(last(Took::Running), "coder was not restarted: it took them as it runs.");
+        assert_eq!(
+            last(Took::Unmeasured(most)),
+            "coder was not restarted. How much memory it is using could not be read: if that is more than 32m, \
+             the size holds only from its next start. To be sure now: svrngs-keeper restart coder"
+        );
+    }
 }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::card::{Card, Refused};
 use crate::podman::Podman;
-use crate::rules::{Change, First, Refusal, Rules, Under};
+use crate::rules::{Change, First, Memory, Refusal, Rules, Under};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
 use crate::unit::{self, SLICE, SLICE_FILE, SLICE_WEIGHT, native, unit_name};
@@ -582,10 +582,60 @@ pub enum Took {
     Same,
     /// It was running and was started again to take them.
     Restarted,
+    /// It was running and held more than the most memory just set, this
+    /// size: it was started again, so the size holds from its start.
+    Over(Memory),
     /// It was running and took them as it runs, the same process.
     Running,
+    /// It was running and took them as it runs, and what it holds beside
+    /// the most memory just set, this size, could not be read: nothing was
+    /// started again, and the size holds fully only from its next start.
+    Unmeasured(Memory),
     /// It was not running, or is not Keeper's to start: at its next start.
     NextStart,
+}
+
+/// What a running program holds beside a memory size, by its owner's
+/// answer: a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    Over,
+    Within,
+    /// The owner gave no number: never read as either.
+    Untold,
+}
+
+/// What a running native unit holds now, beside the most memory its person
+/// just set or lowered, asked of systemd once it has read the new size
+/// (`systemctl --user show <unit> -P MemoryCurrent`). The kernel takes a
+/// size under what a program already holds and leaves the program above it.
+/// Fedora, 2026-12-03 (systemd 262, kernel 7.3.6, rootless), a kept program
+/// holding 72 MB, then `rules <name> --memory 32m`, no restart:
+///
+///   memory.current 72 MB, memory.max 33554432, swap.current 0 MB, swap.max 0, events: low 0 high 0 max 0 oom 0 oom_kill 0
+///   unit active, restarts 0
+///
+/// It was stopped only at its next start, at once (`result oom-kill`). So a
+/// program over the size is started again by [`rules_kept`], and the size
+/// is true from then. `[not set]`, no answer, or anything that is no count
+/// of bytes is [`Holds::Untold`]: no guess starts or spares a program.
+fn holds(systemd: &SystemdUser, unit: &str, most: Memory) -> Holds {
+    let said = systemd.value(unit, "MemoryCurrent");
+    // Older systemd prints the most a u64 holds for "not set".
+    let held = said.as_ref().ok().and_then(|s| s.parse::<u64>().ok());
+    let holds = match held.filter(|held| *held != u64::MAX) {
+        Some(held) if held > most.bytes() => Holds::Over,
+        Some(_) => Holds::Within,
+        None => Holds::Untold,
+    };
+    tracing::debug!(
+        unit,
+        ?said,
+        most = most.bytes(),
+        ?holds,
+        "rules: what it holds now, beside the most memory just set"
+    );
+    holds
 }
 
 /// What `rules` did for one name.
@@ -608,9 +658,11 @@ pub struct Ruled {
 /// memory are read by systemd on its reload, the process left as it is
 /// (unit.rs `most`, with the run); a change of who is first moves it
 /// between slices, which only a start does; and a container card's pod
-/// has its bounds from when it is made. A program that is not running is
-/// never started for a rule. `keeper` is this program, which a container
-/// card's unit runs.
+/// has its bounds from when it is made. One more start: a native program
+/// that holds more than a memory size just set or lowered, by systemd's
+/// answer after that reload ([`holds`]), since the kernel leaves it above
+/// the size until then. A program that is not running is never started for
+/// a rule. `keeper` is this program, which a container card's unit runs.
 pub fn rules_kept(
     systemd: &SystemdUser,
     places: &Places,
@@ -652,16 +704,25 @@ pub fn rules_kept(
     }
     let running = matches!(active.as_str(), "active" | "activating" | "reloading");
     let again = after.first != before.first || card.native.is_none();
+    // A native program's most memory, set or lowered: the one change it
+    // may be over as it runs ([`holds`]), so the one that may start it
+    // again though it takes the rule running.
+    let sized = after
+        .memory
+        .filter(|new| card.native.is_some() && before.memory.is_none_or(|old| *new < old));
     tracing::debug!(
         unit,
         active,
         running,
         again,
+        ?sized,
         "rules: whether it is started again to take them"
     );
     // Only a start here needs the slice, and it is asked before anything
-    // is written: a refusal leaves the rules and the unit as they were.
-    if running && again {
+    // is written: a refusal leaves the rules and the unit as they were. A
+    // size that may start it again asks too, before it is known whether it
+    // will: what it holds is read only after the reload.
+    if running && (again || sized.is_some()) {
         slice_for(systemd, places, &name, after.first)?;
     }
     let content = match &card.native {
@@ -687,15 +748,26 @@ pub fn rules_kept(
     private(&path, content.as_bytes()).map_err(file(&path))?;
     systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
-    let took = match (running, again) {
-        (false, _) => Took::NextStart,
-        (true, false) => Took::Running,
-        (true, true) => {
-            systemd
-                .ctl(&["--user", "try-restart", &unit])
-                .map_err(KeptError::Systemd)?;
+    let restart = || {
+        systemd
+            .ctl(&["--user", "try-restart", &unit])
+            .map_err(KeptError::Systemd)
+    };
+    let took = match (running, again, sized) {
+        (false, ..) => Took::NextStart,
+        (true, false, None) => Took::Running,
+        (true, true, _) => {
+            restart()?;
             Took::Restarted
         }
+        (true, false, Some(most)) => match holds(systemd, &unit, most) {
+            Holds::Over => {
+                restart()?;
+                Took::Over(most)
+            }
+            Holds::Within => Took::Running,
+            Holds::Untold => Took::Unmeasured(most),
+        },
     };
     done(after, took)
 }
