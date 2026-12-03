@@ -206,7 +206,7 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
         asked.len(),
         rounds.len()
     );
-    let record = |l: &&str| l.contains("ring sync: chunk") && l.contains(&peer);
+    let record = |l: &&str| l.contains("ring sync: a post of the exchange") && l.contains(&peer);
     let exchanged = log.lines().any(|l| record(&l));
     assert!(
         exchanged,

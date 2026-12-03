@@ -38,13 +38,16 @@
 //!
 //! # The exchange
 //!
-//! Two calls per chunk per peer per namespace, both idempotent:
-//!
-//! 1. **`{digest_mine, ops: []}`** → the peer ingests nothing, answers with
-//!    its own digest and one budget's worth of the ops our digest says we
-//!    lack. We ingest those.
-//! 2. **`{digest_mine', ops: one budget of what_they_lack}`** → computed from
-//!    the digest they just gave us. They ingest; we read the count back.
+//! One step per post, per peer per namespace, each idempotent: post
+//! **`{digest_mine, ops: one budget of what_they_lack}`**, empty on the
+//! first post; the peer ingests them and answers with its own digest and
+//! one budget of the ops our digest says we lack. We ingest those, every
+//! answer's, and compute what they lack against the digest they just gave
+//! us, which rides the next post. Converged once an answer brought nothing
+//! and they lack nothing: a write reaching a peer in step is two posts, the
+//! empty one and the push, whose answer settles it (svrn-docs
+//! group-scale/RECHECK_TIER1.md §3; before, a third post asked again what
+//! the push's answer had already said, and its acts were dropped).
 //!
 //! A dropped call costs one round of convergence and never a duplicate entry,
 //! because ingest is keyed on the content-addressed op id.
@@ -53,9 +56,9 @@
 //!
 //! Both `ops` arrays are stopped at
 //! `RING_SYNC_OPS_BUDGET_BYTES`,
-//! and [`exchange`] repeats the pair until neither side moves. Nothing on the
+//! and [`exchange`] repeats the step until neither side moves. Nothing on the
 //! wire changed shape for that: the exchange was always idempotent, so a
-//! partial one is safe and the second half is just the next call.
+//! partial one is safe and the rest is just the next post.
 //!
 //! Before the budget, one exchange carried the whole selection and the
 //! receiver's `DefaultBodyLimit` refused it at ~9,599 ops of the measured
@@ -76,7 +79,7 @@
 //!
 //! # Everyone republishes everything they hold
 //!
-//! Call 2 sends what the PEER lacks out of everything WE hold, with no filter
+//! A post sends what the PEER lacks out of everything WE hold, with no filter
 //! on who authored it. Three failure modes die at once: the author's node
 //! dying before anyone else came online, a peer restart wiping in-memory
 //! buffers, and a housemate leaving the ring with half the journal. It is also
@@ -112,8 +115,9 @@ pub(crate) struct OnlinePeer {
 /// the module docs says it must not have it.
 pub const DEFAULT_RING_SYNC_INTERVAL: Duration = Duration::from_secs(60);
 
-/// How many chunked round-trips one [`exchange`] makes before it hands the
-/// round back.
+/// How many chunks one [`exchange`] makes before it hands the round back: a
+/// chunk was a pair of posts, so an exchange makes twice this many posts,
+/// the same bound in bytes.
 ///
 /// A **safety valve, not a throughput knob.** The termination argument in the
 /// module docs is the real reason the loop stops; this is what makes the loop
@@ -501,9 +505,9 @@ pub enum ExchangeStop {
 /// What one exchange moved, and why it stopped.
 ///
 /// **Progress and failure are reported together, and that is the point.**
-/// `ingest_all` writes to the journal, so ops pulled in call 1 are durably
-/// held whether or not a later call fails. The old signature was
-/// `Result<(usize, usize), String>`, so a failing call 2 returned `Err` and
+/// `ingest_all` writes to the journal, so ops pulled by one post are durably
+/// held whether or not a later post fails. The old signature was
+/// `Result<(usize, usize), String>`, so a failing second call returned `Err` and
 /// threw the pulled count away — `ops_pulled` undercounted exactly in the
 /// failure case, which is the case anyone reading the metric is looking for.
 #[derive(Debug, Default)]
@@ -513,8 +517,8 @@ pub struct ExchangeOutcome {
     pub stop: Option<ExchangeStop>,
 }
 
-/// The chunked exchange with one member: two calls per chunk, repeated
-/// until neither side moves or [`MAX_CHUNKS_PER_EXCHANGE`] is spent.
+/// The exchange with one member: one step per post, repeated until neither
+/// side moves or twice [`MAX_CHUNKS_PER_EXCHANGE`] posts are spent.
 ///
 /// See the module docs for why repeating terminates. The two stopping
 /// conditions below are the honest ones and neither is silent: *converged*
@@ -523,15 +527,16 @@ pub struct ExchangeOutcome {
 /// would repeat verbatim.
 pub async fn exchange(to: To<'_>, rail: &RingRail, namespace: &str) -> ExchangeOutcome {
     let mut out = ExchangeOutcome::default();
-    if let Err(stop) = chunks(to, rail, namespace, &mut out).await {
+    if let Err(stop) = posts(to, rail, namespace, &mut out).await {
         out.stop = Some(stop);
     }
     out
 }
 
-/// [`exchange`]'s chunks, each call's move kept in `out` as it lands; why a
-/// call stopped them, if one did.
-async fn chunks(
+/// [`exchange`]'s posts, each one's move kept in `out` as it lands; why a
+/// post stopped them, if one did. No answer's acts are dropped: each is
+/// ingested, and then the one test of the end runs, after every post.
+async fn posts(
     to: To<'_>,
     rail: &RingRail,
     namespace: &str,
@@ -547,45 +552,41 @@ async fn chunks(
         };
         post(to, &body).await
     };
-    let mut last_peer_digest: Option<crate::Digest> = None;
+    let (mut for_peer, mut last_peer_digest) = (Vec::new(), None::<crate::Digest>);
 
-    for chunk in 1..=MAX_CHUNKS_PER_EXCHANGE {
-        // ── Call 1 — learn what they have, take one chunk of what we lack.
+    for post in 1..=2 * MAX_CHUNKS_PER_EXCHANGE {
+        // Give them one budget of what they lack, none on the first post;
+        // learn what they hold, and take one budget of what we lack.
         let mine = rail.digest(namespace).map_err(local)?;
-        let first = call(mine, Vec::new()).await?;
-        let pulled = rail.ingest_all(namespace, &first.ops).map_err(local)?;
-        out.pulled += pulled;
+        let sent = for_peer.len();
+        // Stopped here, `out` is KEPT: what earlier posts moved is on disk.
+        let answer = call(mine, std::mem::take(&mut for_peer)).await?;
+        let pulled = rail.ingest_all(namespace, &answer.ops).map_err(local)?;
+        let pushed = answer.ingested;
+        (out.pulled, out.pushed) = (out.pulled + pulled, out.pushed + pushed);
 
         // The peer's OWN report of what it holds — the one progress signal
         // that cannot be faked by a count an older build did not send.
-        let peer_digest_moved = last_peer_digest.as_ref() != Some(&first.digest);
-        last_peer_digest = Some(first.digest.clone());
-
-        // ── Call 2 — give them one chunk of what they lack, out of
-        // everything we now hold.
-        let (for_peer, more_for_peer) = rail
-            .ops_missing_from_within(namespace, &first.digest, RING_SYNC_OPS_BUDGET_BYTES)
+        let peer_digest_moved = last_peer_digest.as_ref() != Some(&answer.digest);
+        // What they lack, out of everything we now hold: the next post's.
+        let more_for_peer;
+        (for_peer, more_for_peer) = rail
+            .ops_missing_from_within(namespace, &answer.digest, RING_SYNC_OPS_BUDGET_BYTES)
             .map_err(local)?;
+        last_peer_digest = Some(answer.digest);
         let offered = for_peer.len();
-        let pushed = if for_peer.is_empty() {
-            0
-        } else {
-            let refreshed = rail.digest(namespace).map_err(local)?;
-            // Stopped here, `out.pulled` is KEPT: call 1's ops are on disk already.
-            call(refreshed, for_peer).await?.ingested
-        };
-        out.pushed += pushed;
 
         debug!(
             namespace,
             %peer,
-            chunk,
+            post,
+            sent,
             pulled,
             pushed,
-            peer_sent = first.ops.len(),
+            peer_sent = answer.ops.len(),
             offered,
             more_for_peer,
-            "ring sync: chunk"
+            "ring sync: a post of the exchange"
         );
 
         if pulled == 0 && offered == 0 {
@@ -595,7 +596,7 @@ async fn chunks(
             warn!(
                 namespace,
                 %peer,
-                chunk,
+                post,
                 offered,
                 "ring sync: exchange stalled — the peer's digest did not move \
                  and nothing was ingested, so repeating would repeat verbatim; \
@@ -607,10 +608,10 @@ async fn chunks(
     warn!(
         namespace,
         %peer,
-        chunks = MAX_CHUNKS_PER_EXCHANGE,
+        posts = 2 * MAX_CHUNKS_PER_EXCHANGE,
         pulled = out.pulled,
         pushed = out.pushed,
-        "ring sync: exchange hit its chunk bound with work outstanding — every \
+        "ring sync: exchange hit its post bound with work outstanding — every \
          op moved is already on disk, so the next round resumes here"
     );
     Ok(())
