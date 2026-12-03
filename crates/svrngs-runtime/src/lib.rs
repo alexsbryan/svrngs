@@ -231,9 +231,9 @@ impl RingRail {
             // The lines it skipped reach only the admission's gaps, which no
             // invite reads.
             let admission = self.admission(&namespace)?;
-            if let Some(id) = admission.invites().newest(&me, link) {
+            if let Some((id, invite)) = admission.newest_invite(&me, link) {
+                let of = invite.device_of.as_deref();
                 let m = admission.membership();
-                let of = m.invites.get(id).and_then(|i| i.device_of.as_deref());
                 let person = of.and_then(|f| m.person_of(f)).map(|(_, p)| p.clone());
                 tracing::debug!(target: "register", namespace, invite = %id, ?of, ?person,
                     "runtime: this computer's newest Invite naming the link's key, and a device link's person");

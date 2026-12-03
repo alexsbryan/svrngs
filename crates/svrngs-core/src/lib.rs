@@ -129,7 +129,7 @@ pub use command::{
 };
 pub use membership::*;
 pub use payload::{Payload, PayloadError, MAX_PAYLOAD_BYTES};
-pub use project::{Invites, Wire};
+pub use project::Wire;
 pub use record::{Append, AppendRefusal};
 pub use register::{
     HandOnRefusal, HandOnTo, Leave, MeetsAt, MintInvite, Redeem, RedeemRefusal, RelayAt, Removal,

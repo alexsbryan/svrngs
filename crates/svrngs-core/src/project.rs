@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The read side. A group's state leaves this crate only as a fold made
-//! here, [`Admission::membership`] or [`Admission::invites`], where `no_std`
+//! here, [`Admission::membership`] or an invitation it holds, where `no_std`
 //! refuses a clock, a socket and `HashMap`'s per-process order, or as
 //! [`Wire`], the admitted acts for an app to fold itself. The folds were a
 //! sealed `Projection` trait until arch-core; the acts' privacy below already
 //! keeps a fold from being made outside this crate, so the seal guarded
 //! nothing more.
-
-use alloc::vec::Vec;
 
 use crate::{Admission, AdmittedOp, Invited, OpId};
 
@@ -33,35 +31,29 @@ impl Admission {
     /// The issuer's last counting invitation, even when it has expired.
     pub fn current_invite(&self, issuer: &str) -> Option<(OpId, Invited)> {
         let m = self.membership();
-        let found = self.ops().iter().rev().find_map(|op| {
-            let i = m.invites.get(&op.id)?;
-            (i.issuer == issuer && m.counts(&op.id)).then(|| (op.id.clone(), i.clone()))
-        });
-        tracing::debug!(target: "rail:membership", issuer, id = ?found.as_ref().map(|i| &i.0), "invites: last counting invitation");
-        found
+        let found = self.last_invite(|id, i| i.issuer == issuer && m.counts(id));
+        tracing::debug!(target: "rail:membership", issuer, id = ?found.map(|i| i.0), "invites: last counting invitation");
+        found.map(|(id, i)| (id.clone(), i.clone()))
     }
 
-    /// Every `Invite` held, in the record's order.
-    pub fn invites(&self) -> Invites {
+    /// The newest `Invite` `issuer` wrote naming `key`, counting or not:
+    /// what a link the issuer made is redeemed against.
+    pub fn newest_invite(&self, issuer: &str, key: &str) -> Option<(&OpId, &Invited)> {
+        self.last_invite(|_, i| i.issuer == issuer && i.key == key)
+    }
+
+    /// The last `Invite` held, in the record's order, that `matches`: the
+    /// one walk both questions about an issuer's invitations ask.
+    fn last_invite(&self, matches: impl Fn(&OpId, &Invited) -> bool) -> Option<(&OpId, &Invited)> {
         let held = &self.membership().invites;
-        let invited = |op: &AdmittedOp| Some((op.id.clone(), held.get(&op.id)?.clone()));
-        Invites(self.ops().iter().filter_map(invited).collect())
+        self.ops().iter().rev().find_map(|op| {
+            let invite = held.get(&op.id)?;
+            matches(&op.id, invite).then_some((&op.id, invite))
+        })
     }
 
     pub fn wire(&self) -> Wire<'_> {
         Wire(self.ops())
-    }
-}
-
-/// Every `Invite` held, in the record's order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Invites(Vec<(OpId, Invited)>);
-
-impl Invites {
-    /// The newest `Invite` `issuer` wrote naming `key`.
-    pub fn newest(&self, issuer: &str, key: &str) -> Option<&OpId> {
-        let (id, _) = (self.0.iter().rev()).find(|(_, i)| i.issuer == issuer && i.key == key)?;
-        Some(id)
     }
 }
 
