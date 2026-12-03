@@ -3293,7 +3293,8 @@ has no Authenticode signature. Download location and checksum come from
 the release, not the invitation. The command keeps the executable
 in `%LOCALAPPDATA%\svrngs`; its `setup` verb holds the setup lock, keeps
 the current user's sign-in task and Start shortcut, and uses the existing
-join route. The task starts now and at sign-in under `conhost --headless`.
+join route. The task starts now and at sign-in under `conhost --headless`,
+with an empty input pipe so bare `svrngs` runs the node.
 Opening svrngs waits for its local API to answer after Task Scheduler
 accepts a start, even before the process has its data lock. The task starts
 the new executable after a successful update; Stop still ends the task.

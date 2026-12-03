@@ -27,8 +27,10 @@ $watch = @"
 `$exe = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$exeText'))
 `$env:SVRNGS_DIR = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$dataText'))
 `$log = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$logText'))
+# Even a headless console has terminal input. With that input, bare svrngs
+# opens home instead of running the node, then asks this same task to start.
 do {
-    & `$exe 2>&1 | Out-File -LiteralPath `$log -Append -Encoding utf8
+    @() | & `$exe 2>&1 | Out-File -LiteralPath `$log -Append -Encoding utf8
 } while (`$LASTEXITCODE -eq $env:SVRNGS_REPLACED)
 exit `$LASTEXITCODE
 "@
