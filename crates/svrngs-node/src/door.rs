@@ -2327,6 +2327,10 @@ struct Received {
 }
 
 impl Received {
+    /// A method, not `received.bytes += ..` in the body's `move` closure:
+    /// that closure would capture the `u64` field alone, by copy, and
+    /// `Received` would drop at once, counting nothing (clippy says so:
+    /// "value captured by `received.bytes` is never read").
     fn add(&mut self, bytes: usize) {
         self.bytes += bytes as u64;
     }
