@@ -80,6 +80,7 @@ svrngs crate and no Give (`tests/surface.rs`).
 svrngs-keeper keep [--name <name>] <card>   # a native card, run here for good
 svrngs-keeper rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
 svrngs-keeper list [--json]
+svrngs-keeper refresh [--json]              # each unit again, as this Keeper writes one
 svrngs-keeper stop <name>                   # until you start it, at boot too
 svrngs-keeper start <name>                  # clears a failed unit's start limit
 svrngs-keeper restart <name>                # only if running
@@ -184,6 +185,28 @@ under systemd, none for a program run directly on a Mac), decided where
 `rules` refuses (`src/rules.rs` `Under::can`); and in its `status`
 `"stopped":"memory"` when its last stop was for memory (below).
 
+`refresh` is how a program kept by an older Keeper comes under these
+rules, with no step for its person: svrngs runs it each time it starts.
+For each program kept here it renders the unit again from the stored card
+and its rules, by the render a change of rule uses, and seals it. Only the
+lines a rule decides can differ: a native unit is rendered from its card,
+and a container card's unit keeps the call it makes to the letter (the
+Keeper it was kept by, its card's path, its pod's owner). Then systemd
+reads its files once, and each unit that changed and was running is
+restarted (`try-restart --no-block`), since a unit changes slices only at
+a start. One that is stopped stays stopped. A unit already as this Keeper
+renders it is not written, reloaded or restarted, so `refresh` again does
+nothing. A program is left as it is, and said, when its unit is not the
+one Keeper sealed (its person changed it), when systemd loads it from
+elsewhere or with overrides, when its card or rules cannot be read, when
+the slice has no weight, or while another `svrngs-keeper` command holds
+its name. A unit Keeper sealed that systemd has not read yet, as a
+refresh stopped after its write leaves one, is read and restarted by the
+next. `--json` answers
+`{"kind":"refreshed","rendered":[…],"restarted":[…],"left":[{"name":…,"why":…}]}`,
+names in each list. On a Mac there is nothing to render again: a launch
+agent holds no line of a rule.
+
 ### A stop for memory
 
 `list` says when memory was why a program stopped, by systemd's own
@@ -222,7 +245,7 @@ again says it by its count: "3 restarts, the last for memory".
 `tests/kept.rs` drives it through a stand-in `systemctl`, `loginctl` and
 `journalctl`;
 `tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
-for Podman;
+for Podman, and `tests/refresh.rs` the `refresh` command with nothing kept;
 `tests/systemctl.sh` is the user manager a pod's start asks
 (`src/runtime/tests.rs`).
 `tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with

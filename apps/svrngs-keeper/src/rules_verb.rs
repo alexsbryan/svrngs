@@ -155,12 +155,9 @@ fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<Outcome> 
         }
     };
     #[cfg(not(target_os = "macos"))]
-    let done = {
-        let keeper = std::env::current_exe()?;
-        match kept::rules_kept(&SystemdUser::system(), places, name, &change, &keeper)? {
-            Some(done) => done,
-            None => kept::rules_given(&Podman::default(), places, name, &change, Under::Pod)?,
-        }
+    let done = match kept::rules_kept(&SystemdUser::system(), places, name, &change)? {
+        Some(done) => done,
+        None => kept::rules_given(&Podman::default(), places, name, &change, Under::Pod)?,
     };
     let Ruled { unit, rules, took, .. } = done;
     let (said, after) = said(name, &rules, took, unit.is_some());

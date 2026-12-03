@@ -9,7 +9,7 @@ use std::process::ExitCode;
 #[cfg(not(windows))]
 use anyhow::Context;
 #[cfg(not(windows))]
-use svrngs_keeper::kept::{self, Places};
+use svrngs_keeper::kept::{self, Places, Refreshed};
 #[cfg(not(any(target_os = "macos", windows)))]
 use svrngs_keeper::kept::{Boot, Stored};
 #[cfg(not(windows))]
@@ -30,6 +30,7 @@ const USAGE: &str = "usage: svrngs-keeper keep [--name <name>] <card>
        svrngs-keeper run <name> --port <port> --card <compose.yaml> [--json]
        svrngs-keeper rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
        svrngs-keeper list [--json]
+       svrngs-keeper refresh [--json]
        svrngs-keeper stop|start|restart|remove <name>
 
   keep (Linux): run a native card (a compose.yaml with x-svrngs.native, or the
@@ -66,6 +67,13 @@ const USAGE: &str = "usage: svrngs-keeper keep [--name <name>] <card>
   refusals too.
 
   list: each card kept here, whether it runs, and any rule set for it.
+  refresh (Linux): write each kept program's unit again from its card and
+  its rules, as this svrngs-keeper writes one, so a program kept by an
+  older one follows its rules too. Only the lines its rules decide change,
+  never what it runs. A running program whose unit changed is restarted
+  to take it; one that is stopped stays stopped; a unit you changed
+  yourself is left as it is, and said. Run again, it changes nothing.
+  svrngs runs it each time it starts. --json answers in JSON.
   stop: stop it until you start it, including after signing in. start: run it again.
   restart: restart it if it is running.
   remove: run it here no longer. Its card and its folder stay.";
@@ -152,6 +160,15 @@ fn run_agent(places: &Places, args: &[&str]) -> anyhow::Result<()> {
                 println!("{row}");
             }
         }
+        ["refresh"] | ["refresh", "--json"] => {
+            // A launch agent holds no line of a program's rules (macOS has
+            // nothing to hold it to them), so none is written again.
+            tracing::debug!("refresh: nothing to write again on a Mac, where a kept program's setup holds no rule");
+            if args.len() == 2 {
+                return refreshed(&[], true);
+            }
+            println!("Nothing to write again on a Mac: what is kept here has no rules in its setup.");
+        }
         [verb @ ("start" | "stop" | "restart" | "remove"), name] => {
             let name = Name::new(name)?;
             let _lock = lock(places, &format!("name-{}", name.as_str()))?;
@@ -165,7 +182,7 @@ fn run_agent(places: &Places, args: &[&str]) -> anyhow::Result<()> {
             .map_err(anyhow::Error::msg)?;
             println!("{}: {verb} requested", name.as_str());
         }
-        _ => anyhow::bail!("on this Mac, use run, rules, list, stop, start, restart or remove"),
+        _ => anyhow::bail!("on this Mac, use run, rules, list, refresh, stop, start, restart or remove"),
     }
     Ok(())
 }
@@ -193,6 +210,18 @@ fn run_card(systemd: &SystemdUser, places: &Places, args: &[&str]) -> anyhow::Re
             Ok(())
         }
         ["list", "--json"] => json(&kept::list(systemd, places)?),
+        ["refresh"] | ["refresh", "--json"] => {
+            // Each program is held as its own command would hold it, and
+            // one another command holds is left for the next refresh.
+            #[cfg(target_os = "linux")]
+            let hold = |name: &Name| {
+                let held = lock(places, &format!("name-{}", name.as_str()));
+                held.map_err(|why| format!("another svrngs-keeper command is at work on it ({why:#})"))
+            };
+            #[cfg(not(target_os = "linux"))]
+            let hold = |_: &Name| Ok::<(), String>(());
+            refreshed(&kept::refresh(systemd, places, hold)?, args.len() == 2)
+        }
         ["stop", name] => {
             let name = kept::stop(systemd, places, name)?;
             let name = name.as_str();
@@ -218,8 +247,35 @@ fn run_card(systemd: &SystemdUser, places: &Places, args: &[&str]) -> anyhow::Re
             );
             Ok(())
         }
-        _ => anyhow::bail!("the commands are run, keep, rules, list, stop, start, restart and remove"),
+        _ => anyhow::bail!("the commands are run, keep, rules, list, refresh, stop, start, restart and remove"),
     }
+}
+
+/// What `refresh` says of each program it did something with, or left: in
+/// JSON (kept.rs `refresh_reply`), or a line for each. One left is not a
+/// failure of the command: the others were done, and it is said.
+#[cfg(not(windows))]
+fn refreshed(did: &[(Name, Refreshed)], as_json: bool) -> anyhow::Result<()> {
+    if as_json {
+        return json(&kept::refresh_reply(did));
+    }
+    for (name, one) in did {
+        let name = name.as_str();
+        match one {
+            Refreshed::Current => {}
+            Refreshed::Rendered { restarted: true } => {
+                println!("{name}: its unit was written again, and it was restarted to take it.")
+            }
+            Refreshed::Rendered { restarted: false } => {
+                println!("{name}: its unit was written again. It is not running, and was not started.")
+            }
+            Refreshed::Left(why) => println!("{name} was left as it is: {why}"),
+        }
+    }
+    if did.iter().all(|(_, one)| *one == Refreshed::Current) {
+        println!("Every program kept here is as this svrngs-keeper writes it: nothing was changed.");
+    }
+    Ok(())
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

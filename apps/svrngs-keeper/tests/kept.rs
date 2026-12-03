@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use svrngs_keeper::card::Card;
-use svrngs_keeper::kept::{self, Boot, KeptError, Places, Row, Ruled, Running, Starts, Status, Stopped, Stored, Took};
+use svrngs_keeper::kept::{
+    self, Boot, KeptError, Places, Refreshed, Row, Ruled, Running, Starts, Status, Stopped, Stored, Took,
+};
 use svrngs_keeper::podman::{Podman, Runs};
 use svrngs_keeper::rules::{Change, First, Refusal, Rule, Rules, Under};
 use svrngs_keeper::runtime::Name;
@@ -90,11 +92,14 @@ impl Here {
                    if [ -s {read} ]; then cat {read}; else echo 'CPUWeight=[not set]'; fi; exit 0\n\
                  elif [ \"$2\" = daemon-reload ] && [ ! -f {root}/deaf ]; then\n\
                    grep '^CPUWeight=' '{units}/kept.slice' > {read} 2>/dev/null || rm -f {read}\n\
+                   rm -f {root}/*.unread\n\
                  fi\n\
                  if [ \"$2\" = show ]; then\n\
                    if [ -f '{units}'/\"$3\" ]; then\n\
-                     if [ -f {root}/foreign ]; then path='{root}/foreign'; else path='{units}/svrngs-keeper-coder.service'; fi\n\
-                     printf 'LoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=no\n' \"$path\"\n\
+                     if [ -f {root}/foreign ]; then path='{root}/foreign'; else path='{units}'/\"$3\"; fi\n\
+                     if [ -f {root}/\"$3\".unread ]; then unread=yes; else unread=no; fi\n\
+                     printf 'LoadState=loaded\nFragmentPath=%s\nNeedDaemonReload=%s\n' \"$path\" \"$unread\"\n\
+                     if [ -f {root}/\"$3\".show ]; then cat {root}/\"$3\".show; fi\n\
                      if [ -f {show} ]; then cat {show}; fi\n\
                    else echo LoadState=not-found; fi\n\
                  elif [ \"$2\" = disable ] && [ -f {root}/refuse-stop ]; then exit 1; fi\nexit 0\n",
@@ -111,6 +116,11 @@ impl Here {
         // file `deaf` is there; with none, the slice has no weight set.
         // One property asked alone (`show <unit> -P <property>`) is the
         // file named for it, and nothing said where there is none.
+        // A unit is loaded from its own file, or from `foreign`. What the
+        // manager says of one unit alone is the file `<unit>.show`, before
+        // `show.txt`, which is said of every unit; and it has a unit's
+        // file still to read while `<unit>.unread` is there, until a
+        // `daemon-reload` it hears.
         // Linger is the file `lingers`, as `enable-linger` leaves it.
         let loginctl = root.join("loginctl");
         std::fs::write(
@@ -170,8 +180,7 @@ impl Here {
     /// `svrngs-keeper rules coder`, with each rule's word as typed.
     fn rule(&self, first: Option<&str>, cores: Option<&str>, memory: Option<&str>) -> Result<Ruled, KeptError> {
         let change = Change::parse(first, cores, memory).unwrap();
-        let keeper = Path::new("/usr/bin/svrngs-keeper");
-        kept::rules_kept(&self.systemd, &self.places, "coder", &change, keeper).map(|kept| kept.expect("coder is kept"))
+        kept::rules_kept(&self.systemd, &self.places, "coder", &change).map(|kept| kept.expect("coder is kept"))
     }
 
     /// What systemd says of coder's unit from now on.
@@ -1152,8 +1161,7 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
     here.active("active");
     let change = |first, cores, memory| {
         let change = Change::parse(first, cores, memory).unwrap();
-        let keeper = Path::new("/opt/a keeper/svrngs-keeper");
-        kept::rules_kept(&here.systemd, &here.places, "coder", &change, keeper).map(Option::unwrap)
+        kept::rules_kept(&here.systemd, &here.places, "coder", &change).map(Option::unwrap)
     };
     let bounded = change(None, Some("0.5"), Some("2g")).unwrap();
     assert_eq!(bounded.took, Took::Restarted);
@@ -1202,6 +1210,270 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
     // A unit that does not say which pod is its own is left as it is.
     assert_eq!(unit::owner(&unit.replace(" serve-card ", " serve ")), None);
     assert_eq!(unit::owner(CODER_UNIT), None);
+}
+
+/// The lines a unit holds while its person is first, which is the default.
+const FIRST: &str = "Slice=kept.slice\nOOMScoreAdjust=1000\nOOMPolicy=kill\n";
+
+/// A program kept under `name` as the last release kept one: its unit
+/// with no line of a rule in it, sealed, and no rules set. The unit's text.
+fn kept_before(here: &Here, name: &str, text: &str) -> String {
+    let card = Card::parse(text).unwrap();
+    let name = Name::new(name).unwrap();
+    let then = Rules {
+        first: First::Off,
+        ..Rules::default()
+    };
+    let content = match &card.native {
+        Some(program) => unit::native(&name, &card, program, &then),
+        None => {
+            let path = here.places.data.join(name.as_str()).join("compose.yaml");
+            let (keeper, owner) = ("/opt/a keeper/svrngs-keeper", "0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11");
+            unit::container(&name, &card, keeper, path.to_str().unwrap(), owner, &then)
+        }
+    };
+    let boot = || Boot::Lingers;
+    kept::install(&here.systemd, &here.places, &card, name, boot, &content, First::Off).unwrap();
+    content
+}
+
+/// `svrngs-keeper refresh`, no name held by another command.
+fn refresh(here: &Here) -> Vec<(String, Refreshed)> {
+    let did = kept::refresh(&here.systemd, &here.places, |_| Ok::<(), String>(())).unwrap();
+    did.into_iter()
+        .map(|(name, one)| (name.as_str().to_string(), one))
+        .collect()
+}
+
+/// What `show` asks of the unit kept as `name`: whether its manager has
+/// read its file, and whose it is with its state.
+fn asks(name: &str) -> [String; 2] {
+    let unit = format!("--user show svrngs-keeper-{name}.service -p");
+    [
+        format!("{unit} NeedDaemonReload"),
+        format!("{unit} LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState"),
+    ]
+}
+
+/// A program kept by an older Keeper comes under the rules it has with
+/// nothing set, by one command and no step of its person's: its unit is
+/// rendered again from its stored card, differing from the one before
+/// only in the lines for who is first, and sealed, so it is still
+/// Keeper's own. Of four kept here, the one that was running is started
+/// again, once, to take its unit; the one that was stopped is rendered
+/// again and not started; the one already as this Keeper renders it is
+/// not written, reloaded or restarted; and the one its person changed is
+/// left as it is, and said. systemd reads its files once for them all.
+/// The command again changes nothing and restarts nothing.
+#[test]
+fn refresh_brings_what_an_older_keeper_kept_under_its_rules_and_again_changes_nothing() {
+    let here = Here::new();
+    let unit = |name: &str| here.places.units.join(format!("svrngs-keeper-{name}.service"));
+    let read = |name: &str| std::fs::read_to_string(unit(name)).unwrap();
+    let older = ["ran", "idle", "edited"].map(|name| kept_before(&here, name, CODER));
+    kept::keep(&here.systemd, &here.places, CODER, Some("now"), || Boot::Lingers).unwrap();
+    let now = read("now");
+    let edited = older[2].replace("Nice=10", "Nice=11");
+    std::fs::write(unit("edited"), &edited).unwrap();
+    for (name, state) in [
+        ("ran", "active"),
+        ("idle", "inactive"),
+        ("edited", "active"),
+        ("now", "active"),
+    ] {
+        let said = here.root.join(format!("svrngs-keeper-{name}.service.show"));
+        std::fs::write(said, format!("ActiveState={state}\n")).unwrap();
+    }
+    here.argv();
+
+    let did = refresh(&here);
+    let left = "edited does not match a saved setup; review it in your service manager";
+    assert_eq!(
+        did,
+        [
+            ("edited".to_string(), Refreshed::Left(left.into())),
+            ("idle".to_string(), Refreshed::Rendered { restarted: false }),
+            ("now".to_string(), Refreshed::Current),
+            ("ran".to_string(), Refreshed::Rendered { restarted: true }),
+        ]
+    );
+    let asked = (asks("idle"), asks("now"), asks("ran"));
+    let ([idle_read, idle], [now_read, _], [ran_read, ran]) = (
+        asked.0.each_ref().map(String::as_str),
+        asked.1.each_ref().map(String::as_str),
+        asked.2.each_ref().map(String::as_str),
+    );
+    assert_eq!(
+        here.argv(),
+        [
+            idle_read,
+            idle,
+            WEIGHT,
+            now_read,
+            ran_read,
+            ran,
+            WEIGHT,
+            RELOAD,
+            idle,
+            ran,
+            "--user try-restart --no-block svrngs-keeper-ran.service"
+        ],
+        "one reload for them all, and one restart, of the one that ran"
+    );
+    for (name, before) in [("ran", &older[0]), ("idle", &older[1])] {
+        let unit = read(name);
+        assert!(unit.contains(&format!("\nNice=10\n{FIRST}")), "{unit}");
+        assert_eq!(&unit.replace(FIRST, ""), before, "only who is first changed");
+        assert_eq!(
+            std::fs::read_to_string(here.places.data.join(name).join("unit.hash")).unwrap(),
+            blake3::hash(unit.as_bytes()).to_hex().as_str(),
+            "{name} is sealed again, so it is still Keeper's own"
+        );
+        kept::restart(&here.systemd, &here.places, name).unwrap();
+    }
+    assert_eq!((read("edited"), read("now")), (edited, now));
+    assert_eq!(
+        kept::refresh_reply(&kept::refresh(&here.systemd, &here.places, |_| Ok::<(), String>(())).unwrap()),
+        serde_json::json!({
+            "kind": "refreshed",
+            "rendered": [],
+            "restarted": [],
+            "left": [{"name": "edited", "why": left}],
+        })
+    );
+    here.argv();
+
+    let again = refresh(&here);
+    let current = |name: &str| (name.to_string(), Refreshed::Current);
+    assert_eq!(again[1..], [current("idle"), current("now"), current("ran")]);
+    assert_eq!(again[0], did[0]);
+    assert_eq!(
+        here.argv(),
+        [idle_read, now_read, ran_read],
+        "asked again, nothing is written, reloaded or restarted"
+    );
+}
+
+/// A card of images' unit is rendered again around the call it already
+/// makes, to the letter: the Keeper it was kept by, its card's path and
+/// the owner its pod is labelled with, so what it runs is what its person
+/// kept and only who is first is added. Its slice is put right before the
+/// unit names it. A stored card that is no longer the one its unit names
+/// is left as it is, as its own start would refuse it.
+#[test]
+fn refresh_keeps_the_call_a_card_of_images_unit_makes_to_the_letter() {
+    let here = Here::new();
+    let before = kept_before(&here, "coder", RECIPES);
+    here.active("active");
+    let said = |did: Vec<(Name, Refreshed)>| kept::refresh_reply(&did);
+    let did = said(kept::refresh(&here.systemd, &here.places, |_| Ok::<(), String>(())).unwrap());
+    assert_eq!(
+        did,
+        serde_json::json!({"kind": "refreshed", "rendered": ["coder"], "restarted": ["coder"], "left": []})
+    );
+    let after = std::fs::read_to_string(here.unit()).unwrap();
+    assert!(after.contains(&format!("\nNice=10\n{FIRST}Type=exec\n")), "{after}");
+    assert_eq!(after.replace(FIRST, ""), before);
+    assert!(
+        after.contains("\nExecStart=\"/opt/a keeper/svrngs-keeper\" serve-card coder "),
+        "{after}"
+    );
+    let asked = asks("coder");
+    let [read, whose] = asked.each_ref().map(String::as_str);
+    assert_eq!(
+        here.argv(),
+        [
+            read,
+            whose,
+            WEIGHT,
+            RELOAD,
+            WEIGHT,
+            RELOAD,
+            whose,
+            "--user try-restart --no-block svrngs-keeper-coder.service"
+        ]
+    );
+    let card = here.places.data.join("coder/compose.yaml");
+    std::fs::write(&card, RECIPES.replace("A page of recipes", "Another page")).unwrap();
+    let Refreshed::Left(why) = &refresh(&here)[0].1 else {
+        panic!("a card its unit does not name is not rendered again")
+    };
+    assert!(
+        why.starts_with("svrngs-keeper-coder.service does not say which pod is its own, for this card"),
+        "{why}"
+    );
+    assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), after);
+    assert_eq!(here.argv(), [] as [&str; 0], "nothing asked of systemd");
+}
+
+/// What refresh cannot render again it leaves as it is and says, writing
+/// nothing, reloading no unit and restarting nothing: a name another
+/// command holds, rules that cannot be read, a unit its manager loads
+/// from elsewhere, and a slice without its weight. And a unit Keeper
+/// sealed that its manager has not read, as a pass stopped after its
+/// write leaves one, is read and started again by the next.
+#[test]
+fn refresh_leaves_what_it_cannot_render_again_and_finishes_a_pass_that_stopped() {
+    let here = Here::new();
+    let before = kept_before(&here, "coder", CODER);
+    here.active("active");
+    let asked = asks("coder");
+    let [read, whose] = asked.each_ref().map(String::as_str);
+    let left = |held: Option<&str>| {
+        let hold = |_: &Name| held.map_or(Ok(()), |why| Err(why.to_string()));
+        let did = kept::refresh(&here.systemd, &here.places, hold).unwrap();
+        let [(_, Refreshed::Left(why))] = &did[..] else {
+            panic!("expected it left as it is, got {did:?}")
+        };
+        assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), before);
+        (why.clone(), here.argv())
+    };
+    assert_eq!(
+        left(Some("another command holds it")),
+        ("another command holds it".into(), vec![])
+    );
+
+    std::fs::write(here.rules_file(), "not json").unwrap();
+    let (why, asked) = left(None);
+    assert!(
+        why.contains("rules are never guessed") && asked.is_empty(),
+        "{why} {asked:?}"
+    );
+    std::fs::remove_file(here.rules_file()).unwrap();
+
+    std::fs::write(here.root.join("foreign"), "another configuration").unwrap();
+    let (why, asked) = left(None);
+    assert!(
+        why.contains("is not loaded from the saved setup without overrides"),
+        "{why}"
+    );
+    assert_eq!(asked, [read, whose]);
+    std::fs::remove_file(here.root.join("foreign")).unwrap();
+
+    std::fs::write(here.root.join("deaf"), "").unwrap();
+    let (why, asked) = left(None);
+    assert_eq!(
+        why,
+        KeptError::Slice {
+            said: "CPUWeight=[not set]".into()
+        }
+        .to_string()
+    );
+    assert_eq!(asked, [read, whose, WEIGHT, RELOAD, WEIGHT]);
+    std::fs::remove_file(here.root.join("deaf")).unwrap();
+
+    let rendered = [("coder".to_string(), Refreshed::Rendered { restarted: true })];
+    assert_eq!(refresh(&here), rendered);
+    let restart = "--user try-restart --no-block svrngs-keeper-coder.service";
+    assert_eq!(
+        here.argv(),
+        [read, whose, WEIGHT, RELOAD, WEIGHT, RELOAD, whose, restart]
+    );
+    std::fs::write(here.root.join("svrngs-keeper-coder.service.unread"), "").unwrap();
+    assert_eq!(refresh(&here), rendered);
+    assert_eq!(here.argv(), [read, RELOAD, whose, restart]);
+    assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
+    assert_eq!(here.argv(), [read]);
 }
 
 /// A stand-in Podman that knows a pod by name, or cannot be asked.
