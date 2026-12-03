@@ -8,6 +8,7 @@ import http from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { svrngs } from '../../apps/client/svrngs.mjs';
 import { arrived, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
@@ -60,7 +61,10 @@ function computer(name) {
       else failure = new Error(`${name} exited ${code} after ${starts} starts`);
     });
   }
-  const groups = async () => JSON.parse(lastLine(await cli('ask', '/v1/groups'))).groups;
+  // A CLI ask can restart svrngs during startup. The readiness check must
+  // leave the child this supervisor owns in place to observe its update exit.
+  const client = svrngs(dir);
+  const groups = async () => (await client.ask('/v1/groups')).groups;
   start();
   return {
     starts: () => starts,
@@ -68,6 +72,7 @@ function computer(name) {
     release: () => readFile(join(dir, 'release'), 'utf8'),
     open: async () => {
       await until(`${name} is ready`, groups);
+      assert.ifError(failure);
       return lastLine(await cli('open', '--print'))
         .split(' ')
         .at(-1);

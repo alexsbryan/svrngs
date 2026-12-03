@@ -454,15 +454,21 @@ pub async fn proved(
     reason = "each test binary compiles this file; only some model a browser"
 )]
 pub async fn opened_at(api: SocketAddr, token: &str, lend: Option<&str>) -> Vec<u8> {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let client = reqwest::Client::builder().no_proxy();
-    let client = client.redirect(reqwest::redirect::Policy::none());
-    let client = client.build().unwrap();
     let body = lend.map_or(serde_json::json!({}), |l| serde_json::json!({ "lend": l }));
     let at = format!("http://{api}");
     let open = svrngs_node::api::asked(&at, "/v1/open", token, Some(body.to_string()));
     let (_, open) = open.await.expect("svrngs proves itself and answers");
-    let open: serde_json::Value = serde_json::from_slice(&open).unwrap();
+    redeemed_at(api, &open).await
+}
+
+/// Redeem an answer to `/v1/open` from the origin it names.
+#[allow(dead_code, reason = "only browser tests enroll an origin")]
+pub async fn redeemed_at(api: SocketAddr, open: &[u8]) -> Vec<u8> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let client = reqwest::Client::builder().no_proxy();
+    let client = client.redirect(reqwest::redirect::Policy::none());
+    let client = client.build().unwrap();
+    let open: serde_json::Value = serde_json::from_slice(open).unwrap();
     let url = open["open"].as_str().expect("an open's address");
     let (host, path) = url.trim_start_matches("http://").split_once('/').unwrap();
     let redeem = client.post(format!("http://{api}/{path}"));

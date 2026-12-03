@@ -260,13 +260,20 @@ The source audit found these separate checks and field gaps:
 | An update refuses a bad download, says what happened and leaves a retry; a good one reloads home without a second command | Real `/update`, signed manifest with substituted archive followed by the correct archive, restart on exit 75, installed binary hash and automatic reload. The archive/key are fixtures; the native updater and checks are real. Package ownership and rollback protections are covered separately in `svrngs-node/tests/update.rs`. The terminal's `svrngs update` of this build: `upgrade/main.rs` puts a release signed by the tests' key in place and runs it as `svrngs restart`; `upgrade/journey.rs` `a_home_page_left_open_comes_back_after_svrngs_update` with a home page open; `tests/updating.rs` refuses a release the release key did not sign (exit 1) and says a page that does not answer could not be judged (exit 3), nothing replaced; `words.rs` decides its words and restart with no download. | Exact release artifacts and real launchd/systemd restart; an Arch package tells people who updates it and does not offer self-update; try the failed-download copy with a newcomer. |
 
 The browser journey skips the shell installation itself: the test lays out
-two scratch installs, then uses the home pages. Run it on the exact candidate
-through the complete gate. Its predecessor is the latest reachable release
-tag selected by `upgrade/gate.sh`, not whatever the live download serves on
-the day. Positive control: both browser journeys and the legacy migration
-passed on macOS. Negative control: move the scratch install's `lends/` aside
-between exit 75 and service restart; the group and files returned, but the old
-bookmark failed with HTTP 404. Restore the non-mutating supervisor and rerun.
+two scratch installs, then uses the home pages. The drivers wait for the new
+node to answer the Node client; a CLI readiness probe can itself restart a
+node that is still starting and leave the test supervising the wrong process.
+Run it on the exact candidate through the complete gate. Its predecessor is
+the latest reachable release tag selected by `upgrade/gate.sh`, not whatever
+the live download serves on the day. Positive control: both browser journeys
+and the legacy migration passed on macOS. Negative control: move the scratch
+install's `lends/` aside between exit 75 and service restart; the group and files
+returned, but the old bookmark failed with HTTP 404. Restore the non-mutating
+supervisor and rerun.
+
+In the mixed release scene, the pinned older node is asked through the app
+client. The current CLI's client requires its own build in the proof, while
+V1.13.3 proves possession of the token without naming a build.
 
 For the people run, hand a lightly technical host the public start link and a
 friend the resulting chat link. Ask them to share a file and open the host's

@@ -141,8 +141,12 @@ impl Scene {
 
     /// The program `name`'s computer runs as `svrngs` ([`Scene::runs`]).
     fn program_of(&self, name: &str) -> PathBuf {
+        self.pinned(name).unwrap_or_else(|| program().0)
+    }
+
+    fn pinned(&self, name: &str) -> Option<PathBuf> {
         let builds = self.builds.lock().unwrap();
-        builds.get(name).cloned().unwrap_or_else(|| program().0)
+        builds.get(name).cloned()
     }
 
     /// The scene not played, and why, in its place, where the gate's
@@ -274,7 +278,10 @@ impl Scene {
             .append(true)
             .open(home.join("svrngs.log"))
             .unwrap();
-        let child = svrngs(&self.program_of(name), &home, name, args)
+        let build = self.pinned(name);
+        let pinned = build.is_some();
+        let build = build.unwrap_or_else(|| program().0);
+        let child = svrngs(&build, &home, name, args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(log)
@@ -323,7 +330,13 @@ impl Scene {
             .unwrap();
         // The home page's key, as its browser holds it once opened: an
         // open redeemed from its own origin (home/session.js).
-        let session = crate::common::opened_at(api, token.trim(), None).await;
+        let session = if pinned {
+            let (status, answer) = asked_as_app(&home, "/v1/open", Some("{}".into())).await;
+            assert_eq!(status, 200, "{name}'s /v1/open: {answer}");
+            crate::common::redeemed_at(api, answer.as_bytes()).await
+        } else {
+            crate::common::opened_at(api, token.trim(), None).await
+        };
         Person {
             name: name.into(),
             home,
@@ -332,6 +345,7 @@ impl Scene {
             page,
             http,
             session,
+            pinned,
         }
     }
 }
@@ -376,6 +390,35 @@ fn svrngs(program: &std::path::Path, home: &std::path::Path, name: &str, args: &
     c
 }
 
+/// Apps ask either build. The current CLI's Rust client checks the build
+/// in the proof; a scene's older node may not even name its build there.
+async fn asked_as_app(home: &std::path::Path, path: &str, body: Option<String>) -> (u16, String) {
+    let mut node = Command::new("node");
+    node.current_dir(repo()).args([
+        "--input-type=module",
+        "-e",
+        r#"
+            import { svrngs } from './apps/client/svrngs.mjs';
+            const [dir, path, body] = process.argv.slice(1);
+            const options = body === undefined ? undefined : {
+              method: 'POST', headers: { 'content-type': 'application/json' }, body,
+            };
+            const answer = await svrngs(dir).fetch(path, options);
+            console.log(JSON.stringify([answer.status, await answer.text()]));
+        "#,
+        "--",
+    ]);
+    node.arg(home.join(".svrngs")).arg(path).args(body);
+    let out = ended(path, node).await;
+    assert!(
+        out.status.success(),
+        "{path} on {}: {}",
+        home.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
 /// One person's computer, its svrngs running until this is dropped or
 /// [`Person::shut`].
 pub struct Person {
@@ -389,6 +432,7 @@ pub struct Person {
     /// The home page's origin key, as its browser holds it once opened,
     /// with which each of its requests is proved (common/mod.rs `prove`).
     session: Vec<u8>,
+    pinned: bool,
 }
 
 impl Person {
@@ -426,11 +470,19 @@ impl Person {
         std::fs::read_to_string(self.home.join(".svrngs/token")).unwrap_or_default()
     }
 
+    async fn asked(&self, path: &str, body: Option<String>) -> svrngs_node::api::Asked {
+        if self.pinned {
+            let (status, got) = asked_as_app(&self.home, path, body).await;
+            return Ok((status, got.into_bytes()));
+        }
+        let at = format!("http://{}", self.api);
+        svrngs_node::api::asked(&at, path, &self.token(), body).await
+    }
+
     /// `GET <path>` of its record API, as a program on this computer asks,
     /// as you (svrngs-node api.rs `asked`).
     pub async fn get(&self, path: &str) -> Value {
-        let at = format!("http://{}", self.api);
-        let got = svrngs_node::api::asked(&at, path, &self.token(), None).await;
+        let got = self.asked(path, None).await;
         let got = got.map(|(_, got)| got).unwrap_or_default();
         serde_json::from_slice(&got).unwrap_or(Value::Null)
     }
@@ -459,9 +511,7 @@ impl Person {
     /// `POST <path>` of `body` to its record API, as a program on this
     /// computer writes, as you: the status and the answer.
     pub async fn post(&self, path: &str, body: &Value) -> (u16, Value) {
-        let at = format!("http://{}", self.api);
-        let token = self.token();
-        let sent = svrngs_node::api::asked(&at, path, &token, Some(body.to_string()));
+        let sent = self.asked(path, Some(body.to_string()));
         let (status, got) = sent.await.expect("svrngs proves itself and answers");
         (status, serde_json::from_slice(&got).unwrap_or(Value::Null))
     }

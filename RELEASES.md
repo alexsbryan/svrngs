@@ -51,6 +51,26 @@ a chat link and a short address, open a shared file, rerun without duplicating
 membership, sign out and in, and open from Start. Refuse a tampered download
 and an expired invitation. Record the run under `demo/runs/`.
 
+## V1.17.0, 2 December 2026
+
+**Play on the port your program expects.** For a TCP or UDP lend, fill in
+**Local port (optional)** before pressing **Play**. svrngs remembers that
+port when it starts again, and says if another program holds it. Leave
+the field blank for the usual address. On a Steam Deck, this lets
+Chiaki-ng use the three ports it expects without running a separate
+adapter on the Deck.
+
+**Paste the invitation you received.** The native home page accepts a
+short invitation address or a browser invitation as well as a `svrngs://`
+link. It shows the invitation before you join.
+
+**Updates repair old login entries.** If a login entry still points to a
+build you removed, the installer puts the new executable in its place in
+the login entry before opening svrngs.
+
+Native Windows x64 is available separately as a preview. The regular
+group page still offers browser joining on Windows.
+
 ## V1.16.0, 1 December 2026
 
 V1.16.0 lets you take back something you lend for a while without changing
