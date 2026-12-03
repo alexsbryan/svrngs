@@ -19,10 +19,14 @@ svrngs crate and no Give (`tests/surface.rs`).
 - `src/check.rs`: the author's check of a card (`give check`).
 - `src/systemd.rs`: a user unit written, driven and read back, and linger
   turned on; forked from commonwealth-ai host-kit's `service.rs`.
-- `src/unit.rs`: a native card as its unit, `svrngs-keeper-<name>.service`,
-  at background priority (`Nice=10`) with the spike's settings:
-  `Restart=on-failure`, `RestartSec=2`, at most 4 starts in 60 s,
-  `SuccessExitStatus=143`, `WantedBy=default.target`.
+- `src/unit.rs`: a card as its unit, `svrngs-keeper-<name>.service`, in
+  the slice every kept unit runs in (`Slice=kept.slice`), at `Nice=10`,
+  with the spike's settings: `Restart=on-failure`, `RestartSec=2`, at most
+  4 starts in 60 s, `SuccessExitStatus=143`, `WantedBy=default.target`.
+  The slice's file, `kept.slice`, gives it the least weight systemd has on
+  the processor and the disk (`CPUWeight=1`, `IOWeight=1`), so what is kept
+  steps back for its lender's own work. A container card's unit is in the
+  slice too; its containers run in whatever cgroup Podman makes them.
 - `src/host.rs` and `src/promote.rs`: read which program holds a port,
   with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
   (`src/host/mac.rs`). Keeper never reads how a program was started: you
@@ -60,7 +64,9 @@ svrngs-keeper remove <name>                 # its card and its folder stay
 
 A kept card lives in `~/.local/share/svrngs-keeper/<name>/compose.yaml`,
 the one it replaced beside it as `previous.yaml`; the unit goes in
-`~/.config/systemd/user/` (both follow `XDG_DATA_HOME`, `XDG_CONFIG_HOME`).
+`~/.config/systemd/user/` (both follow `XDG_DATA_HOME`, `XDG_CONFIG_HOME`),
+and `kept.slice` beside it, which each keep writes again if it is changed
+or gone and `remove` leaves.
 The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::card::{Card, Refused};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
-use crate::unit::{native, unit_name};
+use crate::unit::{SLICE, SLICE_FILE, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
@@ -318,6 +318,15 @@ pub fn install(
     let seal = places.card_dir(&name).join("unit.hash");
     regular_text(&seal)?;
     private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))?;
+    // The slice the unit names, there before the unit starts: one missing
+    // or changed is written again, and the unit's own daemon-reload reads it.
+    let slice = places.units.join(SLICE);
+    let written = regular_text(&slice)?.as_deref() != Some(SLICE_FILE);
+    tracing::debug!(slice = %slice.display(), written, "kept: the slice every kept unit runs in");
+    if written {
+        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
+        private(&slice, SLICE_FILE.as_bytes()).map_err(file(&slice))?;
+    }
     let user_unit = UserUnit {
         name: &unit,
         path: &unit_path,
@@ -408,10 +417,12 @@ fn saved_unit(places: &Places, name: &Name, text: &str) -> Result<(), KeptError>
     let card = regular_text(&places.card_path(name))?;
     let ours = match seal.as_deref() {
         Some(seal) => card.is_some() && seal == blake3::hash(text.as_bytes()).to_hex().as_str(),
-        // An older native card can prove its exact generated fragment.
-        None => card
-            .and_then(|c| Card::parse(&c).ok())
-            .is_some_and(|c| c.native.as_ref().is_some_and(|n| native(name, &c, n) == text)),
+        // An older native card can prove its exact generated fragment, as
+        // Keeper wrote it then: before the seal, so before the slice too.
+        None => card.and_then(|c| Card::parse(&c).ok()).is_some_and(|c| {
+            let older = |n| native(name, &c, n).replace(&format!("Slice={SLICE}\n"), "") == text;
+            c.native.as_ref().is_some_and(older)
+        }),
     };
     tracing::debug!(name = name.as_str(), ours, "kept: unit compared with the saved setup");
     ours.then_some(()).ok_or_else(|| {

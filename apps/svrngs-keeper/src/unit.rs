@@ -17,6 +17,29 @@ pub fn unit_name(name: &Name) -> String {
     format!("svrngs-keeper-{}.service", name.as_str())
 }
 
+/// The slice every kept unit runs in, directly below the user manager, so
+/// that one weight ranks all that is kept below its lender's own work on
+/// the processor and the disk. A weight on the unit ranks it only among
+/// its siblings in `app.slice`. Measured 2026-12-03 in an idle Omarchy 4.5
+/// VM (systemd 262.1, 8 cores; Hyprland in `session.slice`, its apps in
+/// `app.slice`, each slice at weight 100): a kept spinner and another
+/// pinned to one core for 10 s, by the kept unit's `CPUUsageNSec`, the kept
+/// one got 45% of the core in `app.slice` with `CPUWeight=1` against a
+/// spinner in `session.slice`, and 1% in a slice of weight 1, against a
+/// spinner in `session.slice` and in `app.slice` alike. 1 is the least
+/// systemd gives. Not `idle`: on Fedora the same day it left a kept
+/// spinner 0% of a contended core, a hang a borrower can't tell from a
+/// fault. The name has no dash: systemd reads `a-b.slice` as a child of
+/// `a.slice`, one level too low.
+pub const SLICE: &str = "kept.slice";
+
+/// [`SLICE`]'s file, beside the units. Inside it kept programs share evenly.
+pub const SLICE_FILE: &str = "# svrngs-keeper runs every program it keeps in this slice, behind your own work.\n\
+     # svrngs-keeper keep writes this file again: a change here does not last.\n\
+     [Slice]\n\
+     CPUWeight=1\n\
+     IOWeight=1\n";
+
 /// The unit file for `card`, kept under `name`.
 pub fn native(name: &Name, card: &Card, native: &Native) -> String {
     let name = name.as_str();
@@ -64,6 +87,7 @@ fn render(name: &str, version: &str, service: &str) -> String {
          \n\
          [Service]\n\
          Nice=10\n\
+         Slice={SLICE}\n\
          {service}Restart=on-failure\n\
              RestartSec=2\n\
              # A program that dies of the SIGTERM a stop sends may exit 143: a stop.\n\

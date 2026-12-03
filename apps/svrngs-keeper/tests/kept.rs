@@ -35,6 +35,7 @@ StartLimitBurst=4
 
 [Service]
 Nice=10
+Slice=kept.slice
 WorkingDirectory=%h/models
 ExecStart="/usr/bin/llama-server" "-m" "%h/models/q.gguf" "--alias" "50%% \"$$HOME\" \\n" "--port" "8101"
 PassEnvironment=HIP_VISIBLE_DEVICES
@@ -400,6 +401,46 @@ fn an_edited_unit_is_not_started_and_a_failed_stop_keeps_its_setup() {
     assert!(kept::remove(&here.systemd, &here.places, "coder").is_err());
     assert_eq!(here.argv(), [SHOW, "--user disable --now svrngs-keeper-coder.service"]);
     assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), saved);
+}
+
+/// A unit an older Keeper wrote, before the seal and so before the slice,
+/// is still its own: it starts, and the next keep puts it in the slice.
+#[test]
+fn a_unit_kept_before_the_seal_and_the_slice_is_still_its_own() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    let older = std::fs::read_to_string(here.unit()).unwrap();
+    std::fs::write(here.unit(), older.replace("Slice=kept.slice\n", "")).unwrap();
+    std::fs::remove_file(here.places.data.join("coder/unit.hash")).unwrap();
+    kept::start(&here.systemd, &here.places, "coder").unwrap();
+    here.keep(CODER).unwrap();
+    assert_eq!(body(&here.unit()), CODER_UNIT);
+    assert_eq!(
+        here.argv().last().unwrap(),
+        "--user restart svrngs-keeper-coder.service"
+    );
+}
+
+/// Every kept unit runs in one slice of the least weight, its file beside
+/// the units: a keep writes it, and writes it again when it is changed or
+/// gone. Removing the program leaves it.
+#[test]
+fn keep_writes_the_slice_its_unit_names_and_puts_it_right() {
+    let here = Here::new();
+    let slice = here.places.units.join("kept.slice");
+    let read = || std::fs::read_to_string(&slice).unwrap();
+    here.keep(CODER).unwrap();
+    let text = read();
+    let said: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(said, ["[Slice]", "CPUWeight=1", "IOWeight=1"]);
+    std::fs::write(&slice, text.replace("CPUWeight=1", "CPUWeight=100")).unwrap();
+    here.keep(CODER).unwrap();
+    assert_eq!(read(), text, "a changed slice is written again");
+    std::fs::remove_file(&slice).unwrap();
+    here.keep(CODER).unwrap();
+    assert_eq!(read(), text, "a missing slice is written again");
+    kept::remove(&here.systemd, &here.places, "coder").unwrap();
+    assert_eq!(read(), text);
 }
 
 #[test]
