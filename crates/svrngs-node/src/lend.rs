@@ -3,7 +3,7 @@
 //! its person lends to every group the computer holds, kept as data — a
 //! declaration file the member door reads on every request, so a running
 //! node sees a lend declared or withdrawn with no restart. `svrngs share`
-//! writes it through [`declare`], and `svrngs unshare` takes it back
+//! writes it through [`publish`], and `svrngs unshare` takes it back
 //! through [`withdraw`], whether or not svrngs is running (u3-5), turning
 //! it off for the room first ([`crate::room::withdraw`]). Or an
 //! app's folder the group carries, found where the group's folder places it
@@ -36,6 +36,10 @@ pub use eudoxia_community::binding::Approved;
 pub use mine::{keep_mine, limit, mine, mine_path, pauses, Back, Held, Limited, Mine, Using};
 
 mod mine;
+#[cfg(any(test, feature = "test-support"))]
+mod tests_support;
+#[cfg(any(test, feature = "test-support"))]
+pub use tests_support::declare;
 
 /// A lend's name: the file its declaration is kept in, and the path segment
 /// a member's request names it by (`/lend/<name>/…`). ASCII letters, digits,
@@ -1103,35 +1107,6 @@ pub fn all(data_dir: &Path) -> Result<Vec<Result<Lend, LendError>>, LendError> {
         .iter()
         .filter_map(|name| read(data_dir, name).transpose())
         .collect())
-}
-
-/// Declare `lend` on this computer, with `secret` — a header and its value
-/// — as what the door adds to each request it carries to the service, or
-/// none. The secret is written first, into [`crate::declared`]'s store,
-/// then the declaration, through a file renamed into place, so the door
-/// never reads half of one, nor a new one before its secret. A lend
-/// declared again replaces the last, its secret too: none given removes
-/// the one kept.
-pub fn declare(
-    data_dir: &Path,
-    lend: &Lend,
-    secret: Option<(&str, &str)>,
-) -> Result<(), LendError> {
-    let _held = lock_lend(data_dir, &lend.name, true)?;
-    let slot = lock_path(data_dir, &lend.name, "rev");
-    advance(&slot, revision_at(&slot)?)?;
-    // Declared where none was, it is a new lend: a hold left from one of
-    // its name before is not its lender's now (LENDER_HOLD §3.1).
-    let name = &lend.name;
-    let new = !lends_dir(data_dir).join(format!("{name}.json")).exists();
-    mine::forget_if(data_dir, name, new)?;
-    replace_secret(data_dir, lend, secret)?;
-    write(data_dir, lend)?;
-    tracing::debug!(target: "lend", lend = %lend.name, source = ?lend.source, kind = %lend.kind,
-        limit = ?lend.terms.limit, refused = lend.terms.refused.len(), upload = ?lend.terms.upload.map(Upload::bps),
-        secret = secret.is_some(), asks = lend.terms.asks.is_some(),
-        "lend: declared");
-    Ok(())
 }
 
 type Header<'a> = (&'a str, &'a str);
