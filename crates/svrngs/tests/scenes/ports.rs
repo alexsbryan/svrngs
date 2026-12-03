@@ -45,7 +45,7 @@ async fn udp_echo() -> u16 {
 
 /// A TCP program on this computer that answers each connection with what
 /// it is sent: its port.
-async fn tcp_echo() -> u16 {
+pub(crate) async fn tcp_echo() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -61,7 +61,7 @@ async fn tcp_echo() -> u16 {
 
 /// `who` lends `port` as `name`, `how` (`--udp` or `--tcp`), as the
 /// command lends one beside the svrngs running there.
-async fn lends(scene: &Scene, who: &Person, port: u16, how: &str, name: &str) {
+pub(crate) async fn lends(scene: &Scene, who: &Person, port: u16, how: &str, name: &str) {
     let port = port.to_string();
     let args = [
         "share", &port, how, "--kind", "echo", "--name", name, "--group", "House",
@@ -128,7 +128,7 @@ async fn udp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
 
 /// What a TCP program on this computer hears back from `to`, within the
 /// hang guard.
-async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
+pub(crate) async fn tcp_asks(to: SocketAddr, said: &[u8]) -> Option<Vec<u8>> {
     let asked = async {
         let mut program = TcpStream::connect(to).await.ok()?;
         program.write_all(said).await.ok()?;

@@ -9,7 +9,9 @@
 //! on. Kim, a stranger, pastes a link that names the library and its lend
 //! but carries no secret it made, and gets nothing. Mei's computer, asked
 //! again after the stop, and Film Club's link pasted again, say who
-//! stopped it.
+//! stopped it. Eli opens a page the model does not have, and Lin's row
+//! says how much the clubs used it: requests, the one that failed, and MB
+//! each way (svrngs-node door/usage.rs).
 //!
 //! The invariant it relies on: **the link is the key**
 //! (`svrngs_node::borrow`): the library lists the key a link's secret
@@ -532,6 +534,90 @@ async fn after_the_stop(c: &mut Cast) {
     eprintln!("L5: Film Club's link pasted again: said below the box and on its row");
 }
 
+/// The number written `back` words before `word` in `line`, as the usage
+/// line says each count (lent-row.js `activityDetail`): "12 requests, 1
+/// errors or unanswered; 0.01 MB received, 2.34 MB sent."
+fn count_before(line: &str, word: &str, back: usize) -> Option<f64> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let at = words
+        .iter()
+        .position(|w| w.trim_end_matches([',', ';', '.']) == word)?;
+    words.get(at.checked_sub(back)?)?.parse().ok()
+}
+
+/// L6. Eli opens a page the model does not have, which it answers 404;
+/// Lin's row then says how much the clubs used it: their requests, that
+/// one among those that failed, and MB each way. The line is read as the
+/// page opens, and the door writes it as each request ends, so the page
+/// is opened again until it counts Eli's 404, inside the hang guard.
+async fn usage(c: &mut Cast) {
+    let done = steps(&mut c.browsers, "eli", json!([{ "see": "textarea" }])).await;
+    let at = done
+        .last()
+        .and_then(|d| d["url"].as_str())
+        .unwrap_or_default();
+    let origin = at
+        .find("://")
+        .map(|s| s + 3)
+        .and_then(|s| at[s..].find('/').map(|e| &at[..s + e]))
+        .unwrap_or(at);
+    assert!(!origin.is_empty(), "Eli's tab has an address: {done:?}");
+    steps(
+        &mut c.browsers,
+        "eli",
+        json!([
+            { "goto": format!("{origin}/no-such-page") },
+            { "shot": "usage-eli-missing", "say": "Eli opens a page the model doesn’t have. It answers that there is none." },
+        ]),
+    )
+    .await;
+    let detail = "p:has-text(\"Shared HTTP activity since\")";
+    let mut line = String::new();
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        let done = steps(
+            &mut c.browsers,
+            "lin",
+            json!([
+                { "goto": format!("{}?view=computer", c.lin.home_page()) },
+                { "unfold": format!("details[aria-label=\"{LEND}\"]") },
+                { "see": detail },
+            ]),
+        )
+        .await;
+        let read = text(&done);
+        line = (read.lines())
+            .find(|l| l.starts_with("Shared HTTP activity since"))
+            .unwrap_or_default()
+            .to_string();
+        if count_before(&line, "errors", 1).is_some_and(|n| n >= 1.0) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    eprintln!("L6: Lin's row: {line}");
+    let requests = count_before(&line, "requests", 1).unwrap_or(0.0);
+    let errors = count_before(&line, "errors", 1).unwrap_or(0.0);
+    let sent = count_before(&line, "sent", 2).unwrap_or(0.0);
+    assert!(
+        errors >= 1.0,
+        "Lin's row counts Eli's 404 among the failed: {line:?}"
+    );
+    assert!(
+        requests > errors,
+        "Lin's row counts the clubs' requests that answered too: {line:?}"
+    );
+    assert!(
+        sent > 0.0,
+        "Lin's row says MB went out to the clubs: {line:?}"
+    );
+    steps(
+        &mut c.browsers,
+        "lin",
+        json!([{ "shot": "usage-lin", "say": "On Lin’s home page, the model’s line says how much the clubs used it: how many requests, how many failed, and how many MB went each way.", "at": detail }]),
+    )
+    .await;
+}
+
 /// llama-server on a free port of Lin's computer, its own chat page on,
 /// once `/health` answers; why not, otherwise.
 pub(crate) async fn llama(
@@ -597,6 +683,7 @@ async fn borrow(engine: Engine) {
         "L3 · The librarian stops Film Club while both use it",
         "L4 · A stranger with no link gets nothing",
         "L5 · Film Club's link after the stop says who stopped it",
+        "L6 · The librarian's row says how much the clubs used the model",
     ];
     let scene = Scene::new("borrow", engine).await;
     let up = match crate::model::here() {
@@ -648,7 +735,8 @@ async fn borrow(engine: Engine) {
             1 => Box::pin(pastes(&mut c)),
             2 => Box::pin(stops(&mut c)),
             3 => Box::pin(stranger(&mut c)),
-            _ => Box::pin(after_the_stop(&mut c)),
+            4 => Box::pin(after_the_stop(&mut c)),
+            _ => Box::pin(usage(&mut c)),
         };
         verdicts.push(Caught(run).await);
     }

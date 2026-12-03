@@ -669,6 +669,17 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
         kept.contains(&format!("<string>{}/svrngs</string>", bin.display())),
         "the entry still names another program: {kept}"
     );
+    // The changelog's picture of it (install-pictures.sh): the line as a
+    // terminal shows it, this run's HOME said as `~`.
+    if let Some(pictures) = std::env::var_os("SVRNGS_PICTURES") {
+        let shown = format!(
+            "$ curl -fsSL http://127.0.0.1:{port}/install.sh | sh -s -- '{link}'\n{said}{}",
+            String::from_utf8_lossy(&again.stderr)
+        );
+        let shown = shown.replace(&home.path().display().to_string(), "~");
+        std::fs::create_dir_all(&pictures).unwrap();
+        std::fs::write(std::path::Path::new(&pictures).join("again.txt"), shown).unwrap();
+    }
 
     let id = seed.id();
     let file = sam.rail().group_dir(&id).unwrap().join("ring_oplog.jsonl");

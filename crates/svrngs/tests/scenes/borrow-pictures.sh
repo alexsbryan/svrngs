@@ -3,7 +3,9 @@
 # (RELEASES.md): the borrow scene (borrow.rs) run once on this build with
 # its shots kept (borrow.mjs `shot`), then each story's shots, in the order
 # taken, as one gif in docs/pictures/borrow/: `lin-*` the librarian's,
-# `member-*` the members'. The scene runs under the gate lock, so this waits
+# `member-*` the members', `usage-*` what the librarian's row counts of
+# the clubs' use (V1.17.1, "See how much your friends use what you
+# lend"). The scene runs under the gate lock, so this waits
 # for any other heavy suite on this computer. It needs what the scene needs
 # (the model and llama-server, else every bar is never-ran and no picture is
 # made) and ffmpeg. A few minutes.
@@ -34,3 +36,4 @@ gif() {
 }
 gif lin 7 librarian
 gif member 4.5 members
+gif usage 6 usage
