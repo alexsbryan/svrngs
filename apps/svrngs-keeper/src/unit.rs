@@ -52,24 +52,26 @@ pub const SLICE: &str = "kept.slice";
 pub const OOM_SCORE: &str = "1000";
 
 /// The lines that put a kept unit behind its person's own work: the slice
-/// for the processor and the disk, [`OOM_SCORE`] for memory. None of them
-/// once its person turns that off for it ([`First::Off`]): it competes
+/// for the processor and the disk, [`OOM_SCORE`] for memory, so that if
+/// this computer runs short of memory this goes first, and whole. None of
+/// them once its person turns that off for it ([`First::Off`]): it competes
 /// evenly, as every kept unit did before there was a slice, which is also
 /// how an older Keeper's unit is told (kept.rs `saved_unit`).
+///
+/// Settings only, no comment among them, here and in [`most`]: every line
+/// Keeper adds to a unit for a rule is one of six settings, none of which
+/// says what runs, so whoever approved the unit can tell a change of rule
+/// from a change of program by the lines alone.
 fn first(first: First) -> String {
     match first {
         First::Off => String::new(),
-        First::On => format!(
-            "Slice={SLICE}\n\
-             # If this computer runs short of memory, this goes first, and whole.\n\
-             OOMScoreAdjust={OOM_SCORE}\n\
-             OOMPolicy=kill\n"
-        ),
+        First::On => format!("Slice={SLICE}\nOOMScoreAdjust={OOM_SCORE}\nOOMPolicy=kill\n"),
     }
 }
 
 /// The most a native program may take, where its person set one
-/// (`svrngs-keeper rules`): cores as systemd's `CPUQuota=`, memory as
+/// (`svrngs-keeper rules <name>` sets and shows them, which the unit
+/// itself does not say: see [`first`]): cores as systemd's `CPUQuota=`, memory as
 /// `MemoryMax=` with no swap. A container card's are its pod's
 /// (runtime.rs `launch`), not its unit's: the unit holds only the wrapper
 /// that waits on the pod.
@@ -90,11 +92,8 @@ fn first(first: First) -> String {
 /// slice held to half of memory, no swap, run 1 | first death after 11.7 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 0.2 s
 /// kept.slice as built today, run 1 | first death after 85.8 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 1.5 s
 /// ```
-fn most(name: &str, rules: &Rules) -> String {
+fn most(rules: &Rules) -> String {
     let mut lines = String::new();
-    if rules.cores.is_some() || rules.memory.is_some() {
-        lines += &format!("# The most it may take, set by its person: svrngs-keeper rules {name}\n");
-    }
     if let Some(cores) = rules.cores {
         lines += &format!("CPUQuota={}%\n", cores.percent());
     }
@@ -147,11 +146,7 @@ pub fn native(name: &Name, card: &Card, native: &Native, rules: &Rules) -> Strin
     if !native.environment.is_empty() {
         service += &format!("PassEnvironment={}\n", native.environment.join(" "));
     }
-    render(
-        name,
-        &card.version,
-        &(first(rules.first) + &most(name, rules) + &service),
-    )
+    render(name, &card.version, &(first(rules.first) + &most(rules) + &service))
 }
 
 /// The unit file for a card of images, kept under `name`: this program

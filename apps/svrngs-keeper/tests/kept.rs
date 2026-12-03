@@ -47,7 +47,6 @@ StartLimitBurst=4
 [Service]
 Nice=10
 Slice=kept.slice
-# If this computer runs short of memory, this goes first, and whole.
 OOMScoreAdjust=1000
 OOMPolicy=kill
 WorkingDirectory=%h/models
@@ -548,9 +547,7 @@ fn a_unit_kept_before_the_seal_and_the_slice_is_still_its_own() {
     let here = Here::new();
     here.keep(CODER).unwrap();
     let now = std::fs::read_to_string(here.unit()).unwrap();
-    let first = "Slice=kept.slice\n\
-                 # If this computer runs short of memory, this goes first, and whole.\n\
-                 OOMScoreAdjust=1000\nOOMPolicy=kill\n";
+    let first = "Slice=kept.slice\nOOMScoreAdjust=1000\nOOMPolicy=kill\n";
     let older = now.replace(first, "");
     assert_ne!(older, now);
     std::fs::write(here.unit(), older).unwrap();
@@ -833,8 +830,7 @@ fn every_file_it_keeps_is_its_person_s_alone() {
 
 /// The lines a unit holds for the most its person set, where CODER_UNIT has
 /// its folder.
-const BOUNDED: &str = "# The most it may take, set by its person: svrngs-keeper rules coder\n\
-                       CPUQuota=200%\nMemoryMax=2147483648\nMemorySwapMax=0\nWorkingDirectory=%h/models\n";
+const BOUNDED: &str = "CPUQuota=200%\nMemoryMax=2147483648\nMemorySwapMax=0\nWorkingDirectory=%h/models\n";
 
 /// A program's rules are absent until its person sets one, then kept
 /// beside its card, only what was set, its person's alone. A native unit
@@ -968,9 +964,7 @@ fn who_is_first_changes_at_a_restart_and_off_leaves_the_slice() {
     let here = Here::new();
     here.keep(CODER).unwrap();
     here.active("active");
-    let first = "Slice=kept.slice\n\
-                 # If this computer runs short of memory, this goes first, and whole.\n\
-                 OOMScoreAdjust=1000\nOOMPolicy=kill\n";
+    let first = "Slice=kept.slice\nOOMScoreAdjust=1000\nOOMPolicy=kill\n";
     let off = here.rule(Some("off"), None, None).unwrap();
     assert_eq!(off.took, Took::Restarted);
     assert_eq!(body(&here.unit()), CODER_UNIT.replace(first, ""));
@@ -1148,8 +1142,7 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
     );
     assert!(
         content.contains(&format!(
-            "\nSlice=kept.slice\n# If this computer runs short of memory, this goes first, and whole.\n\
-             OOMScoreAdjust=1000\nOOMPolicy=kill\nType=exec\nKillMode=process\n\
+            "\nSlice=kept.slice\nOOMScoreAdjust=1000\nOOMPolicy=kill\nType=exec\nKillMode=process\n\
              ExecStart=\"/opt/a keeper/svrngs-keeper\" serve-card coder \"{}\" 0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11 {}\n",
             here.places.data.join("coder/compose.yaml").display(),
             card.version
