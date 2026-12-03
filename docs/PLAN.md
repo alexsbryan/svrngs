@@ -21,6 +21,16 @@ the programmatic answers and their bodies are unchanged. A read failure is
 said as unreadable, never as zero. This unit leaves rates and group totals
 for a measured need.
 
+**The activity feed, a trial build**: `GET /v1/activity` streams each ask
+through this computer's door, both directions, as a line of JSON when it
+begins and when it ends (DESIGN §3, under **What you lend**), from the
+one event the usage row now counts. Its demo: a program reads the stream
+(`apps/client/svrngs.mjs` `fetch`) while a friend plays a film from this
+computer, and shows their ask begin and end with its bytes, and a held
+lend's refusal say `using`.
+Nothing on the home page reads it yet; history, rates and a whole group's
+view wait for a measured need.
+
 **One interface, and the behaviors under it, tested** (operator,
 2026-11-30: "let's make this our documented working plan"). Everything a
 person or an app relies on is declared in one directory,

@@ -2,11 +2,13 @@
 # Not `show`: svrngs uses it as a verb in words it prints (cli.rs:125, :1238;
 # register.rs:316), so the gate cannot tell the two. The app's field `show`
 # stays in apps/on-air/.
+# Not `broadcast`: tokio's channel of many listeners is named so, and the
+# door's feed sends through it (crates/svrngs-node/src/door/feed.rs), so the
+# gate cannot tell the two either.
 station
 stations
 radio
 radios
-broadcast
 broadcasts
 broadcasting
 airing

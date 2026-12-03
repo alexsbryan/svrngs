@@ -40,6 +40,7 @@ use std::num::NonZeroU32;
 
 use svrngs_core::pass::{Label, Pass, Whose};
 
+use crate::door::feed::{Direction, Outcome};
 use crate::door::REFUSED_HEADER;
 use crate::door::{self, choices::Said, Door, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
 use crate::folder::carried::Handled;
@@ -908,33 +909,43 @@ async fn carried(
     if let Some(protocol) = upgrade {
         door::keep_upgrade(&mut parts.headers, protocol);
     }
+    // The ask begins as it is sent, and ends with its answer's body.
+    let who = door::PersonKey::resolved(&at.door, &hex::encode(contact.key.as_bytes()));
+    let whose = who.as_ref().map(|(_, person, _)| person.clone());
+    let ask = (at.door.using.1).ask(Direction::YouAsked, who, label.into(), None);
+    let mut ask = ask.begun();
+    let body = door::counted(&mut parts.headers, body, ask.asked.clone(), ());
     let mut request = axum::http::Request::new(body);
     *request.uri_mut() = uri_of(target)?;
     *request.method_mut() = parts.method;
     *request.headers_mut() = parts.headers;
     let mut answer = at.host.transport.send(contact, alpn, request).await.map_err(|e| {
-        let whose = at.host.rail.standing_anywhere(&hex::encode(contact.key.as_bytes())).map(|(_, m)| m.person);
         tracing::debug!(target: "origin", label, error = %e, whose = ?whose.as_ref().map(|p| p.as_str()), "origin: the lender's computer did not answer, so a tab is shown their window dark, or svrngs's words where no group held here names them");
+        ask.outcome = Outcome::Unreached { why: e.kind() };
         let mut away = away();
         whose.map(|p| away.extensions_mut().insert(door::Dark(p)));
         away
     })?;
+    let status = answer.status().as_u16();
+    ask.outcome = Outcome::Answered { status };
     let switched = door::upgrade_of(answer.headers())
         .filter(|_| answer.status() == StatusCode::SWITCHING_PROTOCOLS);
     let service = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
     let (mut parts, body) = answer.into_parts();
     door::strip_hop_by_hop(&mut parts.headers);
+    let (answered, mut ask) = (ask.answered.clone(), Some(ask));
     if let (Some(asker), Some(service), Some(protocol)) = (asker, service, switched) {
         door::keep_upgrade(&mut parts.headers, protocol);
         door::splice(
             asker,
             service,
-            (),
+            ((), ask.take()),
             label.to_string(),
             std::future::pending::<()>(),
         );
     }
-    Ok((parts.status, parts.headers, Body::new(body)).into_response())
+    let body = door::counted(&mut parts.headers, body, answered, ask);
+    Ok((parts.status, parts.headers, body).into_response())
 }
 
 #[cfg(test)]

@@ -84,7 +84,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -118,7 +118,7 @@ use svrngs_core::token::Group;
 
 pub mod bound;
 pub mod choices;
-mod feed;
+pub(crate) mod feed;
 pub mod limit;
 pub(crate) mod mine;
 pub mod tcp;
@@ -314,12 +314,20 @@ impl LendRefusal {
     }
 
     /// svrngs's answer, `status` and `body`, its kind in the body and the
-    /// header, its words kept for [`paged`].
+    /// header, its words kept for [`paged`], and its kind for the feed
+    /// ([`asked_by`]).
     fn said(self, status: StatusCode, mut body: serde_json::Value) -> Response {
         body["kind"] = self.as_str().into();
         let words = Words(body["error"].as_str().unwrap_or_default().to_string());
         let kind = [(REFUSED_HEADER, HeaderValue::from_static(self.as_str()))];
-        (status, kind, Extension(words), Json(body)).into_response()
+        (status, kind, Extension(words), Extension(self), Json(body)).into_response()
+    }
+}
+
+/// A kind as the feed says it, spelt as everywhere ([`LendRefusal::as_str`]).
+impl serde::Serialize for LendRefusal {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(self.as_str())
     }
 }
 
@@ -480,7 +488,7 @@ pub fn holders_router(door: Door) -> axum::Router {
 /// it ([`InFlight`]); a flow is open while its [`Flowing`] is. Never in the
 /// record.
 #[derive(Clone)]
-pub struct Using(mpsc::UnboundedSender<Use>, usage::Usage);
+pub struct Using(mpsc::UnboundedSender<Use>, pub(crate) feed::Feed);
 
 enum Use {
     /// A person, at a guessed whereabouts, asks for a lend, through the
@@ -580,11 +588,11 @@ impl Using {
                 }
             }
         });
-        Self(tx, usage::Usage::spawn(path))
+        Self(tx, feed::Feed::new(usage::Usage::spawn(path)))
     }
 
     pub(crate) async fn activity(&self) -> Result<usage::Snapshot, String> {
-        self.1.read().await
+        self.1.usage.read().await
     }
 
     /// `actor`, at `whereabouts`, asks for `lend`, through the app `app`
@@ -904,21 +912,32 @@ pub(crate) fn keep_upgrade(headers: &mut HeaderMap, protocol: HeaderValue) {
 
 /// Once both sides have switched, copy the bytes each writes to the other
 /// until either ends: a WebSocket, across the door. `held` lasts as long,
-/// so a person counts on the lend while their socket is open.
+/// so a person counts on the lend while their socket is open; and so does
+/// its ask, where the feed says one ([`feed::Ask`]), which so ends when
+/// the socket does or is cut, with the bytes read from each side until then.
 pub(crate) fn splice<H: Send + 'static>(
     asker: hyper::upgrade::OnUpgrade,
     service: hyper::upgrade::OnUpgrade,
-    held: H,
+    held: (H, Option<feed::Ask>),
     lend: String,
     cut: impl std::future::Future + Send + 'static,
 ) {
+    use {hyper_util::rt::TokioIo, tokio_util::io::InspectReader};
     let name = lend.clone();
+    let (up, down) = match &held.1 {
+        Some(ask) => (ask.asked.clone(), ask.answered.clone()),
+        None => Default::default(),
+    };
     let spliced = async move {
         let _held = held;
         let both = tokio::try_join!(asker, service).inspect_err(|e| tracing::debug!(target: "door", lend, error = %e, "door: an upgrade did not complete on both sides"));
         let Ok((asker, service)) = both else { return };
-        let mut a = hyper_util::rt::TokioIo::new(asker);
-        let mut s = hyper_util::rt::TokioIo::new(service);
+        let mut a = InspectReader::new(TokioIo::new(asker), |read| {
+            up.fetch_add(read.len() as u64, Ordering::Relaxed);
+        });
+        let mut s = InspectReader::new(TokioIo::new(service), |read| {
+            down.fetch_add(read.len() as u64, Ordering::Relaxed);
+        });
         match tokio::io::copy_bidirectional(&mut a, &mut s).await {
             Ok((up, down)) => {
                 tracing::debug!(target: "door", lend, up, down, "door: an upgraded connection ended")
@@ -1338,7 +1357,7 @@ pub struct PersonKey(String);
 impl PersonKey {
     /// The group `key`, actor hex, stands in here, and who they are there:
     /// their name and person; `None` when they stand in no group held here.
-    fn resolved(door: &Door, key: &str) -> Option<(String, Person, Self)> {
+    pub(crate) fn resolved(door: &Door, key: &str) -> Option<feed::Known> {
         let (group, member) = door.rail.standing_anywhere(key)?;
         tracing::debug!(target: "door", key, person_key = member.person_key, "door: the person the key is");
         Some((group, member.person, Self(member.person_key)))
@@ -1396,7 +1415,34 @@ async fn through_pass(
     req: Request,
 ) -> Result<Response, Response> {
     let dialer = dialed(dialer, "you can open this only through your group")?;
-    lend_for(&door, Who::Holder(dialer), via.map(|Extension(v)| v), req).await
+    asked_by(&door, (Who::Holder, dialer), via, req).await
+}
+
+/// `dialer`'s request for a lend, as the `who` its protocol makes it
+/// ([`lend_for`]); and a refusal the door gave before it began to carry the
+/// ask, said to the feed: of the lend the path names, by its name here or,
+/// where this computer lends none so, as asked; as whoever the dialler's
+/// key is here, which is not a pass's person. A refusal given after has
+/// ended its ask and lost its mark ([`Carriage::refused`]).
+async fn asked_by(
+    door: &Door,
+    (who, dialer): (fn(Dialer) -> Who, Dialer),
+    via: Option<Extension<Via>>,
+    req: Request,
+) -> Result<Response, Response> {
+    let (via, actor) = (via.map(|Extension(v)| v), dialer.actor());
+    let (path, came) = (req.uri().path().to_string(), via.clone());
+    let answer = lend_for(door, who(dialer), via, req).await;
+    let kind = |refused: &Response| refused.extensions().get::<LendRefusal>().copied();
+    let refused = answer.as_ref().err().and_then(kind);
+    if let (Some(refusal), Some((lend, _))) = (refused, split_lend(&path)) {
+        let lent = find(door, lend).ok().flatten();
+        let name = lent.map_or(lend.into(), |l| l.name.to_string());
+        let who = PersonKey::resolved(door, &actor);
+        let mut ask = (door.using.1).ask(feed::Direction::AskedOfYou, who, name, came.as_ref());
+        ask.outcome = feed::Outcome::Refused { refusal };
+    }
+    answer
 }
 
 /// The key a request was dialled with, which only an iroh stream carries;
@@ -1664,7 +1710,7 @@ async fn carry_vouched(
     forward(
         door,
         (lend, port),
-        (holder, told, via),
+        (holder, None, told, via),
         path,
         req,
         carried,
@@ -1824,7 +1870,7 @@ async fn through(
         dialer,
         "you can open this only from a computer in its group",
     )?;
-    lend_for(&door, Who::Member(dialer), via.map(|Extension(v)| v), req).await
+    asked_by(&door, (Who::Member, dialer), via, req).await
 }
 
 /// The person this computer's key stands as, by whom a refusal names the
@@ -2081,10 +2127,12 @@ pub(crate) async fn lend_for(
         (_, None) => Some((Watched::Member(asker.device.to_string()), asker.until)),
     };
     let told = person_headers(door, &lend, &asker)?;
+    let Asker { group, person, .. } = &asker;
+    let known = (group.clone(), person.clone(), asker.actor.clone());
     forward(
         door,
         (&lend, port),
-        (actor, told, via),
+        (actor, Some(known), told, via),
         service_path,
         req,
         (share, held, watched, secret),
@@ -2293,7 +2341,8 @@ async fn send_to(
 /// player decides, which no other line shows.
 struct Carriage {
     lend: String,
-    /// What the kept totals count of it ([`feed`]); none for the lender's own.
+    /// What the feed says of it ([`feed`]); none for the lender's own, and
+    /// once a switched connection has taken it ([`splice`]).
     ask: Option<feed::Ask>,
     range: Option<String>,
     began: Instant,
@@ -2303,11 +2352,8 @@ struct Carriage {
 
 impl Drop for Carriage {
     fn drop(&mut self) {
-        if let Some(ask) = &mut self.ask {
-            ask.answered = self.sent;
-            if let Some((status, _)) = self.answered {
-                ask.outcome = feed::Outcome::Answered { status };
-            }
+        if let Some(ask) = &self.ask {
+            ask.answered.store(self.sent, Ordering::Relaxed);
         }
         let (lend, range, sent) = (&self.lend, &self.range, self.sent);
         let ms = self.began.elapsed().as_millis();
@@ -2323,6 +2369,42 @@ impl Drop for Carriage {
             }
         }
     }
+}
+
+impl Carriage {
+    /// `refused`, the door's own answer to an ask it had begun to carry:
+    /// how the ask ended, so its mark goes, and the door's way out
+    /// ([`asked_by`]) does not say it again.
+    fn refused(&mut self, mut refused: Response) -> Response {
+        let kind = refused.extensions_mut().remove::<LendRefusal>();
+        if let (Some(ask), Some(refusal)) = (&mut self.ask, kind) {
+            ask.outcome = feed::Outcome::Refused { refusal };
+        }
+        refused
+    }
+}
+
+/// `body` with each frame's bytes added to `count` as its own task reads
+/// it, `held` until it is dropped, and its length said in `headers` where
+/// it has one: MapFrame loses the exact size hint, and without it Hyper
+/// changes a programmatic fixed-length upload to chunked transfer encoding.
+pub(crate) fn counted<H: Send + 'static>(
+    headers: &mut HeaderMap,
+    body: Body,
+    count: Arc<AtomicU64>,
+    held: H,
+) -> Body {
+    let needs_length = !headers.contains_key(header::CONTENT_LENGTH)
+        && !headers.contains_key(header::TRANSFER_ENCODING);
+    if let Some(len) = body.size_hint().exact().filter(|n| *n > 0 && needs_length) {
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(len));
+    }
+    Body::new(body.map_frame(move |frame| {
+        let _ = &held;
+        let read = frame.data_ref().map_or(0, |data| data.len() as u64);
+        count.fetch_add(read, Ordering::Relaxed);
+        frame
+    }))
 }
 
 /// [`PAGES_HEADER`]'s value for `device` asking `lend`: the groups it
@@ -2368,7 +2450,7 @@ fn tell_share(headers: &mut HeaderMap, share: Option<u64>) {
 async fn forward(
     door: &Door,
     (lend, port): (&Lend, NonZeroU16),
-    (actor, told, via): (&str, Identity, Option<Via>),
+    (actor, who, told, via): (&str, Option<feed::Known>, Identity, Option<Via>),
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
@@ -2381,9 +2463,11 @@ async fn forward(
         return Err(share_spent(door, lend));
     }
     let range = req.headers().get(header::RANGE);
+    let (said, name) = (&door.using.1, lend.name.to_string());
+    let ask = shared.then(|| said.ask(feed::Direction::AskedOfYou, who, name, via.as_ref()));
     let mut carriage = Carriage {
         lend: lend.name.to_string(),
-        ask: shared.then(|| feed::Ask::began(&door.using.1, lend.name.to_string())),
+        ask: ask.map(feed::Ask::begun),
         range: range.and_then(|r| r.to_str().ok()).map(str::to_string),
         began: now(),
         answered: None,
@@ -2393,23 +2477,9 @@ async fn forward(
     let upgrade = upgrade_of(req.headers());
     let asker_side = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
-    // MapFrame loses the exact size hint. Without it Hyper changes a
-    // programmatic fixed-length upload to chunked transfer encoding.
-    let needs_length = !parts.headers.contains_key(header::CONTENT_LENGTH)
-        && !parts.headers.contains_key(header::TRANSFER_ENCODING);
-    if let Some(len) = body.size_hint().exact().filter(|n| *n > 0 && needs_length) {
-        parts
-            .headers
-            .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
-    }
     // The lender's own is counted too, into a count nothing reads.
     let asked = carriage.ask.as_ref().map(|ask| ask.asked.clone());
-    let asked = asked.unwrap_or_default();
-    let body = Body::new(body.map_frame(move |frame| {
-        let read = frame.data_ref().map_or(0, |data| data.len() as u64);
-        asked.fetch_add(read, Ordering::Relaxed);
-        frame
-    }));
+    let body = counted(&mut parts.headers, body, asked.unwrap_or_default(), ());
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
     let named = lender.as_ref().map(|p| p.as_str());
@@ -2439,7 +2509,7 @@ async fn forward(
         .body(body)
         .map_err(|e| {
             tracing::debug!(target: "door", actor, error = %e, "door: refused — the request target is not a path");
-            LendRefusal::bad_path("the computer that lends this cannot read that address")
+            carriage.refused(LendRefusal::bad_path("the computer that lends this cannot read that address"))
         })?;
     tell_share(&mut parts.headers, share);
     *request.headers_mut() = parts.headers;
@@ -2451,7 +2521,7 @@ async fn forward(
     let mut cut = Box::pin(withdrawn(door, lend, watched));
     let sent = tokio::select! {
         sent = send_to((door, lend), request) => sent,
-        cut = &mut cut => return Err(cut.said(door, lend)),
+        cut = &mut cut => return Err(carriage.refused(cut.said(door, lend))),
     };
     let mut answer = match sent {
         Ok(answer) => answer,
@@ -2462,7 +2532,7 @@ async fn forward(
             };
             let unanswered = LendRefusal::Away.say(StatusCode::BAD_GATEWAY, words);
             carriage.answered = Some((unanswered.status().as_u16(), None));
-            return Err(unanswered);
+            return Err(carriage.refused(unanswered));
         }
     };
     let switched =
@@ -2470,10 +2540,15 @@ async fn forward(
     let service_side = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
     let (mut parts, body) = answer.into_parts();
     strip_hop_by_hop(&mut parts.headers);
+    let status = parts.status.as_u16();
+    if let Some(ask) = &mut carriage.ask {
+        ask.outcome = feed::Outcome::Answered { status };
+    }
     let (held, cut) = match (asker_side, service_side, switched) {
         (Some(asker), Some(service), Some(protocol)) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, ?protocol, "door: the service switched protocols; splicing the two");
             keep_upgrade(&mut parts.headers, protocol);
+            let held = (held, carriage.ask.take());
             splice(asker, service, held, lend.name.to_string(), cut);
             (None, None)
         }
@@ -2501,7 +2576,7 @@ async fn forward(
     let length = parts.headers.get(header::CONTENT_LENGTH);
     let length = length.and_then(|l| l.to_str().ok()?.parse().ok());
     if over_share(spent, false, length) {
-        return Err(share_spent(door, lend));
+        return Err(carriage.refused(share_spent(door, lend)));
     }
     let echoed = drop_echoed_secret(&mut parts.headers, &secret);
     if !echoed.is_empty() {

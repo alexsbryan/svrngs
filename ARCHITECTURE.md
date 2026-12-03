@@ -586,7 +586,12 @@ frame-ancestors 'none'`. `door/usage.rs`
 keeps shared HTTP request counts, errors, and streamed body bytes by lend
 in `<data dir>/usage.sqlite`, through one writer thread, counted from each
 ask's one event (`door/feed.rs`), made as the door begins to carry it and
-again as it ends. `GET /lent` reads
+again as it ends. `feed.rs` also sends each event to whoever listens at
+`GET /v1/activity` (the token's routes, refused to a page): a line of JSON
+as an ask begins and as it ends, for asks of this computer's lends
+(`door.rs` `forward`, and `asked_by` for a refusal given before carrying)
+and its asks of others' (`origin.rs` `carried`), from memory only, a slow
+listener told how many it missed. `GET /lent` reads
 that local snapshot for the owner's lend rows; a failed read is reported
 as unavailable rather than zero. `session.rs` holds this computer's opens and
 sessions for the home page and every lend's origin alike: `POST /v1/open`

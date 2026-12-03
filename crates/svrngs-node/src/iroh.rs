@@ -551,6 +551,18 @@ pub enum Unsent {
     Failed(String),
 }
 
+impl Unsent {
+    /// Which of them, as the feed says it: its words may name an address.
+    pub(crate) const fn kind(&self) -> &'static str {
+        match self {
+            Self::NoPath => "no-path",
+            Self::NotAdmitted => "not-admitted",
+            Self::Asleep(_) => "asleep",
+            Self::Failed(_) => "failed",
+        }
+    }
+}
+
 /// `answer` read whole, within [`ANSWERED_WITHIN`], and no more of it than
 /// a request may be ([`crate::peer_wire::MAX_REQUEST_BODY_BYTES`]): a
 /// member's answer is a budget of what the asker lacks beside its own

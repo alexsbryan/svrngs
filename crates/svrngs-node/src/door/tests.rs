@@ -185,9 +185,9 @@ async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
     let first = usage::Usage::spawn(Some(file.clone()));
-    let mut ask = feed::Ask::began(&first, "model".into());
+    let ask = asked_of_you(&feed::Feed::new(first.clone()), "model").begun();
     ask.asked.fetch_add(7, Ordering::Relaxed);
-    ask.answered = 11;
+    ask.answered.store(11, Ordering::Relaxed);
     drop(ask);
     let before = first.read().await.unwrap();
     let row = &before.lends["model"];
@@ -225,14 +225,180 @@ async fn an_ask_is_an_error_in_the_count_unless_answered_under_400() {
         (answered(400), 1),
         (answered(502), 1),
     ];
+    let feed = feed::Feed::new(usage.clone());
     for (n, (outcome, error)) in ended.into_iter().enumerate() {
-        let mut ask = feed::Ask::began(&usage, format!("lend-{n}"));
+        let mut ask = asked_of_you(&feed, &format!("lend-{n}")).begun();
         ask.outcome = outcome.unwrap_or(ask.outcome);
         drop(ask);
         let read = usage.read().await.unwrap();
         let row = &read.lends[&format!("lend-{n}")];
         assert_eq!((row.requests, row.errors), (1, error), "{outcome:?}");
     }
+}
+
+/// An ask of `lend` by another computer, of nobody the door knows, not yet
+/// begun.
+fn asked_of_you(feed: &feed::Feed, lend: &str) -> feed::Ask {
+    feed.ask(feed::Direction::AskedOfYou, None, lend.into(), None)
+}
+
+/// The feed's next line to a listener, as JSON; a hang is the test
+/// runner's to end, never a time here.
+async fn line(heard: &mut Body) -> serde_json::Value {
+    let frame = heard.frame().await.expect("the feed is open").unwrap();
+    let line = frame.into_data().unwrap();
+    assert_eq!(line.last(), Some(&b'\n'), "a line each");
+    serde_json::from_slice(&line).unwrap()
+}
+
+/// **The kept totals count what they counted before the feed**: an ask
+/// the door carried for another computer, and nothing else the feed says.
+/// One it refused before carrying it is said and not counted, and so is
+/// an ask this computer sent to another. Planted, each watched failing: an
+/// ask never begun said to the totals as it ends (`errors` 1, not 0); an
+/// ask this computer sent counted (`requests` 2, not 1).
+#[tokio::test]
+async fn the_totals_count_only_asks_the_door_carried_for_another_computer() {
+    let usage = usage::Usage::spawn(None);
+    let feed = feed::Feed::new(usage.clone());
+    let mut carried = asked_of_you(&feed, "model").begun();
+    carried.outcome = feed::Outcome::Answered { status: 200 };
+    drop(carried);
+    let mut refused = asked_of_you(&feed, "model");
+    refused.outcome = feed::Outcome::Refused {
+        refusal: LendRefusal::Full,
+    };
+    drop(refused);
+    drop(
+        feed.ask(feed::Direction::YouAsked, None, "model".into(), None)
+            .begun(),
+    );
+    let read = usage.read().await.unwrap();
+    let row = &read.lends["model"];
+    assert_eq!((row.requests, row.errors, read.lends.len()), (1, 0, 1));
+}
+
+/// **An event says who, which lend, when, how much and how it ended, and
+/// never what** (the wire a listener reads at `GET /v1/activity`). Ana's
+/// ask of trees is two lines with one `id` and one `at`: begun, then ended
+/// with its outcome, the bytes this computer received and sent, and how
+/// long. Each line holds exactly the fields named here, so none is a
+/// path, a header or a body; an outcome adds its one detail (a status, the
+/// door's own refusal kind, why a computer was not reached, or nothing);
+/// an ask refused before it was carried is one line, ended; a person the
+/// door does not know is `null`, and their group left out; and an ask this
+/// computer sent counts its answer as what came in. Planted, each watched
+/// failing: a field for the path asked added to `Event` (the fields differ);
+/// a refusal said by its `Debug` name (`"Full"`, not `"full"`); in and out
+/// not turned for an ask this computer sent.
+#[tokio::test]
+async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
+    let feed = feed::Feed::new(usage::Usage::spawn(None));
+    let mut heard = feed::heard(State(feed.clone())).await.into_body();
+    let key = PersonKey("k1".into());
+    let ana = (String::from("House"), Person::parse("Ana").unwrap(), key);
+    let mut ask = (feed.ask(feed::Direction::AskedOfYou, Some(ana), "trees".into(), None)).begun();
+    ask.outcome = feed::Outcome::Answered { status: 200 };
+    ask.asked.store(412, Ordering::Relaxed);
+    ask.answered.store(1_203_441, Ordering::Relaxed);
+    drop(ask);
+    let (began, ended) = (line(&mut heard).await, line(&mut heard).await);
+    let at = began["at"].as_str().unwrap();
+    let read = chrono::DateTime::parse_from_rfc3339(at).expect("RFC 3339");
+    assert!(
+        at.ends_with('Z') && at.len() == "2026-12-03T19:04:05.123Z".len(),
+        "{at}"
+    );
+    assert_eq!(
+        read.timestamp_subsec_millis(),
+        at[20..23].parse::<u32>().unwrap()
+    );
+    assert_eq!(
+        began,
+        serde_json::json!({ "id": 0, "at": at, "direction": "asked-of-you", "person": { "name": "Ana", "key": "k1" },
+            "group": "House", "lend": "trees", "state": "began", "path": "unknown" })
+    );
+    let ms = ended["ms"].as_u64().expect("how long, in milliseconds");
+    assert_eq!(
+        ended,
+        serde_json::json!({ "id": 0, "at": at, "direction": "asked-of-you", "person": { "name": "Ana", "key": "k1" },
+            "group": "House", "lend": "trees", "state": "ended", "outcome": "answered", "status": 200,
+            "in": 412, "out": 1_203_441, "ms": ms, "path": "unknown" })
+    );
+    // How each other ask ends: its one detail, and nothing more.
+    let why = "asleep";
+    let ends = [
+        (
+            feed::Outcome::Refused {
+                refusal: LendRefusal::Full,
+            },
+            Some(("refusal", "full")),
+        ),
+        (feed::Outcome::Cut, None),
+        (feed::Outcome::Unreached { why }, Some(("why", "asleep"))),
+    ];
+    for (n, (outcome, detail)) in (1..).zip(ends) {
+        let mut ask = feed
+            .ask(feed::Direction::YouAsked, None, "trees".into(), None)
+            .begun();
+        ask.outcome = outcome;
+        ask.asked.store(3, Ordering::Relaxed);
+        ask.answered.store(5, Ordering::Relaxed);
+        drop(ask);
+        let (began, ended) = (line(&mut heard).await, line(&mut heard).await);
+        assert_eq!(
+            began,
+            serde_json::json!({ "id": n, "at": began["at"], "direction": "you-asked", "person": null,
+                "lend": "trees", "state": "began", "path": "unknown" })
+        );
+        let mut said = serde_json::json!({ "id": n, "at": began["at"], "direction": "you-asked", "person": null,
+            "lend": "trees", "state": "ended", "outcome": outcome_name(&outcome), "in": 5, "out": 3,
+            "ms": ended["ms"], "path": "unknown" });
+        if let Some((name, value)) = detail {
+            said[name] = value.into();
+        }
+        assert_eq!(ended, said, "{outcome:?}");
+    }
+    let mut refused = asked_of_you(&feed, "trees");
+    refused.outcome = feed::Outcome::Refused {
+        refusal: LendRefusal::Unlent,
+    };
+    drop(refused);
+    let once = line(&mut heard).await;
+    assert_eq!(
+        once,
+        serde_json::json!({ "id": 4, "at": once["at"], "direction": "asked-of-you", "person": null, "lend": "trees",
+            "state": "ended", "outcome": "refused", "refusal": "unlent", "in": 0, "out": 0, "ms": 0, "path": "unknown" })
+    );
+}
+
+/// An outcome's name on the wire, said here apart from the code that
+/// spells it.
+fn outcome_name(outcome: &feed::Outcome) -> &'static str {
+    match outcome {
+        feed::Outcome::Answered { .. } => "answered",
+        feed::Outcome::Refused { .. } => "refused",
+        feed::Outcome::Cut => "cut",
+        feed::Outcome::Unreached { .. } => "unreached",
+    }
+}
+
+/// **A listener that falls behind is told how many events it missed**,
+/// never handed a gap in silence, and hears on from the oldest still
+/// kept: with as many said as the feed keeps and 14 more before its first
+/// read, its first line is `{"missed":14}` and its next the event after
+/// those. No ask waited for it. Planted, watched failing: the count
+/// swallowed and the next event read in its place (the first line is an
+/// event).
+#[tokio::test]
+async fn a_listener_that_fell_behind_is_told_how_many_events_it_missed() {
+    let feed = feed::Feed::new(usage::Usage::spawn(None));
+    let mut heard = feed::heard(State(feed.clone())).await.into_body();
+    for _ in 0..feed::KEPT + 14 {
+        drop(asked_of_you(&feed, "trees"));
+    }
+    assert_eq!(line(&mut heard).await, serde_json::json!({ "missed": 14 }));
+    assert_eq!(line(&mut heard).await["id"], 14);
 }
 
 /// The scheme a lend's service is told is the one the browser used:

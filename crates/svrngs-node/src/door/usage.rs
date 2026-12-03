@@ -98,6 +98,7 @@ impl Usage {
                 outcome,
                 received,
                 out,
+                ..
             } => {
                 let answered = matches!(outcome, Outcome::Answered { status } if status < 400);
                 Ask::Ended(lend, received, out, !answered)

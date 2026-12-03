@@ -1357,6 +1357,28 @@ the program on the port; a model, Jellyfin and any other HTTP service use
 the same counter. An unreadable count is said as such. It does not claim a
 rate, count the lender's own requests, or infer media bytes from headers.
 
+The row's counts and the **activity feed** are one instrument: the door
+makes one event as it begins to carry an ask and again as that ask ends,
+and both read it. `GET /v1/activity` streams those events as they are
+made, a line of JSON each, to a program asking as this computer's person
+and never to a page: the token's routes, so the home page does not serve
+it. A line says who asked (name and key, or `null` where the door cannot
+say), their group, which lend, when, how it ended (`answered` with its
+status, `refused` with the door's own kind, `cut`, or `unreached` and
+why), the body bytes this computer received and sent, and how long. It
+has no field for a path, a header or a body, so it cannot say what was
+asked. Both directions are said: asks of this computer's lends, and this
+computer's asks of others' (`you-asked`, by the lend's label). A refusal
+the door gave before carrying an ask is one `ended` line and is not in
+the row's counts. Events are kept in memory only, the last 256 for a
+listener that reads slowly; one that falls further behind is told how
+many it missed (`{"missed":14}`) rather than handed a gap. Saying an
+event never waits and never fails a request. An upgraded connection
+(WebSocket) ends when its socket does, with the bytes that crossed it.
+Raw TCP and UDP lends, this computer's asks of its own lends, and the
+route an ask this computer sent took are not said; a far door's refusal
+of this computer's ask reads as `answered` with its status.
+
 The home page's layout, **B**, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
 group is linked by its stable id, with maker and joining date still saying

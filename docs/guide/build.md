@@ -412,6 +412,32 @@ entries in the group as `ops` (yours are those whose `kind` begins
 reads all three in about 40 lines, and `apps/events/server.mjs` writes with
 `x-svrngs-append`.
 
+**Watch what moves through this computer's door** with `GET /v1/activity`.
+It answers a line of JSON as each ask begins and again as it ends, for as
+long as you keep reading, so read it as a stream: `svrngs(dir).fetch`
+in [`apps/client/svrngs.mjs`](../../apps/client/svrngs.mjs) answers a body
+you read as it comes. `svrngs ask` waits for a whole answer, and this one
+doesn't end.
+
+```
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"began","path":"direct"}
+{"id":12,"at":"2026-12-03T19:04:05.123Z","direction":"asked-of-you","person":{"name":"Ana","key":"k1..."},"group":"House","lend":"trees","state":"ended","outcome":"answered","status":200,"in":412,"out":1203441,"ms":340,"path":"direct"}
+```
+
+`direction` is `asked-of-you` for an ask of something you lend, and
+`you-asked` for one this computer sent, where `lend` is the label in the
+lend's address. `outcome` is `answered` with `status`, `refused` with
+`refusal` (a kind from the table above), `cut` when the asker left before
+an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`
+or `failed`). `in` and `out` are the body bytes this computer received
+and sent, and `ms` how long the ask took. `person` is `null` when svrngs
+can't say who asked, and `group` is left out with it. `path` is `direct`,
+`relayed` or `unknown`. A refusal svrngs gave before passing an ask on is
+one `ended` line with no `began`. If you read too slowly, a line says how
+many you missed: `{"missed":14}`. No line says what was asked: there's no
+path, header or body in it. Nothing is kept, so you see what happens
+while you're listening.
+
 ### Ask for a yes before another app uses yours
 
 Lend with `--ask` and your words, and no other app can use your lend for a

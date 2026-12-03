@@ -1440,3 +1440,225 @@ async fn a_held_lends_refusal_keeps_its_retry_after_across_computers() {
     assert!((1..=600).contains(&secs), "{head}");
     assert_eq!(heads.lock().unwrap().len(), 0, "the service was asked");
 }
+
+/// `node`'s activity feed from now, as a program asking as its person
+/// hears it: the stream held.
+async fn feed_of(node: &Node) -> axum::body::Body {
+    let api = node.api_addr();
+    let asked = format!(
+        "GET /v1/activity HTTP/1.1\r\nHost: {api}\r\n{}\r\n",
+        svrngs_node::node::AS_YOU
+    );
+    let (head, body) = on_wire::raw_held(api, &asked).await.unwrap();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(
+        head.contains("content-type: application/x-ndjson"),
+        "{head}"
+    );
+    body
+}
+
+/// A feed's next line, as its text and as JSON, inside [`timing::HANG_GUARD`].
+async fn said(feed: &mut axum::body::Body) -> (String, serde_json::Value) {
+    use http_body_util::BodyExt as _;
+    let frame = tokio::time::timeout(timing::HANG_GUARD, feed.frame()).await;
+    let line = frame.expect("the feed says it").unwrap().unwrap();
+    let line = String::from_utf8(line.into_data().unwrap().to_vec()).unwrap();
+    let read = serde_json::from_str(&line).unwrap();
+    (line, read)
+}
+
+/// **Each computer's feed says an ask through the door, who and which lend
+/// and how it ended, and never what was asked; a refusal with its kind;
+/// and only to its person's own program** (`GET /v1/activity`). Sam lends
+/// telly and Alex asks it at its origin, a path, a query and a header
+/// marked. Sam's feed says Alex's ask of telly begun, then ended:
+/// answered 200, nothing in and the answer's two bytes out. Alex's says
+/// the same ask as its own, of Sam, by the lend's label, the two bytes in.
+/// No line of either holds the path, the query or the header. Sam uses
+/// radio whole, and Alex's ask of it is refused before Sam's door carries
+/// it: one line on Sam's feed, ended, refused `using`, of radio by its
+/// name; on Alex's, an ask answered 503. Sam's pad's port answers nothing:
+/// the ask Sam's door began ends refused `away`, said once. Cy's computer
+/// asleep, Alex's ask of its pad is said unreached, `asleep`. The feed is
+/// refused to a program asking with no code, 401, and to a page, 403
+/// `from_a_page`. Sam's service was asked once: the refused ask never
+/// reached it. Planted, each watched failing: the refusal's kind left off
+/// svrngs's answer (no line for the refused ask); a refusal that ended an
+/// ask said again on the way out (`Carriage::refused` leaving its mark:
+/// pad's `away` a second time where radio's next refusal is due); the
+/// whole path as the refused lend's name (the line's `lend` is the path);
+/// why Cy was not reached folded to `failed`; the route left out of the
+/// token's routes (no feed, 404); the route served beside the sign-in's,
+/// outside the token's (no code: 200); a page let through to this route
+/// (a page: 200).
+#[tokio::test(start_paused = true)]
+async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_asked() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    let heads = served(&sam, TELLY);
+    lends(sam_dir.path(), "telly", TELLY, SAMS);
+    let (api, on) = (alex.api_addr(), &on_wire::Browser::of(&alex));
+    let label = Label::of(sam.net().id().as_bytes(), "telly");
+    let host = format!("{label}.localhost:{}", api.port());
+    let (mut sams, mut alexs) = (feed_of(&sam).await, feed_of(&alex).await);
+    let person =
+        |name: &str, seed| serde_json::json!({ "name": name, "key": actor_of(&signing(seed)) });
+
+    let marked = "GET /shelf/secret-film?token=marked-query HTTP/1.1\r\nX-Note: marked-header\r\nConnection: close\r\n";
+    let (head, answer) = asked_on(on, &host, marked).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}{answer}");
+    let mut lines = Vec::new();
+    for (feed, direction, who, lend, carried) in [
+        (
+            &mut sams,
+            "asked-of-you",
+            person("alex", 1),
+            "telly",
+            (0, 2),
+        ),
+        (
+            &mut alexs,
+            "you-asked",
+            person("sam", 2),
+            label.as_str(),
+            (2, 0),
+        ),
+    ] {
+        let ((first, began), (second, ended)) = (said(feed).await, said(feed).await);
+        assert_eq!(
+            began,
+            serde_json::json!({ "id": began["id"], "at": began["at"], "direction": direction, "person": who,
+                "group": NS, "lend": lend, "state": "began", "path": "unknown" })
+        );
+        assert_eq!(
+            ended,
+            serde_json::json!({ "id": began["id"], "at": began["at"], "direction": direction, "person": who,
+                "group": NS, "lend": lend, "state": "ended", "outcome": "answered", "status": 200,
+                "in": carried.0, "out": carried.1, "ms": ended["ms"], "path": "unknown" })
+        );
+        lines.extend([first, second]);
+    }
+
+    // Sam uses radio whole, a lend with no limit of people: refused at
+    // Sam's door, before it carries the ask.
+    let radio = serde_json::json!({ "port": TELLY, "kind": "app", "groups": [NS] });
+    let at = lend::lends_dir(sam_dir.path()).join("radio.json");
+    std::fs::write(at, svrngs_node::node::approving(&radio)).unwrap();
+    let now = svrngs_node::door::unix_now().unwrap();
+    let name = LendName::parse("radio").unwrap();
+    let back = Some(lend::Back::At(now + 600));
+    assert!(lend::keep_mine(sam_dir.path(), &name, back, now).unwrap());
+    let radio = Label::of(sam.net().id().as_bytes(), "radio");
+    let radio = format!("{radio}.localhost:{}", api.port());
+    let (head, answer) = asked_on(on, &radio, marked).await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}{answer}");
+    let (line, refused) = said(&mut sams).await;
+    assert_eq!(
+        refused,
+        serde_json::json!({ "id": refused["id"], "at": refused["at"], "direction": "asked-of-you",
+            "person": person("alex", 1), "group": NS, "lend": "radio", "state": "ended", "outcome": "refused",
+            "refusal": "using", "in": 0, "out": 0, "ms": 0, "path": "unknown" })
+    );
+    lines.push(line);
+    let ((first, began), (second, ended)) = (said(&mut alexs).await, said(&mut alexs).await);
+    assert_eq!(
+        (&began["state"], &ended["outcome"], &ended["status"]),
+        (&"began".into(), &"answered".into(), &503.into()),
+        "{ended}"
+    );
+    lines.extend([first, second]);
+    assert_eq!(
+        heads.lock().unwrap().len(),
+        1,
+        "the refused ask never reached Sam's service"
+    );
+
+    // A refusal that ends an ask Sam's door had begun to carry is that
+    // ask's end, said once: pad's port answers nothing.
+    lends(sam_dir.path(), "pad", TELLY + 1, SAMS);
+    let pad = format!(
+        "{}.localhost:{}",
+        Label::of(sam.net().id().as_bytes(), "pad"),
+        api.port()
+    );
+    let (head, answer) = asked_on(on, &pad, "GET / HTTP/1.1\r\nConnection: close\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 502"), "{head}{answer}");
+    let ((_, began), (_, ended)) = (said(&mut sams).await, said(&mut sams).await);
+    assert_eq!(
+        (&began["lend"], &began["state"], &ended["id"]),
+        (&"pad".into(), &"began".into(), &began["id"])
+    );
+    assert_eq!(
+        (&ended["outcome"], &ended["refusal"]),
+        (&"refused".into(), &"away".into()),
+        "{ended}"
+    );
+    let (_, _) = (said(&mut alexs).await, said(&mut alexs).await);
+
+    // Cy's computer asleep: Alex's ask of it is said unreached, and why.
+    let cy = signing(3).verifying_key();
+    on_wire::asleep(svrngs_node::iroh::PublicKey::from_bytes(cy.as_bytes()).unwrap());
+    svrngs_core::tests_support::let_in_by(NS, &signing(3), "cy", |act| {
+        let act = svrngs_core::tests_support::Fixture { act };
+        alex.rail().commit(NS, &act).unwrap().unwrap().lines()[0]
+            .id
+            .clone()
+    });
+    let pad = format!(
+        "{}.localhost:{}",
+        Label::of(&cy.to_bytes(), "pad"),
+        api.port()
+    );
+    let (head, answer) = asked_on(on, &pad, "GET / HTTP/1.1\r\nConnection: close\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 502"), "{head}{answer}");
+    let ((_, began), (_, ended)) = (said(&mut alexs).await, said(&mut alexs).await);
+    assert_eq!(
+        (&began["person"]["name"], &began["state"]),
+        (&"cy".into(), &"began".into()),
+        "{began}"
+    );
+    assert_eq!(
+        (&ended["outcome"], &ended["why"]),
+        (&"unreached".into(), &"asleep".into()),
+        "{ended}"
+    );
+    // Sam's feed is not behind: the next it says is the next ask of Sam.
+    let (head, _) = asked_on(on, &radio, marked).await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}");
+    let (line, next) = said(&mut sams).await;
+    assert_eq!(
+        (&next["lend"], &next["refusal"]),
+        (&"radio".into(), &"using".into()),
+        "{next}"
+    );
+    lines.push(line);
+
+    for line in &lines {
+        for what in [
+            "shelf",
+            "secret-film",
+            "marked-query",
+            "marked-header",
+            "X-Note",
+            "token",
+        ] {
+            assert!(
+                !line.contains(what),
+                "a line says what was asked ({what}): {line}"
+            );
+        }
+    }
+
+    let ask = |extra: &str| format!("GET /v1/activity HTTP/1.1\r\nHost: {api}\r\n{extra}\r\n");
+    // Each head alone is read first: served, the feed's body never ends.
+    let (head, _) = on_wire::raw_held(api, &ask("")).await.unwrap();
+    assert!(head.starts_with("HTTP/1.1 401"), "no code: {head}");
+    let page = format!("{}Origin: http://{host}\r\n", svrngs_node::node::AS_YOU);
+    let (head, _) = on_wire::raw_held(api, &ask(&page)).await.unwrap();
+    assert!(head.starts_with("HTTP/1.1 403"), "a page: {head}");
+    let (_, why) = on_wire::raw(api, &ask(&page)).await;
+    assert!(why.contains("from_a_page"), "a page: {why}");
+    alex.net().close().await;
+    sam.net().close().await;
+}
