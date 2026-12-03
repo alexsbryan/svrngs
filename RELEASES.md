@@ -51,6 +51,20 @@ a chat link and a short address, open a shared file, rerun without duplicating
 membership, sign out and in, and open from Start. Refuse a tampered download
 and an expired invitation. Record the run under `demo/runs/`.
 
+## V1.17.1, 3 December 2026
+
+**See how much your friends use what you lend.** Under **What you lend**
+on your home page, each lend you open at an address now shows how many
+requests your friends have made to it, how many failed or got no answer,
+and how many MB went each way. A model, Jellyfin and anything else at an
+address are counted the same way. The count stays on your computer and
+survives a restart. It counts only your friends' use, not your own, and
+it does not count lends on a raw port.
+
+**Wake a PS5 from Chiaki.** The PS5 Remote Play example adds a fourth
+lend, UDP port 9302, so Chiaki-ng on a Steam Deck can find and wake the
+console through svrngs (`apps/ps5-remote-play`).
+
 ## V1.17.0, 2 December 2026
 
 **Play on the port your program expects.** For a TCP or UDP lend, fill in
