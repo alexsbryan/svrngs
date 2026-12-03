@@ -112,8 +112,11 @@ impl Added {
 /// where the line before it, if there is one, begins at a letter in its
 /// first column, does not end in a backslash and holds no carriage return
 /// or NUL, at which systemd also ends a line: a setting's own line or its
-/// last, after which nothing is joined. Lines end at `\n` alone here, so
-/// a line with anything else in it is never one of the six.
+/// last, after which nothing is joined. Podman reads a Quadlet file by
+/// its own rules and takes the blanks off a line's end before it looks
+/// for that backslash, so the line before is read without them here too:
+/// where either reader joins, the line is hashed. Lines end at `\n` alone
+/// here, so a line with anything else in it is never one of the six.
 pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
     let (mut kept, mut left, mut whole) = (Vec::with_capacity(body.len()), Vec::new(), true);
     for line in body.split_inclusive(|&b| b == b'\n') {
@@ -123,7 +126,7 @@ pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
             None => kept.extend_from_slice(line),
         }
         whole = text.first().is_some_and(u8::is_ascii_alphabetic)
-            && !text.ends_with(b"\\")
+            && !String::from_utf8_lossy(text).trim_end().ends_with('\\')
             && !text.iter().any(|b| matches!(b, b'\r' | 0));
     }
     (kept, left)

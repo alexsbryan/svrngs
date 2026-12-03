@@ -152,10 +152,13 @@ fn a_line_that_is_not_exactly_one_of_the_six_is_its_person_s_and_hashed() {
 /// letter, does not end in a backslash and holds no carriage return or
 /// NUL: so not after a comment, a blank line, a section's head or an
 /// indented line either, where it is hashed, which asks its lender again
-/// and loses nothing. Planted, each watched failing: the backslash not
-/// asked (`ExecStart=/bin/x \` then `MemoryMax=1` left out); the line
-/// before not asked to begin at a letter (the comment between left it
-/// out); the carriage return not asked.
+/// and loses nothing. Nor after a line whose backslash has only blanks
+/// after it, which Podman joins to the next in a Quadlet file. Planted,
+/// each watched failing: the backslash not asked (`ExecStart=/bin/x \`
+/// then `MemoryMax=1` left out); the line before not asked to begin at a
+/// letter (the comment between left it out); the carriage return not
+/// asked; the blanks left on the line before (`Exec=serve \ ` then
+/// `MemoryMax=1` left out).
 #[test]
 fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
     let joined = [
@@ -171,6 +174,12 @@ fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
         "[Service]\nMemoryMax=1\n",
         " Nice=10\nMemoryMax=1\n",
         "\u{feff}# a note\nMemoryMax=1\n",
+        // Podman takes a line's last blanks off before it looks for the
+        // backslash, and joins the next line where systemd does not.
+        "Exec=serve \\ \nMemoryMax=1\n",
+        "Exec=serve \\\t \nMemoryMax=1\n",
+        "Exec=serve \\\u{a0}\nMemoryMax=1\n",
+        "Exec=serve \\\u{b}\u{c}\nMemoryMax=1\n",
     ];
     for body in joined {
         let (kept, left) = runs(body.as_bytes());
@@ -191,9 +200,10 @@ fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
     let (kept, left) = runs(after.as_bytes());
     assert_eq!(kept, b"ExecStart=/bin/x \\\nMemoryMax=1\n");
     assert_eq!(left, [Added::Memory]);
-    // A backslash that is not the line's last byte joins nothing.
+    // A backslash with more than blanks after it joins nothing, for
+    // either reader.
     assert_eq!(
-        runs(b"ExecStart=/bin/x \\ \nMemoryMax=1\n").1,
+        runs(b"ExecStart=/bin/x \\ --port 1\nMemoryMax=1\n").1,
         [Added::Memory]
     );
 }
