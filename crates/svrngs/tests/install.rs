@@ -677,6 +677,13 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
             String::from_utf8_lossy(&again.stderr)
         );
         let shown = shown.replace(&home.path().display().to_string(), "~");
+        // Not what the line says to a person: the stand-ins' test harness
+        // ("running 1 test") and the archive this test hands it in place
+        // of the page's download ("Using svrngs from ...").
+        let shown: String = (shown.lines())
+            .filter(|l| *l != "running 1 test" && !l.starts_with("Using svrngs from "))
+            .map(|l| format!("{l}\n"))
+            .collect();
         std::fs::create_dir_all(&pictures).unwrap();
         std::fs::write(std::path::Path::new(&pictures).join("again.txt"), shown).unwrap();
     }

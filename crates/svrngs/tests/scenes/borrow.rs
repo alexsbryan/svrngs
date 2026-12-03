@@ -416,11 +416,14 @@ async fn stops(c: &mut Cast) {
     // read until it did, or the hang guard). Counts and states, no clock:
     // how soon after the press it ended is a reading against B5's bar.
     let mut cuts = door_cuts(&c.lin, from);
-    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+    // Each opening spends some 85 of the page's proofs, and the home page
+    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
+    // 2 s, so the guard never refuses the page itself.
+    for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         if !cuts.is_empty() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
         cuts = door_cuts(&c.lin, from);
     }
     assert!(
@@ -534,14 +537,16 @@ async fn after_the_stop(c: &mut Cast) {
     eprintln!("L5: Film Club's link pasted again: said below the box and on its row");
 }
 
-/// The number written `back` words before `word` in `line`, as the usage
-/// line says each count (lent-row.js `activityDetail`): "12 requests, 1
-/// errors or unanswered; 0.01 MB received, 2.34 MB sent."
+/// The number written `back` words before `word` (or its plural, as one
+/// is said "1 error") in `line`, as the usage line says each count
+/// (lent-row.js `activityDetail`): "12 requests, 1 error or unanswered;
+/// 0.01 MB received, 2.34 MB sent."
 fn count_before(line: &str, word: &str, back: usize) -> Option<f64> {
     let words: Vec<&str> = line.split_whitespace().collect();
-    let at = words
-        .iter()
-        .position(|w| w.trim_end_matches([',', ';', '.']) == word)?;
+    let at = words.iter().position(|w| {
+        let w = w.trim_end_matches([',', ';', '.']);
+        w == word || w.strip_suffix('s') == Some(word)
+    })?;
     words.get(at.checked_sub(back)?)?.parse().ok()
 }
 
@@ -573,7 +578,10 @@ async fn usage(c: &mut Cast) {
     .await;
     let detail = "p:has-text(\"Shared HTTP activity since\")";
     let mut line = String::new();
-    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+    // Each opening spends some 85 of the page's proofs, and the home page
+    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
+    // 2 s, so the guard never refuses the page itself.
+    for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         let done = steps(
             &mut c.browsers,
             "lin",
@@ -589,14 +597,14 @@ async fn usage(c: &mut Cast) {
             .find(|l| l.starts_with("Shared HTTP activity since"))
             .unwrap_or_default()
             .to_string();
-        if count_before(&line, "errors", 1).is_some_and(|n| n >= 1.0) {
+        if count_before(&line, "error", 1).is_some_and(|n| n >= 1.0) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
     }
     eprintln!("L6: Lin's row: {line}");
-    let requests = count_before(&line, "requests", 1).unwrap_or(0.0);
-    let errors = count_before(&line, "errors", 1).unwrap_or(0.0);
+    let requests = count_before(&line, "request", 1).unwrap_or(0.0);
+    let errors = count_before(&line, "error", 1).unwrap_or(0.0);
     let sent = count_before(&line, "sent", 2).unwrap_or(0.0);
     assert!(
         errors >= 1.0,
@@ -653,7 +661,10 @@ pub(crate) async fn llama(
         .map_err(|e| format!("llama-server did not start: {e}"))?;
     let health = format!("http://127.0.0.1:{port}/health");
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
-    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+    // Each opening spends some 85 of the page's proofs, and the home page
+    // takes 4,096 an origin a minute (session.rs `PER_ORIGIN`): read every
+    // 2 s, so the guard never refuses the page itself.
+    for _ in 0..crate::people::tries(Duration::from_secs(2)) {
         if http
             .get(&health)
             .send()
