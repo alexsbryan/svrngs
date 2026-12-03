@@ -47,6 +47,11 @@ Ana opens the home page. Sam's row reads *Sam’s minecraft*, with
 
 For Factorio it's Multiplayer, then Connect to address, and paste.
 
+If your game expects a fixed port, enter it in **Local port (optional)**
+before pressing **Play**. Leave it blank to use the usual address. To
+change a port already open, press **Stop**, then enter the new one and press
+**Play**. If another program holds that port, Play says so.
+
 The address stays the same each time for that lend, so the game's saved
 server keeps working. Press **Play** again after a restart if it's off.
 

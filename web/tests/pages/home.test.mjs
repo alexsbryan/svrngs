@@ -701,8 +701,8 @@ test('each grid of the index is under the sentence its cells share, and a cell s
     'bo’s notes (k) Address',
     'your shelf (k) Address',
     'Open your page (k) It also opens your friends’ films as you, and they can see what it asks. Address',
-    'bo’s echo (k) Play',
-    'bo’s game (k) Play',
+    'bo’s echo (k) Local port (optional) Play',
+    'bo’s game (k) Local port (optional) Play',
     'your mine (k) A port this computer lends.',
   ]);
   assert.deepEqual(

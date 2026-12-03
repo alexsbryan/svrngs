@@ -1452,12 +1452,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and Axum's bounded body reader, and shares the resolver endpoint, phrase
 # check and HTTP client with publication. What remains is the short-address
 # lookup and the handoff of the reviewed invitation to Join. The cap one past.
+# The operator's +32 Rust and +9 JavaScript for fixed-port Play (2026-12-02,
+# "Raise it"). Reusing the Play store, carrier and controls leaves the
+# optional port, listener replacement and conflict handling, and one field.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 30492,
+    ".": 30524,
 
-    "js": 9184,
+    "js": 9193,
 
     "swift": 1,
 }

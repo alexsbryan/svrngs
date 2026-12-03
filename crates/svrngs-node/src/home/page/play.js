@@ -9,7 +9,7 @@
 // (lend-name.js), and each Play on with its Stop under "What acts as you"
 // (`part`, for acting.js). What has Play on that cannot be read is said
 // once, in `part`, never read as none; Play then writes it over.
-import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
+import { html, useEffect, useRef, useStore } from '../ui/view.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
@@ -20,7 +20,7 @@ import { get, post } from './routes.js?v=__VERSION__';
 /**
  * A port another computer lends, by that computer's key and the lend's
  * name, and its lender's name when it is said.
- * @typedef {{ key: string, name: string, person?: string | null }} Port
+ * @typedef {{ key: string, name: string, person?: string | null, raw?: 'tcp' | 'udp' | null, local_port?: number }} Port
  */
 
 /**
@@ -75,14 +75,13 @@ import { get, post } from './routes.js?v=__VERSION__';
  *   | { run: 'turn', n: number, l: Port, off: boolean, failed: 'refused' }} Effect
  */
 
-const answer =
-  /** @param {number} serial */
-  (serial) =>
-    /**
-     * @param {Playing[]} playing
-     * @returns {Answered}
-     */
-    (playing) => ({ type: 'answered', n: serial, plays: playing, why: `${playing.length} on` });
+/** @type {(serial: number, playing: Playing[]) => Answered} */
+const answer = (serial, playing) => ({
+  type: 'answered',
+  n: serial,
+  plays: playing,
+  why: `${playing.length} on`,
+});
 // Where a program here connects to what Play opened, copied, or why not.
 /** @param {Playing | undefined} playing */
 const copy = (playing) =>
@@ -100,10 +99,10 @@ const copy = (playing) =>
 export const PLAY = {
   states: { play: ['reading', 'read', 'unread', 'turning'] },
   io: {
-    read: ({ n: serial }) => get('/v1/play').then(answer(serial)),
-    turn: ({ n: serial, l: lend, off }) =>
+    read: async ({ n }) => answer(n, await get('/v1/play')),
+    turn: ({ n, l: lend, off }) =>
       post('/v1/play', { [off ? 'off' : 'on']: lend }).then(async (playing) => ({
-        ...answer(serial)(playing),
+        ...answer(n, playing),
         copied: off ? '' : await copy(playing.find(same(lend))),
       })),
   },
@@ -131,6 +130,9 @@ export const play = machine(
 // one (index.js), never beside each Play, of one port and of many alike.
 export const PLAYS = 'Play opens one on this computer, for a program here to connect to.';
 
+/** @param {State} state */
+const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? []));
+
 /**
  * A port's Play or Stop: the port; in "What acts as you", what is said of
  * it before its Stop; in the index, the round of its group's reads, and
@@ -147,26 +149,34 @@ export const PLAYS = 'Play opens one on this computer, for a program here to con
 // and web/tests/pages/play.test.mjs imports PLAY and `plays` from this file.
 /** @param {TurnProps} props */
 export function Turn({ l: lend, words, round, by, id }) {
+  const fixed = useRef(/** @type {HTMLInputElement | null} */ (null));
   useEffect(() => {
     if (round !== undefined) play.dispatch({ type: 'read', round });
   }, [round]);
   const state = useStore(play);
-  const open = state.at.play === 'unread' ? undefined : state.plays?.find(same(lend));
+  const open = active(state).find(same(lend));
   const said = open && `${open.said}${state.copied[keyOf(lend)] ?? ''} `;
   const before = words ? words(lend) : said;
   const Tag = words ? 'p' : 'span';
   const doing = { state: state.at.play === 'turning' ? 'busy' : 'idle' };
+  /** @type {Extract<Message, { type: 'turn' }>} */
   const turn = { type: 'turn', l: { key: lend.key, name: lend.name }, off: Boolean(open) };
+  const send = (/** @type {typeof turn} */ ask) => {
+    const port = fixed.current;
+    if (port && !port.reportValidity()) return;
+    play.dispatch(port?.value ? { ...ask, l: { ...ask.l, local_port: port.valueAsNumber } } : ask);
+  };
   const act = open ? 'Stop' : 'Play';
   const whose = `${lend.person ? `${lend.person}’s ` : ''}${lend.name}`;
   return html`
     <${Tag}>
       ${before}
+      ${lend.raw && !open && html`<label>Local port (optional) <input ref=${fixed} type="number" min="1" max="65535" aria-label=${`Local port for ${whose} (optional)`} /></label> `}
       <${Act}
         words=${act}
         doing=${doing}
         on=${turn}
-        send=${play.dispatch}
+        send=${send}
         aria=${{ 'aria-label': `${act} ${whose}`, 'aria-describedby': by, id }}
       />
       ${state.said[keyOf(lend)]}
@@ -188,9 +198,7 @@ const stop = (port) => {
  */
 export function plays(state) {
   if (state.at.play === 'unread') return [html`<p>${state.why}</p>`];
-  return (state.plays ?? []).map(
-    (port) => html`<${Turn} key=${keyOf(port)} l=${port} words=${stop} />`,
-  );
+  return active(state).map((port) => html`<${Turn} key=${keyOf(port)} l=${port} words=${stop} />`);
 }
 
 // A hook: acting.js calls it on each of its draws, so the list is drawn
