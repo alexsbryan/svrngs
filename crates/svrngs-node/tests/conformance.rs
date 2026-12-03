@@ -32,8 +32,8 @@ mod harness;
 mod load;
 #[path = "common/timing.rs"]
 mod timing;
-#[path = "common/unjudged.rs"]
-mod unjudged;
+// A claim not judged: harness.rs's, which includes it.
+use harness::unjudged;
 
 use std::path::Path;
 use std::process::Stdio;

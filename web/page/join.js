@@ -14,6 +14,7 @@ import * as store from '../store.js?v=__VERSION__';
 import { AWAY, linkRefused, posted, readable, saying, trace, wasm } from './dial.js?v=__VERSION__';
 import { NameForm } from './name-form.js?v=__VERSION__';
 import { sending } from './page.js?v=__VERSION__';
+import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Group } from '../store.js?v=__VERSION__' */
 /** @import { Io, Takes } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as Wasm from '../wasm/svrngs_web.js?v=__VERSION__' */
@@ -76,20 +77,18 @@ export const states = /** @type {const} */ ({
  * @param {Told} joining
  * @param {string} name
  */
-const redeem = (state, joining, name) =>
-  go(
-    state,
-    { join: 'redeeming' },
-    { joining },
-    /** @satisfies {Effect} */ ({
-      run: 'admit',
-      token: joining.token,
-      told: joining.told,
-      group: joining.group,
-      name,
-      failed: 'unjoined',
-    }),
-  );
+const redeem = (state, joining, name) => {
+  const { token, told, group } = joining;
+  const admit = /** @satisfies {Effect} */ ({
+    run: 'admit',
+    token,
+    told,
+    group,
+    name,
+    failed: 'unjoined',
+  });
+  return go(state, { join: 'redeeming' }, { joining }, admit);
+};
 const asks = (/** @type {State} */ state) => ['naming', 'taken'].includes(state.at.join);
 const guest = (/** @type {State} */ state) => state.at.visit === 'naming';
 /** @type {Takes<State, Message, Effect | Send>} */
@@ -99,12 +98,8 @@ export const takes = {
   join: (state, { token, kept, wants, native }) => {
     if (state.at.join !== 'unasked') return no(state, `a link is ${state.at.join} already`);
     const joining = { token, kept, wants, native };
-    return go(
-      state,
-      { join: 'asking' },
-      { joining },
-      { run: 'ask', token, native, failed: 'unjoined' },
-    );
+    const ask = /** @satisfies {Effect} */ ({ run: 'ask', token, native, failed: 'unjoined' });
+    return go(state, { join: 'asking' }, { joining }, ask);
   },
   asked: (state, { group, told }) => {
     if (state.at.join !== 'asking') return no(state, `no link is asked of, it is ${state.at.join}`);
@@ -112,12 +107,11 @@ export const takes = {
     const link = /** @type {Link} */ (state.joining);
     const known = link.kept.find((one) => one.id === group.id);
     const joining = { ...link, group, told, known };
-    if (link.native) return go(state, { join: 'naming' }, { joining });
-    if (known) {
-      const why = `this phone is in ${group.id} already, by another link`;
-      const held = sending('hold', { group: known, wants: joining.wants, joined: true, why });
-      return go(state, { join: 'joined' }, { joining }, held);
+    if (known && (!link.native || windowsSetup(state))) {
+      const hold = sending('hold', { group: known, wants: joining.wants, joined: true });
+      return go(state, { join: 'joined' }, { joining }, hold);
     }
+    if (link.native) return go(state, { join: 'naming' }, { joining, typed: group.person });
     if (group.person) return redeem(state, joining, group.person);
     return go(state, { join: 'naming' }, { joining });
   },
@@ -126,24 +120,16 @@ export const takes = {
       ? go(state, {}, { typed: value })
       : no(state, `no name is asked: the link is ${state.at.join}`),
   named: (state) => {
-    if (guest(state))
-      return go(state, {}, {}, sending('guest named', { guest: state.typed ?? '' }));
-    if (asks(state) && state.joining?.native) {
-      const { token, group } = /** @type {Told} */ (state.joining);
-      return go(
-        state,
-        { join: 'installing' },
-        {},
-        sending('offer', {
-          token,
-          name: state.typed ?? '',
-          destination: `/#group-${group.id}`,
-        }),
-      );
+    const name = state.typed ?? '';
+    if (guest(state)) return go(state, {}, {}, sending('guest named', { guest: name }));
+    if (!asks(state)) return no(state, `no name is asked: the link is ${state.at.join}`);
+    const joining = /** @type {Told} */ (state.joining);
+    const { token, group } = joining;
+    if (joining.native && !windowsSetup(state)) {
+      const offer = sending('offer', { token, name, destination: `/#group-${group.id}` });
+      return go(state, { join: 'installing' }, {}, offer);
     }
-    // A name is asked only of a link its issuer answered (`asked`).
-    if (asks(state)) return redeem(state, /** @type {Told} */ (state.joining), state.typed ?? '');
-    return no(state, `no name is asked: the link is ${state.at.join}`);
+    return redeem(state, joining, group.person ?? name);
   },
   taken: (state, { why }) => {
     if (state.at.join !== 'redeeming') return no(state, 'no name was sent');
@@ -195,19 +181,16 @@ export const view = {
   join: ({ s: state, send }) => {
     /** @type {PageMessage} */
     const on = { type: 'named' };
-    if (guest(state)) {
-      const group = 'the group you’re visiting';
-      return NameForm({ shown: true, group, value: state.typed, send, on });
-    }
+    const fields = { value: state.typed, send, on };
+    if (guest(state))
+      return NameForm({ ...fields, shown: true, group: 'the group you’re visiting' });
     return NameForm({
+      ...fields,
       shown: asks(state),
       group: state.joining?.group?.name,
       keep: !state.joining?.native && state.standalone === false,
-      native: state.joining?.native,
+      native: windowsSetup(state) && asks(state) ? 'windows' : state.joining?.native,
       why: state.why,
-      value: state.typed,
-      send,
-      on,
     });
   },
 };
@@ -243,22 +226,12 @@ async function asking(token, native) {
   const welcome = native ? JSON.parse(reply) : null;
   const told = native ? JSON.stringify(welcome.asked) : reply;
   if (native && typeof welcome.inviter !== 'string') throw saying(AWAY);
-  const group = core.believe(told);
+  const { id, name, person, maker, older } = core.believe(told);
   // An older svrngs made the group: nobody joins it now, said in its words.
-  if (group.older) throw saying(group.older);
-  const devices = group.person ? `, for ${group.person}’s devices` : '';
-  return {
-    type: 'asked',
-    told,
-    group: {
-      id: group.id,
-      name: group.name,
-      person: group.person,
-      maker: group.maker,
-      inviter: welcome?.inviter,
-    },
-    why: `the link lets into ${group.id}${devices}`,
-  };
+  if (older) throw saying(older);
+  const group = { id, name, person, maker, inviter: welcome?.inviter };
+  const devices = person ? `, for ${person}’s devices` : '';
+  return { type: 'asked', told, group, why: `the link lets into ${id}${devices}` };
 }
 /**
  * What a 409 says: someone in the group goes by the name (bash-person), so

@@ -118,6 +118,7 @@ impl Places {
 /// Write `bytes` at `path` for its owner alone: a new file is made 0600,
 /// and an old one is made so before its bytes change, so no other account
 /// ever reads what it holds.
+#[cfg(unix)]
 pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -134,10 +135,28 @@ pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Make `dir` and any folder above it that is missing 0700, and `dir`
 /// itself so if it was there already: a folder of Keeper's own.
+#[cfg(unix)]
 pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+/// Keeper keeps nothing on Windows yet (issue #6): no file is written there
+/// for its owner alone until it is, so [`private`] and [`private_dir`] refuse.
+#[cfg(not(unix))]
+fn not_here() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Unsupported, "Keeper keeps nothing on Windows yet")
+}
+
+#[cfg(not(unix))]
+pub fn private(_path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
+    Err(not_here())
+}
+
+#[cfg(not(unix))]
+pub fn private_dir(_dir: &Path) -> std::io::Result<()> {
+    Err(not_here())
 }
 
 /// What `keep` did with the card it was given.
@@ -352,8 +371,11 @@ fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError>
     private_dir(&places.data).map_err(file(&places.data))?;
     private_dir(&dir).map_err(file(&dir))?;
     let owner_only = |at: &Path| {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o600)).map_err(file(at))
+        #[cfg(unix)]
+        let made = std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+        #[cfg(not(unix))]
+        let made = Err(not_here());
+        made.map_err(file(at))
     };
     if regular_text(&previous)?.is_some() {
         owner_only(&previous)?;

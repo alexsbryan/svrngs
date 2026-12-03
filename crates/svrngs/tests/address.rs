@@ -6,7 +6,11 @@
 //! (`demo/runs/start/2026-10-13/README.md` §3 (a) 5). And another program
 //! holding that address, said in the command's words, never a new one
 //! taken in silence. The program, as a person runs it.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -500,7 +504,7 @@ fn not_svrngs_holding(
     answer: &str,
     lock: Option<&Path>,
 ) -> (Child, u16, BufReader<std::process::ChildStdout>) {
-    let script = "import fcntl, os, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nheld and fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    c.close()";
+    let script = "import os, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nif held and os.name == 'nt':\n    import msvcrt; msvcrt.locking(held.fileno(), msvcrt.LK_LOCK, 1)\nelif held:\n    import fcntl; fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    c.close()";
     let (program, rest) = before.split_first().unwrap_or((&"python3", &[]));
     let mut child = Process::new(program)
         .args(rest)
@@ -762,6 +766,8 @@ async fn asked_until_answered(dir: &Path) -> String {
 /// 588b0abc's process check found no process holding a connection svrngs
 /// hadn't taken within 100 ms, and refused svrngs as "A program of
 /// another account" (exit 1), which aborts install.sh's update.
+// Unix: kill -STOP holds svrngs starting.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn svrngs_starting_is_never_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -816,6 +822,7 @@ async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token
 /// writes what it was asked to `said`, and to a restart of svrngs, as
 /// `svrngs restart` asks it, runs `then`; asked for the unit systemd knows,
 /// it knows none, a package's being nothing a test's home has.
+#[cfg(unix)]
 fn restarting(stubs: &Path, then: &str) {
     use std::os::unix::fs::PermissionsExt;
     let said = stubs.join("said");
@@ -894,6 +901,7 @@ fn kept_by_login(home: &Path, dir: &Path) {
 /// over the data dir, at its address. Planted, watched failing: dd2efe63
 /// refused, "the svrngs running here is older than this command: run
 /// `svrngs restart`", and asked for no restart.
+#[cfg(unix)]
 #[test]
 fn an_older_svrngs_is_restarted_once_then_asked() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -943,6 +951,7 @@ fn an_older_svrngs_is_restarted_once_then_asked() {
 /// over it, and the command restarts nothing, sends none of the token and
 /// says something other than svrngs answers there (exit 1). Planted,
 /// watched failing: 4ece5ae5 restarted svrngs for it.
+#[cfg(unix)]
 #[test]
 fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -975,6 +984,7 @@ fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
 /// failing: 4ece5ae5 restarted the login service's svrngs; 0ba18ef9 said
 /// "cannot read or keep this computer's token" with no token, and "stop
 /// that svrngs where it runs (Ctrl-C)" with one.
+#[cfg(unix)]
 #[test]
 fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
     for token in [true, false] {
@@ -1012,6 +1022,7 @@ fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
 /// sends none of the token, and says so (exit 3). Planted, watched failing:
 /// 96ea3da7 read any failure to take the lock as an older svrngs holding
 /// it, and asked for a restart.
+#[cfg(unix)]
 #[test]
 fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
     let (dir, stubs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1051,10 +1062,12 @@ fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     let path = dir.path().join("lock");
     let looked = std::fs::File::create(&path).unwrap();
     looked.try_lock().unwrap();
-    // The look ends between the start's two tries: a state, not a race
-    // of two sleeps.
+    // A concurrent Unix spawn can inherit the open description until exec.
+    // Keep a duplicate to exercise that case without racing two processes.
+    #[cfg(unix)]
+    let _inherited = looked.try_clone().unwrap();
     let file = std::fs::File::open(&path).unwrap();
-    let claimed = cli::claim_file(path, file, || drop(looked));
+    let claimed = cli::claim_file(path, file, || looked.unlock().unwrap());
     assert!(
         claimed.is_ok(),
         "{:?}",
@@ -1097,6 +1110,8 @@ async fn a_data_dir_with_no_token_is_svrngs_not_running_and_nothing_is_asked() {
 /// terminal, waits for it to answer as this build, and gives the open
 /// alone, one line. Planted, watched failing: 0ba18ef9 said "svrngs is not
 /// running on this computer: start it, then run this again" (exit 3).
+// Unix: lsof finds the svrngs it started, and kill stops it.
+#[cfg(unix)]
 #[test]
 fn open_starts_svrngs_where_none_runs_and_opens_it() {
     let (dir, program) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1142,6 +1157,8 @@ fn holding(dir: &Path) -> String {
 /// end the second. Planted, watched failing: the stop route served without
 /// the token (record_api.rs, every record route); the restart starting
 /// svrngs without waiting for the lock.
+// Unix: lsof finds the svrngs it started, and kill stops it.
+#[cfg(unix)]
 #[test]
 fn restart_stops_svrngs_started_by_hand_and_starts_this_one() {
     let (dir, program) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1342,6 +1359,8 @@ fn newer_svrngs_here(build: &'static str) -> (u16, std::sync::mpsc::Receiver<Str
 /// watched failing: the releases compared as text (1.100.0 restarted once
 /// and refused as Unrestarted), the Newer check skipped (the same for
 /// 99.0.0), and api.rs `proven` taking any build's proof (asked as you).
+// `restarting`'s launchctl and systemctl, as the tests above.
+#[cfg(unix)]
 #[test]
 fn a_newer_svrngs_running_is_asked_nothing_and_nothing_restarts() {
     for build in ["99.0.0", "1.100.0"] {

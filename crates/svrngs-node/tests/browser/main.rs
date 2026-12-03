@@ -54,8 +54,7 @@ mod playback;
 // The page's direct path (webrtc-page): a film over the window's channel.
 mod webrtc_page;
 // A claim not judged, said as scripts/check.sh `step` reads it.
-#[path = "../common/unjudged.rs"]
-mod unjudged;
+use harness::unjudged;
 // How long a thing took, a reading; how long a test waits, a hang guard.
 #[path = "../common/timing.rs"]
 mod timing;
@@ -1687,7 +1686,8 @@ in_chromium!(
     /// The group's link on a computer (v1-onboarding (c); DESIGN §7): the
     /// page offers the one line that gets svrngs, composed from the
     /// link's `#` part, and a button that copies it, which puts it on the
-    /// clipboard; on a phone it offers none. No request either page makes,
+    /// clipboard. On Windows an unsigned site offers no command, and on a
+    /// phone it offers none. No request these pages make,
     /// the worker's and the relay's included, carries the token, and the
     /// page host's answer to `/` previews the link as an invitation,
     /// naming no group. The link here lets nobody in, so each page settles
@@ -1720,6 +1720,7 @@ async fn the_page_offers_a_computer_one_line_and_sends_the_token_nowhere(engine:
     assert_eq!(computer["button"], "Copied", "{computer:#}");
     assert_eq!(computer["written"], line, "{computer:#}");
     assert_eq!(computer["copied"], line, "{computer:#}");
+    assert_eq!(seen["windows"]["offered"], false, "{:#}", seen["windows"]);
     assert_eq!(seen["phone"]["offered"], false, "{:#}", seen["phone"]);
     let requests = seen["requests"].as_array().unwrap();
     eprintln!(
@@ -2309,6 +2310,10 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let ada = node(ada_dir.path(), &relay, &signing(7)).await;
     let bo = standing(bo_dir.path(), &relay, &ada, 7, "bo").await;
     let row = |port: u16| format!("#running li:has-text('localhost:{port}')");
+    // Kept running where a Keeper runs (plan/words.rs `shared_while`: Linux
+    // and the Mac), and offered only there: Windows has none yet, and its
+    // run waited for the offer (run 46596187921).
+    let keeps = cfg!(any(target_os = "linux", target_os = "macos"));
     let press = |port: u16| json!([format!("{} button", row(port)), null, true]);
     let fill = |port: u16, n: &str, v: &str| json!([format!("{} input[name={n}]", row(port)), v]);
     // A person ticks who can open it before lending it (SCOPE_PARALLEL.md:
@@ -2335,7 +2340,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
             // row, by its fold's name, offers to keep it running: lent by
             // hand, it is shared only while it runs (plan/words.rs
             // `shared_while`).
-            "after": ["#lent li:has(> details[aria-label='chores'])", "Keep it running"],
+            "after": ["#lent li:has(> details[aria-label='chores'])", if keeps { "Keep it running" } else { "chores: lent to " }],
             "text": true,
         }),
     )
@@ -2397,8 +2402,11 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         "jellyfin and chores each say they are lent: {seen:#}"
     );
     let page = seen["text"].as_str().unwrap_or_default();
+    // The command's words, `svrngs share <port>`: not "svrngs shares", which
+    // Windows's word on keeping it running says (plan/words.rs
+    // `RUN_NOT_HERE`; run 46627990209).
     assert!(
-        !page.contains("svrngs share"),
+        !page.contains("svrngs share "),
         "the terminal's line is gone:\n{page}"
     );
     assert!(
@@ -2406,10 +2414,11 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         "a found row runs nothing; its lend's row offers that:\n{page}"
     );
     let offered = seen["later"][0].as_str().unwrap_or_default();
+    let keep =
+        "can open it only while it’s running. svrngs can keep it running, even after a restart.";
     assert!(
-        offered.starts_with("chores: lent to ")
-            && offered.contains("can open it only while it’s running. svrngs can keep it running, even after a restart."),
-        "chores' row offers to keep it running:\n{seen:#}"
+        offered.starts_with("chores: lent to ") && offered.contains(keep) == keeps,
+        "chores' row offers to keep it running where a Keeper runs, and only there:\n{seen:#}"
     );
     for lent in ["jellyfin", "chores"] {
         assert!(

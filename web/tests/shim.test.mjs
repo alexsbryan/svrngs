@@ -23,6 +23,8 @@ const ports = [];
 // shim transfers with `{webrtc: 'here'}`, which the worker's `direct` then
 // drives. The offer the window sends back arrives here.
 let webrtc = null;
+// Everything the shim posts the worker, in order, each with its port.
+const told = [];
 // The elements the shim appends to the page, in order.
 const appended = [];
 // What the page's own `fetch` answers, replaced by each test.
@@ -34,6 +36,7 @@ Object.defineProperty(globalThis, 'navigator', {
     serviceWorker: {
       controller: {
         postMessage: (asked, [port]) => {
+          told.push({ asked, port });
           if (asked.socket) ports.push(port);
           if (asked.webrtc === 'here') webrtc = port;
         },
@@ -238,4 +241,24 @@ test('a gathering that never completes still sends its offer after 3 s', async (
   } finally {
     webrtc.close();
   }
+});
+
+// A browser with no RTCPeerConnection (Firefox with WebRTC off, Playwright's
+// WebKit on Windows) announces `none`, so its lend stays relayed (lend.js
+// `directAsked`). Watched failing before the guard: the shim announced
+// `here`, whose ask then reaches `new RTCPeerConnection` and throws, as
+// WebKit's did on Windows (run 46550434905).
+test('a browser with no RTCPeerConnection announces none', () => {
+  const had = globalThis.RTCPeerConnection;
+  delete globalThis.RTCPeerConnection;
+  told.length = 0;
+  runInThisContext(readFileSync(new URL('../shim.js', import.meta.url), 'utf8'));
+  globalThis.RTCPeerConnection = had;
+  const direct = told.filter(({ asked }) => asked.webrtc);
+  // Its port closed, or this file's process never ends.
+  for (const { port } of direct) port.close();
+  assert.deepEqual(
+    direct.map(({ asked }) => asked),
+    [{ webrtc: 'none', label: 'lend' }],
+  );
 });

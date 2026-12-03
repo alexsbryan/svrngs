@@ -22,7 +22,8 @@
 //                                               wait for `until`
 //     {"pick": re, "at"?: selector, "until"?: re}
 //                                               as `click`, the button's
-//                                               words matching `re`
+//                                               words matching `re`; `{time}` in
+//                                               `until` is the time on the button
 //     {"unfold": selector}                      open the <details> it names,
 //                                               by its summary, if it is shut
 //     {"check": selector}                       tick it
@@ -120,11 +121,14 @@ async function step(person, s) {
   if (s.gone) return until(page, s.gone, s.within, true);
   if (s.click || s.pick) {
     const name = s.click ?? new RegExp(s.pick);
-    await inside(page, s)
+    const button = inside(page, s)
       .getByRole('button', { name, exact: s.click !== undefined })
-      .first()
-      .click({ timeout: HANG_GUARD_MS });
-    if (s.until) return until(page, s.until, s.within);
+      .first();
+    const after = s.until?.includes('{time}')
+      ? s.until.replace('{time}', RegExp.escape((await button.innerText()).slice('Until '.length)))
+      : s.until;
+    await button.click({ timeout: HANG_GUARD_MS });
+    if (after) return until(page, after, s.within);
     return;
   }
   if (s.unfold) {

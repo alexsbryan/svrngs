@@ -45,6 +45,30 @@ fn kept_member() {
 /// running.
 struct Member(Child);
 
+/// `member` stopped by `sig`: on Unix by `kill`; on Windows TERM is
+/// Ctrl-Break to its process group, which the node waits on as SIGTERM
+/// (node.rs `asked_to_stop`), and KILL is TerminateProcess, `Child::kill`,
+/// as Task Scheduler's End and a logoff stop it.
+fn stop(member: &mut Member, sig: &str) {
+    #[cfg(windows)]
+    if sig == "TERM" {
+        use windows_sys::Win32::System::Console::{GenerateConsoleCtrlEvent, CTRL_BREAK_EVENT};
+        // SAFETY: it takes no pointer; a refusal answers 0.
+        let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, member.0.id()) };
+        assert_ne!(sent, 0, "Ctrl-Break: {}", std::io::Error::last_os_error());
+    } else {
+        member.0.kill().unwrap();
+    }
+    #[cfg(not(windows))]
+    {
+        let pid = member.0.id().to_string();
+        let kill = Command::new("kill")
+            .args([&format!("-{sig}"), &pid])
+            .status();
+        assert!(kill.unwrap().success());
+    }
+}
+
 impl Drop for Member {
     fn drop(&mut self) {
         self.0.kill().ok();
@@ -89,8 +113,12 @@ async fn spawn(dir: &Path, me: usize) -> (Member, Addr) {
         .append(true)
         .open(dir.join("log"))
         .unwrap();
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    // A process group of its own, so Ctrl-Break reaches it alone (`stop`).
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x200);
     let child = Member(
-        Command::new(std::env::current_exe().unwrap())
+        command
             .args(["--exact", "kept_member", "--ignored", "--nocapture"])
             .env("PERF_DIR", dir)
             .env("PERF_ME", me.to_string())
@@ -261,11 +289,7 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
 
     let mut said = Vec::new();
     for sig in ["TERM", "KILL"] {
-        let pid = ana.0.id().to_string();
-        let kill = Command::new("kill")
-            .args([&format!("-{sig}"), &pid])
-            .status();
-        assert!(kill.unwrap().success());
+        stop(&mut ana, sig);
         ana.0.wait().unwrap();
         (ana, ana_addr) = spawn(&ana_dir, 0).await;
         tell(
@@ -303,7 +327,8 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
 /// is not answered in time — now a WARNING on that line, about 15 s
 /// against 3 s, not a failure: syp-5's S3, Ana dialling Ben's last process
 /// (`demo/runs/syp/2026-10-10/rerun/README.md` §6, item 3). The failure
-/// says the addresses Cy's iroh holds for Ana.
+/// says the addresses Cy's iroh holds for Ana. On Windows the stop is
+/// Ctrl-Break (`stop`).
 #[tokio::test]
 async fn a_member_restarted_is_answered_at_once() {
     let root = tempfile::tempdir().unwrap();
@@ -353,12 +378,10 @@ async fn a_member_restarted_is_answered_at_once() {
     }
     assert_eq!(before, Ok(40_000), "Cy holds a path to Ana's first process");
 
-    let pid = ana.0.id().to_string();
-    let kill = Command::new("kill").args(["-TERM", &pid]).status();
-    assert!(kill.unwrap().success());
+    let mut ana = ana;
+    stop(&mut ana, "TERM");
     // Its own exit waited on, as syp-5's driver waits (sy run.py:39):
     // dropped now, it is killed outright, mid-close.
-    let mut ana = ana;
     ana.0.wait().unwrap();
     drop(ana);
     let (ana, ana_addr) = spawn(&ana_dir, 0).await;

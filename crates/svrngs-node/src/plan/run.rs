@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use super::words::{self, RUN_UNREAD};
+use super::words::{self, RUN_NOT_HERE, RUN_UNREAD};
 use super::{
     plan, step, Availability, Done, Event, Method, Nature, Plan, Return, RunView, Runs, State,
     Terms,
@@ -44,10 +44,17 @@ pub fn replaced(ran: &Option<(PathBuf, (u64, u64))>) -> bool {
     })
 }
 
+/// The file at `exe`, by device and inode; none on Windows, where no
+/// package installs svrngs (update.rs `packaged`), so none is asked.
+#[cfg(unix)]
 fn on_disk(exe: &Path) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt as _;
     let file = std::fs::metadata(exe).ok()?;
     Some((file.dev(), file.ino()))
+}
+#[cfg(not(unix))]
+fn on_disk(_: &Path) -> Option<(u64, u64)> {
+    None
 }
 
 /// Run is local only; it takes no share witness or access terms. It keeps
@@ -72,6 +79,10 @@ pub(crate) async fn keeper<'a>(
     view: &RunView,
     args: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<u8>, String> {
+    if cfg!(windows) {
+        tracing::debug!(target: "plan", ?view, "plan: no Keeper runs on Windows yet, so none is asked");
+        return Err(RUN_NOT_HERE.into());
+    }
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err(RUN_UNREAD.into());
     }

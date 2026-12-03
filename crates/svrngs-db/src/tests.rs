@@ -44,8 +44,11 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         close(restored).unwrap();
         // As a restore does before its moves: the live file's WAL folded in.
         db.conn().execute_batch("PRAGMA journal_mode=DELETE").unwrap();
-        for (step, from, to) in moves(&path, &copy, &old).into_iter().take(made) {
-            step(from, to).unwrap();
+        // Windows moves no file SQLite holds open, so a restore closes it first.
+        #[cfg(windows)]
+        db.conn().open.shut();
+        for (n, (step, from, to)) in moves(&path, &copy, &old).into_iter().take(made).enumerate() {
+            step(from, to).unwrap_or_else(|e| panic!("move {n}, {} to {}: {e}", from.display(), to.display()));
         }
         drop((db, states));
         let states = States::new(dir.path(), SigningKey::from_bytes(&[1; 32]));
@@ -54,7 +57,8 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
         let cards = |db: &Db| db.read("SELECT id, title FROM cards", &[]).unwrap()["rows"].clone();
         assert_eq!(cards(&db), card, "after {made} moves");
         let wider = format!("{CARDS}\nCREATE INDEX cards_title ON cards (title);");
-        states.widen(&db, &wider).unwrap();
+        let widened = states.widen(&db, &wider);
+        widened.unwrap_or_else(|e| panic!("the restore after {made} moves: {e:?}"));
         assert_eq!(cards(&db), card, "after {made} moves and a restore");
     }
 }

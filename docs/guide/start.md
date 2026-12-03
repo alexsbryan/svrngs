@@ -47,8 +47,19 @@ In this guide, `svrngs` in a command means `~/.local/bin/svrngs`. In a new
 terminal window the short name works; if it says *command not found*,
 type the long one.
 
-There is no Windows build yet. On Windows, join a group in the browser,
-the way a phone does (below).
+### Set up Windows x64
+
+Open `https://group.svrnme.sh/` and choose **Copy Windows setup command**.
+Open PowerShell from Start, paste the command, and press Enter. It checks
+the download against the release checksum, installs for your Windows account,
+and opens your svrngs home page. Choose **Make a group**. No GitHub account
+or administrator access is needed. If Windows blocks the preview or setup
+isn’t offered, you can still join a friend's invitation in your browser.
+
+svrngs starts when you sign in. Find **svrngs** in Start to reopen your
+home page. Shared files open in File Explorer. **Folder location** shows
+the path for each group. By default, groups are in `%USERPROFILE%\svrngs`
+and svrngs keeps its data in `%USERPROFILE%\.svrngs`.
 
 ## Make a group
 
@@ -95,9 +106,14 @@ Then Bo's home page opens, with Lab on it. svrngs names you by the name
 your computer knows you by. To choose another, add `--as` and your name to
 the end of the line, after the link: `... '<the link>' --as 'Bo'`.
 
-Below the line, the page also has a name box and **Join**. That joins the
-browser, the way a phone does, not the computer. On a Mac or Linux
-computer, use the line.
+On Windows, open the link or short address and enter your name. Choose
+**Copy Windows setup command**, paste it into PowerShell, and press Enter.
+The command carries the invitation. svrngs opens **Welcome to Lab** with
+**Open shared files**; running the same command again keeps your membership.
+
+The invitation page's own name box and **Join** join in the browser.
+Use that option if you want to open the group's apps without setting up
+the computer. It won't put the group's shared files on your disk.
 
 ### Already have svrngs? Join from your home page
 
@@ -165,6 +181,9 @@ stay where they were. If the update doesn't finish, read the reason and
 press **Try again** when you're ready. If a package manager installed
 svrngs, update it through that package manager instead.
 
+On Windows, you can also update and restart from PowerShell:
+`& "$env:LOCALAPPDATA\svrngs\svrngs.exe" update`.
+
 ## Uninstall
 
 To remove svrngs and keep your data in `~/.svrngs`, run:
@@ -172,6 +191,12 @@ To remove svrngs and keep your data in `~/.svrngs`, run:
 ```sh
 curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- --uninstall
 ```
+
+On Windows, stop and remove the **svrngs-…** task for your account in Task
+Scheduler. Remove the svrngs shortcut from the Start menu (`shell:programs`
+in File Explorer).
+Remove `%LOCALAPPDATA%\svrngs` to remove the program. Your data and shared
+files are in the separate folders described above.
 
 ## Next
 

@@ -91,11 +91,8 @@
         );
       });
       const name = pair.slice(0, equals).trim();
-      if (gone) {
-        jar.delete(name);
-      } else {
-        jar.set(name, pair.slice(equals + 1).trim());
-      }
+      if (gone) jar.delete(name);
+      else jar.set(name, pair.slice(equals + 1).trim());
       worker()?.postMessage({ cookie: String(line) });
     },
   });
@@ -314,8 +311,12 @@
           : port1.postMessage({ datagram: data }, [data]);
     };
     // The lend this page is of, as the worker named it on this script's
-    // address (`l`): the worker answers the announcement for that lend.
-    worker()?.postMessage({ webrtc: 'here', label: me.searchParams.get('l') }, [port2]);
+    // address (`l`): the worker answers the announcement for that lend. A
+    // browser with no RTCPeerConnection (Firefox with WebRTC off; Playwright's
+    // WebKit on Windows) says `none`, and its lend stays relayed (lend.js
+    // `directAsked`), where the worker's ask would throw here.
+    const webrtc = typeof RTCPeerConnection === 'function' ? 'here' : 'none';
+    worker()?.postMessage({ webrtc, label: me.searchParams.get('l') }, [port2]);
   }
 
   // The app's own worker, in a realm of its own (session.js `registered`).

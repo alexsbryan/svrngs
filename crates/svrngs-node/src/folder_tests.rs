@@ -169,3 +169,12 @@ fn an_app_says_its_own_name_and_line_as_plain_text_in_bounds() {
         serde_json::json!({ "name": "Money", "words": words })
     );
 }
+
+/// A path the walk finds is named by `/` on every system: on Windows the
+/// join below is `apps\Board\app.js`, which no folder carries.
+#[test]
+fn a_walked_path_is_named_by_slashes_everywhere() {
+    let rel = Path::new("apps").join("Board").join("app.js");
+    assert_eq!(as_synced(&rel), "apps/Board/app.js");
+    assert!(svrngs_core::SyncPath::parse(&as_synced(&rel)).is_ok());
+}

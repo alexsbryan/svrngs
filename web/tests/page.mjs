@@ -93,7 +93,10 @@ export const PAGE_HOST = 'group.svrnme.example.com';
 export const pageAt = (server) => `https://${PAGE_HOST}:${server.address().port}/`;
 export const appAt = (label, port) => `https://${label}.${PAGE_HOST}:${port}`;
 export const inApp = (url) => url.hostname.endsWith(`.${PAGE_HOST}`);
-const TLS = new URL('../../target/tls/', import.meta.url).pathname;
+// A path, on Windows too, where a URL's pathname is `/D:/…` and mkdir made
+// `D:\D:\…`, ending the run's browsers.mjs at its first page (run 46516120345).
+// Leave cached certificates with explicit curve parameters behind.
+const TLS = fileURLToPath(new URL('../../target/tls/named-curve/', import.meta.url));
 
 // The certificate the proxy ends TLS with, made once a checkout by openssl,
 // which macOS and every Linux carry, in a directory of its own put in
@@ -120,6 +123,9 @@ export function certified() {
           'ec',
           '-pkeyopt',
           'ec_paramgen_curve:P-256',
+          // Apple's LibreSSL defaults to explicit parameters, refused by browsers.
+          '-pkeyopt',
+          'ec_param_enc:named_curve',
           '-nodes',
           '-days',
           '3650',
@@ -261,7 +267,9 @@ export function serve(dir, { worker, port = 0, policy } = {}) {
       policy !== 'production' && new URL(`http://${req.headers.host}`).hostname.endsWith(PAGE_HOST);
     try {
       let body = await readFile(file);
-      if (/\/(index|404)\.html$/.test(file) && policy !== 'production')
+      // `file` is the system's path: `D:\…\index.html` on Windows, where a
+      // `/` alone served the page unallowed (run 46550434905).
+      if (/[\\/](index|404)\.html$/.test(file) && policy !== 'production')
         body = tests(body, upgraded);
       if (worker && path === '/lend.js') body = `${worker}\n${body}`;
       const own = res.getHeader('content-security-policy');
@@ -335,7 +343,7 @@ function longPage() {
 // context keeps what the page stores there, so a browser closed and
 // launched again on it finds the page's store and worker as a phone's
 // does when it opens the browser again. With `device`, one of
-// Playwright's by name, the engine is that device in place of its own
+// Playwright's by name or a descriptor, the engine is that device in place of its own
 // (Demo B's Android phones: Chromium as a Pixel 7). With `args`, the
 // browser's own flags (arch-peer (a): Chromium told a page is public).
 // `unopened`: a context svrngs opened no host in, as a browser no open
@@ -383,7 +391,7 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
     process.exit(3);
   }
   const named = as ?? ENGINES[engine];
-  const device = named ? pw.devices[named] : {};
+  const device = typeof named === 'object' ? (named ?? {}) : named ? pw.devices[named] : {};
   let made;
   try {
     const flags = engine === 'chromium' ? [...IGNORING, ...(args ?? [])] : args;

@@ -381,7 +381,10 @@ impl States {
     /// holder of `db`, a page's subscription among them, has the new file at
     /// its next ask, told it changed. On any failure before the copy opens
     /// in the file's place, the old file stays, open as it was, and the copy
-    /// goes: `db` never holds no connection.
+    /// goes: `db` never holds no connection outside its lock. Windows renames
+    /// no file a handle holds open without `FILE_SHARE_DELETE`, as SQLite's
+    /// VFS opens its files, so there the live connection closes for the moves
+    /// and opens again on the old file where the copy doesn't open.
     fn restored(&self, db: &Db, change: impl FnOnce(&Connection) -> Result<(), Refused>) -> Result<(), Refused> {
         let mut live = db.conn();
         let (names, path) = (
@@ -417,8 +420,13 @@ impl States {
         let moved = made.and_then(|()| {
             live.execute_batch("PRAGMA journal_mode=DELETE").map_err(fault)?;
             let _ = std::fs::remove_file(&old);
+            #[cfg(windows)]
+            live.open.shut();
             let mut moves = moves(&path, &copy, &old).into_iter();
-            moves.try_for_each(|(step, from, to)| step(from, to)).map_err(fault)
+            // Each refusal names its move: Windows denies one (issue #6).
+            moves.try_for_each(|(step, from, to)| {
+                step(from, to).map_err(|e| fault(format!("{} to {}: {e}", from.display(), to.display())))
+            })
         });
         let swapped = moved
             .clone()
@@ -431,6 +439,13 @@ impl States {
                 let _ = std::fs::rename(&old, &path);
             }
             let _ = std::fs::remove_file(&copy);
+            #[cfg(windows)]
+            if live.open.0.is_none() {
+                match Db::open(&path, names, (None, false), self.key.clone()) {
+                    Ok(again) => *live = again.live.into_inner().expect("a lock just made"),
+                    Err(e) => tracing::error!(target: "state", %e, "state: a database's old file did not open again after its restore failed, so its next statement stops svrngs"),
+                }
+            }
         })?;
         let _ = std::fs::remove_file(&old);
         (db.synced).store(new.synced.load(Relaxed), Relaxed);
@@ -569,6 +584,16 @@ impl std::ops::DerefMut for Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
+        self.shut();
+    }
+}
+
+impl Open {
+    /// Its connection closed now, as it drops. Taken out and dropped bare it
+    /// never closes: cr-sqlite's statements hold it, and its file stays open,
+    /// which on Windows no restore's move renames over (issue #6, run
+    /// 46488398752: `board.db.new to board.db: Access is denied`).
+    pub(crate) fn shut(&mut self) {
         let Some(conn) = self.0.take() else { return };
         let path = conn.path().unwrap_or_default().to_owned();
         let closed = close(conn);
@@ -1031,12 +1056,19 @@ fn new_tables(conn: &mut Connection, (schema, root): (&str, bool), names: (&str,
 /// the filesystem keeps one, so a copy, a restore that makes a new file or a
 /// move is a file of its own. A file overwritten in place, a disk's clone or
 /// a rolled-back snapshot keeps both, and is found by what it writes
-/// (`sync.rs`, `take`).
+/// (`sync.rs`, `take`). Windows's inode is the volume's serial and the
+/// file's index on it, which std keeps unstable (`windows_by_handle`): a
+/// copy is a new index, a rename on the volume, as svrngs swaps one in, not.
 fn identity(path: &Path) -> Result<String, Refused> {
-    use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::metadata(path).map_err(fault)?;
     let born = meta.created().map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default());
-    Ok(format!("{}:{}", meta.ino(), born.unwrap_or_default().as_nanos()))
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(&meta).to_string();
+    #[cfg(windows)]
+    let inode = winapi_util::file::information(&std::fs::File::open(path).map_err(fault)?)
+        .map(|f| format!("{}-{}", f.volume_serial_number(), f.file_index()))
+        .map_err(fault)?;
+    Ok(format!("{inode}:{}", born.unwrap_or_default().as_nanos()))
 }
 
 /// A nonce for a database made, or made again, drawn where it is made.

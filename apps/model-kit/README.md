@@ -14,6 +14,10 @@ agent, say what they want, and the agent writes the program.
 The story, and the steps for each person in it, are in the guide:
 [Host a set of models with friends, and build on them](../../docs/guide/models.md#host-a-set-of-models-with-friends-and-build-on-them).
 
+For **voice**, lend the page on port 8113 after starting the model on 8103.
+The page works in a phone browser and carries the same `/v1/audio/speech`
+API for programs. The exact lines are in [kit.md](kit.md#voice).
+
 It's made to copy and bend. Swap a model, add or drop a job, or write a kit
 for 16 GB laptops. Pantry doesn't change: the kit only adds words to what
 your friends' programs already list.
@@ -21,13 +25,25 @@ your friends' programs already list.
 ## Host a job
 
 Open `kit.md` and pick a job your computer can hold: each section says what
-it needs. Paste its two lines into a terminal. Line 1 downloads the program
-and the model, checks that each file is the one the kit means (by its
-sha256), and prints `OK`, or `FAILED` beside the file that isn't. Already
-have the model? Skip line 1 and put your file's path in line 2. Line 2
-starts it with `svrngs keep`, so it keeps running after a restart. Then, on
-your home page, press **Look for programs running on this computer**, and
-lend it to your group under the job's name ([lend.md](../../docs/guide/lend.md)).
+it needs. Paste its setup and run commands into a terminal. The download
+command gets the program and the model, checks each file's sha256, and
+prints `OK` or `FAILED`. Already have a model? Use its path in the
+`svrngs run` command, which keeps the job running after a restart. From
+svrngs's source folder, check the port you will lend:
+
+    node apps/model-kit/check-local.mjs embed http://127.0.0.1:8101
+
+Use the chosen job and port for each section. It asks `/v1/models`, sends
+one real request of that job's kind, and checks the browser root when the
+kit says **Open: page**. It uses the listed model id, including after a
+model swap. Then, on your home page, press **Look for programs running on
+this computer** and lend it to your group under the job's name
+([lend.md](../../docs/guide/lend.md)).
+
+For each job marked **Open: address** in the kit, tick **For programs**
+after lending it. Friends see its address first and can press **Play** for
+programs. For jobs marked **Open: page**, open the shared page on a phone
+and make a real request. Each section's **Open** field makes that choice.
 
 What your friends send it goes to your computer and nowhere else.
 
@@ -51,8 +67,22 @@ and one of:
   running, but the request failed;
 - **asleep**: the computer didn't answer.
 
-Beside each it prints what the kit says the model is good and bad at. A
-model the kit doesn't name is shown as **not in the kit**, with no
+It prints each job's **Open** choice beside that result. This checks the
+API, not the browser. After changing a model file, run it again. If a
+server lists one new model id, the page probes that id under the lend's job
+name and says **listed id differs from kit**. With several new ids, it
+reports **could-not-judge** and names them; set **Listed as** in the kit to
+the intended id before probing. It leaves out the suggested model's
+quality claims. Programs should select the id now returned by
+`GET /v1/models`;
+an old stored id may stop routing. A model that keeps the same id can still
+change its output, so recheck application behavior and rebuild stored
+embeddings when their model changes.
+
+Beside each matching id it prints what the kit suggests the model is good
+and bad at, marked **host file unknown**: an alias cannot prove which
+weight the host loaded. A model the kit doesn't name is shown as
+**not in the kit**, with no
 description and no request. The page ends with the jobs nobody lists now.
 
 ## Build on it
@@ -76,7 +106,8 @@ Copy `apps/model-kit/` and edit `kit.md`. A section is a job: its heading is
 the id its server lists (llama-server's `--alias` sets it), or a
 **Listed as** line names it when the server picks its own. **Kind** is one
 of `chat`, `embeddings`, `transcription`, `speech`, `images` or
-`decisions`, and says which request `describe` sends. Pin every file by its
+`decisions`, and says which request `describe` sends. **Open** is `page` or
+`address` and says what a friend sees first. Pin every file by its
 revision and sha256, and say what the model is bad at as plainly as what
 it's good at: an agent plans from those words.
 

@@ -718,7 +718,7 @@ async fn change_end(c: &mut Cast) {
         json!([
             { "unfold": CHANGE },
             { "fill": format!("{CHANGE} input[name=until]"), "value": typed },
-            { "pick": "^Until (tomorrow at )?\\d", "at": CHANGE, "until": "You’re using it\\. Sharing is paused until " },
+            { "pick": "^Until (tomorrow at )?\\d", "at": CHANGE, "until": "You’re using it\\. Sharing is paused until {time}\\." },
             { "shot": "lin-change", "say": "Lin changes the end time. Sharing stays paused, until the time she picked.", "at": ROW },
         ]),
     )
@@ -1126,8 +1126,15 @@ async fn film_night(c: &mut Cast) {
             { "unfold": jhold },
             { "wait": exact(effect) },
             { "shot": "lin-film-night", "say": "Film night: Lin wants her Jellyfin for herself. Sharing will pause, the page says first.", "at": jhold },
-            { "click": "Until I’m done", "at": jhold, "until": exact("You’re using it. Sharing is paused until you’re done.") },
         ]),
+    )
+    .await;
+    // Sam can get a `using` answer before Lin's browser shows confirmation.
+    let pressed_at = now() * 1000.0;
+    steps(
+        &mut c.browsers,
+        "lin",
+        json!([{ "click": "Until I’m done", "at": jhold, "until": exact("You’re using it. Sharing is paused until you’re done.") }]),
     )
     .await;
     let held_at = now();
@@ -1140,7 +1147,7 @@ async fn film_night(c: &mut Cast) {
         let net = film_net(&mut c.browsers, "sam", &two).await;
         let stopped_at = net.iter().find(|e| {
             let sent = e["sent"].as_f64().unwrap_or(0.0);
-            let refused = e["status"] == 503 && e["refused"] == "using" && sent > sent_after;
+            let refused = e["status"] == 503 && e["refused"] == "using" && sent >= pressed_at;
             let cut = e.get("failed").is_some() && e["at"].as_f64().unwrap_or(0.0) >= due;
             refused || cut
         });

@@ -847,7 +847,14 @@ fn a_change_let_go_is_never_held_by_a_program_starting_at_the_time() {
         let (started, done) = (started.clone(), done.clone());
         move || {
             while !done.load(Ordering::Relaxed) {
-                std::process::Command::new("/usr/bin/true")
+                // Windows has no /usr/bin/true; cmd's `exit` is as quick.
+                let (program, args): (&str, &[&str]) = if cfg!(windows) {
+                    ("cmd", &["/c", "exit"])
+                } else {
+                    ("/usr/bin/true", &[])
+                };
+                std::process::Command::new(program)
+                    .args(args)
                     .status()
                     .unwrap();
                 started.fetch_add(1, Ordering::Relaxed);
@@ -855,7 +862,8 @@ fn a_change_let_go_is_never_held_by_a_program_starting_at_the_time() {
         }
     });
     let mut changes = 0;
-    while changes < 100 || started.load(Ordering::Relaxed) < 100 {
+    // Until the starter stops too: its panic is this test's, never a hang.
+    while (changes < 100 || started.load(Ordering::Relaxed) < 100) && !starting.is_finished() {
         let changed =
             declare(root.path(), &pad, None).and_then(|()| withdraw(root.path(), &pad.name));
         assert!(changed.is_ok(), "change {changes}: {changed:?}");

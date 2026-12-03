@@ -18,10 +18,14 @@ const args = JSON.parse(process.argv[2]);
 const server = await serve(args.site);
 const origin = pageAt(server);
 const link = `${origin}#${args.token}`;
-// A Mac or Linux computer, which the line is for. Chromium as itself, as the
-// host it runs on: Playwright's 'Desktop Chrome' says Windows NT 10.0 in its
-// user agent, and Windows is offered no line (computer.js `lines`).
-const DESKTOP = { chromium: null, webkit: 'Desktop Safari' };
+// The Unix installer uses a Mac user agent even on the Windows runner.
+// Playwright's Desktop Chrome says Windows NT 10.0: the unsigned site
+// should offer browser joining there.
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
+const DESKTOP = {
+  chromium: { userAgent: `${MAC} (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36` },
+  webkit: 'Desktop Safari',
+};
 const logs = [];
 const requests = [];
 
@@ -29,15 +33,16 @@ const requests = [];
 // whether it is in, and what copying the line put on the clipboard.
 async function opened(device) {
   const { context, close } = await launch(args.engine, { device });
+  const who = typeof device === 'string' ? device : 'computer';
   try {
     if (args.engine === 'chromium')
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     context.on('request', (r) =>
       requests.push({ url: r.url(), headers: r.headers(), body: r.postData() }),
     );
-    context.on('console', (m) => logs.push(`${device} ${m.type()}: ${m.text()}`));
+    context.on('console', (m) => logs.push(`${who} ${m.type()}: ${m.text()}`));
     const page = await context.newPage();
-    page.on('pageerror', (e) => logs.push(`${device} pageerror: ${e}`));
+    page.on('pageerror', (e) => logs.push(`${who} pageerror: ${e}`));
     await page.goto(link);
     await page.waitForSelector('#status.good, #status.bad, #join:not([hidden])', {
       timeout: 90_000,
@@ -82,10 +87,11 @@ async function opened(device) {
 
 try {
   const computer = await opened(DESKTOP[args.engine]);
+  const windows = await opened('Desktop Chrome');
   const phone = await opened('iPhone 15');
   const served = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
   const asked = server.asked;
-  console.log(JSON.stringify({ origin, computer, phone, served, requests, asked, logs }));
+  console.log(JSON.stringify({ origin, computer, windows, phone, served, requests, asked, logs }));
 } catch (e) {
   console.error(`the page did not finish: ${e}\n${logs.join('\n')}`);
   process.exitCode = 1;

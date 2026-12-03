@@ -118,6 +118,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use std::num::NonZeroU16;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
@@ -149,6 +150,10 @@ use crate::relay::{self, Relay};
 use crate::share::{self, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, RunView::Terminal};
+
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod windows;
 
 pub use crate::refusal::{Refusal, Refused, Unjudged};
 
@@ -274,6 +279,8 @@ pub enum Verb {
     /// `open` (give-session): the home page, in this computer's browser,
     /// or with `--print` shown for another.
     Open(Option<String>, bool),
+    #[cfg(windows)]
+    Setup(windows::Setup),
     /// `update`: the newest svrngs from the page this computer came from.
     Update,
     /// `version`: this build's release, and the commit it was built from.
@@ -322,6 +329,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
     if verb == "keep" {
         return Ok(Verb::Keep(it.next().unwrap_or_default(), it.collect()));
+    }
+    #[cfg(windows)]
+    if verb == "setup" {
+        return windows::Setup::parse(it).map(Verb::Setup);
     }
     let mut positional: Option<String> = None;
     let mut person = None;
@@ -683,7 +694,10 @@ pub fn data_dir() -> Result<PathBuf, Refusal> {
 /// the node places each group's folder in its `svrngs` (svrngs-node
 /// folder.rs `places`). None when it is unset or empty.
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
+    // Windows sets USERPROFILE, whose ACL is its user's, SYSTEM's and the
+    // Administrators' alone, and which `.svrngs` and its secrets inherit.
+    let named = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(named)
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
 }
@@ -778,6 +792,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         }
         Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
+        #[cfg(windows)]
+        Verb::Setup(setup) => setup.install(&root).await?,
         Verb::Ask(route, body) => {
             let (status, text) = here.asked(&route, body).await?;
             tracing::debug!(target: "cli", route, status, "cli: ask — svrngs's answer printed, or its refusal said");
@@ -796,7 +812,20 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             updated(update::apply(&root, Scope::Release).await?),
         ) {
             (_, Some(said)) => said,
-            (new, None) => Err(Refused::Stuck(new?.arg("restart").exec().to_string()))?,
+            (new, None) => {
+                let mut new = new?;
+                // Windows replaces no running program: the new one's restart
+                // is waited on. Unreached until it has a release (`platform_of`).
+                #[cfg(unix)]
+                let ran = new.arg("restart").exec();
+                #[cfg(not(unix))]
+                let ran = match new.arg("restart").status() {
+                    Ok(status) if status.success() => return Ok(String::new()),
+                    Ok(status) => std::io::Error::other(status.to_string()),
+                    Err(error) => error,
+                };
+                Err(Refused::Stuck(ran.to_string()))?
+            }
         },
         Verb::Restart => {
             let started = restart(&root, true).await?;
@@ -1181,11 +1210,14 @@ async fn came_up(here: &impl Here, started: Started) -> Result<String, Refusal> 
 /// What [`restart`] left starting, for [`up`] to watch: svrngs's login
 /// entry, asked to run it, with what asks launchd or systemd how it is;
 /// this program, started by hand; or a svrngs that was starting already,
-/// which holds the data dir.
+/// which holds the data dir. Task Scheduler can accept a start before
+/// the program has been launched.
 enum Started {
     Entry(Command),
     ByHand(std::process::Child),
     Already,
+    #[cfg(any(windows, test))]
+    Scheduled,
 }
 
 /// How long [`up`] waits on a svrngs that is alive and has not answered,
@@ -1200,12 +1232,19 @@ const START_CEILING: u32 = 300;
 /// what launchd or systemd says of it ([`login::stopped`]) and one that
 /// was starting already by letting go of the data dir, the wait ends at
 /// once with that and the log's last lines. [`START_CEILING`] ends it only
-/// for a svrngs still alive then, saying so.
+/// for a svrngs still alive then, saying so. For a Windows start request
+/// Task Scheduler accepted, wait for the new node's proof directly.
 async fn up<T>(
     root: &Path,
     mut started: Started,
     mut asked: impl AsyncFnMut() -> Option<T>,
 ) -> Result<T, Refusal> {
+    let (limit, waiting) = (u64::from(START_CEILING), "it is running and");
+    #[cfg(any(windows, test))]
+    let (limit, waiting) = match &started {
+        Started::Scheduled => (PROVE_WITHIN.as_secs(), "the Windows sign-in task"),
+        _ => (limit, waiting),
+    };
     let log = root.join(LOG);
     let last = |lines: usize| {
         let said = std::fs::read_to_string(&log).unwrap_or_default();
@@ -1225,15 +1264,17 @@ async fn up<T>(
             Started::ByHand(svrngs) => svrngs.try_wait().ok().flatten().map(|s| s.to_string()),
             Started::Entry(how) => how.output().ok().and_then(|how| login::stopped(&said(how))),
             Started::Already => claim(root).is_ok().then(|| "it let go of its data".into()),
+            #[cfg(any(windows, test))]
+            Started::Scheduled => None,
         };
         tracing::debug!(target: "cli", waited, ?stopped, "cli: start — svrngs has not answered yet, and whether what was started is still alive");
         let pending = match stopped {
             Some(how) => format!("it stopped as it started ({how})"),
-            None if waited < START_CEILING => {
+            None if waited < limit => {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
-            None => format!("it is running and had not answered after {waited} seconds"),
+            None => format!("{waiting} had not answered after {waited} seconds"),
         };
         return Err(
             Refused::Stuck(format!("{pending}. {} ends:\n{}", log.display(), last(5))).into(),
@@ -1241,6 +1282,10 @@ async fn up<T>(
     }
     unreachable!("the wait ends by an answer, a stop or its ceiling")
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;
 
 /// `tried` again every 100 ms until it gives something, for as long as a
 /// proof is waited for ([`PROVE_WITHIN`]): what it gave, or none in time.
@@ -1268,8 +1313,11 @@ pub(crate) const LOG: &str = "svrngs.log";
 /// ([`login::step`]): never one launchd or systemd runs, which asks nothing
 /// to start it.
 async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
-    use std::os::unix::fs::MetadataExt as _;
-    let uid = std::fs::metadata(root).map_or(0, |dir| dir.uid());
+    // launchd's domain, the data dir's owner's; asked only on a Mac.
+    #[cfg(unix)]
+    let uid = std::fs::metadata(root).map_or(0, |dir| std::os::unix::fs::MetadataExt::uid(&dir));
+    #[cfg(not(unix))]
+    let uid = 0;
     let home = home().unwrap_or_default();
     let (domain, file) = (format!("gui/{uid}"), login::file(&home));
     let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
@@ -1297,7 +1345,11 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         });
         Started::Entry(how)
     };
-    let entry = login::entry(&home, root);
+    let entry = if cfg!(windows) {
+        Entry::None
+    } else {
+        login::entry(&home, root)
+    };
     let kept = entry == Entry::Here && asked(how);
     tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
     if kept {
@@ -1312,11 +1364,15 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
             false => return Ok(Started::Already),
         }
     }
+    #[cfg(windows)]
+    if windows::start(root)? {
+        return Ok(Started::Scheduled);
+    }
     let mut svrngs = program(root)?;
     // Only svrngs's own binary, in a home, keeps itself: a test's, which
     // says how it starts one (`STARTS_AS`), is started by hand as before.
     let exe = PathBuf::from(svrngs.get_program());
-    let own = STARTS_AS.get().is_none() && home.is_absolute();
+    let own = !cfg!(windows) && STARTS_AS.get().is_none() && home.is_absolute();
     let installed = own.then(|| Installed::of(&exe, root)).flatten();
     let step = login::step(installed, entry);
     let kept = match step {
@@ -1344,10 +1400,16 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         .open(root.join(LOG));
     let log = log.map_err(stuck)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
-    let started = said
-        .stdin(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
+    let said = said.stdin(std::process::Stdio::null());
+    // In a group of its own, so the terminal's hangup or Ctrl-C does not
+    // reach it; on Windows with no console either (DETACHED_PROCESS,
+    // CREATE_NEW_PROCESS_GROUP).
+    #[cfg(unix)]
+    let said = std::os::unix::process::CommandExt::process_group(said, 0);
+    #[cfg(windows)]
+    let said =
+        std::os::windows::process::CommandExt::creation_flags(said, 0x0000_0008 | 0x0000_0200);
+    let started = said.spawn();
     tracing::debug!(target: "cli", started = ?started.as_ref().map(|c| c.id()), "cli: restart — this program started over the data dir, apart from this terminal");
     started.map(Started::ByHand).map_err(stuck)
 }
@@ -1667,10 +1729,14 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
             tracing::debug!(target: "cli", error, "cli: not judged — no client to ask the page's host with");
             unjudged()
         })?;
-    let get = |url: String| {
+    let get = |url: String, host: Option<String>| {
         let client = &client;
         async move {
             let ask = client.get(&url).timeout(Duration::from_secs(10));
+            let ask = match host {
+                Some(host) => ask.header("host", host),
+                None => ask,
+            };
             let got = match ask.send().await {
                 Ok(r) if r.status().is_success() => r.bytes().await.map_err(|e| format!("{e:?}")),
                 Ok(r) => Err(r.status().to_string()),
@@ -1680,10 +1746,26 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
             got.ok()
         }
     };
-    let ours = get(page.as_str().to_string()).await.ok_or_else(unjudged)?;
+    let ours = get(page.as_str().to_string(), None)
+        .await
+        .ok_or_else(unjudged)?;
     let mut nobodys = [0u8; 16];
     getrandom::fill(&mut nobodys).expect("failed to draw a name nobody made");
-    let theirs = get(format!("{scheme}://{}.{authority}/", hex::encode(nobodys))).await;
+    let nobody = format!("{}.{authority}", hex::encode(nobodys));
+    // Every name under localhost is this computer (RFC 6761), which
+    // Windows's resolver answers for no name but localhost: so one is asked
+    // of localhost by its Host, as a browser asks it.
+    let port = authority
+        .split_once(':')
+        .map_or(String::new(), |(_, p)| format!(":{p}"));
+    let theirs = match authority
+        .split(':')
+        .next()
+        .is_some_and(|h| h == "localhost" || h.ends_with(".localhost"))
+    {
+        true => get(format!("{scheme}://localhost{port}/"), Some(nobody)).await,
+        false => get(format!("{scheme}://{nobody}/"), None).await,
+    };
     if theirs.as_ref() != Some(&ours) {
         tracing::debug!(target: "cli", page = page.as_str(), served = ?theirs.map(|b| b.len()), "cli: refused — a name nobody made under the page's host does not serve the page");
         return Err(no());
@@ -2641,7 +2723,7 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
         Verb::Room(names) => room(here, names).await?.to_string(),
         Verb::Join { link, person, .. } => {
             let person = person.or_else(user_name).ok_or(Refused::NoNameToJoin)?;
-            join_running(here, &link, &person).await?
+            join_running(here, &link, &person).await?.1
         }
         Verb::Link {
             group,
@@ -2667,7 +2749,11 @@ pub async fn asked(here: &impl Here, verb: Verb, relay: &RelayConfig) -> Result<
 /// `Link::parse` here already proved is sent as it was given; the running
 /// svrngs that answers none of it is an older build: [`Refused::Older`],
 /// never the lock's own refusal, which would send someone to stop it.
-async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<String, Refusal> {
+async fn join_running(
+    here: &impl Here,
+    link: &Link,
+    person: &Name,
+) -> Result<(String, String), Refusal> {
     let whole = match &link.origin {
         Some(page) => https_link(page, &link.token),
         None => client_link(&link.token),
@@ -2695,12 +2781,18 @@ async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<St
                 seed: seed.clone(),
                 person,
             };
-            format!("{joined}{}", Said::told_folder(&seed, dir, placed))
+            (
+                seed.id(),
+                format!("{joined}{}", Said::told_folder(&seed, dir, placed)),
+            )
         }
         JoinOutcome::AlreadyIn { seed, dir, placed } => {
             let seed = held(seed)?;
             let already = Said::AlreadyIn(seed.clone());
-            format!("{already}{}", Said::told_folder(&seed, dir, placed))
+            (
+                seed.id(),
+                format!("{already}{}", Said::told_folder(&seed, dir, placed)),
+            )
         }
         JoinOutcome::Not(why) => return Err(why.into()),
     })
@@ -2712,7 +2804,7 @@ async fn join_running(here: &impl Here, link: &Link, person: &Name) -> Result<St
 /// what people read of each other, Demo C's dry run, finding 4). `new` and
 /// `join` print it, so it is never silent.
 pub fn user_name() -> Option<Name> {
-    let user = std::env::var("USER").ok()?;
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok()?;
     let full = full_name(&user);
     let taken =
         (full.as_deref().and_then(|f| Name::parse(f).ok())).or_else(|| Name::parse(&user).ok());
@@ -2721,19 +2813,24 @@ pub fn user_name() -> Option<Name> {
 }
 
 /// The full name the system shows for the account `user`, if it shows
-/// one: macOS's (`id -F`), or Linux's GECOS up to its first comma
-/// (`getent passwd`).
+/// one: macOS's (`id -F`), Linux's GECOS up to its first comma
+/// (`getent passwd`), or a Windows local account's `FullName`, which
+/// `Get-LocalUser` reads alike in every language, unlike `net user`.
 fn full_name(user: &str) -> Option<String> {
-    let mac = cfg!(target_os = "macos");
-    let (cmd, args) = match mac {
-        true => ("id", ["-F", user]),
-        false => ("getent", ["passwd", user]),
+    let local = format!(
+        "(Get-LocalUser -Name '{}').FullName",
+        user.replace('\'', "''")
+    );
+    let (cmd, args) = match (cfg!(target_os = "macos"), cfg!(windows)) {
+        (true, _) => ("id", vec!["-F", user]),
+        (_, true) => ("powershell", vec!["-NoProfile", "-Command", &local]),
+        _ => ("getent", vec!["passwd", user]),
     };
     let out = std::process::Command::new(cmd).args(args).output().ok();
     let text = String::from_utf8(out.filter(|o| o.status.success())?.stdout).ok()?;
-    let name = match mac {
-        true => text.trim(),
-        false => text.split(':').nth(4)?.split(',').next()?.trim(),
+    let name = match cfg!(target_os = "linux") {
+        true => text.split(':').nth(4)?.split(',').next()?.trim(),
+        false => text.trim(),
     };
     (!name.is_empty()).then(|| name.to_string())
 }

@@ -25,6 +25,32 @@ exactly the file you checked, and the link's page only joins:
 key signs only when the person who releases svrngs types its passphrase
 (`scripts/release.sh sign`).
 
+### Signing Windows
+
+For the early Windows preview, the ordinary svrngs release key signs the
+download and update archive. The executable has no Authenticode signature;
+Windows may warn or block it. There is no signing service to provision.
+
+When the release commit is at the tip of `main`, dispatch `windows-release`
+on `main`. Use its successful run ID in
+`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The run must
+have built that commit. The build gives the page the versioned download
+and its SHA-256 checksum, and packs the same executable in
+`svrngs-windows-x86_64.tar.gz` for self-update.
+`scripts/release.sh sign` signs the standalone executable and archive with
+the usual release key before publishing to GitHub. `page` publishes setup
+only after those assets are available. Without a Windows run, the page
+offers browser joining on Windows. The unsigned `windows-probe` downloads
+serve testers.
+
+Before publishing the setup page, try the staged command on desktop
+Windows 11 x64 as a standard user with Windows protections unchanged.
+Record Smart App Control's mode and whether Windows allowed, warned about,
+or blocked the executable. If it ran, join a Linux or Mac peer's group from
+a chat link and a short address, open a shared file, rerun without duplicating
+membership, sign out and in, and open from Start. Refuse a tampered download
+and an expired invitation. Record the run under `demo/runs/`.
+
 ## V1.16.0, 1 December 2026
 
 V1.16.0 lets you take back something you lend for a while without changing

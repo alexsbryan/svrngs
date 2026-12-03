@@ -28,10 +28,12 @@ function rebuild(site, from, to) {
     const path = join(site, file);
     let text = readFileSync(path, 'utf8');
     if (from) text = text.replaceAll(from, to);
-    // A module's marks, the build's name; earlier marks dropped.
+    // A module's marks, the build's name; earlier marks dropped. The file
+    // by `/`, as its URL names it: Windows's `ui\uses.js` was a `\u`
+    // escape in the mark, which no module parses (run 46709614915).
     if (file.endsWith('.js')) {
       text = text.replace(/\n;\(globalThis\.__builds \?\?= \[\]\)\.push\('[^']*'\);\n$/, '');
-      text += `\n;(globalThis.__builds ??= []).push('${to}:${file}');\n`;
+      text += `\n;(globalThis.__builds ??= []).push('${to}:${file.replaceAll('\\', '/')}');\n`;
     }
     writeFileSync(path, text);
   }

@@ -70,8 +70,8 @@ use serde_json::Value;
 use std::ffi::OsStr;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
+#[cfg(not(windows))]
 use std::process::{Command, Stdio};
-use std::time::Duration;
 use svrngs_core::link::{client_link, https_link, Link, Origin};
 use svrngs_core::pass::Label;
 
@@ -1370,26 +1370,29 @@ async fn namesakes(State(at): State<Asking>, Query(n): Query<Naming>) -> Respons
     }
 }
 
-/// The programs that open an address or a folder: macOS's, or the freedesktop
-/// one anywhere else, whose `open` can be something else (`openvt`).
-const OPENERS: [&str; 2] = ["open", "xdg-open"];
-
-/// How long an opener has to refuse before it is taken to have opened.
-const OPENER_ANSWERS: Duration = Duration::from_secs(1);
+/// Use the registered Windows handler without parsing the address or folder
+/// as a command line.
+#[cfg(windows)]
+pub fn opened(what: &OsStr) -> Option<&'static str> {
+    let answer = open::that_detached(what);
+    tracing::debug!(target: "home", error = ?answer.as_ref().err(), "home: asked the Windows shell to open");
+    answer.ok().map(|()| "Windows shell")
+}
 
 /// Whether an opener took `what`. `xdg-open` stays until the browser or file
 /// manager it started closes, so one still running has taken it: it is never
 /// waited for, though a thread reaps it. Its output goes nowhere, so nothing it starts holds a pipe its
 /// caller reads to the end, as install.sh's `$(svrngs open)` does.
+#[cfg(not(windows))]
 pub fn opened(what: &OsStr) -> Option<&'static str> {
-    let opener = OPENERS[usize::from(!cfg!(target_os = "macos"))];
+    let opener = ["open", "xdg-open"][usize::from(!cfg!(target_os = "macos"))];
     let mut opening = Command::new(opener);
     opening
         .arg(what)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     let answer = opening.spawn().and_then(|mut opening| {
-        std::thread::sleep(OPENER_ANSWERS);
+        std::thread::sleep(std::time::Duration::from_secs(1));
         let answer = opening.try_wait();
         std::thread::spawn(move || opening.wait());
         answer

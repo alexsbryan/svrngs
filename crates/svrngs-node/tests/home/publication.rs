@@ -206,6 +206,7 @@ async fn publication_unavailable_is_retryable_not_an_ended_invitation() {
     node.net().close().await;
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn publication_survives_reload_and_closes_only_its_invitation() {
     use std::os::unix::fs::PermissionsExt;

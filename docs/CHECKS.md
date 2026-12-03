@@ -50,6 +50,19 @@ naming the model: set once for a computer in `.cargo/local.toml`, which
 git ignores (`.cargo/config.toml` says how); without them they are
 never-ran.
 
+The native Windows x64 [workflow](../.github/workflows/windows-probe.yml)
+builds the MSVC binary and runs setup on pushes to `windows`. It checks for
+a limited sign-in task, a Start shortcut, a local home address, and an
+empty group list. The `svrngs-windows-x64-preview` artifact is an unsigned
+test build. Dispatch the workflow without inputs for the full socket,
+command, node and browser diagnostics, or with `probe=setup` for setup
+alone.
+The runner checks registration and startup. Sign-in as a standard user,
+the browser handoff, and File Explorer require the [desktop release
+run](../RELEASES.md#signing-windows). Browser laws exercise page builds
+with and without a Windows release, both kinds of invite, and names as
+literal data.
+
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
 there its trust floor step says could-not-judge, and the commit-msg hook
@@ -100,7 +113,10 @@ awake computer unanswered, slower than node.rs `ANSWER_WITHIN` (3 s) as
 one is now and then on a loaded host, judges nothing of it: it is read
 again, three reads at most, and then the claim it stands for is said
 could-not-judge (scale.rs `judged_read`), never failed. Unheard, refused
-and older are answers, so a read naming them is judged. So with a lone
+and older are answers, so a read naming them is judged. W3's reads about
+the woken computer and W4's about the lender still ask the whole group,
+but only that computer's silence leaves their claim unjudged (`reads_about`).
+So with a lone
 round that reached fewer awake computers than it dialled, a dial past
 dial.rs `DIAL_WITHIN` (scale.rs `dials_missed`; each recorded one read
 `unreachable` exactly its asleep), and with the browser's home page,

@@ -12,10 +12,21 @@ use super::*;
 /// page's control writes them (webrtc-network `direct.json`): the offer is
 /// answered only on an enabled network, so without this every run would be
 /// the plant. `false`, could-not-judge, on a host whose network cannot be
-/// read: the test returns.
+/// read, or in an engine with no `RTCPeerConnection`: the test returns.
 #[track_caller]
 #[must_use]
-fn direct_on(dir: &Path) -> bool {
+fn direct_on(dir: &Path, engine: Engine) -> bool {
+    // Playwright's WebKit for Windows has none (run 46550434905), as the
+    // run's browsers say (harness.rs `lacks`): no channel opens there.
+    let lacks = crate::harness::lacks(engine);
+    if lacks.iter().any(|n| n == "RTCPeerConnection") {
+        let at = std::panic::Location::caller();
+        super::unjudged::unjudged(&format!(
+            "{at}: {} here has no RTCPeerConnection",
+            engine.as_str()
+        ));
+        return false;
+    }
     let Some(network) = super::unjudged::network() else {
         return false;
     };
@@ -76,7 +87,7 @@ async fn a_lends_film_rides_the_windows_channel(engine: Engine) {
     let bo = signing(7);
     let dir = tempfile::tempdir().unwrap();
     let (ada, mp4, _size) = lent_film(dir.path(), &relay, &bo, 1).await;
-    if !direct_on(dir.path()) {
+    if !direct_on(dir.path(), engine) {
         return;
     }
 
@@ -141,7 +152,7 @@ async fn the_channel_closed_mid_film_completes_over_the_relay(engine: Engine) {
         Engine::Webkit => 102,
     };
     let (ada, mp4, _size) = lent_film(dir.path(), &relay, &bo, me).await;
-    if !direct_on(dir.path()) {
+    if !direct_on(dir.path(), engine) {
         return;
     }
 
@@ -242,7 +253,7 @@ async fn the_page_announcing_itself_after_the_channel_closed_goes_direct_again(e
     let bo = signing(7);
     let dir = tempfile::tempdir().unwrap();
     let (ada, mp4, _size) = lent_film(dir.path(), &relay, &bo, 1).await;
-    if !direct_on(dir.path()) {
+    if !direct_on(dir.path(), engine) {
         return;
     }
 
@@ -318,7 +329,7 @@ async fn the_window_withholding_datagrams_keeps_it_relayed(engine: Engine) {
     let bo = signing(7);
     let dir = tempfile::tempdir().unwrap();
     let (ada, mp4, _size) = lent_film(dir.path(), &relay, &bo, 1).await;
-    if !direct_on(dir.path()) {
+    if !direct_on(dir.path(), engine) {
         return;
     }
 
@@ -378,7 +389,7 @@ async fn a_direct_paths_data_endpoint_presents_its_pass_and_link_at_its_relays(e
     let bo = signing(7);
     let dir = tempfile::tempdir().unwrap();
     let (ada, _mp4, _size) = lent_film(dir.path(), &relay, &bo, 1).await;
-    if !direct_on(dir.path()) {
+    if !direct_on(dir.path(), engine) {
         return;
     }
 

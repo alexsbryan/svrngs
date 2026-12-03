@@ -1208,7 +1208,7 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/blob.rs", "a get's lapse is read from the clock at the route, its adapter"),
         ("crates/svrngs-node/src/blob.rs", "a put's lapse is read from the clock at the route, its adapter"),
         ("crates/svrngs-node/src/blob.rs", "what is left of a lapse is read from the clock at the route, its adapter"),
-        ("crates/svrngs-node/src/confined.rs", "the filesystem adapter draws an unguessable partial file name"),
+        ("crates/svrngs-node/src/confined.rs", "the filesystem adapter draws an unguessable partial file name, and times its copy and sync for their trace"),
         ("crates/svrngs-node/src/declared.rs", "the secret-file adapter draws a fresh partial name, never reusing a readable inode"),
         ("crates/svrngs-node/src/door.rs", "the door's and the relay's clock: whether a pass has lapsed, and until when a computer's own lasts"),
         ("crates/svrngs-node/src/folder.rs", "the fetch is an adapter: it times what a holder takes, and when one did not answer"),
@@ -1255,7 +1255,9 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
+            // Named by `/` as the list names them, Windows's walk too.
             let at = path.strip_prefix(&root).unwrap().display().to_string();
+            let at = at.replace('\\', "/");
             // Each attribute, inner or outer, naming the lint or a group
             // holding it: an outer `expect` of the lint alone is named,
             // and any other is refused.

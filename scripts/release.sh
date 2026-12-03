@@ -69,6 +69,35 @@ meets() {
   esac
 }
 
+# The release uses one Windows build: pack it for self-update and pin the
+# standalone download in the page. The release key signs both in sign().
+windows() {
+  local run="$1" out="$2" exe=svrngs-windows-x86_64.exe archive=svrngs-windows-x86_64.tar.gz
+  [ "$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq '[.path,.head_branch,.event,.conclusion,.head_sha]|join(" ")')" \
+      = ".github/workflows/windows-release.yml main workflow_dispatch success $COMMIT" ] ||
+    stop "Windows build $run did not succeed on main for this release commit"
+  gh run download "$run" --name windows-x86_64 --dir "$out"
+  tar -czf "$out/$archive" -C "$out" svrngs.exe
+  mv "$out/svrngs.exe" "$out/$exe"
+  python3 - "$out" "$TAG" "$exe" "$archive" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+out, tag, exe, archive = sys.argv[1:]
+out = Path(out)
+
+def digest(name):
+    with (out / name).open("rb") as payload:
+        return hashlib.file_digest(payload, "sha256").hexdigest()
+
+lines = Path("web/install-windows.ps1").read_text().splitlines()
+script = " ".join(line.strip() for line in lines if not line.lstrip().startswith("#"))
+url = f"https://github.com/alexsbryan/svrngs/releases/download/{tag}/{exe}"
+command = f"& {{ {script} }} '{url}' '{digest(exe)}' '{digest(archive)}'"
+(out / "setup.json").write_text(json.dumps(command))
+PY
+}
+
 build() {
   COMMIT="$(git rev-parse --quiet --verify "${1:-$(git log -1 --format=%H -G"^version = \"$(version HEAD)\"\$" -- Cargo.toml)}^{commit}")" \
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
@@ -79,9 +108,22 @@ build() {
   rm -rf "$STATE" "$SITE" "$WORK/target/debug"
   mkdir -p "$WORK/target"
   cd "$WORK"
+  local staged=""
+  unset SVRNGS_WINDOWS_RELEASE
+  if [ -n "${SVRNGS_WINDOWS_RUN:-}" ]; then
+    staged="$(mktemp -d "$WORK/target/windows.XXXXXXXX")"
+    windows "$SVRNGS_WINDOWS_RUN" "$staged"
+    export SVRNGS_WINDOWS_RELEASE="$staged/setup.json"
+  fi
   say "building $TAG from ${COMMIT:0:8} in $WORK, under the gate lock: if another heavy run holds it, this waits (lsof /tmp/svrngs-gate.lock names it)"
   { npm ci --prefix web && lockf -k /tmp/svrngs-gate.lock bash -c 'scripts/build-web.sh --out "$1" && scripts/build-release.sh --out "$1"' _ "$SITE"; } 2>&1 | tee "$LOG" >&2 \
     || stop "$TAG did not build, so there is nothing to sign. Its log, $LOG, says what failed; fix that, then scripts/release.sh build again"
+  if [ -n "$staged" ]; then
+    mv "$staged"/svrngs-windows-x86_64.* "$SITE/get/"
+    (cd "$SITE/get" && shasum -a 256 svrngs-windows-x86_64.* >>SHA256SUMS)
+    rm "$staged/setup.json"
+    rmdir "$staged"
+  fi
   cp web/vercel.json "$SITE/vercel.json"
   printf 'TAG=%q\nCOMMIT=%q\nSITE=%q\nLOG=%q\n' "$TAG" "$COMMIT" "$SITE" "$LOG" >"$STATE"
   say "$TAG is built from ${COMMIT:0:8} into $SITE, not published yet (its log: $LOG). Next, sign it, typing the release key's passphrase when gpg asks:"
@@ -123,10 +165,14 @@ sign() {
   (cd "$get" && shasum -a 256 -c SHA256SUMS) >&2
   # Bind the installer and both archives to the same signed manifest.
   git show "$COMMIT:web/install.sh" >"$get/install.sh"
-  (cd "$get" && shasum -a 256 -- *.tar.gz install.sh >SHA256SUMS)
-  for file in "$get"/*.tar.gz "$get"/SHA256SUMS "$get"/install.sh; do
+  local downloads=("$get"/*.tar.gz "$get"/install.sh)
+  [ ! -f "$get/svrngs-windows-x86_64.exe" ] || downloads+=("$get/svrngs-windows-x86_64.exe")
+  (cd "$get" && shasum -a 256 -- "${downloads[@]##*/}" >SHA256SUMS)
+  local signatures=()
+  for file in "${downloads[@]}" "$get"/SHA256SUMS; do
     gpg --yes --local-user "$key" --detach-sign --output "$file.sig" "$file"
     gpg --verify "$file.sig" "$file"
+    signatures+=("$file.sig")
   done
   ssh-keygen -Y sign -f "$pub" -n svrngs-release <"$get/SHA256SUMS" >"$get/SHA256SUMS.sshsig"
   ssh-keygen -Y verify -f <(echo "svrngs-release $(cat "$pub")") -I svrngs-release -n svrngs-release -s "$get/SHA256SUMS.sshsig" <"$get/SHA256SUMS" >&2
@@ -136,8 +182,8 @@ sign() {
   gh release create "$TAG" --verify-tag --latest --title "$title" --notes "$notes
 
 Signed by the svrngs release key, $key: each file has its \`.sig\`, and \`svrngs-release-key.asc\` is the key." \
-    "$get"/*.tar.gz "$get"/*.tar.gz.sig "$get"/SHA256SUMS "$get"/SHA256SUMS.sig "$get"/SHA256SUMS.sshsig \
-    "$get"/install.sh "$get"/install.sh.sig "$get"/svrngs-release-key.asc >&2
+    "${downloads[@]}" "${signatures[@]}" "$get"/SHA256SUMS "$get"/SHA256SUMS.sshsig \
+    "$get"/svrngs-release-key.asc >&2
   say "$TAG is signed and released on GitHub (gh release download $TAG reads it back). Next, publish its page:"
   echo "  scripts/release.sh page"
 }
@@ -152,6 +198,12 @@ page() {
   git show "$COMMIT:svrngs-release-key.asc" | gpg --homedir "$KEYRING" --batch --quiet --import 2>/dev/null
   gpg --homedir "$KEYRING" --batch --verify "$SITE/get/SHA256SUMS.sig" "$SITE/get/SHA256SUMS" 2>/dev/null \
     || stop "$SITE/get/SHA256SUMS has no valid signature by the release key (svrngs-release-key.asc) beside it, so it is not published: every svrngs would refuse the update. Sign it first: scripts/release.sh sign"
+  if [ -f "$SITE/get/svrngs-windows-x86_64.exe" ]; then
+    (cd "$SITE/get" && shasum -a 256 -c SHA256SUMS) >&2
+    gh release download "$TAG" --pattern svrngs-windows-x86_64.exe --dir "$KEYRING"
+    cmp -s "$SITE/get/svrngs-windows-x86_64.exe" "$KEYRING/svrngs-windows-x86_64.exe" ||
+      stop "the public Windows executable does not match what the page offers"
+  fi
   say "$TAG, its sums signed by the release key, to svrngs-page (svrnmesh)"
   vercel link --yes --project svrngs-page --scope svrnmesh --cwd "$SITE" >/dev/null
   vercel deploy --prod --yes --scope svrnmesh --cwd "$SITE"
@@ -162,9 +214,10 @@ case "${1:-}" in
   build) [ $# -le 2 ] || stop "build takes one commit at most: scripts/release.sh build [<commit>]"; shift; build "$@" ;;
   # What build saved, TAG, COMMIT, SITE and LOG, as shell assignments.
   sign | page) [ $# -eq 1 ] || stop "$1 takes nothing after it: it reads what scripts/release.sh build saved"
-    . "$STATE" 2>/dev/null || stop "there is no release built for $1 to read: $STATE is missing. Build it first: scripts/release.sh build"
-    meets
-    "$1" ;;
+    # Bash 3.2 can exit on a missing sourced file before running its fallback.
+    [ -r "$STATE" ] || stop "there is no release built for $1 to read: $STATE is missing or unreadable. Build it first: scripts/release.sh build"
+    . "$STATE"
+    meets; "$1" ;;
   *) say "svrngs is released in three steps, typed as they are:"
     sed -n 's/^#   \(scripts\/release\.sh .*\)$/  \1/p' "$0" >&2
     exit 2 ;;

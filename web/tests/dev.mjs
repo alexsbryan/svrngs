@@ -15,9 +15,10 @@
 //   node web/tests/dev.mjs [site dir]     (else scripts/build-web.sh's target/web/site)
 import { X509Certificate, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { certified, pageAt, proxied, serve } from './page.mjs';
 
-const site = process.argv[2] ?? new URL('../../target/web/site/', import.meta.url).pathname;
+const site = process.argv[2] ?? fileURLToPath(new URL('../../target/web/site/', import.meta.url));
 if (!existsSync(`${site}/index.html`)) {
   console.error(`There's no built page at ${site}. Build it first: scripts/build-web.sh`);
   process.exit(3);

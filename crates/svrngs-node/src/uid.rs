@@ -9,6 +9,10 @@
 //!   each one's files, each socket's addresses): found, it is this
 //!   account's; not found, [`Owner::NotMine`]. A Mac shows a program signed
 //!   as svrngs no other account's sockets.
+//! - Windows: IP Helper's tables list every account's sockets with the pid
+//!   holding each, but Windows opens another account's process to none but
+//!   it (error 5), so only this account's is proven: the pid's token is this
+//!   process's own account, else [`Owner::NotMine`].
 //! - Elsewhere no reader: [`Owner::NoReader`].
 //!
 //! **A share's port** ([`port`], [`answering`]; svrn-docs SHARE_BINDING
@@ -27,13 +31,22 @@
 //!   (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
 //!   own sockets unless Apple entitles it (`netstat` holds
 //!   `com.apple.private.network.statistics`; seen 2026-11-19, macOS 27.2.1).
+//! - Windows: `GetExtendedTcpTable` and `GetExtendedUdpTable`, each socket
+//!   on the port with its pid, held by that process by its pid and creation
+//!   time where it is this account's, else by none, so a check holds it
+//!   unjudged; for the door's connection, the process holding its server end
+//!   and its parents (Toolhelp), as a Mac's. A table gives no id that lasts
+//!   (its UDP creation stamp is shared by distinct sockets) and lists no TCP
+//!   socket bound and not listening (`demo/runs/windows-socket-probe/`).
 //!
 //! What the kernel answers is parsed in safe Rust, every read
-//! bounds-checked; [`kernel`]'s calls are the one `unsafe` in svrngs
+//! bounds-checked; `sys::kernel`'s calls are the one `unsafe` in svrngs
 //! (DESIGN §5). What a holder is shown as, its program and folder, is read
 //! only to be shown, never compared.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
 
 use crate::lend::{Answer, Raw};
@@ -147,13 +160,23 @@ pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unr
 
 /// The start of process `pid` now, as `--pid <pid>@<start>` names it:
 /// Linux's `/proc/<pid>/stat` field 22, a Mac's `proc_bsdinfo` start in
-/// microseconds; none when no such process runs.
+/// microseconds, Windows's creation time in microseconds since 1970 for
+/// this account's process, as a Mac's; none when no such process runs.
+/// Each is whole as a JSON number, below 2^53, as the home page carries it
+/// back: Windows's FILETIME, in 100 ns since 1601, was past it, so the page
+/// sent another start and every share there was refused as stopped (run
+/// 46579519201).
 pub fn start(pid: u32) -> Option<u64> {
     #[cfg(target_os = "linux")]
     let start = linux::stat(pid).map(|(_, start)| start);
     #[cfg(target_os = "macos")]
     let start = mac::bsd(i32::try_from(pid).ok()?).map(|(_, start, _)| start);
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    let start = sys::kernel(sys::Ask::Start(pid)).ok().and_then(|b| {
+        let made = u64::from_le_bytes(b.try_into().ok()?);
+        Some(made.checked_sub(116_444_736_000_000_000)? / 10)
+    });
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let start = None;
     tracing::debug!(target: "uid", pid, ?start, "uid: a process's start now");
     start
@@ -179,7 +202,7 @@ fn same(a: SocketAddr, b: SocketAddr) -> bool {
 /// time, until [`ACCEPT_WITHIN`] has passed since its first miss; none past
 /// it. Counted from the miss, so a first look a loaded host made slow
 /// never leaves it unlooked at again.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[expect(
     clippy::disallowed_methods,
     reason = "the reader's wait for an accept, at the edge"
@@ -399,8 +422,9 @@ mod linux {
 /// manager it runs in, when one does ([`crate::job::of`]); else its executable's file name, an update's
 /// rename over it aside (Linux's ` (deleted)`), and its folder: Linux's
 /// `/proc/<pid>/exe` and `cwd`, a Mac's `proc_pidpath` and
-/// `PROC_PIDVNODEPATHINFO`, each read only to be shown.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// `PROC_PIDVNODEPATHINFO`, Windows's image path and no folder, each read
+/// only to be shown.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn shown((pid, start): Process) -> Answer {
     #[cfg(target_os = "linux")]
     if let Some(job) = crate::job::of(pid, mine().ok()) {
@@ -417,9 +441,18 @@ fn shown((pid, start): Process) -> Answer {
         let path = at(mac::Ask::Path).map(|p| String::from_utf8_lossy(&p).into_owned());
         (path, at(mac::Ask::Cwd).and_then(|v| record::cwd(&v)))
     };
+    #[cfg(windows)]
+    let (path, cwd) = {
+        let path = sys::kernel(sys::Ask::Image(pid)).ok();
+        (
+            path.map(|p| String::from_utf8_lossy(&p).into_owned()),
+            None::<std::path::PathBuf>,
+        )
+    };
     let path = path.unwrap_or_default();
     let path = path.strip_suffix(" (deleted)").unwrap_or(&path);
-    let program = path.rsplit('/').next().unwrap_or_default().into();
+    let apart: &[char] = if cfg!(windows) { &['\\', '/'] } else { &['/'] };
+    let program = path.rsplit(apart).next().unwrap_or_default().into();
     let folder = cwd.map(|c| folder(&c));
     Answer::Program {
         pid,
@@ -430,7 +463,7 @@ fn shown((pid, start): Process) -> Answer {
 }
 
 /// Each socket of `read`, by its id, with each process holding it.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn holding(read: &Read) -> impl Iterator<Item = (u64, Process)> + Clone + '_ {
     (read.sockets.iter()).flat_map(|s| s.holders.iter().map(|h| (s.id, *h)))
 }
@@ -446,7 +479,7 @@ fn boot(id: &str) -> Option<u64> {
 }
 
 /// A folder as a person reads it: under their home, from `~`.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn folder(path: &std::path::Path) -> String {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let under = home.as_deref().and_then(|h| path.strip_prefix(h).ok());
@@ -770,26 +803,164 @@ fn held(raw: Raw, port: u16) -> Result<Held, Unread> {
     Ok((read, parents, shown, beside))
 }
 
+/// The rows of the TCP or UDP tables, IPv4's and IPv6's, as IP Helper
+/// lists them now ([`win::rows`]).
+#[cfg(windows)]
+fn rows(tcp: bool) -> Result<Vec<win::Row>, &'static str> {
+    let mut all = Vec::new();
+    for v6 in [false, true] {
+        let table = sys::kernel(sys::Ask::Table { tcp, v6 }).map_err(|e| {
+            tracing::debug!(target: "uid", tcp, v6, error = %e, "uid: IP Helper's table can't be read");
+            "this computer's socket tables can't be read"
+        })?;
+        all.extend(win::rows(&table, tcp, v6)?);
+    }
+    Ok(all)
+}
+
+/// The ports a TCP socket listens on, as IP Helper's tables list them now:
+/// what share.rs `listening` probes on Windows.
+#[cfg(windows)]
+pub(crate) fn listening() -> Result<std::collections::BTreeSet<u16>, &'static str> {
+    let rows = rows(true)?.into_iter().filter(|r| r.state == win::LISTEN);
+    Ok(rows.map(|r| r.local.port()).collect())
+}
+
+/// Process `pid` by its id and creation time, when its token's account is
+/// this process's own. Another account's process Windows opens to none but
+/// it (error 5): no proof either way, so it is none.
+#[cfg(windows)]
+fn ours(pid: u32) -> Option<Process> {
+    let account = |pid| sys::kernel(sys::Ask::Account(pid));
+    let same = account(None)
+        .ok()
+        .zip(account(Some(pid)).ok())
+        .is_some_and(|(me, it)| me == it);
+    let ours = same.then(|| start(pid).map(|start| (pid, start))).flatten();
+    tracing::debug!(target: "uid", pid, same, ?ours, "uid: whether a process runs as this account");
+    ours
+}
+
+/// Process `pid` and its parents, each by its id and creation time, while
+/// each is this account's and began before the one it made: Toolhelp names
+/// the pid that made a process, whoever holds that pid now.
+#[cfg(windows)]
+fn up(pid: u32) -> Vec<Process> {
+    let parents = sys::kernel(sys::Ask::Parents)
+        .map(|l| win::parents(&l))
+        .unwrap_or_default();
+    let next = |&(pid, start): &Process| {
+        let parent = *parents.get(&pid).filter(|&&p| p != pid)?;
+        ours(parent).filter(|&(_, began)| began < start)
+    };
+    std::iter::successors(ours(pid), next).take(64).collect()
+}
+
+/// The end at `at`, connected to `to`, as IP Helper lists it, looked for
+/// again until [`ACCEPT_WITHIN`] has passed: this account's when its pid's
+/// process is ([`ours`]), else [`Owner::NotMine`].
+#[cfg(windows)]
+fn read(at: SocketAddr, to: SocketAddr) -> Result<Owner, &'static str> {
+    let me = mine()?;
+    let end = |r: &win::Row| same(r.local, at) && r.peer.is_some_and(|p| same(p, to));
+    match waited(|| Ok::<_, &str>(rows(true)?.into_iter().find(end)))? {
+        None => Err("no socket at that end on this computer"),
+        Some(row) if ours(row.pid).is_some() => Ok(Owner::Uid(me)),
+        Some(_) => Ok(Owner::NotMine),
+    }
+}
+
+/// This account, by its SID's last sub-authority (its RID): compared only
+/// with itself, as [`read`] names no other account's.
+#[cfg(windows)]
+pub fn mine() -> Result<u32, &'static str> {
+    let sid = sys::kernel(sys::Ask::Account(None)).ok();
+    sid.and_then(|sid| win::rid(&sid))
+        .ok_or("this process's own account can't be read")
+}
+
+/// Windows's share port: each `raw` socket on it, a TCP one listening,
+/// held by its pid's process where that is this account's ([`ours`]), else
+/// by none; and for the door's connection, the process holding its server
+/// end, then its parents ([`up`]), as a Mac's. Ids name a socket in this
+/// read alone. A TCP socket on every IPv6 address is taken as dual, so it
+/// is judged for 127.0.0.1 too, and its dial says if it isn't. A UDP one is
+/// each row as it is: a dual one is listed in IPv4's table too, at 0.0.0.0,
+/// and an IPv6-only one in IPv6's alone (run 46498345419), which `share`
+/// refuses, said, as a datagram sent where it isn't heard says nothing
+/// (UdpOnIpv6; operator, 2026-11-30).
+#[cfg(windows)]
+fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
+    let listed = rows(raw == Raw::Tcp).map_err(Unread::Failed)?;
+    let on = listed
+        .iter()
+        .filter(|r| r.local.port() == port && (raw == Raw::Udp || r.state == win::LISTEN));
+    let socket = |(id, r): (usize, &win::Row)| binding::Socket {
+        id: id as u64,
+        cgroup: None,
+        holders: ours(r.pid).into_iter().collect(),
+        at: r.local.ip(),
+        dual: raw == Raw::Tcp && r.local.is_ipv6() && r.local.ip().is_unspecified(),
+        peer: Peer::Unread,
+    };
+    let sockets = on.enumerate().map(socket).collect();
+    let read = Read {
+        boot: None,
+        lasting: false,
+        sockets,
+        unlisted: false,
+    };
+    let Some(conn) = conn else {
+        return Ok((read, Took::Datagram));
+    };
+    let end = |r: &win::Row| r.local.port() == port && r.peer.is_some_and(|p| same(p, conn.local));
+    let found = waited(|| Ok(rows(true)?.into_iter().find(end))).map_err(Unread::Failed)?;
+    let found = found.ok_or(Unread::Failed("the connection's server end isn't listed"))?;
+    match up(found.pid) {
+        took if !took.is_empty() => Ok((read, Took::Lineage(took))),
+        _ => Err(Unread::Failed(
+            "no single program of this account can be read taking the connection",
+        )),
+    }
+}
+
+/// Windows's share port to approve: [`sockets`], each holder's parents and
+/// what it is shown as; a socket none of whose holders is this account's is
+/// shown as another account's, never as a program.
+#[cfg(windows)]
+fn held(raw: Raw, port: u16) -> Result<Held, Unread> {
+    let (read, _) = sockets(raw, port, None)?;
+    let mut shown: Vec<_> = holding(&read).map(|(id, p)| (id, shown(p))).collect();
+    let others = read.sockets.iter().filter(|s| s.holders.is_empty());
+    let account = || "another account on this computer".to_owned();
+    shown.extend(others.map(|s| (s.id, Answer::Account { account: account() })));
+    let chains = holding(&read).map(|(_, (pid, _))| up(pid));
+    let parents = chains
+        .flat_map(|up| up.windows(2).map(|w| (w[0].0, w[1].0)).collect::<Vec<_>>())
+        .collect();
+    Ok((read, parents, shown, false))
+}
+
 /// No reader here.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn read(_: SocketAddr, _: SocketAddr) -> Result<Owner, &'static str> {
     Ok(Owner::NoReader)
 }
 
 /// No reader here.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn sockets(_: Raw, _: u16, _: Option<Conn>) -> Result<(Read, Took), Unread> {
     Err(Unread::NoReader)
 }
 
 /// No reader here.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn held(_: Raw, _: u16) -> Result<Held, Unread> {
     Err(Unread::NoReader)
 }
 
 /// No reader here.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn mine() -> Result<u32, &'static str> {
     Err("this system's accounts can't be read")
 }
@@ -1070,6 +1241,7 @@ mod record {
 /// This Mac's kernel, asked by libproc.
 #[cfg(target_os = "macos")]
 mod mac {
+    pub(super) use super::sys::{kernel, Ask};
     use super::*;
 
     /// A socket on the port: its address, whether it is dual, whether it
@@ -1182,8 +1354,128 @@ mod mac {
             record::unique(&bsd)?,
         ))
     }
+}
+
+/// What Windows answers ([`sys::kernel`]), read in safe Rust: IP Helper's
+/// tables, a SID's RID and Toolhelp's parents (`iprtrmib.h`, `tcpmib.h`,
+/// `udpmib.h`, `winnt.h`). Compiled where it is asked, and for the tests
+/// that read a captured answer.
+#[cfg(any(windows, test))]
+mod win {
+    use super::*;
+
+    /// One row of a table: its address, the one it is connected to (TCP's),
+    /// its TCP state, and the pid holding it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) struct Row {
+        pub local: SocketAddr,
+        pub peer: Option<SocketAddr>,
+        pub state: u32,
+        pub pid: u32,
+    }
+
+    /// `MIB_TCP_STATE_LISTEN`.
+    pub(crate) const LISTEN: u32 = 2;
+
+    /// The rows of a `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID`: a count, then rows
+    /// of 24, 56, 12 or 28 bytes, each field a DWORD but IPv6's addresses,
+    /// ports and IPv4's addresses in network order.
+    pub(crate) fn rows(table: &[u8], tcp: bool, v6: bool) -> Result<Vec<Row>, &'static str> {
+        let len = match (tcp, v6) {
+            (true, false) => 24,
+            (true, true) => 56,
+            (false, false) => 12,
+            (false, true) => 28,
+        };
+        let count = table
+            .get(..4)
+            .and_then(|c| Some(u32::from_le_bytes(c.try_into().ok()?) as usize));
+        let rows = count.and_then(|n| table.get(4..4 + n.checked_mul(len)?));
+        let rows = rows.ok_or("a socket table is shorter than its count")?;
+        Ok(rows
+            .chunks_exact(len)
+            .filter_map(|r| row(r, tcp, v6))
+            .collect())
+    }
+
+    fn row(r: &[u8], tcp: bool, v6: bool) -> Option<Row> {
+        // Where its state, address, port, peer's address and port, and pid are.
+        let (state, local, port, peer, to, pid) = match (tcp, v6) {
+            (true, false) => (Some(0), 4, 8, 12, 16, 20),
+            (true, true) => (Some(48), 0, 20, 24, 44, 52),
+            (false, false) => (None, 0, 4, 0, 0, 8),
+            (false, true) => (None, 0, 20, 0, 0, 24),
+        };
+        let at = |i: usize, n: usize| r.get(i..i + n);
+        let dword = |i| Some(u32::from_le_bytes(at(i, 4)?.try_into().ok()?));
+        let ip = |i| match v6 {
+            true => Some(IpAddr::from(<[u8; 16]>::try_from(at(i, 16)?).ok()?)),
+            false => Some(IpAddr::from(<[u8; 4]>::try_from(at(i, 4)?).ok()?)),
+        };
+        let end = |a, p| {
+            Some(SocketAddr::new(
+                ip(a)?,
+                u16::from_be_bytes(at(p, 2)?.try_into().ok()?),
+            ))
+        };
+        let state = state.map_or(Some(0), dword)?;
+        Some(Row {
+            local: end(local, port)?,
+            peer: tcp.then(|| end(peer, to)).flatten(),
+            state,
+            pid: dword(pid)?,
+        })
+    }
+
+    /// A SID's last sub-authority: its revision, its count of sub-authorities,
+    /// six bytes of authority, then that many little-endian u32s.
+    pub(crate) fn rid(sid: &[u8]) -> Option<u32> {
+        let count = usize::from(*sid.get(1)?);
+        let at = 8 + 4 * count.checked_sub(1)?;
+        Some(u32::from_le_bytes(sid.get(at..at + 4)?.try_into().ok()?))
+    }
+
+    /// Each pid with the pid that made it, as [`sys::Ask::Parents`] lists them.
+    pub(crate) fn parents(pairs: &[u8]) -> BTreeMap<u32, u32> {
+        let int = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap_or_default());
+        pairs
+            .chunks_exact(8)
+            .map(|p| (int(&p[..4]), int(&p[4..])))
+            .collect()
+    }
+}
+
+/// What svrngs asks the system's kernel, and its one call to it each
+/// ([`kernel`]): a Mac's libproc and ntstat, Windows's IP Helper, process
+/// and token calls and Toolhelp.
+#[cfg(any(target_os = "macos", windows))]
+mod sys {
+    #[cfg(target_os = "macos")]
+    use super::*;
+
+    /// What Windows is asked, one call or a call and its handle's each
+    /// ([`kernel`]); each answer's bytes as [`super::win`] reads them.
+    #[cfg(windows)]
+    #[derive(Debug, Clone, Copy)]
+    pub(crate) enum Ask {
+        /// A `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID`: `GetExtendedTcpTable` with
+        /// `TCP_TABLE_OWNER_PID_ALL`, or `GetExtendedUdpTable`.
+        Table { tcp: bool, v6: bool },
+        /// A process's creation time, a `FILETIME` as a little-endian u64:
+        /// `GetProcessTimes`.
+        Start(u32),
+        /// The SID of a process's token's account, or this process's:
+        /// `GetTokenInformation(TokenUser)`.
+        Account(Option<u32>),
+        /// A process's executable's path, as UTF-8: `QueryFullProcessImageNameW`.
+        Image(u32),
+        /// Each process with the pid that made it, pairs of little-endian
+        /// u32s: a Toolhelp snapshot.
+        Parents,
+    }
 
     /// What this Mac's kernel is asked, one libproc call each ([`kernel`]).
+    #[cfg(target_os = "macos")]
     #[derive(Debug, Clone, Copy)]
     pub(super) enum Ask {
         /// The pids of a uid's processes: `proc_listpids`.
@@ -1211,13 +1503,18 @@ mod mac {
     /// `PROC_UID_ONLY`, `PROC_PIDT_BSDINFOWITHUNIQID`, `PROC_PIDFDSOCKETINFO`
     /// and `PROC_PIDVNODEPATHINFO`, which `libc` lacks (`libproc.h`,
     /// `sys/proc_info.h`, `sys/proc_info_private.h`).
+    #[cfg(target_os = "macos")]
     const PROC_UID_ONLY: u32 = 4;
+    #[cfg(target_os = "macos")]
     const PROC_PIDT_BSDINFOWITHUNIQID: i32 = 18;
+    #[cfg(target_os = "macos")]
     const PROC_PIDFDSOCKETINFO: i32 = 3;
+    #[cfg(target_os = "macos")]
     const PROC_PIDVNODEPATHINFO: i32 = 9;
     /// Room for what began between asking a list's size and filling it.
     const SLACK: usize = 4096;
     /// `PROC_PIDPATHINFO_MAXSIZE`, the longest path `proc_pidpath` answers.
+    #[cfg(target_os = "macos")]
     const PATH_LEN: usize = 4096;
 
     /// `ask`'s answer, the bytes the kernel wrote. The one `unsafe` in svrngs:
@@ -1225,195 +1522,364 @@ mod mac {
     /// refuses an exemption anywhere but here.
     #[allow(unsafe_code)]
     pub(super) fn kernel(ask: Ask) -> std::io::Result<Vec<u8>> {
-        use libc::{c_int, c_void};
-        let none: *mut c_void = std::ptr::null_mut();
-        let len = |b: &Vec<u8>| c_int::try_from(b.len()).unwrap_or(c_int::MAX);
-        let sized = |n: c_int| vec![0u8; usize::try_from(n).unwrap_or(0) + SLACK];
-        // libproc answers 0 for a failure, setting errno, and for a list
-        // with nothing in it, leaving errno as it was: a process with no
-        // open files answers 0 with errno 0 (seen 2026-11-18, `sleep` with
-        // its three closed). So errno is cleared before each answer read.
-        // SAFETY: `__error` is this thread's own errno, always valid.
-        let clear = || unsafe { *libc::__error() = 0 };
-        let mut buf;
-        let wrote = match ask {
-            Ask::Pids(uid) => {
-                // SAFETY: with no buffer and a length of 0 it writes nothing,
-                // and answers the length it would fill.
-                buf = sized(unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, none, 0) });
-                clear();
-                // SAFETY: the length passed is `buf`'s, so it writes nothing
-                // past its end.
-                unsafe {
-                    libc::proc_listpids(PROC_UID_ONLY, uid, buf.as_mut_ptr().cast(), len(&buf))
+        #[cfg(windows)]
+        {
+            use std::ptr::null_mut;
+            use windows_sys::Win32::Foundation::{
+                CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
+            };
+            use windows_sys::Win32::NetworkManagement::IpHelper::*;
+            use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+            use windows_sys::Win32::Security::{
+                GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
+            };
+            use windows_sys::Win32::System::{Diagnostics::ToolHelp::*, Threading::*};
+            /// A handle this call opened, closed as it drops.
+            struct Opened(HANDLE);
+            impl Drop for Opened {
+                fn drop(&mut self) {
+                    // SAFETY: a handle this call opened, closed once.
+                    unsafe { CloseHandle(self.0) };
                 }
             }
-            Ask::Files(pid) => {
-                let list = libc::PROC_PIDLISTFDS;
-                // SAFETY: with no buffer and a length of 0 it writes nothing,
-                // and answers the length it would fill.
-                buf = sized(unsafe { libc::proc_pidinfo(pid, list, 0, none, 0) });
-                clear();
-                // SAFETY: the length passed is `buf`'s.
-                unsafe { libc::proc_pidinfo(pid, list, 0, buf.as_mut_ptr().cast(), len(&buf)) }
-            }
-            Ask::Bsd(pid) | Ask::Cwd(pid) => {
-                let (flavor, size) = match ask {
-                    Ask::Bsd(_) => (PROC_PIDT_BSDINFOWITHUNIQID, record::BSD_LEN),
-                    _ => (PROC_PIDVNODEPATHINFO, record::VNODE_LEN),
-                };
-                buf = vec![0u8; size];
-                // SAFETY: the length passed is `buf`'s, and the kernel refuses
-                // a buffer shorter than its record rather than overrun it.
-                unsafe { libc::proc_pidinfo(pid, flavor, 0, buf.as_mut_ptr().cast(), len(&buf)) }
-            }
-            Ask::Socket(pid, fd) => {
-                buf = vec![0u8; record::SOCKET_LEN];
-                let info = PROC_PIDFDSOCKETINFO;
-                // SAFETY: the length passed is `buf`'s, and the kernel refuses
-                // a buffer shorter than its record rather than overrun it.
-                unsafe { libc::proc_pidfdinfo(pid, fd, info, buf.as_mut_ptr().cast(), len(&buf)) }
-            }
-            Ask::Stats => {
-                // SAFETY: `socket` takes no pointer. The first is the canary,
-                // never bound, connected or sent on; the second, ntstat's.
-                let canary = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
-                // SAFETY: as above.
-                let at = unsafe {
-                    libc::socket(libc::PF_SYSTEM, libc::SOCK_DGRAM, libc::SYSPROTO_CONTROL)
-                };
-                let failed = || Err(std::io::Error::last_os_error());
-                let read = (|| {
-                    if canary < 0 || at < 0 {
-                        return failed();
-                    }
-                    let mut info = libc::ctl_info::default();
-                    for (to, from) in info.ctl_name.iter_mut().zip(record::STATS) {
-                        *to = *from as libc::c_char;
-                    }
-                    // SAFETY: `info` is the `ctl_info` CTLIOCGINFO reads and fills.
-                    if unsafe { libc::ioctl(at, libc::CTLIOCGINFO, &mut info) } < 0 {
-                        return failed();
-                    }
-                    let to = libc::sockaddr_ctl {
-                        sc_len: size_of::<libc::sockaddr_ctl>() as u8,
-                        sc_family: libc::AF_SYSTEM as u8,
-                        ss_sysaddr: libc::AF_SYS_CONTROL as u16,
-                        sc_id: info.ctl_id,
-                        sc_unit: 0,
-                        sc_reserved: [0; 5],
-                    };
-                    let len = size_of_val(&to) as libc::socklen_t;
-                    // SAFETY: `to` is a `sockaddr_ctl` of `len` bytes.
-                    if unsafe { libc::connect(at, (&to as *const libc::sockaddr_ctl).cast(), len) }
-                        < 0
-                    {
-                        return failed();
-                    }
-                    let opt = |name: c_int, value: *const c_void, len: usize| {
-                        // SAFETY: `value` points at the `len` bytes of the option's value.
+            let failed = std::io::Error::last_os_error;
+            let held = |h: HANDLE| {
+                (!h.is_null() && h != INVALID_HANDLE_VALUE)
+                    .then_some(Opened(h))
+                    .ok_or_else(failed)
+            };
+            // SAFETY: it takes no pointer; a null handle is a refusal.
+            let open =
+                |pid| held(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
+            let ok = |said: i32| if said == 0 { Err(failed()) } else { Ok(()) };
+            match ask {
+                Ask::Table { tcp, v6 } => {
+                    let family = u32::from(if v6 { AF_INET6 } else { AF_INET });
+                    // u32s, so each row's DWORDs align.
+                    let ask = |into: &mut [u32], size: &mut u32| {
+                        let into = if into.is_empty() {
+                            null_mut()
+                        } else {
+                            into.as_mut_ptr().cast()
+                        };
+                        // SAFETY: `size` is `into`'s length in bytes, past which
+                        // it writes nothing; given none, only the size it needs.
                         unsafe {
-                            libc::setsockopt(
-                                at,
-                                libc::SOL_SOCKET,
-                                name,
-                                value,
-                                len as libc::socklen_t,
-                            ) == 0
+                            match tcp {
+                                true => GetExtendedTcpTable(
+                                    into,
+                                    size,
+                                    0,
+                                    family,
+                                    TCP_TABLE_OWNER_PID_ALL,
+                                    0,
+                                ),
+                                false => GetExtendedUdpTable(
+                                    into,
+                                    size,
+                                    0,
+                                    family,
+                                    UDP_TABLE_OWNER_PID,
+                                    0,
+                                ),
+                            }
                         }
                     };
-                    let (room, wait) = (
-                        record::STATS_ROOM,
-                        libc::timeval {
-                            tv_sec: 0,
-                            tv_usec: 200_000,
-                        },
-                    );
-                    let room_set = opt(
-                        libc::SO_RCVBUF,
-                        (&room as *const c_int).cast(),
-                        size_of_val(&room),
-                    );
-                    let waits = opt(
-                        libc::SO_RCVTIMEO,
-                        (&wait as *const libc::timeval).cast(),
-                        16,
-                    );
-                    let mut given: c_int = 0;
-                    let mut given_len = size_of_val(&given) as libc::socklen_t;
-                    // SAFETY: it writes at most `given_len` bytes, an int's, into `given`.
-                    let read = unsafe {
-                        let into = (&mut given as *mut c_int).cast();
-                        libc::getsockopt(
-                            at,
-                            libc::SOL_SOCKET,
-                            libc::SO_RCVBUF,
-                            into,
-                            &mut given_len,
-                        )
-                    };
-                    if !(room_set && waits && read == 0) {
-                        return failed();
+                    let mut size = 0;
+                    ask(&mut [], &mut size);
+                    let mut table = vec![0u32; (size as usize + SLACK).div_ceil(4)];
+                    size = u32::try_from(table.len() * 4).unwrap_or(u32::MAX);
+                    match ask(&mut table, &mut size) {
+                        0 => Ok(table.iter().flat_map(|d| d.to_le_bytes()).collect()),
+                        e => Err(std::io::Error::from_raw_os_error(e as i32)),
                     }
-                    let mut out = given.unsigned_abs().to_ne_bytes().to_vec();
-                    for (context, ask) in record::stats_asks() {
-                        // SAFETY: the bytes sent are `ask`'s, of its length.
-                        if unsafe { libc::send(at, ask.as_ptr().cast(), ask.len(), 0) }
-                            != ask.len() as isize
+                }
+                Ask::Start(pid) => {
+                    let process = open(pid)?;
+                    let mut t = [FILETIME {
+                        dwLowDateTime: 0,
+                        dwHighDateTime: 0,
+                    }; 4];
+                    let [made, ended, kernel, user] = &mut t;
+                    // SAFETY: each is a FILETIME it writes.
+                    ok(unsafe { GetProcessTimes(process.0, made, ended, kernel, user) })?;
+                    Ok(
+                        (u64::from(t[0].dwHighDateTime) << 32 | u64::from(t[0].dwLowDateTime))
+                            .to_le_bytes()
+                            .to_vec(),
+                    )
+                }
+                Ask::Account(pid) => {
+                    let process = pid.map(open).transpose()?;
+                    // SAFETY: it takes no pointer; its handle is a constant, never closed.
+                    let handle = process
+                        .as_ref()
+                        .map_or_else(|| unsafe { GetCurrentProcess() }, |p| p.0);
+                    let mut token: HANDLE = null_mut();
+                    // SAFETY: it writes one handle, into `token`.
+                    ok(unsafe { OpenProcessToken(handle, TOKEN_QUERY, &mut token) })?;
+                    let (token, mut size) = (held(token)?, 0u32);
+                    // SAFETY: given no buffer, it writes only the size it needs.
+                    unsafe { GetTokenInformation(token.0, TokenUser, null_mut(), 0, &mut size) };
+                    // u64s, so the TOKEN_USER at its start aligns.
+                    let mut user = vec![0u64; (size as usize).div_ceil(8)];
+                    // SAFETY: `user` holds `size` bytes.
+                    ok(unsafe {
+                        GetTokenInformation(
+                            token.0,
+                            TokenUser,
+                            user.as_mut_ptr().cast(),
+                            size,
+                            &mut size,
+                        )
+                    })?;
+                    // SAFETY: it wrote a TOKEN_USER at `user`'s start, whose SID
+                    // points into `user`, `GetLengthSid` bytes long.
+                    Ok(unsafe {
+                        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+                        std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize)
+                            .to_vec()
+                    })
+                }
+                Ask::Image(pid) => {
+                    let (process, mut path) = (open(pid)?, vec![0u16; 32_768]);
+                    let mut len = path.len() as u32;
+                    // SAFETY: `len` is `path`'s length in u16s, past which it writes nothing.
+                    ok(unsafe {
+                        QueryFullProcessImageNameW(process.0, 0, path.as_mut_ptr(), &mut len)
+                    })?;
+                    Ok(
+                        String::from_utf16_lossy(path.get(..len as usize).unwrap_or_default())
+                            .into_bytes(),
+                    )
+                }
+                Ask::Parents => {
+                    // SAFETY: it takes no pointer; INVALID_HANDLE_VALUE is a refusal.
+                    let snapshot =
+                        held(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) })?;
+                    // SAFETY: a PROCESSENTRY32W of zeros is a valid plain struct.
+                    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+                    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+                    let mut pairs = Vec::new();
+                    // SAFETY: `entry` is the size its dwSize says, which each writes.
+                    let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) } != 0;
+                    while more {
+                        pairs.extend(
+                            [entry.th32ProcessID, entry.th32ParentProcessID]
+                                .map(u32::to_le_bytes)
+                                .concat(),
+                        );
+                        // SAFETY: as above.
+                        more = unsafe { Process32NextW(snapshot.0, &mut entry) } != 0;
+                    }
+                    Ok(pairs)
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use libc::{c_int, c_void};
+            let none: *mut c_void = std::ptr::null_mut();
+            let len = |b: &Vec<u8>| c_int::try_from(b.len()).unwrap_or(c_int::MAX);
+            let sized = |n: c_int| vec![0u8; usize::try_from(n).unwrap_or(0) + SLACK];
+            // libproc answers 0 for a failure, setting errno, and for a list
+            // with nothing in it, leaving errno as it was: a process with no
+            // open files answers 0 with errno 0 (seen 2026-11-18, `sleep` with
+            // its three closed). So errno is cleared before each answer read.
+            // SAFETY: `__error` is this thread's own errno, always valid.
+            let clear = || unsafe { *libc::__error() = 0 };
+            let mut buf;
+            let wrote = match ask {
+                Ask::Pids(uid) => {
+                    // SAFETY: with no buffer and a length of 0 it writes nothing,
+                    // and answers the length it would fill.
+                    buf = sized(unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, none, 0) });
+                    clear();
+                    // SAFETY: the length passed is `buf`'s, so it writes nothing
+                    // past its end.
+                    unsafe {
+                        libc::proc_listpids(PROC_UID_ONLY, uid, buf.as_mut_ptr().cast(), len(&buf))
+                    }
+                }
+                Ask::Files(pid) => {
+                    let list = libc::PROC_PIDLISTFDS;
+                    // SAFETY: with no buffer and a length of 0 it writes nothing,
+                    // and answers the length it would fill.
+                    buf = sized(unsafe { libc::proc_pidinfo(pid, list, 0, none, 0) });
+                    clear();
+                    // SAFETY: the length passed is `buf`'s.
+                    unsafe { libc::proc_pidinfo(pid, list, 0, buf.as_mut_ptr().cast(), len(&buf)) }
+                }
+                Ask::Bsd(pid) | Ask::Cwd(pid) => {
+                    let (flavor, size) = match ask {
+                        Ask::Bsd(_) => (PROC_PIDT_BSDINFOWITHUNIQID, record::BSD_LEN),
+                        _ => (PROC_PIDVNODEPATHINFO, record::VNODE_LEN),
+                    };
+                    buf = vec![0u8; size];
+                    // SAFETY: the length passed is `buf`'s, and the kernel refuses
+                    // a buffer shorter than its record rather than overrun it.
+                    unsafe {
+                        libc::proc_pidinfo(pid, flavor, 0, buf.as_mut_ptr().cast(), len(&buf))
+                    }
+                }
+                Ask::Socket(pid, fd) => {
+                    buf = vec![0u8; record::SOCKET_LEN];
+                    let info = PROC_PIDFDSOCKETINFO;
+                    // SAFETY: the length passed is `buf`'s, and the kernel refuses
+                    // a buffer shorter than its record rather than overrun it.
+                    unsafe {
+                        libc::proc_pidfdinfo(pid, fd, info, buf.as_mut_ptr().cast(), len(&buf))
+                    }
+                }
+                Ask::Stats => {
+                    // SAFETY: `socket` takes no pointer. The first is the canary,
+                    // never bound, connected or sent on; the second, ntstat's.
+                    let canary = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+                    // SAFETY: as above.
+                    let at = unsafe {
+                        libc::socket(libc::PF_SYSTEM, libc::SOCK_DGRAM, libc::SYSPROTO_CONTROL)
+                    };
+                    let failed = || Err(std::io::Error::last_os_error());
+                    let read = (|| {
+                        if canary < 0 || at < 0 {
+                            return failed();
+                        }
+                        let mut info = libc::ctl_info::default();
+                        for (to, from) in info.ctl_name.iter_mut().zip(record::STATS) {
+                            *to = *from as libc::c_char;
+                        }
+                        // SAFETY: `info` is the `ctl_info` CTLIOCGINFO reads and fills.
+                        if unsafe { libc::ioctl(at, libc::CTLIOCGINFO, &mut info) } < 0 {
+                            return failed();
+                        }
+                        let to = libc::sockaddr_ctl {
+                            sc_len: size_of::<libc::sockaddr_ctl>() as u8,
+                            sc_family: libc::AF_SYSTEM as u8,
+                            ss_sysaddr: libc::AF_SYS_CONTROL as u16,
+                            sc_id: info.ctl_id,
+                            sc_unit: 0,
+                            sc_reserved: [0; 5],
+                        };
+                        let len = size_of_val(&to) as libc::socklen_t;
+                        // SAFETY: `to` is a `sockaddr_ctl` of `len` bytes.
+                        if unsafe {
+                            libc::connect(at, (&to as *const libc::sockaddr_ctl).cast(), len)
+                        } < 0
                         {
                             return failed();
                         }
-                        loop {
-                            let mut got = vec![0u8; 65_536];
-                            // SAFETY: the length passed is `got`'s.
-                            let n =
-                                unsafe { libc::recv(at, got.as_mut_ptr().cast(), got.len(), 0) };
-                            let Ok(n @ 1..) = usize::try_from(n) else {
+                        let opt = |name: c_int, value: *const c_void, len: usize| {
+                            // SAFETY: `value` points at the `len` bytes of the option's value.
+                            unsafe {
+                                libc::setsockopt(
+                                    at,
+                                    libc::SOL_SOCKET,
+                                    name,
+                                    value,
+                                    len as libc::socklen_t,
+                                ) == 0
+                            }
+                        };
+                        let (room, wait) = (
+                            record::STATS_ROOM,
+                            libc::timeval {
+                                tv_sec: 0,
+                                tv_usec: 200_000,
+                            },
+                        );
+                        let room_set = opt(
+                            libc::SO_RCVBUF,
+                            (&room as *const c_int).cast(),
+                            size_of_val(&room),
+                        );
+                        let waits = opt(
+                            libc::SO_RCVTIMEO,
+                            (&wait as *const libc::timeval).cast(),
+                            16,
+                        );
+                        let mut given: c_int = 0;
+                        let mut given_len = size_of_val(&given) as libc::socklen_t;
+                        // SAFETY: it writes at most `given_len` bytes, an int's, into `given`.
+                        let read = unsafe {
+                            let into = (&mut given as *mut c_int).cast();
+                            libc::getsockopt(
+                                at,
+                                libc::SOL_SOCKET,
+                                libc::SO_RCVBUF,
+                                into,
+                                &mut given_len,
+                            )
+                        };
+                        if !(room_set && waits && read == 0) {
+                            return failed();
+                        }
+                        let mut out = given.unsigned_abs().to_ne_bytes().to_vec();
+                        for (context, ask) in record::stats_asks() {
+                            // SAFETY: the bytes sent are `ask`'s, of its length.
+                            if unsafe { libc::send(at, ask.as_ptr().cast(), ask.len(), 0) }
+                                != ask.len() as isize
+                            {
                                 return failed();
-                            };
-                            got.truncate(n);
-                            out.extend((n as u32).to_ne_bytes());
-                            out.extend(&got);
-                            if record::ended(&got, context) {
-                                break;
+                            }
+                            loop {
+                                let mut got = vec![0u8; 65_536];
+                                // SAFETY: the length passed is `got`'s.
+                                let n = unsafe {
+                                    libc::recv(at, got.as_mut_ptr().cast(), got.len(), 0)
+                                };
+                                let Ok(n @ 1..) = usize::try_from(n) else {
+                                    return failed();
+                                };
+                                got.truncate(n);
+                                out.extend((n as u32).to_ne_bytes());
+                                out.extend(&got);
+                                if record::ended(&got, context) {
+                                    break;
+                                }
                             }
                         }
+                        Ok(out)
+                    })();
+                    // SAFETY: each is a descriptor this arm opened, closed once.
+                    unsafe {
+                        libc::close(at);
+                        libc::close(canary);
                     }
-                    Ok(out)
-                })();
-                // SAFETY: each is a descriptor this arm opened, closed once.
-                unsafe {
-                    libc::close(at);
-                    libc::close(canary);
+                    return read;
                 }
-                return read;
+                Ask::Boot => {
+                    buf = vec![0u8; 64];
+                    let mut len = buf.len();
+                    let (into, none) = (buf.as_mut_ptr().cast(), std::ptr::null_mut());
+                    // SAFETY: the name ends in a NUL, and `len` is `buf`'s, past
+                    // which the kernel writes nothing.
+                    let read = unsafe {
+                        libc::sysctlbyname(
+                            c"kern.bootsessionuuid".as_ptr(),
+                            into,
+                            &mut len,
+                            none,
+                            0,
+                        )
+                    };
+                    c_int::try_from(len).ok().filter(|_| read == 0).unwrap_or(0)
+                }
+                Ask::Path(pid) => {
+                    buf = vec![0u8; PATH_LEN];
+                    let into = buf.as_mut_ptr().cast();
+                    // SAFETY: the length passed is `buf`'s.
+                    unsafe { libc::proc_pidpath(pid, into, len(&buf).unsigned_abs()) }
+                }
+            };
+            let why = std::io::Error::last_os_error();
+            let wrote = usize::try_from(wrote).unwrap_or(0);
+            let list = matches!(ask, Ask::Pids(_) | Ask::Files(_));
+            if wrote == 0 && !(list && why.raw_os_error() == Some(0)) {
+                return Err(why);
             }
-            Ask::Boot => {
-                buf = vec![0u8; 64];
-                let mut len = buf.len();
-                let (into, none) = (buf.as_mut_ptr().cast(), std::ptr::null_mut());
-                // SAFETY: the name ends in a NUL, and `len` is `buf`'s, past
-                // which the kernel writes nothing.
-                let read = unsafe {
-                    libc::sysctlbyname(c"kern.bootsessionuuid".as_ptr(), into, &mut len, none, 0)
-                };
-                c_int::try_from(len).ok().filter(|_| read == 0).unwrap_or(0)
-            }
-            Ask::Path(pid) => {
-                buf = vec![0u8; PATH_LEN];
-                let into = buf.as_mut_ptr().cast();
-                // SAFETY: the length passed is `buf`'s.
-                unsafe { libc::proc_pidpath(pid, into, len(&buf).unsigned_abs()) }
-            }
-        };
-        let why = std::io::Error::last_os_error();
-        let wrote = usize::try_from(wrote).unwrap_or(0);
-        let list = matches!(ask, Ask::Pids(_) | Ask::Files(_));
-        if wrote == 0 && !(list && why.raw_os_error() == Some(0)) {
-            return Err(why);
+            buf.truncate(wrote);
+            Ok(buf)
         }
-        buf.truncate(wrote);
-        Ok(buf)
     }
 }
 

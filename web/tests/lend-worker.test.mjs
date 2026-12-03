@@ -416,7 +416,8 @@ test('a start page with no key the worker takes has the group’s page sign to a
 // What a window hands the worker, each traced once, as what it is: every
 // `message` listener lend.js adds, run as the browser runs them all, is
 // handed the shim's direct-path announcement (shim.js `{webrtc: 'here'}`,
-// its port), which tries the direct path and is said as itself; one with
+// its port), which tries the direct path and is said as itself, as is a
+// window's word that it has no RTCPeerConnection (`{webrtc: 'none'}`); one with
 // no port, and one handing nothing, are each refused once. Planted,
 // watched failing: the listener's refusal asked before `directAsked`, so
 // the announcement is traced "a message that hands over nothing, refused:
@@ -451,6 +452,8 @@ test('a direct path’s announcement is traced as itself, never as a message ref
   const announced = await handed({ webrtc: 'here', label: OWN }, [port]);
   assert.deepEqual(announced, [`RUNTIME: a window can hold the direct path for ${OWN}`]);
   assert.deepEqual(tried, [[OWN, port]]);
+  const none = [`RUNTIME: ${OWN}'s window has no RTCPeerConnection: relayed`];
+  assert.deepEqual(await handed({ webrtc: 'none', label: OWN }, [port]), none);
   const refused = 'RUNTIME: a message that hands over nothing, refused: ';
   assert.deepEqual(await handed({ webrtc: 'here', label: OWN }, []), [`${refused}webrtc,label`]);
   assert.deepEqual(await handed({}, []), [refused]);

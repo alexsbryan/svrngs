@@ -397,8 +397,9 @@ fn svrngs(
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(std::process::Stdio::null());
+    // The home the command reads: Windows's is USERPROFILE (cli.rs `home`).
     if let Some(home) = home {
-        c.env("HOME", home);
+        c.env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, home);
     }
     if let Some(dir) = dir {
         c.env("SVRNGS_DIR", dir);

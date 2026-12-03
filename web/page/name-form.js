@@ -22,7 +22,7 @@ const ATTRS = { autocomplete: 'name', maxlength: 64, required: true, 'aria-descr
  * @property {boolean} shown
  * @property {string} [group] the group named in it
  * @property {boolean} [keep] say to join from the Home Screen first
- * @property {boolean} [native] prepare a computer's installation, never join this browser
+ * @property {boolean | 'windows'} [native] Unix installation, or Windows offering both paths
  * @property {string} [why] why the last name was refused
  * @property {string} [value] the name typed
  * @property {Props['send']} send
@@ -31,9 +31,10 @@ const ATTRS = { autocomplete: 'name', maxlength: 64, required: true, 'aria-descr
 
 /** @param {NameFormProps} props */
 export const NameForm = ({ shown, group = '', keep, native, why, value, send, on }) => {
+  const browser = native === 'windows';
   const submit = (/** @type {Event} */ event) => {
     event.preventDefault();
-    return send(on);
+    if (!browser) return send(on);
   };
   const home =
     keep &&
@@ -45,8 +46,13 @@ export const NameForm = ({ shown, group = '', keep, native, why, value, send, on
       <p id="keep" hidden=${!keep}>${home}</p>
       ${field}
       <p id="why" class="bad">${why}</p>
-      ${native && html`<p>Next you paste one line into Terminal. In about a minute, a page opens with ${group}’s shared folder on this computer.</p>`}
-      <button>${native ? 'Get the installation command' : 'Join'}</button>
+      ${native === true && html`<p>Next you paste one line into Terminal. In about a minute, a page opens with ${group}’s shared folder on this computer.</p>`}
+      ${
+        browser
+          ? html`<p>To keep ${group}’s files on this PC, enter your name and use the Windows setup command.</p>
+        <button type="button" disabled=${!value?.trim()} onClick=${() => send(on)}>Join in browser</button>`
+          : html`<button>${native === true ? 'Get the installation command' : 'Join'}</button>`
+      }
     </form>
   `;
 };

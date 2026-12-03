@@ -766,6 +766,7 @@ async fn a_program_not_asking_as_you_is_refused_on_every_record_route() {
 /// file and its mode are the claim, and the api file naming a listener is
 /// surface.rs's. Planted: the token written by `std::fs::write` (0644);
 /// the token kept under a directory of its own (not beside the api file).
+#[cfg(unix)]
 #[tokio::test]
 async fn the_token_is_owner_only_beside_the_api_file_with_no_listener() {
     use std::os::unix::fs::PermissionsExt;

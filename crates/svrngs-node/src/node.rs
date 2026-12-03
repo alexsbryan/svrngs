@@ -142,7 +142,8 @@ pub(crate) struct Share {
 }
 
 /// Until this process is asked to stop: Ctrl-C, or SIGTERM, which a
-/// service manager and `kill` send (syp-6 b). Its caller then closes the
+/// service manager and `kill` send (syp-6 b), or on Windows its console
+/// closed or the computer shutting down. Its caller then closes the
 /// node's endpoint, telling every peer each connection is closed. A
 /// process gone on SIGTERM with it open left each peer's iroh sending to
 /// its dead address alone, the path in use, until that idled out at 15 s
@@ -164,14 +165,31 @@ pub async fn asked_to_stop() {
             }
         }
     };
-    #[cfg(not(unix))]
+    // Windows closing this console, or shutting down; or Ctrl-Break, which
+    // another program sends one it started in a process group of its own
+    // (GenerateConsoleCtrlEvent), as SIGTERM is sent on Unix (operator,
+    // 2026-11-30): Windows has no other ask to stop.
+    #[cfg(windows)]
+    let term = async {
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+        match (ctrl_close(), ctrl_shutdown(), ctrl_break()) {
+            (Ok(mut close), Ok(mut down), Ok(mut brk)) => {
+                tokio::select! { _ = close.recv() => {}, _ = down.recv() => {}, _ = brk.recv() => {} }
+            }
+            _ => {
+                tracing::warn!(target: "node", "node: Windows's close, shutdown and Ctrl-Break cannot be waited on, so it stops this process with its endpoint open");
+                std::future::pending::<()>().await
+            }
+        }
+    };
+    #[cfg(not(any(unix, windows)))]
     let term = std::future::pending::<()>();
     tokio::select! {
         said = tokio::signal::ctrl_c() => match said {
             Ok(()) => tracing::debug!(target: "node", "node: asked to stop by Ctrl-C"),
             Err(e) => tracing::warn!(target: "node", error = %e, "node: Ctrl-C cannot be waited on, so stopping now"),
         },
-        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM"),
+        () = term => tracing::debug!(target: "node", "node: asked to stop by SIGTERM, or Windows's Ctrl-Break, closing its console or shutting down"),
     }
 }
 

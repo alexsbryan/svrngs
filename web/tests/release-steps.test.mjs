@@ -49,6 +49,7 @@ const READ = [
   'svrngs-release-key.asc',
   'crates/svrngs/src/cli.rs',
   'web/install.sh',
+  'web/install-windows.ps1',
   'web/vercel.json',
 ];
 const RELEASES =
@@ -97,7 +98,8 @@ function fixture(t) {
   const builds = (whose) => {
     put(
       'scripts/build-web.sh',
-      `#!/bin/sh\nmkdir -p "$2"\necho ${whose} >"$2/index.html"\n`,
+      `#!/bin/sh\nmkdir -p "$2"\necho ${whose} >"$2/index.html"\n` +
+        'if [ -n "$SVRNGS_WINDOWS_RELEASE" ]; then cp "$SVRNGS_WINDOWS_RELEASE" "$2/windows.json"; fi\n',
       0o755,
     );
     put(
@@ -190,6 +192,47 @@ test('build refuses a release tree with changes of its own, and builds nothing',
   assert.match(said.stderr, new RegExp(`git -C ${f.work} status`));
   assert.deepEqual(said.asked('lockf'), []);
   assert.equal(f.git('-C', f.work, 'rev-parse', 'HEAD'), f.prepare);
+});
+
+test('Windows release setup and update use the executable from the verified run for this commit', (t) => {
+  const f = fixture(t);
+  const executable = 'Windows release fixture';
+  f.env.SVRNGS_WINDOWS_RUN = '73';
+  const gh = join(f.at, 'bin/gh');
+  const artifact = (head) => `#!/bin/sh
+case "$1" in
+  api) case "$4" in *head_sha*) head=' ${head}';; esac
+       echo ".github/workflows/windows-release.yml main workflow_dispatch success$head" ;;
+  run) [ "$3" = 73 ] && [ "$5" = windows-x86_64 ] || exit 1
+       printf '%s' '${executable}' >"$7/svrngs.exe" ;;
+  *) exit 1 ;;
+esac
+`;
+  writeFileSync(gh, artifact(f.after));
+  const wrong = f.release('build');
+  assert.equal(wrong.status, 1, wrong.stderr);
+  assert.match(wrong.stderr, /did not succeed on main for this release commit/);
+
+  writeFileSync(gh, artifact(f.prepare));
+  const built = f.release('build');
+  assert.equal(built.status, 0, built.stderr);
+  const get = join(f.site, 'get');
+  const exe = join(get, 'svrngs-windows-x86_64.exe');
+  const archive = join(get, 'svrngs-windows-x86_64.tar.gz');
+  assert.equal(readFileSync(exe, 'utf8'), executable);
+  assert.equal(
+    execFileSync('tar', ['-xOf', archive, 'svrngs.exe'], { encoding: 'utf8' }),
+    executable,
+  );
+  const command = JSON.parse(readFileSync(join(f.site, 'windows.json'), 'utf8'));
+  assert.match(command, /\/releases\/download\/v1\.0\.0\/svrngs-windows-x86_64\.exe/);
+  for (const file of [exe, archive])
+    assert.ok(
+      command.includes(
+        execFileSync('shasum', ['-a', '256', file], { encoding: 'utf8' }).split(' ')[0],
+      ),
+    );
+  execFileSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: get, stdio: 'ignore' });
 });
 
 test('sign and page refuse when nothing is built, and take nothing after them', (t) => {
@@ -328,10 +371,7 @@ test('sign signs each download, the sums and the installer, tags the commit and 
     'SHA256SUMS.sshsig',
   ];
   files.push('install.sh', 'install.sh.sig', 'svrngs-release-key.asc');
-  assert.deepEqual(
-    gh.slice(6),
-    files.map((n) => join(get, n)),
-  );
+  assert.deepEqual(gh.slice(6).sort(), files.map((n) => join(get, n)).sort());
 });
 
 // The fixture built, its sums replaced by `sums` and, if given, `sig`.

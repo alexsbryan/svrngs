@@ -2,13 +2,13 @@
 
 Eight jobs a group can run on its own computers, one per section. Each
 section names the model, what it's good and bad at, the computer it needs,
-and two lines that host it. A person reads this, and so does a coding agent:
+and how to host it. A person reads this, and so does a coding agent:
 `describe.mjs` joins each section to what your group lends now, by the id at
 its heading (or its **Listed as** line, when the server names itself).
 
 The kit is a suggestion that works: change any part of it. Each job names
-a model, and line 1 downloads one file of it we suggest, pinned to one
-revision and checked by its sha256, with the program that runs it. The
+a model; its download commands pin the suggested files to revisions and
+check their sha256, along with the program that runs them. The
 sha256 only tells you that you got the file we meant; it is not a rule
 about what you may run. Already have a GGUF of the model, in any size or
 quantization that fits your computer? Skip line 1 and put its path in
@@ -21,21 +21,44 @@ Sizes and hardware are from each model's card and file list, checked
 2026-11-28. Memory figures marked *estimate* are arithmetic, not measured.
 How fast each job runs on your computer is not known until you run it.
 
+Each job also says **Open**. `page` means its shared root is a useful phone
+page for that job; `address` means friends should see its program address
+first. The latter includes jobs whose server has no browser page, and jobs
+whose page asks for the wrong kind of work. In either case, the API path is
+tested separately; a page loading does not prove a program request works.
+
 ## Host a job
 
-1. Open a terminal and paste the job's line 1, the one for your computer.
+1. Open a terminal and paste the job's download and setup commands for
+   your computer.
    It downloads the program and the model files into `~/model-kit/<job>`,
    checks each file's sha256, and prints `OK` beside each file, or `FAILED`
    beside the one that didn't match. Nothing runs if one fails. Already
    have the model, or a program that runs it? Skip this line.
-2. Paste line 2; if you skipped line 1, put your own file's path where
-   line 2 names the one line 1 downloads. It starts with `svrngs keep <port> --`: svrngs shows you
-   what it will run and in which folder. Press Enter, and svrngs keeps it
+2. Paste the `svrngs run` line; if you skipped the download, put your own
+   file's path where the command names the suggested one. It starts with `svrngs run <job>
+   --port <port> --`: svrngs shows you what it will run and in which folder.
+   Press Enter, and svrngs keeps it
    running, even after a restart. svrngs keeps it only if it answers on its
    port within 30 seconds; if not, it stops it and shows what it printed.
-3. On your home page, press **Look for programs running on this
+3. From svrngs's source folder, run
+   `node apps/model-kit/check-local.mjs <job> http://127.0.0.1:<port>`
+   with the job and the port you are going to lend. For `voice`, check the
+   page on 8113; for `transcribe-any`, check the wrapper on 8110. It asks
+   `/v1/models`, sends a real request of the job's **Kind**, and checks
+   the browser root when **Open** says `page`. A swapped model id works
+   if it is the only listed one; with several ids, give the intended id
+   as a third argument. Fix a failed check before lending.
+4. On your home page, press **Look for programs running on this
    computer**, then open the line for the job's port and lend it to your
    group. Use the job's name, such as `embed`, for **Its name:**.
+5. For a job marked **Open: address**, open its row under **What you lend**
+   and tick **For programs**. Check the shared address on a phone: it should
+   give the friend the address and **Play**, rather than a misleading chat
+   page. For **Open: page**, open it on a phone and make one real request.
+   Run `node apps/model-kit/describe.mjs` from a group member's computer
+   to test the program route for every listed job. It reports failed or
+   asleep jobs separately from ones that answer their declared kind.
 
 Your friends then reach the job as `<you>/<job>` through their own Pantry
 (`apps/pantry/`). What they send it goes to your computer and nowhere else.
@@ -49,6 +72,7 @@ Find related material: it turns a piece of text into a list of numbers, so a
 program can find the texts closest to it.
 
 - **Kind:** embeddings
+- **Open:** address
 - **Model:** Qwen3-Embedding-0.6B, Q8_0, from Qwen's own GGUF. Apache-2.0.
 - **Good at:** text in over 100 languages, code included, up to 32k tokens
   at once. Small and quick, and fine on a CPU.
@@ -82,14 +106,22 @@ mkdir -p ~/model-kit/embed && cd ~/model-kit/embed && curl -fL -o llama.tar.gz h
 Line 2, both:
 
 ```
-svrngs keep 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~/model-kit/embed/Qwen3-Embedding-0.6B-Q8_0.gguf --alias embed --embedding --pooling last --host 127.0.0.1 --port 8101
+svrngs run embed --port 8101 -- ~/model-kit/embed/llama-b12835/llama-server -m ~/model-kit/embed/Qwen3-Embedding-0.6B-Q8_0.gguf --alias embed --embedding --pooling last --host 127.0.0.1 --port 8101
 ```
+
+Lend it as `embed`, then under **What you lend** tick **For programs** on its
+row. The group sees Play and its address first, because this job returns
+numbers to a program; llama-server's chat page can produce text, but it is
+not an embedding test. The address still answers `GET /v1/models` and
+`POST /v1/embeddings` with model `embed`. Test it through Pantry's
+`describe.mjs`, which sends a real embedding request.
 
 ## transcribe
 
 Transcribe audio, and say who spoke when.
 
 - **Kind:** transcription
+- **Open:** page
 - **Listed as:** `parakeet-tdt-0.6b-v3.oss-align.q8_0`. nemo-speech names
   its model itself, so a program calls this job as
   `<person>/parakeet-tdt-0.6b-v3.oss-align.q8_0`. It also lists
@@ -114,7 +146,7 @@ Transcribe audio, and say who spoke when.
   `{"text"}`; with `response_format=verbose_json` and `diarization=true` it
   also gives each word its start, end and speaker.
 - **Seen running** on an M2 Max: it answered its port 24 seconds after
-  starting, under `svrngs keep`'s 30, so a slower computer may need a
+  starting, under `svrngs run`'s 30, so a slower computer may need a
   second try. A 5-second clip took under a tenth of a second.
 - **Your own file:** another GGUF of Parakeet TDT 0.6B v3 that nemo-speech
   reads will do in `--asr-model`, but nemo-speech lists it by that file's
@@ -146,7 +178,7 @@ mkdir -p ~/model-kit/transcribe && cd ~/model-kit/transcribe && curl -fL -o nemo
 Line 2, both:
 
 ```
-svrngs keep 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --no-ui --host 127.0.0.1 --port 8102
+svrngs run transcribe --port 8102 -- ~/model-kit/transcribe/nemo/bin/nemo-speech serve --asr-model ~/model-kit/transcribe/parakeet-tdt-0.6b-v3.q8_0.gguf --diar-model ~/model-kit/transcribe/sortformer.gguf --host 127.0.0.1 --port 8102
 ```
 
 svrngs doesn't know nemo-speech by name yet, so on your home page fill in
@@ -158,6 +190,7 @@ Transcribe audio in any language. Host it only if your group speaks a
 language `transcribe` lacks.
 
 - **Kind:** transcription
+- **Open:** address
 - **Model:** OpenAI Whisper large-v3-turbo, q5_0, as whisper.cpp ships it.
   MIT.
 - **Good at:** about a hundred languages, which Parakeet's 25 don't cover.
@@ -189,8 +222,8 @@ Lines 2 and 3, the first for whisper.cpp's server, the second for the
 wrapper, run from svrngs's source folder:
 
 ```
-svrngs keep 8106 -- whisper-server -m ~/model-kit/transcribe-any/ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8106
-svrngs keep 8110 -- node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110 --model transcribe-any
+svrngs run whisper-model --port 8106 -- whisper-server -m ~/model-kit/transcribe-any/ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8106
+svrngs run transcribe-any --port 8110 -- node apps/pantry/examples/whisper/server.mjs --upstream http://127.0.0.1:8106 --port 8110 --model transcribe-any
 ```
 
 Lend only the wrapper, on port 8110. Fill in **Its name:**
@@ -202,6 +235,7 @@ Homebrew's formula puts `whisper-server` on your path is not yet checked.
 Read text aloud.
 
 - **Kind:** speech
+- **Open:** page
 - **Model:** Kokoro-82M, F32, with its voices file, converted to GGUF by
   ggml-org. Apache-2.0.
 - **Good at:** clear English speech from a very small model, quickly.
@@ -220,6 +254,14 @@ Read text aloud.
   named, it speaks with the model's first voice, `af_heart`; `GET /props`
   lists the 54 names `voice` takes. On an M2 Max it answered 10 s after
   starting, and spoke 4.3 s of audio in 1.0 s, using 0.5 GB of memory.
+- **Browser and program address:** llama-server's own page is a chat page;
+  asking this speech model through it returns `_Map_base::at`. Run the small
+  page below on 8113 and lend that port as `voice`. On a phone it gives a
+  text box, playback and a WAV download. The same address answers
+  `GET /v1/models` and `POST /v1/audio/speech` for programs. Use the id
+  returned by `/v1/models` in a speech request; the page does this too, so
+  a swapped model need not keep the `voice` alias. The model itself stays
+  on 8103, on this computer alone.
 
 | File | Size | sha256 |
 |---|---|---|
@@ -239,11 +281,25 @@ Linux, line 1:
 mkdir -p ~/model-kit/voice && cd ~/model-kit/voice && curl -fL -o llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12835/llama-b12835-bin-ubuntu-x64.tar.gz -o Kokoro-82M-F32.gguf https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98eab16351c7d803ff011e88267a5b036666/Kokoro-82M-F32.gguf -o mmproj-Kokoro-82M-F16.gguf https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/ed4a98eab16351c7d803ff011e88267a5b036666/mmproj-Kokoro-82M-F16.gguf && printf '%s  %s\n' 8837fe8133ed9da785b83d694ebec67cee71bb7ccbfb507440c70d5694b6eff1 llama.tar.gz be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e Kokoro-82M-F32.gguf 071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d mmproj-Kokoro-82M-F16.gguf | sha256sum -c && tar xzf llama.tar.gz
 ```
 
-Line 2, both:
+Lines 2 and 3, from svrngs's source folder with Node 24 or later:
 
 ```
-svrngs keep 8103 -- ~/model-kit/voice/llama-b12835/llama-server -m ~/model-kit/voice/Kokoro-82M-F32.gguf --mmproj ~/model-kit/voice/mmproj-Kokoro-82M-F16.gguf --alias voice --host 127.0.0.1 --port 8103
+svrngs run voice-model --port 8103 -- ~/model-kit/voice/llama-b12835/llama-server -m ~/model-kit/voice/Kokoro-82M-F32.gguf --mmproj ~/model-kit/voice/mmproj-Kokoro-82M-F16.gguf --alias voice --host 127.0.0.1 --port 8103
+svrngs run voice-page --port 8113 -- node apps/model-kit/voice-page/server.mjs --port 8113 --upstream http://127.0.0.1:8103
 ```
+
+Then lend only the page, as **Its name:** `voice` and **Which program:**
+`voice-page` on your home page, or at a terminal:
+
+```
+svrngs share 8113 --program voice-page --name voice --group <group>
+```
+
+If `voice` was already lent directly from 8103, add `--replace` to move the
+same lend to 8113. The browser page and the model are two kept jobs; both
+must answer for speech to work. The page deliberately exposes only the
+model list and speech route, so a program sending a chat request gets a
+clear 404 rather than the model's server error.
 
 ## fast
 
@@ -252,6 +308,7 @@ and code. It also reads images, with a projector file this kit doesn't
 download.
 
 - **Kind:** chat
+- **Open:** page
 - **Model:** Qwen3.6-35B-A3B, UD-IQ4_XS, from Unsloth. Apache-2.0. 35B
   parameters, 3B of them at work for each word, so it answers quickly for
   its size.
@@ -292,7 +349,7 @@ mkdir -p ~/model-kit/fast && cd ~/model-kit/fast && curl -fL -o llama.tar.gz htt
 Line 2, both:
 
 ```
-svrngs keep 8104 -- ~/model-kit/fast/llama-b12835/llama-server -m ~/model-kit/fast/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf --alias fast --jinja --reasoning off -ngl 99 -c 32768 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --presence-penalty 1.5 --host 127.0.0.1 --port 8104
+svrngs run fast --port 8104 -- ~/model-kit/fast/llama-b12835/llama-server -m ~/model-kit/fast/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf --alias fast --jinja --reasoning off -ngl 99 -c 32768 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --presence-penalty 1.5 --host 127.0.0.1 --port 8104
 ```
 
 ## coder
@@ -300,6 +357,7 @@ svrngs keep 8104 -- ~/model-kit/fast/llama-b12835/llama-server -m ~/model-kit/fa
 A code specialist that also reads images, such as a screenshot of a page.
 
 - **Kind:** chat
+- **Open:** page
 - **Model:** Thinking Machines' Inkling-2-Mini, UD-Q4_K_M, from Unsloth's
   `Mainline_Support/` folder, the layout llama.cpp itself reads. Apache-2.0.
   26.2B parameters, 3.4B at work for each word, released 2026-11-20.
@@ -351,7 +409,7 @@ mkdir -p ~/model-kit/coder && cd ~/model-kit/coder && curl -fL -o llama.tar.gz h
 Line 2, both:
 
 ```
-svrngs keep 8105 -- ~/model-kit/coder/llama-b12835/llama-server -m ~/model-kit/coder/Inkling-2-Mini-UD-Q4_K_M.gguf --mmproj ~/model-kit/coder/mmproj-F16.gguf --alias coder --jinja -ngl 99 -c 32768 --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 --host 127.0.0.1 --port 8105
+svrngs run coder --port 8105 -- ~/model-kit/coder/llama-b12835/llama-server -m ~/model-kit/coder/Inkling-2-Mini-UD-Q4_K_M.gguf --mmproj ~/model-kit/coder/mmproj-F16.gguf --alias coder --jinja -ngl 99 -c 32768 --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 --host 127.0.0.1 --port 8105
 ```
 
 ## images
@@ -359,6 +417,7 @@ svrngs keep 8105 -- ~/model-kit/coder/llama-b12835/llama-server -m ~/model-kit/c
 Make an image from a description, or change one you give it.
 
 - **Kind:** images
+- **Open:** address
 - **Listed as:** `sd-cpp-local`. sd-server always lists itself by that
   name, whatever it runs, so a program calls this job as
   `<person>/sd-cpp-local`.
@@ -408,7 +467,7 @@ mkdir -p ~/model-kit/images && cd ~/model-kit/images && curl -fL -o sd.zip https
 Line 2, both:
 
 ```
-svrngs keep 8107 -- ~/model-kit/images/sd/sd-server --diffusion-model ~/model-kit/images/flux-2-klein-4b-Q4_0.gguf --llm ~/model-kit/images/Qwen3-4B-Q4_K_M.gguf --vae ~/model-kit/images/flux2-vae.safetensors --cfg-scale 1.0 --steps 4 --listen-ip 127.0.0.1 --listen-port 8107
+svrngs run images --port 8107 -- ~/model-kit/images/sd/sd-server --diffusion-model ~/model-kit/images/flux-2-klein-4b-Q4_0.gguf --llm ~/model-kit/images/Qwen3-4B-Q4_K_M.gguf --vae ~/model-kit/images/flux2-vae.safetensors --cfg-scale 1.0 --steps 4 --listen-ip 127.0.0.1 --listen-port 8107
 ```
 
 svrngs doesn't know sd-server by name yet, so on your home page fill in
@@ -420,6 +479,7 @@ Make a typed decision about a piece of text or an image: yes or no, one of
 a list, or a score on a scale, each with its probability.
 
 - **Kind:** decisions
+- **Open:** address
 - **Model:** Cloudflare's Clef-Flash, Q4_K_M, converted by ggml-org.
   Apache-2.0. 9B parameters, built on Qwen3.5-9B.
 - **Good at:** sorting, routing and checking. It answers every question in
@@ -466,7 +526,7 @@ mkdir -p ~/model-kit/decide && cd ~/model-kit/decide && curl -fL -o llama.tar.gz
 Line 2, both:
 
 ```
-svrngs keep 8108 -- ~/model-kit/decide/llama-b12835/llama-server -m ~/model-kit/decide/Clef-Flash-Q4_K_M.gguf --alias decide -ngl 99 -c 8192 -b 4096 -ub 4096 --host 127.0.0.1 --port 8108
+svrngs run decide --port 8108 -- ~/model-kit/decide/llama-b12835/llama-server -m ~/model-kit/decide/Clef-Flash-Q4_K_M.gguf --alias decide -ngl 99 -c 8192 -b 4096 -ub 4096 --host 127.0.0.1 --port 8108
 ```
 
 Lend it as **Its name:** `decide`: that name is the second part of the

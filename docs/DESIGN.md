@@ -1704,14 +1704,13 @@ the issuing computer's current person's name; `/ask` without that option keeps
 its existing wire shape. The page believes the seed as before and shows who
 invited the attendee and which group it is, then quotes the chosen name as one
 literal shell argument. It makes no browser redemption or persisted browser
-membership. That is the arrival of a computer that takes the line, as
-`computer.js` `lines` decides: a fine pointer, and not Windows, which has no
-`sh` to pipe the line to. Any other device opens a short address as any link
-(`enter.js` `addressed`): a phone joins in the browser, or holds the group it
-is in already, and a Windows computer is offered no line, at a short address
-or a link, and told that svrngs runs on Mac and Linux for now and that the
-same address or link joins from its phone. The canonical page supplies the
-installer and the saved page origin.
+membership. `computer.js` `lines` offers the Unix installer on a computer
+with a fine pointer. On Windows with a signed release, a chat link and a
+short address both show the inviter, group and name box, with a PowerShell
+command and a separate browser join button. The command carries the name
+and invite as UTF-8 data. Copying the command does not join anything.
+A phone or a Windows browser without a signed release can join in that
+browser or hold its existing group (`enter.js` `addressed`).
 The installer keeps the existing identity and join idempotence, restores a
 previously stopped service on failure or interruption, and retains its refusal
 exit status. Its optional `--at` is carried by `svrngs open <local destination>`
@@ -2555,8 +2554,9 @@ open journals sits behind a `Mutex`, which an actor per journal replaces.
 No `unsafe` but one function's: every product crate root, Keeper's
 included, denies `unsafe_code`, so the compiler refuses any other, and the
 one function allowed it asks a Mac's libproc whose sockets this account's
-processes hold (`svrngs-node` `uid.rs`, `kernel`), each condition of each
-call said beside it; `lean_check` refuses an exemption anywhere else. This
+processes hold, and Windows's IP Helper, process and token calls and
+Toolhelp the same (`svrngs-node` `uid.rs`, `sys::kernel`), each condition of
+each call said beside it; `lean_check` refuses an exemption anywhere else. This
 holds svrngs's own code, not its dependencies.
 
 | Invariant | Held by | State |
@@ -3078,7 +3078,8 @@ that names a page origin: no install, no store, the same token. Computers
 run the node — the `svrngs` process on macOS and Linux — and an always-on
 one is the group's meeting point, its port mapped by iroh; relays carry what
 cannot go direct. A TV is reached through a member's computer on its network,
-never by a page (§3, "The room"). Windows waits in PLAN §2. A svrn daemon on the same computer is an optional neighbour for
+never by a page (§3, "The room"). Windows preview and release scope are in PLAN §2, where
+the way Keeper would keep a program there is written. A svrn daemon on the same computer is an optional neighbour for
 local AI; it holds no group state.
 
 **A phone's apps open apart from its page.** The page a group's link opens
@@ -3282,6 +3283,25 @@ make their group. With `--relay <name> [--open]` after it, it keeps `svrngs
 relay` running instead: a LaunchAgent of its own on macOS; on Linux, where
 only the system gives ports 80 and 443, it prints a system unit for whoever
 runs the server to install as root, and installs none.
+
+**Windows x64 setup.** The release page offers a PowerShell command only
+when the release build has pulled the successful Windows build for that
+exact commit. The preview uses the project's signed release manifest.
+The command checks the executable against the release page's SHA-256
+before running it. Windows may still refuse it because the executable
+has no Authenticode signature. Download location and checksum come from
+the release, not the invitation. The command keeps the executable
+in `%LOCALAPPDATA%\svrngs`; its `setup` verb holds the setup lock, keeps
+the current user's sign-in task and Start shortcut, and uses the existing
+join route. The task starts now and at sign-in under `conhost --headless`,
+with an empty input pipe so bare `svrngs` runs the node.
+Opening svrngs waits for its local API to answer after Task Scheduler
+accepts a start, even before the process has its data lock. The task starts
+the new executable after a successful update; Stop still ends the task.
+The welcome destination is the ID of the group that answered
+the join. `home::opened` hands the welcome address and shared folders to
+the Windows shell. The update tarball holds the same executable as the
+direct download; the release key signs both.
 
 **A computer updates only from a signed release.** `svrngs update`, and the
 home page's offer, which makes the same check (`crates/svrngs-node/src/update.rs`

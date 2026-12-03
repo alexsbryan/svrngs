@@ -14,6 +14,7 @@ import * as store from '../store.js?v=__VERSION__';
 import { actor, hold, lends, trace, wasm, when } from './dial.js?v=__VERSION__';
 import { sending } from './page.js?v=__VERSION__';
 import { lines } from './computer.js?v=__VERSION__';
+import { windowsSetup } from './windows-release.js?v=__VERSION__';
 /** @import { Group, Computer } from '../store.js?v=__VERSION__' */
 /** @import * as Wasm from '../wasm/svrngs_web.js?v=__VERSION__' */
 /** @import { Lend, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
@@ -247,13 +248,9 @@ const lendingIn = (kept, wants) =>
     ? kept.filter((group) => group.addresses?.includes(/** @type {string} */ (wants.open)))
     : [];
 
-// A short address's `native` asks a computer to install, one that takes
-// the line (computer.js `lines`). Any other device opens it as any link
-// (`addressed`): a phone joins in the browser, held by the groups it keeps
-// if it is in this one already, and a Windows computer is told why it is
-// offered no line.
-const installs = (/** @type {State} */ state, /** @type {URLSearchParams} */ parts) =>
-  parts.has('native') && lines(state);
+/** @param {Looked['kept']} kept @param {Group[]} lending @param {string} token */
+const alreadyKept = (kept, lending, token) =>
+  token ? kept.find((one) => one.token === token) : (lending[0] ?? kept[0]);
 
 // A readable address, `parts`, with its `token` if any: the group it
 // opens, held, or each group offered that lends what it opens, or the
@@ -267,7 +264,8 @@ const installs = (/** @type {State} */ state, /** @type {URLSearchParams} */ par
  */
 const addressed = (state, { kept }, parts, token) => {
   const wants = wantsOf(parts);
-  if (token && installs(state, parts))
+  const windows = windowsSetup(state);
+  if (token && parts.has('native') && lines(state))
     return go(state, {}, {}, sending('join', { token, kept, wants: null, native: true }));
   const offer = token ? [sending('offer', { token })] : [];
   const lending = lendingIn(kept, wants);
@@ -277,13 +275,16 @@ const addressed = (state, { kept }, parts, token) => {
     const why = `#open=${named.open} is lent in ${lending.length} of the ${kept.length} groups held here`;
     return go(state, {}, {}, sending('among', { groups: lending, wants: named, why }));
   }
-  const group = token ? kept.find((one) => one.token === token) : (lending[0] ?? kept[0]);
+  const group = alreadyKept(kept, lending, token);
   if (group) {
     // The link's line offered first, then the group held.
     const held = takes.hold(state, { type: 'hold', group, wants });
     return { ...held, effects: [...offer, ...held.effects] };
   }
-  if (token) return go(state, {}, {}, ...offer, sending('join', { token, kept, wants }));
+  if (token) {
+    const choice = windows ? { native: true } : {};
+    return go(state, {}, {}, ...offer, sending('join', { token, kept, wants, ...choice }));
+  }
   return ungrouped(state, wants);
 };
 

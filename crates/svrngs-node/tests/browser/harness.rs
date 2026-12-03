@@ -8,6 +8,12 @@ use std::sync::OnceLock;
 
 use iroh_relay::server::{RelayConfig as RelayServer, Server, ServerConfig};
 
+// A claim not judged, said as scripts/check.sh `step` reads it: here for
+// [`unable`], so every binary that includes this file has it, and takes it
+// from here.
+#[path = "../common/unjudged.rs"]
+pub mod unjudged;
+
 /// The browsers every test drives (u4-7): Chromium as a desktop opens the
 /// page, and WebKit as an iPhone does, the engine of iOS Safari
 /// (web/tests/page.mjs).
@@ -26,10 +32,16 @@ macro_rules! in_both_engines {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn chromium() {
+                if $crate::harness::unable($crate::harness::Engine::Chromium) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Chromium).await
             }
             #[tokio::test(flavor = "multi_thread")]
             async fn webkit() {
+                if $crate::harness::unable($crate::harness::Engine::Webkit) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Webkit).await
             }
         }
@@ -48,6 +60,9 @@ macro_rules! in_chromium {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn chromium() {
+                if $crate::harness::unable($crate::harness::Engine::Chromium) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Chromium).await
             }
         }
@@ -63,10 +78,42 @@ macro_rules! in_webkit {
         mod $test {
             #[tokio::test(flavor = "multi_thread")]
             async fn webkit() {
+                if $crate::harness::unable($crate::harness::Engine::Webkit) {
+                    return;
+                }
                 super::$test($crate::harness::Engine::Webkit).await
             }
         }
     };
+}
+
+/// What `engine` lacks of what the page needs, as the run's browsers
+/// asked it of a blank page (web/tests/browsers.mjs `lacking`):
+/// `Ed25519`, `RTCPeerConnection`.
+pub fn lacks(engine: Engine) -> Vec<String> {
+    let said: serde_json::Value = serde_json::from_str(browsers()).unwrap_or_default();
+    let named = said["lacks"][engine.as_str()].as_array().cloned();
+    named
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|n| n.as_str().map(String::from))
+        .collect()
+}
+
+/// Whether a test of the page in `engine` cannot be judged there: it has no
+/// Ed25519 in WebCrypto, which the page signs with, so the page refuses
+/// every signature (Playwright's WebKit on Windows, run 46579519201). Said
+/// could-not-judge, with what it lacks, for the test to return.
+pub fn unable(engine: Engine) -> bool {
+    let lacks = lacks(engine);
+    let unable = lacks.iter().any(|n| n == "Ed25519");
+    if unable {
+        unjudged::unjudged(&format!(
+            "{} here lacks {lacks:?}: the page signs with Ed25519",
+            engine.as_str()
+        ));
+    }
+    unable
 }
 
 impl Engine {
@@ -117,9 +164,20 @@ pub fn repo() -> PathBuf {
 
 /// The page, built once into this test process's own directory. Another
 /// scene's build must not delete assets while this process serves them.
+/// Where `SVRNGS_TEST_SITE` names a build of it, that one, said: a Windows
+/// runner, which runs no bash build, is handed the one Linux built
+/// (windows-probe.yml `site`), the bytes every computer loads from the
+/// page's host, whose own system serves no part of it.
 pub fn site() -> &'static Path {
     static SITE: OnceLock<PathBuf> = OnceLock::new();
     SITE.get_or_init(|| {
+        if let Some(given) = std::env::var_os("SVRNGS_TEST_SITE") {
+            eprintln!(
+                "the page: the build SVRNGS_TEST_SITE names, {}",
+                given.display()
+            );
+            return given.into();
+        }
         let out = repo().join(format!("target/web/site-{}", std::process::id()));
         let built = std::process::Command::new(repo().join("scripts/build-web.sh"))
             .arg("--out")
@@ -199,23 +257,17 @@ pub fn trace_log() -> PathBuf {
 /// in the clear, as before.
 pub async fn relay() -> Server {
     traced();
-    let mut config = ServerConfig::default();
-    let mut relay = RelayServer::new(([127, 0, 0, 1], 0));
-    relay.access = std::sync::Arc::new(Presented);
-    config.relay = Some(relay);
-    let server = Server::spawn(config)
-        .await
-        .expect("a relay starts on 127.0.0.1");
+    let server = spawned().await;
     let inner = server.http_addr().expect("the relay serves HTTP");
     let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    FRONTS
-        .lock()
-        .unwrap()
-        .insert(inner, front.local_addr().unwrap());
+    let at = front.local_addr().unwrap();
+    FRONTS.lock().unwrap().insert(inner, at);
+    ROUTES.lock().unwrap().insert(at, inner);
     let ended = tokio_rustls::TlsAcceptor::from(tls());
     tokio::spawn(async move {
         while let Ok((mut asked, _)) = front.accept().await {
             let ended = ended.clone();
+            let inner = ROUTES.lock().unwrap()[&at];
             tokio::spawn(async move {
                 let (mut first, mut relay) =
                     ([0u8; 1], tokio::net::TcpStream::connect(inner).await?);
@@ -231,6 +283,39 @@ pub async fn relay() -> Server {
     });
     server
 }
+
+/// A relay [`relay`] started, stopped, started again at the address
+/// [`relay_url`] gave it: a new server behind the same front. Not at its old
+/// port: Windows held it for longer than a minute after the shutdown
+/// ("Only one usage of each socket address", os error 10048, run
+/// 46596187921), where Linux and the Mac take it again at once.
+pub async fn relay_again(gone: std::net::SocketAddr) -> Server {
+    let at = *FRONTS
+        .lock()
+        .unwrap()
+        .get(&gone)
+        .expect("a relay this file started");
+    let server = spawned().await;
+    let inner = server.http_addr().expect("the relay serves HTTP");
+    FRONTS.lock().unwrap().insert(inner, at);
+    ROUTES.lock().unwrap().insert(at, inner);
+    server
+}
+
+/// The relay server [`relay`] runs: on 127.0.0.1, letting [`Presented`] in.
+async fn spawned() -> Server {
+    let mut config = ServerConfig::default();
+    let mut relay = RelayServer::new(([127, 0, 0, 1], 0));
+    relay.access = std::sync::Arc::new(Presented);
+    config.relay = Some(relay);
+    Server::spawn(config)
+        .await
+        .expect("a relay starts on 127.0.0.1")
+}
+
+/// The relay each front passes a new connection to, by the front's address.
+static ROUTES: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAddr>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Who [`relay`] lets through: everyone, as iroh's relay does by default,
 /// each connection's token kept by the key that presented it ([`TOKENS`]).

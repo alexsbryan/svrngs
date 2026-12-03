@@ -608,6 +608,8 @@ database, temporary bytes and port-approval contracts as they are.
 
 | Waits | Trigger |
 |---|---|
+| Native Windows x64, issue #6. [PR #18](https://github.com/alexsbryan/svrngs/pull/18) brings checksum-verified PowerShell setup, native invite and welcome, and a sign-in task for svrngs. The Windows Server runner uses Chromium; WebKit there cannot keep an Ed25519 key or open an RTCPeerConnection (`web/tests/browsers.mjs` `lacking`). **Left for the preview:** stage the [project-signed release](../RELEASES.md#signing-windows) and record the standard-user run on desktop Windows 11 | the preview candidate passes the desktop run |
+| Keep it running on Windows. **Today** Keeper builds there and refuses, said (`given::Refusal::NotHere`). **The approach**, from `demo/runs/windows-task-restart-probe/`: 1. a per-user Task Scheduler task, a sign-in trigger and a trigger repeating each minute (`IgnoreNew`), since restart-on-failure starts nothing again; `ExecutionTimeLimit` none, since it defaults to 72 h. 2. The task runs a svrngs supervisor that starts the program in a named Job Object and starts it again at once when it ends; the minute's trigger keeps the supervisor. 3. The kept job is that Job Object's members (`IsProcessInJob`), as Linux's is its unit's cgroup, since every task's program is the Schedule service's child; its grant names the task and a hash of its definition. 4. `given.rs` trusts a file whose ACL lets only this account, SYSTEM and Administrators write; Keeper's own files take the profile's ACL. Estimated 500-700 lines, past the #6 pool: a raise | Windows resumes, and the operator sizes it |
 | The milestone economizing's stages 5-6 (svrn-docs `rings/current/ECONOMIZING_PLAN.md`; stages 1-4 are in §1); and where state must be explicit, most critical first (svrn-docs `rings/current/STATE_AND_INVARIANTS.md`). Read from code and history. | The operator places them in §1. |
 | Development-scene helpers to open the scene host, show its status and stop it, with the data-directory distinction explicit. Prefer the scene tooling over a platform-wide registry of arbitrary development nodes; a normal node already holds multiple groups. | The operator queued this for later during the 2026-11-04 onboarding bug bash; resume after the current welcome and portal fixes when development staging is next touched. |
 | an app SDK, a sandboxed fold engine, signed manifests and install acts (QuickJS behind an `Engine` trait was `crates/svrngs-engine`, deleted 2026-10-04 with no user; it is at tag `e0-bot`); and the runner that would carry an app's function to a person's data, its yes to that code at a version — scoped use's spike served its operation from a program its owner runs, as the survey orders (`rings/current/ACL_AND_SCOPED_USE.md` §4: "a subsequent convenience to earn with a real distributed app"; `demo/runs/su/2026-10-09/` §7) | an app needs its state offline on a device that is not its host, or strangers' code runs on members' devices, or an app sends its function to run beside a person's data |
@@ -622,7 +624,6 @@ database, temporary bytes and port-approval contracts as they are.
 | the phone's app on the App Store: an organization's developer account, since guideline 5.4 holds a VPN app to one, its data declaration, and TestFlight's external review first (ROAD_TO_IOS_GA §5, §6 v1 and GA); until then the house gets it by TestFlight's internal testers or an ad hoc build | the organization's enrollment (D-U-N-S) completes and the ios queue's recorded run passes |
 | Android: `VpnService`, a foreground service, Doze (svrn-docs `rings/current/PHONE_REPLICA.md` §6) | a group asks for it, counted, once the iPhone app is on the App Store |
 | a chat's own door: a package that posts a group's link for a person, names a group for its channel, or follows a channel's members (E0's, at tag `e0-bot`, DESIGN §3) | a group asks for one that a pasted link cannot answer, counted |
-| Windows | a group asks |
 | automatic failover for an app Give keeps: today a takeover is always a person's yes, offered once the keeper has not copied the app for fifteen minutes (`apps/give/fold`, `GONE`); a house rule in canon would let the group say when a computer takes it over unasked (svrn-docs `rings/current/GIVE.md` §10) | a group asks for it, as a house rule |
 | one saved address for a Give game across a move: Give's web-app card already follows the recorded host; raw TCP and UDP still open the current host's lend. Check that the same saved address reaches the new host after handover and reports unavailable if that host cannot answer. | a group needs to reconnect after a move without pressing Play on a new row |
 | library borrowing on phones and listing a borrowed lend with the corresponding group's things; today's link is kept per computer and names a shareable grant, not membership. | a group needs that page on a phone or needs to find the lend on its group page |
@@ -695,6 +696,14 @@ database, temporary bytes and port-approval contracts as they are.
 | a server app carried from group to group as a pinned recipe, run on a person's computer only after their yes, never supervised by svrngs ("how will we solve the distribution problem if say someone writes a cool app for their neighborhood"; v1 is to clone and run it) | a group asks for a second app that runs as each of its people, counted |
 
 ## 3. Decisions
+
+By the operator, for Windows (issue #6): the sign-in task runs svrngs
+under `conhost --headless` (2026-11-30); a UDP program on IPv6 alone is
+refused, said, and a dual one is reached at 127.0.0.1 (2026-11-30); a
+Windows node stops on Ctrl-Break too, as SIGTERM asks on Unix
+(2026-11-30); Keeper on Windows builds and refuses, then waits (2026-12-01:
+"Just document the approach. I think I'll leave our support here for
+now").
 
 By the operator, 2026-11-18: "the time has come for us to finally host our
 own relays", after due diligence on scale and cost. The result is svrn-docs

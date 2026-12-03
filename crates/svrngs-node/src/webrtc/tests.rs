@@ -178,6 +178,15 @@ fn the_setting_is_kept_whole_and_read_back() {
 /// and the fifth was answered.
 #[tokio::test(flavor = "multi_thread")]
 async fn attempts_past_the_cap_are_refused() {
+    // Each peer's end, `webrtc: a peer ended`, traced where a focused run
+    // asks (windows-probe.yml, SVRNGS_TEST_LOG): on Windows a fifth offer
+    // was answered (run 46489981791), so the four before had ended.
+    if let Ok(filter) = std::env::var("SVRNGS_TEST_LOG") {
+        let fmt = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_ansi(false);
+        let _ = fmt.with_writer(std::io::stderr).try_init();
+    }
     let home = network("e4:f4:c6:0a:5e:a1");
     let (_dir, file) = file(vec![home]);
     let (webrtc, _wire) = WebRtc::new(&[1; 32], file);

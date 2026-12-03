@@ -151,23 +151,44 @@ test('a phone in the group already, at its short address, holds it and joins nob
   assert.equal(asked.effects[0].m.type, 'hold');
 });
 
-// A Windows computer takes no line (computer.js `lines`), so a short
-// address opens on it as any link (enter.js `addressed`): it is told what
-// a Windows computer is told at any link, that svrngs runs on Mac and
-// Linux for now and the same address joins from its phone, and it can
-// join in the browser, as a phone does.
-test('a Windows computer at a short address is offered no line, and told to use its phone', () => {
-  const windows = { fine: true, windows: true };
-  const looked = parts.step(parts.first(windows), {
-    type: 'looked',
-    fragment: `${token}&native`,
-    kept: [],
-    linked: true,
-  });
-  const [offer] = looked.effects;
-  assert.deepEqual(offer.m, { type: 'offer', token });
-  const where = parts.step(looked.state, offer.m);
-  const told = parts.step(where.state, { type: 'offered', ...where.effects[0], page });
-  assert.deepEqual(told.state.line, ['windows', '']);
-  assert.equal(parts.heading(atShortAddress([], windows).state)[0], 'Join House');
+test('Windows takes a chat link or short address through the same name and setup command', () => {
+  const windowsRelease = "& { param($url, $invite); } 'https://downloads.example/svrngs.exe'";
+  for (const fragment of [token, `${token}&native`]) {
+    const looked = parts.step(parts.first({ windows: true, windowsRelease }), {
+      type: 'looked',
+      fragment,
+      kept: [],
+      linked: true,
+    });
+    const [offer, join] = looked.effects;
+    const where = parts.step(looked.state, offer.m);
+    const offered = parts.step(where.state, { type: 'offered', ...where.effects[0], page });
+    const joining = parts.step(offered.state, join.m);
+    assert.equal(joining.effects[0].native, true);
+    const asked = parts.step(joining.state, {
+      type: 'asked',
+      group: { id: 'abcd', name: 'House', maker: 'Founder', inviter: 'Kim' },
+      told: 'issuer-answer',
+    }).state;
+    assert.match(parts.heading(asked)[0], /Kim invited you to House/);
+    const sent = [];
+    const form = flows.join.view.join({ s: asked, send: (message) => sent.push(message) });
+    assert.match(said(form), /Join in browser/);
+    form.props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(sent, [], 'pressing Enter in the name box does not join in the browser');
+    assert.equal(said(ComputerLine({ s: asked })), '');
+    const name = "Ji-eun O’Brien; $(echo 'not a command')";
+    const state = parts.step(asked, { type: 'typed', field: 'name', value: name }).state;
+    const line = said(ComputerLine({ s: state }));
+    assert.match(line, /PowerShell from Start/);
+    const payload = line.match(/'([A-Za-z0-9+/=]+)'$/)[1];
+    assert.deepEqual(JSON.parse(Buffer.from(payload, 'base64')), {
+      address: `${page}#${token}`,
+      name,
+    });
+    assert.doesNotMatch(line, new RegExp(token));
+    const browser = parts.step(state, { type: 'named' });
+    assert.equal(browser.effects[0].run, 'admit');
+    assert.equal(browser.effects[0].name, name);
+  }
 });

@@ -278,6 +278,7 @@ fn untold(made: &Borrow, heard: &super::common::Said, extra: &str) {
 /// trace carries the link. Planted, watched failing: the origin signing
 /// with the computer's own key (403); the door before links used a lend
 /// fully, the write refused (403).
+#[cfg(unix)]
 #[tokio::test]
 async fn reach_opens_a_borrowed_lend_as_nobody_on_one_connection() {
     let (heard, _heard) = heard("debug");
@@ -1116,31 +1117,55 @@ async fn llama_with_its_page(
     model: &crate::model::Model,
     log: &std::path::Path,
 ) -> Result<(tokio::process::Child, u16), String> {
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
-    let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let child = tokio::process::Command::new(&model.server)
-        .args(["-m", &model.gguf.to_string_lossy(), "--host", "127.0.0.1"])
-        .args(["--port", &port.to_string(), "-c", "4096"])
-        .stdout(out.try_clone().unwrap())
-        .stderr(out)
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("llama-server did not start: {e}"))?;
-    let health = format!("http://127.0.0.1:{port}/health");
+    std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let http = reqwest::Client::new();
-    for _ in 0..120 {
-        let up = http.get(&health).send().await;
-        if up.is_ok_and(|a| a.status().is_success()) {
-            return Ok((child, port));
+    let mut last_exit = String::new();
+    for attempt in 1..=3 {
+        // The socket cannot be passed to llama-server. A caller can take this
+        // ephemeral port between our bind(0) and its bind; the gate saw that
+        // at 50737. Retry only if the child exits, with a fresh port each time.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let out = std::fs::OpenOptions::new()
+            .append(true)
+            .open(log)
+            .map_err(|e| format!("{}: {e}", log.display()))?;
+        let mut child = tokio::process::Command::new(&model.server)
+            .args(["-m", &model.gguf.to_string_lossy(), "--host", "127.0.0.1"])
+            .args(["--port", &port.to_string(), "-c", "4096"])
+            .stdout(out.try_clone().unwrap())
+            .stderr(out)
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| format!("llama-server did not start: {e}"))?;
+        let health = format!("http://127.0.0.1:{port}/health");
+        let mut exited = false;
+        for _ in 0..120 {
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|e| format!("llama-server status: {e}"))?
+            {
+                last_exit =
+                    format!("llama-server exited {status} before /health, attempt {attempt}");
+                eprintln!("{last_exit}; see {}", log.display());
+                exited = true;
+                break;
+            }
+            let up = http.get(&health).send().await;
+            if up.is_ok_and(|a| a.status().is_success()) {
+                return Ok((child, port));
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        if !exited {
+            return Err(format!(
+                "llama-server did not answer /health within a minute; see {}",
+                log.display()
+            ));
+        }
     }
-    Err(format!(
-        "llama-server did not answer /health within a minute; see {}",
-        log.display()
-    ))
+    Err(format!("{last_exit}; see {}", log.display()))
 }
 
 /// `gz`'s bytes unzipped by the system's `gunzip`, as text.

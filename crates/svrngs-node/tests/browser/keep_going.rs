@@ -332,10 +332,8 @@ async fn the_house_keeps_going_through_the_home_relay_and_comes_back(engine: Eng
     })
     .await;
 
-    // The internet comes back at its address.
-    let mut config = iroh_relay::server::ServerConfig::default();
-    config.relay = Some(iroh_relay::server::RelayConfig::new(inner));
-    let _back = Server::spawn(config).await.expect("the relay is back");
+    // The internet comes back at its address (harness.rs `relay_again`).
+    let _back = crate::harness::relay_again(inner).await;
     moved_to(&ada, &public_at).await;
     std::fs::write(phone.path().join("back"), "").unwrap();
     let seen = driven.await.unwrap();

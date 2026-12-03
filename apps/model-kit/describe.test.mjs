@@ -107,7 +107,10 @@ test('a model that answers its kind reads answering, with the kit beside it', as
   const page = await describe({ pantry: fake.at, kit });
 
   assert.match(line(page, 'bo/fast'), /bo's computer · chat · answering/);
-  assert.match(page, /A fast general model.*Good at: most everyday jobs.*\(from the kit\)/);
+  assert.match(
+    page,
+    /A fast general model.*Good at: most everyday jobs.*\(kit suggestion; host file unknown\)/,
+  );
   assert.match(line(page, 'ana/embed'), /embeddings · answering/);
   assert.match(line(page, 'ana/voice'), /speech · answering/);
   assert.match(
@@ -139,6 +142,33 @@ test('a transcription sends a second of silence as multipart, naming its model',
   assert.equal(sent.path, '/v1/audio/transcriptions');
   assert.equal(sent.model, `ana/${PARAKEET}`);
   assert.match(sent.text, /RIFF.{4}WAVEfmt /s);
+});
+
+test('a swapped model keeps its job probe but not the suggested model claims', async (t) => {
+  const fake = await pantry(
+    { lends: [lend('ana', 'transcribe', ['replacement-asr'])], unlisted: [], looked: 0 },
+    () => [200, { text: 'hello' }],
+  );
+  t.after(fake.close);
+  const page = await describe({ pantry: fake.at, kit });
+  assert.match(line(page, 'ana/replacement-asr'), /transcription · answering/);
+  assert.match(line(page, 'ana/replacement-asr'), /listed id differs from kit/);
+  assert.doesNotMatch(page, /ana\/replacement-asr.*\n +.*kit suggestion/);
+  assert.equal(fake.requests[0].model, 'ana/replacement-asr');
+});
+
+test('several new ids under one job are could-not-judge until one is named', async (t) => {
+  const fake = await pantry(
+    { lends: [lend('ana', 'transcribe', ['new-asr', 'diarization'])], unlisted: [], looked: 0 },
+    () => {
+      throw new Error('the model is ambiguous');
+    },
+  );
+  t.after(fake.close);
+  const page = await describe({ pantry: fake.at, kit });
+  assert.match(page, /ana\/transcribe.*could-not-judge: multiple listed ids: new-asr, diarization/);
+  assert.doesNotMatch(page, /nobody lists it now: transcribe/);
+  assert.equal(fake.requests.length, 0);
 });
 
 // Plant: a server that lists its model and fails the request never reads answering.
@@ -180,6 +210,22 @@ test('an asleep computer reads asleep, whether the record or a request says so',
   assert.doesNotMatch(line(page, 'eli/decide'), /answering/);
 });
 
+test('an unlisted person from the live record is named rather than printed as an object', async (t) => {
+  const fake = await pantry(
+    {
+      lends: [],
+      unlisted: [{ person: { person: 'dee', person_key: 'key' }, why: 'asleep', group: 'g' }],
+      looked: 0,
+    },
+    () => {
+      throw new Error('no lend to ask');
+    },
+  );
+  t.after(fake.close);
+  const page = await describe({ pantry: fake.at, kit });
+  assert.match(page, /dee's computer +asleep: what it lends can't be seen now/);
+});
+
 test("a lend's own 503 is a failure, not asleep: the computer answered", async (t) => {
   const fake = await pantry(
     { lends: [lend('bo', 'fast', ['fast'])], unlisted: [], looked: 0 },
@@ -201,7 +247,7 @@ test('a model not in the kit is listed as not in the kit, never described or ask
   t.after(fake.close);
   const page = await describe({ pantry: fake.at, kit });
   assert.match(line(page, 'ana/notes'), /ana's computer · lists a model · not in the kit$/);
-  assert.doesNotMatch(page, /notes.*\n +.*from the kit/);
+  assert.doesNotMatch(page, /notes.*\n +.*kit suggestion/);
   assert.equal(fake.requests.length, 0);
 });
 
@@ -252,4 +298,17 @@ test('every kit section names a kind describe can ask', () => {
     ],
   );
   for (const section of kit.values()) assert.ok(section.good && section.bad, section.job);
+  assert.deepEqual(
+    [...kit.values()].map((s) => [s.job, s.open]),
+    [
+      ['embed', 'address'],
+      ['transcribe', 'page'],
+      ['transcribe-any', 'address'],
+      ['voice', 'page'],
+      ['fast', 'page'],
+      ['coder', 'page'],
+      ['images', 'address'],
+      ['decide', 'address'],
+    ],
+  );
 });

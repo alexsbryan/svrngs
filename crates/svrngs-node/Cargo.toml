@@ -56,8 +56,10 @@ notify = "=8.2.0"
 # Incoming file operations are relative to an opened root, not joined ambient paths.
 cap-std = "3"
 # A node's folders' tasks ended with it (node.rs `Stop`): tokio's
-# cancellation token, at the version the lock already holds through iroh.
-tokio-util = "0.7"
+# cancellation token, at the version the lock already holds through iroh;
+# and `io`'s StreamReader, a blob's one export read in order (synced.rs
+# `exported`).
+tokio-util = { version = "0.7", features = ["io"] }
 # `signal`: a node stopped by SIGTERM closes its endpoint (syp-6 b).
 tokio = { version = "1", features = ["net", "rt", "sync", "time", "io-util", "macros", "signal", "fs", "process"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
@@ -129,6 +131,13 @@ version = "3"
 # caller no socket can be, its transport, a round now.
 test-support = []
 
+# Windows's reader of whose a socket is (uid.rs `sys::kernel`): IP Helper's
+# tables, a process's times, token and image, and Toolhelp, by the
+# windows-sys the lock already holds.
+[target.'cfg(windows)'.dependencies]
+open = { version = "=5.3.4", default-features = false, features = ["shellexecute-on-windows"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
 [dev-dependencies]
 # The browser tests' relay front ends a page's TLS (tests/browser/harness.rs
 # `relay`): rustls with ring, as the product uses it, and a certificate made
@@ -161,6 +170,12 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
+
+# The same instrument on Windows: GetProcessTimes and the peak working set,
+# by the windows-sys the lock already holds; and Ctrl-Break, by which
+# tests/kept.rs asks a member to stop.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Console"] }
 
 [lints.clippy]
 empty_line_after_doc_comments = "allow"

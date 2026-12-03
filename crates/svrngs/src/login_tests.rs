@@ -53,6 +53,8 @@ fn installed_is_a_package_s_marker_else_the_line_s_record() {
 /// and one that is not a whole path, are passed over; with no PATH name
 /// for it, the program's own file. Planted, watched failing: `stable`
 /// taking the first `svrngs` there is, which named the other program.
+// A package manager's link is a Unix symlink; Windows keeps no login entry.
+#[cfg(unix)]
 #[test]
 fn an_entry_names_the_path_s_link_to_this_program_not_one_version_s_file() {
     let prefix = tempfile::tempdir().unwrap();

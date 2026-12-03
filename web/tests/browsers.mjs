@@ -24,8 +24,11 @@ const servers = {};
 // then failed to connect, 15 of 24 scenes. It starts again at the address
 // it had, the one each driver is given: the tests driving it as it
 // crashed fail, and the tests after find it there.
+// On 127.0.0.1, which its address then names: `localhost` reached ::1
+// first on Windows, where the server did not listen (ECONNREFUSED ::1,
+// run 46498345419).
 async function serve(name, at) {
-  const server = await types[name].launchServer({ ...options[name], ...at });
+  const server = await types[name].launchServer({ ...options[name], host: '127.0.0.1', ...at });
   const url = new URL(server.wsEndpoint());
   if (at) console.error(`browsers.mjs: the run's ${name} is back at ${url}`);
   server.on('close', (code, signal) => {
@@ -41,12 +44,82 @@ async function serve(name, at) {
   });
   return server;
 }
+// What an engine lacks of what the page needs, asked of a page of its own
+// at a secure origin (`PROBE`, served by the route here, so it has
+// IndexedDB): Ed25519 keys as the page keeps them, a private key imported
+// as a JWK, kept in IndexedDB, read back and signed with (web/sign.js
+// `answered`), and RTCPeerConnection, its direct path's. Playwright's
+// WebKit on Windows refused the page's every signature ("SIGN: refused:
+// The operation is not supported", run 46579519201) though it imports and
+// signs (runs 46596187921, 46607549033, the probe without IndexedDB), and
+// has no RTCPeerConnection (run 46550434905); a test needing one there
+// says it could not judge (harness.rs `unable`). Only NotSupportedError
+// counts as lacking: anything else, the probe's own failure among them,
+// lacks nothing, said, and the tests run. The key's seed is 32 sevens.
+const PROBE = 'https://probe.invalid/';
+async function lacking(name) {
+  const browser = await types[name].connect(servers[name].wsEndpoint());
+  try {
+    const page = await browser.newPage();
+    await page.route(PROBE, (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    );
+    await page.goto(PROBE);
+    return await page.evaluate(async () => {
+      const lacks = typeof RTCPeerConnection === 'function' ? [] : ['RTCPeerConnection'];
+      const d = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc';
+      const jwk = {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        d,
+        x: '6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw',
+      };
+      const kept = (/** @type {CryptoKey} */ key) =>
+        new Promise((done, failed) => {
+          const open = indexedDB.open('probe', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('keys');
+          open.onerror = () => failed(open.error);
+          open.onsuccess = () => {
+            try {
+              const keys = open.result.transaction('keys', 'readwrite').objectStore('keys');
+              keys.put(key, 'k');
+              const got = keys.get('k');
+              got.onsuccess = () => done(got.result);
+              got.onerror = () => failed(got.error);
+            } catch (e) {
+              failed(e);
+            }
+          };
+        });
+      const signed = async () => {
+        const key = await crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['sign']);
+        await crypto.subtle.sign('Ed25519', key, new Uint8Array([1]));
+        await crypto.subtle.sign('Ed25519', await kept(key), new Uint8Array([1]));
+      };
+      const refused = await signed().then(
+        () => null,
+        (/** @type {Error} */ e) => e.name,
+      );
+      return refused === 'NotSupportedError' ? [...lacks, 'Ed25519'] : lacks;
+    });
+  } catch (e) {
+    console.error(
+      `browsers.mjs: ${name} could not be asked what it lacks, so it lacks nothing: ${e}`,
+    );
+    return [];
+  } finally {
+    await browser.close();
+  }
+}
 for (const name of Object.keys(types)) servers[name] = await serve(name);
+const lacks = { chromium: await lacking('chromium'), webkit: await lacking('webkit') };
+console.error(`browsers.mjs: what each engine lacks of the page's needs: ${JSON.stringify(lacks)}`);
 console.log(
   JSON.stringify({
     chromium: servers.chromium.wsEndpoint(),
     webkit: servers.webkit.wsEndpoint(),
     proxy: await proxied(),
+    lacks,
   }),
 );
 process.stdin.on('end', () => {

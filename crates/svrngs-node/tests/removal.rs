@@ -3,7 +3,11 @@
 //! the record API, three nodes in one process on one wire
 //! (common/on_wire.rs; docs/CHECKS.md, harness 3), no endpoint and no
 //! socket, each API asked of its routes as the command asks it.
-
+// What only the Unix-only tests here use is unused on Windows (issue #6).
+#![cfg_attr(
+    windows,
+    allow(dead_code, unused_imports, unused_variables, unused_mut)
+)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 #[path = "common/on_wire.rs"]
@@ -317,10 +321,12 @@ static ARMED: Mutex<Option<(ThreadId, PathBuf)>> = Mutex::new(None);
 struct Unreadable;
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Unreadable {
+    #[cfg(unix)]
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         use std::os::unix::fs::PermissionsExt;
         struct Message(String);
         impl tracing::field::Visit for Message {
+            #[cfg(unix)]
             fn record_debug(&mut self, f: &tracing::field::Field, v: &dyn std::fmt::Debug) {
                 if f.name() == "message" {
                     self.0 = format!("{v:?}");
@@ -359,6 +365,7 @@ fn plant() {
 /// register to name who decides: she is told so, not told the words of a
 /// group nobody decides. The seed is made unreadable between the core's
 /// refusal and the read that names who decides (the plant, [`Unreadable`]).
+#[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_said_on_a_hand_on() {
     use std::os::unix::fs::PermissionsExt;

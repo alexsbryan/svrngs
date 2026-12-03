@@ -269,9 +269,22 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
     'Retry: the signed candidate loads in the same tab and the group and app still work.',
   );
   await rename(realArchive, join(get, archive));
-  const reloaded = host.waitForEvent('load', limit);
-  await host.getByRole('button', { name: 'Try again' }).click();
-  await reloaded;
+  const reply = host.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/update',
+    limit,
+  );
+  try {
+    await Promise.all([
+      reply.then((r) => assert.ok(r.ok(), `the signed retry answered ${r.status()}`)),
+      host.waitForEvent('load', limit),
+      host.getByRole('button', { name: 'Try again' }).click(),
+    ]);
+  } catch (error) {
+    console.error(`After Try again: Sam started ${sam.starts()} time(s)`);
+    console.error(await host.locator('body').innerText({ timeout: 1000 }).catch(String));
+    sam.assertRunning();
+    throw error;
+  }
   await host.getByRole('heading', { name: /^Pizza night(?: \(|$)/ }).waitFor();
   assert.equal(host.url(), home, 'the original browser tab returns to its home');
   assert.equal(sam.starts(), 2, 'one supervisor restart');

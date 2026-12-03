@@ -1,0 +1,28 @@
+default ExecutionTimeLimit=PT72H MultipleInstances=IgnoreNew RestartCount=0
+registered exit0: {"repeat":false,"code":0,"restart":true,"sleep":20}
+registered exit1: {"repeat":false,"code":1,"restart":true,"sleep":20}
+registered killed: {"repeat":false,"code":0,"restart":true,"sleep":900}
+registered repeat: {"repeat":true,"code":1,"restart":false,"sleep":20}
+registered control: {"repeat":false,"code":1,"restart":false,"sleep":20}
+killed pid 8364 at 30 s
+exit0 starts=1 last_result=0 missed=0
+  2026-12-01T00:57:58.0742945+00:00 pid=2324 parent=2644
+  parent 2644 is svchost.exe C:\Windows\system32\svchost.exe -k netsvcs -p -s Schedule
+exit1 starts=1 last_result=1 missed=0
+  2026-12-01T00:57:58.0742945+00:00 pid=3580 parent=2644
+  parent 2644 is svchost.exe C:\Windows\system32\svchost.exe -k netsvcs -p -s Schedule
+killed starts=1 last_result=4294967295 missed=0
+  2026-12-01T00:57:58.0742945+00:00 pid=8364 parent=2644
+  parent 2644 is svchost.exe C:\Windows\system32\svchost.exe -k netsvcs -p -s Schedule
+repeat starts=5 last_result=1 missed=0
+  2026-12-01T00:58:00.9701223+00:00 pid=7064 parent=2644
+  2026-12-01T00:59:01.9695757+00:00 pid=8676 parent=2644
+  2026-12-01T01:00:01.9637359+00:00 pid=7572 parent=2644
+  2026-12-01T01:01:01.9858239+00:00 pid=1184 parent=2644
+  2026-12-01T01:02:02.0087169+00:00 pid=2356 parent=2644
+  parent 2644 is svchost.exe C:\Windows\system32\svchost.exe -k netsvcs -p -s Schedule
+control starts=1 last_result=1 missed=0
+  2026-12-01T00:57:58.0742945+00:00 pid=1396 parent=2644
+  parent 2644 is svchost.exe C:\Windows\system32\svchost.exe -k netsvcs -p -s Schedule
+judged: read each case's starts above
+exit: 0

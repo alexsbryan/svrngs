@@ -4,6 +4,7 @@
 //! process, X, not a seam), so no window opens and what it was asked is
 //! read beside it.
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 use serde_json::json;
@@ -16,6 +17,7 @@ use super::on_wire::{http, start, Browser};
 /// POST /folder from her home page, as folder.js posts it, is 204 and the
 /// planted opener was asked the folder; a directory that is not the
 /// group's folder is refused `closed`, and nothing is asked.
+#[cfg(unix)]
 #[tokio::test]
 async fn the_home_page_opens_the_group_s_folder_by_this_computer_s_opener() {
     let dir = tempfile::tempdir().unwrap();

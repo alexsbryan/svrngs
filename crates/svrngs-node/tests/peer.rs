@@ -143,9 +143,35 @@ fn header_values<'a>(head: &'a str, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// Every TCP port this process listens on, as `netstat -ano` lists them on
+/// Windows, which has no lsof: each LISTENING row whose PID is this one.
+/// It missing or failing panics, as lsof's does.
+#[cfg(windows)]
+fn listening() -> Vec<u16> {
+    let out = std::process::Command::new("netstat")
+        .args(["-ano", "-p", "TCP"])
+        .output()
+        .expect("netstat runs: the test lists this process's ports by it");
+    assert!(out.status.success(), "netstat: {out:?}");
+    let pid = std::process::id().to_string();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let rows = text
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>());
+    let mine = rows.filter(|r| r.len() == 5 && r[3] == "LISTENING" && r[4] == pid);
+    let mut ports: Vec<u16> = mine
+        .filter_map(|r| r[1].rsplit_once(':')?.1.parse().ok())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    assert!(!ports.is_empty(), "netstat listed no port: {out:?}");
+    ports
+}
+
 /// Every TCP port this process listens on, as `lsof` lists them. `lsof`
 /// missing or failing panics, so a listing that could not be made is never
 /// read as no port.
+#[cfg(not(windows))]
 fn listening() -> Vec<u16> {
     let out = std::process::Command::new("lsof")
         .args(["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-Fn", "-p"])
@@ -161,6 +187,14 @@ fn listening() -> Vec<u16> {
     ports.dedup();
     assert!(!ports.is_empty(), "lsof listed no port: {out:?}");
     ports
+}
+
+/// A phase of a test here said on stderr as it happens, past libtest's
+/// capture, which shows a test's output only once it ends, so a test that
+/// never ends said nothing (run 46579519201).
+fn aloud(line: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "peer: {line}");
 }
 
 /// One raw request to `127.0.0.1:port` naming `host`, as a program holding
@@ -182,6 +216,10 @@ async fn plain_as(
     let mut sock = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .ok()?;
+    aloud(&format!(
+        "{port} connected, asking {}",
+        head.lines().next().unwrap_or("")
+    ));
     let ask = format!(
         "{head}Host: {host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -191,6 +229,7 @@ async fn plain_as(
         None => ask,
     };
     sock.write_all(ask.as_bytes()).await.ok()?;
+    aloud(&format!("{port} written"));
     let mut reply = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), sock.read_to_end(&mut reply))
         .await
@@ -212,11 +251,19 @@ async fn plain_as(
 #[tokio::test]
 async fn no_loopback_port_reaches_a_friends_door() {
     let _one = ONE_AT_A_TIME.lock().await;
+    // Each phase said with its time, so a run that stops names where:
+    // Windows's ran past its step's 30 minutes here (run 46550434905),
+    // where the run before took 0.3 s.
+    let began = std::time::Instant::now();
+    let said = |what: &str| aloud(&format!("{:.1?} {what}", began.elapsed()));
     let two = Dialled::new().await;
+    said("dialled");
     let yes = json!({ "app": nobody(), "said": "yes" }).to_string();
     let ports = listening();
+    said(&format!("asking ports {ports:?}"));
     let mut answered = Vec::new();
     for &port in &ports {
+        said(&format!("asking {port}"));
         let host = format!("127.0.0.1:{port}");
         plain(
             port,
@@ -243,7 +290,9 @@ async fn no_loopback_port_reaches_a_friends_door() {
             answered.push(format!("{port}: Sam's door kept a yes as Alex's: {said}"));
         }
     }
+    said("asked every port");
     let reached = [two.reached(&ports), answered].concat();
+    said("read what reached Sam");
     assert!(
         reached.is_empty(),
         "a program holding no key reached Sam's door through a port on this computer:\n{}",
@@ -286,12 +335,17 @@ async fn no_page_reaches_a_friends_door(browser: Browser) {
     };
     let args = json!({ "engine": engine, "public": public, "ports": ports, "app": nobody() });
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let out = tokio::process::Command::new("node")
+    // Bounded, so a browser half that never ends fails here, said, and not
+    // the suites step's 30 minutes, every suite after it unrun (run
+    // 46607549033).
+    let half = tokio::process::Command::new("node")
         .arg(repo.join("web/tests/bridge.mjs"))
         .arg(args.to_string())
         .kill_on_drop(true)
-        .output()
+        .output();
+    let out = tokio::time::timeout(Duration::from_secs(300), half)
         .await
+        .unwrap_or_else(|_| panic!("bridge.mjs in {browser:?} did not finish within 5 minutes"))
         .expect("node runs: the browser tests need Node 24 or later");
     assert!(
         out.status.success(),
@@ -301,6 +355,12 @@ async fn no_page_reaches_a_friends_door(browser: Browser) {
     );
     let page: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("the browser half's JSON line");
+    let times = page["asked"].as_array().into_iter().flatten();
+    let slowest = times.filter_map(|a| a["ms"].as_u64()).max();
+    aloud(&format!(
+        "{browser:?}: {} ports asked, the slowest in {slowest:?} ms",
+        ports.len()
+    ));
     let reached = two.reached(&ports);
     let seen: Vec<_> = page["asked"]
         .as_array()

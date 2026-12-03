@@ -1,0 +1,434 @@
+# Issue #6: branch pushes build and exercise Windows setup. Manual runs can
+# collect the longer diagnostics; their verdicts are read from the output
+# (demo/runs/windows-socket-probe/README.md, "What to decide").
+# Runners are elevated admins and the probe refuses an elevated token, so the
+# probe runs under standard local users and LOCAL SERVICE through scheduled
+# tasks. The runner is Windows Server: desktop Windows is separate evidence.
+name: windows-probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      focus:
+        description: "One test to run alone, traced: <package> <test target> <name>"
+        default: ""
+      log:
+        description: "SVRNGS_TEST_LOG for it"
+        default: "debug"
+      probe:
+        description: "A probe to run alone: setup or task-restart"
+        default: ""
+  push:
+    branches: [windows]
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    if: ${{ !inputs.focus && (!inputs.probe || inputs.probe == 'setup') }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - name: Build the Windows x64 executable
+        run: cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc
+      - name: svrngs.exe runs
+        run: '& target/x86_64-pc-windows-msvc/release/svrngs.exe --help'
+      - name: Set up from an empty profile
+        run: |
+          # Windows resolves Start's Programs folder through the real user profile.
+          $env:SVRNGS_DIR = Join-Path $env:USERPROFILE '.svrngs'
+          $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $taskName = "svrngs-$sid"
+          $programs = [Environment]::GetFolderPath('Programs', 'Create')
+          if (-not $programs) { throw 'Windows did not give the runner a Start menu Programs folder' }
+          $shortcut = Join-Path $programs 'svrngs.lnk'
+          if ((Test-Path -LiteralPath $env:SVRNGS_DIR) -or (Test-Path -LiteralPath $shortcut) -or
+              (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+            throw 'First-run setup needs a runner profile where svrngs has not been installed'
+          }
+          $request = '{"address":"https://group.svrnme.sh/"}'
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
+          try {
+            & $program setup $encoded
+            if ($LASTEXITCODE) {
+              Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue |
+                Format-List LastRunTime, LastTaskResult
+              Get-CimInstance Win32_Process -Filter "Name = 'svrngs.exe'" |
+                Format-Table ProcessId, ParentProcessId, ExecutablePath
+              Get-ChildItem -LiteralPath $env:SVRNGS_DIR -ErrorAction SilentlyContinue |
+                Format-Table Name, Length
+              throw 'Initial setup failed'
+            }
+            $task = Get-ScheduledTask -TaskName $taskName
+            if ($task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or
+                $task.Principal.RunLevel -ne 'Limited' -or
+                $task.Settings.ExecutionTimeLimit -ne 'PT0S' -or
+                -not (Test-Path -LiteralPath $shortcut)) {
+              throw 'Setup must keep a limited sign-in task and Start shortcut'
+            }
+            $opened = & $program open --print
+            if ($LASTEXITCODE -or ($opened -join "`n") -notmatch '(?m)^Open this in your browser within a minute: http://svrngs\.localhost:\d+/') {
+              throw 'First run did not give a local home page'
+            }
+            $groups = & $program ask /v1/groups | ConvertFrom-Json
+            if ($LASTEXITCODE -or $null -eq $groups.groups -or $groups.groups.Count -ne 0) {
+              throw 'A fresh home page must have an empty group list'
+            }
+          } finally {
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
+          }
+      - name: Keep the Windows x64 preview for testers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: svrngs-windows-x64-preview
+          path: target/x86_64-pc-windows-msvc/release/svrngs.exe
+          if-no-files-found: error
+
+  probe:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.focus && !inputs.probe }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: demo/runs/windows-socket-probe
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build the probe with MSVC
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          New-Item -ItemType Directory C:\probe | Out-Null
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl.exe 2>&1 | findstr Version && cl.exe /nologo /std:c17 /W4 /WX /MT /O2 probe.c /Fe:C:\probe\svrngs-socket-probe.exe iphlpapi.lib ws2_32.lib advapi32.lib" | Tee-Object C:\probe\build.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture | Format-List | Out-File C:\probe\os.txt
+          Get-Content C:\probe\os.txt
+      - name: Run the probe as standard users and LOCAL SERVICE
+        run: |
+          # Users (S-1-5-32-545) and LOCAL SERVICE (S-1-5-19) write their output here.
+          icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)M' '*S-1-5-19:(OI)(CI)M' | Out-Null
+          # A task stored with a password logs on as a batch job; grant Users the right.
+          wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
+          secedit /export /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $inf = Get-Content C:\sec.inf
+          if ($inf -match '^SeBatchLogonRight') { $inf = $inf -replace '^(SeBatchLogonRight = .*)$', '$1,*S-1-5-32-545' }
+          else { $inf = $inf -replace '^\[Privilege Rights\]$', "[Privilege Rights]`nSeBatchLogonRight = *S-1-5-32-545" }
+          $inf | Set-Content C:\sec.inf
+          secedit /configure /db C:\sec.sdb /cfg C:\sec.inf /areas USER_RIGHTS | Out-Null
+          $users = @{}
+          foreach ($u in 'probe-a', 'probe-b') {
+            $pw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(18)) + 'a1!'
+            # A standard user: in Users only, never Administrators.
+            New-LocalUser -Name $u -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -ErrorAction Stop | Out-Null
+            if (-not (Get-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction SilentlyContinue)) { Add-LocalGroupMember -SID S-1-5-32-545 -Member $u -ErrorAction Stop }
+            $users[$u] = $pw
+          }
+          function Start-As($Name, $User, $ProbeArgs) {
+            $out = "C:\probe\$Name.txt"
+            $action = New-ScheduledTaskAction -Execute cmd.exe -WorkingDirectory C:\probe `
+              -Argument "/c C:\probe\svrngs-socket-probe.exe $ProbeArgs > $out 2>&1"
+            if ($users.ContainsKey($User)) {
+              Register-ScheduledTask -TaskName $Name -Action $action -User $User -Password $users[$User] -RunLevel Limited -Force | Out-Null
+            } else {
+              $p = New-ScheduledTaskPrincipal -UserId $User -LogonType ServiceAccount -RunLevel Limited
+              Register-ScheduledTask -TaskName $Name -Action $action -Principal $p -Force | Out-Null
+            }
+            Start-ScheduledTask -TaskName $Name
+          }
+          # 267011 is has-not-run and 267009 is running: neither is the probe's exit.
+          function Wait-Task($Name) {
+            for ($i = 0; $i -lt 120; $i++) {
+              Start-Sleep 1
+              $r = (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult
+              if ((Get-ScheduledTask -TaskName $Name).State -eq 'Ready' -and $r -notin 267011, 267009) { break }
+            }
+            "$Name exit: $r" | Tee-Object -Append C:\probe\exits.txt
+            if ($r -eq 267011) {
+              Get-WinEvent -LogName Microsoft-Windows-TaskScheduler/Operational -MaxEvents 8 -ErrorAction SilentlyContinue |
+                Format-List TimeCreated, Id, Message | Out-String | Tee-Object -Append C:\probe\exits.txt
+            }
+            if (Test-Path "C:\probe\$Name.txt") { Get-Content "C:\probe\$Name.txt" }
+          }
+          function Run-As($Name, $User, $ProbeArgs) { Start-As $Name $User $ProbeArgs; Wait-Task $Name }
+          function Fixtures($Name) {
+            for ($i = 0; $i -lt 30; $i++) {
+              $f = @(if (Test-Path "C:\probe\$Name.txt") { Select-String -Path "C:\probe\$Name.txt" -Pattern '^fixture: (inspect .*)$' })
+              if ($f.Count -eq 2) { return $f | ForEach-Object { $_.Matches[0].Groups[1].Value } }
+              Start-Sleep 1
+            }
+            "could-not-judge: $Name printed no fixtures" | Tee-Object -Append C:\probe\exits.txt
+            if (Test-Path "C:\probe\$Name.txt") { Get-Content "C:\probe\$Name.txt" }
+          }
+          foreach ($i in 1..3) { Run-As "probe-$i" probe-a '' }
+          Run-As missing-canary probe-a --missing-canary
+          # One holder per account; each fixture inspected from both standard users.
+          foreach ($holder in @(@('hold-a', 'probe-a'), @('hold-service', 'NT AUTHORITY\LOCAL SERVICE'))) {
+            Start-As $holder[0] $holder[1] hold
+            $n = 0
+            foreach ($cmd in (Fixtures $holder[0])) {
+              if ($cmd -notmatch '^inspect') { continue }
+              $n++
+              foreach ($observer in 'probe-a', 'probe-b') { Run-As "$($holder[0])-$n-by-$observer" $observer $cmd }
+            }
+            Stop-ScheduledTask -TaskName $holder[0]
+          }
+          "--- exits"; Get-Content C:\probe\exits.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-socket-probe
+          path: C:\probe\*.txt
+
+  # The page, built where its script runs: it is the same bytes on every
+  # computer, loaded from the page's host, and the browser suite on Windows
+  # is handed it (harness.rs `site`, SVRNGS_TEST_SITE).
+  site:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.probe }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.128 --locked
+          scripts/build-web.sh --out site
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site
+          path: site/
+
+  cargo:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.focus && !inputs.probe }}
+    needs: site
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - name: Toolchain
+        run: |
+          New-Item -ItemType Directory logs | Out-Null
+          rustc -Vv | Tee-Object logs/toolchain.txt
+          cargo -V | Tee-Object -Append logs/toolchain.txt
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property catalog_productDisplayVersion
+          "MSVC (Visual Studio) $vs" | Tee-Object -Append logs/toolchain.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: the browsers the browser suite drives
+        continue-on-error: true
+        run: |
+          "SVRNGS_TEST_SITE=$PWD\site" | Out-File -Append $env:GITHUB_ENV
+          npm ci --prefix web 2>&1 | Tee-Object logs/browsers.txt
+          npx --prefix web playwright install chromium webkit 2>&1 | Tee-Object -Append logs/browsers.txt
+          # The playback tests make their film with ffmpeg, which the image lacks.
+          choco install ffmpeg -y --no-progress 2>&1 | Tee-Object -Append logs/browsers.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/browsers.txt
+      - name: cr-sqlite's crates, as the gate and the release fetch them
+        run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - name: cargo check, whole workspace
+        continue-on-error: true
+        run: |
+          cargo check --locked --workspace --all-targets --target x86_64-pc-windows-msvc --keep-going 2>&1 | Tee-Object logs/check.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/check.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo clippy, the packages Windows ships
+        continue-on-error: true
+        run: |
+          cargo clippy --locked -p svrngs -p svrngs-node -p svrngs-db --all-targets --target x86_64-pc-windows-msvc -- -D warnings 2>&1 | Tee-Object logs/clippy.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/clippy.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, svrngs-db (cr-sqlite renamed private on COFF)
+        continue-on-error: true
+        run: |
+          cargo test --locked -p svrngs-db --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-db.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-db.txt
+          if ($LASTEXITCODE) { exit 1 }
+      # Each apart, timed: a test that hangs ends its step, not the job.
+      - name: cargo test, the node, its own tests
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          cargo test --locked -p svrngs-node --lib --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-node-lib.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-lib.txt
+          if ($LASTEXITCODE) { exit 1 }
+      # Each apart, timed: a test that hangs ends its step, not the job.
+      # Every suite but the three the gate runs by name (Cargo.toml
+      # `test = false`), each of which has a step of its own below, so a
+      # browser suite that runs long hides no other.
+      # Each suite alone, bounded at 10 minutes: one test that never ended
+      # held the step to its cap, and every suite after it went unrun (runs
+      # 46579519201, 46607549033 in peer.rs; 46627990209 in carried.rs). One
+      # past its bound is said timed out, its tree killed, and the next runs.
+      - name: cargo test, the node, its suites
+        continue-on-error: true
+        timeout-minutes: 75
+        run: |
+          $log = 'logs/test-node-suites.txt'
+          cargo test --locked -p svrngs-node --tests --target x86_64-pc-windows-msvc --no-run 2>&1 | Tee-Object $log
+          $alone = 'browser', 'conformance', 'canaries'
+          $files = Get-ChildItem crates/svrngs-node/tests -Filter *.rs | ForEach-Object BaseName
+          $dirs = Get-ChildItem crates/svrngs-node/tests -Directory | Where-Object { Test-Path (Join-Path $_.FullName main.rs) } | ForEach-Object Name
+          $failed = @()
+          foreach ($t in @($files) + @($dirs) | Where-Object { $_ -notin $alone }) {
+            $out = "logs/suite-$t.txt"
+            $p = Start-Process cargo -ArgumentList "test --locked -p svrngs-node --target x86_64-pc-windows-msvc --test $t" -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+            $null = $p.Handle
+            if (-not $p.WaitForExit(600000)) {
+              taskkill /T /F /PID $p.Id | Out-Null
+              $failed += "$t (timed out after 10 minutes)"
+            } elseif ($p.ExitCode) { $failed += $t }
+            Get-Content "$out.err", $out | Tee-Object -Append $log
+          }
+          "failed: $($failed -join ', ')" | Tee-Object -Append $log
+          if ($failed) { exit 1 }
+      # Each by name, uncaptured, so each failure is said as it happens,
+      # its step's cap ending it or not.
+      - name: cargo test, the node, browser
+        continue-on-error: true
+        timeout-minutes: 50
+        run: |
+          cargo test --locked -p svrngs-node --test browser --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-browser.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-browser.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, the node, conformance
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          cargo test --locked -p svrngs-node --test conformance --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-conformance.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-conformance.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: cargo test, the node, canaries
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          cargo test --locked -p svrngs-node --test canaries --target x86_64-pc-windows-msvc -- --nocapture 2>&1 | Tee-Object logs/test-node-canaries.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-node-canaries.txt
+          if ($LASTEXITCODE) { exit 1 }
+      # Each apart, timed: a test that hangs ends its step, not the job.
+      - name: cargo test, the command
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          cargo test --locked -p svrngs -p svrngs-keeper --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-svrngs.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-svrngs.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: what each Windows opener answers, and the data dir's ACL
+        continue-on-error: true
+        run: |
+          $folder = New-Item -ItemType Directory "$env:USERPROFILE\svrngs-opened" -Force
+          foreach ($try in @(@('explorer.exe', 'https://example.com/#a&b'), @('explorer.exe', $folder.FullName),
+                             @('rundll32.exe', 'url.dll,FileProtocolHandler https://example.com/#a&b'),
+                             @('rundll32.exe', "url.dll,FileProtocolHandler $($folder.FullName)"))) {
+            $p = Start-Process -FilePath $try[0] -ArgumentList $try[1] -PassThru
+            Start-Sleep 2
+            "opener $($try[0]) $($try[1]): exited=$($p.HasExited) code=$($p.ExitCode)" | Tee-Object -Append logs/openers.txt
+          }
+          New-Item -ItemType Directory "$env:USERPROFILE\.svrngs-acl" -Force | Out-Null
+          "data dir under USERPROFILE:" | Tee-Object -Append logs/openers.txt
+          icacls "$env:USERPROFILE\.svrngs-acl" | Tee-Object -Append logs/openers.txt
+      - name: cargo build --release, the transport and the OS certificate verifier
+        continue-on-error: true
+        run: |
+          cargo build --locked --release -p iroh -p rustls-platform-verifier --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/transport.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/transport.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-cargo
+          path: logs/
+
+  # One test, alone and traced, dispatched by hand while a failure is
+  # looked into: gh workflow run windows-probe.yml --ref windows -f focus=...
+  # A browser test among them: the page Linux built, and the browsers, as
+  # the cargo job has them.
+  focus:
+    if: ${{ inputs.focus && !inputs.probe }}
+    needs: site
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: site
+      - name: the browsers a browser test drives
+        continue-on-error: true
+        run: |
+          "SVRNGS_TEST_SITE=$PWD\site" | Out-File -Append $env:GITHUB_ENV
+          npm ci --prefix web
+          npx --prefix web playwright install chromium webkit
+          # The playback tests make their film with ffmpeg, which the image lacks.
+          choco install ffmpeg -y --no-progress
+      - name: the test, traced
+        continue-on-error: true
+        env:
+          SVRNGS_TEST_LOG: ${{ inputs.log }}
+          FOCUS: ${{ inputs.focus }}
+          # Where a panic comes from, a destructor's among them.
+          RUST_BACKTRACE: 1
+        run: |
+          New-Item -ItemType Directory logs | Out-Null
+          $package, $target, $name = $env:FOCUS -split ' ', 3
+          # A name ending `::` runs every test under it.
+          [string[]]$exact = if ($name.EndsWith('::')) { @() } else { '--exact' }
+          [string[]]$which = if ($target -eq 'lib') { '--lib' } else { '--test', $target }
+          cargo test --locked -p $package @which --target x86_64-pc-windows-msvc -- @exact $name --nocapture 2>&1 | Tee-Object logs/focus.txt
+          "exit: $LASTEXITCODE" | Tee-Object -Append logs/focus.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-focus
+          path: logs/
+
+  # Whether Task Scheduler starts a per-user task's program again once it
+  # ends, as Keeper needs of a service manager (issue #6):
+  # demo/runs/windows-task-restart-probe/. By hand:
+  # gh workflow run windows-probe.yml --ref windows -f probe=task-restart
+  task-restart:
+    if: ${{ inputs.probe == 'task-restart' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: the probe
+        continue-on-error: true
+        run: |
+          wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List | Out-String | Tee-Object C:\taskprobe-os.txt
+          pwsh -File demo/runs/windows-task-restart-probe/probe.ps1 -Out C:\taskprobe
+          "exit: $LASTEXITCODE" | Tee-Object -Append C:\taskprobe\said.txt
+          Copy-Item C:\taskprobe-os.txt C:\taskprobe\os.txt
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-task-restart
+          path: C:\taskprobe\

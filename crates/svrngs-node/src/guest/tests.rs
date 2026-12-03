@@ -160,7 +160,8 @@ fn one_place_opens_a_stream_to_a_peer() {
             .iter()
             .flat_map(|f| {
                 let text = std::fs::read_to_string(f).unwrap();
-                let name = f.display().to_string();
+                // By `/`, as the halves are asked for, Windows's walk too.
+                let name = f.display().to_string().replace('\\', "/");
                 text.lines()
                     .enumerate()
                     .filter(|(_, l)| l.contains(needle))

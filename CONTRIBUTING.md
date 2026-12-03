@@ -13,6 +13,21 @@ git submodule update --init
 cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
 ```
 
+### Windows x64
+
+Install Git, Rust through rustup with the `x86_64-pc-windows-msvc` host,
+and Visual Studio Build Tools with **Desktop development with C++** and
+the Windows SDK. Run the checkout preparation above in PowerShell, then:
+
+```powershell
+cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc
+.\target\x86_64-pc-windows-msvc\release\svrngs.exe open
+```
+
+The `windows-probe` workflow also uploads an unsigned build for testers.
+See the [Windows quickstart](docs/guide/start.md#set-up-windows-x64)
+for joining a group and reopening the home page.
+
 ## Run the checks
 
 ```sh

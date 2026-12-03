@@ -130,6 +130,9 @@ pub enum Scope {
 /// warn; the next start tries again, as does the home page's Update.
 /// Neither runs on a timer, so nothing loops.
 pub async fn complete(dir: PathBuf) {
+    // The svrngs an update put aside on Windows, which runs no more.
+    #[cfg(windows)]
+    let _ = std::env::current_exe().map(|e| fs::remove_file(e.with_extension("exe.old")));
     std::sync::LazyLock::force(&crate::plan::run::RAN_FROM);
     let missing = !keeper_installed();
     tracing::debug!(target: "update", missing, "update: at start, whether Keeper is missing beside this svrngs");
@@ -160,8 +163,17 @@ pub async fn check(dir: &Path) -> Result<Check, UpdateError> {
     }
 }
 
+/// The programs a release puts side by side: svrngs and its Keeper, or on
+/// Windows svrngs alone, where Keeper does not run (issue #6).
+pub const PROGRAMS: &[&str] = if cfg!(windows) {
+    &["svrngs.exe"]
+} else {
+    &["svrngs", KEEPER]
+};
+
 fn keeper_installed() -> bool {
-    std::env::current_exe().is_ok_and(|p| p.with_file_name(KEEPER).is_file())
+    let exe = std::env::current_exe();
+    exe.is_ok_and(|p| PROGRAMS[1..].iter().all(|k| p.with_file_name(k).is_file()))
 }
 
 /// [`check`], the page's files read by `get`, its sums signed by one of
@@ -202,10 +214,12 @@ pub async fn apply_at(
     let bin = exe.parent().ok_or(UpdateError::Platform)?;
     let _held = claim(dir)?;
     let latest = latest(dir, &get, keys).await?;
-    let keeper = exe.with_file_name(KEEPER);
+    let keeper = PROGRAMS[1..]
+        .iter()
+        .all(|k| exe.with_file_name(k).is_file());
     let current = latest.installed.as_deref() == Some(latest.want.as_str());
-    tracing::debug!(target: "update", tarball = %latest.tarball, current, keeper = keeper.is_file(), ?scope, "update: whether the release is the one this computer installed, and its Keeper beside svrngs");
-    if current && keeper.is_file() {
+    tracing::debug!(target: "update", tarball = %latest.tarball, current, keeper, ?scope, "update: whether the release is the one this computer installed, and its Keeper beside svrngs");
+    if current && keeper {
         return Ok(Outcome::Current);
     }
     if !current && scope == Scope::Keeper {
@@ -214,7 +228,7 @@ pub async fn apply_at(
     }
     // The release running is never put over itself, so nothing restarts
     // for it: its Keeper alone.
-    let names = &["svrngs", KEEPER][usize::from(current)..];
+    let names = &PROGRAMS[usize::from(current)..];
     // Asked before the download: a svrngs that cannot write beside itself
     // was put there by someone else, who updates it.
     let temp = tempfile::tempdir_in(bin)
@@ -250,17 +264,42 @@ pub async fn apply_at(
                 "the new {name} is not a regular file"
             )));
         }
-        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .and_then(|_| File::open(&file)?.sync_all())
+        #[cfg(unix)]
+        let runnable =
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+        // Windows runs any .exe.
+        #[cfg(not(unix))]
+        let runnable = Ok(());
+        // Opened to write: Windows flushes no file opened to read (error 5).
+        runnable
+            .and_then(|_| fs::OpenOptions::new().write(true).open(&file)?.sync_all())
             .map_err(refused("the new release cannot be made runnable"))?;
     }
-    fs::rename(temp.path().join(KEEPER), keeper)
-        .map_err(refused("the new Keeper cannot be installed"))?;
+    for k in &PROGRAMS[1..] {
+        fs::rename(temp.path().join(k), exe.with_file_name(k))
+            .map_err(refused("the new Keeper cannot be installed"))?;
+    }
     if current {
         tracing::info!(target: "update", exe = %exe.display(), "update: Keeper is in place beside the svrngs this computer runs, from its release");
         return Ok(Outcome::Current);
     }
-    fs::rename(temp.path().join("svrngs"), exe).map_err(refused(
+    // Windows renames nothing over a running program, but renames the
+    // running one aside: there it goes aside first and comes back if the
+    // new one does not go in, and the next start deletes it (`complete`).
+    #[cfg(windows)]
+    let aside = exe.with_extension("exe.old");
+    #[cfg(windows)]
+    let _ = fs::remove_file(&aside);
+    #[cfg(windows)]
+    fs::rename(exe, &aside)
+        .map_err(refused("this svrngs cannot be moved aside for the new one"))?;
+    let placed = fs::rename(temp.path().join(PROGRAMS[0]), exe);
+    #[cfg(windows)]
+    if placed.is_err() {
+        let back = fs::rename(&aside, exe);
+        tracing::warn!(target: "update", back = back.is_ok(), "update: the new svrngs did not go in, so this one was put back");
+    }
+    placed.map_err(refused(
         "the new svrngs cannot replace this one; run the verified installer to repair the pair",
     ))?;
     // Keep the hash of the release now in place, and when its signature was
@@ -372,10 +411,11 @@ fn platform_of(os: &str, arch: &str) -> Option<String> {
     let os = match os {
         "macos" => "darwin",
         "linux" => "linux",
+        "windows" => "windows",
         _ => return None,
     };
-    let arch = match arch {
-        "aarch64" | "x86_64" => arch,
+    let arch = match (os, arch) {
+        ("windows", "x86_64") | ("darwin" | "linux", "aarch64" | "x86_64") => arch,
         _ => return None,
     };
     Some(format!("{os}-{arch}"))

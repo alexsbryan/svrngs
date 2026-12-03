@@ -50,11 +50,10 @@ This is a general, self-service feature. Making the next invitation needs
 no deployment, hosting credentials, configuration edit, or developer.
 An operator-provisioned address per demo was considered and rejected.
 
-The first build assumes working internet and the existing Mac/Linux
-one-command installer. Native Windows support and graphical installers
-are separate work; browser-only joining does not meet this demo's bar. A
-Windows computer at the address is offered no line: it is told that svrngs
-runs on Mac and Linux for now, and that the same address joins from a phone.
+Mac, Linux and Windows x64 have one-command setup. The Windows page
+offers its PowerShell command when a [signed release](../RELEASES.md#signing-windows)
+is staged with the page. Joining in the browser is also available; the
+demo's shared-files bar requires native setup.
 
 ## 2. The host and attendee paths
 
@@ -66,13 +65,19 @@ this computer on and awake until everyone's in. **Close joining** ends
 admission through that invitation. The invitation and controls survive
 reloading and restarting.
 
-**Attendee:** type the address, see who invited them and which group it
+**Attendee on Mac or Linux:** type the address, see who invited them and which group it
 is, give their name, and copy one installation command. The command
 carries the ordinary invitation and chosen name through installation.
 It opens their authenticated local group page, with the actual local
 folder path under **Folder location** and **Open shared files in Finder**
 easy to find. An existing installation
 is reused; retrying preserves identity and does not duplicate membership.
+
+**Attendee on Windows:** open the address or chat link, see who invited
+you, and type your name. Copy the setup command and paste it into
+PowerShell. The native welcome page opens at the group you joined. Open
+its shared folder in File Explorer. Sign out and in again: svrngs starts
+for your account, and its Start shortcut reopens your home page.
 
 The host prepares an ordinary `WELCOME.txt` and an example text file in
 the group's existing root folder. Suggested welcome text:

@@ -1325,6 +1325,92 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # rest is the stream. JavaScript 9,077.
 # One home for the relay share's burst (2026-11-29): a line given back.
 # 29,630.
+# The operator's pool of 2026-11-29 for native Windows x64 (issue #6), +800
+# of all code but JavaScript ("Pool of +800 for #6"). Each slice runs an
+# economizing pass over the files it touches, extends the code each
+# platform shares in place of forking it (the operator, 2026-11-29), draws
+# what it lands at, and the cap comes down to it. svrngs-db's build reads
+# its object's globals by the object crate for every format, in place of
+# the host's nm, which Windows lacks (+8). 29,638. Drawn so far: +8. Left:
+# +792. A node that builds for Windows and keeps every lend shut (+77): on
+# COFF, which has no partial link, cr-sqlite's globals renamed private
+# (svrngs-db build.rs, `Format`, `private`); Windows's inode for a
+# database's identity; and restart, update and a job's cgroups each a cfg
+# on the one line Unix differs by. Its pass inlined the directive check,
+# flattened the archive walk and called CommandExt by path (-17).
+# 29,715. Drawn so far: +85. Left: +715.
+# The bundle's manifest names its crates with forward slashes, which a
+# Windows host's backslashes, escapes in TOML, broke (+1). 29,716. Drawn so
+# far: +86. Left: +714.
+# The Mac's one call to its kernel moved out of `mod mac` into `mod sys`,
+# where Windows's will join it in the one function DESIGN §5 allows (+4).
+# 29,720. Drawn so far: +90. Left: +710.
+# Windows's reader of whose a socket is (+325, the reader's ~300 the
+# estimate gave): IP Helper's tables, a process proven this account's by
+# its token's SID and named by its creation time, Toolhelp's parents for
+# the door's connection, as a Mac's lineage; its calls Windows arms of the
+# one `sys::kernel`, its answers read in safe Rust (uid.rs `win`). Its pass
+# took windows-sys by globs, a table sized then filled as libproc's are,
+# and one row reader over a table of offsets (-33). 30,045. Drawn so far:
+# +415. Left: +385.
+# MSVC's quoted /DEFAULTLIB read whole (+1). 30,046. Drawn so far: +416.
+# Left: +384.
+# Windows's home is USERPROFILE, whose ACL `.svrngs` inherits; and the node
+# stops on its console closing or the computer shutting down (+13). 30,059.
+# Drawn so far: +429. Left: +371.
+# A restore on Windows closes the live connection for its two moves, under
+# its lock, and opens the old file again where the copy doesn't open (+7).
+# 30,066. Drawn so far: +436. Left: +364.
+# A page under localhost is asked by its Host, as RFC 6761 and a browser
+# have it, since Windows resolves no name under it; and an account's full
+# name read on Windows too (+21). 30,087. Drawn so far: +457. Left: +343.
+# Self-update on Windows: its release is windows-x86_64, svrngs.exe alone,
+# and the running svrngs renamed aside for the new one, put back where the
+# new one doesn't go in, deleted at the next start (+21). 30,108. Drawn so
+# far: +478. Left: +322.
+# A walked path under a synced folder named by `/` on Windows too, whose
+# `\` no folder carries (+7). 30,115. Drawn so far: +485. Left: +315.
+# A restore's refused move names its two paths (+2). 30,117. Drawn so
+# far: +487. Left: +313.
+# A restore on Windows closes the live connection through Open, so
+# cr-sqlite's statements let it go and its file closes (+5). 30,122.
+# Drawn so far: +492. Left: +308.
+# Windows reads its router's hardware address as netdev resolved it by
+# SendARP, where Linux and a Mac read theirs from their ARP state (+10).
+# 30,132. Drawn so far: +502. Left: +298.
+# "Already running here" on Windows probes only the ports its TCP table
+# lists listening, since a closed port there answers after a retry (+12).
+# 30,144. Drawn so far: +514. Left: +286.
+# The journal's cursor knows its file on Windows by volume and index, so a
+# read there goes on from where the last stopped (+4). 30,148. Drawn so
+# far: +518. Left: +282.
+# A WebRTC peer on Windows goes on past WSAECONNRESET, a send that reached
+# no port, as ICE judges each candidate (+4). 30,152. Drawn so far: +522.
+# Left: +278.
+# A UDP program on IPv6 is refused on Windows, whose tables don't say if
+# it takes IPv4 too, said as UdpUntold (+4). 30,156. Drawn so far: +526.
+# Left: +274.
+# UdpUntold taken back: Windows lists a dual socket in IPv4's table too,
+# so an IPv6-only one is UdpOnIpv6 there, as elsewhere (-4). 30,152.
+# Drawn so far: +522. Left: +278.
+# Keeper builds for Windows and keeps nothing there, said by it and by the
+# node, which asks none (+6). 30,158. Drawn so far: +528. Left: +272.
+# A browser with no RTCPeerConnection announces `none`, and its lend stays
+# relayed where the window's half threw (shim.js; lend.js `directAsked`,
+# +2 JavaScript). Its pass wrote a cookie's set or delete in two lines
+# (shim.js, -3), so the cap comes down to where it lands. JavaScript 9,076.
+# Windows says a process's start in microseconds since 1970, as a Mac does,
+# so the home page's JSON number holds it whole (+1; its pass read and
+# converted it in one closure, not a chain of three). 30,159. Drawn so far:
+# +529. Left: +271.
+# A fetched file's copy out of the store and its sync each timed in their
+# trace, since Windows took 28 s to export 100 MiB (+4). 30,163. Drawn so
+# far: +533. Left: +267.
+# A fetched file copied out of the store as one export, in 1 MiB writes,
+# not by BlobReader, which started an export again at each pause: Windows
+# took 29 s for 100 MiB, Linux 0.4 s, now 0.06 s (+10; its pass took the
+# item type in with the store's import and the copy's range as one line).
+# 30,173. Drawn so far: +543. Left: +257.
 # The operator's ceiling of 2026-11-29 for the first-run step, +130: svrngs
 # a package or the pasted line installed keeps itself running at login and
 # puts its opener in place the first time it runs, and a packaged one whose
@@ -1433,6 +1519,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # X-Conversation-Id. +7 as built: share.rs `dropped_of` and door.rs
 # `lend_for` taking those headers off every request. The table row is
 # data, not code; nothing else on that path could go. The cap one past.
+# main merged into `windows` (2026-12-01, the operator's "Merge main in"):
+# the #6 pool's draws above (+543, and -1 JavaScript) and main's raises
+# beside them (+773, +106) from the base both left, 29,631 and 9,078, so
+# at most 30,946 and 9,182, counted. Merged: 9,182 JavaScript; 30,950,
+# +4 from the #6 pool: main's update arm kept with Windows's wait beside
+# it (cli.rs, +1, a chain of three as one line each way), and the file a
+# packaged svrngs ran from none on Windows, where no package installs it,
+# so main's `on_disk` builds there (plan/run.rs, +3). Drawn so far: +547.
+# Left: +253. The caps one past.
 # The operator's raise for drops: as a group's clause (2026-12-01, "Raise
 # by 22"): a group's own terms file may add the headers the door drops,
 # as it adds keeps: and sends:, so whatever people lend needs no row
@@ -1440,6 +1535,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # conversion type; dropped_of's dedup loop and a group_drops helper gone);
 # what is left is the clause's parser, its error, the field and the door's
 # wiring. The cap one past.
+# main merged into `windows` again (2026-12-01, the operator's "Main
+# should be fixed"): main's raise for drops beside (+22). Merged,
+# 30,972, their sum; JavaScript as it was. The cap one past.
 # The operator's raise for Eudoxia's generic kernel (2026-12-01, "Raise"):
 # Eudoxia's profile returns closed reasons, not sentences, so the words a
 # person reads move into svrngs word for word: +8 in the core (grant.rs
@@ -1447,20 +1545,36 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # all. The pass cut 3 core lines (ContentHash::of_str, a second way to
 # hash text) and 23 more by wording only the reasons a path can give
 # (surface.rs reaches, door.rs one write refusal). The cap one past.
+# Windows opens its home address and shared folders through the Windows
+# shell (+2 after folding the Unix opener's table and wait into their
+# only caller). Issue #6: +549 drawn, +251 left. Drawing only the current
+# invite instructions takes JavaScript down two lines. Caps one past.
+# Signed Windows setup, task startup and release staging draw 209 from the #6 pool,
+# after reusing the node's join and the release archive instead of a second
+# installer program. Issue #6: +758 drawn, +42 left. Sharing the invite
+# name and button paths cuts two JavaScript lines. Caps one past.
+# The early Windows preview drops the external signer and its manifest;
+# GitHub gives the run's commit directly. Three lines go back to #6:
+# +755 drawn, +45 left. Cap one past.
 # The operator's +46 for pasting an invitation into the installed home
 # page (2026-12-02, "Approved"). The pass reused the kept-file reader
 # and Axum's bounded body reader, and shares the resolver endpoint, phrase
 # check and HTTP client with publication. What remains is the short-address
 # lookup and the handoff of the reviewed invitation to Join. The cap one past.
+# Merging main adds that +46 beside the existing Windows draw from #6.
+# The Windows sign-in task can be queued before its node has a lock.
+# Reuse the startup and API proof waits instead of a scheduler poller.
+# Eight lines from #6: +763 drawn, +37 left. Cap one past.
 # The operator's +32 Rust and +9 JavaScript for fixed-port Play (2026-12-02,
 # "Raise it"). Reusing the Play store, carrier and controls leaves the
 # optional port, listener replacement and conflict handling, and one field.
+# Merging main adds those approved lines beside the Windows budget.
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 30524,
+    ".": 31287,
 
-    "js": 9193,
+    "js": 9188,
 
     "swift": 1,
 }

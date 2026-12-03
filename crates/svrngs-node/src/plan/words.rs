@@ -23,6 +23,9 @@ pub const REVIEW_AGAIN: &str = "Something changed since you reviewed this.";
 pub(crate) const RUN_UNREAD: &str =
     "svrngs couldn’t verify this. Check it from your terminal, then look again.";
 pub(crate) const SHARED_WHILE: &str = "Shared while you run it.";
+/// No Keeper runs on Windows yet (issue #6), so none is asked.
+pub(crate) const RUN_NOT_HERE: &str =
+    "Keep it running isn’t on Windows yet, so nothing was started: svrngs shares a program here while you run it.";
 
 /// The port of a lend shared only while its program runs, which the home
 /// page offers to have svrngs keep running (lent-row.js `Lent`): one
