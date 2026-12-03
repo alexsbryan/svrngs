@@ -608,17 +608,33 @@ pub(crate) async fn dialled(
     let held = iroh::endpoint::ConnectOptions::new().with_transport_config(held);
     let connect = async move {
         let connecting = e.connect_with_opts(to, alpn, held).await;
-        let failed = |e: &dyn std::fmt::Display| Unsent::Failed(e.to_string());
-        connecting
-            .map_err(|e| failed(&e))?
-            .await
-            .map_err(|e| failed(&e))
+        let connecting = connecting.map_err(|e| Unsent::Failed(e.to_string()))?;
+        connecting.await.map_err(|e| not_dialled(&e, within))
     };
     let dialled = timeout(cap, connect)
         .await
         .unwrap_or(Err(Unsent::Asleep(cap)));
     tracing::debug!(target: "transport", %peer, ?within, error = ?dialled.as_ref().err(), "iroh: a dial, answered or not; one not answered in time is a computer taken as asleep");
     dialled
+}
+
+/// Why a handshake that did not finish is no connection. A capped dial is
+/// held ([`crate::dial::held`]), its idle timer set to the cap, so the
+/// handshake of a computer that never answers times out at the cap as the
+/// dial's own timeout does, whichever of the two fires first: one cause,
+/// said as one, [`Unsent::Asleep`]. Every other failure is said as it is.
+pub(crate) fn not_dialled(e: &iroh::endpoint::ConnectingError, cap: Option<Duration>) -> Unsent {
+    use iroh::endpoint::{ConnectingError, ConnectionError};
+    match (e, cap) {
+        (
+            ConnectingError::ConnectionError {
+                source: ConnectionError::TimedOut,
+                ..
+            },
+            Some(cap),
+        ) => Unsent::Asleep(cap),
+        _ => Unsent::Failed(e.to_string()),
+    }
 }
 
 /// `req` on a new bi-stream of `conn`, one HTTP/1 connection driven with

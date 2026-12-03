@@ -1286,9 +1286,10 @@ async fn the_account_matches_a_hand_count() {
     //   (ring_sync.rs `states`, `bound`), with none kept here posting
     //   nothing, 2; and the digest and the register read before it dials,
     //   which app databases it keeps (carried.rs `Folders::kept`), 2; and
-    //   node 0's folder layout, which its own two acts made stale, asking
-    //   the admission (folder.rs `layout`), now caught up from the kept fold
-    //   (journal.rs `RingJournal::admission`), 1: 40.
+    //   that layout read, stale since node 0's two acts moved its digest,
+    //   reading the admission (folder.rs `layout`), which catches up before
+    //   it answers from the kept fold (journal.rs `RingJournal::admission`),
+    //   1, once at the round's start, before any dial: 40.
     // - register: node 0 asks whether its group already names its relay
     //   before it dials (ring_sync.rs `run_one_round`, `Host::say_relay`:
     //   it does, so no `RelayAt` is committed), lists its members (node.rs
@@ -1317,7 +1318,15 @@ async fn the_account_matches_a_hand_count() {
             "register": {"kept": 8, "rebuilt": 2},
         },
     });
-    assert_eq!(account, hand, "the round's account against the hand count");
+    // Member 3, its endpoint closed, never answers its dial: asleep, the
+    // dial's cap and the held handshake's idle timer being one cap (iroh.rs
+    // `not_dialled`). On a mismatch the reading says each failure's detail.
+    assert_eq!(
+        account,
+        hand,
+        "the round's account against the hand count; its reading: {}",
+        cost.reading()
+    );
     for node in &nodes[..3] {
         node.endpoint().close().await;
     }

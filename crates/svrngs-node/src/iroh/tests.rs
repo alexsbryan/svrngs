@@ -416,3 +416,27 @@ fn a_request_late_or_failed_on_a_kept_connection_is_sent_again() {
         assert!(!sent_again(answered), "{answered:?} sent again");
     }
 }
+
+/// **A capped dial's handshake given up by its idle timer is asleep, as one
+/// given up by the dial's own timeout is** ([`not_dialled`]): the two are
+/// the same cap (dial.rs `held`), so which fires first does not decide what
+/// a computer that never answered is said to be. An uncapped dial's
+/// timeout, iroh's own, and any other failure are said as they are.
+#[test]
+fn a_handshake_timed_out_at_the_cap_is_asleep() {
+    use iroh::endpoint::{ConnectingError, ConnectionError};
+    let cap = crate::dial::DIAL_WITHIN;
+    let timed_out = ConnectingError::from(ConnectionError::TimedOut);
+    let asleep = not_dialled(&timed_out, Some(cap));
+    assert!(
+        matches!(asleep, Unsent::Asleep(c) if c == cap),
+        "{asleep:?}"
+    );
+    let uncapped = not_dialled(&timed_out, None);
+    assert!(matches!(uncapped, Unsent::Failed(_)), "{uncapped:?}");
+    let closed = not_dialled(
+        &ConnectingError::from(ConnectionError::LocallyClosed),
+        Some(cap),
+    );
+    assert!(matches!(closed, Unsent::Failed(_)), "{closed:?}");
+}
