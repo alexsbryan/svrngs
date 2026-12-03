@@ -372,6 +372,40 @@ async fn an_event_says_who_which_lend_and_how_it_ended_and_never_what() {
     );
 }
 
+/// **A kind is read back from the one spelling it is said in, and from no
+/// other word**: every kind from its `as_str`, as another computer's door
+/// marks its answer, each spelt unlike the rest, so none reads as another;
+/// a word that is no kind, a kind in capitals and no word at all read as
+/// none, never as a guess. The kinds, their spelling and the list read
+/// from are one table (`lend_refusals!`), so a kind cannot be left out of
+/// the reading. Planted, each watched failing: two kinds given one word
+/// in the table (`Using = "away"`: `Using` read back as `Away`); a word
+/// that is no kind read as `Away`; a word read whatever its case (`Using`
+/// read as a kind).
+#[test]
+fn a_refusal_s_kind_is_read_back_from_its_one_spelling_and_no_other_word() {
+    for kind in LendRefusal::ALL {
+        let read = LendRefusal::read(kind.as_str().as_bytes());
+        assert_eq!(read.map(LendRefusal::as_str), Some(kind.as_str()));
+        assert_eq!(read.map(|k| format!("{k:?}")), Some(format!("{kind:?}")));
+    }
+    let spelt: std::collections::BTreeSet<&str> =
+        LendRefusal::ALL.iter().map(|kind| kind.as_str()).collect();
+    assert_eq!(
+        spelt.len(),
+        LendRefusal::ALL.len(),
+        "each kind's own word: {spelt:?}"
+    );
+    assert!(
+        spelt.contains("using") && spelt.contains("away"),
+        "{spelt:?}"
+    );
+    for word in ["", "Using", "using ", "busy", "full-up"] {
+        let read = LendRefusal::read(word.as_bytes());
+        assert!(read.is_none(), "{word:?} is no kind, read as {read:?}");
+    }
+}
+
 /// An outcome's name on the wire, said here apart from the code that
 /// spells it.
 fn outcome_name(outcome: &feed::Outcome) -> &'static str {

@@ -1478,8 +1478,10 @@ async fn said(feed: &mut axum::body::Body) -> (String, serde_json::Value) {
 /// No line of either holds the path, the query or the header. Sam uses
 /// radio whole, and Alex's ask of it is refused before Sam's door carries
 /// it: one line on Sam's feed, ended, refused `using`, of radio by its
-/// name; on Alex's, an ask answered 503. Sam's pad's port answers nothing:
-/// the ask Sam's door began ends refused `away`, said once. Cy's computer
+/// name; on Alex's, its own ask begun and ended refused `using` too, the
+/// kind Sam's door marked its answer with. Sam's pad's port answers
+/// nothing: the ask Sam's door began ends refused `away`, said once, and
+/// so Alex's feed says its ask of it. Cy's computer
 /// asleep, Alex's ask of its pad is said unreached, `asleep`. The feed is
 /// refused to a program asking with no code, 401, and to a page, 403
 /// `from_a_page`. Sam's service was asked once: the refused ask never
@@ -1491,7 +1493,8 @@ async fn said(feed: &mut axum::body::Body) -> (String, serde_json::Value) {
 /// why Cy was not reached folded to `failed`; the route left out of the
 /// token's routes (no feed, 404); the route served beside the sign-in's,
 /// outside the token's (no code: 200); a page let through to this route
-/// (a page: 200).
+/// (a page: 200); the mark on Sam's door's answer not read at Alex's
+/// (Alex's ask of radio answered, not refused `using`).
 #[tokio::test(start_paused = true)]
 async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_asked() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1563,9 +1566,13 @@ async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_as
     lines.push(line);
     let ((first, began), (second, ended)) = (said(&mut alexs).await, said(&mut alexs).await);
     assert_eq!(
-        (&began["state"], &ended["outcome"], &ended["status"]),
-        (&"began".into(), &"answered".into(), &503.into()),
+        (&began["state"], &ended["outcome"], &ended["refusal"]),
+        (&"began".into(), &"refused".into(), &"using".into()),
         "{ended}"
+    );
+    assert!(
+        ended.get("status").is_none(),
+        "a refusal has a kind, and no status: {ended}"
     );
     lines.extend([first, second]);
     assert_eq!(
@@ -1594,7 +1601,12 @@ async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_as
         (&"refused".into(), &"away".into()),
         "{ended}"
     );
-    let (_, _) = (said(&mut alexs).await, said(&mut alexs).await);
+    let (_, (_, ended)) = (said(&mut alexs).await, said(&mut alexs).await);
+    assert_eq!(
+        (&ended["outcome"], &ended["refusal"]),
+        (&"refused".into(), &"away".into()),
+        "{ended}"
+    );
 
     // Cy's computer asleep: Alex's ask of it is said unreached, and why.
     let cy = signing(3).verifying_key();

@@ -427,7 +427,8 @@ doesn't end.
 `direction` is `asked-of-you` for an ask of something you lend, and
 `you-asked` for one this computer sent, where `lend` is the label in the
 lend's address. `outcome` is `answered` with `status`, `refused` with
-`refusal` (a kind from the table above), `cut` when the asker left before
+`refusal` (a kind from the table above, svrngs's own or the one the
+lender's svrngs answered you with), `cut` when the asker left before
 an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`
 or `failed`). `in` and `out` are the body bytes this computer received
 and sent, and `ms` how long the ask took. `person` is `null` when svrngs

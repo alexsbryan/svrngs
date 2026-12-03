@@ -1376,8 +1376,11 @@ many it missed (`{"missed":14}`) rather than handed a gap. Saying an
 event never waits and never fails a request. An upgraded connection
 (WebSocket) ends when its socket does, with the bytes that crossed it.
 Raw TCP and UDP lends, this computer's asks of its own lends, and the
-route an ask this computer sent took are not said; a far door's refusal
-of this computer's ask reads as `answered` with its status.
+route an ask this computer sent took are not said. Another computer's
+door's refusal of this computer's ask is said `refused` with the kind
+that door marked its answer with, read back from the one spelling a kind
+is said in; a mark that is no kind this svrngs knows stays `answered`
+with its status, never a guessed kind.
 
 The home page's layout, **B**, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each

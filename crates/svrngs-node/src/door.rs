@@ -230,8 +230,9 @@ pub const LENDS_NOTHING: &str = "the computer you reached lends nothing to you";
 
 /// One home for a kind and its spelling: each kind of [`LendRefusal`] is
 /// written once, in the table below this, with what it means and the word
-/// it is said in, and the enum and its spelling are made from that table.
-/// So no kind is without its word, and no word is spelt in a second place.
+/// it is said in, and the enum, its spelling and the list a kind is read
+/// back from are made from that table. So no kind is without its word, no
+/// word is spelt in a second place, and none is left out of the reading.
 macro_rules! lend_refusals {
     ($($(#[$means:meta])* $kind:ident = $said:literal,)+) => {
         /// Why svrngs answered rather than the lend: a closed set (AGENTS 9),
@@ -243,6 +244,9 @@ macro_rules! lend_refusals {
         }
 
         impl LendRefusal {
+            /// Every kind, to read one back from its spelling ([`Self::read`]).
+            pub(crate) const ALL: &'static [Self] = &[$(Self::$kind,)+];
+
             pub const fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$kind => $said,)+
@@ -294,6 +298,14 @@ lend_refusals! {
 }
 
 impl LendRefusal {
+    /// The kind another computer's door marked its answer with
+    /// ([`REFUSED_HEADER`]): the one spelt so ([`Self::as_str`], the
+    /// spelling's one home), and none for any other word, never a guess.
+    pub(crate) fn read(marked: &[u8]) -> Option<Self> {
+        let spelt = |kind: &&Self| kind.as_str().as_bytes() == marked;
+        Self::ALL.iter().find(spelt).copied()
+    }
+
     /// svrngs's answer, `status` and `words`, marked as its own.
     pub(crate) fn say(self, status: StatusCode, words: impl Into<String>) -> Response {
         self.said(status, serde_json::json!({ "error": words.into() }))

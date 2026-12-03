@@ -926,8 +926,14 @@ async fn carried(
         whose.map(|p| away.extensions_mut().insert(door::Dark(p)));
         away
     })?;
+    // The lender's door's own refusal is said as one, by its kind; a mark
+    // that is no kind this svrngs knows stays an answer with its status.
     let status = answer.status().as_u16();
-    ask.outcome = Outcome::Answered { status };
+    let marked = answer.headers().get(REFUSED_HEADER);
+    let refused = marked.and_then(|kind| LendRefusal::read(kind.as_bytes()));
+    tracing::debug!(target: "origin", label, status, ?marked, ?refused, "origin: the lender's computer answered — said refused by the kind its door marked, or answered where it marked none, or one this svrngs does not know");
+    let answered = Outcome::Answered { status };
+    ask.outcome = refused.map_or(answered, |refusal| Outcome::Refused { refusal });
     let switched = door::upgrade_of(answer.headers())
         .filter(|_| answer.status() == StatusCode::SWITCHING_PROTOCOLS);
     let service = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
