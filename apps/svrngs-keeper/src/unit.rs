@@ -35,7 +35,7 @@ pub const SLICE: &str = "kept.slice";
 
 /// [`SLICE`]'s file, beside the units. Inside it kept programs share evenly.
 pub const SLICE_FILE: &str = "# svrngs-keeper runs every program it keeps in this slice, behind your own work.\n\
-     # svrngs-keeper keep writes this file again: a change here does not last.\n\
+     # svrngs-keeper writes this file again before it starts one: a change here does not last.\n\
      [Slice]\n\
      CPUWeight=1\n\
      IOWeight=1\n";

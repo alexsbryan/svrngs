@@ -443,6 +443,41 @@ fn keep_writes_the_slice_its_unit_names_and_puts_it_right() {
     assert_eq!(read(), text);
 }
 
+/// A start and a restart put the slice's file back as a keep does, gone or
+/// changed, and have the manager read it before they start anything: else
+/// systemd makes the slice the unit names at its default weight, and what
+/// is kept no longer steps back. One that is as written asks no reload.
+#[test]
+fn start_and_restart_put_the_slice_back_before_they_start() {
+    let here = Here::new();
+    let slice = here.places.units.join("kept.slice");
+    here.keep(CODER).unwrap();
+    let text = std::fs::read_to_string(&slice).unwrap();
+    let changed = text.replace("CPUWeight=1", "CPUWeight=50");
+    let verbs = [
+        ("start", "--user enable --now svrngs-keeper-coder.service"),
+        ("restart", "--user try-restart svrngs-keeper-coder.service"),
+    ];
+    for (verb, asks) in verbs {
+        for gap in [None, Some(&changed), Some(&text)] {
+            match gap {
+                None => std::fs::remove_file(&slice).unwrap(),
+                Some(left) => std::fs::write(&slice, left).unwrap(),
+            }
+            here.argv();
+            match verb {
+                "start" => kept::start(&here.systemd, &here.places, "coder").unwrap(),
+                _ => kept::restart(&here.systemd, &here.places, "coder").unwrap(),
+            };
+            let now = std::fs::read_to_string(&slice).unwrap_or_default();
+            assert_eq!(now, text, "{verb}: the slice file, left {gap:?}");
+            let reload = (gap != Some(&text)).then_some("--user daemon-reload");
+            let asked: Vec<&str> = [SHOW].into_iter().chain(reload).chain([asks]).collect();
+            assert_eq!(here.argv(), asked, "{verb}, the slice file left {gap:?}");
+        }
+    }
+}
+
 #[test]
 fn list_reads_each_kept_card_from_systemd() {
     let here = Here::new();

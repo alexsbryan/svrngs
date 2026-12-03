@@ -318,15 +318,8 @@ pub fn install(
     let seal = places.card_dir(&name).join("unit.hash");
     regular_text(&seal)?;
     private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))?;
-    // The slice the unit names, there before the unit starts: one missing
-    // or changed is written again, and the unit's own daemon-reload reads it.
-    let slice = places.units.join(SLICE);
-    let written = regular_text(&slice)?.as_deref() != Some(SLICE_FILE);
-    tracing::debug!(slice = %slice.display(), written, "kept: the slice every kept unit runs in");
-    if written {
-        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
-        private(&slice, SLICE_FILE.as_bytes()).map_err(file(&slice))?;
-    }
+    // The unit's own daemon-reload, next, has the manager read it.
+    slice_file(places)?;
     let user_unit = UserUnit {
         name: &unit,
         path: &unit_path,
@@ -400,6 +393,34 @@ fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError>
     Ok(stored)
 }
 
+/// The file of the slice every kept unit names, as Keeper writes it, before
+/// anything is started in it: one gone or changed is written again, and
+/// whether it was. With no file systemd makes the slice all the same, at
+/// its default weight, and says nothing: what is kept would step back no
+/// longer (Fedora, systemd 262, 2026-12-03: the file deleted, `restart`
+/// exited 0 with the unit active in `kept.slice` and `CPUWeight=[not set]`).
+fn slice_file(places: &Places) -> Result<bool, KeptError> {
+    let slice = places.units.join(SLICE);
+    let written = regular_text(&slice)?.as_deref() != Some(SLICE_FILE);
+    tracing::debug!(slice = %slice.display(), written, "kept: the slice every kept unit runs in");
+    if written {
+        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
+        private(&slice, SLICE_FILE.as_bytes()).map_err(file(&slice))?;
+    }
+    Ok(written)
+}
+
+/// [`slice_file`] before a start of a unit already there, and the manager
+/// told to read it when it was written. A reload is enough, with nothing
+/// kept started again for it: a weight changed in the file showed on the
+/// running slice after one (`CPUWeight=50`, the same Fedora run).
+fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
+    if slice_file(places)? {
+        systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
+    }
+    Ok(())
+}
+
 fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.is_file() => std::fs::read_to_string(path).map(Some).map_err(file(path)),
@@ -457,6 +478,7 @@ pub fn stop(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, 
 /// Start it, and at each boot again: `enable --now`.
 pub fn start(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, KeptError> {
     let (name, unit, active) = kept(systemd, places, name)?;
+    slice_read(systemd, places)?;
     if active == "failed" {
         tracing::debug!(unit, "kept:start_reset_failed");
         systemd
@@ -474,6 +496,7 @@ pub fn start(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name,
 /// Restart a running unit. Only an explicit `start` undoes a stop.
 pub fn restart(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, KeptError> {
     let (name, unit, _) = kept(systemd, places, name)?;
+    slice_read(systemd, places)?;
     systemd
         .ctl(&["--user", "try-restart", &unit])
         .map_err(KeptError::Systemd)?;

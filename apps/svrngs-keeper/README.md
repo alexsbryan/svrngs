@@ -65,8 +65,8 @@ svrngs-keeper remove <name>                 # its card and its folder stay
 A kept card lives in `~/.local/share/svrngs-keeper/<name>/compose.yaml`,
 the one it replaced beside it as `previous.yaml`; the unit goes in
 `~/.config/systemd/user/` (both follow `XDG_DATA_HOME`, `XDG_CONFIG_HOME`),
-and `kept.slice` beside it, which each keep writes again if it is changed
-or gone and `remove` leaves.
+and `kept.slice` beside it, which each keep, start and restart writes again
+if it is changed or gone, before it starts anything, and `remove` leaves.
 The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's
