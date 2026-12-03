@@ -511,11 +511,12 @@ enum Says {
 /// the digest is now caught up by too, so it counts every catch-up,
 /// whatever asked for it), the digest (`RingJournal::digest`, and the
 /// offer's own catch-up of it), the offer
-/// (`RingJournal::ops_missing_from_within`, its two lines: answered from
-/// the whole log, or unread) and the register (register.rs
+/// (`RingJournal::ops_missing_from_within`, its three lines: answered from
+/// the whole log, unread, or from the one kept for the peer's digest) and
+/// the register (register.rs
 /// `RingRail::standing`, its two lines: folded from the acts that move
 /// membership, or answered from the standing kept since).
-const FOLDS: [(&str, &str, Says); 6] = [
+const FOLDS: [(&str, &str, Says); 7] = [
     (
         "write_index",
         "ring rail: write index caught up with the log",
@@ -534,6 +535,11 @@ const FOLDS: [(&str, &str, Says); 6] = [
     (
         "offer",
         "ring rail: offer answered unread, the peer's digest is ours",
+        Says::Kept,
+    ),
+    (
+        "offer",
+        "ring rail: offer answered from the one kept for this digest",
         Says::Kept,
     ),
     (
@@ -1250,8 +1256,11 @@ async fn the_account_matches_a_hand_count() {
     // - offer: node 0 once a chunk, 2 per reached member; each member once
     //   per post, 3. Unread when the peer's digest is ours: node 0's in
     //   chunk 2, and the member's at posts 2 and 3, once node 0's two acts
-    //   landed; read whole at chunk 1, the digests apart: kept 3 x 2,
-    //   rebuilt 2 x 2.
+    //   landed, 3 x 2; read whole at chunk 1, the digests apart, each
+    //   member's once and node 0's once: members 1 and 2 present node 0 one
+    //   digest, and no line enters node 0 between, so its second is answered
+    //   from the one it kept (journal.rs `Derived::offer`): kept 3 x 2 + 1,
+    //   rebuilt 2 + 1.
     // - write_index: every digest catch-up above, 23, the ingests that
     //   fold: node 0 finds the six acts held, once per reached member
     //   (`ingest_all`); each reached member catches up before and after
@@ -1288,7 +1297,7 @@ async fn the_account_matches_a_hand_count() {
         "folds": {
             "write_index": {"kept": 47, "rebuilt": 0},
             "digest": {"kept": 24, "rebuilt": 0},
-            "offer": {"kept": 6, "rebuilt": 4},
+            "offer": {"kept": 7, "rebuilt": 3},
             "register": {"kept": 8, "rebuilt": 4},
         },
     });

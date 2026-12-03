@@ -87,6 +87,11 @@ struct Writer {
 /// about half of each refold (svrn-docs `rings/current/INCREMENTAL_FOLD.md`
 /// Stage 1). The same lines, judged by the same rules ([`Oplog::read_since`]),
 /// so the same fold; what restarts the fold empties it with the rest.
+///
+/// What is folded from those lines and kept until the next line enters is
+/// one value, [`Derived`], replaced whole by the one statement that sees a
+/// line enter ([`Held::catch_up`]): a cache added to it is cleared by
+/// construction, never by remembering a second statement.
 #[derive(Default)]
 struct Held {
     cursor: crate::oplog::Cursor,
@@ -98,11 +103,39 @@ struct Held {
     passed: Passed,
     /// Every `Remove` held, in the log's order.
     removes: Vec<Op<SignedOp>>,
+    derived: Derived,
+}
+
+/// What is derived from the lines [`Held`] holds; replaced whole when a
+/// line enters.
+#[derive(Default)]
+struct Derived {
+    /// The register last read, and the seed it was read under.
     standing: Option<(Roster, crate::register::Register)>,
     /// The group's fold of every line held, and the seed it was folded
     /// under: what the next commit decides over, and what the register
     /// reads, until a line enters (P8: one fold per change).
     kept: Option<(Roster, svrngs_core::Admission)>,
+    /// The last offer read from the whole log, with the digest and the
+    /// budget it answered: every peer in step presents one digest, so one
+    /// slot answers them all (svrn-docs group-scale/RECHECK_TIER1.md §2).
+    offer: Option<(Digest, Bounded, Offer)>,
+}
+
+/// An offer: the acts a peer lacks, and whether more remain past the budget.
+type Offer = (Vec<Op<SignedOp>>, bool);
+
+/// A budget that is a number of bytes: an offer with no budget
+/// ([`svrngs_core::NO_BUDGET`]) has none, so it is never kept, and a
+/// computer that does not stand, which is asked unbudgeted
+/// (`ring_routes.rs` `told_cut`), cannot park a whole journal here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bounded(usize);
+
+impl Bounded {
+    fn of(budget_bytes: usize) -> Option<Self> {
+        (budget_bytes != svrngs_core::NO_BUDGET).then_some(Self(budget_bytes))
+    }
 }
 
 /// Each line whose signature [`Ed25519Verifier`] passed as the tail brought
@@ -185,9 +218,9 @@ impl Held {
             }
             self.acts.insert(op.clone());
         }
-        // The fold reads every act (G2), so any act moves it.
+        // The fold reads every act (G2), so any act moves all of it.
         if !tail.ops.is_empty() {
-            (self.kept, self.standing) = (None, None);
+            self.derived = Derived::default();
         }
         tracing::debug!(
             namespace,
@@ -305,18 +338,20 @@ impl RingJournal {
     /// when it was answered from the register kept since the last call,
     /// false when read now.
     pub(crate) fn folded(&self, seed: &Roster) -> Result<(crate::register::Register, bool), RailError> {
-        let (mut log, _) = self.caught_up()?;
-        if let Some((_, register)) = log.held.standing.as_ref().filter(|(from, _)| from == seed) {
+        let (mut guard, _) = self.caught_up()?;
+        let log = &mut *guard;
+        let derived = &mut log.held.derived;
+        if let Some((_, register)) = derived.standing.as_ref().filter(|(from, _)| from == seed) {
             return Ok((register.clone(), true));
         }
         // The interpreter reads every line held (G2), as `Held` kept them.
-        if log.held.kept.as_ref().is_none_or(|(from, _)| from != seed) {
+        if derived.kept.as_ref().is_none_or(|(from, _)| from != seed) {
             let a = admit(&log.held.acts, &[], seed, &self.namespace, &Checked(&log.held.passed));
-            log.held.kept = Some((seed.clone(), a));
+            derived.kept = Some((seed.clone(), a));
         }
-        let m = log.held.kept.as_ref().map(|(_, a)| a.membership()).expect("kept above");
+        let m = derived.kept.as_ref().map(|(_, a)| a.membership()).expect("kept above");
         let register = crate::register::register_of(m, &log.held.removes, &self.namespace);
-        log.held.standing = Some((seed.clone(), register.clone()));
+        derived.standing = Some((seed.clone(), register.clone()));
         Ok((register, false))
     }
 
@@ -343,9 +378,11 @@ impl RingJournal {
     ///
     /// A peer whose digest is ours is answered from the kept fold, unread,
     /// when [`DigestFold::missing_nothing`] says the slow path would send it
-    /// nothing; every other peer is answered from the whole log, every
-    /// signature judged by [`Checked`]: the ones passed as their lines entered
-    /// are not checked again.
+    /// nothing; a peer presenting the digest and budget the last whole read
+    /// answered, from that answer ([`Derived::offer`]), as no line has
+    /// entered since; every other peer from the whole log, every signature
+    /// judged by [`Checked`]: the ones passed as their lines entered are not
+    /// checked again.
     pub fn ops_missing_from_within(
         &self,
         theirs: &Digest,
@@ -359,15 +396,20 @@ impl RingJournal {
             tracing::debug!(namespace = %self.namespace, "ring rail: offer answered unread, the peer's digest is ours");
             return Ok((Vec::new(), false));
         }
+        let bounded = Bounded::of(budget_bytes);
+        let kept = log.held.derived.offer.as_ref();
+        if let Some((_, _, answer)) = kept.filter(|(d, b, _)| d == theirs && Some(*b) == bounded) {
+            tracing::debug!(namespace = %self.namespace, "ring rail: offer answered from the one kept for this digest");
+            return Ok(answer.clone());
+        }
         let (ops, _) = log.oplog.read_all_with_skips().map_err(io)?;
         tracing::debug!(namespace = %self.namespace, lines = ops.len(), "ring rail: offer folded from the whole log");
-        Ok(ops_missing_from_within(
-            &ops,
-            &self.namespace,
-            &Checked(&log.held.passed),
-            theirs,
-            budget_bytes,
-        ))
+        let verifier = Checked(&log.held.passed);
+        let answer = ops_missing_from_within(&ops, &self.namespace, &verifier, theirs, budget_bytes);
+        if let Some(bounded) = bounded {
+            log.held.derived.offer = Some((theirs.clone(), bounded, answer.clone()));
+        }
+        Ok(answer)
     }
 
     /// Append a batch of peer ops, skipping the ones already held. Returns
@@ -473,7 +515,7 @@ impl svrngs_core::Store for RingJournal {
             seq: n.seq,
             lines: n.lines.clone(),
         });
-        let kept = log.held.kept.as_ref().map(|(seed, a)| (seed, a));
+        let kept = log.held.derived.kept.as_ref().map(|(seed, a)| (seed, a));
         let (authored, answer) = f(svrngs_core::Held {
             acts: &log.held.acts,
             tip,
@@ -490,7 +532,7 @@ impl svrngs_core::Store for RingJournal {
                 seq = op.kind.seq, "ring rail: appended by commit");
         }
         // The commit's own fold with its lines in it: the one kept next.
-        log.held.kept = authored.after();
+        log.held.derived.kept = authored.after();
         Ok(answer)
     }
 }
