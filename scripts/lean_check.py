@@ -1580,10 +1580,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # invitations, `harden` folded into `secret_dir`, one SQL-name quoter, HOME
 # the one home of a group's reads. -13 core, -45 non-JavaScript, -10
 # JavaScript. Caps lowered to one past where they landed.
+# The operator approved up to +145 non-JavaScript and +28 core for the
+# group-scale work after that pass (2026-12-03, "Approved"): the scale
+# instrument, one offer read per digest and the push's end, the hash-first
+# idle check, admission from the kept fold, late apart from asleep
+# (svrn-docs group-scale/SYNTHESIS.md §7). Caps at that ceiling until the
+# work lands, then one past.
 BUDGET = {
-    "crates/svrngs-core": 3525,
+    "crates/svrngs-core": 3553,
 
-    ".": 31433,
+    ".": 31578,
 
     "js": 9202,
 
