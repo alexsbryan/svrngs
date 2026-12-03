@@ -5,7 +5,7 @@
 // visit.js's `listed`.
 import { named } from '../question.js?v=__VERSION__';
 import * as store from '../store.js?v=__VERSION__';
-import { handoffCookie, sealOpen } from '../authority.js?v=__VERSION__';
+import { base64url, handoffCookie, sealOpen } from '../authority.js?v=__VERSION__';
 import { trace, wasm } from './dial.js?v=__VERSION__';
 /** @import { Group } from '../store.js?v=__VERSION__' */
 /** @import { Handoff } from '../authority.js?v=__VERSION__' */
@@ -86,10 +86,9 @@ export async function handing(hand, key, until = Math.floor(Date.now() / 1000) +
   const sealed = await sealOpen(handoff, approver);
   handoff.proof = sealed.proof;
   document.cookie = `${handoffCookie(label)}=${sealed.w}; Secure; Path=/; SameSite=Strict; Max-Age=${until - Math.floor(Date.now() / 1000)}`;
-  const fragment = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(handoff))))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  const fragment = base64url(
+    String.fromCharCode(...new TextEncoder().encode(JSON.stringify(handoff))),
+  );
   location[at === undefined ? 'assign' : 'replace'](`${start}#${fragment}`);
   return { type: 'handed', why: `to ${start}` };
 }
