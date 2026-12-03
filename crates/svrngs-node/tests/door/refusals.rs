@@ -613,6 +613,7 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     let mut was_served = Vec::new();
     for request in [
         posted_sync("/internal/ring/sync"),
+        posted_sync("/internal/ring/same"),
         posted_sync("/internal/ring/live"),
         gets("/people/lends"),
         gets("/lends"),

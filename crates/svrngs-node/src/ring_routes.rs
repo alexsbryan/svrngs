@@ -2,7 +2,8 @@
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/ring_routes.rs@e1a43bcd2
 // `err`: ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/rail.rs@e1a43bcd2
 //! The ring's peer routes on `cwth/http/0` (phase-b pb-rails-parity):
-//! `POST /internal/ring/sync`, `POST /internal/ring/live` and
+//! `POST /internal/ring/sync`, `POST /internal/ring/same` (svrngs: the
+//! idle check, asked before each post of an exchange that gives nothing), `POST /internal/ring/live` and
 //! `GET /internal/ring/checkpoint/{ns}` — what the daemon's
 //! `routes_internal::{ring_sync, ring_live, ring_checkpoint}` answer today, so
 //! the flip turns nothing off. (svrngs: the sync route came over in U1 and
@@ -37,7 +38,8 @@ use axum::{Extension, Json};
 
 use crate::iroh::Dialer;
 use crate::peer_wire::{
-    LiveEnvelope, RingSyncRequest, MAX_REQUEST_BODY_BYTES, RING_SYNC_OPS_BUDGET_BYTES,
+    LiveEnvelope, RingSameRequest, RingSameResponse, RingSyncRequest, MAX_REQUEST_BODY_BYTES,
+    RING_SYNC_OPS_BUDGET_BYTES,
 };
 use crate::rail::{Live, LiveBuffer, LIVE_PAYLOAD_MAX_BYTES};
 use crate::register::{Member, Standing};
@@ -75,6 +77,7 @@ pub fn router(state: RingInbound) -> axum::Router {
             crate::ring_sync::SYNC_ROUTE,
             post(ring_sync).layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES)),
         )
+        .route(crate::ring_sync::SAME_ROUTE, post(ring_same))
         .route("/internal/ring/live", post(ring_live))
         .route(
             crate::ring_sync::STATE_ROUTE,
@@ -235,6 +238,28 @@ pub async fn ring_sync(
         bytes,
     )
         .into_response())
+}
+
+/// `POST /internal/ring/same`: whether this node holds the verified lines
+/// the asker's hash names (`ring_sync.rs` `same`). Standing is asked
+/// first, as the sync route asks it, and a refusal is the sync route's 403
+/// and its words, before anything is compared: an asker cut from the group
+/// learns nothing here, and the exchange its caller then runs tells it its
+/// cut ([`told_cut`]).
+pub async fn ring_same(
+    State(state): State<RingInbound>,
+    dialer: Option<Extension<Dialer>>,
+    body: axum::body::Bytes,
+) -> Result<Response, Response> {
+    let req: RingSameRequest = serde_json::from_slice(&body)
+        .map_err(|e| err(StatusCode::BAD_REQUEST, format!("malformed body: {e}")))?;
+    let (asker, _) = standing_asker(&state.rail, dialer, "same", &req.namespace)
+        .map_err(|refusal| err(StatusCode::FORBIDDEN, refusal))?;
+    let ours = (state.rail.same(&req.namespace))
+        .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let same = ours == req.same;
+    tracing::debug!(target: "rails", namespace = %req.namespace, asker, same, "ring same: whether the asker holds the verified lines held here, answered");
+    Ok(Json(RingSameResponse { same }).into_response())
 }
 
 /// `POST /internal/ring/state`: a member's call for one app's database in a

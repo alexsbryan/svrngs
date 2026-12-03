@@ -347,8 +347,9 @@ async fn a_peer_whose_digest_never_moves_stops_the_loop_instead_of_spinning() {
     );
 }
 
-/// `router`, its posts counted in `posts`, and `between` run before each
-/// one with how many came before it: a write on the peer between two posts.
+/// `router`, each request counted in `posts`, an ask (ring_sync.rs `same`)
+/// as a post, and `between` run before each with how many came before it:
+/// a write on the peer between two requests.
 fn counted(
     router: axum::Router,
     posts: Arc<std::sync::atomic::AtomicUsize>,
@@ -363,9 +364,11 @@ fn counted(
 }
 
 /// **A peer in step is asked once, and a write reaches it in two posts**
-/// (svrn-docs group-scale/RECHECK_TIER1.md §3): the empty post, then the
-/// push, whose answer settles it. Before, a third post asked again what the
-/// push's answer had said.
+/// (svrn-docs group-scale/RECHECK_TIER1.md §3): in step, the ask before the
+/// first post is answered "same" (ring_sync.rs `same`); after a write, the
+/// ask is answered no, then the empty post, then the push, whose answer
+/// settles it. Before, a third post asked again what the push's answer had
+/// said.
 #[tokio::test]
 async fn a_write_reaches_a_peer_in_step_in_two_posts() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -394,7 +397,7 @@ async fn a_write_reaches_a_peer_in_step_in_two_posts() {
     assert!(out.stop.is_none(), "{out:?}");
     assert_eq!(
         (out.pulled, out.pushed, take()),
-        (0, 1, 2),
+        (0, 1, 3),
         "one write pushed: {out:?}"
     );
 }
@@ -571,4 +574,229 @@ async fn late_asleep_and_stopped_here_are_said_apart() {
         "{:?}",
         here.stop
     );
+}
+
+// ── The ask before a post that gives nothing (svrn-docs `rings/current/group-scale/SETTLE_HASH_FIRST.md`) ──
+
+/// `rail`'s sync route alone, as a build before the ask serves it: the ask
+/// is answered 404.
+fn older(rail: Arc<RingRail>) -> axum::Router {
+    let inbound = RingInbound {
+        rail,
+        live: Default::default(),
+        wake: Default::default(),
+        states: no_states(),
+    };
+    let sync = axum::routing::post(crate::ring_routes::ring_sync);
+    axum::Router::new()
+        .route(SYNC_ROUTE, sync)
+        .with_state(inbound)
+}
+
+/// The derived ids of every line `rail` holds of [`NS`].
+fn held(rail: &Arc<RingRail>) -> std::collections::BTreeSet<OpId> {
+    let lines = Journal(rail.clone()).read().unwrap().0;
+    lines
+        .iter()
+        .map(|op| svrngs_core::derive_id(op, NS))
+        .collect()
+}
+
+/// **An ask after a write, on the same handles, sees the write** (svrn-docs
+/// `SETTLE_HASH_FIRST.md` §3). Two copies in step exchange, a
+/// line lands on the member's, they exchange again, a line lands on ours,
+/// and again: every exchange asks first, the handles kept throughout. The
+/// lines each holds after are the lines a member of an older build, asked
+/// nothing but the sync route, leaves them holding, and every act moved:
+/// a 404 to the ask runs the exchange. Watched failing on a hash kept in
+/// the journal's index and not refolded when a line entered (step 2 says
+/// "same" and moves nothing), and on a 404 taken as "same".
+#[tokio::test]
+async fn an_ask_after_a_write_on_the_same_handles_sees_the_write() {
+    let key = SigningKey::from_bytes(&[1u8; 32]);
+    let mut runs = Vec::new();
+    for router in [ring_router as fn(Arc<RingRail>) -> axum::Router, older] {
+        let (d, p) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (rail, journal) = node(d.path(), &key, 3);
+        let (peer, peer_journal) = node(p.path(), &key, 3);
+        let served = Member::of(router(peer.clone()), &key);
+        let record = || RailAct::Record {
+            payload: body_of_size(64),
+        };
+        let mut moved = Vec::new();
+        let out = exchange(served.to(), rail.as_ref(), NS).await;
+        moved.push((out.pulled, out.pushed, out.stop.is_none()));
+        let theirs = next_in(&peer_journal, &key, record());
+        peer_journal.ingest(&theirs).unwrap();
+        let out = exchange(served.to(), rail.as_ref(), NS).await;
+        moved.push((out.pulled, out.pushed, out.stop.is_none()));
+        journal.ingest(&next_in(&journal, &key, record())).unwrap();
+        let out = exchange(served.to(), rail.as_ref(), NS).await;
+        moved.push((out.pulled, out.pushed, out.stop.is_none()));
+        assert_eq!(
+            moved,
+            [(0, 0, true), (1, 0, true), (0, 1, true)],
+            "(pulled, pushed, ended well) at each step"
+        );
+        assert_eq!(held(&rail), held(&peer), "both copies hold every line");
+        runs.push(held(&rail));
+    }
+    assert_eq!(runs[0], runs[1], "the lines held, with the ask and without");
+}
+
+/// **A line above a hole is one differing round, never a cliff** (svrn-docs
+/// `SETTLE_HASH_FIRST.md` §2). Three copies in step; a fresh
+/// key's line at seq 1, no seq 0, lands on one. After that copy's round
+/// every copy holds it, and the next round of every copy is one post an
+/// exchange, the ask answered "same". Watched failing on the hash with
+/// the side test "nothing above a mark" in place of the leaves, as the
+/// first design had it: never "same" again, the ask and two posts an
+/// exchange, 18.
+#[tokio::test]
+async fn a_line_above_a_hole_costs_one_round_and_then_one_post_an_exchange() {
+    let key = SigningKey::from_bytes(&[1u8; 32]);
+    let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let rails: Vec<_> = dirs.iter().map(|d| node(d.path(), &key, 3).0).collect();
+    let mut asked = InProcess::asked_by(&key);
+    let mut posts = Vec::new();
+    let mut contacts = Vec::new();
+    for (i, rail) in rails.iter().enumerate() {
+        let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let router = counted(ring_router(rail.clone()), n.clone(), |_| {});
+        posts.push(n);
+        contacts.push(asked.serving(0xA0 + i as u8, router));
+    }
+    let throwaway = SigningKey::from_bytes(&[7u8; 32]);
+    let line = signed_after(NS, &throwaway, 1, None, RailAct::Seal);
+    assert_eq!(rails[0].ingest_all(NS, &[line.clone()]).unwrap(), 1);
+
+    for c in &contacts[1..] {
+        let out = exchange((&asked, c), rails[0].as_ref(), NS).await;
+        assert_eq!((out.pushed, out.stop.is_none()), (1, true), "{out:?}");
+    }
+    for rail in &rails {
+        assert!(held(rail).contains(&svrngs_core::derive_id(&line, NS)));
+    }
+    let taken = || {
+        let n = posts
+            .iter()
+            .map(|n| n.swap(0, std::sync::atomic::Ordering::SeqCst));
+        n.sum::<usize>()
+    };
+    taken();
+    for (i, rail) in rails.iter().enumerate() {
+        for (k, c) in contacts.iter().enumerate().filter(|(k, _)| *k != i) {
+            let out = exchange((&asked, c), rail.as_ref(), NS).await;
+            assert!(out.stop.is_none(), "{i} to {k}: {out:?}");
+        }
+    }
+    assert_eq!(taken(), 6, "six exchanges, one post each");
+}
+
+/// The ask for `same`, as its asker posts it to `member`: the status and
+/// body answered.
+async fn ask_raw(member: &Member, same: crate::Same) -> (u16, String) {
+    let ask = crate::peer_wire::RingSameRequest {
+        namespace: NS.to_string(),
+        same,
+    };
+    let posted = crate::iroh::posted(SAME_ROUTE, serde_json::to_vec(&ask).unwrap());
+    let answer = Fetch::fetch(&member.asked, &member.contact, posted)
+        .await
+        .unwrap();
+    let body = String::from_utf8_lossy(answer.body()).into_owned();
+    (answer.status().as_u16(), body)
+}
+
+/// **The ask is answered only to an asker standing in the group, and a
+/// cut computer still learns its cut.** Asked with the member's own hash,
+/// a key the group never named and the same key at a computer holding no
+/// such group get one 403 in one sentence, never "same"; a member asked
+/// gets its yes. Bo, cut by the keeper while his computer was away, asks:
+/// refused, so his exchange runs and is told the `Remove` naming him.
+/// Watched failing on the hashes compared before standing is asked (the
+/// stranger is answered), and on a 403 to the ask taken as the end of the
+/// exchange (Bo's computer is told nothing).
+#[tokio::test]
+async fn the_ask_is_answered_only_to_a_standing_asker_and_a_cut_one_is_told_its_cut() {
+    let (sam, bo) = (
+        SigningKey::from_bytes(&[1u8; 32]),
+        SigningKey::from_bytes(&[3u8; 32]),
+    );
+    let stranger = SigningKey::from_bytes(&[9u8; 32]);
+    let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let (sam_rail, _) = node(dirs[0].path(), &sam, 3);
+    let none = Arc::new(RingRail::new(dirs[1].path(), Arc::new(sam.clone())));
+    let ours = sam_rail.same(NS).unwrap();
+    let asked_by = |rail: &Arc<RingRail>, k| Member::of(ring_router(rail.clone()), k);
+    let held_by = ask_raw(&asked_by(&sam_rail, &stranger), ours).await;
+    let not_held = ask_raw(&asked_by(&none, &stranger), ours).await;
+    assert_eq!(held_by.0, 403, "{held_by:?}");
+    assert_eq!(
+        held_by, not_held,
+        "one refusal, whether the group is held or not"
+    );
+    let member = ask_raw(&asked_by(&sam_rail, &sam), ours).await;
+    assert_eq!(member, (200, r#"{"same":true}"#.to_string()));
+
+    svrngs_core::tests_support::let_in_by(NS, &bo, "bo", |act| {
+        let act = svrngs_core::tests_support::Fixture { act };
+        sam_rail.commit(NS, &act).unwrap().unwrap().lines()[0]
+            .id
+            .clone()
+    });
+    let bo_rail = Arc::new(RingRail::new(dirs[2].path(), Arc::new(bo.clone())));
+    bo_rail.set_seed(NS, &solo_roster(&sam)).unwrap();
+    bo_rail
+        .ingest_all(NS, &Journal(sam_rail.clone()).read().unwrap().0)
+        .unwrap();
+    let bo_stands = |rail: &RingRail| {
+        let members = rail.register(NS).unwrap().members;
+        members.contains_key(&actor_of(&bo))
+    };
+    assert!(bo_stands(&bo_rail), "Bo's copy holds him in");
+    let cut = crate::Removal {
+        person: Person::parse("bo").unwrap(),
+        joined: None,
+    };
+    sam_rail.commit(NS, &cut).unwrap().unwrap();
+
+    let out = exchange(asked_by(&sam_rail, &bo).to(), bo_rail.as_ref(), NS).await;
+    assert!(out.pulled > 0, "Bo's computer is told its cut: {out:?}");
+    assert!(!bo_stands(&bo_rail), "Bo's copy reads him out");
+}
+
+/// A member answering the ask `answer`, and the sync route with `gift`.
+fn answering_the_ask(answer: &'static str, gift: Vec<Op<SignedOp>>) -> Member {
+    let ask = axum::routing::post(move || async move { answer });
+    let sync = axum::routing::post(move |body: axum::body::Bytes| async move {
+        let req: RingSyncRequest = serde_json::from_slice(&body).unwrap();
+        axum::Json(RingSyncResponse {
+            namespace: req.namespace,
+            digest: Digest::default(),
+            ops: gift,
+            ingested: 0,
+        })
+    });
+    let app = axum::Router::new().route(SAME_ROUTE, ask);
+    Member::of(
+        app.route(SYNC_ROUTE, sync),
+        &SigningKey::from_bytes(&[1u8; 32]),
+    )
+}
+
+/// **Only a parsed yes ends an exchange.** A member answering the ask 200
+/// with a body that is not the ask's answer, or with `"same": false`, is
+/// exchanged with, and its acts come over. Watched failing on any 200
+/// taken as "same".
+#[tokio::test]
+async fn only_a_parsed_yes_to_the_ask_ends_an_exchange() {
+    let gift = ops_in(NS, &SigningKey::from_bytes(&[9u8; 32]), 2);
+    for answer in [r#"{"ok":true}"#, r#"{"same":false}"#, "same", "{}"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (rail, _) = node(dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+        let member = answering_the_ask(answer, gift.clone());
+        let out = exchange(member.to(), rail.as_ref(), NS).await;
+        assert_eq!(out.pulled, 2, "{answer}: {out:?}");
+    }
 }

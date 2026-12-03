@@ -2719,7 +2719,8 @@ number:
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
   members and 10,000 acts an idle round's digest, its signatures and the
   register are each folded from the journal's tail, never rebuilt from the
-  whole journal on each exchange, and the round's account of its folds,
+  whole journal on each exchange, no digest is encoded, every member's ask
+  answered "same", and the round's account of its folds and digests,
   which no load moves, holds that exactly. Its processor time is a reading
   against 0.1 s, never a verdict: the median and the cheapest after the
   first are printed, a warning when over the line
@@ -2834,7 +2835,17 @@ Signed acts admitted into one total order by `(ts_unix, actor, seq, id)`:
 (a recovery's acts), `Invite`, `Relay`, `Synced` (a folder's changes),
 `Runs`, `Visit` and `Meets`, where the group meets (`RailAct`,
 `crates/svrngs-core/src/lib.rs`). `Correct` voids without erasing. A
-per-actor digest lets sync send only what is missing. Upstream's `Seal`
+per-actor digest lets sync send only what is missing. Each post of an
+exchange that would give nothing first asks the member, at `/internal/ring/same`, whether it holds
+the same verified lines: a 32-byte hash of the digest and of every verified
+line the digest does not cover, a line above a hole or of a key with no
+first act (`DigestFold::same`). Only its parsed yes ends the exchange;
+any other answer, an older build's 404 or a refusal's 403, runs the digest
+exchange, so a cut computer is still told its cut. So copies that agree
+send no digest, and a line that verifies is one differing round, as any
+write is. Copies whose verified lines agree no longer pass each other a
+line that does not verify, as the digest's own shortcut never did; such a
+line moves no fold. Upstream's `Seal`
 retired everything its signer wrote before it, on every copy it reached;
 here it does nothing. The variant stays so an older journal still parses,
 no command writes one, and an app's is refused (`NotAnAppAct`); so do
