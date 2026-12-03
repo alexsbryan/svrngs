@@ -472,7 +472,14 @@ home page uses the job's description or name without the manager's terms
 job alone, by `svrngs share`, `svrngs approve` or Keep sharing it, grants
 it (`Terms::keep`: the unit and a hash of its files under `~/.config`),
 unless `--ask-after-restart`; a transient unit, or one with no file there,
-is never granted. Where a kept TCP lend's request is held as another's,
+is never granted. The approval binds what runs, not how much of the
+computer it may take: the hash leaves out the six lines svrngs-keeper adds
+to a unit for a program's rules (`job::Added`: its slice, what goes first
+when memory is short, its most cores and memory), each only where it
+stands as a setting of its own (`job::runs`), so a rule set or changed
+asks nothing again. A grant an older svrngs made, a hash of those files
+whole, stands while they are as they were (`job::Now::grants`). Where a
+kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to
