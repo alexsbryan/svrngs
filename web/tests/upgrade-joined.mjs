@@ -23,6 +23,7 @@ import http from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { svrngs } from '../../apps/client/svrngs.mjs';
 import { arrived, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
@@ -67,7 +68,9 @@ function computer(name) {
     closeSync(fd);
     live.add(child);
   }
-  const groups = async () => JSON.parse(lastLine(await cli('ask', '/v1/groups'))).groups;
+  // A readiness probe must not restart the process this test just started.
+  const client = svrngs(dir);
+  const groups = async () => (await client.ask('/v1/groups')).groups;
   start();
   return {
     cli,
