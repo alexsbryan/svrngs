@@ -1609,10 +1609,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # the one lends read a page round needing a route, +79.
 # Landed without hash-first, which goes on its own reviewed branch and
 # carries its share of these raises there: caps one past where this landed.
+# The operator's third raise, +19 non-JavaScript and no core (2026-12-03,
+# "Yes"): hash-first over its share by about 10, after its adaptation to the
+# push's end (+8) and the capped dial's timeout read as asleep (89aea2eb,
+# +8), and +9 for the usage count's thread ending with its node, a fault
+# from before this work that fails the leave verbs under load. The pass
+# cut 4 from the usage ledger's reads (beeeb55a); the rest is new
+# behaviour with no duplicate in the code there is to fold it into.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 31638,
+    ".": 31657,
 
     "js": 9243,
 
