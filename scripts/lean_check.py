@@ -1615,11 +1615,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # +8), and +9 for the usage count's thread ending with its node, a fault
 # from before this work that fails the leave verbs under load. The pass
 # cut 4 from the usage ledger's reads (beeeb55a); the rest is new
-# behaviour with no duplicate in the code there is to fold it into.
+# behaviour with no duplicate in the code there is to fold it into. The
+# usage fix landed at 31,646, cap one past; hash-first carries its +10.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 31657,
+    ".": 31647,
 
     "js": 9243,
 
