@@ -139,7 +139,7 @@ pub use sig::{
     act_id, actor_of, derive_id, field, ring_op_message, sign_act, sign_message, sign_ring_op,
     source_redemption_message, unsigned_act, verify_hex, visit_consent_message,
 };
-pub use sync::{digest, ops_missing_from_within, DigestFold, NO_BUDGET};
+pub use sync::{ops_missing_from_within, DigestFold, NO_BUDGET};
 pub use synced::{Change, Entry, Files, NotASyncPath, Placed, Runs, SyncFolder, SyncPath};
 pub use view::{Digest, View, DIGEST_V};
 
@@ -964,3 +964,7 @@ mod tests_sources_live;
 // reach it and the panic ratchet would read a builder as production risk.
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub mod tests_support;
+/// The whole-journal digest the tests and the journal's tests compare
+/// [`DigestFold`] against, at the path they have always called.
+#[cfg(any(test, feature = "test-support"))]
+pub use tests_support::digest;

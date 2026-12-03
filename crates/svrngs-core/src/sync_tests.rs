@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/sync.rs@e1a43bcd2
 use super::*;
-use crate::tests_support::{key, marks, ops_missing_from, record, signed, NS};
+use crate::tests_support::{digest, key, marks, ops_missing_from, record, signed, NS};
 use crate::{Ed25519Verifier, RailAct};
 
 fn actor(seed: u8) -> String {
@@ -197,7 +197,7 @@ fn a_forged_record_does_not_extend_the_mark() {
 }
 
 /// **A forged line inside a window must not read as a fork.** The peer's
-/// head folds only authenticated ops ([`digest`]); a mismatch check that
+/// head folds only authenticated ops ([`DigestFold`]); a mismatch check that
 /// folded everything held saw a disagreement no exchange could heal, and
 /// resent the actor's whole window every call, forever — two nodes with
 /// IDENTICAL holdings, one pushed line between them.

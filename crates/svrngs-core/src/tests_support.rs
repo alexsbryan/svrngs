@@ -86,6 +86,18 @@ pub fn signed_for(
     sign_act(k, ns, ts, seq, prev, act, on_behalf_of, None, None)
 }
 
+/// The digest of a whole journal at once: every act that verifies under
+/// its claimed actor, folded. No product path builds one: the journal keeps
+/// a [`DigestFold`] beside its cursor (svrngs-runtime journal.rs `Held`),
+/// and this is what that kept fold must always equal.
+pub fn digest(ops: &[Op<SignedOp>], namespace: &str, verifier: &dyn RingVerifier) -> Digest {
+    let mut fold = DigestFold::default();
+    for (id, op) in crate::sync::authentic(ops, namespace, verifier) {
+        fold.add(id, op);
+    }
+    fold.digest()
+}
+
 /// The previous act [`signed`] names above seq 0: an id no act here derives.
 pub fn absent_parent() -> OpId {
     stray_id(0xab)

@@ -148,7 +148,7 @@ impl Held {
             *self = Held::default();
         }
         // Held, but not verified under its claimed actor: no part of the
-        // digest (svrngs-core sync.rs `digest`).
+        // digest (svrngs-core sync.rs `DigestFold`).
         let mut unverified = 0usize;
         for op in &tail.ops {
             let id = derive_id(op, namespace);
@@ -287,7 +287,7 @@ impl RingJournal {
 
     /// What this node can honestly claim to need nothing below, per actor —
     /// the ~600-byte payload a peer needs in order to work out what to send
-    /// back. See [`digest`] for why the mark is contiguous and why an op that
+    /// back. See [`DigestFold`] for why the mark is contiguous and why an op that
     /// does not verify under its claimed actor counts for nothing.
     ///
     /// Caught up from the log's tail ([`Held`]); its line is the one the

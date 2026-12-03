@@ -61,8 +61,8 @@ use crate::op::{Op, OpId};
 use crate::{Digest, RingVerifier, SignedOp, View};
 
 /// The ops whose signature verifies under their claimed actor — the ONE
-/// reading of "what this node honestly holds" (ARCH 8). [`digest`] folds a
-/// head over it, and [`ops_missing_from_within`] must fold the peer's window
+/// reading of "what this node honestly holds" (ARCH 8). [`DigestFold`] folds
+/// a head over it, and [`ops_missing_from_within`] must fold the peer's window
 /// over the same set: a check that folded everything held would compare a
 /// forged line against a head that never counted it, see a mismatch no
 /// exchange can heal, and resend the actor's whole window every call.
@@ -71,7 +71,7 @@ use crate::{Digest, RingVerifier, SignedOp, View};
 /// signature is over that id, so verifying derives it, and every reader of
 /// the set — the view's heads — takes it from here rather than from the
 /// line.
-fn authentic<'a>(
+pub(crate) fn authentic<'a>(
     ops: &'a [Op<SignedOp>],
     namespace: &str,
     verifier: &dyn RingVerifier,
@@ -82,7 +82,11 @@ fn authentic<'a>(
         .collect()
 }
 
-/// What this node can honestly claim to need nothing below, per actor.
+/// What this node can honestly claim to need nothing below, per actor,
+/// kept: each authentic act's derived id by actor and seq, folded in as
+/// acts arrive, so a journal that keeps one beside its cursor answers its
+/// digest for the acts appended since (svrngs-runtime journal.rs `Held`).
+/// An actor's view is folded again only when one of its acts arrives.
 ///
 /// An op that does not verify under its claimed actor counts for nothing —
 /// not toward a floor, not toward a mark. Until verification the `actor`
@@ -92,21 +96,9 @@ fn authentic<'a>(
 ///
 /// See the module docs: this is the **contiguous** mark, so a hole below the
 /// maximum lowers it and the peer re-sends from there. Healing a hole is
-/// therefore automatic rather than a separate repair path.
-pub fn digest(ops: &[Op<SignedOp>], namespace: &str, verifier: &dyn RingVerifier) -> Digest {
-    let mut fold = DigestFold::default();
-    for (id, op) in authentic(ops, namespace, verifier) {
-        fold.add(id, op);
-    }
-    fold.digest()
-}
-
-/// [`digest`]'s fold, kept: each authentic act's derived id by actor and
-/// seq, folded in as acts arrive, so a journal that keeps one beside its
-/// cursor answers its digest for the acts appended since (svrngs-runtime
-/// journal.rs `Held`). An actor's view is folded again only when one of its
-/// acts arrives. [`digest`] is this over a whole journal, so the two cannot
-/// part.
+/// therefore automatic rather than a separate repair path. The tests hold it
+/// to the same fold over a whole journal at once (`tests_support::digest`),
+/// so the two cannot part.
 #[derive(Debug, Default)]
 pub struct DigestFold {
     runs: BTreeMap<String, BTreeMap<u64, BTreeSet<OpId>>>,
@@ -199,7 +191,7 @@ pub const NO_BUDGET: usize = usize::MAX;
 ///
 /// **A mismatching window travels as one atomic per-actor unit**, and that is
 /// the rest of the argument. Both folds run over AUTHENTICATED ops — the
-/// peer's head by [`digest`], ours here by the same [`authentic`] filter —
+/// peer's head by [`DigestFold`], ours here by the same [`authentic`] filter —
 /// because holdings the two folds count differently can never agree: a forged
 /// line in the window once read as a permanent fork and resent the whole unit
 /// every call. A fold mismatch at the same `(from, mark)` then means the
