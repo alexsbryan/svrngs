@@ -1205,14 +1205,6 @@ saying it reads them meanwhile; nothing reloads it (`home.js` `again`,
 when this computer has held it, so two of one name are told apart, in a colour
 derived from its id, nothing to choose. Under it, what is in the group
 first, then who is in it (the operator, 2026-10-26: Money found first):
-
-Under **What you lend**, each HTTP lend's row shows the shared requests its
-door has recorded since this computer began keeping usage, the errors or
-unanswered requests, and request and response body bytes as decimal MB.
-The count is local to the lender, kept across restarts, and independent of
-the program on the port; a model, Jellyfin and any other HTTP service use
-the same counter. An unreadable count is said as such. It does not claim a
-rate, count the lender's own requests, or infer media bytes from headers.
 - **the door**: each person once, a cell in a grid, in the order they
   joined, like the doorbells of a large building, lit when someone is home:
   lit, "on now", while their computer answers; drawn off, "did not
@@ -1336,6 +1328,14 @@ rate, count the lender's own requests, or infer media bytes from headers.
   not a line each — among them one
   running an older svrngs, whose answer is not read field by field
   (`crates/svrngs-node/src/version.rs`).
+
+Under **What you lend**, each HTTP lend's row shows the shared requests its
+door has recorded since this computer began keeping usage, the errors or
+unanswered requests, and request and response body bytes as decimal MB.
+The count is local to the lender, kept across restarts, and independent of
+the program on the port; a model, Jellyfin and any other HTTP service use
+the same counter. An unreadable count is said as such. It does not claim a
+rate, count the lender's own requests, or infer media bytes from headers.
 
 The home page's layout, **B**, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
