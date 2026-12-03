@@ -26,7 +26,10 @@ svrngs crate and no Give (`tests/surface.rs`).
   The slice's file, `kept.slice`, gives it the least weight systemd has on
   the processor and the disk (`CPUWeight=1`, `IOWeight=1`), so what is kept
   steps back for its lender's own work. A container card's unit is in the
-  slice too; its containers run in whatever cgroup Podman makes them.
+  slice too, and so are its containers: `serve-card` has Podman make their
+  pod there (`pod create --cgroup-parent kept.slice`, `src/runtime.rs`
+  `start_owned`), which needs Podman's systemd cgroup manager. Give's pods
+  and the author's check's are made where Podman puts them.
 - `src/host.rs` and `src/promote.rs`: read which program holds a port,
   with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
   (`src/host/mac.rs`). Keeper never reads how a program was started: you
@@ -65,8 +68,9 @@ svrngs-keeper remove <name>                 # its card and its folder stay
 A kept card lives in `~/.local/share/svrngs-keeper/<name>/compose.yaml`,
 the one it replaced beside it as `previous.yaml`; the unit goes in
 `~/.config/systemd/user/` (both follow `XDG_DATA_HOME`, `XDG_CONFIG_HOME`),
-and `kept.slice` beside it, which each keep, start and restart writes again
-if it is changed or gone, before it starts anything, and `remove` leaves.
+and `kept.slice` beside it, which each keep, start and restart, and each
+start of a container card's unit, writes again if it is changed or gone,
+before it starts anything, and `remove` leaves.
 The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's

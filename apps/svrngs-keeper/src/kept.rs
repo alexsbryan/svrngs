@@ -413,8 +413,11 @@ fn slice_file(places: &Places) -> Result<bool, KeptError> {
 /// [`slice_file`] before a start of a unit already there, and the manager
 /// told to read it when it was written. A reload is enough, with nothing
 /// kept started again for it: a weight changed in the file showed on the
-/// running slice after one (`CPUWeight=50`, the same Fedora run).
-fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
+/// running slice after one (`CPUWeight=50`, the same Fedora run). A kept
+/// container card asks it too, each time its unit starts (`serve-card`):
+/// systemd starts that at a boot and after a crash with no verb of
+/// Keeper's before it.
+pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
     if slice_file(places)? {
         systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     }

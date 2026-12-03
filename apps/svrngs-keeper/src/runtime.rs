@@ -16,6 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::card::{Ask, Card, HealthTest, Service};
 use crate::podman::{Podman, PodmanError};
+#[cfg(any(target_os = "linux", test))]
+use crate::unit::SLICE;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {
@@ -187,13 +189,30 @@ impl<'a> App<'a> {
         self.launch(at, agreed, None).map(drop)
     }
 
-    /// Keeper's start: label at creation, then use that pod's ID for the
-    /// detached launch. Return its container IDs for `podman wait`.
+    /// Keeper's start of a kept card: label at creation, then use that
+    /// pod's ID for the detached launch. Return its container IDs for
+    /// `podman wait`. The pod is made in the slice its unit runs in, and so
+    /// is every container in it: left to Podman they ran in the user
+    /// manager's `user.slice`, where the unit stepped back for its lender's
+    /// work and the program did not. Fedora, Podman 6.2.1, rootless, the
+    /// systemd cgroup manager, 2026-12-03, a container's `/proc/<pid>/cgroup`:
+    ///
+    /// ```text
+    /// before: /user.slice/user-1000.slice/user@1000.service/user.slice/user-libpod_pod_<id>.slice/libpod-<id>.scope/container
+    /// in it:  /user.slice/user-1000.slice/user@1000.service/kept.slice/kept-libpod_pod_<id>.slice/libpod-<id>.scope/container
+    /// ```
+    ///
+    /// Linux's alone, as `serve-card` is: on a Mac the containers run in
+    /// Podman's machine, which has no such slice, and a cgroup manager that
+    /// isn't systemd refuses a `.slice` parent.
+    #[cfg(any(target_os = "linux", test))]
     pub fn start_owned(&self, at: u16, owner: &str) -> Result<Vec<String>, RunError> {
-        self.launch(at, &Agreed::to(&[]), Some(owner))
+        self.launch(at, &Agreed::to(&[]), Some((owner, SLICE)))
     }
 
-    fn launch(&self, at: u16, agreed: &Agreed, owner: Option<&str>) -> Result<Vec<String>, RunError> {
+    /// `kept`: the owner a kept card's pod is labelled with, and the slice
+    /// it is made in.
+    fn launch(&self, at: u16, agreed: &Agreed, kept: Option<(&str, &str)>) -> Result<Vec<String>, RunError> {
         if self.card.native.is_some() {
             tracing::debug!(title = self.card.title, "refused: a native card is not run in podman");
             return Err(RunError::Native(self.card.title.clone()));
@@ -217,16 +236,17 @@ impl<'a> App<'a> {
         for s in &self.card.services {
             pod.extend(["--add-host".into(), format!("{}:127.0.0.1", s.name)]);
         }
-        if let Some(owner) = owner {
+        if let Some((owner, slice)) = kept {
             pod.extend(["--label".into(), format!("{OWNER}={owner}")]);
+            pod.extend(["--cgroup-parent".into(), slice.into()]);
         }
         let id = self.podman.run(&pod.iter().map(String::as_str).collect::<Vec<_>>())?;
-        let id = owner.map(|_| object_id(id)).transpose()?;
+        let id = kept.map(|_| object_id(id)).transpose()?;
         let mut containers = Vec::new();
         for s in &self.card.services {
             let args = self.run_args(id.as_deref().unwrap_or(name), s, agreed);
             let container = self.podman.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-            if owner.is_some() {
+            if kept.is_some() {
                 containers.push(object_id(container)?);
             }
             tracing::debug!(service = s.name, app = name, "started");
@@ -766,3 +786,7 @@ fn file(path: &Path, e: std::io::Error) -> RunError {
         why: e.to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "runtime/tests.rs"]
+mod tests;
