@@ -575,6 +575,33 @@ async fn a_range_is_served_206_and_416_through_the_door_sha_exact() {
     assert_eq!(reply.status, 200, "{}", reply.text);
     let want = format!("{FILE_BYTES} {}", hex::encode(Sha256::digest(&body)));
     assert!(reply.text.ends_with(&want), "{}", reply.text);
+    // The member's programmatic upload and ranged reads pass through the
+    // same door as a browser. The origin's SHA check above is the byte judge;
+    // the local ledger must count those bytes without changing the answers.
+    let db = rusqlite::Connection::open(pair.dir.path().join("usage.sqlite")).unwrap();
+    tokio::time::timeout(timing::HANG_GUARD, async {
+        loop {
+            let row = db.query_row(
+                "SELECT requests, errors, in_bytes, out_bytes FROM usage WHERE lend='sink'",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, u64>(0)?,
+                        r.get::<_, u64>(1)?,
+                        r.get::<_, u64>(2)?,
+                        r.get::<_, u64>(3)?,
+                    ))
+                },
+            );
+            if let Ok((1, 0, FILE_BYTES, sent)) = row {
+                assert!(sent > 0, "the upload answer's body was counted");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the upload appears in the usage ledger");
     pair.close().await;
 }
 

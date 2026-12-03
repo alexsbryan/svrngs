@@ -176,6 +176,36 @@ fn a_clock_before_1970_is_no_time() {
     );
 }
 
+/// A kept local count survives the writer's restart, with an unanswered
+/// request distinguished from an empty ledger.
+#[tokio::test]
+async fn shared_http_usage_is_kept_across_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("usage.sqlite");
+    let first = usage::Usage::spawn(Some(file.clone()));
+    first.start("model");
+    first.incoming("model".into(), 7);
+    first.end("model".into(), 11, true);
+    let before = first.read().await.unwrap();
+    let row = &before.lends["model"];
+    assert_eq!(
+        (row.requests, row.errors, row.in_bytes, row.out_bytes),
+        (1, 1, 7, 11)
+    );
+    assert!(before.since > 0);
+    drop(first);
+    let again = usage::Usage::spawn(Some(file));
+    let after = again.read().await.unwrap();
+    let row = &after.lends["model"];
+    assert_eq!(
+        (row.requests, row.errors, row.in_bytes, row.out_bytes),
+        (1, 1, 7, 11)
+    );
+    assert_eq!(after.since, before.since);
+    let unreadable = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    assert!(unreadable.read().await.is_err(), "a directory is no ledger");
+}
+
 /// The scheme a lend's service is told is the one the browser used:
 /// plain http where svrngs serves the lend itself — a `*.localhost` origin
 /// on a computer, and an address, as the room serves each lend at

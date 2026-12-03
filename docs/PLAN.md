@@ -11,6 +11,16 @@
 
 ## 1. Order of work
 
+**Shared HTTP usage, first** (operator, 2026-12-02: "Ok let's build it and
+test it thoroughly"): the lender's own page records requests, errors and
+body bytes in and out for each HTTP lend, kept across restarts, with one
+door instrument for Jellyfin, transcription models and a service nobody
+has named yet. Its demo: ask a model from another computer and play a
+Jellyfin item, then read both lend rows before and after the lender restarts;
+the programmatic answers and their bodies are unchanged. A read failure is
+said as unreadable, never as zero. This unit leaves rates and group totals
+for a measured need.
+
 **One interface, and the behaviors under it, tested** (operator,
 2026-11-30: "let's make this our documented working plan"). Everything a
 person or an app relies on is declared in one directory,
