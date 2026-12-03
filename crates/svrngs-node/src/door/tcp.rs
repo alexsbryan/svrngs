@@ -64,9 +64,11 @@ async fn connection(lent: Lending<'_>, mut send: SendStream, mut recv: RecvStrea
     let _ = send.write_all(b"ok\n").await;
     tracing::debug!(target: "door", actor, lend = %lend.name, port, counted = held.is_some(), "tcp: a connection opened to the lent port");
     let mut stream = join(recv, send);
+    // Carried already, it is cut by its lender's lock past its grace.
+    let held_past = || super::mine::past_grace(door, lend, Some(actor)).is_some();
     let copied = tokio::select! {
         copied = copy_bidirectional(&mut to, &mut stream) => copied,
-        () = super::udp::held_past(door, actor, lend) => Err(std::io::ErrorKind::ConnectionAborted.into()),
+        () = super::udp::swept(held_past) => Err(std::io::ErrorKind::ConnectionAborted.into()),
     };
     tracing::debug!(target: "door", actor, lend = %lend.name, ?copied, "tcp: a connection closed, both its sides, by a failure, or aborted by its lender's lock past its grace");
 }

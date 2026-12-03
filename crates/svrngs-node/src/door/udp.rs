@@ -139,7 +139,10 @@ type Flows = BTreeMap<u32, Result<mpsc::Sender<Vec<u8>>, Instant>>;
 /// held here (node.rs `admit_dialer`), opening one raw lend, its line the
 /// way it travels and its name, `UDP <name>` or `TCP <name>`; a TCP lend's
 /// connections are [`super::tcp`]'s. The lender closes it once the dialer
-/// no longer stands ([`unstood`]), whatever it carries then (give-cut).
+/// no longer [`stands`], asked each [`SWEEP`] ([`swept`]), whatever it
+/// carries then (give-cut). A hold closes no connection: a new use is
+/// refused by [`admitted`] in the hold's words, and one carried is cut by
+/// itself ([`super::tcp`], past the lock's grace).
 pub(crate) async fn serve(door: Door, conn: Connection) {
     let actor = key_actor(&conn.remote_id());
     let Ok((mut send, recv)) = conn.accept_bi().await else {
@@ -165,7 +168,7 @@ pub(crate) async fn serve(door: Door, conn: Connection) {
     let lent = (&door, actor.as_str(), &lend, port, &conn);
     tokio::select! {
         () = carrying(lent, raw, send) => {}
-        () = unstood(&door, actor.as_str(), &lend) => {
+        () = swept(|| !stands(&door, actor.as_str(), &lend)) => {
             tracing::debug!(target: "door", actor, lend = %lend.name, "raw: the member's connection closed by the lender — the dialer no longer stands in a group this lend reaches, or it is withdrawn");
             conn.close(0u32.into(), NOT_ADMITTED);
         }
@@ -181,21 +184,10 @@ pub(super) fn stands(door: &Door, actor: &str, lend: &Lend) -> bool {
     live(door, lend).is_ok_and(|live| member_for(&door.rail, &live, actor).is_some())
 }
 
-/// When `actor` no longer [`stands`] for `lend`, asked every [`SWEEP`]. A
-/// hold closes no connection: a new use is refused by [`admitted`] in the
-/// hold's words, and one carried is cut by itself ([`held_past`]).
-async fn unstood(door: &Door, actor: &str, lend: &Lend) {
+/// When `done` holds: asked at once, then every [`SWEEP`].
+pub(super) async fn swept(mut done: impl FnMut() -> bool) {
     let mut every = tokio::time::interval(SWEEP);
-    while stands(door, actor, lend) {
-        every.tick().await;
-    }
-}
-
-/// When a use of `lend` by `actor`, carried already, is cut by its lender's
-/// lock past its grace ([`super::mine::past_grace`]), asked every [`SWEEP`].
-pub(super) async fn held_past(door: &Door, actor: &str, lend: &Lend) {
-    let mut every = tokio::time::interval(SWEEP);
-    while super::mine::past_grace(door, lend, Some(actor)).is_none() {
+    while !done() {
         every.tick().await;
     }
 }

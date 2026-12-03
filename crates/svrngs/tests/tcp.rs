@@ -561,7 +561,7 @@ async fn held_whole_a_members_new_connection_waits_told_why() {
 }
 
 /// **Held whole, a connection already open is cut once its grace has
-/// passed** (LENDER_HOLD §3.4, door/udp.rs `unstood`): a hold just begun
+/// passed** (LENDER_HOLD §3.4, door/tcp.rs `held_past`): a hold just begun
 /// leaves Alex's connection carrying through two sweeps; the hold written
 /// as begun 31 s ago, past `WINDOW`, Sam's computer closes it, read to its
 /// end, and a new connection is refused in the hold's words, the lend

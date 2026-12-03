@@ -570,7 +570,7 @@ async fn held_whole_a_members_new_flow_waits_told_why() {
 }
 
 /// **Held whole, a flow already open is cut once its grace has passed**
-/// (LENDER_HOLD §3.4, door/udp.rs `unstood`): Alex's program keeps sending;
+/// (LENDER_HOLD §3.4, door/udp.rs `flowing`): Alex's program keeps sending;
 /// a hold just begun leaves the flow carried and the lend open through two
 /// sweeps; the hold written as begun 31 s ago, past `WINDOW`, Sam's
 /// computer cuts Alex's flow, and its next packet, a new use, is refused in

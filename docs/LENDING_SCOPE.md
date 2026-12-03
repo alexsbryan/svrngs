@@ -39,7 +39,7 @@ one group is not authorization.
 | Stable group identity and membership | `group.rs`: `Seed::id`, `namesakes`; runtime `register.rs`: `standing`, `standing_anywhere` | Store IDs, show names with existing disambiguation; resolve membership within selected groups. |
 | Group-limited carried apps | `lend.rs`: `Source::Carried`, `Offered::listed`; `carried.rs`: `NOT_ITS_GROUP` | Existing proof that group-limited listing/serving fits the stack. Keep carried apps intrinsically group-owned. |
 | Common HTTP entry point | `door.rs`: `lend_for`, `holder_of`, `Who`, `Asker` | Apply audience before forwarding, OIDC authorization or issuing identity headers. |
-| Raw TCP/UDP common admission and revocation | `door/udp.rs`: `serve`, `admitted`, `unstood`, one-second `SWEEP`; `door/tcp.rs`: `connection` | Reuse the existing machinery, reading the current declaration rather than a captured old clone. |
+| Raw TCP/UDP common admission and revocation | `door/udp.rs`: `serve`, `admitted`, `stands` asked by `swept` each one-second `SWEEP`; `door/tcp.rs`: `connection` | Reuse the existing machinery, reading the current declaration rather than a captured old clone. |
 | Typed create/edit UI | `home.rs`: `ToLend`, `LendChange`, `lend_one`, `change`; `home/page/lend-found.js`, `lend-change.js`, `lent-row.js` | Add group selection to current flows; no second lending dashboard or form engine. |
 | One protocol-version decider | `version.rs`: `VERSION`, `older`; `node.rs`: `ask_lends`, `answered` | Keep one version home; add a caller-side scope capability fence, not field-by-field guessing. |
 | Standard-library file locking | `cli.rs`: `claim`, using `File::try_lock` | Reuse this primitive for serialized declaration mutations; no new lock crate or shared mutable state. |
