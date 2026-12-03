@@ -1693,8 +1693,14 @@ async fn start(
         println!("{}", issued(sharing, node.api_addr()));
     }
     // The release this svrngs runs, completed beside it if its Keeper is
-    // missing, as V1.13.3's updater leaves it: no restart, no button.
-    tokio::spawn(update::complete(root.clone()));
+    // missing, as V1.13.3's updater leaves it: no restart, no button. Then
+    // what Keeper keeps is brought under its rules (run.rs `refresh`), in
+    // the background: the start waits on neither, and neither can fail it.
+    let dir = root.clone();
+    tokio::spawn(async move {
+        update::complete(dir).await;
+        let _ = run::refresh(std::env::current_exe()).await;
+    });
     let ran = serve(command, &root, &node, relay).await;
     // iroh says at error when an endpoint is dropped open, so it is closed
     // first, on a refusal as on Ctrl-C.

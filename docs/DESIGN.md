@@ -478,8 +478,13 @@ to a unit for a program's rules (`job::Added`: its slice, what goes first
 when memory is short, its most cores and memory), each only where it
 stands as a setting of its own (`job::runs`), so a rule set or changed
 asks nothing again. A grant an older svrngs made, a hash of those files
-whole, stands while they are as they were (`job::Now::grants`). Where a
-kept TCP lend's request is held as another's,
+whole, stands while they are as they were (`job::Now::grants`). A program
+kept by an older build is brought under those rules when svrngs starts:
+once each start, waiting on nothing, it asks svrngs-keeper to render every
+kept unit again from its stored card and rules (`plan/run.rs` `refresh`;
+Keeper's `refresh`), which changes only those lines and starts again only
+a program that was running, so its lends are renewed with nothing asked.
+Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to
