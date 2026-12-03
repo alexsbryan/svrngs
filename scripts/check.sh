@@ -4,6 +4,10 @@
 # a step that never ran is owed, never counted as a pass.
 set -u
 cd "$(dirname "$0")/.."
+# SVRNGS_ONE=<step>: this check.sh runs that one slow step, as
+# scripts/schedule.py runs each (below); the run's notes, its cleaning and
+# its board are the check.sh's that started it.
+one=${SVRNGS_ONE:-}
 # One Node, .nvmrc's (scripts/tests/test_node.py). A shell whose node is
 # another gets nvm's copy of it, where nvm has one, and is told: the check
 # and the commit hook read the same from any shell, with nothing to set.
@@ -15,15 +19,15 @@ git config core.hooksPath .githooks # every clone that runs this gets the hook
 # here, said, so a run reads the same from any shell (sup-1-app-named).
 soft=$(ulimit -n)
 ulimit -Sn 10240 2>/dev/null || ulimit -Sn "$(ulimit -Hn)"
-echo "note       open files: $soft, raised to $(ulimit -n)"
+[ -n "$one" ] || echo "note       open files: $soft, raised to $(ulimit -n)"
 # Awake while this runs, on a Mac: an idle Mac slept 3.16 h of a run on
 # 2026-10-30 (`pmset -g log`), its steps going on only in the dark wakes, and
 # `tests` said "passed (10396 s)" against a limit of 1535 s, since a step's
 # limit is a `sleep`, which stops while the Mac sleeps, and its time is
 # $SECONDS, which does not. Idle sleep only: a closed lid on battery still sleeps.
-command -v caffeinate >/dev/null && { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
+[ -n "$one" ] || ! command -v caffeinate >/dev/null || { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
 failed=0
-unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
+[ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
@@ -58,7 +62,7 @@ slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" 
 # (Playwright's browsers close as their driver is told TERM); the loop's
 # TERM, or a Ctrl-C, is passed on to the step running.
 set -m
-trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
+trap 'kill -TERM -${running:-} -${watch:-} -${sampler:-} 2>/dev/null; exit 1' INT TERM HUP
 # Each verdict a row of target/scoreboard/runs.tsv, which git ignores, and
 # each reading a row beside it: a test's `TIMING <test> <what> <s>s (line
 # <bar>s)`, for a time it no longer asserts, as its helper keeps it in
@@ -71,13 +75,25 @@ trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
 # memory in MiB, the resident size of its process group summed, read every
 # 2 s by ps, so a briefer peak can go unseen. scripts/scoreboard.py reads it
 # (docs/CHECKS.md, "The scoreboard").
-run_began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-rm -rf target/timings; mkdir -p target/scoreboard
+export SVRNGS_RUN_BEGAN=${SVRNGS_RUN_BEGAN:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+run_began=$SVRNGS_RUN_BEGAN
+[ -n "$one" ] || rm -rf target/timings; mkdir -p target/scoreboard
 # A step the touched tier leaves out (`--touched`, below) is said so, and
 # scripts/touched.py says why: untouched, or folded into `tests`.
-reached() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
+planned() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -qxF "$1"; }
+# Past the cheap steps a step is declared, a line of the queue $queued for
+# scripts/schedule.py, with `alone` (nothing of the gate beside it) and
+# `after` (once another has ended), and runs in a check.sh of its own,
+# SVRNGS_ONE, where it alone is reached and the checks after it run.
+reached() { if [ -n "$one" ]; then [ "$1" = "$one" ]; else [ -z "${queued:-}" ] && planned "$1"; fi; }
+alone() { [ -z "${queued:-}" ] || printf 'alone\t%s\n' "$1" >>"$queued"; }
+after() { [ -z "${queued:-}" ] || printf 'after\t%s\t%s\n' "$1" "$2" >>"$queued"; }
 step() {  # step <name> <command...>
-  reached "$1" || { echo "not run    $1: as scripts/touched.py planned, above"; return; }
+  if [ -n "${queued:-}" ]; then
+    if planned "$1"; then { printf 'step'; printf '\t%s' "$@"; echo; } >>"$queued"; else echo "not run    $1: as scripts/touched.py planned, above"; fi
+    return
+  fi
+  reached "$1" || return
   local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   times >/tmp/svrngs-check.$$.cpu
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
@@ -92,12 +108,14 @@ step() {  # step <name> <command...>
   else verdict=failed; echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
   awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) \
     -v cpu="$(awk 'function s(t) { split(t, m, "m"); return m[1] * 60 + m[2] } NR == 2 { b = s($1) + s($2) } NR == 4 { printf "%.1f", s($1) + s($2) - b }' /tmp/svrngs-check.$$.cpu)" \
-    -v peak="$(sort -n /tmp/svrngs-check.$$.rss | tail -n 1 | awk '{ printf "%d", $1 / 1024 }')" '
+    -v peak="$(awk '$1 > m { m = $1 } END { printf "%d", m / 1024 }' /tmp/svrngs-check.$$.rss)" '
     BEGIN { print run, commit, host, load, name, verdict, took, "", cpu, peak }
     FILENAME != ARGV[1] && /^TIMING / { s = $0; sub(/^TIMING /, "", s); sub(/ WARNING.*/, "", s); bar = ""
       if (match(s, / \(line [0-9.]+s\)$/)) { bar = substr(s, RSTART + 7, RLENGTH - 9); s = substr(s, 1, RSTART - 1) }
       if (match(s, / [0-9.]+s$/)) print run, commit, host, load, substr(s, 1, RSTART - 1), "reading", substr(s, RSTART + 1, RLENGTH - 2), bar }
-    sub(/^CEILING idle round at 25 x 10,000: /, "") { print run, commit, host, load, "ceiling idle round", "reading", $0 + 0, "" }' /tmp/svrngs-check.$$ "target/timings/$name.txt" 2>/dev/null >>target/scoreboard/runs.tsv
+    sub(/^CEILING idle round at 25 x 10,000: /, "") { print run, commit, host, load, "ceiling idle round", "reading", $0 + 0, "" }' /tmp/svrngs-check.$$ "target/timings/$name.txt" 2>/dev/null >/tmp/svrngs-check.$$.rows
+  # Added in one write, as steps running at once each add theirs.
+  cat /tmp/svrngs-check.$$.rows >>target/scoreboard/runs.tsv
 }
 step "principles pinned"  python3 scripts/principles_check.py
 step "lean and RUST_ARCH" python3 scripts/lean_check.py
@@ -125,8 +143,8 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -135,7 +153,7 @@ if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
 if [ "${1:-}" = --touched ]; then plan=$(python3 scripts/touched.py "${@:2}") || exit 1; eval "$plan"; fi
 # What a step could not judge, and the conformance canary's verdicts: kept
 # from this check alone.
-rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-*
+[ -n "$one" ] || { rm -rf target/could-not-judge target/never-ran target/conformance target/playback target/scenes/night_played-*; queued=/tmp/svrngs-check.$$.queue; : >"$queued"; }
 # Actual Redis/Lua lifecycle and WebKit/CSS evidence, never replaced by fixtures.
 step "page integration" ${SVRNGS_RUN:-} node web/tests/run.mjs integration
 # Then the test targets `cargo test` skips (`test = false`), which
@@ -191,11 +209,14 @@ step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test brow
 # glue's declaration built here, target/web/site/wasm/: the browser step
 # builds its own page per test process (harness.rs `site`), so read alone
 # that directory was whatever an earlier build left (release 2: a glue of
-# 10 November, with no `Group.older`). Not installed fails, as lint.
-step "types" sh -c 'test -f web/node_modules/typescript/package.json || { echo "typescript is not installed here: npm ci --prefix web"; exit 1; }; scripts/build-web.sh >/dev/null && node scripts/types.mjs'
+# 10 November, with no `Group.older`). The page scripts/schedule.py built
+# once for the gate, SVRNGS_TEST_SITE, when it is handed one, the same bytes
+# the browser steps load (types.mjs `GLUE`). Not installed fails, as lint.
+step "types" sh -c 'test -f web/node_modules/typescript/package.json || { echo "typescript is not installed here: npm ci --prefix web"; exit 1; }; { test -n "${SVRNGS_TEST_SITE:-}" || scripts/build-web.sh >/dev/null; } && node scripts/types.mjs'
 # The rules of .oxlintrc.json that read those types, which `lint` skips
 # without a word, over the same two programs (scripts/typed-lint.mjs): after
 # `types`, for the same wasm declaration. Not installed fails, as lint.
+after "typed lint" types
 step "typed lint" node scripts/typed-lint.mjs
 # A phone joining by the link `svrngs new --origin` prints (u4-5), in
 # WebKit as an iPhone.
@@ -248,6 +269,7 @@ step "conformance canary" cargo test --quiet --workspace --test conformance -- -
 # guard, and how long each took a TIMING reading; WebKit's seeks back to
 # back are a rate. Each part must run a test: a filter that matched none
 # is never-ran.
+alone playback
 step "playback" sh -c 'cargo test --workspace --test browser playback:: && cargo test --workspace --test conformance seeks_back_to_back:: && cargo test -p svrngs --test scenes night_played::'
 ! reached playback || { [ "$(grep -cE '^test result: ok\. [1-9]' /tmp/svrngs-check.$$)" = 3 ] && ! cat target/scenes/night_played-*/never-ran.txt 2>/dev/null; } || grep -q '^test result: FAILED' /tmp/svrngs-check.$$ || { echo "never-ran  playback: a part ran no test (browser playback::, conformance seeks_back_to_back::, scenes night_played::), or the scene never ran, as above"; failed=1; }
 # What the browser step could not judge (main.rs `could_not_judge`: a port
@@ -275,6 +297,12 @@ step "internet" cargo test -p svrngs --test internet
 # real group data and a friend still on it; and the V1.13.3 Keeper migration.
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
+[ -z "$one" ] || exit "$failed"
+# The slow steps, declared above, run at once as far as this computer has
+# room for them, each step's cost its history on the board
+# (scripts/schedule.py; docs/CHECKS.md, "The slow steps, at once").
+python3 scripts/schedule.py "$queued" & running=$!
+wait $running || failed=1
 rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; echo "note       took $SECONDS s in all"
 # This run beside this host's earlier ones; a warning there fails nothing.
 python3 scripts/scoreboard.py

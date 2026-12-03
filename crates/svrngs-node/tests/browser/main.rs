@@ -10,7 +10,8 @@
 //! film is made by ffmpeg, whose absence fails naming its install too.
 //!
 //! Each test builds the page first with `scripts/build-web.sh`, once per
-//! run, so no test reads a stale build.
+//! run, so no test reads a stale build; the gate builds it once for all its
+//! steps and hands it in as `SVRNGS_TEST_SITE` (harness.rs `site`).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 // The door's tests' services: this binary lends the Range origin, the

@@ -26,7 +26,8 @@
 // - `/svrngs-session.js` is the node's, served from home/session.js
 //   (crates/svrngs-node/src/session.rs);
 // - `wasm/svrngs_web.js` is the page's wasm glue, built with its
-//   declaration by scripts/build-web.sh into target/web/site/wasm/. That
+//   declaration by scripts/build-web.sh into target/web/site/wasm/, or the
+//   gate's one build of the page, SVRNGS_TEST_SITE (scripts/schedule.py). That
 //   declaration is the Rust crate's exports as wasm-bindgen writes them, so
 //   it is never written by hand. Not built, this check fails and says so.
 
@@ -41,7 +42,8 @@ const ts = require('typescript');
 
 const VERSION = /\?v=__VERSION__$/;
 const SESSION = join(ROOT, 'crates/svrngs-node/src/home/session.js');
-export const GLUE = join(ROOT, 'target/web/site/wasm/svrngs_web.js');
+const PAGE = process.env.SVRNGS_TEST_SITE || join(ROOT, 'target/web/site');
+export const GLUE = join(PAGE, 'wasm/svrngs_web.js');
 
 /** The file a specifier's URL is served from, as a specifier tsc can resolve. */
 export function served(specifier) {

@@ -247,6 +247,74 @@ rests on) into `demo/runs/scoreboard/<date>/README.md` with the host and
 why, and cite it where the number lives, as the step limits cite
 `demo/runs/step-limit/`.
 
+### The slow steps, at once
+
+Past `script laws`, check.sh declares each step rather than running it, a
+line of a queue, and `scripts/schedule.py` runs them. First it builds, one
+after another, each `cargo test` a declared command runs (as `--no-run`),
+so a step's cost on the board is its run, not a build; and the page, once,
+into `target/web/gate-<pid>`, which every step is handed as
+`SVRNGS_TEST_SITE` and which goes when the steps end. Before, each test
+process built its own (harness.rs `site`), about nine a gate, each left
+behind; `types` reads the same build, so its declarations are the bytes the
+browser steps loaded. Each step then runs as `SVRNGS_ONE=<step> bash
+scripts/check.sh`, a check.sh of its own in a session of its own, so its
+limit, its kill, its verdict, its scoreboard row and the checks after it
+(the CEILING and RING readings, the scenes' summary, playback's never-ran)
+are the ones the step always had, on its own output, printed whole when it
+ends.
+
+When a step may start is one pure decision (`decide`, held by
+scripts/tests/test_schedule.py). A step's cost is its history on the
+board, the p95 over this host's passed and could-not-judge rows of its
+cores (processor seconds over seconds) and of its peak MiB; there is no
+number set by hand and no count of lanes. What is free is read from the
+whole computer at each 2 s tick, other sessions' load with it: idle cores
+from the processor's own tick counters (macOS `host_statistics`, Linux
+`/proc/stat`), not the 1-minute load average, which lags a step by about a
+minute, and available memory (macOS `kern.memorystatus_level`, Linux
+`MemAvailable`). A step started in the last 20 s counts at its whole cost,
+as the reading has not seen it yet. A step starts when its cost fits; with
+nothing of the gate running, the next starts at any load and says so, so a
+loaded computer slows the gate and never stops it. A step with no history
+runs with nothing of the gate beside it, so the first run on a checkout is
+the old serial one and collects the costs the next one packs by. `alone`
+declares a step that always runs so: `playback`, whose decoding is what
+varies with load. `after` declares one that waits for another to end:
+`typed lint` reads the wasm declaration `types` builds into
+target/web/site/. Those that run alone go first, then the longest first.
+Every start and every change in why a step waits is a line.
+
+Why build first, though cargo does not hold its build lock while tests
+run (cargo 1.95: a `cargo test --no-run` that rebuilt finished in 0.49 s
+while another `cargo test` of the same target directory sat in a 15 s
+test, and relinking a test binary while it ran gave a new inode and left
+the running one to pass): steps that each build would wait on each other's
+builds, and their rows would cost a build.
+
+What steps running at once could share, and how each is held:
+
+- Ports: the only fixed one a step binds is Jellyfin's 8096
+  (browser/main.rs `the_home_page_lends_what_runs_here`, which waits for it
+  and else says could-not-judge); the scenes' Jellyfin takes a free port
+  (scenes/films.rs). The room's ports (room.rs `port_of`, 40000-48999) are
+  by a lend's label, whose key is each test's own. `share::listening`
+  probes 1024-49151 and connects to what answers, other steps' servers
+  included; on macOS a port the system hands out is 49152-65535
+  (`sysctl net.inet.ip.portrange`), outside it, while on Linux
+  (32768-60999) it reaches them, as it already reached its own binary's
+  (home/publication.rs `followed` reads such a look as no request).
+- Files under target/: could-not-judge, never-ran, timings and traces are
+  by step name; target/scenes/ by scene and engine; target/conformance/ is
+  the conformance canary's alone and target/playback/ and
+  target/seeks-webkit.log playback's; target/web/site/ is `types`' (the
+  browser binaries build site-<pid>), held by `after`. The scratch file
+  /tmp/svrngs-check.$$ is each step's check.sh's own. The board's rows
+  go in by one `cat` of the step's rows, never line by line from awk.
+- cargo's target directories lock their builds; the upgrade gate builds in
+  target/upgrade/, and the old releases are kept by tag (last-release.sh).
+- Playwright starts browsers per test process, each with its own profile.
+
 ## The release tier
 
 ### First use and ordinary updates

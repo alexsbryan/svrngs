@@ -1610,12 +1610,21 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # into `keep`, ring_routes.rs `standing_asker` opening the dialer's
 # extension for its four callers, tiers.rs `second` taking the first's
 # answer. -16 non-JavaScript, 31,534 -> 31,518, the cap one past.
+# The operator, 2026-12-03, for the check's slow steps at once
+# (scripts/schedule.py: each step admitted when its p95 cost from the
+# scoreboard fits the cores and memory free now, playback alone) and the
+# page built once a gate for every step (SVRNGS_TEST_SITE): +153
+# non-JavaScript, +1 JavaScript (types.mjs reading that build). Its
+# economizing pass is the entry above (-16): the compiler found nothing dead
+# and three searches by hand found no copy worth folding; what was left
+# were cuts of one or two lines, a trace changed or an enum made a string.
+# Non-JavaScript 31,518 -> 31,671, JavaScript 9,242 -> 9,243, each cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
-    ".": 31519,
+    ".": 31672,
 
-    "js": 9243,
+    "js": 9244,
 
     "swift": 1,
 }

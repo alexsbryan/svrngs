@@ -73,6 +73,15 @@ class Board(unittest.TestCase):
         self.assertEqual(said, "board      tests 90 s: no history (n 4); load 3.10; cpu 412.5 s, peak 2048 MiB\n"
                                "board      lint 1 s: no history (n 0); load 3.10\n")
 
+    def test_a_step_s_cost_is_its_p95_over_rows_that_ran_whole_on_this_host(self):
+        sys.path.insert(0, str(BOARD.parent))
+        import scoreboard
+        rows = [row("a", "tests", 100, cost=["400", "2000"]), row("b", "tests", 50, verdict="could-not-judge", cost=["300", "1000"]),
+                row("c", "tests", 10, verdict="failed", cost=["900", "9000"]), row("d", "tests", 100, host="fedora", cost=["1", "1"]),
+                row("e", "lint", 1)]
+        self.runs.write_text("".join(r + "\n" for r in rows))
+        self.assertEqual(scoreboard.costs(scoreboard.read(self.runs), "mac"), ({"tests": (6.0, 2000.0)}, {"tests": 100.0, "lint": 1.0}))
+
 
 if __name__ == "__main__":
     unittest.main()

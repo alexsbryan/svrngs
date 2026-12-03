@@ -26,6 +26,22 @@ def read(path):  # each row padded to its 10 columns, an older one's cost empty
     return [(line.rstrip("\n").split("\t") + [""] * 10)[:10] for line in path.open()]
 
 
+def costs(rows, host):
+    """Each step's cost on `host`, from its rows that have one and ran
+    whole, passed or could-not-judge (a failure may have ended early):
+    ({name: (p95 cores, p95 MiB)}, {name: p95 seconds}), cores being its
+    processor seconds over its seconds, so a step that ran as long as it
+    used one core costs 1."""
+    cost, took = {}, {}
+    for _, _, at, _, name, verdict, seconds, _, cpu, peak in rows:
+        if at == host and verdict in ("passed", "could-not-judge"):
+            took.setdefault(name, []).append(float(seconds))
+            if cpu and peak:
+                cost.setdefault(name, []).append((float(cpu) / max(float(seconds), 1), float(peak)))
+    p95 = {n: (percentile([c for c, _ in v], 0.95), percentile([m for _, m in v], 0.95)) for n, v in cost.items()}
+    return p95, {n: percentile(v, 0.95) for n, v in took.items()}
+
+
 def main(args):
     path = next((Path(a) for a in args if a != "--all"), RUNS)
     if not path.is_file():
