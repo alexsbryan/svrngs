@@ -145,16 +145,18 @@ const ENDED = Object.freeze({
   },
 });
 
+/** An ask with no end said: running, or lost when the feed stopped while it ran. */
+const UNENDED = Object.freeze({
+  began: (ask) => ['running', `Running, ${PATH[ask.path]}.`],
+  lost: () => ['lost', 'Not known how it ended: the feed stopped while it was running.'],
+});
+
 /** One ask as its two sentences, when it began, and one word for how it stands. */
 function one(ask) {
-  if (ask.state === 'began')
-    return {
-      n: ask.n,
-      at: ask.at,
-      stands: 'running',
-      lead: lead(ask),
-      end: `Running, ${PATH[ask.path]}.`,
-    };
+  if (ask.state !== 'ended') {
+    const [stands, end] = UNENDED[ask.state](ask);
+    return { n: ask.n, at: ask.at, stands, lead: lead(ask), end };
+  }
   const said = { each: '', facts: facts(ask), waited: ` Waited ${time(ask.ms)}.` };
   return {
     n: ask.n,
@@ -205,6 +207,14 @@ function shown(list, row, { placed = null, dropped = [] } = {}) {
       end: 'Asks near here may not be shown, or may still say running.',
     };
   }
+  if (row.kind === 'gap')
+    return {
+      ...alone,
+      at: null,
+      stands: 'gap',
+      lead: "svrngs's feed stopped here and came back.",
+      end: 'What its door did in between is not shown.',
+    };
   if (row.asks.length === 1) return { ...one(row.asks[0]), ...alone };
   const under = row.asks.filter((ask) => placed === null || placed.includes(ask.n));
   return { ...alone, ...run(row.asks), times: row.asks.length, asks: under.map(one), dropped };
@@ -283,4 +293,29 @@ export const RECORDED = Object.freeze({
   waiting: (name) => `${name}, a recorded feed, starts when this page opens.`,
   during: (name) => `Replaying ${name}, a recorded feed.`,
   after: (name) => `Replayed ${name}, a recorded feed. It has ended, so nothing more will come.`,
+});
+
+/** How the program says it keeps asking svrngs for its feed, so no wait is a blank one. */
+const again = (seconds) => `Trying again every ${plural(seconds, 'second')}.`;
+
+/**
+ * What the page and the terminal say of svrngs's own feed, by how it stands:
+ * a closed set, each but `asking` and `live` saying what to do.
+ */
+export const LIVE = Object.freeze({
+  asking: () => 'Asking svrngs on this computer for its feed.',
+  live: () =>
+    'Live from svrngs on this computer: each ask shows here as it happens. Asks from before this program was listening are not shown.',
+  away: ({ every }) =>
+    `svrngs is not running on this computer. Start svrngs, and this page fills by itself. ${again(every)}`,
+  'no-feed': ({ every }) =>
+    `The svrngs running on this computer is older than this page and has no feed for it to read. Update svrngs and restart it, and this page fills by itself. ${again(every)}`,
+  stopped: ({ every }) =>
+    `svrngs's feed stopped: svrngs stopped or is starting again. What is shown stays. If svrngs stays stopped, start it, and this page carries on by itself. ${again(every)}`,
+  // svrngs.mjs's own words for why it asked nothing, which say what to do.
+  withheld: ({ every, why }) => `${why} ${again(every)}`,
+  refused: ({ every, status }) =>
+    `svrngs answered ${status} when asked for its feed, so there is nothing new to show. Run \`svrngs restart\`. If it answers the same, update svrngs. ${again(every)}`,
+  failed: ({ every, why }) =>
+    `Asking svrngs for its feed failed: ${why}. If svrngs is not running, start it. ${again(every)}`,
 });

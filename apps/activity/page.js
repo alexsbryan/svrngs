@@ -128,7 +128,9 @@ function picture(people) {
 }
 
 function place(message) {
-  at('about').textContent = message.about;
+  // Said again only when it changes, so a screen reader is told once.
+  if (at('about').textContent !== message.about) at('about').textContent = message.about;
+  at('about').classList.toggle('waiting', message.waiting);
   for (const gone of message.gone) at(`row-${gone.list}-${gone.n}`)?.remove();
   for (const shown of message.rows) row(shown);
   for (const [list, words] of Object.entries(message.counts))

@@ -3,7 +3,7 @@
 // whom it answers. Its own listener on 127.0.0.1, at a port the system picks;
 // every replay here is instant, so nothing waits on a clock.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -261,27 +261,54 @@ test('the program listens on this computer alone', async (t) => {
   assert.match(running.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
 });
 
-test('run with no recorded feed, it says it needs one and how to give it', async () => {
+test('what it is run with is read whole, or it says how it is run', async (t) => {
   const program = fileURLToPath(new URL('activity.mjs', import.meta.url));
+  // Never this computer's own svrngs: a data dir with nothing in it.
+  const env = { ...process.env, SVRNGS_DIR: await folder(t) };
   const run = (...args) =>
-    promisify(execFile)(process.execPath, [program, ...args]).then(
+    promisify(execFile)(process.execPath, [program, ...args], { env }).then(
       () => assert.fail('it ran'),
       (error) => [error.code, error.stderr],
     );
   const usage =
+    'node apps/activity/activity.mjs [--port PORT] [--write EVENTS.jsonl]\n' +
     'node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]\n';
-  assert.deepEqual(await run(), [
-    1,
-    `Activity needs a recorded feed for now: svrngs does not offer a live one yet.\n${usage}`,
-  ]);
   for (const args of [
     ['--replay'],
     ['--port', '70000', '--replay', 'x'],
     ['--replay', 'a', '--replay', 'b'],
+    ['--instant'],
     ['x'],
   ])
     assert.deepEqual(await run(...args), [1, usage], args.join(' '));
   const [code, missing] = await run('--replay', 'no-such-feed.jsonl');
   assert.equal(code, 1);
   assert.match(missing, /no such file or directory, open 'no-such-feed.jsonl'/);
+});
+
+test('run with no recording, it reads svrngs’s own feed, and says so when svrngs is not running', async (t) => {
+  const program = fileURLToPath(new URL('activity.mjs', import.meta.url));
+  const env = { ...process.env, SVRNGS_DIR: await folder(t) };
+  const running = spawn(process.execPath, [program], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => running.kill());
+  // Each is waited for as it is printed, however long this computer takes to start a program.
+  const printed = async (stream, words) => {
+    let text = '';
+    for await (const chunk of stream.setEncoding('utf8')) {
+      text += chunk;
+      if (text.includes(words)) return text;
+    }
+    return assert.fail(`it ended having printed ${JSON.stringify(text)}`);
+  };
+  const [out, err] = await Promise.all([
+    printed(running.stdout, 'Activity is at http://127.0.0.1:'),
+    printed(running.stderr, 'Trying again every 2 seconds.\n'),
+  ]);
+  assert.equal(
+    err,
+    'svrngs is not running on this computer. Start svrngs, and this page fills by itself. Trying again every 2 seconds.\n',
+  );
+  // Its page says the same, where a blank page would say nothing.
+  const page = await first(out.match(/http:\S+/)[0]);
+  assert.equal(page.about, err.trimEnd());
 });

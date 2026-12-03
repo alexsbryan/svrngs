@@ -171,10 +171,14 @@ export const who = (ask) => (ask.person === null ? null : ask.person.key);
 /**
  * The page's state before any line.
  *
- * A list's rows are oldest first. A row is `{ n, kind: 'missed', count }`, or
+ * A list's rows are oldest first. A row is `{ n, kind: 'missed', count }`,
+ * `{ n, kind: 'gap' }` where the feed stopped and came back, or
  * `{ n, kind: 'asks', asks }`: one ask, or a run of asks that ended alike, one
  * after another. An ask keeps the number it was first given, and so does the
  * row made for it, whatever asks the row gains or lets go.
+ *
+ * An ask in a row is as its last line said it, `state` 'began' or 'ended', or
+ * 'lost' once the feed stopped while it ran: how it ended is not known.
  */
 export function start() {
   return {
@@ -184,6 +188,9 @@ export function start() {
     older: Object.fromEntries(DIRECTIONS.map((list) => [list, 0])),
     // The asks that began and have not ended, by number.
     running: new Map(),
+    // Those of them that ran as the feed stopped, kept apart: they run no
+    // more that this program knows, and an end said after all is still theirs.
+    lost: new Map(),
     // Each person this computer has spoken with, in the order first met.
     people: new Map(),
     unreadable: 0,
@@ -200,6 +207,7 @@ function draft(state) {
     asks: { ...state.asks },
     older: { ...state.older },
     running: new Map(state.running),
+    lost: new Map(state.lost),
     people: new Map(state.people),
   };
 }
@@ -250,7 +258,7 @@ function trim(next, name) {
   const list = next.rows[name];
   while (next.asks[name] - next.older[name] > KEPT) {
     const [oldest] = list;
-    if (oldest.kind === 'missed' || oldest.asks.length === 1) list.shift();
+    if (oldest.kind !== 'asks' || oldest.asks.length === 1) list.shift();
     else list[0] = { ...oldest, asks: oldest.asks.slice(1) };
     if (oldest.kind === 'asks') next.older[name] += 1;
   }
@@ -260,28 +268,46 @@ function begin(state, ask) {
   const next = draft(state);
   const n = next.next++;
   next.rows[ask.direction].push({ n, kind: 'asks', asks: [{ ...ask, n }] });
-  next.running.set(n, { id: ask.id, direction: ask.direction, who: who(ask) });
+  next.running.set(n, { id: ask.id, at: ask.at, direction: ask.direction, who: who(ask) });
   next.asks[ask.direction] += 1;
   trim(next, ask.direction);
   met(next, ask, 1);
   return next;
 }
 
-/** The number of the ask an end closes: the newest one running with its id, on its list. */
-function opened(running, ask) {
+/**
+ * Whether an end is of the ask `held`: its id, on its list, begun when it
+ * began. An end repeats when its ask began, so an id svrngs gives again
+ * after it starts again is never taken for the ask that had it before.
+ */
+const ends = (ask, held) =>
+  held.id === ask.id && held.direction === ask.direction && held.at === ask.at;
+
+/** The number of the newest ask in `held` that an end is of, if any. */
+function newest(held, ask) {
   let found;
-  for (const [n, held] of running)
-    if (held.id === ask.id && held.direction === ask.direction) found = n;
+  for (const [n, one] of held) if (ends(ask, one)) found = n;
   return found;
+}
+
+/**
+ * The number of the ask an end closes, which then is neither running nor
+ * lost: the newest running ask it is of, or with none, one lost when the
+ * feed stopped, whose end is said after all.
+ */
+function closes(next, ask) {
+  const n = newest(next.running, ask) ?? newest(next.lost, ask);
+  next.running.delete(n);
+  next.lost.delete(n);
+  return n;
 }
 
 function end(state, ask) {
   const next = draft(state);
-  const n = opened(next.running, ask);
   const list = next.rows[ask.direction];
-  // A running ask is a row alone, the row made for it.
+  const n = closes(next, ask);
+  // An ask with no end said is a row alone, the row made for it.
   let at = n === undefined ? -1 : list.findIndex((row) => row.n === n);
-  next.running.delete(n);
   if (at === -1) {
     // An end with no row to close: its start came before this reader did, or
     // its row was let go. The end repeats the facts, so it is a row whole.
@@ -324,6 +350,26 @@ function unread(state) {
   return next;
 }
 
+/**
+ * The feed stopped and came back. What svrngs did in between was said to no
+ * one, so each list says so where it fell, in a row no run folds across, and
+ * each ask that was running is lost: how it ended is not known.
+ */
+function gap(state) {
+  const next = draft(state);
+  for (const [n, held] of next.running) {
+    next.lost.set(n, held);
+    const list = next.rows[held.direction];
+    const at = list.findIndex((row) => row.n === n);
+    if (at !== -1) list[at] = { ...list[at], asks: [{ ...list[at].asks[0], state: 'lost' }] };
+  }
+  next.running.clear();
+  const n = next.next++;
+  for (const list of Object.values(next.rows))
+    if (list.at(-1)?.kind !== 'gap') list.push({ n, kind: 'gap' });
+  return next;
+}
+
 /** The asks a row shows one by one under it: those of a run, none of a row of one. */
 const under = (row) => (row?.kind === 'asks' && row.asks.length > 1 ? row.asks : []);
 
@@ -359,6 +405,7 @@ function changed(list, before, after) {
 export function fold(state, item) {
   let next;
   if (item.kind === 'unreadable') next = unread(state);
+  else if (item.kind === 'gap') next = gap(state);
   else if (item.kind === 'missed') next = miss(state, item);
   else next = item.state === 'began' ? begin(state, item) : end(state, item);
   const each = DIRECTIONS.map((list) => changed(list, state.rows[list], next.rows[list]));

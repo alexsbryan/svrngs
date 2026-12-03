@@ -3,9 +3,11 @@
 // happens. The program reads a source of the feed's items, folds them into
 // the page's state, and sends each change to the pages open on it.
 //
-// A source is anything `for await` reads items from (feed.mjs `parse`). The
-// one source so far is `recorded`, a file replayed. The one that reads
-// svrngs's own feed belongs beside it, through apps/client/svrngs.mjs.
+// A source is anything `for await` reads items from: the feed's own
+// (feed.mjs `parse`), a `gap` where the feed stopped and came back, and a
+// `standing`, the source's own words for how it stands, which the page and
+// the terminal say, `waiting` when it has no feed and is about to ask again. `live` reads svrngs's own feed, through svrngs.mjs beside
+// this file (a copy of apps/client/svrngs.mjs); `recorded` replays a file.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -15,14 +17,95 @@ import { basename, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { fold, happened, line, parse, start } from './feed.mjs';
-import { all, change, RECORDED } from './words.mjs';
+import { svrngs } from './svrngs.mjs';
+import { all, change, LIVE, RECORDED } from './words.mjs';
 
-const usage = `node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]`;
+const usage = `node apps/activity/activity.mjs [--port PORT] [--write EVENTS.jsonl]
+node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]`;
 
 const HERE = '127.0.0.1';
 // A page that reads nothing is cut off at this much unsent, and sent the
 // whole page when it opens again: nothing is lost, the state is all here.
 const UNSENT_MOST = 1 << 20;
+// How long after svrngs gave no feed, or its feed stopped, it is asked again.
+// Asking costs a file read and a connection on this computer, so it is asked
+// often enough that a restart of svrngs is seen at once; the page says the wait.
+const AGAIN_MS = 2000;
+
+/** Each line of a stream of bytes, as text, as it comes; a last one with no end too. */
+async function* lines(body) {
+  let rest = '';
+  for await (const text of body.pipeThrough(new TextDecoderStream())) {
+    const whole = (rest + text).split('\n');
+    rest = whole.pop();
+    yield* whole;
+  }
+  if (rest !== '') yield rest;
+}
+
+/**
+ * svrngs's own feed of its door, for as long as it is read: each line as its
+ * item, and before the lines of each feed after the first, a `gap`. Every way
+ * of having no feed is a `standing` with its words (words.mjs `LIVE`), then
+ * `again()` is awaited and svrngs is asked again. It ends only when `signal`
+ * says to stop.
+ *
+ * `client` is svrngs.mjs's `svrngs()`. Only what svrngs does after it is
+ * asked comes: svrngs keeps none of it.
+ */
+export async function* live({
+  client,
+  signal,
+  again = () => wait(AGAIN_MS, undefined, { signal }),
+}) {
+  const standing = (name, detail = {}) => ({
+    kind: 'standing',
+    standing: name,
+    // Every standing but a feed being read is followed by a wait and another try.
+    waiting: name !== 'live',
+    words: LIVE[name]({ every: AGAIN_MS / 1000, ...detail }),
+  });
+  let number = 0;
+  let before = false;
+  while (!signal?.aborted) {
+    let now;
+    let reading = false;
+    try {
+      const answer = await client.fetch('/v1/activity', { signal });
+      if (answer.status === 200) {
+        reading = true;
+        yield standing('live');
+        if (before) yield { kind: 'gap' };
+        before = true;
+        for await (const text of lines(answer.body)) {
+          number += 1;
+          if (text.trim() !== '') yield { ...parse(text), line: number };
+        }
+        now = standing('stopped');
+      } else {
+        await answer.body?.cancel();
+        // A svrngs from before the feed has no such route.
+        now =
+          answer.status === 404
+            ? standing('no-feed')
+            : standing('refused', { status: answer.status });
+      }
+    } catch (error) {
+      if (signal?.aborted) return;
+      // Its feed broken off is its feed stopped, however the connection said so.
+      if (reading) now = standing('stopped');
+      else if (error.withheld === 'away') now = standing('away');
+      else now = standing(error.withheld ? 'withheld' : 'failed', { why: error.message });
+    }
+    yield now;
+    try {
+      await again();
+    } catch (error) {
+      if (signal?.aborted) return;
+      throw error;
+    }
+  }
+}
 
 /**
  * A recorded feed, each line as its item, the line's number with it. Lines
@@ -112,6 +195,8 @@ export async function serve({ port = 0, said = '' } = {}) {
   const pages = new Set();
   let state = start();
   let about = said;
+  // Whether the source has no feed and waits to ask again: the page marks its line.
+  let waiting = false;
   let authority;
   let firstPage;
   const watched = new Promise((opened) => (firstPage = opened));
@@ -122,7 +207,7 @@ export async function serve({ port = 0, said = '' } = {}) {
     'cross-origin-resource-policy': 'same-origin',
   };
   const send = (res, name, message) =>
-    res.write(`event: ${name}\ndata: ${JSON.stringify({ about, ...message })}\n\n`);
+    res.write(`event: ${name}\ndata: ${JSON.stringify({ about, waiting, ...message })}\n\n`);
 
   const server = createServer((req, res) => {
     const plain = (status, words) =>
@@ -147,18 +232,27 @@ export async function serve({ port = 0, said = '' } = {}) {
   await new Promise((done, failed) => server.once('error', failed).listen(port, HERE, done));
   authority = `${HERE}:${server.address().port}`;
 
+  const tell = (message) => {
+    for (const res of pages) {
+      if (res.writableLength > UNSENT_MOST) {
+        console.error('activity: a page stopped reading, so its stream was closed');
+        res.destroy();
+      } else send(res, 'change', message);
+    }
+  };
   return {
     url: `http://${authority}/`,
     watched,
-    show(next, saying = about) {
+    /** The state after one more item of the feed, to every open page. */
+    show(next) {
       state = next;
-      about = saying;
-      for (const res of pages) {
-        if (res.writableLength > UNSENT_MOST) {
-          console.error('activity: a page stopped reading, so its stream was closed');
-          res.destroy();
-        } else send(res, 'change', change(state));
-      }
+      tell(change(state));
+    },
+    /** What the page says of its source from now on, to every open page. */
+    say(words, waits = false) {
+      about = words;
+      waiting = waits;
+      tell(change({ ...state, last: { rows: [], gone: [] } }));
     },
     async close() {
       for (const res of pages) res.destroy();
@@ -168,11 +262,12 @@ export async function serve({ port = 0, said = '' } = {}) {
 }
 
 /**
- * Runs the page on a source. `said` is what the page says of the source, as
- * `during` and `after` (and `waiting`, with `hold`, which keeps the source
- * unread until a page is watching). Each ask and missed count is appended to
- * `write` as its line. Answers once the page is up: `done` settles when the
- * source ends.
+ * Runs the page on a source. `said` is what the page says of the source
+ * until the source says how it stands itself: `during`, and `after` once it
+ * ends (and `waiting`, with `hold`, which keeps the source unread until a
+ * page is watching). Each ask and missed count is appended to `write` as its
+ * line: the file holds what svrngs said, and nothing this program made of it.
+ * Answers once the page is up: `done` settles when the source ends.
  */
 export async function activity({ source, said, port, write, hold = false }) {
   const out = write ? await open(write, 'a') : null;
@@ -183,19 +278,32 @@ export async function activity({ source, said, port, write, hold = false }) {
     await out?.close();
     throw error;
   }
+  let stands = null;
+  /** How the source stands, said once each time it changes, here and on the page. */
+  const standing = (item) => {
+    if (item.words === stands) return;
+    stands = item.words;
+    if (item.standing === 'live') console.log(item.words);
+    else console.error(item.words);
+    page.say(item.words, item.waiting);
+  };
   const read = async () => {
     let state = start();
     try {
       if (hold) await page.watched;
-      page.show(state, said.during);
+      if (hold) page.say(said.during);
       for await (const item of source) {
+        if (item.kind === 'standing') {
+          standing(item);
+          continue;
+        }
         if (item.kind === 'unreadable')
           console.error(`activity: line ${item.line} could not be read: ${item.why}`);
-        else await out?.appendFile(`${line(item)}\n`);
+        if (item.kind === 'ask' || item.kind === 'missed') await out?.appendFile(`${line(item)}\n`);
         state = fold(state, item);
         page.show(state);
       }
-      page.show({ ...state, last: { rows: [], gone: [] } }, said.after);
+      if (said.after !== undefined) page.say(said.after);
     } finally {
       await out?.close();
     }
@@ -222,18 +330,28 @@ function options(args) {
   }
   const port = chosen.port ?? '0';
   if (!/^(0|[1-9][0-9]{0,4})$/.test(port) || Number(port) > 65535) throw new Error(usage);
+  // Only a recording has a timing to skip.
+  if (chosen.instant && chosen.replay === undefined) throw new Error(usage);
   return { ...chosen, port: Number(port) };
 }
 
-async function main(args) {
-  const { replay, instant, port, write } = options(args);
-  if (replay === undefined)
-    throw new Error(
-      `Activity needs a recorded feed for now: svrngs does not offer a live one yet.\n${usage}`,
-    );
-  const name = basename(replay);
+/** The page on svrngs's own feed, until this program is stopped. */
+async function watch({ port, write }) {
   const running = await activity({
-    source: await recorded(replay, { instant }),
+    source: live({ client: svrngs() }),
+    said: { during: LIVE.asking() },
+    port,
+    write,
+  });
+  console.log(`Activity is at ${running.url}`);
+  await running.done;
+}
+
+/** The page on a recorded feed, which stays up after the recording ends. */
+async function replay({ replay: path, instant, port, write }) {
+  const name = basename(path);
+  const running = await activity({
+    source: await recorded(path, { instant }),
     said: Object.fromEntries(Object.entries(RECORDED).map(([when, say]) => [when, say(name)])),
     port,
     write,
@@ -243,6 +361,11 @@ async function main(args) {
   if (!instant) console.log(`${name} starts when that page opens.`);
   await running.done;
   console.log(`${name} has ended. The page stays until you stop this program.`);
+}
+
+async function main(args) {
+  const chosen = options(args);
+  await (chosen.replay === undefined ? watch(chosen) : replay(chosen));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

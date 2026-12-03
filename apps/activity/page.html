@@ -61,6 +61,7 @@
         margin: 0.25rem 0;
       }
       #lost,
+      #about.waiting,
       #notes p {
         padding: 0.25rem 0.5rem;
         border: var(--rule);
@@ -204,6 +205,11 @@
         outline: 3px solid LinkText;
         outline-offset: 2px;
       }
+      /* Lost when the feed stopped: how it ended is not known, and its words say so. */
+      li.lost {
+        border-left: 0.5rem dashed var(--ink);
+      }
+      li.gap,
       li.missed {
         border: 3px dashed var(--ink);
         font-weight: 700;
@@ -216,7 +222,7 @@
     <p>
       What this computer's door is doing: who asked what you lend, and what you asked of others.
     </p>
-    <p id="about"></p>
+    <p id="about" role="status"></p>
     <p id="lost" role="alert" hidden>
       This page lost the program that fills it. It fills again when the program is back.
     </p>

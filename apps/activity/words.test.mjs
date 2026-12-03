@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEPT, REFUSALS, WHYS, fold, parse, start } from './feed.mjs';
-import { all, change, size, time } from './words.mjs';
+import { LIVE, RECORDED, all, change, size, time } from './words.mjs';
 
 const ana = { name: 'Ana', key: 'k1ana' };
 const cy = { name: 'Cy', key: 'k1cy' };
@@ -408,4 +408,85 @@ test('with 28 people and 40 lends the words outside the lists are no longer than
   assert.equal(one.people.length, 1);
   // The picture says a name and a tally for each person, and no more than that.
   for (const person of many.people) assert.ok(person.name.length + person.tally.length < 40);
+});
+
+test('an ask lost when the feed stopped says so, and the place the feed broke is said in each list', () => {
+  const state = fold(after([began({ id: 1 }), began(asked({ id: 2 }))]), { kind: 'gap' });
+  const page = all(state);
+  assert.deepEqual(
+    page.rows.map((row) => [row.list, row.stands, row.at === null, `${row.lead} ${row.end}`]),
+    [
+      [
+        'asked-of-you',
+        'lost',
+        false,
+        'Ana asked your trees, lent to House. Not known how it ended: the feed stopped while it was running.',
+      ],
+      [
+        'asked-of-you',
+        'gap',
+        true,
+        "svrngs's feed stopped here and came back. What its door did in between is not shown.",
+      ],
+      [
+        'you-asked',
+        'lost',
+        false,
+        "You asked Cy's model, lent to House. Not known how it ended: the feed stopped while it was running.",
+      ],
+      [
+        'you-asked',
+        'gap',
+        true,
+        "svrngs's feed stopped here and came back. What its door did in between is not shown.",
+      ],
+    ],
+  );
+  // A lost ask runs no more: no count and no line of the picture says it does.
+  assert.equal(page.counts['asked-of-you'], '1 ask, none running.');
+  assert.deepEqual(page.people, [
+    { name: 'Ana', tally: '1 ask', running: false },
+    { name: 'Cy', tally: '1 ask', running: false },
+  ]);
+  assert.deepEqual(
+    change(state).rows.map((row) => row.stands),
+    ['lost', 'gap', 'lost', 'gap'],
+  );
+});
+
+test('every way the source stands has its words, and each trouble says what to do and that it tries again', () => {
+  const every = 2;
+  // What svrngs.mjs says is a sentence; what a broken connection says is not.
+  const why = { withheld: 'Why svrngs was not asked.', failed: 'socket hang up' };
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.entries(LIVE).map(([standing, words]) => [
+        standing,
+        words({ every, status: 503, why: why[standing] }),
+      ]),
+    ),
+    {
+      asking: 'Asking svrngs on this computer for its feed.',
+      live: 'Live from svrngs on this computer: each ask shows here as it happens. Asks from before this program was listening are not shown.',
+      away: 'svrngs is not running on this computer. Start svrngs, and this page fills by itself. Trying again every 2 seconds.',
+      'no-feed':
+        'The svrngs running on this computer is older than this page and has no feed for it to read. Update svrngs and restart it, and this page fills by itself. Trying again every 2 seconds.',
+      stopped:
+        "svrngs's feed stopped: svrngs stopped or is starting again. What is shown stays. If svrngs stays stopped, start it, and this page carries on by itself. Trying again every 2 seconds.",
+      withheld: 'Why svrngs was not asked. Trying again every 2 seconds.',
+      refused:
+        'svrngs answered 503 when asked for its feed, so there is nothing new to show. Run `svrngs restart`. If it answers the same, update svrngs. Trying again every 2 seconds.',
+      failed:
+        'Asking svrngs for its feed failed: socket hang up. If svrngs is not running, start it. Trying again every 2 seconds.',
+    },
+  );
+  assert.equal(LIVE.away({ every: 1 }).endsWith('Trying again every 1 second.'), true);
+  assert.deepEqual(
+    Object.values(RECORDED).map((words) => words('feed.jsonl')),
+    [
+      'feed.jsonl, a recorded feed, starts when this page opens.',
+      'Replaying feed.jsonl, a recorded feed.',
+      'Replayed feed.jsonl, a recorded feed. It has ended, so nothing more will come.',
+    ],
+  );
 });

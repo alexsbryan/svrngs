@@ -31,11 +31,12 @@ function ended(fields = {}) {
 const after = (lines, state = start()) =>
   lines.reduce((now, text) => fold(now, parse(text)), state);
 const rows = (state, list = 'asked-of-you') => state.rows[list];
-/** A list as its rows, each the ids of its asks, or how many updates it says were missed. */
+/** A list as its rows: the ids of a row's asks, how many updates one says were missed, or a gap. */
 const folded = (state, list = 'asked-of-you') =>
-  rows(state, list).map((row) =>
-    row.kind === 'missed' ? `missed ${row.count}` : row.asks.map((ask) => ask.id),
-  );
+  rows(state, list).map((row) => {
+    if (row.kind === 'asks') return row.asks.map((ask) => ask.id);
+    return row.kind === 'missed' ? `missed ${row.count}` : row.kind;
+  });
 /** A list's asks one by one, whatever rows hold them. */
 const each = (state, list = 'asked-of-you') => rows(state, list).flatMap((row) => row.asks ?? []);
 /** An ask that began and ended, as its two lines. */
@@ -160,7 +161,7 @@ test('an ask that began is a running row, and its end is the same row, ended', (
   assert.deepEqual(rows(running), [{ n: 1, kind: 'asks', asks: [{ ...parse(began()), n: 1 }] }]);
   assert.deepEqual(
     [...running.running],
-    [[1, { id: 12, direction: 'asked-of-you', who: 'k1ana' }]],
+    [[1, { id: 12, at: '2026-12-03T19:04:05.123Z', direction: 'asked-of-you', who: 'k1ana' }]],
   );
   const drawn = { rows: [{ list: 'asked-of-you', n: 1, placed: [], dropped: [] }], gone: [] };
   assert.deepEqual(running.last, drawn);
@@ -356,6 +357,90 @@ test('a line that could not be read is counted, changes no row, and breaks a run
   assert.deepEqual(folded(lists, 'you-asked'), [[1], [2]]);
 });
 
+test('where the feed stopped and came back, each running ask is lost and each list says so', () => {
+  const theirs = { direction: 'you-asked', person: cy };
+  const before = after([...whole({ id: 1 }), began({ id: 2 }), began({ id: 3, ...theirs })]);
+  const state = fold(before, { kind: 'gap' });
+  assert.deepEqual(
+    rows(state).map((row) => row.asks?.map((ask) => [ask.id, ask.state]) ?? row.kind),
+    [[[1, 'ended']], [[2, 'lost']], 'gap'],
+  );
+  assert.deepEqual(
+    rows(state, 'you-asked').map((row) => row.asks?.map((ask) => [ask.id, ask.state]) ?? row.kind),
+    [[[3, 'lost']], 'gap'],
+  );
+  // Nothing runs that this program knows of; every ask is still counted, and kept whole.
+  assert.equal(state.running.size, 0);
+  assert.deepEqual([...state.lost.keys()], [2, 3]);
+  assert.deepEqual(state.asks, before.asks);
+  assert.deepEqual(state.people, before.people);
+  assert.deepEqual(each(state)[1], { ...parse(began({ id: 2 })), n: 2, state: 'lost' });
+  const [gap] = rows(state).slice(-1);
+  assert.deepEqual(state.last, {
+    rows: [
+      { list: 'asked-of-you', n: 2, placed: [], dropped: [] },
+      { list: 'asked-of-you', n: gap.n, placed: [], dropped: [] },
+      { list: 'you-asked', n: 3, placed: [], dropped: [] },
+      { list: 'you-asked', n: gap.n, placed: [], dropped: [] },
+    ],
+    gone: [],
+  });
+  // The state before is as it was.
+  assert.equal(before.running.size, 2);
+  assert.equal(each(before)[1].state, 'began');
+
+  // A second gap with nothing since is the same gap; and no run folds across one.
+  assert.deepEqual(folded(fold(state, { kind: 'gap' })), folded(state));
+  const later = after([...whole({ id: 4 }), ...whole({ id: 5 })], state);
+  assert.deepEqual(
+    rows(later).map((row) => row.asks?.map((ask) => ask.id) ?? row.kind),
+    [[1], [2], 'gap', [4, 5]],
+  );
+});
+
+test('lost asks are each a row, never a run', () => {
+  const state = fold(after([began({ id: 1 }), began({ id: 2 })]), { kind: 'gap' });
+  assert.deepEqual(
+    rows(state).map((row) => row.asks?.map((ask) => ask.state) ?? row.kind),
+    [['lost'], ['lost'], 'gap'],
+  );
+});
+
+test('an ask lost to a gap is closed by its own end, said after all, and by no other', () => {
+  const later = '2026-12-03T19:30:00.000Z';
+  const lost = fold(after([began({ id: 2 })]), { kind: 'gap' });
+  // svrngs kept running: the same ask's end, with the time it began.
+  const closed = fold(lost, parse(ended({ id: 2 })));
+  assert.deepEqual(
+    rows(closed).map((row) => row.asks?.map((ask) => [ask.n, ask.state]) ?? row.kind),
+    [[[1, 'ended']], 'gap'],
+  );
+  assert.equal(closed.asks['asked-of-you'], 1);
+  assert.equal(closed.lost.size, 0);
+  assert.deepEqual(closed.people.get('k1ana'), { name: 'Ana', asks: 1 });
+  // svrngs started again and numbers from the start: the same id, begun at another time, is another ask.
+  const other = fold(lost, parse(ended({ id: 2, at: later, lend: 'films' })));
+  assert.deepEqual(
+    rows(other).map((row) => row.asks?.map((ask) => [ask.id, ask.state]) ?? row.kind),
+    [[[2, 'lost']], 'gap', [[2, 'ended']]],
+  );
+  assert.equal(other.asks['asked-of-you'], 2);
+});
+
+test('an end closes only the ask that began when it says it began', () => {
+  const later = '2026-12-03T19:30:00.000Z';
+  const state = after([began({ id: 9 }), ended({ id: 9, at: later, lend: 'films' })]);
+  assert.deepEqual(
+    each(state).map((ask) => [ask.at === later, ask.state]),
+    [
+      [false, 'began'],
+      [true, 'ended'],
+    ],
+  );
+  assert.equal(state.running.size, 1);
+  assert.equal(state.asks['asked-of-you'], 2);
+});
+
 test('people are met by key, under the name said last, with their asks counted', () => {
   const state = after([
     began({ id: 1 }),
@@ -395,6 +480,13 @@ test('a list keeps its newest asks, and says how many it let go', () => {
   assert.equal(each(closed).length, KEPT);
   assert.equal(closed.older['asked-of-you'], 3);
   assert.equal(closed.asks['asked-of-you'], KEPT + 3);
+  // The same of one lost to a gap: its end said after all is of an ask already counted.
+  const lost = fold(state, { kind: 'gap' });
+  const found = fold(lost, parse(ended({ id: 1 })));
+  assert.deepEqual([lost.lost.size, found.lost.size], [KEPT + 3, KEPT + 2]);
+  assert.equal(each(found).at(-1).id, 1);
+  assert.equal(found.asks['asked-of-you'], KEPT + 3);
+  assert.deepEqual(found.people.get('k1ana'), state.people.get('k1ana'));
 });
 
 test('what a list keeps is counted in asks, however its rows fold them', () => {
