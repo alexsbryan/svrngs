@@ -5,15 +5,13 @@
 // ?joined=, ?left=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
 // screen, and each reads the groups again. Every other message names the
-// feature's file that takes it (offered.js), each a file of FILES.
+// feature's file that takes it (`flow`), each a file of FILES.
 import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
-import { offered } from './offered.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 /** @import { Machine, Step, Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Group as Held, GroupProps } from './group.js?v=__VERSION__' */
 /** @import { Round } from './group-reading.js?v=__VERSION__' */
-/** @import { Taken } from './offered.js?v=__VERSION__' */
 /** @import * as acts from './acts.js?v=__VERSION__' */
 /** @import * as lending from './lending.js?v=__VERSION__' */
 
@@ -68,9 +66,10 @@ import { get } from './routes.js?v=__VERSION__';
 /**
  * A feature's module, as HOME reads it: the step that takes its messages,
  * whether it holds the page's foot while it reads, and its places' views.
- * `take` is a method, so a `take` of its own file's `Taken` stands for any.
+ * `take` is a method, so a `take` of its own file's `Taken` stands for any
+ * message to a feature, `flow` its file's name.
  * @typedef {{
- *   take?(s: State, m: Taken): Step<State, Effect>,
+ *   take?(s: State, m: { type: string, flow: string }): Step<State, Effect>,
  *   holds?(s: State): boolean,
  *   view?: Record<string, (props: any) => Drawn>,
  * }} Flow
@@ -178,11 +177,12 @@ export const first = ({ pathname, search, origin, hash }) => {
   };
 };
 
-// A feature's message is offered to the feature its `flow` names, as is a
-// message no type declares, which `offered` refuses: each feature's `Taken`
-// is that file's. A message type HOME declares that no case names fails
-// `typed lint` (switch-exhaustiveness-check), and one that names no flow
-// fails `types` at `offered`.
+// A feature's message is taken by the feature its `flow` names, and a
+// message no type declares, or one whose feature takes none, is refused by
+// name: each feature's `Taken` is that file's. A message type HOME
+// declares that no case names fails `typed lint`
+// (switch-exhaustiveness-check), and one that names no flow fails `types`
+// at `flows[message.flow]`.
 /**
  * @param {Flows} flows
  * @returns {Machine<State, Message, Effect>}
@@ -206,8 +206,12 @@ export const HOME = (flows) => ({
         return go(state, { groups: 'read' }, { groups, key, share, round: { type: round } });
       }
       case 'told':
-      default:
-        return offered(flows, state, message);
+      default: {
+        // None for a message no type declares, which still reaches here as
+        // the page runs (ui/machine.js `assertNever`).
+        const flow = /** @type {Flow | undefined} */ (flows[message.flow]);
+        return flow?.take?.(state, message) ?? no(state, `nothing here takes ${message.type}`);
+      }
     }
   },
   io: {
