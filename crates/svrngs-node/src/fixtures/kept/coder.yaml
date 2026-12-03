@@ -1,0 +1,9 @@
+x-svrngs:
+  title: Coder
+  about: llama-server with qwen2.5-7b
+  door: { port: 8101, protocol: http }
+  state: []
+  native:
+    command: [/usr/bin/llama-server, -m, ~/models/q.gguf, --alias, "50% \"$HOME\" \\n", --port, 8101]
+    folder: ~/models
+    environment: [HIP_VISIBLE_DEVICES]

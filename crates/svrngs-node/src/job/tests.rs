@@ -256,3 +256,112 @@ fn a_grant_is_one_of_a_unit_by_what_runs_or_by_its_files_whole() {
     assert!(!now.grants(&grant("other.service", "runs")));
     assert!(!now.grants(&grant("other.service", "whole")));
 }
+
+use svrngs_keeper::rules::{Cores, First, Memory, Rules};
+
+/// svrngs-keeper's own render, under `rules`, of the two cards in
+/// fixtures/kept, a program run directly and a card of images: each
+/// unit's name, its path as its user manager names it, and its text. The
+/// card of images is kept as an install by svrngs's install line keeps one.
+fn kept(rules: &Rules) -> [(String, String, String); 2] {
+    use svrngs_keeper::{card::Card, runtime::Name, unit};
+    let coder = Card::parse(include_str!("../fixtures/kept/coder.yaml")).unwrap();
+    let recipes = Card::parse(include_str!("../fixtures/kept/recipes.yaml")).unwrap();
+    let names = (Name::new("coder").unwrap(), Name::new("recipes").unwrap());
+    let native = unit::native(&names.0, &coder, coder.native.as_ref().unwrap(), rules);
+    let container = unit::container(
+        &names.1,
+        &recipes,
+        "/home/sam/.local/bin/svrngs-keeper",
+        "/home/sam/.local/share/svrngs-keeper/recipes/compose.yaml",
+        "0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11",
+        rules,
+    );
+    let at = |name: &Name, text| {
+        let unit = unit::unit_name(name);
+        let path = format!("/home/sam/.config/systemd/user/{unit}");
+        (unit, path, text)
+    };
+    [at(&names.0, native), at(&names.1, container)]
+}
+
+/// Every rule set, and none of them in the unit: its person not first and
+/// no bound, which is how every unit was written before there were rules.
+fn every_rule_and_none() -> (Rules, Rules) {
+    let every = Rules {
+        first: First::On,
+        cores: Some(Cores::parse("2.5").unwrap()),
+        memory: Some(Memory::parse("2g").unwrap()),
+    };
+    let none = Rules {
+        first: First::Off,
+        ..Rules::default()
+    };
+    (every, none)
+}
+
+/// **svrngs-keeper adds to a unit only the lines the door leaves out, and
+/// every one of them**: the set has two homes, in programs that do not
+/// link, Keeper that writes the lines (its unit.rs `first`, `most`) and
+/// [`Added`] that leaves them out. Each unit Keeper renders with every
+/// rule set, with the door's lines left out, is to the byte the unit it
+/// renders with none: so nothing Keeper adds for a rule is hashed, and a
+/// rule asks its lender nothing. And what was left out of a program's
+/// unit is all six, in the order Keeper writes them, so the door leaves
+/// out nothing Keeper does not write; a card of images' unit holds only
+/// who is first. Planted, watched failing: a seventh line, `IOWeight=1`,
+/// added to Keeper's `first`.
+#[test]
+fn keeper_adds_to_a_unit_only_the_lines_the_door_leaves_out_and_every_one_of_them() {
+    let (every, none) = every_rule_and_none();
+    let [native, container] = kept(&every).map(|(_, _, text)| runs(text.as_bytes()));
+    let [plain_native, plain_container] = kept(&none).map(|(_, _, text)| text);
+    assert_eq!(String::from_utf8(native.0).unwrap(), plain_native);
+    assert_eq!(String::from_utf8(container.0).unwrap(), plain_container);
+    assert_eq!(native.1, SIX.map(|(_, added)| added));
+    assert_eq!(
+        container.1,
+        [Added::Slice, Added::OomScore, Added::OomPolicy]
+    );
+}
+
+/// **A lend's approval carries when this build renders again a unit the
+/// last release wrote**: fixtures/kept holds the two units exactly as
+/// v1.17.1's `unit::native` and `unit::container` rendered these cards
+/// (written out by that tag's own code), and a grant made then was the
+/// old hash of that file, whole. With no rule in it this build renders
+/// the same bytes, so the only lines an update adds are those of the
+/// rules. Rendered again under the rules a program has with nothing set,
+/// or with every one set, the unit hashes to that grant with the door's
+/// lines left out, and the grant is one of the unit as it is now; whole,
+/// it is another file. Planted, watched failing: a line of this build's
+/// own outside the six in every unit (`render` given `IOWeight=1`).
+#[test]
+fn a_unit_the_last_release_wrote_is_granted_as_it_was_once_this_build_renders_it_again() {
+    let then = [
+        include_str!("../fixtures/kept/coder.v1.17.1.service"),
+        include_str!("../fixtures/kept/recipes.v1.17.1.service"),
+    ];
+    let (every, none) = every_rule_and_none();
+    for ((_, path, now), then) in kept(&none).into_iter().zip(then) {
+        assert_eq!(now, then, "{path}, with no rule, is the last release's");
+    }
+    for rules in [Rules::default(), every] {
+        for ((unit, path, text), then) in kept(&rules).into_iter().zip(then) {
+            let grant = |files| Keep {
+                unit: unit.clone(),
+                files,
+            };
+            let granted = grant(before(&path, then));
+            let (files, whole) = hashes(&[(path.clone(), text.into_bytes())]);
+            assert_eq!(files, granted.files, "{path} under {rules:?}");
+            assert_ne!(whole, granted.files, "{path}: whole, it is another file");
+            let now = Now {
+                keep: grant(files),
+                whole,
+                scope: Scope::Cgroups([4].into()),
+            };
+            assert!(now.grants(&granted), "{path} under {rules:?}");
+        }
+    }
+}

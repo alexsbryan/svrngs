@@ -1,0 +1,19 @@
+# svrngs-keeper keeps coder from its card, version 8c4c362d986e6843d17e292eea884af614a5037a7cbb8fdc1142edd204da788d.
+# svrngs-keeper keep writes this file again: change the card, not this file.
+[Unit]
+Description=coder, kept by svrngs-keeper
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Nice=10
+WorkingDirectory=%h/models
+ExecStart="/usr/bin/llama-server" "-m" "%h/models/q.gguf" "--alias" "50%% \"$$HOME\" \\n" "--port" "8101"
+PassEnvironment=HIP_VISIBLE_DEVICES
+Restart=on-failure
+RestartSec=2
+# A program that dies of the SIGTERM a stop sends may exit 143: a stop.
+SuccessExitStatus=143
+
+[Install]
+WantedBy=default.target

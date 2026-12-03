@@ -61,7 +61,12 @@ pub const OOM_SCORE: &str = "1000";
 /// Settings only, no comment among them, here and in [`most`]: every line
 /// Keeper adds to a unit for a rule is one of six settings, none of which
 /// says what runs, so whoever approved the unit can tell a change of rule
-/// from a change of program by the lines alone.
+/// from a change of program by the lines alone. svrngs does: where it
+/// holds a lend to its unit's files it reads them without exactly these
+/// six (svrngs-node job.rs `Added`), so a rule asks that lend's lender
+/// nothing again. A seventh line written here would, for every lend, each
+/// time it changed; svrngs-node's job tests render through this file and
+/// fail on one.
 fn first(first: First) -> String {
     match first {
         First::Off => String::new(),
