@@ -1,0 +1,241 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Activity's page: two lists of what this computer's door is doing, and a
+     picture of the same rows. activity.mjs serves it on this computer alone
+     and sends it every word it shows (words.mjs); page.js places them. The
+     lists are the page. The picture is hidden from a screen reader, which
+     would otherwise be told everything twice. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Activity</title>
+    <style>
+      /* svrngs's look (crates/svrngs-node/src/home/look.css): the browser's
+         own fonts and colors, plain rules, warmth by named colors, each read
+         in black. Every color here says something the words say too. */
+      :root {
+        color-scheme: light dark;
+        --paper: Canvas;
+        --ink: CanvasText;
+        --band: salmon;
+        --lit: yellow;
+        --warn: tomato;
+        --on-color: black;
+        --rule: 3px solid var(--ink);
+        --hair: 1px solid var(--ink);
+        --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        max-width: 84rem;
+        margin: 0 auto;
+        padding: 0 0.75rem 2rem;
+        background: var(--paper);
+        color: var(--ink);
+        font: 0.9375rem/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      h1 {
+        margin: 0.75rem 0 0.5rem;
+        padding: 0.5rem 0.75rem 0.4rem;
+        border: var(--rule);
+        background: var(--band);
+        color: var(--on-color);
+        font-size: 2.25rem;
+        font-weight: 900;
+        line-height: 0.9;
+        letter-spacing: -0.045em;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1.4rem;
+        font-weight: 900;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+      }
+      p {
+        max-width: 72ch;
+        margin: 0.25rem 0;
+      }
+      #lost,
+      #notes p {
+        padding: 0.25rem 0.5rem;
+        border: var(--rule);
+        border-left: 0.75rem solid var(--warn);
+        font-weight: 700;
+      }
+      /* Read by a screen reader and not drawn: the lists' counts, said again
+         every few seconds at most, so a busy door does not talk over itself. */
+      #said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* The picture. A line and a name are drawn heavier while an ask runs,
+         and the name says "running". */
+      figure {
+        margin: 0.5rem 0 0.75rem;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        max-width: 54rem;
+        height: auto;
+        font-size: 13px;
+      }
+      svg text {
+        fill: var(--ink);
+        dominant-baseline: central;
+      }
+      svg rect {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 1;
+      }
+      svg line {
+        stroke: var(--ink);
+        stroke-width: 1;
+        stroke-dasharray: 1 5;
+      }
+      svg .here rect {
+        fill: var(--band);
+        stroke-width: 3;
+      }
+      svg .here text {
+        fill: var(--on-color);
+        font-weight: 900;
+        text-anchor: middle;
+      }
+      svg .tally {
+        text-anchor: end;
+        font-variant-numeric: tabular-nums;
+      }
+      svg .running rect {
+        fill: var(--lit);
+        stroke-width: 3;
+      }
+      svg .running text {
+        fill: var(--on-color);
+        font-weight: 700;
+      }
+      svg .running line {
+        stroke-width: 4;
+        stroke-dasharray: 9 5;
+        animation: carry 0.7s linear infinite;
+      }
+      @keyframes carry {
+        to {
+          stroke-dashoffset: -14;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        svg .running line {
+          animation: none;
+          stroke-dasharray: none;
+        }
+      }
+      figcaption {
+        max-width: 72ch;
+        margin-top: 0.25rem;
+        font-size: 0.8125rem;
+      }
+
+      /* The two lists, side by side where there is room. */
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+        gap: 0 1.5rem;
+      }
+      section {
+        min-width: 0;
+        padding: 0.5rem 0 1rem;
+        border-top: var(--rule);
+      }
+      /* No marker, as `list-style-type: ""`, not `none`: Safari tells VoiceOver
+         that a list styled `none` is no list, and these are lists. */
+      ol {
+        margin: 0.4rem 0 0;
+        padding: 0;
+        list-style-type: "";
+      }
+      ol:not(:empty) {
+        border-top: var(--hair);
+      }
+      li {
+        padding: 0.2rem 0.4rem;
+        border-bottom: var(--hair);
+        overflow-wrap: anywhere;
+      }
+      time {
+        margin-right: 0.25rem;
+        font-family: var(--mono);
+        font-size: 0.875em;
+      }
+      li.running {
+        background: var(--lit);
+        color: var(--on-color);
+      }
+      li.running .end {
+        font-weight: 700;
+      }
+      li.refused,
+      li.unreached,
+      li.cut {
+        border-left: 0.5rem solid var(--warn);
+      }
+      li.missed {
+        border: 3px dashed var(--ink);
+        font-weight: 700;
+      }
+    </style>
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <h1>Activity</h1>
+    <p>
+      What this computer's door is doing: who asked what you lend, and what you asked of others.
+    </p>
+    <p id="about"></p>
+    <p id="lost" role="alert" hidden>
+      This page lost the program that fills it. It fills again when the program is back.
+    </p>
+    <noscript><p>This page fills with JavaScript, which is off here.</p></noscript>
+    <div id="notes"></div>
+    <p id="said" role="status"></p>
+
+    <figure aria-hidden="true">
+      <svg id="picture" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 60">
+        <g class="here">
+          <rect id="here" x="322" y="18" width="116" height="24" />
+          <text id="here-name" x="380" y="30">This computer</text>
+        </g>
+      </svg>
+      <figcaption>
+        This computer, and each person whose computer it has spoken with. A heavy line and a lit
+        name: an ask is running.
+      </figcaption>
+    </figure>
+
+    <main>
+      <section aria-labelledby="name-asked-of-you">
+        <h2 id="name-asked-of-you">Asked of you</h2>
+        <p id="count-asked-of-you"></p>
+        <p id="capped-asked-of-you" hidden></p>
+        <ol id="rows-asked-of-you"></ol>
+      </section>
+      <section aria-labelledby="name-you-asked">
+        <h2 id="name-you-asked">You asked</h2>
+        <p id="count-you-asked"></p>
+        <p id="capped-you-asked" hidden></p>
+        <ol id="rows-you-asked"></ol>
+      </section>
+    </main>
+  </body>
+</html>
