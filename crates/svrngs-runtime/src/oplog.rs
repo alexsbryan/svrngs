@@ -213,12 +213,34 @@ impl<K: Journaled> Oplog<K> {
     /// returned the identical value. Returning the skips is the difference
     /// between "here is the total" and "here is the total, and I could not
     /// read two lines."
+    ///
+    /// A last line the file does not end is skipped too ([`Self::torn`]),
+    /// as [`Self::read_since`] leaves it, so no reader holds an act another
+    /// does not.
     pub fn read_all_with_skips(&self) -> Result<(Vec<Op<K>>, Vec<SkippedLine>)> {
         if !self.path.exists() {
             return Ok((Vec::new(), Vec::new()));
         }
         let text = fs::read_to_string(&self.path).map_err(OplogError::Io)?;
-        Ok(self.judged(&text))
+        let whole = text.rfind('\n').map_or(0, |i| i + 1);
+        let (ops, mut skipped) = self.judged(&text[..whole]);
+        let lines = text[..whole].matches('\n').count() as u64;
+        skipped.extend(self.torn(&text[whole..], lines));
+        Ok((ops, skipped))
+    }
+
+    /// `rest`, what follows the file's last newline, when it is a line
+    /// (power lost mid-append, a full disk): a gap, line `lines + 1` "not
+    /// ended", whatever its text reads as, until the next append ends it
+    /// ([`Self::append_all`]) and it is read as the line it then is. A
+    /// fragment that parses is an act only its writer may have meant whole,
+    /// and a copy says complete over no damaged file.
+    fn torn(&self, rest: &str, lines: u64) -> Option<SkippedLine> {
+        let line = lines + 1;
+        let torn = !rest.trim().is_empty();
+        tracing::debug!(log = K::LABEL, path = %self.path.display(), line, torn, "oplog: the last line read as not ended when the file does not end it");
+        let error = "not ended: the file stops partway through it".to_string();
+        torn.then_some(SkippedLine::Malformed { line, error })
     }
 
     /// Each line of `text` that is not blank, judged by [`Self::parse_line`]:
