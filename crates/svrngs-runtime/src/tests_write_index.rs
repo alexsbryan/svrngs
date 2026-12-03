@@ -129,7 +129,7 @@ fn the_digest_is_caught_up_from_the_tail_and_restarts_on_a_replaced_log() {
     let r = ring();
     let whole = |j: &RingJournal| {
         let ops = j.read().unwrap().0;
-        let ours = svrngs_core::digest(&ops, NS, &Ed25519Verifier);
+        let ours = svrngs_core::tests_support::digest(&ops, NS, &Ed25519Verifier);
         let offer = svrngs_core::ops_missing_from_within(&ops, NS, &Ed25519Verifier, &ours, NO_BUDGET);
         (ours, offer)
     };
@@ -174,7 +174,7 @@ fn a_tampered_or_replayed_act_is_still_refused_once_signatures_are_kept() {
         .collect();
     journal.append(record("y"), &key(2), &r, &Ed25519Verifier).unwrap();
     let lacked = journal.append(record("y"), &key(2), &r, &Ed25519Verifier).unwrap();
-    let peer = svrngs_core::digest(&journal.read().unwrap().0[..4], NS, &Ed25519Verifier);
+    let peer = svrngs_core::tests_support::digest(&journal.read().unwrap().0[..4], NS, &Ed25519Verifier);
     let mut tampered = alex[1].clone();
     tampered.kind.act = record("words alex never signed");
     let replayed = svrngs_core::tests_support::signed_in("another-group", &key(1), 101, 2, record("x"));
@@ -183,7 +183,7 @@ fn a_tampered_or_replayed_act_is_still_refused_once_signatures_are_kept() {
     let ops = journal.read().unwrap().0;
     let whole = svrngs_core::ops_missing_from_within(&ops, NS, &Ed25519Verifier, &peer, NO_BUDGET);
     let ours = journal.digest().unwrap();
-    assert_eq!(ours, svrngs_core::digest(&ops, NS, &Ed25519Verifier));
+    assert_eq!(ours, svrngs_core::tests_support::digest(&ops, NS, &Ed25519Verifier));
     let offer = journal.ops_missing_from_within(&peer, NO_BUDGET).unwrap();
     assert_eq!(
         serde_json::to_string(&offer).unwrap(),

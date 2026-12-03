@@ -121,7 +121,7 @@ fn a_seal_held_retires_nothing_and_claims_nothing_complete() {
     assert_eq!(wire_ops(&f).len(), 2, "the seal is held as an act");
     assert_eq!(applied(&f), vec!["after"]);
     assert!(
-        marks(&crate::digest(&ops, NS, &Ed25519Verifier)).is_empty(),
+        marks(&crate::tests_support::digest(&ops, NS, &Ed25519Verifier)).is_empty(),
         "nothing from alex's first act on is held, so the digest claims none of theirs"
     );
 }

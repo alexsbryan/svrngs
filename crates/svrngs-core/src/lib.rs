@@ -964,7 +964,3 @@ mod tests_sources_live;
 // reach it and the panic ratchet would read a builder as production risk.
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub mod tests_support;
-/// The whole-journal digest the tests and the journal's tests compare
-/// [`DigestFold`] against, at the path they have always called.
-#[cfg(any(test, feature = "test-support"))]
-pub use tests_support::digest;

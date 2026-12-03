@@ -236,7 +236,7 @@ fn the_answer_from_the_kept_digest_is_the_whole_logs_byte_for_byte() {
         );
         let whole = RingSyncResponse {
             namespace: NS.to_string(),
-            digest: svrngs_core::digest(&held, NS, &Ed25519Verifier),
+            digest: svrngs_core::tests_support::digest(&held, NS, &Ed25519Verifier),
             ops: sent,
             ingested: kept.ingested,
         };
