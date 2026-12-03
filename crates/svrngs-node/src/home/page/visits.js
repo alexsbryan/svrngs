@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Who is visiting a group, in its section on the home page (GUESTS §5 "The
-// pages"), from the record as every member's page shows them, once GROUP
-// has read its people: who you have over first, in words that are not an
+// pages"), from the record as every member's page shows them, once its
+// people are read: who you have over first, in words that are not an
 // app's noun, each with its Stop (`Stop`); then everyone's, by host,
 // with until when (ui/visitors.js).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A group's people in its section, once GROUP has read them: the door
-// (ui/door.js), each person's lends judged by GROUP's read of them. While
+// A group's people in its section, once they are read (group-reading.js):
+// the door (ui/door.js), each person's lends judged by the read of them. While
 // that read is under way the door says "asking…", so it is given no
 // lends; when they could not be read, `null`, which it says as not known
 // now.
@@ -13,7 +13,7 @@ import { computers, joinedSaid, label, personOf, removal } from '../question.js?
 /** @import { PeopleRow, Removal } from '../question.js?v=__VERSION__' */
 
 /**
- * The lends as the door is given them, by GROUP's read of them.
+ * The lends as the door is given them, by the group's read of them.
  * @param {PlaceProps['s']} state
  * @returns {Lends | null | undefined}
  */

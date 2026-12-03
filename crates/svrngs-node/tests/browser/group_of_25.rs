@@ -110,11 +110,11 @@ fn door(reading: &Value) -> (BTreeSet<String>, BTreeSet<String>, Vec<String>) {
 }
 
 /// What a page showed, to say in a failure: each reading's door and index
-/// lines, and GROUP's trace (ui/machine.js), the last 60 lines of it.
+/// lines, and HOME's trace (ui/machine.js), the last 60 lines of it.
 fn showed(seen: &Value) -> String {
     let lines: Vec<&str> = (seen["lines"].as_array().into_iter().flatten())
         .filter_map(Value::as_str)
-        .filter(|l| l.starts_with("GROUP: "))
+        .filter(|l| l.starts_with("HOME: "))
         .collect();
     let readings = ["shown", "still", "back", "rest"].map(|r| {
         let at = &seen[r];
@@ -128,7 +128,7 @@ fn showed(seen: &Value) -> String {
         .filter(|l| l.starts_with("pageerror") || l.starts_with("error"))
         .collect();
     format!(
-        "{}\nGROUP's trace, its last {} lines:\n{}\npage errors: {errors:#?}",
+        "{}\nHOME's trace, its last {} lines:\n{}\npage errors: {errors:#?}",
         readings.join("\n"),
         lines.len().min(60),
         lines[lines.len().saturating_sub(60)..].join("\n")

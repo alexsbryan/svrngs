@@ -557,7 +557,7 @@ test('a computer that refused is said apart from one that did not answer', async
 
 // A page closed takes its timers with it, as a browser's tab does
 // (owed.mjs `dueNow`'s `close`, which twin.mjs runs on the last page as the
-// next opens). The law above leaves GROUP's `later` (group-reading.js, 5 s
+// next opens). The law above leaves a group's `later` (group-reading.js, 5 s
 // after a read naming a computer unheard): run on, it read people and lends
 // again through the window's fetch, by then a later law's page's, and was
 // counted in that page's `unanswered` on a loaded host.
@@ -1150,7 +1150,7 @@ test('a group’s card on the overview says who is on and what is shared, or tha
   assert.deepEqual(page.text('.group-list small'), [
     'On now: 1 of 2. Shared apps: 2. New versions to review: 1.',
   ]);
-  // The next round's read of the lends fails: GROUP keeps the answer before.
+  // The next round's read of the lends fails: the group keeps the answer before.
   answers['GET /v1/lends?namespace=house'] = { status: 503, body: { error: 'off' } };
   await page.shown();
   assert.deepEqual(page.text('.group-list small'), ['This computer cannot read who is on now.']);

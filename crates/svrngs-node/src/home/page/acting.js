@@ -4,10 +4,10 @@
 // versions (ui/changes.js), and who decides for you in it, of its people
 // by this computer's key; then what opens friends' things as you, each
 // with its Stop, and what apps use of each asking lend (ui/uses.js); what
-// you open knows; and WiFi and Play. Each group's GROUP read is told to
-// HOME by its section (acts.js `GroupTold`), and the section is drawn once
-// every group has been told and /reaching read, and kept after. The
-// machine is the section's own (ui/view.js `useMachine`).
+// you open knows; and WiFi and Play. It draws each group's reads as HOME
+// keeps them (group-reading.js `Told`), and is drawn once every group has
+// told what it read and /reaching is read, and kept after. The machine is
+// the section's own (ui/view.js `useMachine`).
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Acts } from '../ui/acts.js?v=__VERSION__';
@@ -15,6 +15,7 @@ import { Changes } from '../ui/changes.js?v=__VERSION__';
 import { Uses } from '../ui/uses.js?v=__VERSION__';
 import { carrying, deciding, label, lentBy, once, reading } from '../question.js?v=__VERSION__';
 import { ACTS } from './acts-read.js?v=__VERSION__';
+import { awaited } from './group-reading.js?v=__VERSION__';
 import { Reach } from './reach.js?v=__VERSION__';
 import * as wifi from './wifi.js?v=__VERSION__';
 import * as direct from './direct.js?v=__VERSION__';
@@ -24,7 +25,7 @@ import * as play from './play.js?v=__VERSION__';
 /** @import { Asked } from '../ui/uses.js?v=__VERSION__' */
 /** @import { Change } from '../ui/changes.js?v=__VERSION__' */
 /** @import { Acted, Choice, Message, State, Yes } from './acts-read.js?v=__VERSION__' */
-/** @import { Told } from './acts.js?v=__VERSION__' */
+/** @import { Told } from './group-reading.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
 const NOTES = {
@@ -68,18 +69,6 @@ const changedIn = (id, lends, acted) => {
   return [...listed, ...done];
 };
 
-/**
- * The groups "What acts as you" is drawn from, and waits for each of to be
- * told (acts.js `GroupTold`): those this computer is in and was not
- * removed from, nor cannot say whether it was. A group an older svrngs made
- * is drawn as what is said of it alone (group.js `below`), so it never tells,
- * and nothing acts as you in it: waited for, it held this section unread,
- * and "What you lend" behind it (home-page.js `Home`), forever.
- * @param {Group[]} groups
- */
-export const awaited = (groups) =>
-  groups.filter((group) => !group.left && !group.older && group.removed === false);
-
 /** @param {HOME.PlaceProps} props */
 export function Acting({ s: homeState, home }) {
   const [state, send] = useMachine(() =>
@@ -93,7 +82,7 @@ export function Acting({ s: homeState, home }) {
   // HOME draws the section once the groups are read (home-page.js `Home`).
   const groups = awaited(/** @type {Group[]} */ (homeState.groups));
   /** @param {Group} group */
-  const told = (group) => homeState.told?.[group.id];
+  const told = (group) => homeState.reads[group.id]?.told;
   /** @param {Group} group */
   const rows = (group) => told(group)?.people ?? [];
   const lent = groups.flatMap((group) =>

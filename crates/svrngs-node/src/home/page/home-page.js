@@ -145,8 +145,9 @@ export function Home({ store, flows, places }) {
   const update = Place('update');
   // What was done here drawn, or nothing, never '': Preact 11.1.1 draws ''
   // as words, and those words turned into a <p> mounted each group's
-  // section again, its GROUP new and its places gone until read again
-  // (web/tests/pages/home.test.mjs, house kept as a group is made).
+  // section again: its reads, then the section's own, began anew, and its
+  // places were gone until read again (web/tests/pages/home.test.mjs,
+  // house kept as a group is made).
   const said = saidOnce(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
@@ -159,7 +160,7 @@ export function Home({ store, flows, places }) {
           g=${group}
           joined=${query.joined}
           me=${state.key}
-          round=${state.round}
+          s=${state.reads[group.id]}
           places=${places}
           home=${home}
           grouped=${grouped}

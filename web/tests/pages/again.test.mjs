@@ -808,8 +808,8 @@ test('a bring is in the home’s index, read again, with no reload', async () =>
 // ticked, the button pressed twice at once, as a quick thumb does: held
 // while it brings, given back once answered, the second press refused by
 // SHELF, so /shelf is posted once; the answer the button's next sibling;
-// then the group read again, HOME's and GROUP's `again` after SHELF's
-// `brought`, which says Money is already in house and offers it no more, with
+// then the group read again, HOME's `again` and the group's people read a
+// second time (group-reading.js) after SHELF's `brought`, which says Money is already in house and offers it no more, with
 // no reload (question.js@19b63b2b:207 replaced the words above the boxes).
 test('the home page’s bring is answered beside its button, the button held while it brings', async () => {
   let give;
@@ -834,7 +834,7 @@ test('the home page’s bring is answered beside its button, the button held whi
   );
   const brought = first(at, 'SHELF: brought (');
   assert.ok(brought >= 0, at.lines().join('\n'));
-  for (const again of ['HOME: again: ', 'GROUP: again: '])
+  for (const again of ['HOME: again: ', 'HOME: answered (people 2)'])
     assert.ok(first(at, again) > brought, `${again}: ${at.lines().join('\n')}`);
   const shelf = at.text('#home section section').find((s) => s.startsWith('Bring things')) ?? '';
   assert.ok(shelf.includes('Money is already in house.'), shelf);
@@ -990,7 +990,7 @@ test('the door is judged again when the page is shown again', async () => {
   );
   held.unanswered = [off('bo', BO), off('cy', CY)];
   await at.shown();
-  assert.equal(traced(at, 'GROUP: answered (lends 2)'), 1, at.lines().join('\n'));
+  assert.equal(traced(at, 'HOME: answered (lends 2)'), 1, at.lines().join('\n'));
   assert.ok(
     !at
       .all('#home .door > li.on')
@@ -1004,7 +1004,7 @@ test('the door is judged again when the page is shown again', async () => {
 
 // scenes::unheard::unheard::chromium: bo's computer
 // has not heard of ada's yet, so what bo lends is "not listed yet"; with
-// nothing done on the page, the group is asked again (GROUP's `later`,
+// nothing done on the page, the group is asked again (group-reading.js `later`,
 // held here on `clock`) until bo's has heard, and the line is gone, no
 // read waiting after. The page shown again while one wait is held reads
 // at once, and the older wait let go asks nothing; after the page's third

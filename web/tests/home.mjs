@@ -110,15 +110,16 @@ try {
     // effects it runs after `, running`, and a refusal, which changes
     // nothing, `NAME: type refused in …`. A machine is at work when its
     // last step runs effects, whose answer is its next step, or leaves it
-    // reading. Machines of one name, a GROUP for each group, are judged
-    // by that name's last step.
+    // reading, or waiting to read again by itself (HOME's `sections`,
+    // page/home-reading.js).
     const steps = new Map();
     for (const line of window.__lines ?? []) {
       const step = line.match(/^([A-Z]+): .* -> ([^\s,]+)(, running .*)?$/);
       if (step && !line.includes(' refused in ')) steps.set(step[1], step);
     }
     const working = [...steps.values()].some(
-      ([, , to, running]) => running || to.split('/').some((r) => r.endsWith('reading')),
+      ([, , to, running]) =>
+        running || to.split('/').some((r) => r.endsWith('reading') || r === 'waiting'),
     );
     return !working && texts;
   };

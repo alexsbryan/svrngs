@@ -8,19 +8,20 @@
 //     "asleep"?: ["<name>", ...]}'
 //
 // The page is read (`shown`) once it has first drawn the group's door
-// judged (no person's cell "asking…") from GROUP's first answered read of
-// the lends (page/group-reading.js), and the file `ready` written. Then:
+// judged (no person's cell "asking…") from HOME's first answered read of
+// the group's lends (page/group-reading.js), and the file `ready` written. Then:
 //
 // - with `go`, a line `go` on stdin is awaited, which the Rust half sends
 //   once the record this computer reads holds a new member; the page is
 //   read as it then stands (`still`), then shown again, hidden then
 //   visible, as a person comes back to its tab (ui/view.js `onBack`), and
-//   read once GROUP has answered a newer read of the lends and is at rest
+//   read once HOME has answered a newer read of the lends and is at rest
 //   (`back`);
-// - without, it is read once at rest (`rest`): GROUP's last step, by its
+// - without, it is read once at rest (`rest`): HOME's last step, by its
 //   trace (ui/machine.js `NAME: type (why): from -> to, running …`),
-//   running nothing, its `later` included, and leaving no region reading,
-//   so a page that reads again by itself is read once it has stopped.
+//   running nothing and leaving no region reading or waiting (HOME's
+//   `sections`: a group's reads, and its `later`), so a page that reads
+//   again by itself is read once it has stopped.
 //
 // Each reading: `cells`, each person's cell in the door (the name drawn,
 // its class, `on` or `off`, and its words); `index`, the lines of the
@@ -50,23 +51,25 @@ const { context, close } = await launch(args.engine, { b: true });
 const logs = [];
 context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
 
-// The door judged from more than `after` of GROUP's answered reads of the
-// lends; with `still`, GROUP at rest too.
+// The door judged from more than `after` of HOME's answered reads of the
+// lends; with `still`, HOME at rest too.
 const drawn = ([id, after, still]) => {
   const section = document.getElementById(`group-${id}`);
   const cells = section ? [...section.querySelectorAll('ul.door > li')] : [];
   if (cells.length === 0 || cells.some((li) => li.textContent.includes('asking…'))) return false;
-  const lines = (window.__lines ?? []).filter((l) => l.startsWith('GROUP: '));
-  const answered = lines.filter((l) => /^GROUP: answered \(lends \d+\)/.test(l)).length;
+  const lines = (window.__lines ?? []).filter((l) => l.startsWith('HOME: '));
+  const answered = lines.filter((l) => /^HOME: answered \(lends \d+\)/.test(l)).length;
   if (answered <= after) return false;
   if (!still) return true;
   const last = lines.filter((l) => !l.includes(' refused in ')).at(-1) ?? '';
   const step = last.match(/ -> ([^\s,]+)(, running .*)?$/);
-  return Boolean(step && !step[2] && !step[1].split('/').some((r) => r.endsWith('reading')));
+  return Boolean(
+    step && !step[2] && !step[1].split('/').some((r) => r.endsWith('reading') || r === 'waiting'),
+  );
 };
 const answeredSoFar = (page) =>
   page.evaluate(
-    () => (window.__lines ?? []).filter((l) => /^GROUP: answered \(lends \d+\)/.test(l)).length,
+    () => (window.__lines ?? []).filter((l) => /^HOME: answered \(lends \d+\)/.test(l)).length,
   );
 
 // The page as it stands, read whatever its state: a reading.

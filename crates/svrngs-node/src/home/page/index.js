@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The group's index on the home page: what is in the group, on any port,
-// drawn from GROUP's last read of its people and what they lend, so each
+// drawn from the group's last read of its people and what they lend, so each
 // read draws it again. What is shared grows without bound, so it is drawn
 // as grids of cells, one grid under each sentence true of everything in it:
 // where it runs and what opening one lets it do (question.js `may`, said

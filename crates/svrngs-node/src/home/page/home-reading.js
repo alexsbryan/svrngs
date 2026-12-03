@@ -4,14 +4,17 @@
 // screen (?screen=), or the page, with what was just done here (?made=,
 // ?joined=, ?left=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
-// screen, and each reads the groups again. Every other message names the
-// feature's file that takes it (`flow`), each a file of FILES.
+// screen, and each reads the groups again. Each read of the groups begins
+// a round of each group's own reads (group-reading.js), kept here by its
+// id (`reads`), so every place that draws a group's reads draws one copy.
+// Every other message names the feature's file that takes it (`flow`),
+// each a file of FILES.
 import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
+import * as group from './group-reading.js?v=__VERSION__';
 /** @import { Machine, Step, Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Group as Held, GroupProps } from './group.js?v=__VERSION__' */
-/** @import { Round } from './group-reading.js?v=__VERSION__' */
 /** @import * as acts from './acts.js?v=__VERSION__' */
 /** @import * as lending from './lending.js?v=__VERSION__' */
 
@@ -25,10 +28,12 @@ import { get } from './routes.js?v=__VERSION__';
 /**
  * HOME's state: its regions, the address read once (`first`), the groups
  * and this computer's key as last read, the round of reading they began,
- * or why they could not be read; and the fields each feature's `take`
- * sets.
+ * each drawn group's reads by its id, or why they could not be read; and
+ * the fields each feature's `take` sets. `sections` is `reading` while any
+ * group's read is under way, else `waiting` while any group's lends are
+ * read again by themselves (group-reading.js `waits`).
  * @typedef {object} Own
- * @property {{ groups: 'reading' | 'read' | 'rereading' | 'unread', said: Done }} at
+ * @property {{ groups: 'reading' | 'read' | 'rereading' | 'unread', said: Done, sections: 'reading' | 'waiting' | 'idle' }} at
  * @property {Record<string, number>} [asked]
  * @property {boolean} ask whether the address is /ask
  * @property {Said} q
@@ -39,7 +44,8 @@ import { get } from './routes.js?v=__VERSION__';
  * @property {number | null} [share] when the door last refused a large
  *   answer over the shared relay, unix seconds, while its share is spent
  *   (share-refusal; surface.rs)
- * @property {Round} [round]
+ * @property {{ type: Round }} [round]
+ * @property {Record<string, group.State>} reads
  * @property {string} [why]
  * @typedef {Own & acts.Fields & lending.Fields} State
  */
@@ -47,20 +53,28 @@ import { get } from './routes.js?v=__VERSION__';
 /**
  * HOME's messages: a round of reading begun here (`again`, after a write,
  * `q` the address that says what it did: join.js, make.js, leaving.js;
- * `visible`), the groups read or unread, and each message a feature's
- * `take` takes, which names its file (`flow`).
+ * `visible`), the groups read or unread, a group's read answered
+ * (group-reading.js), and each message a feature's `take` takes, which
+ * names its file (`flow`).
  * @typedef {{ type: 'again', q?: Said }
  *   | { type: 'visible' }
- *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, round: Round['type'], why: string }
+ *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, round: Round, why: string }
  *   | { type: 'unread', n: number, why: string }
+ *   | group.Message
  *   | acts.Taken
  *   | lending.Taken} Message
  */
 
 /**
+ * The message that began a round of reading: the page opened (`read`), a
+ * write here (`again`), or the page back in front (`visible`).
+ * @typedef {'read' | 'again' | 'visible'} Round
+ */
+
+/**
  * The effect HOME's step answers: the groups read, read `n`, in a round
- * of `round`.
- * @typedef {{ run: 'groups', n: number, round: Round['type'], failed: 'unread' }} Effect
+ * of `round`; or a group's own read (group-reading.js).
+ * @typedef {{ run: 'groups', n: number, round: Round, failed: 'unread' } | group.Effect} Effect
  */
 
 /**
@@ -166,8 +180,9 @@ export const first = ({ pathname, search, origin, hash }) => {
   if (pathname === '/' && !query.screen && hash.startsWith('#group-'))
     query.welcome = hash.slice(7);
   return {
-    at: { groups: 'reading', said: done(query) },
+    at: { groups: 'reading', said: done(query), sections: 'idle' },
     asked: { groups: 1 },
+    reads: {},
     ask: pathname === '/ask',
     q: query,
     // The layout's one decider: `/` is B. A, `/?ui=a`, is frozen, nothing links
@@ -175,6 +190,49 @@ export const first = ({ pathname, search, origin, hash }) => {
     grouped: query.ui !== 'a',
     origin,
   };
+};
+
+// The page draws each group's section but on the ask, a screen, or a
+// welcome, each drawn alone (home-page.js `Home`), so only then are the
+// groups' own reads kept and read.
+/** @param {State} state */
+const sectioned = (state) => !state.ask && !state.q.screen && !state.q.welcome;
+
+// Whether any group's read is under way, or else any waits to read again.
+/**
+ * @param {Record<string, group.State>} reads
+ * @returns {State['at']['sections']}
+ */
+const sections = (reads) => {
+  const all = Object.values(reads);
+  if (all.some(({ at }) => Object.values(at).includes('reading'))) return 'reading';
+  return all.some(group.waits) ? 'waiting' : 'idle';
+};
+
+// The groups' reads kept as `reads`, and the effects that read them.
+/**
+ * @param {State} state
+ * @param {Record<string, group.State>} reads
+ * @param {Effect[]} effects
+ * @returns {Step<State, Effect>}
+ */
+const kept = (state, reads, effects) =>
+  go(state, { sections: sections(reads) }, { reads }, ...effects);
+
+// The groups read: a round of each drawn group's reads, from what it read
+// before, or from none for a group new here. A group no longer drawn is
+// read no more and its reads go, as its section does.
+/**
+ * @param {State} state
+ * @param {Held[]} groups
+ * @returns {Step<State, Effect>}
+ */
+const readEach = (state, groups) => {
+  const drawn = sectioned(state) ? group.awaited(groups) : [];
+  const rounds = drawn.map(({ id }) => group.reading(state.reads[id] ?? group.unasked(id)));
+  const reads = Object.fromEntries(rounds.map(({ state: read }) => [read.id, read]));
+  const effects = rounds.flatMap((each) => each.effects);
+  return kept(state, reads, effects);
 };
 
 // A feature's message is taken by the feature its `flow` names, and a
@@ -191,6 +249,7 @@ export const HOME = (flows) => ({
   states: {
     groups: ['reading', 'read', 'rereading', 'unread'],
     said: ['none', ...DONE],
+    sections: ['reading', 'waiting', 'idle'],
   },
   step: (state, message) => {
     switch (message.type) {
@@ -201,9 +260,25 @@ export const HOME = (flows) => ({
       case 'unread': {
         const old = late(state, 'groups', message.n);
         if (old) return no(state, old);
-        if (message.type === 'unread') return go(state, { groups: 'unread' }, { why: message.why });
-        const { groups, key, round, share } = message;
-        return go(state, { groups: 'read' }, { groups, key, share, round: { type: round } });
+        // Unread, the page draws no group's section, so none keeps its reads.
+        if (message.type === 'unread')
+          return go(state, { groups: 'unread', sections: 'idle' }, { why: message.why, reads: {} });
+        const { groups, key, share } = message;
+        const read = go(
+          state,
+          { groups: 'read' },
+          { groups, key, share, round: { type: message.round } },
+        );
+        return readEach(read.state, groups);
+      }
+      case 'answered':
+      case 'unanswered':
+      case 'later': {
+        const reads = state.reads[message.id];
+        if (!reads) return no(state, `no group ${message.id} is read here`);
+        const next = group.answered(reads, message);
+        if (next.refused) return no(state, next.refused);
+        return kept(state, { ...state.reads, [message.id]: next.state }, next.effects);
       }
       case 'told':
       default: {
@@ -227,5 +302,6 @@ export const HOME = (flows) => ({
         }),
         (error) => ({ type: 'unread', n: serial, why: error.message }),
       ),
+    ...group.io,
   },
 });

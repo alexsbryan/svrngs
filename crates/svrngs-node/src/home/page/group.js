@@ -2,18 +2,19 @@
 // One group's section on the home page: its heading, in the group's
 // colour, whose it is, how this computer meets it, and below, once this
 // computer can read who is in it, the section as read (group-read.js),
-// whose machine is GROUP (group-reading.js). web/tests/fallback.test.mjs
+// from its reads as HOME keeps them (group-reading.js). web/tests/fallback.test.mjs
 // draws `Group` with no DOM, so it holds no hook. The types here are the
 // group's as /v1/groups, /v1/rail/people and /v1/lends answer, which each
 // feature's place is drawn with.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { GroupRead } from './group-read.js?v=__VERSION__';
+import { unasked } from './group-reading.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Lend, Named, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
 /** @import { Visitor } from '../ui/visitors.js?v=__VERSION__' */
 /** @import { Change } from '../ui/changes.js?v=__VERSION__' */
-/** @import { Round, State } from './group-reading.js?v=__VERSION__' */
+/** @import { State } from './group-reading.js?v=__VERSION__' */
 /** @import { PlaceName } from './group-read.js?v=__VERSION__' */
 
 /**
@@ -85,8 +86,8 @@ const BACKUP = {
 };
 
 /**
- * What each place of a group's section is drawn with: the group, GROUP's
- * state, HOME's `dispatch`, this computer's key, and the group just joined
+ * What each place of a group's section is drawn with: the group, its
+ * reads, HOME's `dispatch`, this computer's key, and the group just joined
  * here, by name (`?joined=`).
  * @typedef {object} PlaceProps
  * @property {Group} g
@@ -103,11 +104,12 @@ const BACKUP = {
  */
 
 /**
- * A group's section's props: the group, HOME's round of reading, each
+ * A group's section's props: the group, its reads as HOME keeps them, each
  * place's view by its name (PLACES), and the rest each place is drawn with.
  * @typedef {object} GroupProps
  * @property {Group} g
- * @property {Round} round
+ * @property {State} [s] its reads, which HOME keeps for each group whose
+ *   section is drawn as read (group-reading.js `awaited`)
  * @property {Partial<Record<PlaceName, (props: PlaceProps) => Drawn>>} places
  * @property {Home} home
  * @property {string} me
@@ -127,7 +129,8 @@ export const colour = (id) => {
 };
 // Below a group's heading: an older svrngs made it, who is in it could not
 // be read, this person was removed from it, so nothing is read, or the
-// section as read.
+// section as read, from its reads as HOME keeps them (home-reading.js
+// `readEach`), or as not yet asked until HOME has asked them.
 /**
  * @param {Group} group
  * @param {string} name
@@ -138,7 +141,7 @@ function below(group, name, props) {
   if (group.removed === null) return html`<p>This computer could not read who is in ${name}.</p>`;
   if (group.removed)
     return html`<p>You are no longer in ${name}. What you already have stays on this computer; nothing new reaches it.</p>`;
-  return html`<${GroupRead} g=${group} ...${props} />`;
+  return html`<${GroupRead} g=${group} ...${props} s=${props.s ?? unasked(group.id)} />`;
 }
 
 // The section, in its group's colour (look.css `data-colour`), headed by

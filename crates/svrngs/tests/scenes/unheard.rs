@@ -14,9 +14,9 @@
 //! again releases it, and Cy's node is asked until it no longer names Bo
 //! so, before the page is judged.
 //!
-//! The page is read with no event sent to it. GROUP reads a group's lends
+//! The page is read with no event sent to it. HOME reads a group's lends
 //! once a round (home/page/group-reading.js), and while a computer has not
-//! heard of this one it asks again 5 s on (GROUP's `later`). The wait for
+//! heard of this one it asks again 5 s on (its `later`). The wait for
 //! the line to clear is a hang guard, not a bound on the claim.
 
 use std::time::Duration;

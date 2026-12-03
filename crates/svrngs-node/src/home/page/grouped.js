@@ -9,7 +9,7 @@ import { counted } from '../ui/door.js?v=__VERSION__';
 /** @import { State } from './home-reading.js?v=__VERSION__' */
 /** @import { PlaceName } from './group-read.js?v=__VERSION__' */
 /** @import { Group } from './group.js?v=__VERSION__' */
-/** @import { Told } from './acts.js?v=__VERSION__' */
+/** @import { Told } from './group-reading.js?v=__VERSION__' */
 
 /** @type {Record<string, readonly string[]>} */
 const VIEWS = {
@@ -35,8 +35,8 @@ export function exposes(state, place) {
 }
 
 // A group's card says what a person opens its page to learn, from what its
-// hidden section last told HOME (acts.js `GroupTold`): no read is added. Nothing is
-// said until it has told; when either read failed, that is said, never the
+// hidden section last read (group-reading.js `Told`): no read is added.
+// Nothing is said until it has told; when either read failed, that is said, never the
 // older answer as now's; and versions to review only when that was read.
 /** @param {{ told?: Told }} props */
 function Live({ told }) {
@@ -62,7 +62,7 @@ function GroupLinks({ s: state }) {
     const here = group.person
       ? `You are ${group.person} here.`
       : 'This computer cannot say who you are here.';
-    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.told?.[group.id]} /></li>`;
+    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
@@ -72,7 +72,7 @@ function GroupLinks({ s: state }) {
 // `Group`), where they look first, never above the banner among the rules.
 /** @param {{ s: State, g: Group }} props */
 export function Notice({ s: state, g: group }) {
-  const changes = state.told?.[group.id]?.lends?.changed;
+  const changes = state.reads[group.id]?.told?.lends?.changed;
   if (!changes || changes.length === 0) return null;
   return html`
     <p class="grouped-notice"><a href=${`${address('computer')}&review=${encodeURIComponent(group.id)}`}>${changes.length} ${changes.length === 1 ? 'app has a new version' : 'apps have new versions'} you can review.</a> Your current versions keep running.</p>
@@ -156,6 +156,5 @@ export function GroupPlaces({ draw }) {
     ${draw(['visits', 'links'])}
     <details class="group-place"><summary>Add an app</summary><p>An app here is a folder in this group’s shared files, under apps: a page, index.html, and whatever it needs. Put one there, and everyone in the group can open it under Shared apps. Shared files, on this page, opens the group’s folder.</p>${draw(['shelf'])}</details>
     <details class="group-place"><summary>Manage this group</summary>${draw(['show', 'leave'])}</details>
-    ${draw(['told'])}
   `;
 }

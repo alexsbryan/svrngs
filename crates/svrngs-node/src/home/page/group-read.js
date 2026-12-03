@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A group's section once it is drawn as read (group.js `below`): GROUP's
-// reads (group-reading.js), and what each read draws, each feature's in its
-// place (PLACES), from home/page/<file>.js. A file that draws nothing
-// draws nothing here.
-import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
-import { GROUP } from './group-reading.js?v=__VERSION__';
+// A group's section once it is drawn as read (group.js `below`): its
+// reads, as HOME keeps them (group-reading.js), and what each read draws,
+// each feature's in its place (PLACES), from home/page/<file>.js. A file
+// that draws nothing draws nothing here.
+import { html } from '../ui/view.js?v=__VERSION__';
 import { GroupPlaces } from './grouped.js?v=__VERSION__';
 /** @import { GroupProps } from './group.js?v=__VERSION__' */
+/** @import { State } from './group-reading.js?v=__VERSION__' */
 
 // Each place of a group's section, in the order it draws them: the index,
 // its people, its folder, the links made here, leaving, removals, who is
-// visiting, the shelf, and its link to a screen (`show`); then what it read, told to HOME for "What acts as you"
-// (acts.js `GroupTold`), drawing nothing.
+// visiting, the shelf, and its link to a screen (`show`).
 export const PLACES = /** @type {const} */ ([
   'index',
   'people',
@@ -23,7 +21,6 @@ export const PLACES = /** @type {const} */ ([
   'visits',
   'shelf',
   'show',
-  'told',
 ]);
 
 /** @typedef {(typeof PLACES)[number]} PlaceName */
@@ -33,12 +30,8 @@ export const PLACES = /** @type {const} */ ([
 // once a group was made or joined (the operator, 2026-11-03: "things
 // should show as loading until they're loaded"; demo/runs/webkit-wall/
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
-/** @param {GroupProps} props */
-export function GroupRead({ g: group, round, places, home, me, joined, grouped }) {
-  const [state, send] = useMachine(() =>
-    machine('GROUP', GROUP, { at: { people: 'reading', lends: 'reading' }, id: group.id }),
-  );
-  useEffect(() => send({ type: round.type }), [round]);
+/** @param {GroupProps & { s: State }} props */
+export function GroupRead({ g: group, s: state, places, home, me, joined, grouped }) {
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';
