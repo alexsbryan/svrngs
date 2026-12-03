@@ -1592,12 +1592,20 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # Its economizing pass cut hand.js's copy of authority.js `base64url`
 # (-1); no other copy of a helper was found in web/. JavaScript 9,199 ->
 # 9,203, the cap one past.
+# The operator, 2026-12-03, for a kept program's rules on the home page
+# (running-here.js `Rules`: your own work first, most cores, most memory,
+# one Save, under each program in "Already running here"): +45. Its
+# economizing pass cut four copies of "have HOME read again, then say so"
+# into routes.js `again` (-4, which lowered the cap to 9,199); the approve
+# post written twice and `Runs`'s own busy and refusal state were each
+# measured to cost lines folded, and no other repeated block was found in
+# the home page. JavaScript 9,199 -> 9,244, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
     ".": 31578,
 
-    "js": 9204,
+    "js": 9245,
 
     "swift": 1,
 }

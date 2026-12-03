@@ -226,6 +226,85 @@ test('a Stop under Already running here is held while answered, and a refusal is
   assert.deepEqual(at.text('#runs p[role=status]'), [why]);
 });
 
+// A program svrngs runs has its rules folded under its row, a box for each
+// its person can set here and none for one that can set none, filled with
+// what is set. Save rules sends each box as typed, an empty one as `none`,
+// and takes no second press while it is answered; then the keeper's line
+// is said and HOME reads again, the rows with it, or its refusal is said
+// in its words. Planted, each watched failing: running-here.js `Rules` drawing
+// every box, not those of `can`; RULES `save` sending `state[rule]` with
+// no `none`; its `said` step keeping `said` ''; its `save` not telling
+// HOME to read again.
+test('a program’s rules are set under its row, and a refusal is said', async () => {
+  const run = (name, text, rules, can) => {
+    const button = `Stop ${name}`;
+    return { name, port: 8080, text, action: 'stop', button, rules, can };
+  };
+  const any = ['first', 'cores', 'memory'];
+  const rows = [
+    run('coder', 'Run by svrngs. At most 2 cores.', { cores: '2' }, any),
+    run('recipes', 'Run by svrngs.', {}, ['cores', 'memory']),
+    run('notes', 'Run by svrngs.', {}, []),
+  ];
+  const after = 'coder was restarted to take them.';
+  const why = '--memory takes a size above 0, such as 512m or 2g, or none; not lots';
+  let answer;
+  const posted = [];
+  const at = await page(
+    alone({
+      'GET /run': () => ({ rows: [...rows] }),
+      'POST /run/rules': (body) => (posted.push(body), new Promise((give) => (answer = give))),
+    }),
+  );
+  assert.deepEqual(at.text('#runs summary'), ['Rules for coder', 'Rules for recipes']);
+  assert.ok(at.text('#runs details p').includes('Most memory: An empty box is no limit.'));
+  const boxes = at.all('#runs details input').map((box) => [box.attributes.name, box.value]);
+  assert.deepEqual(
+    [boxes.slice(1, 3), boxes.slice(3)],
+    [
+      [
+        ['cores', '2'],
+        ['memory', ''],
+      ],
+      [
+        ['cores', ''],
+        ['memory', ''],
+      ],
+    ],
+    'recipes, inside Podman’s machine on a Mac, has no box for first',
+  );
+  const [first] = at.all('#runs details input[type=checkbox]');
+  assert.ok(
+    first.checked ?? first.attributes.checked,
+    'your own work comes first until turned off',
+  );
+  assert.match(at.text('#runs details label')[0], /^Your own work comes first It steps back/);
+  // A number box hands a page '' for letters, which would save as no limit:
+  // what is typed goes to the keeper as typed, which alone reads a count.
+  const [cores] = at.all('#runs details input[name=cores]');
+  assert.notEqual(cores.attributes.type, 'number', 'what is typed in cores is sent as typed');
+  await at.tick('#runs details input[type=checkbox]');
+  await at.type('#runs details input[name=cores]', '');
+  await at.type('#runs details input[name=memory]', '4g');
+  const set = { first: 'off', memory: '4g' };
+  rows[0] = run('coder', 'Run by svrngs. At most 4g of memory.', set, any);
+  await at.press('#runs details button', 'Save rules');
+  assert.deepEqual(posted, [['coder', { first: 'off', cores: 'none', memory: '4g' }]]);
+  const [save] = at.all('#runs details button');
+  assert.ok('disabled' in save.attributes && save.attributes.disabled !== false, 'held');
+  await at.press('#runs details button', 'Save rules');
+  assert.equal(posted.length, 1, 'no second press while it is answered');
+  answer(after);
+  await at.settle();
+  assert.deepEqual(at.text('#runs details [role=status]'), [after, '']);
+  assert.match(at.text('#runs p')[1], /^coder 8080 · Run by svrngs\. At most 4g of memory\./);
+  await at.type('#runs details input[name=memory]', 'lots');
+  await at.press('#runs details button', 'Save rules');
+  answer({ status: 403, body: { error: why } });
+  await at.settle();
+  assert.deepEqual(at.text('#runs details [role=status]'), [why, '']);
+});
+
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
   const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));

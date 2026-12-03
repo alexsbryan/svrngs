@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "Already running here" on the home page: the programs svrngs runs, each
-// with Start or Stop (`Runs`), and, once the person is in a group, the
+// with Start or Stop and, where it can be held to any, its rules (`Runs`,
+// `Rules`), and, once the person is in a group, the
 // look's button, after what the look says while it looks, when it found
 // nothing or when it could not look (running-look.js RUNNING), and each
 // program it found, one line of its own (`Found`). A program is set to run
 // with svrngs from its lend's row (keep-running.js), or `svrngs run`.
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
-import { Act, Field } from '../ui/parts.js?v=__VERSION__';
+import { assertNever, go, machine, no } from '../ui/machine.js?v=__VERSION__';
+import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
 import { answered, needs, RUNNING } from './running-look.js?v=__VERSION__';
-import { get, post } from './routes.js?v=__VERSION__';
+import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
 /** @import { Paths } from './lend-found.js?v=__VERSION__' */
 /** @import { Shown, State } from './running-look.js?v=__VERSION__' */
-/** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
+/** @import { Drawn, Targeted } from '../ui/view.js?v=__VERSION__' */
+/** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
 // Said before the look's button: nothing before a look, as the button says
@@ -146,13 +148,97 @@ function Found({ r: shown, groups, home }) {
   `;
 }
 
-/** @typedef {{ name: string, text: string, port?: number, action?: 'start' | 'stop', button?: string }} RunRow */
+/**
+ * A rule a program svrngs runs can be held to (plan/words.rs `Rule`).
+ * @typedef {'first' | 'cores' | 'memory'} Rule
+ */
+/**
+ * A row of GET /run: a program svrngs runs, its rules set, each in the
+ * keeper's word, and those its person can set here.
+ * @typedef {{ name: string, text: string, port?: number, action?: 'start' | 'stop', button?: string, rules?: Partial<Record<Rule, string>>, can?: Rule[] }} RunRow
+ */
+
+/**
+ * A program's rules as its person has them in the boxes, '' for no limit,
+ * and what saving them last said.
+ * @typedef {{ at: { rules: 'shown' | 'saving' }, first: string, cores: string, memory: string, said: string }} Ruling
+ */
+/**
+ * The messages RULES takes: a box changed; Save rules pressed; and what
+ * saving answered, the keeper's line or its refusal, as `why`.
+ * @typedef {{ type: 'typed', field: Rule, value: string } | { type: 'save' } | { type: 'said', why: string }} Ruled
+ */
+/** @typedef {{ run: 'save', rules: Record<string, string>, failed: 'said' }} Save */
+
+// The rules of the program `name`, of which its person can set `can` here.
+// Save sends each of those as typed, an empty box as `none` (POST
+// /run/rules, where the keeper alone reads a count or a size), then has
+// HOME read again: a round, on which `Runs` reads the rows, whose words
+// say the rules now, and each lend's row says how it stands.
+/**
+ * @param {string} name
+ * @param {Rule[]} can
+ * @param {Home} home
+ * @returns {Machine<Ruling, Ruled, Save>}
+ */
+const RULES = (name, can, home) => ({
+  states: { rules: ['shown', 'saving'] },
+  io: {
+    save: ({ rules }) =>
+      post('/run/rules', [name, rules]).then(again(home, (why) => ({ type: 'said', why }))),
+  },
+  step: (state, message) => {
+    switch (message.type) {
+      case 'typed':
+        return go(state, {}, { [message.field]: message.value, said: '' });
+      case 'save': {
+        if (state.at.rules === 'saving') return no(state, 'it is saving');
+        const rules = Object.fromEntries(can.map((rule) => [rule, state[rule] || 'none']));
+        return go(state, { rules: 'saving' }, { said: '' }, { run: 'save', rules, failed: 'said' });
+      }
+      case 'said':
+        return go(state, { rules: 'shown' }, { said: message.why });
+      default:
+        return assertNever(state, message, 'a program’s rules');
+    }
+  },
+});
+
+// A program's rules, folded under its row: a box for each its person can
+// set here, filled with what is set, and one button that saves them all.
+/** @param {{ row: RunRow, home: Home }} props */
+function Rules({ row: { name, rules = {}, can = [] }, home }) {
+  const { first = 'on', cores = '', memory = '' } = rules;
+  /** @type {Ruling} */
+  const set = { at: { rules: 'shown' }, first, cores, memory, said: '' };
+  const [state, send] = useMachine(() => machine('RULES', RULES(name, can, home), set));
+  const disabled = state.at.rules === 'saving';
+  /** @param {Targeted<HTMLInputElement>} box */
+  const ticked = ({ currentTarget: { checked } }) =>
+    send({ type: 'typed', field: 'first', value: checked ? 'on' : 'off' });
+  const boxes = {
+    first: html`<${Tick} on=${state.first === 'on'} disabled=${disabled} change=${ticked}>
+      Your own work comes first <br />
+      <small>It steps back while you use this computer, and stops first if memory runs short.</small>
+    <//>`,
+    cores: html`<p><${Field} name="cores" words="Most cores: " value=${state.cores} attrs=${{ inputmode: 'decimal', placeholder: 'no limit', disabled }} send=${send} /></p>`,
+    memory: html`<p><${Field} name="memory" words="Most memory: " value=${state.memory} attrs=${{ placeholder: '4g', disabled }} send=${send} /> An empty box is no limit.</p>`,
+  };
+  return html`<details>
+    <summary>Rules for ${name}</summary>
+    ${can.map((rule) => boxes[rule])}
+    <${Act} words="Save rules" doing=${{ state: disabled ? 'busy' : 'idle' }} on=${{ type: 'save' }} send=${send} />
+    <span role="status">${state.said}</span>
+  </details>`;
+}
 
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on
 // each of HOME's rounds, so one started from a lend's row is listed; each
-// with Start or Stop. Drawn with `shares`, the look, once in a group.
-/** @param {{ shares: Drawn | null, round: HOME.State['round'] }} props */
-function Runs({ shares, round }) {
+// with Start or Stop, and its rules where any can be set. Drawn with
+// `shares`, the look, once in a group; `home` is HOME's `dispatch`, told
+// once a program's rules are saved.
+/** @param {{ shares: Drawn | null, round: HOME.State['round'], home: Home }} props */
+function Runs({ shares, round, home }) {
   const [rows, set] = useState(/** @type {RunRow[]} */ ([]));
   const [said, say] = useState('');
   const [busy, wait] = useState(false);
@@ -173,10 +259,11 @@ function Runs({ shares, round }) {
   return html`<section id="running"><h2>Already running here</h2><div id="runs">
     <p role="status">${said}</p>
     ${rows.map(
-      ({ name, port, text, action, button }) => html`<p key=${name}>
-      ${name} ${port} · ${text}
-      ${action !== undefined && html`<button disabled=${busy} onClick=${() => act(name, action)}>${button}</button>`}
-    </p>`,
+      (row) => html`<div key=${row.name}>
+      <p>${row.name} ${row.port} · ${row.text}
+      ${row.action !== undefined && html`<button disabled=${busy} onClick=${() => act(row.name, row.action)}>${row.button}</button>`}</p>
+      ${(row.can ?? []).length > 0 && html`<${Rules} row=${row} home=${home} />`}
+    </div>`,
     )}
   </div>${shares}</section>`;
 }
@@ -212,7 +299,7 @@ function Running({ s, home }) {
     </p>
     <ul>${found}</ul>
   `;
-  return html`<${Runs} shares=${groups.length > 0 ? look : null} round=${s.round} />`;
+  return html`<${Runs} shares=${groups.length > 0 ? look : null} round=${s.round} home=${home} />`;
 }
 
 /** @type {{ running: (props: HOME.PlaceProps) => Drawn }} */

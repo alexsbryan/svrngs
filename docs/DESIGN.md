@@ -311,7 +311,9 @@ keeper's `rules`, which alone reads a core count or a size and keeps what
 was set beside the program's card (apps/svrngs-keeper/README.md, "A
 program's rules"). The program's row under Already running here says
 each one set, and when memory was why it stopped: more than the size its
-person gave it, or this computer short, and what to do. A program run
+person gave it, or this computer short, and what to do. Rules, folded
+under that row, has a box for each rule its person can set there and one
+button that saves them (`POST /run/rules`). A program run
 directly on a Mac has none, since macOS has nothing that holds one
 program back or to a number, and says so.
 When Share would grant a running service, it
