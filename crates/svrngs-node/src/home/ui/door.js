@@ -5,7 +5,7 @@
 // them joined first, "Ana (1st)" and "Ana (2nd)", true however close they
 // joined (#126), and short, so a cell stays one line; a person's popover
 // says the day (page/people.js). Unjudged, "asking…",
-// while `lends` is not yet answered (undefined); "not known now" when it
+// while `lends` was never yet answered (undefined); "not known now" when it
 // could not be read (null); then lit, "on now", while their computer
 // answers, drawn off when it did not, and one in only from a phone marked
 // so, with no presence claimed; given `me`, as the home page gives it, its

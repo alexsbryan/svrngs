@@ -909,6 +909,38 @@ test('a group joined from the line is on the page when its window is in front ag
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
+// A person back from an app's tab: the page, in front again, reads house
+// again, and while that read is out the door stays as it was last judged,
+// ada lit and bo off, no window dark and reading "asking…" until it lands
+// (the operator, 2026-12-03: coming back "always does this flashy
+// reload"). Landed, bo answering now, both are lit.
+test('the door keeps what it last judged while the page, in front again, reads again', async () => {
+  const people = [row('ada', ADA, 'started'), row('bo', BO)];
+  const off = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
+  const held = { lends: lends({ unanswered: [off] }) };
+  const answers = ada({ people });
+  answers['GET /v1/lends?namespace=house'] = () => held.lends;
+  const at = await home(answers);
+  const door = () => at.all('#home .door > li').map((li) => [li.className, shown(li)]);
+  const judged = [
+    ['on', 'you on now'],
+    ['off', 'bo did not answer'],
+  ];
+  assert.deepEqual(door(), judged);
+  let answer;
+  held.lends = new Promise((resolve) => (answer = resolve));
+  await at.focused();
+  assert.equal(traced(at, 'HOME: visible:'), 1, at.lines().join('\n'));
+  assert.deepEqual(door(), judged, 'the read out, the door is as it was');
+  answer(lends());
+  await at.settle();
+  assert.deepEqual(door(), [
+    ['on', 'you on now'],
+    ['on', 'bo on now'],
+  ]);
+  assert.deepEqual([at.went, at.unanswered], [[], []]);
+});
+
 // ---- The door, visits and the screen (pages/members.rs) ----
 
 // pages::members::a_guest_s_stop_ends_the_visit_with_no_reload: Sam is

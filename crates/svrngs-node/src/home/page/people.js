@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A group's people in its section, once they are read (group-reading.js):
 // the door (ui/door.js), each person's lends judged by the read of them. While
-// that read is under way the door says "asking…", so it is given no
-// lends; when they could not be read, `null`, which it says as not known
-// now.
+// their first read is under way the door says "asking…", so it is given no
+// lends; read again, it keeps the last read's until the next lands, as
+// the section keeps what it drew (group.js `GroupRead`), so no window
+// goes dark each time the page is in front again; when they could not be
+// read, `null`, which it says as not known now.
 import { html, useEffect, useMachine, useState } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Door } from '../ui/door.js?v=__VERSION__';
@@ -18,9 +20,8 @@ import { computers, joinedSaid, label, personOf, removal } from '../question.js?
  * @returns {Lends | null | undefined}
  */
 const judged = (state) => {
-  if (state.at.lends === 'read') return state.lends;
   if (state.at.lends === 'unread') return null;
-  return undefined;
+  return state.lends;
 };
 
 /**
