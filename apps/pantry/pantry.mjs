@@ -507,7 +507,12 @@ async function carry(req, res, record, { lend, path, body, what, head: mine, ext
   const headers = { ...req.headers };
   delete headers.host;
   delete headers.connection;
+  // The body goes whole, under a length counted below. The caller's own
+  // framing beside that length is two framings in one request, which a
+  // sender must not send (RFC 9112, 6.2) and the stand-in svrngs answers
+  // 400 (pantry.test.mjs, "a body that arrived chunked").
   delete headers['content-length'];
+  delete headers['transfer-encoding'];
   // A friend's lend never receives the person's own credentials:
   // svrngs.mjs asks as this computer's person with a code of its own,
   // never svrngs's token, and svrngs takes the code off before the
@@ -517,6 +522,16 @@ async function carry(req, res, record, { lend, path, body, what, head: mine, ext
   // Caller-controlled headers cannot opt this forwarding program into signing.
   for (const name of Object.keys(headers)) if (name.startsWith('x-svrngs-')) delete headers[name];
   if (body.length) headers['content-length'] = String(body.length);
+  // A caller gone before the answer's end ends the ask of the lend with it,
+  // so a lender's program is not left answering nobody. An answer carried
+  // to its end closes too, and so does one destroyed below because the
+  // lend's own broke off: neither is a caller gone, with an ask left to end.
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (res.writableEnded || res.errored) return;
+    note('caller gone', what, '→ ended the ask of', lend.handle, lend.name);
+    gone.abort();
+  });
   note('routed', what, '→', lend.handle, lend.name, lend.origin);
   let answer;
   try {
@@ -524,6 +539,7 @@ async function carry(req, res, record, { lend, path, body, what, head: mine, ext
       method: req.method,
       headers,
       body: body.length ? body : undefined,
+      signal: gone.signal,
     });
   } catch (e) {
     return fault(
@@ -544,6 +560,10 @@ async function carry(req, res, record, { lend, path, body, what, head: mine, ext
     ...mine,
   });
   if (!answer.body) return res.end();
+  // node keeps a head until the first byte of its body, and a stream a lend
+  // opens has none until the lend has something to say: sent now, so the
+  // caller is not left waiting on an answer that has begun.
+  res.flushHeaders();
   Readable.fromWeb(answer.body)
     .on('error', (e) => res.destroy(e))
     .pipe(res);

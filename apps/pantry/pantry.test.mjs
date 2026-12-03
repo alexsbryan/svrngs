@@ -11,11 +11,13 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import http from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { PORT, standin as svrngsWith } from '../client/standin.mjs';
+import { PORT, standin as svrngsWith, wire as inMemory } from '../client/standin.mjs';
 import { TIMED_OUT, fetch as wire, serveAt } from './in-process.mjs';
 import { FOUND_FOR, LENDS_FOR, formatList, handler, list } from './pantry.mjs';
 
@@ -182,30 +184,85 @@ function modelLend({ id, reply = 'ok', extra = [] }) {
   });
 }
 
+/** What a client of `toolLend` sends once its session is open. */
+const SESSION = { 'mcp-session-id': 'standin-session', 'mcp-protocol-version': '2025-06-18' };
+
+/** A stand-in MCP server over Streamable HTTP at `/mcp`: the session the
+ * pantry's own discovery opens (initialize, tools/list), and what a client
+ * asks of one by path. A tools/call is answered as an event stream of two
+ * progress events and its result, each after the first written only once
+ * the test calls `seen.next()`. GET opens a stream, its head flushed with no
+ * event behind it, that `seen.push(message)` writes to and `seen.end()` ends;
+ * DELETE ends every such stream. `seen.closed` settles when a stream's
+ * connection closes. */
 function toolLend(tools) {
+  const streams = new Set();
+  const event = (res, message) => res.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
   return standin(async (req, res, seen) => {
     if (req.url !== '/mcp') return json(res, 404, { error: 'no such route' });
-    const rpc = JSON.parse(seen.body);
-    const session = 'standin-session';
+    const session = SESSION['mcp-session-id'];
+    const rpc = req.method === 'POST' ? JSON.parse(seen.body) : {};
     if (rpc.method === 'initialize') {
       res.setHeader('mcp-session-id', session);
       return json(res, 200, {
         jsonrpc: '2.0',
         id: rpc.id,
         result: {
-          protocolVersion: '2025-06-18',
+          protocolVersion: SESSION['mcp-protocol-version'],
           capabilities: { tools: {} },
           serverInfo: { name: 'standin', version: '0' },
         },
       });
+    }
+    if (seen.headers['mcp-session-id'] !== session) {
+      const error = { code: -32001, message: 'Session not found' };
+      return json(res, 404, { jsonrpc: '2.0', id: rpc.id ?? null, error });
+    }
+    if (req.method === 'GET') {
+      seen.pushed = 0;
+      seen.push = (message) => {
+        seen.pushed += 1;
+        event(res, message);
+      };
+      seen.end = () => res.end();
+      seen.closed = new Promise((resolve) => res.on('close', resolve));
+      streams.add(res);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      return res.flushHeaders();
+    }
+    if (req.method === 'DELETE') {
+      for (const stream of streams) stream.end();
+      streams.clear();
+      res.writeHead(200);
+      return res.end();
     }
     if (rpc.method === 'notifications/initialized') {
       res.writeHead(202);
       return res.end();
     }
     if (rpc.method === 'tools/list') {
-      assert.equal(seen.headers['mcp-session-id'], session);
       return json(res, 200, { jsonrpc: '2.0', id: rpc.id, result: { tools } });
+    }
+    if (rpc.method === 'tools/call') {
+      const progress = (n) => ({
+        jsonrpc: '2.0',
+        method: 'notifications/progress',
+        params: { progress: n },
+      });
+      const result = {
+        jsonrpc: '2.0',
+        id: rpc.id,
+        result: { content: [{ type: 'text', text: 'done' }] },
+      };
+      seen.closed = new Promise((resolve) => res.on('close', resolve));
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      seen.written = 0;
+      for (const message of [progress(1), progress(2), result]) {
+        if (seen.written) await new Promise((release) => (seen.next = release));
+        event(res, message);
+        seen.written += 1;
+      }
+      return res.end();
     }
     json(res, 200, { jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'no' } });
   });
@@ -403,8 +460,9 @@ test('serve routes chat, multipart transcription and speech by the prefixed mode
 });
 
 // A pantry that buffered would hold the first chunk until the lend sent its
-// last, which it sends only once the test has read the first: a deadlock
-// with nothing left to run, which node:test fails as still pending.
+// last, which it sends only once the test has read the first: a wait nothing
+// ends. node:test keeps a file with a test still pending alive, so what fails
+// it, by its name, is the runner's cut (web/tests/run.mjs `TEST_TIMEOUT_MS`).
 test('a streamed answer reaches the client chunk by chunk, not buffered', async (t) => {
   const ana = await modelLend({ id: 'coder' });
   const record = await group([
@@ -1240,4 +1298,283 @@ test('a body that names a model is routed by it, whatever its path', async (t) =
   ).json();
   assert.equal(answer.choices[0].message.content, 'from ana');
   assert.equal(sent(v1), 0, "v1's lend was sent no chat");
+});
+
+// MCP's Streamable HTTP transport by the path route, `/<person>/<lend>/mcp`:
+// the pantry carries a session as it carries any request that names no
+// model, and reads none of it.
+
+const ACCEPT = 'application/json, text/event-stream';
+const INITIALIZE = {
+  jsonrpc: '2.0',
+  id: 'init-1',
+  method: 'initialize',
+  // A `model` inside a message is not a body that names one: only its top level routes.
+  params: { protocolVersion: SESSION['mcp-protocol-version'], capabilities: {}, model: 'x/y' },
+};
+
+/** Sam lending a stand-in MCP server as `tools`, and a client's POST to it by path. */
+async function mcpByPath(t) {
+  const sam = await toolLend([{ name: 'slow' }]);
+  const record = await group([lend('sam', 'tools', sam)]);
+  const at = await pantry({ record: record.client });
+  t.after(() => Promise.all([sam.close(), record.close(), at.close()]));
+  const url = `${at.url}/sam/tools/mcp`;
+  const post = (message, headers = {}) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { accept: ACCEPT, 'content-type': 'application/json', ...headers },
+      body: typeof message === 'string' ? message : JSON.stringify(message),
+    });
+  return { sam, record, url, post };
+}
+
+/** An event stream's messages, one at a time, however its chunks were cut; null at its end. */
+function eventsOf(answer) {
+  const reader = answer.body.getReader();
+  let kept = '';
+  return async () => {
+    for (;;) {
+      const cut = kept.indexOf('\n\n');
+      if (cut >= 0) {
+        const data = /^data: (.*)$/m.exec(kept.slice(0, cut))[1];
+        kept = kept.slice(cut + 2);
+        return JSON.parse(data);
+      }
+      const { value, done } = await reader.read();
+      if (done) return null;
+      kept += Buffer.from(value).toString();
+    }
+  };
+}
+
+test('an MCP session opened by path: its id reaches the client, and its headers the lend', async (t) => {
+  const { sam, post } = await mcpByPath(t);
+
+  const opened = await post(INITIALIZE);
+  assert.equal(opened.status, 200);
+  const id = opened.headers.get('mcp-session-id');
+  assert.equal(id, SESSION['mcp-session-id'], "the lend's session id reaches the client");
+  assert.equal((await opened.json()).id, 'init-1');
+  assert.equal(opened.headers.get('x-pantry-lend'), 'tools');
+
+  const session = { 'mcp-session-id': id, 'mcp-protocol-version': SESSION['mcp-protocol-version'] };
+  const ready = await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, session);
+  assert.equal(ready.status, 202);
+  assert.equal(await ready.text(), '');
+  const listed = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }, session);
+  assert.equal(listed.status, 200);
+  assert.deepEqual((await listed.json()).result.tools, [{ name: 'slow' }]);
+
+  assert.equal(sam.requests.length, 3, 'asked once each, and never by a protocol first');
+  for (const seen of sam.requests.slice(1)) {
+    assert.equal(seen.headers['mcp-session-id'], id, "the client's session id reaches the lend");
+    assert.equal(seen.headers['mcp-protocol-version'], SESSION['mcp-protocol-version']);
+    assert.equal(seen.headers.accept, ACCEPT);
+  }
+});
+
+test('an MCP message crosses by path as it was sent, and the pantry key stays here', async (t) => {
+  const { sam, post } = await mcpByPath(t);
+
+  // Spaced as no JSON.stringify writes it, so a body parsed and written again differs.
+  const asked = JSON.stringify(INITIALIZE, null, 3);
+  const opened = await post(asked, { authorization: `Bearer ${CLIENT_KEY}` });
+  assert.equal(opened.status, 200, await opened.text());
+
+  const [seen] = sam.requests;
+  assert.equal(seen.path, '/mcp');
+  assert.equal(seen.body.toString(), asked, 'the body, byte for byte');
+  assert.equal(seen.headers.authorization, undefined);
+  assert.ok(!JSON.stringify(seen.headers).includes(CLIENT_KEY), 'the key is in no header');
+});
+
+// A pantry that buffered would hold the first event until the lend sent its
+// last, and the lend writes each event only once the test, holding the one
+// before, releases it: a wait nothing ends, cut as the streamed answer's above is.
+test("a tool call's event stream reaches the client event by event", async (t) => {
+  const { sam, post } = await mcpByPath(t);
+
+  const call = { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'slow' } };
+  const answer = await post(call, SESSION);
+  assert.equal(answer.status, 200);
+  assert.match(answer.headers.get('content-type'), /^text\/event-stream/);
+  const [seen] = sam.requests;
+  const next = eventsOf(answer);
+
+  for (const n of [1, 2]) {
+    assert.equal((await next()).params.progress, n);
+    assert.equal(seen.written, n, `event ${n} arrived before the lend wrote the next`);
+    seen.next();
+  }
+  const result = await next();
+  assert.deepEqual([result.id, result.result.content[0].text], [7, 'done']);
+  assert.equal(await next(), null, 'the stream ends as the lend ends it');
+});
+
+test('GET opens a stream from the lend and DELETE ends the session, each carried as it is', async (t) => {
+  const { sam, url } = await mcpByPath(t);
+
+  const stream = await fetch(url, {
+    headers: { ...SESSION, accept: 'text/event-stream', 'last-event-id': 'ev-41' },
+  });
+  assert.equal(stream.status, 200);
+  assert.match(stream.headers.get('content-type'), /^text\/event-stream/);
+  const [opened] = sam.requests;
+  assert.deepEqual([opened.method, opened.path, opened.body.length], ['GET', '/mcp', 0]);
+  assert.equal(opened.headers['mcp-session-id'], SESSION['mcp-session-id']);
+  assert.equal(opened.headers['last-event-id'], 'ev-41');
+  const next = eventsOf(stream);
+  opened.push({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+  assert.equal((await next()).method, 'notifications/tools/list_changed');
+
+  const ended = await fetch(url, { method: 'DELETE', headers: SESSION });
+  const closed = sam.requests[1];
+  assert.deepEqual([closed.method, closed.path, closed.body.length], ['DELETE', '/mcp', 0]);
+  assert.equal(closed.headers['mcp-session-id'], SESSION['mcp-session-id']);
+  assert.equal(ended.status, 200);
+  assert.equal(await ended.text(), '');
+  assert.equal(await next(), null, 'the stream the lend ended ends at the client');
+});
+
+// A client that frames its body in chunks says so in Transfer-Encoding. The
+// pantry sends the body it collected whole, under a Content-Length, and that
+// header carried beside it is a request svrngs refuses before any lend.
+test('a body that arrived chunked is carried whole, under one length', async (t) => {
+  const { sam, post } = await mcpByPath(t);
+
+  const opened = await post(INITIALIZE, { 'transfer-encoding': 'chunked' });
+  assert.equal(opened.status, 200);
+  const [seen] = sam.requests;
+  assert.equal(seen.headers['transfer-encoding'], undefined);
+  assert.equal(seen.headers['content-length'], String(seen.body.length));
+  assert.equal(seen.body.toString(), JSON.stringify(INITIALIZE));
+});
+
+/** The pantry's handler on node's own http.Server, each connection a stream
+ * pair in memory (standin.mjs's `wire`) and no listener: node's response, which
+ * keeps its head until it has a byte of body or is flushed, and closes when
+ * its connection does. in-process.mjs's stand-in for a response does neither.
+ * `ask(path, init)` is the request, sent; `once(request, 'response')` its head. */
+function onNode({ record }) {
+  const connect = inMemory(http.createServer(handler({ record, access: CLIENT_KEY })));
+  return (path, { method = 'GET', headers = {}, body } = {}) =>
+    http
+      .request({
+        createConnection: connect,
+        path,
+        method,
+        headers: { authorization: `Bearer ${CLIENT_KEY}`, ...headers },
+      })
+      .end(body);
+}
+
+// The stream an MCP client opens by GET has no first byte until the lend has
+// something to say, and a client waits for its head before it goes on. The
+// lend here sends its first event only when the test, holding the head, asks
+// it to, so a pantry that kept the head for a first byte leaves both waiting:
+// a wait nothing ends, cut as the streamed answer's above is.
+test("a stream's head reaches the client before the lend has sent an event", async (t) => {
+  const { sam, record } = await mcpByPath(t);
+  const ask = onNode({ record: record.client });
+
+  const stream = ask('/sam/tools/mcp', { headers: { ...SESSION, accept: 'text/event-stream' } });
+  const [head] = await once(stream, 'response');
+  const [seen] = sam.requests;
+  assert.equal(head.statusCode, 200);
+  assert.match(head.headers['content-type'], /^text\/event-stream/);
+  assert.equal(seen.pushed, 0, 'the head is here, and the lend has sent no event');
+
+  seen.push({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+  assert.match(String((await once(head, 'data'))[0]), /list_changed/);
+  // Ended by the lend, so no caller is left to go once this test is over.
+  seen.end();
+  await once(stream, 'close');
+});
+
+// A caller that gives up closes its connection, and says nothing to the
+// lend. Each lend here settles `closed` when its own answer's connection
+// closes, so a pantry that only stopped carrying leaves the test waiting on
+// it: a wait nothing ends, cut as above. An answer carried to its end closes
+// the caller's connection too, and so does one the lend breaks off: neither
+// is a caller gone.
+test('a caller gone ends the ask of the lend, before its answer and in the middle of one', async (t) => {
+  const written = [];
+  const was = process.stderr.write;
+  const before = process.env.PANTRY_LOG;
+  process.stderr.write = (chunk) => {
+    written.push(String(chunk));
+    return true;
+  };
+  process.env.PANTRY_LOG = 'debug';
+  t.after(() => {
+    process.stderr.write = was;
+    if (before === undefined) delete process.env.PANTRY_LOG;
+    else process.env.PANTRY_LOG = before;
+  });
+  const gone = () => written.join('').match(/caller gone .*/g) ?? [];
+
+  let arrived;
+  const asked = new Promise((resolve) => (arrived = resolve));
+  // A lend that takes its time: asked, it answers nothing.
+  const slow = await standin((req, res, seen) => {
+    seen.closed = new Promise((resolve) => res.on('close', resolve));
+    arrived(seen);
+  });
+  const tools = await toolLend([{ name: 'slow' }]);
+  // A lend whose answer breaks off after its first bytes, when the test says.
+  const frail = await standin((req, res, seen) => {
+    seen.breakOff = () => res.destroy();
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: first\n\n');
+  });
+  const record = await group([
+    lend('sam', 'slow', slow),
+    lend('sam', 'tools', tools),
+    lend('sam', 'frail', frail),
+  ]);
+  t.after(() => Promise.all([slow.close(), tools.close(), frail.close(), record.close()]));
+  const ask = onNode({ record: record.client });
+  const json = { accept: ACCEPT, 'content-type': 'application/json' };
+
+  // Gone while the lend has yet to answer. A request ended with no answer says so as an error.
+  const waiting = ask('/sam/slow/v1/anything', { method: 'POST', headers: json, body: '{}' });
+  waiting.on('error', () => {});
+  const unanswered = await asked;
+  waiting.destroy();
+  await unanswered.closed;
+  assert.deepEqual(gone(), ['caller gone sam/slow/v1/anything → ended the ask of sam slow']);
+
+  // Gone with the first of a tool call's three events in hand.
+  const call = { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'slow' } };
+  const calling = ask('/sam/tools/mcp', {
+    method: 'POST',
+    headers: { ...json, ...SESSION },
+    body: JSON.stringify(call),
+  });
+  const [answer] = await once(calling, 'response');
+  assert.match(String((await once(answer, 'data'))[0]), /"progress":1/);
+  calling.destroy();
+  await tools.requests[0].closed;
+  assert.equal(tools.requests[0].written, 1, 'the lend was not left to write the rest');
+  assert.equal(gone().length, 2);
+  assert.match(gone()[1], /^caller gone sam\/tools\/mcp → ended the ask of sam tools$/);
+
+  // An answer carried to its end: the caller's connection closes, and no one is said gone.
+  const whole = ask('/sam/tools/mcp', { headers: json });
+  const [refusal] = await once(whole, 'response');
+  assert.equal(refusal.statusCode, 404, "the lend's own refusal of an ask with no session");
+  refusal.resume();
+  await once(whole, 'close');
+  assert.equal(gone().length, 2, 'an answer that ended is not a caller gone');
+
+  // An answer the lend broke off: the pantry ends the caller's, and no one is said gone.
+  const cut = ask('/sam/frail/v1/anything', { headers: json });
+  cut.on('error', () => {});
+  const [partial] = await once(cut, 'response');
+  partial.on('error', () => {});
+  assert.match(String((await once(partial, 'data'))[0]), /first/);
+  frail.requests[0].breakOff();
+  await once(cut, 'close');
+  assert.equal(gone().length, 2, 'an answer the lend broke off is not a caller gone');
 });

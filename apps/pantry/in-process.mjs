@@ -54,6 +54,11 @@ function ask(origin, { method, path, headers, body }) {
       headed(res);
       return res;
     };
+    // The head goes as writeHead is called, sooner than node's own response
+    // sends it (with the first byte of its body, or when flushed), so there
+    // is nothing here to flush: what waits on a flushed head is asked of
+    // node's own server (pantry.test.mjs `onNode`).
+    res.flushHeaders = () => {};
     const write = res.write.bind(res);
     const end = res.end.bind(res);
     res.write = (...chunk) => {
