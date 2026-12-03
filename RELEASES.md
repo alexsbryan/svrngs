@@ -63,9 +63,7 @@ address are counted the same way. The count stays on your computer and
 survives a restart. It counts only your friends' use, not your own, and
 it does not count lends on a raw port.
 
-**Wake a PS5 from Chiaki.** The PS5 Remote Play example adds a fourth
-lend, UDP port 9302, so Chiaki-ng on a Steam Deck can find and wake the
-console through svrngs (`apps/ps5-remote-play`).
+![Eli, in Waller Block, opens a page the library's model doesn't have, and the model answers that there is none. Then, on Lin's home page under What you lend, the model's line says how many requests the clubs made, how many failed or got no answer, and how many MB went each way.](docs/pictures/borrow/usage.gif)
 
 ## V1.17.0, 2 December 2026
 
@@ -76,13 +74,19 @@ the field blank for the usual address. On a Steam Deck, this lets
 Chiaki-ng use the three ports it expects without running a separate
 adapter on the Deck.
 
+![Bo's game expects a certain port, so on his home page he types it in Local port before pressing Play on Ana's game, and the line says to connect there. He tries a port another program on his computer already holds, and the line says so and what to do. Once that program quits, Play opens on that port.](docs/pictures/newcomer/port.gif)
+
 **Paste the invitation you received.** The native home page accepts a
 short invitation address or a browser invitation as well as a `svrngs://`
 link. It shows the invitation before you join.
 
+![Bo, in no group yet, pastes the short address Ana sent him into his home page. Before he joins, the page shows what it invites him to, Join House, and he types his name. He presses Join House as Bo, and he is in.](docs/pictures/newcomer/invitation.gif)
+
 **Updates repair old login entries.** If a login entry still points to a
 build you removed, the installer puts the new executable in its place in
 the login entry before opening svrngs.
+
+![A terminal where Sam runs the install line again to update svrngs, while the entry that starts svrngs at login still names a build that is gone. The line checks the download, stops svrngs, updates it, and says svrngs runs now and whenever Sam logs in, from that same login entry.](docs/pictures/install/again.png)
 
 Native Windows x64 is available separately as a preview. The regular
 group page still offers browser joining on Windows.
