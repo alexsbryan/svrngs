@@ -1619,10 +1619,24 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and three searches by hand found no copy worth folding; what was left
 # were cuts of one or two lines, a trace changed or an enum made a string.
 # Non-JavaScript 31,518 -> 31,671, JavaScript 9,242 -> 9,243, each cap one past.
+# The operator, 2026-12-03, for the door's live feed (door/feed.rs: each ask
+# of a lend said as it begins and as it ends, both directions, with who,
+# which lend, how much and how it ended, never what; GET /v1/activity; the
+# kept usage counted from the same event; another computer's door's refusal
+# read back as its kind): +231. Its economizing pass cut 13 first, which
+# lowered the cap: a usage snapshot's reads converting their error once
+# (-2), origin's carried answer made as the door's is (-1), a refusal's
+# kinds and their spelling as one table (-5), the door's two waits on its
+# sweep as one (-5). A read of every counted file outside the feed's own
+# found two more cuts in guest.rs that a recorded demo's crate still calls
+# (demo/runs/phone-tunnel), and nothing else dead or doubled; the cuts left
+# inside the feed each gave something up a person sees (an ask counted only
+# at its end, a refusal as a bare word, an upgraded connection said ended as
+# it opens). Non-JavaScript 31,671 -> 31,658 -> 31,889, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
-    ".": 31672,
+    ".": 31890,
 
     "js": 9244,
 
