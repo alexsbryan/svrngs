@@ -79,6 +79,28 @@ pub(crate) async fn keeper<'a>(
     view: &RunView,
     args: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<u8>, String> {
+    keeper_beside(std::env::current_exe(), view, args).await
+}
+
+/// At start, once: every program Keeper keeps here rendered again under
+/// its rules (its `refresh`), so one an older build kept follows them with
+/// no step for its person. `svrngs` is this program's own file, beside
+/// which Keeper is. Nothing waits on the answer and nothing asks twice:
+/// what Keeper said, or why it could not be asked (missing, another
+/// build's, no answer in time), is traced, and the next start asks again.
+pub async fn refresh(svrngs: std::io::Result<PathBuf>) -> Result<String, String> {
+    let said = keeper_beside(svrngs, &RunView::Page, ["refresh", "--json"]).await;
+    let said = said.map(|out| String::from_utf8_lossy(&out).trim().to_string());
+    tracing::debug!(target: "plan", ?said, "plan: at start, Keeper asked to render what it keeps again under its rules");
+    said
+}
+
+/// [`keeper`], for the Keeper beside the svrngs at `svrngs`.
+async fn keeper_beside<'a>(
+    svrngs: std::io::Result<PathBuf>,
+    view: &RunView,
+    args: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<u8>, String> {
     if cfg!(windows) {
         tracing::debug!(target: "plan", ?view, "plan: no Keeper runs on Windows yet, so none is asked");
         return Err(RUN_NOT_HERE.into());
@@ -86,7 +108,7 @@ pub(crate) async fn keeper<'a>(
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err(RUN_UNREAD.into());
     }
-    let at = std::env::current_exe().map_err(|_| RUN_UNREAD)?;
+    let at = svrngs.map_err(|_| RUN_UNREAD)?;
     let mut child = tokio::process::Command::new(at.with_file_name(KEEPER));
     let (stdin, stderr) = match view {
         RunView::Terminal => (Stdio::inherit(), Stdio::inherit()),
@@ -357,3 +379,6 @@ pub fn publish(
         Err(e) => Done::NotPublished { why: e.to_string() },
     }
 }
+
+#[cfg(test)]
+mod tests;
