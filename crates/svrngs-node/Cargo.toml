@@ -16,6 +16,8 @@ svrngs-runtime = { workspace = true }
 # Each carried app's database in each group, which the node owns as it owns
 # the runtime (svrn-docs rings/current/APP_STATE.md §10).
 svrngs-db = { workspace = true }
+# The lender's local shared-HTTP counters, one SQLite writer (door/usage.rs).
+rusqlite = { version = "=0.41.0", features = ["bundled"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -148,10 +150,6 @@ svrngs-core = { workspace = true, features = ["test-support"] }
 # This crate's integration tests (tests/) link it as any caller does, so they
 # turn its test support on here.
 svrngs-node = { path = ".", features = ["test-support"] }
-# The state route's tests make and spoil a SQLite file through SQLite as
-# svrngs-db links it, so they need no `sqlite3` program, which a Linux host
-# and the gate image lack.
-rusqlite = { version = "=0.41.0", features = ["bundled"] }
 # The tests' own HTTP client, to a node's record API and through a splice
 # (src/node/tests_support.rs); the product asks on the stream (arch-peer).
 reqwest = { version = "0.12", default-features = false, features = ["json"] }

@@ -141,6 +141,50 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
+// The owner reads one generic ledger for every HTTP lend. A request body
+// must count without the page knowing whether the lend is a model or media.
+test('the owner sees recorded requests and bytes on a lend’s row', async () => {
+  const shelf = lend('shelf');
+  const pipe = lend('pipe', { raw: 'tcp' });
+  const page = await home(
+    ada({
+      lent: [shelf, pipe],
+      'GET /lent': {
+        lent: [shelf, pipe],
+        signing: [],
+        readers: {},
+        usage: {
+          since: 1_791_000_000,
+          lends: {
+            shelf: {
+              requests: 3,
+              errors: 1,
+              in_bytes: 2_500_000,
+              out_bytes: 4_000_000,
+              last_at: 1_791_000_060,
+            },
+          },
+        },
+      },
+    }),
+  );
+  const row = page.text('#lent li')[0] ?? '';
+  assert.match(row, /3 shared requests recorded/);
+  assert.match(row, /3 requests, 1 errors or unanswered/);
+  assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
+  const raw = page.text('#lent li').find((text) => text.startsWith('pipe:')) ?? '';
+  assert.ok(raw, 'the raw lend has a row');
+  assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
+  assert.deepEqual([page.went, page.unanswered], [[], []]);
+  const unread = await home(
+    ada({
+      lent: [shelf],
+      'GET /lent': { lent: [shelf], signing: [], readers: {}, usage: null },
+    }),
+  );
+  assert.match(unread.text('#lent li')[0] ?? '', /Shared HTTP activity cannot be read/);
+});
+
 // browser::the_home_page_turns_on_signing_people_in_with_svrngs, the
 // page's half: the row's button says what it does; pressed, it posts
 // `sign-in` to /lent and shows the issuer, the client and its secret and

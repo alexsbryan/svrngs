@@ -524,7 +524,16 @@ async fn lent(State(at): State<Asking>) -> Response {
         .iter()
         .filter_map(|l| plan::shared_while(l).map(|said| (&l.name, said)))
         .collect();
-    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing }))
+    let usage = at
+        .door
+        .using
+        .activity()
+        .await
+        .inspect_err(|why| {
+            tracing::warn!(target: "home", why, "home: shared HTTP activity cannot be read");
+        })
+        .ok();
+    Json(serde_json::json!({ "lent": lent, "signing": signing, "readers": readers, "headers": headers, "sharing": sharing, "borrowing": borrowing, "usage": usage }))
         .into_response()
 }
 

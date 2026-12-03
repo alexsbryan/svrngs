@@ -37,7 +37,7 @@ import { Borrowing } from './lent-borrow.js?v=__VERSION__';
  * groups to lend it to, and HOME's `dispatch`, told to read again once it
  * changes.
  * @typedef {object} LentProps
- * @property {Lend & { sharing?: number, borrowing?: import('./lent-borrow.js?v=__VERSION__').Borrower[] }} l
+ * @property {Lend & { sharing?: number, borrowing?: import('./lent-borrow.js?v=__VERSION__').Borrower[], activity?: { since: number, requests: number, errors: number, in_bytes: number, out_bytes: number, last_at: number } | null }} l
  * @property {boolean} signs
  * @property {AppsAccount} [account]
  * @property {string[]} [headers]
@@ -301,6 +301,17 @@ function Asking({ state: { asking }, doing, send }) {
 const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend} */ lend) =>
   (account !== undefined && !account.kept) || Boolean(lend.held);
 
+const activitySummary = (/** @type {LentProps['l']['activity']} */ activity) =>
+  activity ? ` ${activity.requests} shared requests recorded.` : '';
+
+const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
+  if (activity === null) return html`<p>Shared HTTP activity cannot be read.</p>`;
+  if (!activity) return null;
+  const mb = (/** @type {number} */ bytes) => `${(bytes / 1_000_000).toFixed(2)} MB`;
+  const date = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString();
+  return html`<p>Shared HTTP activity since ${date(activity.since)}: ${activity.requests} requests, ${activity.errors} errors or unanswered; ${mb(activity.in_bytes)} received, ${mb(activity.out_bytes)} sent. ${activity.last_at ? `Last request ${date(activity.last_at)}.` : 'No requests yet.'}</p>`;
+};
+
 /** @param {LentProps} props */
 export function Lent({ l: lend, signs, account, headers, groups, home }) {
   /** @type {() => State} */
@@ -316,6 +327,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
   const limit = lend.limit;
   const limited = (limit ?? 0) > 0;
   const using = limited ? `${lend.using} of ${limit}` : lend.using;
+  const activity = lend.activity;
   const value = state.many ?? String(limit ?? '');
   const doing = { state: state.at.change === 'changing' ? 'busy' : 'idle' };
   // What three of the row's acts send, named so each act is one line.
@@ -329,7 +341,8 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
   return html`
     <li>
       <details ref=${fold} open=${undone(account, lend)} aria-label=${lend.name}>
-        <summary>${line(lend, lentTo(lend, groups), using)}</summary>
+        <summary>${line(lend, lentTo(lend, groups), using)}${activitySummary(activity)}</summary>
+        ${activityDetail(activity)}
         <${Keep} lend=${lend} doing=${doing} send=${send} />
         <p>Who can open it:</p>
         <${GroupChoice}

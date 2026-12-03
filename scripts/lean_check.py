@@ -1569,12 +1569,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # "Raise it"). Reusing the Play store, carrier and controls leaves the
 # optional port, listener replacement and conflict handling, and one field.
 # Merging main adds those approved lines beside the Windows budget.
+# The operator approved up to +192 non-JavaScript and +24 JavaScript for
+# shared HTTP usage (2026-12-02, "Approved"). The economizing pass reused
+# `Using`, `Carriage`, /lent and the existing SQLite version. The gate's
+# carried-app tests caught changed request framing; preserving exact lengths
+# and folding the ledger's read fit +191 and +24. Caps one past those counts
+# (demo/runs/economize/2026-12-02-usage/SURVEY.md).
 BUDGET = {
     "crates/svrngs-core": 3538,
 
-    ".": 31287,
+    ".": 31478,
 
-    "js": 9188,
+    "js": 9212,
 
     "swift": 1,
 }

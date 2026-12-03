@@ -95,6 +95,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Extension, Json};
 use http_body_util::BodyExt;
+use hyper::body::Body as _;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::declared::read_declared_in;
@@ -120,6 +121,7 @@ pub mod limit;
 pub(crate) mod mine;
 pub mod tcp;
 pub mod udp;
+mod usage;
 
 /// svrngs's own header prefix: every header under it on a request through
 /// the door is the door's. A client's is stripped whole.
@@ -476,7 +478,7 @@ pub fn holders_router(door: Door) -> axum::Router {
 /// it ([`InFlight`]); a flow is open while its [`Flowing`] is. Never in the
 /// record.
 #[derive(Clone)]
-pub struct Using(mpsc::UnboundedSender<Use>);
+pub struct Using(mpsc::UnboundedSender<Use>, usage::Usage);
 
 enum Use {
     /// A person, at a guessed whereabouts, asks for a lend, through the
@@ -514,6 +516,15 @@ fn now() -> Instant {
 impl Using {
     /// The task that keeps the count, ending when the last handle drops.
     pub fn spawn() -> Self {
+        Self::spawn_with(None)
+    }
+
+    /// The product's live count and kept HTTP activity, owned by this computer.
+    pub fn spawn_at(data_dir: &std::path::Path) -> Self {
+        Self::spawn_with(Some(data_dir.join("usage.sqlite")))
+    }
+
+    fn spawn_with(path: Option<PathBuf>) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
@@ -571,7 +582,11 @@ impl Using {
                 }
             }
         });
-        Self(tx)
+        Self(tx, usage::Usage::spawn(path))
+    }
+
+    pub(crate) async fn activity(&self) -> Result<usage::Snapshot, String> {
+        self.1.read().await
     }
 
     /// `actor`, at `whereabouts`, asks for `lend`, through the app `app`
@@ -1648,7 +1663,16 @@ async fn carry_vouched(
     // ([`withdrawn`]); so a long answer is whole, and Stop still ends it.
     let watched = Watched::Vouched(vouched.by.clone(), vouched.holder.clone());
     let carried = (None, held, Some((watched, None)), Vec::new());
-    forward(door, (lend, port), (holder, told, via), path, req, carried).await
+    forward(
+        door,
+        (lend, port),
+        (holder, told, via),
+        path,
+        req,
+        carried,
+        true,
+    )
+    .await
 }
 
 /// The pass a WebRTC offer presents (webrtc-page; RELAY_COMMONS design 4):
@@ -2066,6 +2090,7 @@ pub(crate) async fn lend_for(
         service_path,
         req,
         (share, held, watched, secret),
+        !matches!(who, Who::Own(_)),
     )
     .await
 }
@@ -2270,6 +2295,7 @@ async fn send_to(
 /// player decides, which no other line shows.
 struct Carriage {
     lend: String,
+    usage: Option<usage::Usage>,
     range: Option<String>,
     began: Instant,
     answered: Option<(u16, Option<u64>)>,
@@ -2278,6 +2304,10 @@ struct Carriage {
 
 impl Drop for Carriage {
     fn drop(&mut self) {
+        if let Some(usage) = &self.usage {
+            let error = self.answered.is_none_or(|(status, _)| status >= 400);
+            usage.end(self.lend.clone(), self.sent, error);
+        }
         let (lend, range, sent) = (&self.lend, &self.range, self.sent);
         let ms = self.began.elapsed().as_millis();
         match self.answered {
@@ -2290,6 +2320,26 @@ impl Drop for Carriage {
             Some((status, length)) => {
                 tracing::debug!(target: "carriage", lend, ?range, status, sent, ?length, ms, "door: the answer sent to its end")
             }
+        }
+    }
+}
+
+struct Received {
+    lend: String,
+    usage: Option<usage::Usage>,
+    bytes: u64,
+}
+
+impl Received {
+    fn add(&mut self, bytes: usize) {
+        self.bytes += bytes as u64;
+    }
+}
+
+impl Drop for Received {
+    fn drop(&mut self) {
+        if let Some(usage) = &self.usage {
+            usage.incoming(self.lend.clone(), self.bytes);
         }
     }
 }
@@ -2341,6 +2391,7 @@ async fn forward(
     path: String,
     mut req: Request,
     (share, held, watched, secret): Told,
+    shared: bool,
 ) -> Result<Response, Response> {
     let relay = via.as_ref().and_then(Via::observe).and_then(|o| o.relay);
     let over_build = relay.is_some_and(|r| door.folders.host.build.contains(&r.into()));
@@ -2348,9 +2399,14 @@ async fn forward(
     if over_share(spent, req.headers().contains_key(header::RANGE), None) {
         return Err(share_spent(door, lend));
     }
+    let usage = shared.then(|| door.using.1.clone());
+    if let Some(usage) = &usage {
+        usage.start(lend.name.as_str());
+    }
     let range = req.headers().get(header::RANGE);
     let mut carriage = Carriage {
         lend: lend.name.to_string(),
+        usage: usage.clone(),
         range: range.and_then(|r| r.to_str().ok()).map(str::to_string),
         began: now(),
         answered: None,
@@ -2360,6 +2416,24 @@ async fn forward(
     let upgrade = upgrade_of(req.headers());
     let asker_side = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
+    // MapFrame loses the exact size hint. Without it Hyper changes a
+    // programmatic fixed-length upload to chunked transfer encoding.
+    let needs_length = !parts.headers.contains_key(header::CONTENT_LENGTH)
+        && !parts.headers.contains_key(header::TRANSFER_ENCODING);
+    if let Some(len) = body.size_hint().exact().filter(|n| *n > 0 && needs_length) {
+        parts
+            .headers
+            .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
+    }
+    let mut received = Received {
+        lend: lend.name.to_string(),
+        usage,
+        bytes: 0,
+    };
+    let body = Body::new(body.map_frame(move |frame| {
+        received.add(frame.data_ref().map_or(0, |data| data.len()));
+        frame
+    }));
     let (lender, name) = (lender_of(door), &lend.name);
     tracing::debug!(target: "door", actor, lender = ?lender.as_ref().map(|p| p.as_str()), "door: the lend's lender, by whom a refusal names it; none here names this computer, so \"Its lender\"");
     let named = lender.as_ref().map(|p| p.as_str());

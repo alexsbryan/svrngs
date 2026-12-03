@@ -54,8 +54,8 @@ export const LENDING = {
   io: {
     read: ({ n: serial }) =>
       get('/lent').then(
-        /** @param {{ lent: Lend[], signing: string[], readers: Record<string, AppsAccount>, headers: Record<string, string[]>, sharing?: Record<string, number>, borrowing?: Record<string, import('./lent-borrow.js?v=__VERSION__').Borrower[]> }} answer */
-        ({ lent, signing, readers, headers, sharing, borrowing }) => ({
+        /** @param {{ lent: Lend[], signing: string[], readers: Record<string, AppsAccount>, headers: Record<string, string[]>, sharing?: Record<string, number>, borrowing?: Record<string, import('./lent-borrow.js?v=__VERSION__').Borrower[]>, usage?: { since: number, lends: Record<string, { requests: number, errors: number, in_bytes: number, out_bytes: number, last_at: number }> } | null }} answer */
+        ({ lent, signing, readers, headers, sharing, borrowing, usage }) => ({
           type: 'answered',
           n: serial,
           lent: lent
@@ -64,6 +64,19 @@ export const LENDING = {
               ...lend,
               sharing: sharing?.[lend.name],
               borrowing: borrowing?.[lend.name],
+              activity:
+                lend.raw || usage === undefined
+                  ? undefined
+                  : usage && {
+                      since: usage.since,
+                      ...(usage.lends[lend.name] ?? {
+                        requests: 0,
+                        errors: 0,
+                        in_bytes: 0,
+                        out_bytes: 0,
+                        last_at: 0,
+                      }),
+                    },
             })),
           signing,
           readers,

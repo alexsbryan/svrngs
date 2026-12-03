@@ -531,7 +531,7 @@ impl Node {
             rail: rail.clone(),
             key: transport.id().as_bytes().to_owned(),
             data_dir: data_dir.clone(),
-            using: crate::door::Using::spawn(),
+            using: crate::door::Using::spawn_at(&data_dir),
             choices: crate::door::choices::Choices::spawn(),
             folders: folders.clone(),
             oidc: oidc.clone(),
