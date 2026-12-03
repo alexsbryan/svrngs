@@ -207,6 +207,9 @@ impl State {
     fn answer(&mut self, args: &[&str]) -> Answer {
         match args {
             ["info", "--format", f] if f.contains("ServiceIsRemote") => ok("false true"),
+            // No slice here: the pod is made where it always was, and no
+            // file of this computer's is written (runtime.rs `slice`).
+            ["info", "--format", f] if f.contains("CgroupManager") => ok("cgroupfs"),
             ["info", "--format", _] => ok("true"),
             ["machine", "list", ..] => ok(&self.list.clone()),
             ["machine", "inspect", _] => ok(&self.inspect.clone()),

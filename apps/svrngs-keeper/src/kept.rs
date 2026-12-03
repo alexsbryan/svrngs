@@ -413,15 +413,25 @@ fn slice_file(places: &Places) -> Result<bool, KeptError> {
 /// [`slice_file`] before a start of a unit already there, and the manager
 /// told to read it when it was written. A reload is enough, with nothing
 /// kept started again for it: a weight changed in the file showed on the
-/// running slice after one (`CPUWeight=50`, the same Fedora run). A kept
-/// container card asks it too, each time its unit starts (`serve-card`):
-/// systemd starts that at a boot and after a crash with no verb of
-/// Keeper's before it.
+/// running slice after one (`CPUWeight=50`, the same Fedora run).
 pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
     if slice_file(places)? {
         systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     }
     Ok(())
+}
+
+/// [`slice_read`] for whoever runs this, through their own user manager
+/// and the units folder their environment names. A kept container card
+/// asks it each time its unit starts (`serve-card`), since systemd starts
+/// that at a boot and after a crash with no verb of Keeper's before it;
+/// and every start of a pod asks it before the pod is made in the slice
+/// (runtime.rs `slice`), Give's too, which keeps no unit of its own.
+pub fn slice_here() -> Result<(), KeptError> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home.ok_or_else(|| KeptError::Systemd("HOME is not set, so its units' folder is not known".into()))?;
+    let config = std::env::var("XDG_CONFIG_HOME").ok();
+    slice_read(&SystemdUser::system(), &Places::of(&home, None, config.as_deref()))
 }
 
 fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {

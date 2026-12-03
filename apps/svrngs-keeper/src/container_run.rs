@@ -85,10 +85,11 @@ pub fn serve(args: &[&str]) -> anyhow::Result<()> {
     if stopping {
         return Ok(());
     }
-    // The slice the pod is made in, its file put right first: systemd
-    // starts this at a boot and after a crash, with no keep, start or
-    // restart of Keeper's before it to do so.
-    kept::slice_read(&SystemdUser::system(), &super::places()?)?;
+    // The slice this unit runs in, its file put right: systemd starts this
+    // at a boot and after a crash, with no keep, start or restart of
+    // Keeper's before it to do so. The start below asks again for the
+    // pod's sake, only where Podman can make the pod in the slice.
+    kept::slice_here()?;
     machine::ensure(&podman, &card)?;
     app.pull()?;
     let containers = app.start_owned(card.door.port, owner)?;

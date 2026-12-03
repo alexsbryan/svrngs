@@ -14,7 +14,15 @@ svrngs crate and no Give (`tests/surface.rs`).
   the names of the settings it reads) and it has no services; Give refuses
   it (`tests/native.rs`).
 - `src/runtime.rs`: start, health, snapshot, restore and stop, for one card
-  under one name, on Podman's command line (`src/podman.rs`).
+  under one name, on Podman's command line (`src/podman.rs`). On Linux
+  every pod it starts, a kept card's, an app Give keeps for a group and an
+  author's check alike, is made in `kept.slice` (below), so its containers
+  step back for their person's own work, where Podman's cgroup manager is
+  systemd: it asks Podman which it is, puts the slice's file right, then
+  `pod create --cgroup-parent kept.slice`. Under another manager, with
+  Podman unasked, or with the file not written, the pod is made where
+  Podman puts it and starts as it always did, and one line on stderr says
+  its containers will not step back, and why.
 - `src/machine.rs`: Podman's machine on a Mac.
 - `src/check.rs`: the author's check of a card (`give check`).
 - `src/systemd.rs`: a user unit written, driven and read back, and linger
@@ -26,13 +34,7 @@ svrngs crate and no Give (`tests/surface.rs`).
   The slice's file, `kept.slice`, gives it the least weight systemd has on
   the processor and the disk (`CPUWeight=1`, `IOWeight=1`), so what is kept
   steps back for its lender's own work. A container card's unit is in the
-  slice too, and so are its containers where Podman's cgroup manager is
-  systemd: `serve-card` asks Podman which it is and has it make their pod
-  there (`pod create --cgroup-parent kept.slice`, `src/runtime.rs`
-  `start_owned`). Under another manager, or with Podman unasked, they run
-  where Podman puts them, the card starts as it always did, and Keeper
-  says in the unit's log that they will not step back. Give's pods and the
-  author's check's are made where Podman puts them.
+  slice too, under any cgroup manager.
 - `src/host.rs` and `src/promote.rs`: read which program holds a port,
   with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
   (`src/host/mac.rs`). Keeper never reads how a program was started: you
@@ -71,9 +73,10 @@ svrngs-keeper remove <name>                 # its card and its folder stay
 A kept card lives in `~/.local/share/svrngs-keeper/<name>/compose.yaml`,
 the one it replaced beside it as `previous.yaml`; the unit goes in
 `~/.config/systemd/user/` (both follow `XDG_DATA_HOME`, `XDG_CONFIG_HOME`),
-and `kept.slice` beside it, which each keep, start and restart, and each
-start of a container card's unit, writes again if it is changed or gone,
-before it starts anything, and `remove` leaves.
+and `kept.slice` beside it, which each keep, start and restart, each start
+of a container card's unit, and each start of a pod made in it, writes
+again if it is changed or gone, before it starts anything, and `remove`
+leaves.
 The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's
