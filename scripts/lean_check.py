@@ -1603,10 +1603,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (2026-12-03) The pass before a phone's page says "Reaching…" over what
 # its tab kept: people.js `judged` one expression (-3), the heading's
 # `reached` +1. JavaScript 9,244 -> 9,242, the cap lowered to one past.
+# The operator's second raise for the same work, +133 non-JavaScript and +1
+# core (2026-12-03, "Approved"), after its accounting: admission from the
+# kept fold +50 and late apart from asleep +51 against +15 to +25 each, and
+# the one lends read a page round needing a route, +79.
 BUDGET = {
-    "crates/svrngs-core": 3553,
+    "crates/svrngs-core": 3554,
 
-    ".": 31578,
+    ".": 31711,
 
     "js": 9243,
 
