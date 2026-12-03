@@ -58,7 +58,8 @@ impl Usage {
                     continue;
                 }
                 if let Ask::Read(reply) = ask {
-                    let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(snapshot));
+                    let read = |db| snapshot(db).map_err(|e| e.to_string());
+                    let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(read));
                     continue;
                 }
                 let Ok(conn) = &mut db else { continue };
@@ -110,27 +111,24 @@ impl Usage {
     }
 }
 
-fn snapshot(db: &Connection) -> Result<Snapshot, String> {
-    let since = db
-        .query_row("SELECT since FROM usage_meta", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
-    let mut statement = db
-        .prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")
-        .map_err(|e| e.to_string())?;
-    let rows = statement
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                Totals {
-                    requests: r.get(1)?,
-                    errors: r.get(2)?,
-                    in_bytes: r.get(3)?,
-                    out_bytes: r.get(4)?,
-                    last_at: r.get(5)?,
-                },
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-    let lends = rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+/// What `db` holds, or SQLite's why it cannot be read, said in words once
+/// at the read ([`Usage::read`]).
+fn snapshot(db: &Connection) -> rusqlite::Result<Snapshot> {
+    let since = db.query_row("SELECT since FROM usage_meta", [], |r| r.get(0))?;
+    let mut statement =
+        db.prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")?;
+    let rows = statement.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            Totals {
+                requests: r.get(1)?,
+                errors: r.get(2)?,
+                in_bytes: r.get(3)?,
+                out_bytes: r.get(4)?,
+                last_at: r.get(5)?,
+            },
+        ))
+    })?;
+    let lends = rows.collect::<Result<_, _>>()?;
     Ok(Snapshot { since, lends })
 }
