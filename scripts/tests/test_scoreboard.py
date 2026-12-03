@@ -10,8 +10,8 @@ from pathlib import Path
 BOARD = Path(__file__).resolve().parent.parent / "scoreboard.py"
 
 
-def row(run, name, seconds, host="mac", verdict="passed", line=""):
-    return "\t".join([run, "54108201", host, "3.10", name, verdict, str(seconds), line])
+def row(run, name, seconds, host="mac", verdict="passed", line="", cost=None):
+    return "\t".join([run, "54108201", host, "3.10", name, verdict, str(seconds), line, *(cost or [])])
 
 
 class Board(unittest.TestCase):
@@ -66,6 +66,12 @@ class Board(unittest.TestCase):
         reading = row("now", "carried", 0, verdict="reading")
         said = self.board(self.earlier("lint", [1, 3]) + [row("now", "lint", 2), reading], "--all")
         self.assertEqual(said, "board      carried: p50 0 s, p95 0 s, n 1 on mac\nboard      lint: p50 2 s, p95 3 s, n 3 on mac\n")
+
+    def test_a_step_s_cost_is_said_and_a_row_without_one_still_reads(self):
+        rows = self.earlier("tests", [100] * 4) + [row("now", "tests", 90, cost=["412.5", "2048"])]
+        said = self.board(rows + [row("now", "lint", 1)])
+        self.assertEqual(said, "board      tests 90 s: no history (n 4); load 3.10; cpu 412.5 s, peak 2048 MiB\n"
+                               "board      lint 1 s: no history (n 0); load 3.10\n")
 
 
 if __name__ == "__main__":

@@ -65,8 +65,12 @@ trap 'kill -TERM -${running:-} 2>/dev/null; exit 1' INT TERM HUP
 # target/timings/<step>.txt (a passing Rust test's output is not shown),
 # and the ceiling canary's CEILING line from the step's output. Its columns: the run's start (UTC), the
 # commit, the host, the 1-minute load at the step's end, the name, the
-# verdict or `reading`, the seconds, and a reading's own line if it gives
-# one. scripts/scoreboard.py reads it (docs/CHECKS.md, "The scoreboard").
+# verdict or `reading`, the seconds, a reading's own line if it gives
+# one, and a step's cost: the processor seconds (user and system) of what it
+# ran, as this shell's `times` counts its waited children, and its peak
+# memory in MiB, the resident size of its process group summed, read every
+# 2 s by ps, so a briefer peak can go unseen. scripts/scoreboard.py reads it
+# (docs/CHECKS.md, "The scoreboard").
 run_began=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 rm -rf target/timings; mkdir -p target/scoreboard
 # A step the touched tier leaves out (`--touched`, below) is said so, and
@@ -75,16 +79,21 @@ reached() { [ -z "${SVRNGS_STEPS+x}" ] || printf '%s\n' "$SVRNGS_STEPS" | grep -
 step() {  # step <name> <command...>
   reached "$1" || { echo "not run    $1: as scripts/touched.py planned, above"; return; }
   local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  times >/tmp/svrngs-check.$$.cpu
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
-  wait $running; status=$?; { kill -TERM -$watch; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
+  (while kill -0 $running; do ps -axo pgid=,rss= | awk -v g=$running '$1 == g { k += $2 } END { print k + 0 }'; sleep 2; done) >/tmp/svrngs-check.$$.rss 2>/dev/null & sampler=$!
+  wait $running; status=$?; { kill -TERM -$watch -$sampler; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
+  times >>/tmp/svrngs-check.$$.cpu
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
   elif [ $status = 0 ]; then verdict=passed; echo "passed     $name ($((SECONDS - began)) s)"
   elif ((SECONDS - began >= limit)); then verdict=failed; echo "failed     $name: still running at its limit of $limit s, so it and all it started were ended; its last output:"; tail -n 20 /tmp/svrngs-check.$$ | sed 's/^/           /'; failed=1
   else verdict=failed; echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
-  awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) '
-    BEGIN { print run, commit, host, load, name, verdict, took, "" }
+  awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) \
+    -v cpu="$(awk 'function s(t) { split(t, m, "m"); return m[1] * 60 + m[2] } NR == 2 { b = s($1) + s($2) } NR == 4 { printf "%.1f", s($1) + s($2) - b }' /tmp/svrngs-check.$$.cpu)" \
+    -v peak="$(sort -n /tmp/svrngs-check.$$.rss | tail -n 1 | awk '{ printf "%d", $1 / 1024 }')" '
+    BEGIN { print run, commit, host, load, name, verdict, took, "", cpu, peak }
     FILENAME != ARGV[1] && /^TIMING / { s = $0; sub(/^TIMING /, "", s); sub(/ WARNING.*/, "", s); bar = ""
       if (match(s, / \(line [0-9.]+s\)$/)) { bar = substr(s, RSTART + 7, RLENGTH - 9); s = substr(s, 1, RSTART - 1) }
       if (match(s, / [0-9.]+s$/)) print run, commit, host, load, substr(s, 1, RSTART - 1), "reading", substr(s, RSTART + 1, RLENGTH - 2), bar }
@@ -266,7 +275,7 @@ step "internet" cargo test -p svrngs --test internet
 # real group data and a friend still on it; and the V1.13.3 Keeper migration.
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
-rm -f /tmp/svrngs-check.$$; echo "note       took $SECONDS s in all"
+rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; echo "note       took $SECONDS s in all"
 # This run beside this host's earlier ones; a warning there fails nothing.
 python3 scripts/scoreboard.py
 exit $failed

@@ -214,15 +214,21 @@ scoreboard with percentiles. Failures are significant; under load we can hit
 warnings; most of the time we should be green."). Every step check.sh runs,
 `--fast` included, appends a row to `target/scoreboard/runs.tsv`, which git
 ignores: when the run began (UTC), the commit, the host, the 1-minute load
-at the step's end, the step, its verdict and its seconds. Beside it goes a
+at the step's end, the step, its verdict and its seconds, then its cost:
+the processor seconds of what it ran (user and system, as the shell's
+`times` counts the children it waited for, so a server a test leaves to
+the end's kill is not counted) and its peak memory in MiB (its process
+group's resident sizes summed, read every 2 s; WebKit's processes on macOS
+are launchd's, outside it). Rows from before 2026-12-03 have no cost and
+still read. Beside it goes a
 `reading` row for each line of the step's output of the form `TIMING <test>
 <what> <seconds>s (line <bar>s)`, which a test prints for a time it no
 longer asserts (the line part is optional), and for the ceiling canary's
 `CEILING idle round` reading.
 
 A whole or `--touched` run ends with `python3 scripts/scoreboard.py`, the
-board: each step of that run, and each reading only when it warns, its
-seconds beside the p50 and p95
+board: each step of that run, with its cost, and each reading only when it
+warns, its seconds beside the p50 and p95
 of the same host's earlier passing rows of that name, n, and the load. A row
 past p95, or a reading past its own line, says `WARNING`; under 5 earlier
 rows it says `no history` and judges nothing against p95. Run it by hand for
