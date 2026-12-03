@@ -102,7 +102,7 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  *   | { type: 'elsewhere' }
  *   | { type: 'take' }
  *   | { type: 'released' }
- *   | { type: 'opened', group: Group }
+ *   | { type: 'opened', group: Group, last?: Partial<Fields> }
  *   | { type: 'shown' }
  *   | { type: 'reread' }
  *   | {
@@ -131,7 +131,7 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  *   | { run: 'release', failed: string }
  *   | { run: 'open', group: Group, failed: string }
  *   | { run: 'read', group: Group, n: number, failed: string }
- *   | { run: 'keep', group: Group, lent: Lent[], failed: string }
+ *   | { run: 'keep', group: Group, lent: Lent[], last: Partial<Fields>, failed: string }
  *   | { run: 'again', failed: string }} Effect
  */
 
@@ -196,6 +196,10 @@ const failing = (state, said, why = said, silence = '') => {
   return go(state, { list: 'unread' }, {}, release, say(said));
 };
 const ASKING = 'This page keeps asking.';
+// Where a tab keeps what it last read of a group, by the group's id: its
+// own (sessionStorage), gone with it, and this build's alone, since a
+// later build may read a list another way.
+const LAST = 'svrngs read __VERSION__ ';
 const AGAIN = /** @type {Effect} */ ({ run: 'again', failed: 'failed' });
 // Read again, after a write here or on coming back on screen (PAGE_STATE
 // §3, 6), once a read has answered.
@@ -356,8 +360,13 @@ export const takes = {
         )
       : no(state, 'the group is not open in another tab'),
   released: (state) => go(state, { tab: 'unheld' }),
-  opened: (state, { group }) =>
-    state.at.tab === 'holding' ? reading(state, { group }) : no(state, 'this tab holds no lock'),
+  // With what this tab last read of the group (`LAST`), drawn at once and
+  // read again, as a page come back on screen is: a person back from an app
+  // the page opened in its place sees their group, not "Reaching…".
+  opened: (state, { group, last }) =>
+    state.at.tab === 'holding'
+      ? reading(state, { ...last, group })
+      : no(state, 'this tab holds no lock'),
   shown: readAgain,
   reread: readAgain,
   // What the group lends, its refusals said by whose computer gave them,
@@ -400,26 +409,25 @@ export const takes = {
         ...once(lent).map((lend) => alias(lend, lent, body.people)),
       ],
     };
+    const last = {
+      via: message.via,
+      lent,
+      people: body.people,
+      shelf: body.shelf,
+      unanswered: body.unanswered,
+      unheard: body.unheard,
+      refused: body.refused,
+      behind: body.older,
+      removals: body.removals,
+      visiting: body.visiting,
+      changed: body.changed,
+      me: message.me,
+    };
     return go(
       state,
       { list: 'read' },
-      {
-        group,
-        via: message.via,
-        stale: '',
-        lent,
-        people: body.people,
-        shelf: body.shelf,
-        unanswered: body.unanswered,
-        unheard: body.unheard,
-        refused: body.refused,
-        behind: body.older,
-        removals: body.removals,
-        visiting: body.visiting,
-        changed: body.changed,
-        me: message.me,
-      },
-      { run: 'keep', group, lent, failed: 'failed' },
+      { group, stale: '', ...last },
+      { run: 'keep', group, lent, last, failed: 'failed' },
     );
   },
   unread: (state, message) => {
@@ -618,7 +626,8 @@ export const io = {
       .catch((error) => `asking the browser to keep the page's storage failed: ${error}`)
       .then((line) => trace(`PAGE: ${line}`));
     hold(await store.unseal(opened));
-    return { type: 'opened', group: opened };
+    const last = JSON.parse(sessionStorage.getItem(LAST + group.id) ?? '{}');
+    return { type: 'opened', group: opened, last };
   },
   read: ({ group, n: serial }) =>
     readLends(group, serial).catch((error) => ({
@@ -630,7 +639,8 @@ export const io = {
     })),
   // Asked again a few seconds on (`failing`).
   again: () => when(Date.now() / 1000 + 5, { type: 'reread', why: 'no computer answered' }),
-  keep: async ({ group, lent }) => {
+  keep: async ({ group, lent, last }) => {
+    sessionStorage.setItem(LAST + group.id, JSON.stringify(last));
     await store.opened(group);
     // Only a group with a relay of its own goes on when the internet goes.
     if ((group.meets?.length ?? 0) === 0) return { type: 'kept' };

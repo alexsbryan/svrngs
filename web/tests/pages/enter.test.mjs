@@ -148,6 +148,35 @@ const body = {
 };
 const ada = { key: 'ka', person: 'ada', relay: null };
 
+// A person back from an app the page opened in its place (hand.js
+// `handing`, `location.assign`): the page loads anew, and its tab kept what
+// it last read (io `keep`, `LAST`), handed back as it opens. The list is
+// drawn at once under the heading it had, and read again, never "Reaching
+// house…" over an empty page (the operator, 2026-12-03, of coming back on a
+// phone). What is kept is what the read set, written and read as JSON.
+test('a page opened again draws what its tab last read, and reads again', () => {
+  const opened = through(first, { type: 'hold', group: house }, { type: 'held' });
+  const fresh = through(opened, { type: 'opened', group: house });
+  const lent = [{ key: 'ka', person: 'ada', name: 'money', label: 'money0' }];
+  const read = parts.step(fresh, { type: 'read', n: 1, ok: true, via: ada, body, lent, me: 'kb' });
+  const { last } = read.effects.find((f) => f.run === 'keep');
+  assert.deepEqual(parts.heading(read.state), [
+    'You’re in house, as bo, through ada’s computer',
+    'good',
+  ]);
+  const again = parts.step(opened, {
+    type: 'opened',
+    group: house,
+    last: JSON.parse(JSON.stringify(last)),
+  });
+  assert.deepEqual(again.effects, [{ run: 'read', group: house, n: 1, failed: 'unread' }]);
+  assert.equal(again.state.at.list, 'reading');
+  assert.deepEqual(parts.heading(again.state), parts.heading(read.state));
+  for (const field of ['lent', 'people', 'unanswered', 'via', 'me'])
+    assert.deepEqual(again.state[field], read.state[field], field);
+  assert.deepEqual(parts.response(again.state), parts.response(read.state));
+});
+
 test('the read: its refusals said, an older answer refused by name, and what it read', () => {
   const opened = through(first, { type: 'hold', group: house }, { type: 'held' });
   const reading = parts.step(opened, { type: 'opened', group: house });

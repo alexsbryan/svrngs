@@ -1586,12 +1586,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # idle check, admission from the kept fold, late apart from asleep
 # (svrn-docs group-scale/SYNTHESIS.md §7). Caps at that ceiling until the
 # work lands, then one past.
+# (2026-12-03) Raised by the operator ("Raise by 2") for a phone's page
+# drawing what its tab last read as it opens again (web/page/enter.js
+# `LAST`): +4, the key, its write, its read and the `opened` step's wrap.
+# Its economizing pass cut hand.js's copy of authority.js `base64url`
+# (-1); no other copy of a helper was found in web/. JavaScript 9,199 ->
+# 9,203, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
     ".": 31578,
 
-    "js": 9202,
+    "js": 9204,
 
     "swift": 1,
 }
