@@ -26,10 +26,13 @@ svrngs crate and no Give (`tests/surface.rs`).
   The slice's file, `kept.slice`, gives it the least weight systemd has on
   the processor and the disk (`CPUWeight=1`, `IOWeight=1`), so what is kept
   steps back for its lender's own work. A container card's unit is in the
-  slice too, and so are its containers: `serve-card` has Podman make their
-  pod there (`pod create --cgroup-parent kept.slice`, `src/runtime.rs`
-  `start_owned`), which needs Podman's systemd cgroup manager. Give's pods
-  and the author's check's are made where Podman puts them.
+  slice too, and so are its containers where Podman's cgroup manager is
+  systemd: `serve-card` asks Podman which it is and has it make their pod
+  there (`pod create --cgroup-parent kept.slice`, `src/runtime.rs`
+  `start_owned`). Under another manager, or with Podman unasked, they run
+  where Podman puts them, the card starts as it always did, and Keeper
+  says in the unit's log that they will not step back. Give's pods and the
+  author's check's are made where Podman puts them.
 - `src/host.rs` and `src/promote.rs`: read which program holds a port,
   with `ss` on Linux and `lsof`, `ps` and `netstat` on a Mac
   (`src/host/mac.rs`). Keeper never reads how a program was started: you

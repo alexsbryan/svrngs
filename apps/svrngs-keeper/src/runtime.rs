@@ -142,6 +142,43 @@ fn object_id(id: String) -> Result<String, RunError> {
     }
 }
 
+/// Which of Podman's cgroup managers makes a pod's cgroup, as Podman said:
+/// whether a kept card's pod can be made in the slice its unit runs in.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CgroupManager {
+    /// It takes a slice as a pod's parent.
+    Systemd,
+    /// Another, by the name Podman gave (`cgroupfs`): it refuses one.
+    Other(String),
+    /// Podman could not be asked, and why.
+    Unasked(String),
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl CgroupManager {
+    pub fn of(podman: &Podman) -> CgroupManager {
+        match podman.run(&["info", "--format", "{{.Host.CgroupManager}}"]) {
+            Ok(said) if said == "systemd" => CgroupManager::Systemd,
+            Ok(said) => CgroupManager::Other(said),
+            Err(why) => CgroupManager::Unasked(why.to_string()),
+        }
+    }
+
+    /// Why `name`'s containers are left where Podman puts them, in words
+    /// for its person; nothing under systemd, where they are in the slice.
+    pub fn outside(&self, name: &str) -> Option<String> {
+        let why = match self {
+            CgroupManager::Systemd => return None,
+            CgroupManager::Other(said) => format!("Podman's cgroup manager here is {said}, not systemd"),
+            CgroupManager::Unasked(why) => format!("Podman could not be asked for its cgroup manager ({why})"),
+        };
+        Some(format!(
+            "{name}: {why}, so its containers are not in {SLICE}: they will not step back for your own work on this computer."
+        ))
+    }
+}
+
 impl<'a> App<'a> {
     pub fn new(podman: &'a Podman, card: &'a Card, name: Name) -> App<'a> {
         App { podman, card, name }
@@ -191,28 +228,47 @@ impl<'a> App<'a> {
 
     /// Keeper's start of a kept card: label at creation, then use that
     /// pod's ID for the detached launch. Return its container IDs for
-    /// `podman wait`. The pod is made in the slice its unit runs in, and so
-    /// is every container in it: left to Podman they ran in the user
-    /// manager's `user.slice`, where the unit stepped back for its lender's
-    /// work and the program did not. Fedora, Podman 6.2.1, rootless, the
-    /// systemd cgroup manager, 2026-12-03, a container's `/proc/<pid>/cgroup`:
+    /// `podman wait`. Where Podman's cgroup manager is systemd the pod is
+    /// made in the slice its unit runs in, and so is every container in
+    /// it: left to Podman they ran in the user manager's `user.slice`,
+    /// where the unit stepped back for its lender's work and the program
+    /// did not. Fedora, Podman 6.2.1, rootless, the systemd cgroup manager,
+    /// 2026-12-03, a container's `/proc/<pid>/cgroup`:
     ///
     /// ```text
     /// before: /user.slice/user-1000.slice/user@1000.service/user.slice/user-libpod_pod_<id>.slice/libpod-<id>.scope/container
     /// in it:  /user.slice/user-1000.slice/user@1000.service/kept.slice/kept-libpod_pod_<id>.slice/libpod-<id>.scope/container
     /// ```
     ///
+    /// Under another manager, which refuses a `.slice` parent, or with
+    /// Podman unasked, the pod is made where Podman puts it, as before, and
+    /// Keeper says so where the unit's words go: the start is never failed
+    /// for it, since a card kept before this starts through this too.
+    ///
     /// Linux's alone, as `serve-card` is: on a Mac the containers run in
-    /// Podman's machine, which has no such slice, and a cgroup manager that
-    /// isn't systemd refuses a `.slice` parent.
+    /// Podman's machine, which has no such slice.
     #[cfg(any(target_os = "linux", test))]
     pub fn start_owned(&self, at: u16, owner: &str) -> Result<Vec<String>, RunError> {
-        self.launch(at, &Agreed::to(&[]), Some((owner, SLICE)))
+        let manager = CgroupManager::of(self.podman);
+        let outside = manager.outside(self.name.as_str());
+        tracing::debug!(
+            app = self.name.as_str(),
+            ?manager,
+            in_slice = outside.is_none(),
+            "start: whether a kept card's pod is made in the slice"
+        );
+        // Said on stderr, the unit's journal: this command's own log is
+        // silent below error unless it is asked (main.rs).
+        if let Some(why) = &outside {
+            eprintln!("svrngs-keeper: {why}");
+        }
+        let slice = outside.is_none().then_some(SLICE);
+        self.launch(at, &Agreed::to(&[]), Some((owner, slice)))
     }
 
     /// `kept`: the owner a kept card's pod is labelled with, and the slice
-    /// it is made in.
-    fn launch(&self, at: u16, agreed: &Agreed, kept: Option<(&str, &str)>) -> Result<Vec<String>, RunError> {
+    /// it is made in, if it is made in one.
+    fn launch(&self, at: u16, agreed: &Agreed, kept: Option<(&str, Option<&str>)>) -> Result<Vec<String>, RunError> {
         if self.card.native.is_some() {
             tracing::debug!(title = self.card.title, "refused: a native card is not run in podman");
             return Err(RunError::Native(self.card.title.clone()));
@@ -238,7 +294,7 @@ impl<'a> App<'a> {
         }
         if let Some((owner, slice)) = kept {
             pod.extend(["--label".into(), format!("{OWNER}={owner}")]);
-            pod.extend(["--cgroup-parent".into(), slice.into()]);
+            pod.extend(slice.into_iter().flat_map(|s| ["--cgroup-parent".into(), s.into()]));
         }
         let id = self.podman.run(&pod.iter().map(String::as_str).collect::<Vec<_>>())?;
         let id = kept.map(|_| object_id(id)).transpose()?;

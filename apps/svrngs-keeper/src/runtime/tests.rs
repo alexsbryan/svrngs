@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::sync::{Arc, mpsc};
 
-use super::{Agreed, App, Name, OWNER};
+use super::{Agreed, App, CgroupManager, Name, OWNER};
 use crate::card::Card;
 use crate::podman::{Podman, Runs};
 
@@ -19,35 +19,79 @@ x-svrngs:
   state: []
 ";
 
-/// Sends each call's words on, and answers an object's id for what is made.
+/// What Podman says its cgroup manager is, or its refusal to say.
+type Manager = Result<&'static str, &'static str>;
+
+/// Sends each call's words on, and answers its cgroup manager as told and
+/// an object's id for what is made.
 #[derive(Debug)]
-struct Recorded(mpsc::Sender<String>);
+struct Recorded(mpsc::Sender<String>, Manager);
 
 impl Runs for Recorded {
     fn run(&self, args: &[&str], _: &[(OsString, OsString)]) -> Result<(i32, String, String), String> {
         self.0.send(args.join(" ")).map_err(|e| e.to_string())?;
-        Ok((0, "ab".repeat(32), String::new()))
+        Ok(match (args[0], self.1) {
+            ("info", Ok(said)) => (0, format!("{said}\n"), String::new()),
+            ("info", Err(why)) => (125, String::new(), why.into()),
+            _ => (0, "ab".repeat(32), String::new()),
+        })
     }
 }
 
-/// The words of the `pod create` a start makes.
-fn pod_made_by(start: impl FnOnce(&App)) -> String {
+const ASKED: &str = "info --format {{.Host.CgroupManager}}";
+const POD: &str = "pod create --name recipes --publish 127.0.0.1:8101:80/tcp --add-host web:127.0.0.1";
+
+/// What a start asks of Podman's cgroup manager, and the pod it makes.
+fn started(manager: Manager, start: impl FnOnce(&App)) -> Vec<String> {
     let (calls, called) = mpsc::channel();
-    let (podman, card) = (Podman::by(Arc::new(Recorded(calls))), Card::parse(RECIPES).unwrap());
+    let podman = Podman::by(Arc::new(Recorded(calls, manager)));
+    let card = Card::parse(RECIPES).unwrap();
     start(&App::new(&podman, &card, Name::new("recipes").unwrap()));
-    let pod = called.try_iter().find(|c| c.starts_with("pod create "));
-    pod.expect("a pod is made")
+    let about = |c: &String| c.starts_with("info ") || c.starts_with("pod create ");
+    called.try_iter().filter(about).collect()
 }
 
-/// A kept card's pod is made in the slice its unit runs in, so its
-/// containers step back with it; Give's pod and the author's check's are
-/// made as they were, where no Keeper wrote that slice's weight.
+fn kept(manager: Manager) -> Vec<String> {
+    started(manager, |app| drop(app.start_owned(8101, "its-owner").unwrap()))
+}
+
+/// A kept card's pod is made in the slice its unit runs in where Podman's
+/// cgroup manager is systemd, so its containers step back with it. Under
+/// another, or with Podman unasked, it is made as it always was and the
+/// start is not failed. Give's pod and the author's check's ask nothing.
 #[test]
-fn a_kept_card_s_pod_is_made_in_the_slice_its_unit_runs_in() {
-    let made = "pod create --name recipes --publish 127.0.0.1:8101:80/tcp --add-host web:127.0.0.1";
+fn a_kept_card_s_pod_is_made_in_the_slice_where_systemd_makes_its_cgroup() {
+    let owned = format!("{POD} --label {OWNER}=its-owner");
     assert_eq!(
-        pod_made_by(|app| drop(app.start_owned(8101, "its-owner").unwrap())),
-        format!("{made} --label {OWNER}=its-owner --cgroup-parent kept.slice")
+        kept(Ok("systemd")),
+        [ASKED.into(), format!("{owned} --cgroup-parent kept.slice")]
     );
-    assert_eq!(pod_made_by(|app| app.start(8101, &Agreed::to(&[])).unwrap()), made);
+    assert_eq!(kept(Ok("cgroupfs")), [ASKED, &owned], "cgroupfs refuses a slice");
+    assert_eq!(kept(Err("no runtime")), [ASKED, &owned], "Podman unasked");
+    let give = started(Ok("systemd"), |app| app.start(8101, &Agreed::to(&[])).unwrap());
+    assert_eq!(give, [POD]);
+}
+
+/// A pod made outside the slice is said, with what Podman answered.
+#[test]
+fn a_pod_outside_the_slice_is_said_with_what_podman_answered() {
+    let said = |manager: Manager| {
+        let (calls, _called) = mpsc::channel();
+        CgroupManager::of(&Podman::by(Arc::new(Recorded(calls, manager)))).outside("recipes")
+    };
+    let after = ", so its containers are not in kept.slice: \
+                 they will not step back for your own work on this computer.";
+    assert_eq!(said(Ok("systemd")), None);
+    assert_eq!(
+        said(Ok("cgroupfs")),
+        Some(format!(
+            "recipes: Podman's cgroup manager here is cgroupfs, not systemd{after}"
+        ))
+    );
+    let unasked = said(Err("no runtime")).unwrap();
+    assert!(
+        unasked.starts_with("recipes: Podman could not be asked for its cgroup manager (") && unasked.ends_with(after),
+        "{unasked}"
+    );
+    assert!(unasked.contains("no runtime"), "{unasked}");
 }
