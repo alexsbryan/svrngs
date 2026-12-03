@@ -15,12 +15,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::card::{Ask, Card, HealthTest, Service};
+use crate::kept::{self, Places};
 use crate::podman::{Podman, PodmanError};
+use crate::rules::{First, Rules};
+use crate::systemd::SystemdUser;
 #[cfg(any(target_os = "linux", test))]
 use crate::{
-    kept,
-    kept::{KeptError, Places},
-    systemd::SystemdUser,
+    kept::KeptError,
     unit::{OOM_SCORE, SLICE, SLICE_WEIGHT},
 };
 
@@ -48,6 +49,11 @@ pub enum RunError {
     },
     #[error("{path}: {why}")]
     File { path: PathBuf, why: String },
+    /// Its rules could not be read, or its card asks for more than they
+    /// give, in the words of what refused (kept.rs `rules_of`, rules.rs
+    /// `fits`): nothing was started.
+    #[error("{0}")]
+    Rules(String),
     #[error(
         "{snapshot}: another version of its card wrote it ({wrote}), and this is {runs}; a copy is started only by the version that wrote it"
     )]
@@ -135,9 +141,9 @@ pub struct App<'a> {
     podman: &'a Podman,
     card: &'a Card,
     name: Name,
-    /// The user manager and places the slice's file is put right through,
-    /// when they are not this account's own ([`App::in_account`]).
-    #[cfg(any(target_os = "linux", test))]
+    /// The user manager the slice's file is put right through, and the
+    /// places its rules are read from, when they are not this account's
+    /// own ([`App::in_account`]).
     account: Option<(SystemdUser, Places)>,
 }
 
@@ -195,17 +201,49 @@ impl<'a> App<'a> {
             podman,
             card,
             name,
-            #[cfg(any(target_os = "linux", test))]
             account: None,
         }
     }
 
-    /// The same app, its slice's file put right through `systemd` and
-    /// `places` in place of this account's own: a test's stand-ins.
-    #[cfg(any(target_os = "linux", test))]
+    /// The same app, its slice's file put right through `systemd` and its
+    /// rules read from `places`, in place of this account's own: a test's
+    /// stand-ins.
     pub fn in_account(mut self, systemd: SystemdUser, places: Places) -> App<'a> {
         self.account = Some((systemd, places));
         self
+    }
+
+    /// The rules its person set for the pod of this name, whoever starts
+    /// it: a kept card's unit, Give for a group, an author's check. One
+    /// reader, here, so nothing that starts a pod can forget them: the
+    /// file beside a kept card's card, `<Keeper's folder>/<name>/rules.json`
+    /// (kept.rs `rules_of`), which `svrngs-keeper rules <name>` writes for
+    /// an app Keeper keeps no card for too. Keeper's folder is found as
+    /// its command finds it, from this process's `HOME` and
+    /// `XDG_DATA_HOME` ([`Places::here`]). No file is the defaults; one
+    /// that cannot be read refuses the start. With no `HOME` there is no
+    /// folder a rule could have been written in, and the defaults stand.
+    ///
+    /// Unix's: Keeper writes nothing on Windows yet (kept.rs `private`),
+    /// so there are no rules to read there.
+    fn rules(&self) -> Result<Rules, RunError> {
+        let places = match &self.account {
+            Some((_, places)) => Ok(places.clone()),
+            None => Places::here(),
+        };
+        let rules = match places {
+            Ok(places) if cfg!(unix) => kept::rules_of(&places, &self.name).and_then(|rules| {
+                rules.fits(self.name.as_str(), self.card)?;
+                Ok(rules)
+            }),
+            Ok(_) | Err(_) => Ok(Rules::default()),
+        };
+        tracing::debug!(
+            app = self.name.as_str(),
+            ?rules,
+            "start: the rules its pod is made under"
+        );
+        rules.map_err(|why| RunError::Rules(why.to_string()))
     }
 
     /// The slice a pod started on this computer is made in, with every
@@ -232,9 +270,15 @@ impl<'a> App<'a> {
     /// through this too.
     ///
     /// Linux's alone: on a Mac the containers run in Podman's machine,
-    /// which has no such slice.
+    /// which has no such slice. And only while its person is first
+    /// (`first`, of its rules): turned off for this pod, it is made where
+    /// Podman puts it, by their choice, and nothing is asked or said.
     #[cfg(any(target_os = "linux", test))]
-    fn slice(&self) -> Option<&'static str> {
+    fn slice(&self, first: First) -> Option<&'static str> {
+        if first == First::Off {
+            tracing::debug!(app = self.name.as_str(), "start: its person is not first, so no slice");
+            return None;
+        }
         let asked = self.podman.run(&["info", "--format", "{{.Host.CgroupManager}}"]);
         let slice = match asked {
             Ok(said) if said == "systemd" => match &self.account {
@@ -315,6 +359,8 @@ impl<'a> App<'a> {
             return Err(RunError::Native(self.card.title.clone()));
         }
         let (name, door) = (self.name.as_str(), self.card.door);
+        // Before anything is made: rules that cannot be read start nothing.
+        let rules = self.rules()?;
         for v in &self.card.volumes {
             let v = self.volume(v);
             if !self.podman.answers(&["volume", "exists", &v])? {
@@ -337,14 +383,27 @@ impl<'a> App<'a> {
             pod.extend(["--label".into(), format!("{OWNER}={owner}")]);
         }
         #[cfg(any(target_os = "linux", test))]
-        if let Some(slice) = self.slice() {
+        if let Some(slice) = self.slice(rules.first) {
             pod.extend(["--cgroup-parent".into(), slice.into()]);
+        }
+        // The most the whole pod may take, where its person set one, on
+        // any system: on a Mac it bounds the pod inside Podman's machine.
+        // A pod's bounds are fixed when it is made, so a changed rule
+        // reaches it at its next start. Memory with no swap, as a unit's
+        // (unit.rs `most`, with the run): Podman counts `--memory-swap` as
+        // memory and swap together, so the same number leaves none.
+        if let Some(cores) = rules.cores {
+            pod.extend(["--cpus".into(), cores.to_string()]);
+        }
+        if let Some(memory) = rules.memory {
+            let bytes = memory.bytes().to_string();
+            pod.extend(["--memory".into(), bytes.clone(), "--memory-swap".into(), bytes]);
         }
         let id = self.podman.run(&pod.iter().map(String::as_str).collect::<Vec<_>>())?;
         let id = owner.map(|_| object_id(id)).transpose()?;
         let mut containers = Vec::new();
         for s in &self.card.services {
-            let args = self.run_args(id.as_deref().unwrap_or(name), s, agreed);
+            let args = self.run_args(id.as_deref().unwrap_or(name), s, agreed, rules.first);
             let container = self.podman.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
             if owner.is_some() {
                 containers.push(object_id(container)?);
@@ -354,7 +413,11 @@ impl<'a> App<'a> {
         Ok(containers)
     }
 
-    fn run_args(&self, pod: &str, s: &Service, agreed: &Agreed) -> Vec<String> {
+    #[cfg_attr(
+        not(any(target_os = "linux", test)),
+        expect(unused_variables, reason = "who is first reaches a container on Linux alone")
+    )]
+    fn run_args(&self, pod: &str, s: &Service, agreed: &Agreed, first: First) -> Vec<String> {
         let mut a: Vec<String> = ["run", "--detach", "--pod", pod, "--name", &self.container(s)]
             .map(String::from)
             .into();
@@ -402,9 +465,12 @@ impl<'a> App<'a> {
         // (podman-run(1), --oom-score-adj). The runtime writes it for the
         // container's process, so no cgroup manager has a say. Linux's
         // alone, as `slice` is: a Mac's containers run in Podman's machine,
-        // whose kernel is not the one their person works on.
+        // whose kernel is not the one their person works on. And only
+        // while its person is first, as its unit's lines are.
         #[cfg(any(target_os = "linux", test))]
-        a.extend(["--oom-score-adj".into(), OOM_SCORE.into()]);
+        if first == First::On {
+            a.extend(["--oom-score-adj".into(), OOM_SCORE.into()]);
+        }
         if let Some(u) = &s.user {
             a.extend(["--user".into(), u.clone()]);
         }

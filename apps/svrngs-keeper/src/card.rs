@@ -818,7 +818,7 @@ pub fn duration(v: &Value, at: &str) -> Result<Duration, Refused> {
 }
 
 /// Compose's byte sizes: `512m`, `2g`, `1024k`, `1073741824`.
-fn bytes(v: &Value, at: &str) -> Result<u64, Refused> {
+pub(crate) fn bytes(v: &Value, at: &str) -> Result<u64, Refused> {
     if let Some(n) = v.as_u64() {
         return Ok(n);
     }
@@ -832,7 +832,7 @@ fn bytes(v: &Value, at: &str) -> Result<u64, Refused> {
         "g" => 1 << 30,
         _ => return refuse(at, format!("{s} is not a size such as 512m or 2g")),
     };
-    n.parse::<u64>()
-        .map(|n| n * scale)
-        .map_or_else(|_| refuse(at, format!("{s} is not a size such as 512m or 2g")), Ok)
+    // A size past what a u64 counts is no size: refused, not wrapped.
+    let size = n.parse::<u64>().ok().and_then(|n| n.checked_mul(scale));
+    size.map_or_else(|| refuse(at, format!("{s} is not a size such as 512m or 2g")), Ok)
 }

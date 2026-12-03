@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
-use super::{Agreed, App, Name, OWNER, Outside};
+use super::{Agreed, App, Name, OWNER, Outside, RunError};
 use crate::card::Card;
 use crate::kept::Places;
 use crate::podman::{Podman, Runs};
@@ -74,23 +74,40 @@ fn account(home: &Path) -> (SystemdUser, Places) {
     (SystemdUser::at(systemctl, "true"), places)
 }
 
-/// What a start asks of Podman's cgroup manager and the pod it makes, on
-/// the computer in `home`, then what it asked of the user manager.
-fn started(manager: Manager, home: &Path, start: impl FnOnce(&App)) -> (Vec<String>, Vec<String>) {
+/// Everything a start of `card` as `recipes` tells Podman on the computer
+/// in `home`, then what it asked of the user manager, and what it gave.
+fn all<T>(manager: Manager, home: &Path, card: &str, start: impl FnOnce(&App) -> T) -> (Vec<String>, Vec<String>, T) {
     let (calls, called) = mpsc::channel();
     let (systemd, places) = account(home);
     let podman = Podman::by(Arc::new(Recorded(calls, manager, places.units.join("kept.slice"))));
-    let card = Card::parse(RECIPES).unwrap();
+    let card = Card::parse(card).unwrap();
     let app = App::new(&podman, &card, Name::new("recipes").unwrap());
-    start(&app.in_account(systemd, places));
-    let about = |c: &String| c.starts_with("info ") || c.starts_with("pod create ");
+    let gave = start(&app.in_account(systemd, places));
     let log = home.join("systemctl.log");
     let asked = std::fs::read_to_string(&log).unwrap_or_default();
     let _ = std::fs::remove_file(log);
     (
-        called.try_iter().filter(about).collect(),
+        called.try_iter().collect(),
         asked.lines().map(str::to_string).collect(),
+        gave,
     )
+}
+
+/// What a start asks of Podman's cgroup manager and the pod it makes, on
+/// the computer in `home`, then what it asked of the user manager.
+fn started(manager: Manager, home: &Path, start: impl FnOnce(&App)) -> (Vec<String>, Vec<String>) {
+    let (podman, systemd, ()) = all(manager, home, RECIPES, start);
+    let about = |c: &String| c.starts_with("info ") || c.starts_with("pod create ");
+    (podman.into_iter().filter(about).collect(), systemd)
+}
+
+/// The rules set for `recipes` on the computer in `home`, as
+/// `svrngs-keeper rules recipes` leaves them: beside where its card would
+/// be, whether or not Keeper keeps one.
+fn ruled(home: &Path, rules: &str) {
+    let dir = home.join("data/recipes");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("rules.json"), rules).unwrap();
 }
 
 /// Give's start and the author's check's, and a kept card's.
@@ -197,6 +214,100 @@ fn a_slice_without_its_weight_after_a_reload_holds_no_pod() {
         assert!(!podman[1].contains("--cgroup-parent"), "{podman:?}");
         assert_eq!(systemd, [WEIGHT, RELOAD, WEIGHT]);
     }
+}
+
+/// A pod is made under the rules set for its name, whoever starts it: an
+/// app Give keeps for a group, which has no card of Keeper's, as much as a
+/// kept card. Its person not first, it has no slice and no score, and
+/// neither Podman's cgroup manager nor the user manager is asked; the most
+/// cores and memory bound the pod, memory with no swap, beside the slice.
+#[test]
+fn a_pod_is_made_under_the_rules_set_for_its_name_whoever_starts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    for (who, start) in [("given", given as fn(&App)), ("kept", kept)] {
+        let pod = |calls: &[String]| {
+            let made: Vec<&String> = calls.iter().filter(|c| c.starts_with("pod create ")).collect();
+            let runs: Vec<&String> = calls.iter().filter(|c| c.starts_with("run ")).collect();
+            assert_eq!((made.len(), runs.len()), (1, 1), "{who}: {calls:?}");
+            (made[0].clone(), runs[0].clone())
+        };
+        let home = dir.path().join(who).join("evenly");
+        ruled(&home, "{\"first\":\"off\"}");
+        let (podman, systemd, ()) = all(Ok("systemd"), &home, RECIPES, start);
+        let (made, run) = pod(&podman);
+        assert!(!made.contains("--cgroup-parent"), "{who}: {made}");
+        assert!(!run.contains("--oom-score-adj"), "{who}: {run}");
+        assert!(!podman.iter().any(|c| c == ASKED), "{who}: {podman:?}");
+        assert!(systemd.is_empty(), "{who}: {systemd:?}");
+        assert!(!home.join("units").exists(), "{who}: a slice's file");
+
+        let home = dir.path().join(who).join("bounded");
+        ruled(&home, "{\"cores\":0.5,\"memory\":2147483648}");
+        let (podman, _, ()) = all(Ok("systemd"), &home, RECIPES, start);
+        let (made, run) = pod(&podman);
+        assert!(
+            made.contains(&format!(
+                "{IN_SLICE} --cpus 0.5 --memory 2147483648 --memory-swap 2147483648"
+            )),
+            "{who}: {made}"
+        );
+        assert!(run.contains(" --oom-score-adj 1000 "), "{who}: {run}");
+        // Under a manager that makes no slice the bounds are the pod's all
+        // the same: they are its person's word, not the slice's.
+        let (podman, _, ()) = all(Ok("cgroupfs"), &home, RECIPES, start);
+        let (made, _) = pod(&podman);
+        assert!(
+            made.contains(" --cpus 0.5 --memory 2147483648 --memory-swap 2147483648")
+                && !made.contains("--cgroup-parent"),
+            "{who}: {made}"
+        );
+    }
+}
+
+/// Rules that are there and cannot be read start nothing, and neither does
+/// a card that asks for more memory than its rules give: Podman is told
+/// nothing at all, and the refusal says the file, or both sizes.
+#[test]
+fn rules_that_cannot_be_read_or_met_start_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let asking = RECIPES.replace(
+        "    ports: [80:80/tcp]\n",
+        "    ports: [80:80/tcp]\n    mem_limit: 1g\n",
+    );
+    assert_ne!(asking, RECIPES);
+    let cases = [
+        ("unknown", "{\"gpu\":1}", RECIPES, "unknown field `gpu`"),
+        ("not rules", "[]", RECIPES, "could not be read"),
+        ("empty", "", RECIPES, "could not be read"),
+        (
+            "smaller",
+            "{\"memory\":536870912}",
+            &asking,
+            "web asks for 1g of memory in its card (mem_limit), and the most memory set for all of recipes is 512m",
+        ),
+    ];
+    for (case, rules, card, why) in cases {
+        let home = dir.path().join(case);
+        ruled(&home, rules);
+        let (podman, systemd, refused) = all(Ok("systemd"), &home, card, |app| {
+            app.start(8101, &Agreed::to(&[])).unwrap_err()
+        });
+        assert!(matches!(refused, RunError::Rules(_)), "{case}: {refused:?}");
+        assert!(refused.to_string().contains(why), "{case}: {refused}");
+        assert!(
+            podman.is_empty() && systemd.is_empty(),
+            "{case}: {podman:?} {systemd:?}"
+        );
+    }
+    // The same card under rules that give it room starts.
+    let home = dir.path().join("room");
+    ruled(&home, "{\"memory\":1073741824}");
+    let (podman, _, ()) = all(Ok("systemd"), &home, &asking, given);
+    assert!(
+        podman
+            .iter()
+            .any(|c| c.starts_with("run ") && c.contains(" --memory 1073741824 "))
+    );
 }
 
 /// A pod made outside the slice is said, with why.

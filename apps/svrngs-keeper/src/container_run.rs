@@ -9,6 +9,7 @@ use svrngs_keeper::{
     kept::{self, Kept, Places},
     machine,
     podman::Podman,
+    rules::First,
     runtime::{App, Health, Name},
     systemd::SystemdUser,
     unit,
@@ -37,7 +38,20 @@ pub fn install(systemd: &SystemdUser, places: &Places, card: &Card, name: Name) 
             .context("the service needs an absolute UTF-8 path without control characters")
     }
     let owner = std::fs::read_to_string("/proc/sys/kernel/random/uuid")?;
-    let content = unit::container(&name, card, unit_word(&program)?, unit_word(&path)?, owner.trim());
+    // Rules set under this name before, by a keep since removed or for an
+    // app given under it, are its person's still: the unit is rendered
+    // from the card and them, and a card that asks for more memory than
+    // they give is refused before anything is written.
+    let rules = kept::rules_of(places, &name)?;
+    rules.fits(name.as_str(), card)?;
+    let content = unit::container(
+        &name,
+        card,
+        unit_word(&program)?,
+        unit_word(&path)?,
+        owner.trim(),
+        &rules,
+    );
     Ok(kept::install(
         systemd,
         places,
@@ -45,6 +59,7 @@ pub fn install(systemd: &SystemdUser, places: &Places, card: &Card, name: Name) 
         name,
         || kept::boot(systemd, super::terminal),
         &content,
+        rules.first,
     )?)
 }
 
@@ -77,7 +92,7 @@ pub fn serve(args: &[&str]) -> anyhow::Result<()> {
         podman.run(&["info", "--format", "{{.Host.Security.Rootless}}"])? == "true",
         "The service needs rootless Podman."
     );
-    let app = App::new(&podman, &card, name);
+    let app = App::new(&podman, &card, name.clone());
     // Stop and launch cannot interleave, and the lock is not held while waiting.
     let lock = std::fs::File::create(path.with_extension("lock"))?;
     lock.lock()?;
@@ -88,8 +103,13 @@ pub fn serve(args: &[&str]) -> anyhow::Result<()> {
     // The slice this unit runs in, its file put right: systemd starts this
     // at a boot and after a crash, with no keep, start or restart of
     // Keeper's before it to do so. The start below asks again for the
-    // pod's sake, only where Podman can make the pod in the slice.
-    kept::slice_here()?;
+    // pod's sake, only where Podman can make the pod in the slice. Not for
+    // a card whose person is not first: its unit names no slice.
+    let first = kept::rules_of(&Places::here()?, &name)?.first;
+    tracing::debug!(?first, "serve-card: whether its unit runs in the slice");
+    if first == First::On {
+        kept::slice_here()?;
+    }
     machine::ensure(&podman, &card)?;
     app.pull()?;
     let containers = app.start_owned(card.door.port, owner)?;

@@ -9,6 +9,7 @@
 //! here, so nothing in it reads as a specifier, a variable or another word.
 
 use crate::card::{Card, Native};
+use crate::rules::{First, Rules};
 use crate::runtime::Name;
 use crate::systemd::escape_specifiers;
 
@@ -51,20 +52,56 @@ pub const SLICE: &str = "kept.slice";
 pub const OOM_SCORE: &str = "1000";
 
 /// The lines that put a kept unit behind its person's own work: the slice
-/// for the processor and the disk, [`OOM_SCORE`] for memory.
-fn first() -> String {
-    format!(
-        "Slice={SLICE}\n\
-         # If this computer runs short of memory, this goes first, and whole.\n\
-         OOMScoreAdjust={OOM_SCORE}\n\
-         OOMPolicy=kill\n"
-    )
+/// for the processor and the disk, [`OOM_SCORE`] for memory. None of them
+/// once its person turns that off for it ([`First::Off`]): it competes
+/// evenly, as every kept unit did before there was a slice, which is also
+/// how an older Keeper's unit is told (kept.rs `saved_unit`).
+fn first(first: First) -> String {
+    match first {
+        First::Off => String::new(),
+        First::On => format!(
+            "Slice={SLICE}\n\
+             # If this computer runs short of memory, this goes first, and whole.\n\
+             OOMScoreAdjust={OOM_SCORE}\n\
+             OOMPolicy=kill\n"
+        ),
+    }
 }
 
-/// A unit as Keeper wrote it before it put what it keeps behind its
-/// person's own work: an older Keeper's unit, for kept.rs `saved_unit`.
-pub fn before_first(unit: &str) -> String {
-    unit.replace(&first(), "")
+/// The most a native program may take, where its person set one
+/// (`svrngs-keeper rules`): cores as systemd's `CPUQuota=`, memory as
+/// `MemoryMax=` with no swap. A container card's are its pod's
+/// (runtime.rs `launch`), not its unit's: the unit holds only the wrapper
+/// that waits on the pod.
+///
+/// A changed quota needs no restart. Fedora, 2026-12-03, a spinner in a
+/// user unit, its file rewritten from 50% to 20%:
+///
+/// ```text
+/// file rewritten to 20%, no reload yet: used 50% of a core; pid 866822; CPUQuotaPerSecUSec=500ms CPUWeight=1 IOWeight=1
+/// after daemon-reload, no restart: used 20% of a core; pid 866822; CPUQuotaPerSecUSec=200ms CPUWeight=1 IOWeight=1
+/// ```
+///
+/// `MemorySwapMax=0`, since a size with swap behind it stops nothing
+/// early. Omarchy 4.5 VM, 2026-12-03, 20 GB of swap, a shared program
+/// growing until something stops it, bounded with no swap and unbounded:
+///
+/// ```text
+/// slice held to half of memory, no swap, run 1 | first death after 11.7 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 0.2 s
+/// kept.slice as built today, run 1 | first death after 85.8 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 1.5 s
+/// ```
+fn most(name: &str, rules: &Rules) -> String {
+    let mut lines = String::new();
+    if rules.cores.is_some() || rules.memory.is_some() {
+        lines += &format!("# The most it may take, set by its person: svrngs-keeper rules {name}\n");
+    }
+    if let Some(cores) = rules.cores {
+        lines += &format!("CPUQuota={}%\n", cores.percent());
+    }
+    if let Some(memory) = rules.memory {
+        lines += &format!("MemoryMax={}\nMemorySwapMax=0\n", memory.bytes());
+    }
+    lines
 }
 
 /// The weight [`SLICE`] has on the processor and the disk: 1, the least
@@ -96,7 +133,7 @@ pub const SLICE_FILE: &str = concat!(
 );
 
 /// The unit file for `card`, kept under `name`.
-pub fn native(name: &Name, card: &Card, native: &Native) -> String {
+pub fn native(name: &Name, card: &Card, native: &Native, rules: &Rules) -> String {
     let name = name.as_str();
     let mut words: Vec<String> = native.command.iter().map(|w| word(w)).collect();
     // `@`: the word after the program is the first argument it is given,
@@ -110,11 +147,19 @@ pub fn native(name: &Name, card: &Card, native: &Native) -> String {
     if !native.environment.is_empty() {
         service += &format!("PassEnvironment={}\n", native.environment.join(" "));
     }
-    render(name, &card.version, &service)
+    render(
+        name,
+        &card.version,
+        &(first(rules.first) + &most(name, rules) + &service),
+    )
 }
 
-#[cfg(target_os = "linux")]
-pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &str) -> String {
+/// The unit file for a card of images, kept under `name`: this program
+/// (`program`) started as `serve-card`, which makes the card's pod and
+/// waits on it. `owner` labels the pod as this setup's. Of `rules` the
+/// unit holds only whether its person is first; the pod takes all three
+/// from the file itself when it is made (runtime.rs `launch`).
+pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &str, rules: &Rules) -> String {
     let name = name.as_str();
     let call = format!(
         "{} serve-card {name} {} {owner} {}",
@@ -128,11 +173,24 @@ pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &st
     // Clean up before the restart delay, since Stop can cancel the next start.
     let service =
         format!("Type=exec\nKillMode=process\nExecStart={call}\nExecStop={call} --stop\nExecStopPost={call} --stop\n");
-    render(name, &card.version, &service)
+    render(name, &card.version, &(first(rules.first) + &service))
+}
+
+/// The owner a container card's unit labels its pod with, read back from
+/// the unit [`container`] wrote: the word after the card's path. A unit
+/// rendered again for a rule must keep it, or its next start would find
+/// the pod another setup's and leave it alone.
+pub fn owner(unit: &str) -> Option<String> {
+    let exec = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
+    let words = shlex::split(exec)?;
+    let [_, serve, _, _, owner, _] = &words[..] else {
+        return None;
+    };
+    let plain = !owner.is_empty() && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    (serve == "serve-card" && plain).then(|| owner.clone())
 }
 
 fn render(name: &str, version: &str, service: &str) -> String {
-    let first = first();
     format!(
         "# svrngs-keeper keeps {name} from its card, version {version}.\n\
          # svrngs-keeper keep writes this file again: change the card, not this file.\n\
@@ -143,7 +201,7 @@ fn render(name: &str, version: &str, service: &str) -> String {
          \n\
          [Service]\n\
          Nice=10\n\
-         {first}{service}Restart=on-failure\n\
+         {service}Restart=on-failure\n\
              RestartSec=2\n\
              # A program that dies of the SIGTERM a stop sends may exit 143: a stop.\n\
              SuccessExitStatus=143\n\

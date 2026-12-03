@@ -291,6 +291,7 @@ impl Agent {
                     running: Running::Stopped,
                     starts,
                     restarts: 0,
+                    stopped: None,
                 },
                 None,
             ));
@@ -313,6 +314,8 @@ impl Agent {
                 running,
                 starts: Starts::AtLogin,
                 restarts: runs.saturating_sub(1),
+                // launchd keeps no account of why a job last ended.
+                stopped: None,
             },
             pid.filter(|_| state == "running"),
         ))

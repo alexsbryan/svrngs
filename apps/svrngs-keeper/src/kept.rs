@@ -13,9 +13,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::card::{Card, Refused};
+use crate::podman::Podman;
+use crate::rules::{Change, First, Refusal, Rules, Under};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
-use crate::unit::{SLICE, SLICE_FILE, SLICE_WEIGHT, before_first, native, unit_name};
+use crate::unit::{self, SLICE, SLICE_FILE, SLICE_WEIGHT, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
@@ -42,6 +44,27 @@ pub enum KeptError {
         weight = SLICE_WEIGHT
     )]
     Slice { said: String },
+    #[error("{0}")]
+    Rule(#[from] Refusal),
+    /// A rules file that is there and not read is never the defaults.
+    #[error(
+        "{path} holds {name}'s rules and could not be read ({why}), so nothing was started or changed: \
+         rules are never guessed. Put the file right, or delete it to go back to the defaults."
+    )]
+    Rules { name: String, path: PathBuf, why: String },
+    #[error(
+        "svrngs-keeper keeps no program named {0} here, and Podman runs no app under that name, so there are no \
+         rules to read or set. svrngs-keeper list shows what is kept; an app given to a group can have rules \
+         once it has started."
+    )]
+    Unknown(String),
+    #[error(
+        "svrngs-keeper keeps no program named {name} here, and Podman could not be asked whether it runs an app \
+         under that name ({why}), so nothing was read or set."
+    )]
+    Unasked { name: String, why: String },
+    #[error("HOME is not set, so Keeper's folders are not known")]
+    NoHome,
     #[cfg(target_os = "macos")]
     #[error("{0}")]
     Manager(String),
@@ -78,6 +101,25 @@ impl Places {
         }
     }
 
+    /// For whoever runs this, from their environment: where the command
+    /// keeps its cards, and where a pod started by anything that links
+    /// this library (Give, for a group) finds the same folders.
+    pub fn here() -> Result<Places, KeptError> {
+        let home = std::env::var_os("HOME").map(PathBuf::from).ok_or(KeptError::NoHome)?;
+        let var = |k: &str| std::env::var(k).ok();
+        let places = Places::of(
+            &home,
+            var("XDG_DATA_HOME").as_deref(),
+            var("XDG_CONFIG_HOME").as_deref(),
+        );
+        #[cfg(target_os = "macos")]
+        let places = Places {
+            units: home.join("Library/LaunchAgents"),
+            ..places
+        };
+        Ok(places)
+    }
+
     /// The folder a card kept under `name` lives in.
     pub fn card_dir(&self, name: &Name) -> PathBuf {
         self.data.join(name.as_str())
@@ -85,6 +127,12 @@ impl Places {
 
     fn card_path(&self, name: &Name) -> PathBuf {
         self.card_dir(name).join("compose.yaml")
+    }
+
+    /// The rules of the program or pod named `name`, beside its card if
+    /// Keeper keeps one: only what its person set ([`rules_of`]).
+    pub fn rules_path(&self, name: &Name) -> PathBuf {
+        self.card_dir(name).join(RULES)
     }
 
     pub fn unit_path(&self, name: &Name) -> PathBuf {
@@ -112,12 +160,25 @@ impl Places {
     /// Undo what a Run's `store` did once its program was not verified:
     /// a card kept here new goes, with its folder; one that replaced
     /// another gives that one back. Its unit or agent is the caller's to
-    /// remove first.
+    /// remove first. Rules set under the name before this Run stay, with
+    /// the folder that holds them: they were its person's, not the Run's.
     pub fn forget(&self, name: &Name, stored: &Stored) -> Result<(), KeptError> {
         let dir = self.card_dir(name);
-        tracing::debug!(name = name.as_str(), ?stored, "kept: an unverified Run's card undone");
+        let rules = regular_text(&self.rules_path(name))?;
+        tracing::debug!(
+            name = name.as_str(),
+            ?stored,
+            rules = rules.is_some(),
+            "kept: an unverified Run's card undone"
+        );
         match stored {
-            Stored::New => std::fs::remove_dir_all(&dir).map_err(file(&dir)),
+            Stored::New => {
+                std::fs::remove_dir_all(&dir).map_err(file(&dir))?;
+                match rules {
+                    Some(rules) => rules_write(self, name, &rules),
+                    None => Ok(()),
+                }
+            }
             Stored::Changed { previous, .. } => std::fs::rename(previous, self.card_path(name)).map_err(file(previous)),
             Stored::Same => Ok(()),
         }
@@ -167,6 +228,9 @@ pub fn private(_path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
 pub fn private_dir(_dir: &Path) -> std::io::Result<()> {
     Err(not_here())
 }
+
+/// The file a program's rules are kept in ([`Places::rules_path`]).
+const RULES: &str = "rules.json";
 
 /// What `keep` did with the card it was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -300,10 +364,15 @@ pub fn keep_card(
         tracing::debug!(title = card.title, "refused: not a native card");
         return Err(KeptError::NotNative(card.title.clone()));
     };
-    let content = native(&name, card, program);
-    install(systemd, places, card, name, boot, &content)
+    // A card kept again, its author's next, keeps the rules its person set.
+    let rules = rules_of(places, &name)?;
+    let content = native(&name, card, program, &rules);
+    install(systemd, places, card, name, boot, &content, rules.first)
 }
 
+/// Store `card` and write, enable and start its unit, `content`, rendered
+/// from the card and its rules; `first` is those rules' own, which says
+/// whether the unit runs in the slice.
 pub fn install(
     systemd: &SystemdUser,
     places: &Places,
@@ -311,6 +380,7 @@ pub fn install(
     name: Name,
     boot: impl FnOnce() -> Boot,
     content: &str,
+    first: First,
 ) -> Result<Kept, KeptError> {
     let (unit, unit_path) = (unit_name(&name), places.unit_path(&name));
     let unit_before = regular_text(&unit_path)?;
@@ -323,13 +393,11 @@ pub fn install(
         )));
     }
     // Before anything is asked of its person or written of the card: a
-    // slice without its weight keeps nothing.
-    slice_read(systemd, places)?;
+    // slice without its weight keeps nothing that would run in it.
+    slice_for(systemd, places, &name, first)?;
     let boot = boot();
     let stored = store(places, card, &name)?;
-    let seal = places.card_dir(&name).join("unit.hash");
-    regular_text(&seal)?;
-    private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))?;
+    seal(places, &name, content)?;
     let user_unit = UserUnit {
         name: &unit,
         path: &unit_path,
@@ -362,6 +430,14 @@ pub fn install(
         port: card.door.port,
         stored,
     })
+}
+
+/// The seal on a unit Keeper wrote, beside its card: a hash of the unit's
+/// text, by which [`saved_unit`] knows a unit as its own.
+fn seal(places: &Places, name: &Name, content: &str) -> Result<(), KeptError> {
+    let seal = places.card_dir(name).join("unit.hash");
+    regular_text(&seal)?;
+    private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))
 }
 
 fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError> {
@@ -449,6 +525,17 @@ pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptErro
     unreachable!("the second answer returns")
 }
 
+/// [`slice_read`] for a program whose person is first, which is every one
+/// with nothing set; none for one whose person turned that off, since its
+/// unit names no slice and a slice out of order is no reason to refuse it.
+fn slice_for(systemd: &SystemdUser, places: &Places, name: &Name, first: First) -> Result<(), KeptError> {
+    tracing::debug!(name = name.as_str(), ?first, "kept: whether it runs in the slice");
+    match first {
+        First::On => slice_read(systemd, places),
+        First::Off => Ok(()),
+    }
+}
+
 /// [`slice_read`] for whoever runs this, through their own user manager
 /// and the units folder their environment names. A kept container card
 /// asks it each time its unit starts (`serve-card`), since systemd starts
@@ -456,10 +543,220 @@ pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptErro
 /// and every start of a pod asks it before the pod is made in the slice
 /// (runtime.rs `slice`), Give's too, which keeps no unit of its own.
 pub fn slice_here() -> Result<(), KeptError> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let home = home.ok_or_else(|| KeptError::Systemd("HOME is not set, so its units' folder is not known".into()))?;
-    let config = std::env::var("XDG_CONFIG_HOME").ok();
-    slice_read(&SystemdUser::system(), &Places::of(&home, None, config.as_deref()))
+    slice_read(&SystemdUser::system(), &Places::here()?)
+}
+
+/// The rules of the program or pod named `name`. No file is the defaults:
+/// nothing was set. A file that is there and cannot be read, or says a
+/// word that is no rule, is a refusal, never the defaults: its person set
+/// something, and a guess could give the program more than they did.
+pub fn rules_of(places: &Places, name: &Name) -> Result<Rules, KeptError> {
+    let path = places.rules_path(name);
+    let read = match regular_text(&path) {
+        Ok(None) => Ok(Rules::default()),
+        Ok(Some(text)) => Rules::read(&text),
+        Err(KeptError::File { why, .. }) => Err(why),
+        Err(other) => Err(other.to_string()),
+    };
+    tracing::debug!(name = name.as_str(), path = %path.display(), ?read, "kept: its rules, as kept");
+    read.map_err(|why| KeptError::Rules {
+        name: name.as_str().into(),
+        path,
+        why,
+    })
+}
+
+fn rules_write(places: &Places, name: &Name, rules: &str) -> Result<(), KeptError> {
+    let (dir, path) = (places.card_dir(name), places.rules_path(name));
+    private_dir(&places.data).map_err(file(&places.data))?;
+    private_dir(&dir).map_err(file(&dir))?;
+    private(&path, rules.as_bytes()).map_err(file(&path))
+}
+
+/// How a change of rules reached its program, a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Took {
+    /// Nothing was asked to change: its rules, as they are.
+    Read,
+    /// What was asked is what they were already: nothing was written.
+    Same,
+    /// It was running and was started again to take them.
+    Restarted,
+    /// It was running and took them as it runs, the same process.
+    Running,
+    /// It was not running, or is not Keeper's to start: at its next start.
+    NextStart,
+}
+
+/// What `rules` did for one name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ruled {
+    pub name: Name,
+    /// The unit of a program Keeper keeps; none for an app it does not.
+    pub unit: Option<String>,
+    pub rules: Rules,
+    pub took: Took,
+}
+
+/// Read, or change, the rules of a program Keeper keeps under `name`;
+/// `None` when it keeps none by that name ([`rules_given`] is next).
+///
+/// A change is written beside the card, then the unit is rendered again
+/// from the card and the rules and sealed, as a keep does, so whoever
+/// approved the unit sees that it changed. Whether it is started again
+/// follows what can take the change running: a native unit's cores and
+/// memory are read by systemd on its reload, the process left as it is
+/// (unit.rs `most`, with the run); a change of who is first moves it
+/// between slices, which only a start does; and a container card's pod
+/// has its bounds from when it is made. A program that is not running is
+/// never started for a rule. `keeper` is this program, which a container
+/// card's unit runs.
+pub fn rules_kept(
+    systemd: &SystemdUser,
+    places: &Places,
+    name: &str,
+    change: &Change,
+    keeper: &Path,
+) -> Result<Option<Ruled>, KeptError> {
+    let Ok(name) = Name::new(name) else {
+        return Ok(None);
+    };
+    let path = places.unit_path(&name);
+    let Some(text) = regular_text(&path)? else {
+        tracing::debug!(name = name.as_str(), "rules: no unit of Keeper's by that name");
+        return Ok(None);
+    };
+    saved_unit(places, &name, &text)?;
+    let unit = unit_name(&name);
+    let active = systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
+    let card_path = places.card_path(&name);
+    let card = Card::parse(&std::fs::read_to_string(&card_path).map_err(file(&card_path))?)?;
+    let before = rules_of(places, &name)?;
+    let done = |rules, took| {
+        tracing::debug!(name = name.as_str(), ?rules, ?took, "rules: a kept program's");
+        Ok(Some(Ruled {
+            name: name.clone(),
+            unit: Some(unit.clone()),
+            rules,
+            took,
+        }))
+    };
+    if change.is_empty() {
+        return done(before, Took::Read);
+    }
+    let runs = if card.native.is_some() { Under::Unit } else { Under::Pod };
+    let after = before.changed(change, name.as_str(), runs)?;
+    after.fits(name.as_str(), &card)?;
+    if after == before {
+        return done(before, Took::Same);
+    }
+    let running = matches!(active.as_str(), "active" | "activating" | "reloading");
+    let again = after.first != before.first || card.native.is_none();
+    tracing::debug!(
+        unit,
+        active,
+        running,
+        again,
+        "rules: whether it is started again to take them"
+    );
+    // Only a start here needs the slice, and it is asked before anything
+    // is written: a refusal leaves the rules and the unit as they were.
+    if running && again {
+        slice_for(systemd, places, &name, after.first)?;
+    }
+    let content = match &card.native {
+        Some(program) => native(&name, &card, program, &after),
+        None => {
+            let word = |p: &Path| {
+                p.to_str().map(str::to_owned).ok_or_else(|| KeptError::File {
+                    path: p.into(),
+                    why: "its path is not UTF-8".into(),
+                })
+            };
+            let owner = unit::owner(&text).ok_or_else(|| {
+                KeptError::Systemd(format!(
+                    "{unit} does not say which pod is its own, so it was left as it is: remove {} and run its card again",
+                    name.as_str()
+                ))
+            })?;
+            unit::container(&name, &card, &word(keeper)?, &word(&card_path)?, &owner, &after)
+        }
+    };
+    rules_write(places, &name, &after.text())?;
+    seal(places, &name, &content)?;
+    private(&path, content.as_bytes()).map_err(file(&path))?;
+    systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
+    systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
+    let took = match (running, again) {
+        (false, _) => Took::NextStart,
+        (true, false) => Took::Running,
+        (true, true) => {
+            systemd
+                .ctl(&["--user", "try-restart", &unit])
+                .map_err(KeptError::Systemd)?;
+            Took::Restarted
+        }
+    };
+    done(after, took)
+}
+
+/// Read, or change, the rules of an app Keeper keeps no card for: one
+/// something else starts through this library's runtime (Give, for a
+/// group), which reads the same file by the pod's name when it makes the
+/// pod (runtime.rs `launch`). Nothing is restarted: the app is not
+/// Keeper's to start, and takes them at its next start. A name that has
+/// neither rules here already nor a pod Podman knows is refused: a typo
+/// would otherwise write rules nothing reads. `runs` is how a pod runs on
+/// this computer ([`Under::Pod`], or [`Under::MachinePod`] on a Mac).
+pub fn rules_given(
+    podman: &Podman,
+    places: &Places,
+    name: &str,
+    change: &Change,
+    runs: Under,
+) -> Result<Ruled, KeptError> {
+    let name = Name::new(name).map_err(|_| KeptError::Unknown(name.into()))?;
+    let set = regular_text(&places.rules_path(&name))?.is_some();
+    let pod = if set {
+        Ok(true)
+    } else {
+        podman.answers(&["pod", "exists", name.as_str()])
+    };
+    tracing::debug!(
+        name = name.as_str(),
+        set,
+        ?pod,
+        "rules: an app Keeper keeps no card for"
+    );
+    match pod {
+        Ok(true) => {}
+        Ok(false) => return Err(KeptError::Unknown(name.as_str().into())),
+        Err(why) => {
+            return Err(KeptError::Unasked {
+                name: name.as_str().into(),
+                why: why.to_string(),
+            });
+        }
+    }
+    let before = rules_of(places, &name)?;
+    let done = |rules, took| {
+        tracing::debug!(name = name.as_str(), ?rules, ?took, "rules: a given app's");
+        Ok(Ruled {
+            name: name.clone(),
+            unit: None,
+            rules,
+            took,
+        })
+    };
+    if change.is_empty() {
+        return done(before, Took::Read);
+    }
+    let after = before.changed(change, name.as_str(), runs)?;
+    if after == before {
+        return done(before, Took::Same);
+    }
+    rules_write(places, &name, &after.text())?;
+    done(after, Took::NextStart)
 }
 
 fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
@@ -480,10 +777,15 @@ fn saved_unit(places: &Places, name: &Name, text: &str) -> Result<(), KeptError>
     let ours = match seal.as_deref() {
         Some(seal) => card.is_some() && seal == blake3::hash(text.as_bytes()).to_hex().as_str(),
         // An older native card can prove its exact generated fragment, as
-        // Keeper wrote it then: before the seal, so before the slice and
-        // what goes first for memory too.
+        // Keeper wrote it then: before the seal, so before the slice, what
+        // goes first for memory and any rule, which is how a unit whose
+        // person is not first reads today.
         None => card.and_then(|c| Card::parse(&c).ok()).is_some_and(|c| {
-            let older = |n| before_first(&native(name, &c, n)) == text;
+            let then = Rules {
+                first: First::Off,
+                ..Rules::default()
+            };
+            let older = |n| native(name, &c, n, &then) == text;
             c.native.as_ref().is_some_and(older)
         }),
     };
@@ -520,7 +822,7 @@ pub fn stop(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, 
 /// Start it, and at each boot again: `enable --now`.
 pub fn start(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, KeptError> {
     let (name, unit, active) = kept(systemd, places, name)?;
-    slice_read(systemd, places)?;
+    slice_for(systemd, places, &name, rules_of(places, &name)?.first)?;
     if active == "failed" {
         tracing::debug!(unit, "kept:start_reset_failed");
         systemd
@@ -538,7 +840,7 @@ pub fn start(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name,
 /// Restart a running unit. Only an explicit `start` undoes a stop.
 pub fn restart(systemd: &SystemdUser, places: &Places, name: &str) -> Result<Name, KeptError> {
     let (name, unit, _) = kept(systemd, places, name)?;
-    slice_read(systemd, places)?;
+    slice_for(systemd, places, &name, rules_of(places, &name)?.first)?;
     systemd
         .ctl(&["--user", "try-restart", &unit])
         .map_err(KeptError::Systemd)?;
@@ -583,12 +885,24 @@ pub enum Starts {
     ByHand,
 }
 
+/// Why a kept card's unit last stopped, where its owner says: a closed
+/// set, and absent where the owner keeps no account (launchd).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stopped {
+    /// systemd's `Result=oom-kill`: the kernel stopped it for memory, this
+    /// computer short of it or the program past the most its person set.
+    Memory,
+}
+
 /// A kept card's unit, as `systemctl --user show` reads it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Status {
     pub running: Running,
     pub starts: Starts,
     pub restarts: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Stopped>,
 }
 
 /// What `list` shows of one card in the data folder.
@@ -599,17 +913,13 @@ pub enum Row {
         name: String,
         port: u16,
         status: Status,
+        /// Only what its person set ([`Rules`]).
+        rules: Rules,
     },
     /// Its card stays and its unit was removed.
-    Removed {
-        name: String,
-        dir: PathBuf,
-    },
+    Removed { name: String, dir: PathBuf },
     /// Its card or its state could not be read, and why: no guess is shown.
-    Unread {
-        name: String,
-        why: String,
-    },
+    Unread { name: String, why: String },
 }
 
 /// The properties `status` reads.
@@ -654,10 +964,12 @@ pub fn status(show: &str, lingers: Result<bool, String>) -> Result<Status, Strin
     let restarts = get("NRestarts")
         .and_then(|n| n.parse().ok())
         .ok_or("systemd gave no NRestarts")?;
+    let stopped = (get("Result") == Some("oom-kill")).then_some(Stopped::Memory);
     Ok(Status {
         running,
         starts,
         restarts,
+        stopped,
     })
 }
 
@@ -714,11 +1026,16 @@ fn row(places: &Places, name: String, observe: &impl Fn(&Name) -> Result<Option<
         Ok(Err(why)) => return unread(why.to_string()),
         Err(why) => return unread(why.to_string()),
     };
+    let rules = match rules_of(places, &n) {
+        Ok(rules) => rules,
+        Err(why) => return unread(why.to_string()),
+    };
     match observe(&n) {
         Ok(Some(status)) => Row::Kept {
             name,
             port: card.door.port,
             status,
+            rules,
         },
         Ok(None) => Row::Removed { name, dir },
         Err(why) => unread(why),
@@ -728,12 +1045,25 @@ fn row(places: &Places, name: String, observe: &impl Fn(&Name) -> Result<Option<
 impl std::fmt::Display for Row {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Row::Kept { name, port, status } => {
+            Row::Kept {
+                name,
+                port,
+                status,
+                rules,
+            } => {
+                let short = match (rules.first, rules.memory) {
+                    (_, Some(most)) => {
+                        format!("it ran out of memory, at the {most} you set or with this computer short")
+                    }
+                    (First::On, None) => "this computer ran short of memory, and what you share goes first".into(),
+                    (First::Off, None) => "this computer ran short of memory".into(),
+                };
                 let running = match &status.running {
                     Running::Since(Some(at)) => format!("running since {at}"),
                     Running::Since(None) => "running".into(),
                     Running::Starting => "starting".into(),
                     Running::Stopped => "stopped".into(),
+                    Running::Failed(_) if status.stopped == Some(Stopped::Memory) => format!("stopped: {short}"),
                     Running::Failed(r) if r == "start-limit-hit" => "keeps stopping, so it was left stopped".into(),
                     Running::Failed(r) => format!("stopped: it failed ({r})"),
                 };
@@ -750,7 +1080,17 @@ impl std::fmt::Display for Row {
                     "{name}   {running} · {starts} · {} restart{} · port {port}",
                     status.restarts,
                     if status.restarts == 1 { "" } else { "s" }
-                )
+                )?;
+                if rules.first == First::Off {
+                    write!(f, " · not behind your own work")?;
+                }
+                if let Some(cores) = rules.cores {
+                    write!(f, " · at most {cores} cores")?;
+                }
+                if let Some(memory) = rules.memory {
+                    write!(f, " · at most {memory} of memory")?;
+                }
+                Ok(())
             }
             Row::Removed { name, dir } => write!(
                 f,

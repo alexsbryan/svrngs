@@ -3,8 +3,9 @@
 //! ([`card`]), the runtime that keeps one in rootless podman ([`runtime`],
 //! over [`podman`]'s command line and, on a Mac, its [`machine`]), and the
 //! author's [`check`] of a card; the checks on what a person gives to keep
-//! running ([`given`]); the user unit [`systemd`] keeps one in; and
-//! which program holds a port here ([`promote`]).
+//! running ([`given`]); the user unit [`systemd`] keeps one in; what its
+//! person lets a program take of this computer ([`rules`]); and which
+//! program holds a port here ([`promote`]).
 //! It knows no group and names no svrngs type: Give's keeper asks it to run
 //! the group's app.
 #![deny(unsafe_code)]
@@ -20,6 +21,7 @@ pub mod launchd;
 pub mod machine;
 pub mod podman;
 pub mod promote;
+pub mod rules;
 pub mod runtime;
 pub mod unit;
 // Forked from commonwealth-ai's host-kit, whose rustfmt policy is stock and

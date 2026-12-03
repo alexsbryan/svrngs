@@ -2,7 +2,7 @@
 //! RUST_LOG=debug shows every decision, each refusal with what refused it.
 #![deny(unsafe_code)]
 
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -21,11 +21,14 @@ use svrngs_keeper::systemd::SystemdUser;
 mod container_run;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod native_run;
+#[cfg(not(windows))]
+mod rules_verb;
 
 const USAGE: &str = "usage: svrngs-keeper keep [--name <name>] <card>
        svrngs-keeper run <name> --port <port> [--folder <folder>] [<check>…] -- <command>
        svrngs-keeper run <name> --port <port> --folder <folder> --command <line> [<check>…]
        svrngs-keeper run <name> --port <port> --card <compose.yaml> [--json]
+       svrngs-keeper rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
        svrngs-keeper list [--json]
        svrngs-keeper stop|start|restart|remove <name>
 
@@ -47,7 +50,22 @@ const USAGE: &str = "usage: svrngs-keeper keep [--name <name>] <card>
   --json answers in JSON, its refusals too. Words after -- are shown, and
   kept only once you press Enter in a terminal.
 
-  list: each card kept here, and whether it runs.
+  rules: what a program may take of this computer. With only its name, its
+  rules are shown. Each has a default that needs nothing from you:
+    --first on    it steps back for your own work, and it is the first to
+                  stop if this computer runs short of memory (the default);
+                  off lets it compete evenly with your own work.
+    --cores <n>   the most cores it may use, such as 2 or 0.5; none (the
+                  default) is every core nothing else is using.
+    --memory <size>  the most memory it may hold, such as 512m or 2g, with
+                  no swap: it is stopped if it takes more. none is the default.
+  A change says whether the program was restarted to take it. <name> may
+  also be an app this computer runs for a group: its rules take effect the
+  next time that app starts. On a Mac a program run directly has no rules:
+  macOS has nothing to hold it to them. --json answers in JSON, its
+  refusals too.
+
+  list: each card kept here, whether it runs, and any rule set for it.
   stop: stop it until you start it, including after signing in. start: run it again.
   restart: restart it if it is running.
   remove: run it here no longer. Its card and its folder stay.";
@@ -82,20 +100,7 @@ fn main() -> ExitCode {
 
 #[cfg(not(windows))]
 fn places() -> anyhow::Result<Places> {
-    let home = std::env::var_os("HOME").context("HOME is not set, so there is no folder to keep cards in")?;
-    let var = |k: &str| std::env::var(k).ok();
-    let home = PathBuf::from(home);
-    let places = Places::of(
-        &home,
-        var("XDG_DATA_HOME").as_deref(),
-        var("XDG_CONFIG_HOME").as_deref(),
-    );
-    #[cfg(target_os = "macos")]
-    let places = Places {
-        units: home.join("Library/LaunchAgents"),
-        ..places
-    };
-    Ok(places)
+    Places::here().context("there is no folder to keep cards in")
 }
 
 fn run(args: &[String]) -> anyhow::Result<()> {
@@ -105,6 +110,8 @@ fn run(args: &[String]) -> anyhow::Result<()> {
         ["run", name, rest @ ..] => return native_run::run(name, rest),
         #[cfg(target_os = "linux")]
         ["serve-card", rest @ ..] => return container_run::serve(rest),
+        #[cfg(not(windows))]
+        ["rules", name, rest @ ..] => return rules_verb::run(&places()?, name, rest),
         _ => (),
     }
     #[cfg(target_os = "macos")]
@@ -156,7 +163,7 @@ fn run_agent(places: &Places, args: &[&str]) -> anyhow::Result<()> {
             .map_err(anyhow::Error::msg)?;
             println!("{}: {verb} requested", name.as_str());
         }
-        _ => anyhow::bail!("on this Mac, use run, list, stop, start, restart or remove"),
+        _ => anyhow::bail!("on this Mac, use run, rules, list, stop, start, restart or remove"),
     }
     Ok(())
 }
@@ -209,7 +216,7 @@ fn run_card(systemd: &SystemdUser, places: &Places, args: &[&str]) -> anyhow::Re
             );
             Ok(())
         }
-        _ => anyhow::bail!("the commands are run, keep, list, stop, start, restart and remove"),
+        _ => anyhow::bail!("the commands are run, keep, rules, list, stop, start, restart and remove"),
     }
 }
 

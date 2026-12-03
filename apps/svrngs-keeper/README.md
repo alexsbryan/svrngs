@@ -26,6 +26,13 @@ svrngs crate and no Give (`tests/surface.rs`).
   not written, or with systemd not giving the slice its weight, the pod is
   made where Podman puts it and starts as it always did, and one line on
   stderr says its containers will not step back, and why.
+  Each start reads the rules set for the pod's name (below), whoever
+  starts it: with its person not first it has no slice and no score, and
+  the most cores and memory are the pod's own (`pod create --cpus`,
+  `--memory` and the same `--memory-swap`, so no swap).
+- `src/rules.rs`: a program's rules, what its person lets it take of this
+  computer: a closed set of three, each a type that cannot hold zero or a
+  word that is no rule, and what each way of running can be held to.
 - `src/machine.rs`: Podman's machine on a Mac.
 - `src/check.rs`: the author's check of a card (`give check`).
 - `src/systemd.rs`: a user unit written, driven and read back, and linger
@@ -63,12 +70,14 @@ svrngs crate and no Give (`tests/surface.rs`).
   agent and card removed, and why is said, with its exit status and what
   it last printed. On Linux linger is asked (or `--at-boot` taken, the
   page's yes) before the start and turned on only once it is verified.
-- `src/kept.rs` and `src/main.rs`: the `svrngs-keeper` command.
+- `src/kept.rs` and `src/main.rs`: the `svrngs-keeper` command;
+  `src/rules_verb.rs` is its `rules`.
 
 ## The command
 
 ```
 svrngs-keeper keep [--name <name>] <card>   # a native card, run here for good
+svrngs-keeper rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
 svrngs-keeper list [--json]
 svrngs-keeper stop <name>                   # until you start it, at boot too
 svrngs-keeper start <name>                  # clears a failed unit's start limit
@@ -97,7 +106,64 @@ keeps the unit, and linger starts it at boot. While the account doesn't
 linger, `keep` asks first whether it may run with nobody logged in; on no,
 or with no terminal to ask in, the unit starts at login.
 
+### A program's rules
+
+Three, each absent until its person sets it, and each working with nothing
+set. Whatever already owns a resource decides: Keeper keeps no meter.
+
+| Rule | With nothing set | `rules <name>` sets | A native unit | A pod |
+|---|---|---|---|---|
+| `first`, its person first | on | `--first off`, and `on` again | `Slice=kept.slice`, `OOMScoreAdjust=1000`, `OOMPolicy=kill`; off, none of them | `--cgroup-parent kept.slice`, `--oom-score-adj 1000`; off, neither |
+| `cores`, the most cores | none | `--cores 2`, `0.5`; `none` | `CPUQuota=200%` | `pod create --cpus 2` |
+| `memory`, the most memory | none | `--memory 2g`, as a card's `mem_limit`; `none` | `MemoryMax=` in bytes, `MemorySwapMax=0` | `pod create --memory` and the same `--memory-swap` |
+
+They are kept beside the card, in `<name>/rules.json`, only what was set
+(`{"cores":0.5,"memory":2147483648}`), its person's alone (0600). No file
+is the defaults. A file that cannot be read, or says a word that is no
+rule, is a refusal that names it, for `rules`, `keep`, `start`, `restart`
+and a pod's start alike: rules are never guessed. A card kept again keeps
+its rules, and `remove` leaves them with the card.
+
+`rules <name>` alone prints them. With a rule it writes the file, renders
+the unit again from the card and the rules and seals it, as a keep does,
+has systemd read it, and says whether the program was restarted:
+
+- a native program's cores and memory: not restarted. systemd applies a
+  changed `CPUQuota=` and `MemoryMax=` on its reload, the process left as
+  it is.
+- a change of `first`, or any rule of a container card: restarted if it is
+  running, since a unit changes slices only at a start and a pod's bounds
+  are fixed when it is made. A container card's unit holds only `first`;
+  its pod takes all three when `serve-card` makes it.
+- a program that is not running is never started for a rule.
+- a card whose service asks for more memory (`mem_limit`) than the rule
+  gives the whole program is refused, with both sizes.
+
+`<name>` may also be an app Keeper keeps no card for, one Give runs for a
+group: the runtime reads the same file by the pod's name each time it
+makes the pod, from Keeper's folder as this process's `HOME` and
+`XDG_DATA_HOME` give it. `rules` writes it, restarts nothing, and says the
+change waits for that app's next start. A name that is neither kept, nor a
+pod Podman knows, nor has rules already is refused.
+
+On a Mac a program run directly has no rules: launchd has no slice, no
+quota and no memory limit for one program, and no scheduling class both
+steps back and keeps an idle machine. `rules` says each is not available
+there, and refuses a set with what its person can do (stop it while they
+work). A pod on a Mac is inside Podman's machine: `cores` and `memory`
+bound it there, and `first` is refused.
+
+`--json` answers `{"kind":"rules","unit":…,"rules":{…},"restarted":true|false}`
+(no `unit` for an app Keeper keeps no card for), a refusal as
+`{"kind":"refused","why":…}` with exit 0, as `run --json` does, and on a
+Mac `{"kind":"not_available","unit":…,"why":…}` for a program run
+directly. `list --json` gives each kept program's `rules`, only those set,
+and in its `status` `"stopped":"memory"` when systemd says the unit's
+`Result` is `oom-kill`.
+
 `tests/kept.rs` drives it through a stand-in `systemctl` and `loginctl`;
+`tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
+for Podman;
 `tests/systemctl.sh` is the user manager a pod's start asks
 (`src/runtime/tests.rs`).
 `tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with
