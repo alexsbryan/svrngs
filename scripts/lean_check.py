@@ -1607,10 +1607,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # core (2026-12-03, "Approved"), after its accounting: admission from the
 # kept fold +50 and late apart from asleep +51 against +15 to +25 each, and
 # the one lends read a page round needing a route, +79.
+# Landed without hash-first, which goes on its own reviewed branch and
+# carries its share of these raises there: caps one past where this landed.
 BUDGET = {
-    "crates/svrngs-core": 3554,
+    "crates/svrngs-core": 3526,
 
-    ".": 31711,
+    ".": 31638,
 
     "js": 9243,
 
