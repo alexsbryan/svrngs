@@ -938,6 +938,56 @@ test('the door keeps what it last judged while the page, in front again, reads a
     ['on', 'you on now'],
     ['on', 'bo on now'],
   ]);
+});
+
+// What the people of every group lend is asked once a round (HOME's
+// `begin`, surface.rs `lends_each`): ada in house, trip and camp, bo and cy
+// in each, a person in three groups that share computers; the page opened,
+// then shown again, asks the lends of all three once each round, never once
+// a group, and each group's section draws its own answer: bo did not
+// answer in house alone. Planted: a read of the lends for each group of the
+// round, three a round.
+test('a round asks what every group lends once, never once a group', async () => {
+  const people = [row('ada', ADA, 'started'), row('bo', BO), row('cy', CY)];
+  const groups = ['house', 'trip', 'camp'].map((id) => group({ id, name: id }));
+  const answers = ada({ groups, people });
+  const bo = { person: 'bo', person_key: BO, joined: { at: 1_791_000_000 } };
+  answers['GET /v1/lends?namespace=house'] = lends({ unanswered: [bo] });
+  const at = await home(answers);
+  const asked = () =>
+    at.asked.map(([, path]) => path).filter((path) => path.startsWith('/v1/lends'));
+  assert.deepEqual(asked(), ['/v1/lends/each?namespaces=house,trip,camp']);
+  const off = (id) => at.all(`#group-${id} .door > li.off`).map(shown);
+  assert.deepEqual([off('house'), off('trip'), off('camp')], [['bo did not answer'], [], []]);
+  await at.shown();
+  assert.equal(asked().length, 2, asked().join('\n'));
+  assert.deepEqual([at.went, at.unanswered], [[], []]);
+});
+
+// Coming back to the page while a group's read is out starts no round
+// (HOME's `visible` while `sections` is `reading`), so alt-tabbing stacks
+// no reads: house's lends held unanswered, the window brought to the front
+// and the tab shown again, and the groups and the lends are asked no more;
+// once answered, coming back reads again. Planted: the guard removed, two
+// more reads of the groups and of the lends while the first is out.
+test('coming back while a group is read starts no new round', async () => {
+  const gives = [];
+  const answers = ada();
+  answers['GET /v1/lends?namespace=house'] = () =>
+    new Promise((give) => gives.push(() => give(lends())));
+  const at = await home(answers);
+  const asked = (start) => at.asked.filter(([, path]) => path.startsWith(start)).length;
+  assert.deepEqual([asked('/v1/groups'), asked('/v1/lends')], [1, 1]);
+  await at.focused();
+  await at.shown();
+  assert.equal(traced(at, 'HOME: visible refused'), 2, at.lines().join('\n'));
+  assert.deepEqual([asked('/v1/groups'), asked('/v1/lends')], [1, 1]);
+  gives.splice(0).forEach((give) => give());
+  await at.settle();
+  await at.focused();
+  assert.deepEqual([asked('/v1/groups'), asked('/v1/lends')], [2, 2]);
+  gives.splice(0).forEach((give) => give());
+  await at.settle();
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 

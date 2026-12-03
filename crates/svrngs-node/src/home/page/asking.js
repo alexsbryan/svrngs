@@ -42,22 +42,20 @@ import { get, post } from './routes.js?v=__VERSION__';
  *   | { run: 'leave', app: Lent, failed: 'unsaid' }} Effect
  */
 
-// A group's lends, none when they cannot be read, or when who is in it
-// cannot be, so one group's refusal leaves the others' lends asked.
+// The groups' lends, asked of every group at once (surface.rs
+// `lends_each`): none of a group whose lends cannot be read, or who is in
+// it cannot be, so one group's refusal leaves the others' lends read.
 /**
  * @param {Group[]} groups
  * @returns {Promise<Lent[]>}
  */
 const lentIn = (groups) => {
-  const reads = groups.map((group) => {
-    if (group.removed !== false) return Promise.resolve([]);
-    const namespace = encodeURIComponent(group.id);
-    return get(`/v1/lends?namespace=${namespace}`).then(
-      (lend) => lend.lent,
-      () => [],
-    );
-  });
-  return Promise.all(reads).then((answers) => answers.flat());
+  const held = groups.filter((group) => group.removed === false);
+  const ids = held.map(({ id }) => encodeURIComponent(id)).join(',');
+  return get(`/v1/lends/each?namespaces=${ids}`).then(
+    (each) => held.flatMap(({ id }) => each[id]?.lent ?? []),
+    () => [],
+  );
 };
 
 // The app at `back`, kept only on its own origin, as open.js judges its

@@ -1319,7 +1319,7 @@ test('what was done here is said once, and the address forgets it', async () => 
     .map(([, path]) => path.split('?')[0])
     .filter((p) => p.startsWith('/v1/'));
   assert.equal(reads.filter((path) => path === '/v1/groups').length, 1, reads.join());
-  assert.ok(reads.indexOf('/v1/rail/people') < reads.indexOf('/v1/lends'), reads.join());
+  assert.ok(reads.indexOf('/v1/rail/people') < reads.indexOf('/v1/lends/each'), reads.join());
   const [, to] = made.went.find(([how]) => how === 'replace') ?? assert.fail('the address kept');
   assert.ok(!to.includes('made'), to);
   const again = await home(answers, to);

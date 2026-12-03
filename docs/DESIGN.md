@@ -1141,7 +1141,12 @@ absent for a carried app, a UDP port, or an svrngs from before; the pages
 say "Not running now."), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
-(`crates/svrngs-node/src/surface.rs`). Both are asked each time, nothing
+(`crates/svrngs-node/src/surface.rs`). `GET
+/v1/lends/each?namespaces=<id>,<id>` answers each of those groups by its id
+as `/v1/lends` answers it, or with that route's refusal, each computer
+asked once however many of the groups it stands in: the home page asks it
+once a round for every group it draws, and starts no round on coming back
+to the page while one is read. Both are asked each time, nothing
 kept. Each lender is asked for at most 3 s (`node::ANSWER_WITHIN`), and one
 that has not answered by then is named as not answering, never dropped: the
 same bound, in one function, on `/v1/lends`, a lent page's reads and a

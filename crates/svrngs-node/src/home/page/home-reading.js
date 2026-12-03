@@ -4,9 +4,11 @@
 // screen (?screen=), or the page, with what was just done here (?made=,
 // ?joined=, ?left=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
-// screen, and each reads the groups again. Each read of the groups begins
-// a round of each group's own reads (group-reading.js), kept here by its
-// id (`reads`), so every place that draws a group's reads draws one copy.
+// screen, and each reads the groups again, but `visible` while a group's
+// read is under way, so coming back to the page again and again stacks no
+// reads. Each read of the groups begins a round of each group's own reads
+// (group-reading.js), kept here by its id (`reads`), so every place that
+// draws a group's reads draws one copy.
 // Every other message names the feature's file that takes it (`flow`),
 // each a file of FILES.
 import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
@@ -32,7 +34,8 @@ import * as group from './group-reading.js?v=__VERSION__';
  * each drawn group's reads by its id, or why they could not be read; and
  * the fields each feature's `take` sets. `sections` is `reading` while any
  * group's read is under way, else `waiting` while any group's lends are
- * read again by themselves (group-reading.js `waits`).
+ * read again by themselves (group-reading.js `waits`). `asked.lends`
+ * counts the reads of the lends, each of every group in its round.
  * @typedef {object} Own
  * @property {{ groups: 'reading' | 'read' | 'rereading' | 'unread', said: Done, sections: 'reading' | 'waiting' | 'idle' }} at
  * @property {Record<string, number>} [asked]
@@ -153,6 +156,8 @@ const done = (query) => DONE.find((said) => said in query) ?? 'none';
  * @returns {Step<State, Effect>}
  */
 const reading = (state, message) => {
+  if (message.type === 'visible' && state.at.sections === 'reading')
+    return no(state, 'a group is still being read');
   const [asked, serial] = ask(state, 'groups');
   const rereading = message.type === 'again' && state.at.groups === 'read';
   const query = message.type === 'again' ? (message.q ?? state.q) : state.q;
@@ -214,20 +219,42 @@ const sections = (reads) => {
 const kept = (state, reads, effects) =>
   go(state, { sections: sections(reads) }, { reads }, ...effects);
 
-// The groups read: a round of each drawn group's reads, from what it read
-// before, or from none for a group new here. A group no longer drawn is
-// read no more and its reads go, as its section does.
+// A round of the reads of `each` group, those kept `beside` them staying:
+// each group's people, and one read of what the people of them all lend.
 /**
  * @param {State} state
- * @param {Held[]} groups
+ * @param {group.State[]} each
+ * @param {Record<string, group.State>} [beside]
  * @returns {Step<State, Effect>}
  */
-const readEach = (state, groups) => {
-  const drawn = sectioned(state) ? group.awaited(groups) : [];
-  const rounds = drawn.map(({ id }) => group.reading(state.reads[id] ?? group.unasked(id)));
+const begin = (state, each, beside = state.reads) => {
+  const [asked, serial] = ask(state, 'lends');
+  const rounds = each.map((read) => group.reading(read, serial));
   const reads = Object.fromEntries(rounds.map(({ state: read }) => [read.id, read]));
-  const effects = rounds.flatMap((each) => each.effects);
-  return kept(state, reads, effects);
+  const effects = rounds.flatMap((one) => one.effects);
+  if (rounds.length)
+    effects.push({ run: 'get', kind: 'lends', n: serial, ids: Object.keys(reads) });
+  return kept({ ...state, asked }, { ...beside, ...reads }, effects);
+};
+
+// A read answered (`answering`): each group's own answer to each group it read that is
+// still read here and has asked no newer read of its kind, refused when no
+// group takes it; then one wait to read the lends again while any group
+// they answered waits (group-reading.js `waits`).
+/**
+ * @param {State} state
+ * @param {Exclude<group.Message, { type: 'later' }>} message
+ * @returns {Step<State, Effect>}
+ */
+const answering = (state, message) => {
+  const { ids, kind, n } = message;
+  const asked = Object.values(state.reads).filter((read) => ids.includes(read.id));
+  const taken = asked.filter((read) => read.asked?.[kind] === n);
+  if (!taken.length) return no(state, `no group read here waits for ${kind} ${n}`);
+  const now = taken.map((read) => group.answered(read, group.one(message, read.id)));
+  const reads = { ...state.reads, ...Object.fromEntries(now.map((read) => [read.id, read])) };
+  const waits = kind === 'lends' && now.some(group.waits);
+  return kept(state, reads, waits ? [{ run: 'later', n }] : []);
 };
 
 // A feature's message is taken by the feature its `flow` names, and a
@@ -258,17 +285,24 @@ export const HOME = (flows) => ({
         // Unread, the page draws no group's section, so none keeps its reads.
         if (message.type === 'unread')
           return go(state, { groups: 'unread', sections: 'idle' }, { why: message.why, reads: {} });
+        // A round of each drawn group's reads, from what it read before, or
+        // from none for a group new here. A group no longer drawn is read
+        // no more and its reads go, as its section does.
         const { groups, key, share, n: round } = message;
-        return readEach(go(state, { groups: 'read' }, { groups, key, share, round }).state, groups);
+        const read = go(state, { groups: 'read' }, { groups, key, share, round }).state;
+        const drawn = sectioned(read) ? group.awaited(groups) : [];
+        const each = drawn.map(({ id }) => read.reads[id] ?? group.unasked(id));
+        return begin(read, each, {});
       }
       case 'answered':
       case 'unanswered':
+        return answering(state, message);
       case 'later': {
-        const reads = state.reads[message.id];
-        if (!reads) return no(state, `no group ${message.id} is read here`);
-        const next = group.answered(reads, message);
-        if (next.refused) return no(state, next.refused);
-        return kept(state, { ...state.reads, [message.id]: next.state }, next.effects);
+        // No read of the lends was asked since the wait began: a newer one
+        // has its own wait.
+        const old = late(state, 'lends', message.n);
+        if (old) return no(state, old);
+        return begin(state, Object.values(state.reads).filter(group.waits));
       }
       case 'told':
       default: {

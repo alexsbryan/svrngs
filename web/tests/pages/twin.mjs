@@ -12,7 +12,9 @@
 // - GET /v1/groups: `{ groups: Group[], key }`, surface.rs `Held` (group.js `Group`);
 // - GET /v1/rail/people?namespace=: `{ people: PeopleRow[] }`, rail.rs `standing_json`;
 // - GET /v1/lends?namespace=: group.js `Lends`, surface.rs `lends`, its
-//   `unanswered`/`unheard`/`refused` by node.rs `Unlisted`;
+//   `unanswered`/`unheard`/`refused` by node.rs `Unlisted`; and GET
+//   /v1/lends/each?namespaces=, surface.rs `lends_each`, answered from
+//   those, each group's answer or its refusal's body by its id (`each`);
 // - GET /lent: `{ lent, signing, readers }`, home.rs `lent` (lent-read.js);
 //   GET /reaching, home.rs `reached`; GET /update, home.rs `update_check`;
 // - GET /join: the borrow links kept here, `[label, lend, from, to, stopped]`
@@ -229,6 +231,25 @@ const EVERY = {
   'GET /svrngs-session-epoch': 'e1',
 };
 
+// /v1/lends/each, as surface.rs `lends_each` answers it, from the answers
+// recorded for each group's /v1/lends?namespace=: its body, or a refusal's,
+// by the group's id. A group with none recorded is in `unanswered`.
+const each = (answers, path, unanswered) => async () => {
+  const ids = new URLSearchParams(path.split('?')[1]).get('namespaces') ?? '';
+  const one = async (id) => {
+    const key = `GET /v1/lends?namespace=${id}`;
+    if (!(key in answers)) unanswered.push(key);
+    const recorded = answers[key] ?? {
+      status: 404,
+      body: { error: `no recorded answer for ${key}` },
+    };
+    const answered = await (typeof recorded === 'function' ? recorded() : recorded);
+    const refused = answered && typeof answered === 'object' && 'status' in answered;
+    return [id, refused ? answered.body : answered];
+  };
+  return Object.fromEntries(await Promise.all(ids.split(',').filter(Boolean).map(one)));
+};
+
 let opened = 0;
 // The page opened last, closed as the next opens (`dueNow`'s `close`).
 let last = () => {};
@@ -277,6 +298,8 @@ export async function open(address, answers, cut = '') {
     // them has them: no job kept, and no library's link kept (home.rs
     // `borrowed`); and its epoch, as a running svrngs has one.
     let recorded = answers[key] ?? EVERY[key];
+    if (recorded === undefined && path.startsWith('/v1/lends/each?'))
+      recorded = each(answers, path, page.unanswered);
     if (recorded === undefined) {
       page.unanswered.push(key);
       recorded = { status: 404, body: { error: `no recorded answer for ${key}` } };
