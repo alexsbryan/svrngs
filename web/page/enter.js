@@ -55,6 +55,7 @@ import { windowsSetup } from './windows-release.js?v=__VERSION__';
  * @property {boolean} joined
  * @property {Computer} [via] the computer the last read went through, none for the link's
  * @property {string} stale why the last read again failed, or ''
+ * @property {boolean} [reached] a computer answered a read since this page loaded
  * @property {string[]} [unready] what keeps this phone from going on at home (store.js `unready`)
  * @property {Lent[]} [lent] what the group lends, once read
  * @property {PeopleRow[]} people
@@ -141,6 +142,7 @@ export const owns = [
   'joined',
   'via',
   'stale',
+  'reached',
   'lent',
   'unready',
   'people',
@@ -362,7 +364,9 @@ export const takes = {
   released: (state) => go(state, { tab: 'unheld' }),
   // With what this tab last read of the group (`LAST`), drawn at once and
   // read again, as a page come back on screen is: a person back from an app
-  // the page opened in its place sees their group, not "Reaching…".
+  // the page opened in its place sees their group under "Reaching…", not
+  // an empty page. The heading says they are in, and through whose
+  // computer, only once a computer has answered this page (`reached`).
   opened: (state, { group, last }) =>
     state.at.tab === 'holding'
       ? reading(state, { ...last, group })
@@ -426,7 +430,7 @@ export const takes = {
     return go(
       state,
       { list: 'read' },
-      { group, stale: '', ...last },
+      { group, stale: '', reached: true, ...last },
       { run: 'keep', group, lent, last, failed: 'failed' },
     );
   },
@@ -450,7 +454,7 @@ export const heading = {
   elsewhere: (state) =>
     state.at.tab === 'elsewhere' && [`You have ${titled(state.group)} open in another tab`, 'good'],
   enter: (state) => {
-    if (state.lent) {
+    if (state.reached) {
       const through = state.via ? `, through ${state.via.person}’s computer` : '';
       return [`You’re in ${state.group.name}, as ${state.group.person}${through}`, 'good'];
     }

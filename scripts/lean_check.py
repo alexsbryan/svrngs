@@ -1600,12 +1600,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # post written twice and `Runs`'s own busy and refusal state were each
 # measured to cost lines folded, and no other repeated block was found in
 # the home page. JavaScript 9,199 -> 9,244, the cap one past.
+# (2026-12-03) The pass before a phone's page says "Reaching…" over what
+# its tab kept: people.js `judged` one expression (-3), the heading's
+# `reached` +1. JavaScript 9,244 -> 9,242, the cap lowered to one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
     ".": 31578,
 
-    "js": 9245,
+    "js": 9243,
 
     "swift": 1,
 }
