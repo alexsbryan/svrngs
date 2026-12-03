@@ -53,6 +53,18 @@
 //!   `kept` (caught up from the journal's tail) or `rebuilt` (read from the
 //!   top). A fold is counted from the debug line it traces ([`FOLDS`]), so
 //!   one that traces nothing is not counted, and the hand count fails.
+//!   And `failed`, each failed exchange's detail, which tells a dial past
+//!   its cap (asleep) from an answer too slow (late).
+//! - `write` — one act from node 0 reaching everyone, every computer's
+//!   round reacting as its own would ([`a_write`]): steps, exchanges, posts,
+//!   whole-journal offers, bytes, dials and each failure's detail.
+//!
+//! Before `write`, every computer rounds once ([`warm`]), so every pair
+//! holds a connection, as in a running group: `write` and `push_round_s`
+//! are a write's cost, never first contact, and `write` fails if it dialled
+//! anyone (svrn-docs `group-scale/RECHECK_TIER1.md` §1). Readings of
+//! `push_round_s` before 2026-12-03 include first contact. The hand count
+//! below stays cold: its count includes each member's first admission.
 //!
 //! The account's hand count, `the_account_matches_a_hand_count`, is not
 //! ignored: a small round, one member killed after the round has listed it
@@ -571,16 +583,35 @@ static HOLD: Mutex<Option<Hold>> = Mutex::new(None);
 /// One instrument reading at a time: the counts are the process's.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// The line an exchange that failed traces, with its `detail` (ring_sync.rs
+/// `exchange_with`): which of a dial past its cap ("not answered within
+/// 4s") and an answer too slow ("no whole answer within 10s") it was, kept
+/// so a reading tells asleep from late.
+const FAILED: &str = "ring sync: exchange failed, so the member is unreachable this round";
+
+/// Each [`FAILED`] line's detail since the last [`take_failures`].
+static FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 #[derive(Default)]
 struct Line {
     message: String,
     restarted: Option<bool>,
+    detail: Option<String>,
 }
 
 impl Visit for Line {
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        if field.name() == "message" {
-            self.message = format!("{value:?}");
+        match field.name() {
+            "message" => self.message = format!("{value:?}"),
+            "detail" => self.detail = Some(format!("{value:?}")),
+            _ => {}
+        }
+    }
+    fn record_str(&mut self, field: &Field, value: &str) {
+        match field.name() {
+            "message" => self.message = value.to_string(),
+            "detail" => self.detail = Some(value.to_string()),
+            _ => {}
         }
     }
     fn record_bool(&mut self, field: &Field, value: bool) {
@@ -606,6 +637,13 @@ impl<S: tracing::Subscriber> Layer<S> for Counter {
         event.record(&mut line);
         if line.message == ASKED {
             ASKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+        if line.message == FAILED {
+            let detail = line
+                .detail
+                .expect("a failed exchange's line carries its detail");
+            FAILURES.lock().unwrap().push(detail);
             return;
         }
         if line.message == LISTED {
@@ -653,15 +691,106 @@ fn take_asks() -> usize {
     ASKS.swap(0, std::sync::atomic::Ordering::SeqCst)
 }
 
+fn take_failures() -> Vec<String> {
+    std::mem::take(&mut *FAILURES.lock().unwrap())
+}
+
+/// Every computer's round once, all at once, each loop stopped, so every
+/// pair holds the connection a running group keeps (iroh.rs `kept`), and the
+/// counts it took are dropped: a reading after it is what a write costs, and
+/// first contact (dials, handshakes, each member's `admit_dialer`) is a
+/// reading of its own, never inside it. Not for the hand count, whose
+/// count includes each member's `admit_dialer`. Every round reaches every
+/// member and moves nothing, or nothing after it is a reading.
+async fn warm(nodes: &[Node]) {
+    let outs = n0_future::join_all(nodes.iter().map(|n| n.round())).await;
+    for out in outs {
+        assert_eq!(
+            (out.peers_reached, out.ops_pulled + out.ops_pushed),
+            (nodes.len() - 1, 0),
+            "the warm-up round reached every member and moved nothing: {out:?}"
+        );
+    }
+    take_folds();
+    take_asks();
+    take_failures();
+}
+
+/// One write reaching everyone, as a running group reacts to it: node 0
+/// commits one act, then steps of rounds, each of every computer whose
+/// journal changed in the step before, all at once, as a change wakes that
+/// computer's own round (node.rs `on_write`, the nudge), until a step
+/// changes no journal. Steps stand in for the loops, so the reading is the
+/// same on every run: a test waits on rounds, never a time.
+///
+/// Counted over the steps: `steps`, `exchanges` (each round's members
+/// dialled), `posts` (every request, [`ASKED`]), `whole_offers` (offers read
+/// from the whole journal, [`FOLDS`]), `bytes` and `dials` (every endpoint's
+/// IP bytes sent and connections opened, [`wire`]), `failed` (each failed
+/// exchange's detail), `folds`, `wall_s` and `cpu_s`. Its one claim, the
+/// caller's to assert: `dials` is 0, after [`warm`].
+async fn a_write(nodes: &[Node]) -> serde_json::Value {
+    take_folds();
+    take_asks();
+    take_failures();
+    let digests = || -> Vec<Digest> {
+        nodes
+            .iter()
+            .map(|n| n.rail().digest(GROUP).unwrap())
+            .collect()
+    };
+    let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
+    nodes[0]
+        .rail()
+        .commit(GROUP, &Batch(vec![act(usize::MAX)]))
+        .unwrap()
+        .unwrap();
+    let (mut held, mut woken, mut steps, mut exchanges) = (digests(), vec![0], 0, 0);
+    while !woken.is_empty() {
+        steps += 1;
+        assert!(
+            steps <= nodes.len(),
+            "a write still moving after {} steps",
+            nodes.len()
+        );
+        let outs = n0_future::join_all(woken.iter().map(|&i| nodes[i].round())).await;
+        exchanges += (outs.iter())
+            .map(|o| o.peers_reached + o.peers_refused + o.peers_unreachable)
+            .sum::<usize>();
+        let now = digests();
+        woken = (0..nodes.len()).filter(|&i| now[i] != held[i]).collect();
+        held = now;
+    }
+    let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
+    let folds = take_folds();
+    serde_json::json!({
+        "steps": steps, "exchanges": exchanges, "posts": take_asks(),
+        "whole_offers": folds.get("offer").map_or(0, |f| f.1),
+        "bytes": after.0 - w.0, "dials": after.1 - w.1,
+        "failed": take_failures(), "folds": folds,
+        "wall_s": wall_s, "cpu_s": cpu_s,
+    })
+}
+
 /// One round's own account of what it cost.
 struct Cost {
     wall_s: f64,
     cpu_s: f64,
     out: svrngs_node::ring_sync::RoundOutcome,
     folds: BTreeMap<&'static str, (usize, usize)>,
+    /// Each failed exchange's detail ([`FAILED`]).
+    failed: Vec<String>,
 }
 
 impl Cost {
+    /// [`Self::account`] with each failed exchange's detail, as a reading
+    /// prints it; the account alone is what a check compares.
+    fn reading(&self) -> serde_json::Value {
+        let mut r = self.account();
+        r["failed"] = self.failed.clone().into();
+        r
+    }
+
     /// Every member the round offered the group to is dialled, and lands in
     /// exactly one of reached, refused and unreachable (ring_sync.rs
     /// `run_one_round`, the end of its peer loop); unreachable is asleep.
@@ -690,6 +819,7 @@ impl Cost {
 
 async fn timed_round(node: &Node) -> Cost {
     take_folds();
+    take_failures();
     let (c, t) = (cpu_secs(), Instant::now());
     let out = tokio::time::timeout(Duration::from_secs(3600), node.round())
         .await
@@ -700,6 +830,7 @@ async fn timed_round(node: &Node) -> Cost {
         cpu_s,
         out,
         folds: take_folds(),
+        failed: take_failures(),
     }
 }
 
@@ -968,6 +1099,15 @@ async fn scale() {
     let journal_bytes = dir_bytes(&nodes[0].rail().group_dir(GROUP).unwrap());
     let (view_bytes, oplog_bytes) = view_bytes(&nodes[0].rail().group_dir(GROUP).unwrap());
     let digest_bytes = serde_json::to_vec(&digest).unwrap().len();
+    // First contact, then one write reaching everyone as a running group
+    // reacts to it: the per-write reading, whose one claim is that it dials
+    // nobody new, so first contact is never in a write's cost.
+    warm(&nodes).await;
+    let write = a_write(&nodes).await;
+    assert_eq!(
+        write["dials"], 0,
+        "the per-write reading dialled after the warm-up: {write}"
+    );
     let digest_pass_s = median(
         (0..5)
             .map(|_| {
@@ -1003,8 +1143,8 @@ async fn scale() {
 
     let mut asleep_round = None;
     let mut rounds = serde_json::json!({
-        "push": push.account(),
-        "idle": idle.account(),
+        "push": push.reading(),
+        "idle": idle.reading(),
     });
     if asleep > 0 {
         for node in &nodes[members - asleep..] {
@@ -1012,7 +1152,7 @@ async fn scale() {
         }
         let cost = timed_round(&nodes[0]).await;
         asleep_round = Some((cost.wall_s, cost.out.peers_unreachable));
-        rounds["asleep"] = cost.account();
+        rounds["asleep"] = cost.reading();
     }
 
     println!(
@@ -1036,6 +1176,7 @@ async fn scale() {
             "quiet_cpu_per_s": quiet_cpu_per_s,
             "asleep_round": asleep_round,
             "rounds": rounds,
+            "write": write,
             "max_rss": usage().1,
         })
     );
