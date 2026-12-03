@@ -634,7 +634,8 @@ Movie Night's startup is B's own: a module held in flight.
    for a rehearsal, and the xenia worlds run the product as built.
    The mixed scene's Bo runs v1.13.3 the same way, its own test binary as
    its `main` through as_main.rs `installed_from` (`Scene::runs`), made
-   from the tag by scenes/last-release.sh into `target/last-release/` or
+   from the tag by scenes/last-release.sh into `target/last-release/`
+   (once a computer: kept by the tag's commit and key in the user's cache) or
    named by `SCENES_LAST_RELEASE`; with neither, the scene is never-ran.
    It is `#[ignore]`d, so the scenes step lists it ignored and never runs
    it: a release runs it by name, as DESIGN §7's recorded run.

@@ -11,12 +11,27 @@
 # that key signs, is one its own updater takes (upgrade/main.rs). Run once
 # a checkout, a few minutes cold; it prints where the binary is. The home
 # update journey passes its shipped baseline tag; mixed keeps this default.
+# What a tag builds is fixed by the tag's commit and the tests' key, so it
+# is kept once for this computer too, by those, under the user's cache
+# (XDG_CACHE_HOME, else ~/.cache): a fresh target/, or another worktree,
+# copies it rather than building it again. The upgrade gate built v1.13.3
+# and v1.16.0 from an empty target/last-release/ in the run of 2026-12-03
+# 00:26Z (their binaries 17:03 and 17:05 local, its .cargo-lock 17:01),
+# 537 s for a step that takes 144 s warm.
 set -eu
 tag=${1:-v1.13.3}
 root=$(git rev-parse --show-toplevel)
 at=$root/target/last-release
 made=$at/svrngs-$tag-test-key
 if [ -x "$made" ]; then
+    echo "$made"
+    exit 0
+fi
+key=$(git -C "$root" rev-parse --short=8 "$tag^{commit}")-$(cksum <"$root/crates/svrngs/tests/upgrade/release-key" | cut -d' ' -f1)
+kept=${XDG_CACHE_HOME:-$HOME/.cache}/svrngs/last-release/svrngs-$tag-$key
+mkdir -p "$at"
+if [ -x "$kept" ]; then
+    cp "$kept" "$made"
     echo "$made"
     exit 0
 fi
@@ -40,4 +55,6 @@ exe=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"]*\/address-[^"]*\
     exit 1
 }
 cp "$exe" "$made"
+mkdir -p "$(dirname "$kept")"
+cp "$exe" "$kept.$$" && mv "$kept.$$" "$kept"
 echo "$made"

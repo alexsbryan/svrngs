@@ -3429,8 +3429,10 @@ last one, so it runs once a release and not in every check, where it is
 ignored. It is recorded under `demo/runs/<version>/mixed/`, with its
 command and its verdict.
 1. `sh crates/svrngs/tests/scenes/last-release.sh` makes v1.13.3's binary
-   in `target/last-release/`, once a checkout; or `SCENES_LAST_RELEASE`
-   names one already made.
+   in `target/last-release/`, built once a computer: it is kept by the
+   tag's commit and the tests' key under the user's cache
+   (`XDG_CACHE_HOME`, else `~/.cache`), which a fresh `target/` or another
+   worktree copies; or `SCENES_LAST_RELEASE` names one already made.
 2. `cargo test -p svrngs --test scenes mixed::mixed::chromium -- --ignored
    --nocapture`, under the gate lock. Without the binary the scene is
    never-ran, and says which command makes it.
