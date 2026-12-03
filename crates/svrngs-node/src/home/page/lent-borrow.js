@@ -30,7 +30,7 @@ import { Copy } from '../ui/copy.js?v=__VERSION__';
  */
 
 // `n` of a thing, its plural an s.
-const many = (/** @type {number} */ count, /** @type {string} */ thing) =>
+export const many = (/** @type {number} */ count, /** @type {string} */ thing) =>
   `${count} ${thing}${count === 1 ? '' : 's'}`;
 
 // How long ago `seconds` was, in the largest whole unit.

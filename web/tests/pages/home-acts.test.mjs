@@ -170,7 +170,7 @@ test('the owner sees recorded requests and bytes on a lend’s row', async () =>
   );
   const row = page.text('#lent li')[0] ?? '';
   assert.match(row, /3 shared requests recorded/);
-  assert.match(row, /3 requests, 1 errors or unanswered/);
+  assert.match(row, /3 requests, 1 error or unanswered/);
   assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
   const raw = page.text('#lent li').find((text) => text.startsWith('pipe:')) ?? '';
   assert.ok(raw, 'the raw lend has a row');

@@ -24,7 +24,7 @@ import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
 import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning } from './keep-running.js?v=__VERSION__';
-import { Borrowing } from './lent-borrow.js?v=__VERSION__';
+import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import { AppsAccount } from './lent-read.js?v=__VERSION__' */
 /** @import { State, Message } from './lend-change.js?v=__VERSION__' */
@@ -302,14 +302,14 @@ const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend}
   (account !== undefined && !account.kept) || Boolean(lend.held);
 
 const activitySummary = (/** @type {LentProps['l']['activity']} */ activity) =>
-  activity ? ` ${activity.requests} shared requests recorded.` : '';
+  activity ? ` ${many(activity.requests, 'shared request')} recorded.` : '';
 
 const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
   if (activity === null) return html`<p>Shared HTTP activity cannot be read.</p>`;
   if (!activity) return null;
   const mb = (/** @type {number} */ bytes) => `${(bytes / 1_000_000).toFixed(2)} MB`;
   const date = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString();
-  return html`<p>Shared HTTP activity since ${date(activity.since)}: ${activity.requests} requests, ${activity.errors} errors or unanswered; ${mb(activity.in_bytes)} received, ${mb(activity.out_bytes)} sent. ${activity.last_at ? `Last request ${date(activity.last_at)}.` : 'No requests yet.'}</p>`;
+  return html`<p>Shared HTTP activity since ${date(activity.since)}: ${many(activity.requests, 'request')}, ${many(activity.errors, 'error')} or unanswered; ${mb(activity.in_bytes)} received, ${mb(activity.out_bytes)} sent. ${activity.last_at ? `Last request ${date(activity.last_at)}.` : 'No requests yet.'}</p>`;
 };
 
 /** @param {LentProps} props */
