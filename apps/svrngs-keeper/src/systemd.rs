@@ -38,6 +38,9 @@ pub struct SystemdUser {
 /// four times for memory and then left stopped held all five results.
 pub const JOURNAL_LAST: u32 = 40;
 
+/// Whose journal entries say why a unit stopped: the user manager's own.
+const JOURNAL_BY: &str = "_SYSTEMD_USER_UNIT=init.scope";
+
 /// One unit, as its program spells it.
 #[derive(Debug, Clone, Copy)]
 pub struct UserUnit<'a> {
@@ -180,10 +183,15 @@ impl SystemdUser {
     /// The results the user manager's journal keeps of `unit`'s stops,
     /// oldest first, from the last [`JOURNAL_LAST`] entries about it and,
     /// with `since` (`YYYY-MM-DD HH:MM:SS`, this computer's time), none
-    /// from before then: `journalctl --user USER_UNIT=<unit> -o json
-    /// --output-fields=UNIT_RESULT -n <n> [--since <since>]`. An entry is
-    /// found by its field and read as JSON, never by a message's words,
-    /// which change with systemd's version and its person's language. A
+    /// from before then: `journalctl --user _SYSTEMD_USER_UNIT=init.scope
+    /// USER_UNIT=<unit> -o json --output-fields=UNIT_RESULT -n <n>
+    /// [--since <since>]`. An entry is found by its fields and read as
+    /// JSON, never by a message's words, which change with systemd's
+    /// version and its person's language. Only the user manager's own
+    /// entries are read: `_SYSTEMD_USER_UNIT` is set by the journal, not
+    /// by who writes, and the manager's is `init.scope` (Fedora,
+    /// 2026-12-03: `"_PID":"1765" "_COMM":"systemd"
+    /// "_SYSTEMD_USER_UNIT":"init.scope"`, the user manager's pid). A
     /// unit's `Result` holds only its last result, and a unit left stopped
     /// after its restarts says `start-limit-hit` there; the journal keeps
     /// each one. Fedora, 2026-12-03 (systemd 262), a program held to 64m
@@ -195,7 +203,7 @@ impl SystemdUser {
     /// a result is `Ok` and empty. Neither is ever a result.
     pub fn results(&self, unit: &str, since: Option<&str>) -> Result<Vec<String>, String> {
         let (of, last) = (format!("USER_UNIT={unit}"), JOURNAL_LAST.to_string());
-        let mut args = vec!["--user", &of, "-o", "json", "--output-fields=UNIT_RESULT", "-n", &last];
+        let mut args = vec!["--user", JOURNAL_BY, &of, "-o", "json", "--output-fields=UNIT_RESULT", "-n", &last];
         if let Some(since) = since {
             args.extend(["--since", since]);
         }

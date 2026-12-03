@@ -182,8 +182,9 @@ account, in this order:
 1. the unit's `Result`, when it is `oom-kill`.
 2. else its journal, for a unit left stopped after its restarts
    (`failed`, `start-limit-hit`) or running again with restarts counted:
-   `journalctl --user USER_UNIT=<unit> -o json --output-fields=UNIT_RESULT
-   -n 40`, read by that field and as JSON, never by a message's words.
+   `journalctl --user _SYSTEMD_USER_UNIT=init.scope USER_UNIT=<unit> -o json
+   --output-fields=UNIT_RESULT -n 40`, the user manager's own entries,
+   read by their fields and as JSON, never by a message's words.
    The last result that is not `start-limit-hit` decides, and `oom-kill`
    is memory. A unit left stopped is asked only of what was written since
    it last became active (`--since`, from its `ActiveEnterTimestamp`); a

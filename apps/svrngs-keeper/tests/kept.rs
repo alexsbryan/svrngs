@@ -1362,7 +1362,7 @@ fn list_says_the_rules_set_and_a_stop_for_memory() {
 }
 
 /// The journal asked of coder's unit: its entries by field, as JSON.
-const JOURNAL: &str = "--user USER_UNIT=svrngs-keeper-coder.service -o json --output-fields=UNIT_RESULT -n 40";
+const JOURNAL: &str = "--user _SYSTEMD_USER_UNIT=init.scope USER_UNIT=svrngs-keeper-coder.service -o json --output-fields=UNIT_RESULT -n 40";
 
 /// A program stopped for memory is started again by systemd, four times a
 /// minute at most, and then left stopped, its `Result` saying only
