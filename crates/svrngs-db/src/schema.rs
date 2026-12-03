@@ -25,7 +25,7 @@ use std::sync::mpsc;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, OptionalExtension as _};
 
-use crate::form::Table;
+use crate::form::{Table, quoted};
 use crate::sync::rows;
 use crate::{Open, Refused, fault, internal, parse, schema_rule, tables_of};
 
@@ -398,7 +398,6 @@ pub(crate) fn widen(conn: &Connection, schema: &str) -> Result<(), Refused> {
     let ((had, held), (now, texts)) = (&ours, &wider);
     let run = |sql: &str| conn.execute_batch(sql).map_err(fault);
     let crsql = |f: &str, t: &str| conn.query_row(&format!("SELECT crsql_{f}"), [t], |_| Ok(()));
-    let quoted = |n: &str| format!("\"{}\"", n.replace('"', "\"\""));
     let tables = texts
         .iter()
         .filter(|(n, (kind, ..))| kind == "table" && held.contains_key(*n));

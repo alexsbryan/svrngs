@@ -90,7 +90,7 @@ fn columns<'t>(named: &Value, (name, table): (&str, &'t Table), at: &str) -> Res
 }
 
 /// `name` as SQL quotes it.
-fn quoted(name: &str) -> String {
+pub(crate) fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
