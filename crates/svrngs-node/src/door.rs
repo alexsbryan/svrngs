@@ -226,72 +226,72 @@ pub const REFUSED_HEADER: &str = "x-svrngs-refused";
 /// node alike, in the asker's words: this computer is the one they reached.
 pub const LENDS_NOTHING: &str = "the computer you reached lends nothing to you";
 
-/// Why svrngs answered rather than the lend: a closed set (AGENTS 9),
-/// each kind spelt once in [`REFUSED_HEADER`] and the body's `kind`, as the
-/// lend's worker spells it too (`web/lend.js`, `say`).
-#[derive(Debug, Clone, Copy)]
-pub enum LendRefusal {
+/// One home for a kind and its spelling: each kind of [`LendRefusal`] is
+/// written once, in the table below this, with what it means and the word
+/// it is said in, and the enum and its spelling are made from that table.
+/// So no kind is without its word, and no word is spelt in a second place.
+macro_rules! lend_refusals {
+    ($($(#[$means:meta])* $kind:ident = $said:literal,)+) => {
+        /// Why svrngs answered rather than the lend: a closed set (AGENTS 9),
+        /// each kind spelt once in [`REFUSED_HEADER`] and the body's `kind`, as the
+        /// lend's worker spells it too (`web/lend.js`, `say`).
+        #[derive(Debug, Clone, Copy)]
+        pub enum LendRefusal {
+            $($(#[$means])* $kind,)+
+        }
+
+        impl LendRefusal {
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$kind => $said,)+
+                }
+            }
+        }
+    };
+}
+
+lend_refusals! {
     /// The lender's computer, or the lend's service on it, did not answer.
-    Away,
+    Away = "away",
     /// The pass presented does not open the lend now: ask the page for
     /// another. Its signer is no key the lend lists, so to a borrow link
     /// this says its library stopped it.
-    Pass,
+    Pass = "pass",
     /// A key the lend lists signed the pass, refused for the pass itself
     /// (its time against this computer's clock, its app, a removal): the
     /// key is still listed.
-    Unvouched,
+    Unvouched = "unvouched",
     /// Not open to this asker, or not from where it asks.
-    Closed,
+    Closed = "closed",
     /// Nothing is lent here by that name.
-    Unlent,
+    Unlent = "unlent",
     /// A path the lend refuses, or that no lend can be asked.
-    Path,
+    Path = "path",
     /// As many people as the lend's limit are using it.
-    Full,
+    Full = "full",
     /// The computer that lends it cannot read its own state.
-    Fault,
+    Fault = "fault",
     /// The lend asks, and its person said no yes to the app asking (sup-2).
-    Unasked,
+    Unasked = "unasked",
     /// The lend asks, and its person stopped the app asking.
-    Stopped,
+    Stopped = "stopped",
     /// The asker was removed from the group (U7; DESIGN §6).
-    Removed,
+    Removed = "removed",
     /// The asker's visit has ended: at its time, by its host's Stop, or as
     /// its host left (guests-door).
-    Ended,
+    Ended = "ended",
     /// An app wrote as many entries as its budget allows
     /// (`crate::folder::carried::WRITES_AN_HOUR`), or read a lend as often
     /// as its rate allows ([`limit::READS_A_MINUTE`]).
-    Limit,
+    Limit = "limit",
     /// The lender's computer has spent its share of the public way, so a
     /// large answer over it waits (share-refusal; RELAY_COMMONS design 3).
-    Share,
+    Share = "share",
     /// Its lender is using it whole for now ([`mine`]).
-    Using,
+    Using = "using",
 }
 
 impl LendRefusal {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            LendRefusal::Away => "away",
-            LendRefusal::Pass => "pass",
-            LendRefusal::Unvouched => "unvouched",
-            LendRefusal::Closed => "closed",
-            LendRefusal::Unlent => "unlent",
-            LendRefusal::Path => "path",
-            LendRefusal::Full => "full",
-            LendRefusal::Fault => "fault",
-            LendRefusal::Unasked => "unasked",
-            LendRefusal::Stopped => "stopped",
-            LendRefusal::Removed => "removed",
-            LendRefusal::Ended => "ended",
-            LendRefusal::Limit => "limit",
-            LendRefusal::Share => "share",
-            LendRefusal::Using => "using",
-        }
-    }
-
     /// svrngs's answer, `status` and `words`, marked as its own.
     pub(crate) fn say(self, status: StatusCode, words: impl Into<String>) -> Response {
         self.said(status, serde_json::json!({ "error": words.into() }))
