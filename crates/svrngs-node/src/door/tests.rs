@@ -182,7 +182,7 @@ fn a_clock_before_1970_is_no_time() {
 async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
-    let first = usage::Usage::spawn(Some(file.clone()));
+    let (first, ended) = usage::Usage::spawn(Some(file.clone()));
     first.start("model");
     first.incoming("model".into(), 7);
     first.end("model".into(), 11, true);
@@ -193,8 +193,8 @@ async fn shared_http_usage_is_kept_across_restarts() {
         (1, 1, 7, 11)
     );
     assert!(before.since > 0);
-    drop(first);
-    let again = usage::Usage::spawn(Some(file));
+    drop((first, ended));
+    let (again, _ended) = usage::Usage::spawn(Some(file));
     let after = again.read().await.unwrap();
     let row = &after.lends["model"];
     assert_eq!(
@@ -202,8 +202,54 @@ async fn shared_http_usage_is_kept_across_restarts() {
         (1, 1, 7, 11)
     );
     assert_eq!(after.since, before.since);
-    let unreadable = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    let (unreadable, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     assert!(unreadable.read().await.is_err(), "a directory is no ledger");
+}
+
+/// **A kept count touches its file no more once its end is dropped**, as
+/// the node drops it (node.rs `Node`'s `_usage`): every count asked before is
+/// written by then, and one asked after, of a handle kept longer, writes
+/// nothing. A test copying a stopped node's data dir found a file of it
+/// gone mid-copy (verbs/leave.rs `held_again`) while this thread, which
+/// outlived the node, still wrote.
+#[test]
+fn a_kept_count_ends_with_its_end() {
+    const ASKED: u64 = 500;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("usage.sqlite");
+    let (usage, ended) = usage::Usage::spawn(Some(file.clone()));
+    for _ in 0..ASKED {
+        usage.start("model");
+    }
+    drop(ended);
+    let requests = || -> u64 {
+        let db = rusqlite::Connection::open(&file).unwrap();
+        db.query_row("SELECT requests FROM usage WHERE lend = 'model'", [], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        requests(),
+        ASKED,
+        "every count asked before its end is written by then"
+    );
+    let held: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(
+        held,
+        ["usage.sqlite"],
+        "its file closed, no journal beside it"
+    );
+    usage.start("model");
+    assert_eq!(
+        requests(),
+        ASKED,
+        "a count asked after its end writes nothing"
+    );
 }
 
 /// The scheme a lend's service is told is the one the browser used:
@@ -964,7 +1010,7 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
 async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again() {
     let shelf = port_lend("shelf", &["house"]);
     let app = Label::of(&[1; 32], "page");
-    let using = Using::spawn_with(None);
+    let using = Using::spawn_with(None).0;
     let (mut taken, mut refused) = (0u64, None);
     while refused.is_none() && taken <= u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
@@ -1352,7 +1398,7 @@ async fn a_flow() -> (
     shelf.terms.approved = binding::approve(&read.unwrap().0, None).ok();
     let dir = tempfile::tempdir().unwrap();
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    let using = Using::spawn_with(None);
+    let using = Using::spawn_with(None).0;
     let flow = bound::Flow::open(socket, (at, &using, &shelf.name))
         .await
         .unwrap();
@@ -1384,7 +1430,7 @@ async fn a_server_s_socket_for_a_flow_in_the_approved_cgroup_is_carried() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn_with(None),
+        Using::spawn_with(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Vec<(std::net::SocketAddr, u64)>| {
@@ -1448,7 +1494,7 @@ async fn a_server_s_socket_for_a_closed_flow_is_carried_until_it_closes() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn_with(None),
+        Using::spawn_with(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Option<std::net::SocketAddr>| {
@@ -1529,7 +1575,7 @@ async fn a_flow_checked_while_another_s_socket_is_made_keeps_its_socket() {
             .held
     };
     let (using, judged) = (
-        Using::spawn_with(None),
+        Using::spawn_with(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |peer: binding::Peer, cgroup| {
@@ -1614,7 +1660,7 @@ async fn the_program_made_again_in_its_cgroup_is_another_s_beside_no_new_flow() 
         kept.terms.approved.unwrap().held
     };
     let (using, judged) = (
-        Using::spawn_with(None),
+        Using::spawn_with(None).0,
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     // The approved socket, where `kept`, and each of `again` connected to

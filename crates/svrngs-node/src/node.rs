@@ -283,6 +283,10 @@ pub struct Node {
     _tasks: [n0_future::task::AbortOnDropHandle<()>; 5],
     /// Its folders' tasks and store, ended with it.
     _folders: Stop,
+    /// The door's kept count's thread, ended and waited for after the store
+    /// is shut, so nothing of the node writes in its data dir once its drop
+    /// returns.
+    _usage: crate::door::usage::Ended,
 }
 
 /// A node's folders' end, dropped with it: each task under
@@ -526,12 +530,13 @@ impl Node {
         // One provider, its key and its code store, shared by the door that
         // mints a code and the API that redeems it.
         let oidc = crate::oidc::Provider::new(data_dir.clone(), host.api_port, rail.clone())?;
+        let (using, usage) = crate::door::Using::spawn_at(&data_dir);
         let door = crate::door::Door {
             ring: AskRound::new(nudge.clone(), &rounds),
             rail: rail.clone(),
             key: transport.id().as_bytes().to_owned(),
             data_dir: data_dir.clone(),
-            using: crate::door::Using::spawn_at(&data_dir),
+            using,
             choices: crate::door::choices::Choices::spawn(),
             folders: folders.clone(),
             oidc: oidc.clone(),
@@ -632,6 +637,7 @@ impl Node {
         let round = spawn_ring_sync_loop(round_folders, every, nudge, rounds);
         Ok(Self {
             _folders: Stop(store, host.clone()),
+            _usage: usage,
             host,
             #[cfg(any(test, feature = "test-support"))]
             asking,
