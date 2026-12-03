@@ -3,9 +3,9 @@
 //! which a kept program changes after it is kept: `run` refuses a name
 //! that has a setup, and this renders that setup again.
 //!
-//! With `--json` it answers as `run --json` does, its refusals too, so the
-//! home page can say them and, the unit named, have its lend approved again
-//! in the same act.
+//! With `--json` it answers as `run --json` does, its refusals too, and
+//! with the words it prints without it (`said`, `after`), so `svrngs rules`
+//! and the home page say what this says and word nothing of their own.
 
 use anyhow::bail;
 use serde::Serialize;
@@ -33,10 +33,19 @@ enum Outcome {
         /// held more than it, or whose holding could not be read.
         #[serde(skip_serializing_if = "Option::is_none")]
         memory_held: Option<Held>,
+        /// Each rule in a line a person reads, as printed without `--json`.
+        said: String,
+        /// The line printed after them: what the change did, or how to
+        /// make one.
+        after: String,
     },
     /// A program run directly on a Mac: there is no rule it can be held to.
     #[cfg(target_os = "macos")]
-    NotAvailable { unit: String, why: &'static str },
+    NotAvailable {
+        unit: String,
+        why: &'static str,
+        said: String,
+    },
     /// Nothing changed, and why, in the person's words.
     Refused { why: String },
 }
@@ -93,30 +102,27 @@ pub fn run(places: &Places, name: &str, args: &[&str]) -> anyhow::Result<()> {
     let did = ruled(places, name, &asked);
     let did = did.unwrap_or_else(|why| {
         tracing::debug!(%why, "rules: refused, nothing changed");
-        (
-            Outcome::Refused {
-                why: format!("{why:#}"),
-            },
-            None,
-        )
+        Outcome::Refused {
+            why: format!("{why:#}"),
+        }
     });
     match did {
-        (outcome, _) if asked.json => super::json(&outcome),
-        (Outcome::Refused { why }, _) => bail!("{why}"),
+        outcome if asked.json => super::json(&outcome),
+        Outcome::Refused { why } => bail!("{why}"),
         #[cfg(target_os = "macos")]
-        (Outcome::NotAvailable { why, .. }, _) => {
-            println!("Rules for {name}:\n  first: {why}\n  cores: {why}\n  memory: {why}");
+        Outcome::NotAvailable { said, .. } => {
+            println!("{said}");
             Ok(())
         }
-        (Outcome::Rules { rules, .. }, took) => {
-            println!("{}", said(name, &rules, took));
+        Outcome::Rules { said, after, .. } => {
+            println!("{said}\n{after}");
             Ok(())
         }
     }
 }
 
-/// The outcome, and for one that changed something how it was taken.
-fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<(Outcome, Option<(Took, bool)>)> {
+/// The outcome, with its words: for a change, how it was taken.
+fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<Outcome> {
     let change = Change::parse(asked.first, asked.cores, asked.memory)?;
     // A change is one of the card commands: none other runs beside it.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -135,14 +141,12 @@ fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<(Outcome,
             Some((_, kept)) => {
                 tracing::debug!(name, "rules: a program run directly on a Mac has none");
                 Rules::default().changed(&change, name, Under::Agent)?;
-                let unit = launchd::label(&kept);
-                return Ok((
-                    Outcome::NotAvailable {
-                        unit,
-                        why: NOT_ON_A_MAC,
-                    },
-                    None,
-                ));
+                let (unit, why) = (launchd::label(&kept), NOT_ON_A_MAC);
+                return Ok(Outcome::NotAvailable {
+                    unit,
+                    why,
+                    said: format!("Rules for {name}:\n  first: {why}\n  cores: {why}\n  memory: {why}"),
+                });
             }
             None => kept::rules_given(&Podman::default(), places, name, &change, Under::MachinePod)?,
         }
@@ -156,25 +160,25 @@ fn ruled(places: &Places, name: &str, asked: &Asked) -> anyhow::Result<(Outcome,
         }
     };
     let Ruled { unit, rules, took, .. } = done;
-    let kept = unit.is_some();
-    Ok((
-        Outcome::Rules {
-            unit,
-            rules,
-            restarted: matches!(took, Took::Restarted | Took::Over(_)),
-            memory_held: match took {
-                Took::Over(_) => Some(Held::Over),
-                Took::Unmeasured(_) => Some(Held::Unknown),
-                Took::Read | Took::Same | Took::Restarted | Took::Running | Took::NextStart => None,
-            },
+    let (said, after) = said(name, &rules, took, unit.is_some());
+    Ok(Outcome::Rules {
+        unit,
+        rules,
+        restarted: matches!(took, Took::Restarted | Took::Over(_)),
+        memory_held: match took {
+            Took::Over(_) => Some(Held::Over),
+            Took::Unmeasured(_) => Some(Held::Unknown),
+            Took::Read | Took::Same | Took::Restarted | Took::Running | Took::NextStart => None,
         },
-        Some((took, kept)),
-    ))
+        said,
+        after,
+    })
 }
 
 /// A program's rules, each in a line a person reads, defaults said as
-/// defaults; then, after a change, whether it was started again.
-fn said(name: &str, rules: &Rules, took: Option<(Took, bool)>) -> String {
+/// defaults; then the line after them: after a change, whether it was
+/// started again. `kept` is whether Keeper keeps the program.
+fn said(name: &str, rules: &Rules, took: Took, kept: bool) -> (String, String) {
     let first = match rules.first {
         First::On => {
             "on, the default. It steps back for your own work on this computer, and it is the first to stop if memory runs short."
@@ -189,28 +193,31 @@ fn said(name: &str, rules: &Rules, took: Option<(Took, bool)>) -> String {
         None => "none, the default. It may use what memory is free.".into(),
         Some(memory) => format!("{memory}. It is stopped if it takes more, and it uses no swap."),
     };
-    let after = match took {
-        None | Some((Took::Read, _)) => {
+    let after = match (took, kept) {
+        (Took::Read, _) => {
             format!("Change one with: svrngs-keeper rules {name} --first on|off --cores <n>|none --memory <size>|none")
         }
-        Some((Took::Same, _)) => format!("These were the rules for {name} already. Nothing was changed or restarted."),
-        Some((Took::Restarted, _)) => format!("{name} was restarted to take them."),
-        Some((Took::Over(most), _)) => {
+        (Took::Same, _) => format!("These were the rules for {name} already. Nothing was changed or restarted."),
+        (Took::Restarted, _) => format!("{name} was restarted to take them."),
+        (Took::Over(most), _) => {
             format!("{name} was using more than {most} of memory, so it was started again under that size.")
         }
-        Some((Took::Running, _)) => format!("{name} was not restarted: it took them as it runs."),
-        Some((Took::Unmeasured(most), _)) => format!(
+        (Took::Running, _) => format!("{name} was not restarted: it took them as it runs."),
+        (Took::Unmeasured(most), _) => format!(
             "{name} was not restarted. How much memory it is using could not be read: if that is more than {most}, \
              the size holds only from its next start. To be sure now: svrngs-keeper restart {name}"
         ),
-        Some((Took::NextStart, true)) => {
+        (Took::NextStart, true) => {
             format!("{name} is not running, so nothing was restarted: it takes them when it starts.")
         }
-        Some((Took::NextStart, false)) => {
+        (Took::NextStart, false) => {
             format!("Nothing was restarted: this takes effect the next time {name} starts.")
         }
     };
-    format!("Rules for {name}:\n  first: {first}\n  cores: {cores}\n  memory: {memory}\n{after}")
+    (
+        format!("Rules for {name}:\n  first: {first}\n  cores: {cores}\n  memory: {memory}"),
+        after,
+    )
 }
 
 #[cfg(test)]
@@ -229,10 +236,7 @@ mod tests {
             memory: Some(most),
             ..Rules::default()
         };
-        let last = |took| {
-            let said = said("coder", &rules, Some((took, true)));
-            said.lines().last().unwrap().to_string()
-        };
+        let last = |took| said("coder", &rules, took, true).1;
         assert_eq!(
             last(Took::Over(most)),
             "coder was using more than 32m of memory, so it was started again under that size."

@@ -135,7 +135,9 @@ fn run(args: &[String]) -> anyhow::Result<()> {
 fn run_agent(places: &Places, args: &[&str]) -> anyhow::Result<()> {
     match args {
         ["list"] | ["list", "--json"] => {
-            let rows = kept::listed(places, |name| {
+            // Everything kept on a Mac is run directly, under launchd.
+            let runs = |_: &_| svrngs_keeper::rules::Under::Agent;
+            let rows = kept::listed(places, runs, |name| {
                 let agent = places.agent(name).map_err(|e| e.to_string())?;
                 if agent.installed() {
                     agent.observe().map(|(status, _)| Some(status))

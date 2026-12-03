@@ -163,16 +163,24 @@ there, and refuses a set with what its person can do (stop it while they
 work). A pod on a Mac is inside Podman's machine: `cores` and `memory`
 bound it there, and `first` is refused.
 
-`--json` answers `{"kind":"rules","unit":…,"rules":{…},"restarted":true|false}`
+`--json` answers `{"kind":"rules","unit":…,"rules":{…},"restarted":true|false,"said":…,"after":…}`
 (no `unit` for an app Keeper keeps no card for; and `"memory_held"`, only
 after a memory size was set for a running native program: `"over"` when
 it held more and was restarted, `"unknown"` when that could not be read
 and it was not), a refusal as
 `{"kind":"refused","why":…}` with exit 0, as `run --json` does, and on a
-Mac `{"kind":"not_available","unit":…,"why":…}` for a program run
-directly. `list --json` gives each kept program's `rules`, only those set,
-and in its `status` `"stopped":"memory"` when its last stop was for memory
-(below).
+Mac `{"kind":"not_available","unit":…,"why":…,"said":…}` for a program run
+directly. `said` is the rules as the command prints them without `--json`
+and `after` the line it prints under them, so `svrngs rules` and the home
+page say Keeper's words and word none of their own.
+
+`list --json` gives each kept program's `rules`, only those set; `typed`,
+the same, each in the word `rules` takes for it (`"off"`, `"0.5"`,
+`"64m"`), which is what a page shows and sends back; `can`, the rules its
+person can set for it on this computer (`["first","cores","memory"]`
+under systemd, none for a program run directly on a Mac), decided where
+`rules` refuses (`src/rules.rs` `Under::can`); and in its `status`
+`"stopped":"memory"` when its last stop was for memory (below).
 
 ### A stop for memory
 

@@ -150,6 +150,20 @@ pub struct Rules {
     pub memory: Option<Memory>,
 }
 
+/// A program's rules as its person types and reads them: each one set, in
+/// the word `rules` takes for it (`off`, `0.5`, `64m`). What a page shows
+/// of a rule and sends back is this, so the one reader of a core count or
+/// a size is the parser here.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Typed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cores: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<String>,
+}
+
 /// How a program is run here, a closed set: which rules it can be held to
 /// depends on what owns its resources.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +183,29 @@ pub enum Under {
     /// the pod there. The machine is a fixed size of its own, with nothing
     /// of its person's to step back for.
     MachinePod,
+}
+
+/// One of the three rules, by its name: a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Rule {
+    First,
+    Cores,
+    Memory,
+}
+
+impl Under {
+    /// The rules a program run this way can be held to, said in this one
+    /// place: [`Rules::changed`] refuses a change of any other, and `list`
+    /// gives these with each program it keeps (kept.rs `Row`), so what the
+    /// home page offers is what `rules` takes.
+    pub fn can(self) -> &'static [Rule] {
+        match self {
+            Under::Unit | Under::Pod => &[Rule::First, Rule::Cores, Rule::Memory],
+            Under::Agent => &[],
+            Under::MachinePod => &[Rule::Cores, Rule::Memory],
+        }
+    }
 }
 
 /// What `rules` is asked to change: each rule left alone, set, or (cores
@@ -259,18 +296,37 @@ impl Rules {
         serde_json::to_string(self).expect("rules are JSON") + "\n"
     }
 
+    /// Only what was set, each in its own word ([`Typed`]).
+    pub fn typed(&self) -> Typed {
+        Typed {
+            first: (!self.first.is_default()).then(|| self.first.as_str()),
+            cores: self.cores.map(|cores| cores.to_string()),
+            memory: self.memory.map(|memory| memory.to_string()),
+        }
+    }
+
     /// These rules after `change`, for the program `name` run as `runs`,
     /// or why that way of running cannot be held to it.
     pub fn changed(self, change: &Change, name: &str, runs: Under) -> Result<Rules, Refusal> {
-        let refused = match runs {
-            Under::Agent if !change.is_empty() => Some(Refusal::MacNative { name: name.into() }),
-            Under::MachinePod if change.first.is_some() => Some(Refusal::MacFirst { name: name.into() }),
-            Under::Unit | Under::Pod | Under::Agent | Under::MachinePod => None,
-        };
+        let can = runs.can();
+        let asked = [
+            (Rule::First, change.first.is_some()),
+            (Rule::Cores, change.cores.is_some()),
+            (Rule::Memory, change.memory.is_some()),
+        ];
+        let cannot = asked.iter().find(|(rule, asked)| *asked && !can.contains(rule));
+        // What can take no rule at all is a program run directly on a Mac;
+        // what takes some and not this one is a pod in Podman's machine,
+        // asked who is first.
+        let refused = cannot.map(|_| match can {
+            [] => Refusal::MacNative { name: name.into() },
+            _ => Refusal::MacFirst { name: name.into() },
+        });
         tracing::debug!(
             name,
             ?runs,
             ?change,
+            ?can,
             ?refused,
             "rules: whether what runs it can be held to the change"
         );

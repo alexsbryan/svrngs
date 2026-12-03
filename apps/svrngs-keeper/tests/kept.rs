@@ -13,7 +13,7 @@ use std::sync::Arc;
 use svrngs_keeper::card::Card;
 use svrngs_keeper::kept::{self, Boot, KeptError, Places, Row, Ruled, Running, Starts, Status, Stopped, Stored, Took};
 use svrngs_keeper::podman::{Podman, Runs};
-use svrngs_keeper::rules::{Change, First, Refusal, Rules, Under};
+use svrngs_keeper::rules::{Change, First, Refusal, Rule, Rules, Under};
 use svrngs_keeper::runtime::Name;
 use svrngs_keeper::systemd::SystemdUser;
 use svrngs_keeper::unit;
@@ -704,6 +704,8 @@ fn list_reads_each_kept_card_from_systemd() {
                 stopped: None,
             },
             rules: Rules::default(),
+            typed: Rules::default().typed(),
+            can: &[Rule::First, Rule::Cores, Rule::Memory],
         }]
     );
     assert_eq!(
@@ -1310,7 +1312,14 @@ fn an_app_keeper_keeps_no_card_for_has_rules_by_its_pod_s_name() {
 
 /// `list --json` says each rule its person set, and that a program was
 /// stopped for memory, in systemd's own account; with nothing set and
-/// nothing wrong it says neither, so today's readers see what they did.
+/// nothing wrong it says neither. Beside them, each rule set in the word
+/// `rules` takes for it (`typed`), and the rules its person can set for it
+/// here (`can`): all three for a program systemd runs, which is what
+/// `rules` takes for one. Planted, watched failing: `Under::can` giving a
+/// program run directly on a Mac `cores` (rules.rs), which
+/// src/rules/tests.rs `what_can_be_set_follows_how_the_program_runs` fails
+/// on twice, the set and the refusal being one decision; and `row` giving
+/// `can` as `&[]` (kept.rs), which this fails on.
 #[test]
 fn list_says_the_rules_set_and_a_stop_for_memory() {
     let here = Here::new();
@@ -1324,6 +1333,7 @@ fn list_says_the_rules_set_and_a_stop_for_memory() {
         serde_json::to_value(&rows).unwrap(),
         serde_json::json!([{
             "kind": "kept", "name": "coder", "port": 8101, "rules": {},
+            "typed": {}, "can": ["first", "cores", "memory"],
             "status": {"running": {"since": null}, "starts": "at_boot", "restarts": 1}
         }])
     );
@@ -1334,6 +1344,7 @@ fn list_says_the_rules_set_and_a_stop_for_memory() {
         serde_json::to_value(&rows).unwrap(),
         serde_json::json!([{
             "kind": "kept", "name": "coder", "port": 8101, "rules": {"first": "off", "cores": 1.5},
+            "typed": {"first": "off", "cores": "1.5"}, "can": ["first", "cores", "memory"],
             "status": {"running": {"failed": "oom-kill"}, "starts": "at_boot", "restarts": 1, "stopped": "memory"}
         }])
     );

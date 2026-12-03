@@ -30,10 +30,24 @@ fn json(out: &Output) -> serde_json::Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)))
 }
 
+/// A `--json` answer less its words, and those as the same command prints
+/// them without `--json`: `said`, then `after`, a line each.
+fn less_words(mut answer: serde_json::Value) -> (serde_json::Value, String) {
+    let mut word = |key| match answer.as_object_mut().unwrap().remove(key) {
+        Some(serde_json::Value::String(word)) => word,
+        other => panic!("{key}: {other:?}"),
+    };
+    let printed = format!("{}\n{}\n", word("said"), word("after"));
+    (answer, printed)
+}
+
 /// An app this computer runs for a group: its rules are read and set by
 /// its name, each said in a line with its default, nothing is restarted,
 /// and the change is said to wait for its next start. `--json` carries the
-/// rules now and `restarted`, and no unit, since Keeper keeps none for it.
+/// rules now and `restarted`, no unit, since Keeper keeps none for it, and
+/// the words the command prints without it, for `svrngs rules` and the
+/// home page to say. Planted, watched failing: `after` given empty in the
+/// outcome (rules_verb.rs `ruled`, its last `Outcome::Rules`).
 #[test]
 fn a_given_app_s_rules_are_read_and_set_by_its_name() {
     let home = tempfile::tempdir().unwrap();
@@ -64,13 +78,24 @@ fn a_given_app_s_rules_are_read_and_set_by_its_name() {
         std::fs::read_to_string(&rules).unwrap(),
         "{\"cores\":0.5,\"memory\":2147483648}\n"
     );
+    let (read, printed) = less_words(json(&keeper(home.path(), &["rules", "recipes", "--json"])));
     assert_eq!(
-        json(&keeper(home.path(), &["rules", "recipes", "--json"])),
+        read,
         serde_json::json!({"kind": "rules", "rules": {"cores": 0.5, "memory": 2147483648u64}, "restarted": false})
     );
+    let plain = keeper(home.path(), &["rules", "recipes"]);
+    assert_eq!(printed, String::from_utf8_lossy(&plain.stdout));
+    let (set, printed) = less_words(json(&keeper(
+        home.path(),
+        &["rules", "recipes", "--json", "--cores", "none"],
+    )));
     assert_eq!(
-        json(&keeper(home.path(), &["rules", "recipes", "--json", "--cores", "none"])),
+        set,
         serde_json::json!({"kind": "rules", "rules": {"memory": 2147483648u64}, "restarted": false})
+    );
+    assert!(
+        printed.ends_with("\nNothing was restarted: this takes effect the next time recipes starts.\n"),
+        "{printed}"
     );
     let same = keeper(home.path(), &["rules", "recipes", "--memory", "2048m"]);
     assert!(
@@ -158,7 +183,7 @@ fn who_is_first_is_a_pod_s_rule_on_linux_and_not_on_a_mac() {
         );
     } else {
         assert_eq!(
-            said,
+            less_words(said).0,
             serde_json::json!({"kind": "rules", "rules": {"first": "off"}, "restarted": false})
         );
     }
@@ -177,14 +202,12 @@ fn on_a_mac_a_program_run_directly_has_no_rules() {
     let read = keeper(home.path(), &["rules", "coder"]);
     assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
     let na = "not available on a Mac for a program run directly";
-    assert_eq!(
-        String::from_utf8_lossy(&read.stdout),
-        format!("Rules for coder:\n  first: {na}\n  cores: {na}\n  memory: {na}\n")
-    );
+    let said = format!("Rules for coder:\n  first: {na}\n  cores: {na}\n  memory: {na}");
     assert_eq!(
         json(&keeper(home.path(), &["rules", "coder", "--json"])),
-        serde_json::json!({"kind": "not_available", "unit": "svrngs-keeper-coder", "why": na})
+        serde_json::json!({"kind": "not_available", "unit": "svrngs-keeper-coder", "why": na, "said": said})
     );
+    assert_eq!(String::from_utf8_lossy(&read.stdout), format!("{said}\n"));
     for set in [["--cores", "2"], ["--memory", "2g"], ["--first", "off"]] {
         let plain = keeper(home.path(), &[&["rules", "coder"], &set[..]].concat());
         assert_eq!(plain.status.code(), Some(2));

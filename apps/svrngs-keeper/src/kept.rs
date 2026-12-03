@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::card::{Card, Refused};
 use crate::podman::Podman;
-use crate::rules::{Change, First, Memory, Refusal, Rules, Under};
+use crate::rules::{Change, First, Memory, Refusal, Rule, Rules, Typed, Under};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
 use crate::unit::{self, SLICE, SLICE_FILE, SLICE_WEIGHT, native, unit_name};
@@ -696,8 +696,7 @@ pub fn rules_kept(
     if change.is_empty() {
         return done(before, Took::Read);
     }
-    let runs = if card.native.is_some() { Under::Unit } else { Under::Pod };
-    let after = before.changed(change, name.as_str(), runs)?;
+    let after = before.changed(change, name.as_str(), under(&card))?;
     after.fits(name.as_str(), &card)?;
     if after == before {
         return done(before, Took::Same);
@@ -990,6 +989,11 @@ pub enum Row {
         status: Status,
         /// Only what its person set ([`Rules`]).
         rules: Rules,
+        /// The same, each in the word `rules` takes for it ([`Typed`]).
+        typed: Typed,
+        /// The rules its person can set for it on this computer, by how it
+        /// is run ([`Under::can`]): what `rules` refuses is not among them.
+        can: &'static [Rule],
     },
     /// Its card stays and its unit was removed.
     Removed { name: String, dir: PathBuf },
@@ -1125,10 +1129,15 @@ fn last_stop(systemd: &SystemdUser, unit: &str, status: &Status, show: &str) -> 
     stopped
 }
 
+/// How systemd runs a kept card: directly, or in a pod of its own.
+fn under(card: &Card) -> Under {
+    if card.native.is_some() { Under::Unit } else { Under::Pod }
+}
+
 /// Every card kept here, in name order.
 pub fn list(systemd: &SystemdUser, places: &Places) -> Result<Vec<Row>, KeptError> {
     let lingers = systemd.lingers();
-    listed(places, |name| {
+    listed(places, under, |name| {
         let path = places.unit_path(name);
         let Some(text) = regular_text(&path).map_err(|e| e.to_string())? else {
             return Ok(None);
@@ -1155,8 +1164,11 @@ pub fn list(systemd: &SystemdUser, places: &Places) -> Result<Vec<Row>, KeptErro
     })
 }
 
+/// Each card in the data folder, in name order: `runs` says how what
+/// keeps a card here runs it, and `observe` what that says of it now.
 pub fn listed(
     places: &Places,
+    runs: impl Fn(&Card) -> Under,
     observe: impl Fn(&Name) -> Result<Option<Status>, String>,
 ) -> Result<Vec<Row>, KeptError> {
     let mut names = match std::fs::read_dir(&places.data) {
@@ -1169,10 +1181,16 @@ pub fn listed(
         Err(e) => return Err(file(&places.data)(e)),
     };
     names.sort();
-    Ok(names.into_iter().map(|name| row(places, name, &observe)).collect())
+    let row = |name| row(places, name, &runs, &observe);
+    Ok(names.into_iter().map(row).collect())
 }
 
-fn row(places: &Places, name: String, observe: &impl Fn(&Name) -> Result<Option<Status>, String>) -> Row {
+fn row(
+    places: &Places,
+    name: String,
+    runs: &impl Fn(&Card) -> Under,
+    observe: &impl Fn(&Name) -> Result<Option<Status>, String>,
+) -> Row {
     let unread = |why: String| {
         tracing::debug!(name, why, "could not read");
         Row::Unread {
@@ -1199,6 +1217,8 @@ fn row(places: &Places, name: String, observe: &impl Fn(&Name) -> Result<Option<
             port: card.door.port,
             status,
             rules,
+            typed: rules.typed(),
+            can: runs(&card).can(),
         },
         Ok(None) => Row::Removed { name, dir },
         Err(why) => unread(why),
@@ -1213,6 +1233,7 @@ impl std::fmt::Display for Row {
                 port,
                 status,
                 rules,
+                ..
             } => {
                 let short = match (rules.first, rules.memory) {
                     (_, Some(most)) => {

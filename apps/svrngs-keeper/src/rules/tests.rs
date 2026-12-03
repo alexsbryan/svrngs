@@ -78,6 +78,23 @@ fn memory_is_a_size_as_a_card_writes_one() {
     }
 }
 
+/// Each rule set is said in the word `rules` takes for it, which reads
+/// back as the same rules; with nothing set, nothing is said.
+#[test]
+fn rules_typed_are_the_words_the_command_reads_back() {
+    assert_eq!(serde_json::to_string(&Rules::default().typed()).unwrap(), "{}");
+    let all = Rules::default()
+        .changed(&change(Some("off"), Some("0.5"), Some("2g")), "coder", Under::Unit)
+        .unwrap();
+    let typed = all.typed();
+    assert_eq!(
+        serde_json::to_value(&typed).unwrap(),
+        serde_json::json!({"first": "off", "cores": "0.5", "memory": "2g"})
+    );
+    let back = Change::parse(typed.first, typed.cores.as_deref(), typed.memory.as_deref()).unwrap();
+    assert_eq!(Rules::default().changed(&back, "coder", Under::Unit), Ok(all));
+}
+
 /// The file holds only what was set, a word it does not know is refused,
 /// and so is a value no rule can hold: none is read as the defaults.
 #[test]
@@ -141,9 +158,32 @@ fn a_change_sets_what_it_names_and_none_puts_it_back() {
 /// What a program can be held to follows how it runs: everything under
 /// systemd and in a pod on Linux; nothing run directly on a Mac, said with
 /// what its person can do; cores and memory, not who is first, in a pod
-/// inside Podman's machine.
+/// inside Podman's machine. What `can` says of each way is what a change
+/// is taken or refused by: for every way and every rule, a change of that
+/// rule alone is taken exactly when `can` holds it.
 #[test]
 fn what_can_be_set_follows_how_the_program_runs() {
+    use Rule::*;
+    for (runs, can) in [
+        (Under::Unit, &[First, Cores, Memory][..]),
+        (Under::Pod, &[First, Cores, Memory]),
+        (Under::Agent, &[]),
+        (Under::MachinePod, &[Cores, Memory]),
+    ] {
+        assert_eq!(runs.can(), can, "{runs:?}");
+        for (rule, one) in [
+            (First, change(Some("off"), None, None)),
+            (Cores, change(None, Some("2"), None)),
+            (Memory, change(None, None, Some("1g"))),
+        ] {
+            let taken = Rules::default().changed(&one, "coder", runs).is_ok();
+            assert_eq!(taken, can.contains(&rule), "{runs:?} {rule:?}");
+        }
+    }
+    assert_eq!(
+        serde_json::to_string(Under::MachinePod.can()).unwrap(),
+        "[\"cores\",\"memory\"]"
+    );
     let every = change(Some("off"), Some("2"), Some("1g"));
     for runs in [Under::Unit, Under::Pod] {
         assert!(Rules::default().changed(&every, "coder", runs).is_ok(), "{runs:?}");
