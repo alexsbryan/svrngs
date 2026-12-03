@@ -1575,12 +1575,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # carried-app tests caught changed request framing; preserving exact lengths
 # and folding the ledger's read fit +191 and +24. Caps one past those counts
 # (demo/runs/economize/2026-12-02-usage/SURVEY.md).
+# The economizing pass before the group-scale work (2026-12-03): the digest
+# oracle and `lend::declare` to test support, one walk of an issuer's
+# invitations, `harden` folded into `secret_dir`, one SQL-name quoter, HOME
+# the one home of a group's reads. -13 core, -45 non-JavaScript, -10
+# JavaScript. Caps lowered to one past where they landed.
 BUDGET = {
-    "crates/svrngs-core": 3538,
+    "crates/svrngs-core": 3525,
 
-    ".": 31478,
+    ".": 31433,
 
-    "js": 9212,
+    "js": 9202,
 
     "swift": 1,
 }
