@@ -43,8 +43,9 @@ pub struct RelayConfig {
     /// direct-addr only — without it).
     pub relay_urls: Vec<String>,
     /// Use n0's public infrastructure — BOTH the public relays AND the
-    /// n0 DNS/pkarr address-lookup (`iroh.link`). `true` is the
-    /// bootstrap default. `false` severs ALL n0 contact: the endpoint
+    /// n0 DNS/pkarr address-lookup (`iroh.link`). (svrngs: no default;
+    /// the command names each posture, `cli::reach`.) `false` severs ALL n0
+    /// contact: the endpoint
     /// builds from `presets::Minimal` (crypto only — no n0 relay, no n0
     /// DNS), so peers are reached ONLY via gossiped `iroh_direct_addrs`
     /// (a flat LAN/VPC) and/or the `relay_urls` above (a self-hosted
@@ -59,18 +60,6 @@ pub struct RelayConfig {
     /// door guesses is home (ralph/REVIEW_FINDINGS.md #33). `false` listens
     /// on every interface, as iroh does.
     pub loopback_only: bool,
-}
-
-impl Default for RelayConfig {
-    fn default() -> Self {
-        // Bootstrap posture: full n0 (relays + DNS). Callers that want
-        // sovereignty opt out with `n0_services: false`.
-        Self {
-            relay_urls: Vec::new(),
-            n0_services: true,
-            loopback_only: false,
-        }
-    }
 }
 
 impl RelayConfig {

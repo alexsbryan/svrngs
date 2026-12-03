@@ -40,7 +40,11 @@ async fn dee_asks_a_member() {
     let node = Node::start(
         dir.clone(),
         key,
-        &RelayConfig::default(),
+        &RelayConfig {
+            relay_urls: Vec::new(),
+            n0_services: true,
+            loopback_only: false,
+        },
         |_| Ok(None),
         "127.0.0.1:0".parse().unwrap(),
     )
