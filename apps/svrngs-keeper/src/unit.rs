@@ -160,13 +160,36 @@ pub fn native(name: &Name, card: &Card, native: &Native, rules: &Rules) -> Strin
 /// unit holds only whether its person is first; the pod takes all three
 /// from the file itself when it is made (runtime.rs `launch`).
 pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &str, rules: &Rules) -> String {
-    let name = name.as_str();
     let call = format!(
-        "{} serve-card {name} {} {owner} {}",
+        "{} serve-card {} {} {owner} {}",
         word(program),
+        name.as_str(),
         word(path),
         card.version
     );
+    serving(name, card, &call, rules)
+}
+
+/// A container card's unit rendered again under `rules`, the call it makes
+/// kept to the letter from `unit`, the one [`container`] wrote: this
+/// program at the path it was kept from, its card's path, and the owner
+/// its pod is labelled with. So a unit rendered again differs from the
+/// one before only in the lines its rules decide ([`first`]), and what it
+/// runs is what its person kept. None where `unit` does not make that
+/// call for this name and this card ([`owner`]).
+pub fn container_again(unit: &str, name: &Name, card: &Card, rules: &Rules) -> Option<String> {
+    let call = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
+    let words = shlex::split(call)?;
+    let [_, _, named, _, _, version] = &words[..] else {
+        return None;
+    };
+    let its = owner(unit).is_some() && named == name.as_str() && *version == card.version;
+    its.then(|| serving(name, card, call, rules))
+}
+
+/// [`container`]'s unit, around the `call` that serves the card.
+fn serving(name: &Name, card: &Card, call: &str, rules: &Rules) -> String {
+    let name = name.as_str();
     // Group teardown killed Podman's infra and hung the unit (recover.py).
     // Stop before systemd signals a live wrapper: it may still be launching
     // under the card lock. If the wrapper is gone, systemd can skip ExecStop.
