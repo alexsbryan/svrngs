@@ -405,6 +405,80 @@ async fn a_lend_whose_program_is_not_running_is_said_so() {
     house.close().await;
 }
 
+/// **What each of many groups lends, asked at once, is what each answers
+/// alone** (surface.rs `lends_each`): Alex in house, with Sam, and in attic,
+/// alone; Alex lends telly to house and lamp to attic, Sam films to house.
+/// `/v1/lends/each` for both, and a group Alex does not hold, answers each
+/// group's id with what `/v1/lends?namespace=` answers it, the group not
+/// held with that route's refusal: attic lists no lend of Sam's and names
+/// no computer of Sam's, though Sam's computer was asked for house, and
+/// once Sam's computer is gone, house names it unanswered and attic does
+/// not. Planted, each red: each group's lends judged by every group's
+/// audience, not its own (house listed attic's lamp); each group answered
+/// from every computer asked, not those standing in it (attic named Sam's
+/// computer unanswered).
+#[tokio::test]
+async fn what_each_group_lends_asked_at_once_is_what_each_answers_alone() {
+    let house = House::new().await;
+    let seed = |name: &str, salt| {
+        let (name, alex) = (Name::parse(name).unwrap(), Name::parse("alex").unwrap());
+        Seed::from_parts(name, alex, signing(1).verifying_key(), [salt; 16])
+    };
+    let attic = seed("attic", 8);
+    house
+        .alex
+        .rail()
+        .set_seed(&attic.id(), &attic.roster())
+        .unwrap();
+    let dir = house.alex.rail().group_dir(&attic.id()).unwrap();
+    std::fs::write(dir.join("seed.json"), attic.to_text()).unwrap();
+    let cellar = seed("cellar", 9).id();
+    lends(house.alex_dir.path(), &house.id, "telly", 8096, None);
+    lends(house.alex_dir.path(), &attic.id(), "lamp", 8098, None);
+    lends(house.sam_dir.path(), &house.id, "films", 8097, None);
+
+    let path = format!(
+        "/v1/lends/each?namespaces={},{},{cellar}",
+        house.id,
+        attic.id()
+    );
+    let (status, each) = house.ask(&path).await;
+    assert_eq!(status, 200, "{each:#}");
+    let (_, in_house) = house
+        .ask(&format!("/v1/lends?namespace={}", house.id))
+        .await;
+    let slow = |body: &serde_json::Value| body["unanswered"] != serde_json::json!([]);
+    if slow(&each[&house.id]) || slow(&in_house) {
+        return unjudged::unjudged("lends of each: Sam's computer, awake, never answered in time");
+    }
+    assert_eq!(each[&house.id], in_house, "house: {each:#}");
+    let (_, in_attic) = house
+        .ask(&format!("/v1/lends?namespace={}", attic.id()))
+        .await;
+    assert_eq!(each[attic.id()], in_attic, "attic: {each:#}");
+    let films = |body: &serde_json::Value| listed(body).iter().any(|l| l.2 == "films");
+    assert!(
+        films(&in_house) && !films(&in_attic),
+        "{in_house:#} {in_attic:#}"
+    );
+    let (refused, not_held) = house.ask(&format!("/v1/lends?namespace={cellar}")).await;
+    assert_eq!((refused, &each[&cellar]), (404, &not_held), "{each:#}");
+
+    // Sam's computer gone: house names it unanswered, attic does not.
+    let mut house = house;
+    let gone = house.sam.take().unwrap();
+    gone.net().close().await;
+    drop(gone);
+    let (_, each) = house.ask(&path).await;
+    let (_, in_attic) = house
+        .ask(&format!("/v1/lends?namespace={}", attic.id()))
+        .await;
+    assert_eq!(each[attic.id()], in_attic, "attic, Sam gone: {each:#}");
+    let sam = serde_json::json!([{ "person": "sam", "person_key": actor_of(&signing(2)) }]);
+    assert_eq!(each[&house.id]["unanswered"], sam, "{each:#}");
+    house.close().await;
+}
+
 /// **An app finds the API by itself** (the u5-1 row): the data dir's `api`
 /// file names the loopback address the listener bound, a nonzero port, and
 /// an app asking `/v1/groups` there is answered by this computer, its key

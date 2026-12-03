@@ -23,6 +23,10 @@
 //!   `unanswered`, no answer had within [`crate::node::ANSWER_WITHIN`], `unheard`,
 //!   `refused` and `older` — their lends absent rather than stale. The body [`crate::node`]'s `GET /people/lends`
 //!   answers a member, for one group.
+//! - `GET /v1/lends/each?namespaces=<id>,<id>` — for each group named, by
+//!   its id, what `/v1/lends?namespace=` answers it, or that route's
+//!   refusal's body; each other computer asked once, however many of the
+//!   groups it stands in ([`lends_each`]).
 //! - `GET /svrngs-reads`, at a lend's own origin and to its pages (mnp-2,
 //!   [`reads`]): the lends of each kind its lender declared it reads, as a
 //!   phone's lend worker answers it from what the group's page handed
@@ -84,6 +88,9 @@ pub const STOP_ROUTE: &str = "/v1/stop";
 
 /// Where an app asks what a group's people lend.
 pub const LENDS_ROUTE: &str = "/v1/lends";
+
+/// Where an app asks what the people of each of many groups lend, at once.
+pub const LENDS_EACH_ROUTE: &str = "/v1/lends/each";
 
 /// Where an app has this computer's key sign bytes for it.
 pub const SIGN_ROUTE: &str = "/v1/sign";
@@ -167,6 +174,7 @@ pub(crate) fn router(asking: Asking) -> Router {
     Router::new()
         .route(GROUPS_ROUTE, get(groups))
         .route(LENDS_ROUTE, get(lends))
+        .route(LENDS_EACH_ROUTE, get(lends_each))
         .route(SIGN_ROUTE, post(sign))
         .route(APPROVE_ROUTE, post(approve))
         .route(STOP_ROUTE, post(stop))
@@ -460,16 +468,78 @@ pub(crate) fn seed_of(at: &Asking, id: &str) -> Option<Seed> {
 /// is refused as the rail's doors refuse it ([`standing_of`]); one this
 /// computer does not stand in, since no lender's computer would answer it.
 async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<Response, Response> {
-    let namespace = namespace_of(&q)?;
-    let standing = standing_of(&at.host.rail, &namespace)?;
+    let (groups, own) = held_in(&at, &namespace_of(&q)?)?;
+    let (lent, unlisted) = at.lent(&groups, &own, None, true).await?;
+    Ok(Json(told(&at, &groups, lent, unlisted).await).into_response())
+}
+
+/// What [`LENDS_EACH_ROUTE`] names: the groups' ids, each but the last
+/// followed by a comma.
+#[derive(Deserialize)]
+struct Each {
+    namespaces: String,
+}
+
+/// `GET /v1/lends/each?namespaces=<id>,<id>`: for each group named, by its
+/// id, what [`lends`] answers it, or its refusal's body; this computer's own
+/// lends listed once and each other computer asked once, however many of
+/// the groups it stands in, so a page asks what every group lends at once.
+/// A computer answers by the asker's standing, never by a group
+/// ([`crate::node::Host::asked_lends`]), so each group's answer is what
+/// [`lends`] answers it, the computers standing in it alone.
+async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<Response, Response> {
+    let mut each = serde_json::Map::new();
+    let mut held = Vec::new();
+    for namespace in q.namespaces.split(',').filter(|n| !n.is_empty()) {
+        match held_in(&at, namespace) {
+            Ok(group) => held.push(group),
+            Err(refused) => {
+                let body = axum::body::to_bytes(refused.into_body(), usize::MAX).await;
+                let said = body.ok().and_then(|b| serde_json::from_slice(&b).ok());
+                each.insert(namespace.into(), said.unwrap_or_default());
+            }
+        }
+    }
+    let all: Groups = held.iter().flat_map(|(groups, _)| groups.clone()).collect();
+    let answers = async { Ok(at.host.asked_lends(&all, None).await) };
+    let (offered, answers) =
+        tokio::try_join!(biased; crate::door::offered(&at.door, true), answers)?;
+    tracing::debug!(target: "surface", groups = held.len(), refused = each.len(), asked = answers.len(),
+        "surface: lends of each group — each computer asked once, each group answered from its own");
+    for (groups, own) in held {
+        let others = at.host.lends_from(&groups, None, &answers);
+        let (lent, unlisted) = at.lent_from(&groups, &own, offered.clone(), others);
+        let body = told(&at, &groups, lent, unlisted).await;
+        each.insert(groups[0].0.clone(), body);
+    }
+    Ok(Json(each).into_response())
+}
+
+/// The group `namespace` as [`lends`] reads it, and this computer's person
+/// in it; refused as the rail's doors refuse it ([`standing_of`]), or when
+/// this computer does not stand in it, since no lender's computer would
+/// answer it.
+fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), Response> {
+    let standing = standing_of(&at.host.rail, namespace)?;
     let Some(own) = standing.get(&at.host.actor).map(|m| m.person.clone()) else {
         tracing::debug!(target: "surface", namespace, "surface: lends refused — this computer does not stand in the group");
         let why = format!("this computer is not in {namespace}, so nobody in it lends to it");
-        let refused = refused_as(StatusCode::CONFLICT, &namespace, "not_in_roster", why);
+        let refused = refused_as(StatusCode::CONFLICT, namespace, "not_in_roster", why);
         return Err(refused);
     };
-    let groups: Groups = vec![(namespace.clone(), standing)];
-    let (lent, unlisted) = at.lent(&groups, &own, None, true).await?;
+    Ok((vec![(namespace.to_string(), standing)], own))
+}
+
+/// What [`lends`] answers of the one group `groups` holds: `lent`, each at
+/// its origin here, with what its open reads and what `svrngs check` found,
+/// whose computer did not say, the shelf and the apps changed.
+async fn told(
+    at: &Asking,
+    groups: &Groups,
+    lent: Vec<Lending>,
+    unlisted: Unlisted,
+) -> serde_json::Value {
+    let namespace = groups[0].0.as_str();
     let host = &at.host;
     // What each open says it reads needs the person's yeses: unreadable,
     // it says only the kinds, and its open then names no lend.
@@ -492,14 +562,14 @@ async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<R
             let (group, kind) = (l.offered.group.as_deref(), l.offered.kind.as_str());
             shown["check"] = group.and_then(|g| at.door.folders.checked(g, kind)).into();
             let yes = yeses.as_ref();
-            if let Some(reading) = opening(l, &lent, &groups, yes, &host.actor, &sending) {
+            if let Some(reading) = opening(l, &lent, groups, yes, &host.actor, &sending) {
                 shown["reading"] = reading;
             }
             Some(shown)
         })
         .collect();
     (at.door.folders)
-        .said(&mut lent, &groups, &at.host.actor)
+        .said(&mut lent, groups, &at.host.actor)
         .await;
     tracing::debug!(target: "surface", namespace, lent = lent.len(), ?unlisted,
         "surface: lends — answered what the group's people lend, this computer's own among them, each at its origin");
@@ -507,8 +577,8 @@ async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<R
     body["namespace"] = namespace.into();
     body["lent"] = lent.into();
     body["shelf"] = crate::folder::shelf();
-    body["changed"] = at.door.folders.changed(&groups, &at.host.actor);
-    Ok(Json(body).into_response())
+    body["changed"] = at.door.folders.changed(groups, &at.host.actor);
+    body
 }
 
 /// What the page of the lend `app` reads now: each lend of a kind its

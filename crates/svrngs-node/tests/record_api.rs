@@ -639,7 +639,7 @@ async fn an_app_has_this_computers_key_sign_its_bytes() {
 }
 
 /// Every route of the record, as an app asks it: its method and path.
-const RECORD_ROUTES: [(&str, &str); 17] = [
+const RECORD_ROUTES: [(&str, &str); 18] = [
     ("POST", "/v1/rail/append?namespace=house"),
     ("GET", "/v1/rail/log?namespace=house"),
     ("POST", "/v1/rail/live?namespace=house"),
@@ -647,6 +647,7 @@ const RECORD_ROUTES: [(&str, &str); 17] = [
     ("GET", "/v1/rail/people?namespace=house"),
     ("GET", "/v1/groups"),
     ("GET", "/v1/lends?namespace=house"),
+    ("GET", "/v1/lends/each?namespaces=house"),
     ("POST", "/v1/sign?app=x"),
     ("POST", "/v1/folders"),
     ("PUT", "/v1/blob?group=house&keep=1"),
