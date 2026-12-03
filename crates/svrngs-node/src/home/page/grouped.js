@@ -7,8 +7,7 @@ import { once, whose } from '../question.js?v=__VERSION__';
 import { counted } from '../ui/door.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { State } from './home-reading.js?v=__VERSION__' */
-/** @import { PlaceName } from './group-read.js?v=__VERSION__' */
-/** @import { Group } from './group.js?v=__VERSION__' */
+/** @import { Group, PlaceName } from './group.js?v=__VERSION__' */
 /** @import { Told } from './group-reading.js?v=__VERSION__' */
 
 /** @type {Record<string, readonly string[]>} */

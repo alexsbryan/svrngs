@@ -6,8 +6,7 @@ import { test } from 'node:test';
 register('./pages/layout.mjs', import.meta.url);
 const { address, exposes, GroupPlaces } =
   await import('../../crates/svrngs-node/src/home/page/grouped.js?v=__VERSION__');
-const { PLACES } =
-  await import('../../crates/svrngs-node/src/home/page/group-read.js?v=__VERSION__');
+const { PLACES } = await import('../../crates/svrngs-node/src/home/page/group.js?v=__VERSION__');
 const { HOME, first } =
   await import('../../crates/svrngs-node/src/home/page/home-reading.js?v=__VERSION__');
 

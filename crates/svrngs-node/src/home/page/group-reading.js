@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One group's reads, kept in HOME (home-reading.js `reads`) for each group
 // whose section the page draws (`awaited`), and drawn by that section
-// (group-read.js). It reads the group's people and what they lend, each a
-// region of its own, counted, so an older answer is refused by name. Both
-// are asked at once, and the people, answered first, are drawn without
-// waiting for the lends, so a group shows before its slowest computer
-// answers. Each of HOME's rounds reads both again, and the lends are read
+// (group.js `GroupRead`). It reads the group's people and what they lend,
+// each a region of its own, counted, so an older answer is refused by
+// name. Both are asked at once, and the people, answered first, are drawn
+// without waiting for the lends, so a group shows before its slowest
+// computer answers. Each of HOME's rounds reads both again, and the lends are read
 // again by themselves (`later`) while a computer has not heard of this one.
 import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';

@@ -9,7 +9,7 @@ import { Leave } from './leave-group.js?v=__VERSION__';
 
 /** @param {PlaceProps} props */
 function LeavePlace({ g: group, s: state, home, me }) {
-  // Its people read, as the group's section reads them (group-read.js `GroupRead`).
+  // Its people read, as the group's section reads them (group.js `GroupRead`).
   if (!state.people) return false;
   return html`<${Leave} g=${group} rows=${state.people.people} me=${me} home=${home} />`;
 }
