@@ -1,6 +1,6 @@
-# Issue #6, step 1: the socket probe and the native build on a Windows x64
-# runner. Not a gate: each job uploads what it saw, and its verdicts are read
-# from the output (demo/runs/windows-socket-probe/README.md, "What to decide").
+# Issue #6: branch pushes build and exercise Windows setup. Manual runs can
+# collect the longer diagnostics; their verdicts are read from the output
+# (demo/runs/windows-socket-probe/README.md, "What to decide").
 # Runners are elevated admins and the probe refuses an elevated token, so the
 # probe runs under standard local users and LOCAL SERVICE through scheduled
 # tasks. The runner is Windows Server: desktop Windows is separate evidence.
@@ -16,7 +16,7 @@ on:
         description: "SVRNGS_TEST_LOG for it"
         default: "debug"
       probe:
-        description: "A probe to run alone: task-restart"
+        description: "A probe to run alone: setup or task-restart"
         default: ""
   push:
     branches: [windows]
@@ -25,8 +25,78 @@ permissions:
   contents: read
 
 jobs:
+  setup:
+    if: ${{ !inputs.focus && (!inputs.probe || inputs.probe == 'setup') }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - run: cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml
+      - name: Build the Windows x64 executable
+        run: cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc
+      - name: svrngs.exe runs
+        run: '& target/x86_64-pc-windows-msvc/release/svrngs.exe --help'
+      - name: Set up from an empty profile
+        run: |
+          # Windows resolves Start's Programs folder through the real user profile.
+          $env:SVRNGS_DIR = Join-Path $env:USERPROFILE '.svrngs'
+          $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $taskName = "svrngs-$sid"
+          $programs = [Environment]::GetFolderPath('Programs', 'Create')
+          if (-not $programs) { throw 'Windows did not give the runner a Start menu Programs folder' }
+          $shortcut = Join-Path $programs 'svrngs.lnk'
+          if ((Test-Path -LiteralPath $env:SVRNGS_DIR) -or (Test-Path -LiteralPath $shortcut) -or
+              (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+            throw 'First-run setup needs a runner profile where svrngs has not been installed'
+          }
+          $request = '{"address":"https://group.svrnme.sh/"}'
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
+          try {
+            & $program setup $encoded
+            if ($LASTEXITCODE) {
+              Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue |
+                Format-List LastRunTime, LastTaskResult
+              Get-CimInstance Win32_Process -Filter "Name = 'svrngs.exe'" |
+                Format-Table ProcessId, ParentProcessId, ExecutablePath
+              Get-ChildItem -LiteralPath $env:SVRNGS_DIR -ErrorAction SilentlyContinue |
+                Format-Table Name, Length
+              throw 'Initial setup failed'
+            }
+            $task = Get-ScheduledTask -TaskName $taskName
+            if ($task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or
+                $task.Principal.RunLevel -ne 'Limited' -or
+                $task.Settings.ExecutionTimeLimit -ne 'PT0S' -or
+                -not (Test-Path -LiteralPath $shortcut)) {
+              throw 'Setup must keep a limited sign-in task and Start shortcut'
+            }
+            $opened = & $program open --print
+            if ($LASTEXITCODE -or ($opened -join "`n") -notmatch '(?m)^Open this in your browser within a minute: http://svrngs\.localhost:\d+/') {
+              throw 'First run did not give a local home page'
+            }
+            $groups = & $program ask /v1/groups | ConvertFrom-Json
+            if ($LASTEXITCODE -or $null -eq $groups.groups -or $groups.groups.Count -ne 0) {
+              throw 'A fresh home page must have an empty group list'
+            }
+          } finally {
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
+          }
+      - name: Keep the Windows x64 preview for testers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: svrngs-windows-x64-preview
+          path: target/x86_64-pc-windows-msvc/release/svrngs.exe
+          if-no-files-found: error
+
   probe:
-    if: ${{ !inputs.focus && !inputs.probe }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.focus && !inputs.probe }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -123,7 +193,7 @@ jobs:
   # computer, loaded from the page's host, and the browser suite on Windows
   # is handed it (harness.rs `site`, SVRNGS_TEST_SITE).
   site:
-    if: ${{ !inputs.probe }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.probe }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -140,7 +210,7 @@ jobs:
           path: site/
 
   cargo:
-    if: ${{ !inputs.focus && !inputs.probe }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.focus && !inputs.probe }}
     needs: site
     runs-on: windows-2025
     timeout-minutes: 180
@@ -184,13 +254,6 @@ jobs:
         run: |
           cargo clippy --locked -p svrngs -p svrngs-node -p svrngs-db --all-targets --target x86_64-pc-windows-msvc -- -D warnings 2>&1 | Tee-Object logs/clippy.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/clippy.txt
-          if ($LASTEXITCODE) { exit 1 }
-      - name: cargo build --release, svrngs
-        id: build-preview
-        continue-on-error: true
-        run: |
-          cargo build --locked --release -p svrngs --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/build.txt
-          "exit: $LASTEXITCODE" | Tee-Object -Append logs/build.txt
           if ($LASTEXITCODE) { exit 1 }
       - name: cargo test, svrngs-db (cr-sqlite renamed private on COFF)
         continue-on-error: true
@@ -267,12 +330,6 @@ jobs:
           cargo test --locked -p svrngs -p svrngs-keeper --target x86_64-pc-windows-msvc --no-fail-fast 2>&1 | Tee-Object logs/test-svrngs.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/test-svrngs.txt
           if ($LASTEXITCODE) { exit 1 }
-      - name: svrngs.exe runs
-        continue-on-error: true
-        run: |
-          & target/x86_64-pc-windows-msvc/release/svrngs.exe --help 2>&1 | Tee-Object logs/run.txt
-          "exit: $LASTEXITCODE" | Tee-Object -Append logs/run.txt
-          if ($LASTEXITCODE) { exit 1 }
       - name: what each Windows opener answers, and the data dir's ACL
         continue-on-error: true
         run: |
@@ -293,57 +350,6 @@ jobs:
           cargo build --locked --release -p iroh -p rustls-platform-verifier --target x86_64-pc-windows-msvc 2>&1 | Tee-Object logs/transport.txt
           "exit: $LASTEXITCODE" | Tee-Object -Append logs/transport.txt
           if ($LASTEXITCODE) { exit 1 }
-      - name: Set up from an empty profile
-        id: first-run
-        run: |
-          # Windows resolves Start's Programs folder through the real user profile.
-          $env:SVRNGS_DIR = Join-Path $env:USERPROFILE '.svrngs'
-          $program = (Resolve-Path target/x86_64-pc-windows-msvc/release/svrngs.exe).Path
-          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-          $taskName = "svrngs-$sid"
-          $programs = [Environment]::GetFolderPath('Programs', 'Create')
-          if (-not $programs) { throw 'Windows did not give the runner a Start menu Programs folder' }
-          $shortcut = Join-Path $programs 'svrngs.lnk'
-          if ((Test-Path -LiteralPath $env:SVRNGS_DIR) -or (Test-Path -LiteralPath $shortcut) -or
-              (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
-            throw 'First-run setup needs a runner profile where svrngs has not been installed'
-          }
-          $request = '{"address":"https://group.svrnme.sh/"}'
-          $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($request))
-          try {
-            & $program setup $encoded
-            if ($LASTEXITCODE) {
-              Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue |
-                Format-List LastRunTime, LastTaskResult
-              throw 'Initial setup failed'
-            }
-            $task = Get-ScheduledTask -TaskName $taskName
-            if ($task.Triggers.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or
-                $task.Principal.RunLevel -ne 'Limited' -or
-                $task.Settings.ExecutionTimeLimit -ne 'PT0S' -or
-                -not (Test-Path -LiteralPath $shortcut)) {
-              throw 'Setup must keep a limited sign-in task and Start shortcut'
-            }
-            $opened = & $program open --print
-            if ($LASTEXITCODE -or ($opened -join "`n") -notmatch '(?m)^Open this in your browser within a minute: http://svrngs\.localhost:\d+/') {
-              throw 'First run did not give a local home page'
-            }
-            $groups = & $program ask /v1/groups | ConvertFrom-Json
-            if ($LASTEXITCODE -or $null -eq $groups.groups -or $groups.groups.Count -ne 0) {
-              throw 'A fresh home page must have an empty group list'
-            }
-          } finally {
-            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $shortcut -ErrorAction SilentlyContinue
-          }
-      - name: Keep the Windows x64 preview for testers
-        if: steps.build-preview.outcome == 'success' && steps.first-run.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: svrngs-windows-x64-preview
-          path: target/x86_64-pc-windows-msvc/release/svrngs.exe
-          if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -51,14 +51,17 @@ git ignores (`.cargo/config.toml` says how); without them they are
 never-ran.
 
 The native Windows x64 [workflow](../.github/workflows/windows-probe.yml)
-builds the MSVC binary, runs the command, node and browser suites, and
-checks that Windows setup registers a limited sign-in task and Start
-shortcut, gives a local home address, and answers with an empty group
-list. The `svrngs-windows-x64-preview` artifact is an unsigned test build.
+builds the MSVC binary and runs setup on pushes to `windows`. It checks for
+a limited sign-in task, a Start shortcut, a local home address, and an
+empty group list. The `svrngs-windows-x64-preview` artifact is an unsigned
+test build. Dispatch the workflow without inputs for the full socket,
+command, node and browser diagnostics, or with `probe=setup` for setup
+alone.
 The runner checks registration and startup. Sign-in as a standard user,
 the browser handoff, and File Explorer require the [desktop release
-run](../RELEASES.md#signing-windows). Browser laws exercise signed and
-unsigned page builds, both kinds of invite, and names as literal data.
+run](../RELEASES.md#signing-windows). Browser laws exercise page builds
+with and without a Windows release, both kinds of invite, and names as
+literal data.
 
 `--fast` keeps its static checks and isolated Node laws: the pre-commit hook,
 under a minute. A trust floor change staged whole is the commit's own, so
