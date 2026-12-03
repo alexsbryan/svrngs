@@ -27,7 +27,8 @@ import * as group from './group-reading.js?v=__VERSION__';
 
 /**
  * HOME's state: its regions, the address read once (`first`), the groups
- * and this computer's key as last read, the round of reading they began,
+ * and this computer's key as last read, the number of that read (`round`,
+ * new each round, which each place that reads again on a round watches),
  * each drawn group's reads by its id, or why they could not be read; and
  * the fields each feature's `take` sets. `sections` is `reading` while any
  * group's read is under way, else `waiting` while any group's lends are
@@ -44,7 +45,7 @@ import * as group from './group-reading.js?v=__VERSION__';
  * @property {number | null} [share] when the door last refused a large
  *   answer over the shared relay, unix seconds, while its share is spent
  *   (share-refusal; surface.rs)
- * @property {{ type: Round }} [round]
+ * @property {number} [round]
  * @property {Record<string, group.State>} reads
  * @property {string} [why]
  * @typedef {Own & acts.Fields & lending.Fields} State
@@ -58,7 +59,7 @@ import * as group from './group-reading.js?v=__VERSION__';
  * names its file (`flow`).
  * @typedef {{ type: 'again', q?: Said }
  *   | { type: 'visible' }
- *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, round: Round, why: string }
+ *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, why: string }
  *   | { type: 'unread', n: number, why: string }
  *   | group.Message
  *   | acts.Taken
@@ -66,15 +67,9 @@ import * as group from './group-reading.js?v=__VERSION__';
  */
 
 /**
- * The message that began a round of reading: the page opened (`read`), a
- * write here (`again`), or the page back in front (`visible`).
- * @typedef {'read' | 'again' | 'visible'} Round
- */
-
-/**
- * The effect HOME's step answers: the groups read, read `n`, in a round
- * of `round`; or a group's own read (group-reading.js).
- * @typedef {{ run: 'groups', n: number, round: Round, failed: 'unread' } | group.Effect} Effect
+ * The effect HOME's step answers: the groups read, read `n`; or a group's
+ * own read (group-reading.js).
+ * @typedef {{ run: 'groups', n: number, failed: 'unread' } | group.Effect} Effect
  */
 
 /**
@@ -165,7 +160,7 @@ const reading = (state, message) => {
     state,
     rereading ? { groups: 'rereading', said: done(query) } : { said: done(query) },
     { asked, q: query },
-    { run: 'groups', n: serial, round: message.type, failed: 'unread' },
+    { run: 'groups', n: serial, failed: 'unread' },
   );
 };
 
@@ -263,13 +258,8 @@ export const HOME = (flows) => ({
         // Unread, the page draws no group's section, so none keeps its reads.
         if (message.type === 'unread')
           return go(state, { groups: 'unread', sections: 'idle' }, { why: message.why, reads: {} });
-        const { groups, key, share } = message;
-        const read = go(
-          state,
-          { groups: 'read' },
-          { groups, key, share, round: { type: message.round } },
-        );
-        return readEach(read.state, groups);
+        const { groups, key, share, n: round } = message;
+        return readEach(go(state, { groups: 'read' }, { groups, key, share, round }).state, groups);
       }
       case 'answered':
       case 'unanswered':
@@ -290,14 +280,13 @@ export const HOME = (flows) => ({
     }
   },
   io: {
-    groups: ({ n: serial, round }) =>
+    groups: ({ n: serial }) =>
       get('/v1/groups').then(
         /** @param {{ groups: Held[], key: string, share: number | null }} answer */
         (answer) => ({
           ...answer,
           type: 'read',
           n: serial,
-          round,
           why: `${answer.groups.length} group(s)`,
         }),
         (error) => ({ type: 'unread', n: serial, why: error.message }),

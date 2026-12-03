@@ -34,7 +34,7 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
       'HOME',
       HOME(flows),
       first(location),
-      /** @type {Effect[]} */ ([{ run: 'groups', n: 1, round: 'read', failed: 'unread' }]),
+      /** @type {Effect[]} */ ([{ run: 'groups', n: 1, failed: 'unread' }]),
     );
     const { grouped } = store.get();
     document.body.classList.toggle('layout-b', grouped);
