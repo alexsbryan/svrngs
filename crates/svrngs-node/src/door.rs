@@ -514,22 +514,18 @@ fn now() -> Instant {
 }
 
 impl Using {
-    /// The task that keeps the count, ending when the last handle drops.
-    pub fn spawn() -> Self {
-        Self::spawn_with(None)
-    }
-
     /// The product's live count and kept HTTP activity, owned by this computer.
     pub fn spawn_at(data_dir: &std::path::Path) -> Self {
         Self::spawn_with(Some(data_dir.join("usage.sqlite")))
     }
 
+    /// The task that keeps the count, ending when the last handle drops; its
+    /// HTTP activity kept at `path`, or nowhere for a test's count.
     fn spawn_with(path: Option<PathBuf>) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
             let (mut counts, mut reads) = (Counts::default(), Reads::default());
-            // Each lend's flows, open (true) or closed and still named.
             // Each lend's flows, open since when, or closed and still named.
             let mut flows = BTreeMap::<LendName, BTreeMap<_, Option<Instant>>>::new();
             while let Some(u) = rx.recv().await {

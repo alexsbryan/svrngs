@@ -964,7 +964,7 @@ fn one_person_s_two_devices_resolve_to_one_person_key() {
 async fn an_app_past_its_rate_is_refused_with_the_words_and_when_to_read_again() {
     let shelf = port_lend("shelf", &["house"]);
     let app = Label::of(&[1; 32], "page");
-    let using = Using::spawn();
+    let using = Using::spawn_with(None);
     let (mut taken, mut refused) = (0u64, None);
     while refused.is_none() && taken <= u64::from(READS_A_MINUTE) {
         let (verdict, held) = using
@@ -1352,7 +1352,7 @@ async fn a_flow() -> (
     shelf.terms.approved = binding::approve(&read.unwrap().0, None).ok();
     let dir = tempfile::tempdir().unwrap();
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    let using = Using::spawn();
+    let using = Using::spawn_with(None);
     let flow = bound::Flow::open(socket, (at, &using, &shelf.name))
         .await
         .unwrap();
@@ -1384,7 +1384,7 @@ async fn a_server_s_socket_for_a_flow_in_the_approved_cgroup_is_carried() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn(),
+        Using::spawn_with(None),
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Vec<(std::net::SocketAddr, u64)>| {
@@ -1448,7 +1448,7 @@ async fn a_server_s_socket_for_a_closed_flow_is_carried_until_it_closes() {
     shelf.terms.approved = binding::approve(&alone(1), None).ok();
     let dir = tempfile::tempdir().unwrap();
     let (using, judged) = (
-        Using::spawn(),
+        Using::spawn_with(None),
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |answering: Option<std::net::SocketAddr>| {
@@ -1529,7 +1529,7 @@ async fn a_flow_checked_while_another_s_socket_is_made_keeps_its_socket() {
             .held
     };
     let (using, judged) = (
-        Using::spawn(),
+        Using::spawn_with(None),
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     let pasta = |peer: binding::Peer, cgroup| {
@@ -1614,7 +1614,7 @@ async fn the_program_made_again_in_its_cgroup_is_another_s_beside_no_new_flow() 
         kept.terms.approved.unwrap().held
     };
     let (using, judged) = (
-        Using::spawn(),
+        Using::spawn_with(None),
         (&net as &dyn crate::iroh::Net, dir.path(), &shelf),
     );
     // The approved socket, where `kept`, and each of `again` connected to
