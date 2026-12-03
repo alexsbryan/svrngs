@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // All keys share {onboarding}. Pending reservations survive any script error;
 // only the final marker exposes a secret. Redis isolates EVAL, not rollback.
+// The store keeps no phrase and no invitation: a reservation is found by
+// q.index and keeps q.sealed and q.secret, which only handler.mjs with its
+// pepper can read (its derive, seal). r.phrase, q.phrase and a secret that is plain JSON are
+// reservations made before that, read until README.md, "Reservations made
+// before", says to delete them.
 // Reservations are permanent, so a lookup with no record is a phrase never
 // issued ('missing'), told apart from a closed or expired one ('ended').
 //
@@ -19,7 +24,7 @@ export const GENERATION = 'onboarding-2026-11-04-v1';
 export const PREFIX = 'svrngs:{onboarding}';
 export const SCRIPT = `
 local function reply(state, r, secret)
-  return cjson.encode({state=state, phrase=r and r.phrase or '', secret=secret or false})
+  return cjson.encode({state=state, phrase=r and r.phrase or '', sealed=r and r.sealed or '', secret=secret or false})
 end
 local function refuse(reason) return cjson.encode({state='unavailable', reason=reason}) end
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return refuse('generation') end
@@ -28,10 +33,14 @@ local now = tonumber(redis.call('TIME')[1])
 if now < q.monthStart or now >= q.monthEnd then return refuse('clock') end
 local id = q.idkey
 local lookup = q.action == 'lookup'
-if lookup then id = redis.call('HGET', KEYS[2], 'p:'..q.phrase) end
+if lookup then
+  local found = redis.call('HMGET', KEYS[2], 'p:'..q.index, 'p:'..q.phrase)
+  id = found[1] or found[2]
+end
 local raw = id and redis.call('HGET', KEYS[2], 'i:'..id)
 local r = raw and cjson.decode(raw)
 local fresh = q.action == 'publish' and not r
+local unopened = q.action == 'publish' and (not r or r.state == 'pending')
 local miss = lookup and not r and 1 or 0
 local quotas = redis.call('MGET', KEYS[4], KEYS[5])
 local global = quotas[1] and cjson.decode(quotas[1]) or {}
@@ -63,13 +72,12 @@ redis.call('SET', KEYS[4], cjson.encode(global), 'EX', 2764800)
 redis.call('SET', KEYS[5], cjson.encode(subject), 'EX', 2764800)
 if r and q.action ~= 'lookup' and r.binding ~= q.binding then return refuse('binding') end
 if r and q.action == 'publish' and r.digest ~= q.digest then return refuse('digest') end
-if q.action == 'publish' and (not r or r.state == 'pending') then
+if unopened then
   if q['until'] <= now or q['until'] > now + 86400 then return refuse('lifetime') end
   local active = redis.call('ZCOUNT', KEYS[3], now + 1, '+inf')
   if active >= activeCap and not redis.call('ZSCORE', KEYS[3], id) then return refuse('active_limit') end
-end
-if fresh then
-  if redis.call('HGET', KEYS[2], 'p:'..q.phrase) then return refuse('collision') end
+  local held = redis.call('HGET', KEYS[2], 'p:'..q.index)
+  if held and held ~= id then return refuse('collision') end
 end
 if fresh or (q.action == 'close' and not r) then
   -- Counting fields conservatively bounds both ordinary and close-only records.
@@ -87,7 +95,7 @@ if public then
   return reply('open', r, q.action == 'lookup' and secret or false)
 end
 if q.action == 'close' then
-  r = r or {binding=q.binding, digest='', ['until']=q['until'], phrase=''}
+  r = r or {binding=q.binding, digest='', ['until']=q['until']}
   redis.call('DEL', KEYS[2]..':secret:'..id)
   redis.call('ZREM', KEYS[3], id)
   r.state = 'closed'
@@ -95,9 +103,12 @@ if q.action == 'close' then
   return reply('closed', r)
 end
 if r and (r.state == 'closed' or r['until'] <= now) then return reply('ended', r) end
-if not r then
-  r = {binding=q.binding, digest=q.digest, ['until']=q['until'], phrase=q.phrase, state='pending'}
-  redis.call('HSET', KEYS[2], 'i:'..id, cjson.encode(r), 'p:'..q.phrase, id)
+if unopened then
+  -- A reservation that never opened told nobody its phrase. It takes this
+  -- request's, the one whose key sealed this request's secret.
+  if r then redis.call('HDEL', KEYS[2], 'p:'..(r.index or r.phrase)) end
+  r = {binding=q.binding, digest=q.digest, ['until']=q['until'], index=q.index, sealed=q.sealed, state='pending'}
+  redis.call('HSET', KEYS[2], 'i:'..id, cjson.encode(r), 'p:'..q.index, id)
 end
 if r.state ~= 'open' then
   redis.call('ZADD', KEYS[3], r['until'], id)

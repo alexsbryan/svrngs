@@ -9,15 +9,18 @@
 // cannot set it. There is no client-supplied fallback: an absent or malformed
 // value refuses service, exactly as handler.mjs requires.
 //
-// The Upstash bearer token is read from the server-side environment only; it is
-// never written into the site, the build or a process argument. handler.mjs
-// defaults the database URL to the operator's Free database.
+// The Upstash bearer token and the pepper are read from the server-side
+// environment only; neither is written into the site, the build or a process
+// argument. handler.mjs defaults the database URL to the operator's Free database.
 import { createResolver } from '../handler.mjs';
 
 // One handler, built once per instance from the environment as the module
-// loads. A missing token yields handler.mjs's own `configuration` refusal on
-// every request rather than a crash at import time.
-const handle = createResolver({ token: process.env.SVRNGS_RESOLVER_TOKEN ?? '' });
+// loads. A missing token or pepper yields handler.mjs's own `configuration`
+// refusal on every request rather than a crash at import time.
+const handle = createResolver({
+  token: process.env.SVRNGS_RESOLVER_TOKEN ?? '',
+  pepper: process.env.SVRNGS_RESOLVER_PEPPER ?? '',
+});
 
 export default {
   fetch(request) {

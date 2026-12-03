@@ -1048,8 +1048,9 @@ a public deployment or listener. `handler.mjs` verifies the host's existing
 domain-separated Ed25519 signature, samples the attributed EFF wordlist and
 uses one concrete Upstash REST transport. `store.mjs` owns the generation pin,
 atomic reservation/commit/close lifecycle and shared request/capacity limits.
-Redis holds TTL-bound capabilities and permanent digest-bound reservations,
-never a group record or shared file. The hosting adapter must provide a trusted
+Redis holds TTL-bound capabilities, each sealed under a key of its phrase
+and the hosting's pepper, and permanent digest-bound reservations found by
+an index of the same two, never a phrase, a group record or a shared file. The hosting adapter must provide a trusted
 IP; missing configuration and every provider refusal return unavailable with
 retry guidance. `web/tests/resolver.integration.test.mjs` owns a local Unix-socket
 Redis child and plants errors around every write. Isolated signature/ingress and

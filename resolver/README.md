@@ -4,7 +4,7 @@ Deployed at `https://join.svrnme.sh/` in Vercel project `svrngs-join`.
 The public native lifecycle proof and its limits are recorded in
 `../demo/runs/relay-meet/2026-11-04/README.md`.
 
-`createResolver({token, url?, debug?})` in `handler.mjs` returns a Fetch-API
+`createResolver({token, pepper, url?, debug?, phrase?})` in `handler.mjs` returns a Fetch-API
 handler `(Request, trustedIngressIp) => Promise<Response>`. Node 24+; no SDK
 or dependency install. The hosting adapter must supply the actual ingress IP,
 never a caller's forwarded header. Missing IP/configuration refuses service.
@@ -30,7 +30,7 @@ external IPs ... to prevent IP spoofing", and that `x-real-ip` and
 `x-vercel-forwarded-for` are "identical to the x-forwarded-for header". That
 overwritten value is therefore the real client IP and a caller cannot set it;
 there is no fallback to any client-supplied header. An absent or malformed
-value, or a missing server-side token, reaches `handler.mjs`'s `configuration`
+value, or a missing server-side token or pepper, reaches `handler.mjs`'s `configuration`
 refusal and answers 503 `unavailable`, never a defaulted identity.
 
 The Upstash bearer token is read only from the server-side environment variable
@@ -71,10 +71,78 @@ limit, a pending publication or a provider failure is 503 `unavailable`,
 `Retry-After: 60`, with manual-retry guidance and the way around it: ask for
 the link in a chat or its QR code, which do not use this address.
 
+## What the store holds
+
+The store keeps no phrase, no invitation and no page address, and a
+publication gives it none. Everything it keeps hangs from the pepper, a
+secret only the hosting's environment holds. `handler.mjs` `derive` is
+HKDF-SHA256 of the pepper under a label and a text: of a phrase, `index` is
+the name the store finds its reservation by and `secret` is the AES-256-GCM
+key that seals `{token, page, until}` under a fresh nonce. A lookup derives
+both from the phrase in its path. The phrase is also kept sealed for its
+owner, under `owner` of the signed owner, id, group, expiry and page, so a
+repeated publication or a `status` returns the phrase first issued.
+Unsealing that fails answers 503 `unavailable` and the debug event
+`unavailable:sealed`.
+
+What stays readable in the store: each reservation's state and expiry,
+SHA-256 of its owner and id, of those with group, expiry and page, and of
+its invitation; the lengths of what is sealed; and the counters, kept by
+owner key and by SHA-256 of a network.
+
+### The pepper
+
+`SVRNGS_RESOLVER_PEPPER` is 32 random bytes or more as base64url, such as
+`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='` prints. Set it as the
+token is set, then deploy:
+
+```sh
+vercel env add SVRNGS_RESOLVER_PEPPER production
+```
+
+Paste it at the prompt, never on the command line. It is read once as the
+adapter loads and is never logged. Absent, shorter than 32 bytes or not
+base64url, every request answers 503 `unavailable` (`configuration`) and the
+store is asked nothing: there is no resolver without one.
+
+Keep the pepper as it is while invitations are open. Under another pepper an
+open short address answers `missing`, and its owner's repeated publication
+answers `unavailable`, until the first one is back. The link and the QR code
+still work, closing still works, and a new publication gets a working
+address. Each of those addresses ends within a day either way.
+
+To change it, stop publishing for a day so no short address is open, then
+set the new one and deploy. Or change it at once and accept that day.
+
+### Reservations made before
+
+The resolver before this one kept the phrase and `{token, page, until}` as
+they were. Those reservations keep resolving until they end, with no step
+taken: a lookup also sends the phrase, which finds one by its old name
+(`store.mjs`, `HMGET`); a secret that is plain JSON is answered as it is
+(`secret:plain`); a reservation's own `phrase` is returned to its owner; and
+one that never opened is given a new phrase and index when its owner next
+publishes. Closing one works as before. They need the pepper set like every
+request, and none of them depends on its value. No invitation lasts longer than a
+day (`store.mjs`, `lifetime`), so one day after this resolver last replaced
+that one at `join.svrnme.sh`, none of them is open. Delete then: `phrase` in
+a lookup's request and the second `HMGET` field, `r.phrase` in `reply` and in
+the `HDEL`, `result.phrase` and the plain-JSON reading in `handler.mjs`, and
+the five-word reading in `read()`. From then a phrase issued before answers
+`missing` where it answered `ended`.
+
+If that earlier resolver is put back, phrases issued by this one answer
+`missing` and their owners' repeated publications answer `unavailable` until
+this one returns; closing still works, and so do the link and the QR code.
+
+## Lifecycle and limits
+
 `store.mjs` owns the atomic lifecycle and limits. Permanent reservations bind
-owner/id, digest, expiry and phrase, not group names or capability. A pending
-reservation fixes the phrase before any secret write. Secret keys have absolute
-expiry. The final open marker makes them visible; close deletes the secret
+owner/id, digest, expiry and the phrase's index, not group names or
+capability. A pending reservation holds its index before any secret write;
+one that never opened told nobody its phrase, and takes the phrase of the
+request that opens it, whose key sealed that request's secret. Secret keys
+have absolute expiry. The final open marker makes them visible; close deletes the secret
 before its final closed marker. An interrupted close reads unavailable until
 retry, not falsely ended. A response lost after commit is uncertain to the
 caller; the same signed operation reconciles it. Never initialize the generation

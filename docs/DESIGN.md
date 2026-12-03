@@ -1755,9 +1755,14 @@ word, each request still one lookup of one phrase. Native mutations
 verify the existing key's `svrngs-app:onboarding:` signature over exact bytes;
 the hosting edge supplies the trusted ingress IP. The Vercel Node adapter
 (`resolver/api/join.mjs`) reads the platform-overwritten ingress header and
-server-side token; missing configuration refuses service. There is no directory
+server-side token and pepper; missing configuration refuses service. There is no directory
 or client-header fallback. One Upstash Redis EVAL owns generation checking,
-shared quotas, immutable owner/id/phrase reservations and closure. A pending
+shared quotas, immutable owner/id/phrase reservations and closure. The store
+keeps no phrase and no invitation: a reservation is found by an index, and
+its invitation and page sealed under a key, derived from the phrase and a
+pepper only the hosting's environment holds, so the store alone opens
+nothing and a resolver without the pepper refuses service
+(`resolver/README.md`, "What the store holds"). A pending
 reservation fixes the binding before a capacity slot and expiring secret are
 written; only the final open marker exposes the capability. Closure deletes
 the secret before its final closed marker. Interrupted operations are unavailable

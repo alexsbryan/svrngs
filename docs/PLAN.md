@@ -713,6 +713,7 @@ database, temporary bytes and port-approval contracts as they are.
 | weights over the ring, budgets, A2A, card signatures, and the rest of MODELS_ON_THE_RING §12 | each with its trigger there |
 | a view of what is lent as last seen, with when, so freshness has one decider (lends are live-only, so a routing app pays a dial per friend) | a second app must show a lend that is asleep without dialling every friend, counted |
 | a readable handle that tells two people of one name apart, so apps stop inventing one (the pantry's `handles` is private to `apps/pantry/`) | a second app must name a person whose name is not unique, counted |
+| deleting the resolver's reading of reservations its store kept as plain phrases and invitations (`resolver/README.md`, "Reservations made before", lists each line) | one day after the resolver that seals them last replaced the earlier one at `join.svrnme.sh` |
 | a server app carried from group to group as a pinned recipe, run on a person's computer only after their yes, never supervised by svrngs ("how will we solve the distribution problem if say someone writes a cool app for their neighborhood"; v1 is to clone and run it) | a group asks for a second app that runs as each of its people, counted |
 
 ## 3. Decisions
