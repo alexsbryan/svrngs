@@ -3,6 +3,12 @@
 use super::*;
 
 impl RingJournal {
+    /// Every op on disk, plus the lines that could not be read: the file
+    /// read whole, which a test holds the journal's kept values to.
+    pub fn read(&self) -> Result<(Vec<Op<SignedOp>>, Vec<SkippedLine>), RailError> {
+        self.log().oplog.read_all_with_skips().map_err(io)
+    }
+
     /// A test's fixture, written through [`commit`](svrngs_core::commit) like
     /// every other act: never compiled outside tests.
     pub fn append(
@@ -48,7 +54,7 @@ fn the_fold_of_the_kept_lines_is_the_fold_of_the_file_read_whole() {
     let same = |why: &str| {
         a.folded(&r).unwrap();
         let kept = a.log().held.derived.kept.clone().map(|(_, fold)| fold);
-        assert_eq!(kept, Some(a.admit(&r, &Ed25519Verifier).unwrap()), "{why}");
+        assert_eq!(kept, Some(read_whole(&a, &r)), "{why}");
     };
     for _ in 0..3 {
         a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
@@ -65,6 +71,88 @@ fn the_fold_of_the_kept_lines_is_the_fold_of_the_file_read_whole() {
     same("a shorter log renamed over it, as a restore would");
     a.append(record("z"), &key(1), &r, &Ed25519Verifier).unwrap();
     same("a commit after the restore");
+}
+
+/// `admit` over the file read whole, its skipped lines carried: what every
+/// fold the journal keeps must equal.
+fn read_whole(journal: &RingJournal, seed: &Roster) -> Admission {
+    let (ops, skipped) = journal.read().unwrap();
+    admit(
+        &ActSet::of(&ops),
+        &skipped,
+        seed,
+        svrngs_core::tests_support::NS,
+        &Ed25519Verifier,
+    )
+}
+
+/// **The admission is the kept fold of every line held, gaps and their line
+/// numbers included, and is the fold of the file read whole** (svrn-docs
+/// group-scale/RECHECK_TIER1.md §4; ADVERSARIAL_TIER1.md 3.1-3.3): asked
+/// twice (folded, then kept) after a line no build reads, in one tail and
+/// numbered across the next; blank lines; a newer build's line; a forged
+/// line; another handle's append; a commit over a gap, whose own fold is
+/// kept; a torn last line; a commit that ends it; another seed; a restore.
+#[test]
+fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
+    use std::io::Write;
+    use svrngs_core::tests_support::*;
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (
+        RingJournal::open(dir.path(), NS).unwrap(),
+        RingJournal::open(dir.path(), NS).unwrap(),
+    );
+    let r = ring();
+    let path = a.dir().join("ring_oplog.jsonl");
+    let raw = |text: &str| {
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(text.as_bytes()).unwrap();
+    };
+    let same = |seed: &Roster, why: &str| {
+        let whole = read_whole(&a, seed);
+        assert!(
+            !whole.gaps().is_empty() || why == "a restore",
+            "the control: {why} has gaps"
+        );
+        for ask in ["first", "second"] {
+            assert_eq!(a.admission(seed).unwrap(), whole, "{why}, the {ask} ask");
+        }
+    };
+    a.append(record("x"), &key(1), &r, &Ed25519Verifier).unwrap();
+    raw("not json at all\n");
+    same(&r, "a line no build reads");
+    raw("\n\n");
+    a.append(record("y"), &key(1), &r, &Ed25519Verifier).unwrap();
+    raw("also not json\n");
+    same(&r, "a second, numbered across two tails and two blank lines");
+    let mut newer = serde_json::to_value(signed(&key(2), 5, 0, record("newer"))).unwrap();
+    newer["v"] = 9_999.into();
+    raw(&format!("{newer}\n"));
+    let mut forged = signed(&key(3), 6, 0, record("forged"));
+    forged.actor = actor_of(&key(2));
+    raw(&format!("{}\n", serde_json::to_string(&forged).unwrap()));
+    same(&r, "a newer build's line and a forged one");
+    b.append(record("from b"), &key(2), &r, &Ed25519Verifier).unwrap();
+    same(&r, "another handle's append");
+    a.append(record("z"), &key(1), &r, &Ed25519Verifier).unwrap();
+    same(&r, "the commit's own fold, kept");
+    raw(r#"{"id":"ring-"#);
+    same(&r, "a torn last line");
+    a.append(record("w"), &key(1), &r, &Ed25519Verifier).unwrap();
+    same(&r, "a commit that ended the torn line");
+    let mut seed = std::collections::BTreeMap::new();
+    seed.insert(p("bo"), vec![actor_of(&key(2))]);
+    same(&Roster::new(seed), "another seed");
+    let first = a.read().unwrap().0.remove(0);
+    crate::oplog::Oplog::<SignedOp>::new(a.dir().to_path_buf())
+        .replace_all(&[first])
+        .unwrap();
+    same(&r, "a restore");
+    // The second ask answers from the slot, not a fold made again: a marker
+    // put there is what it says.
+    let marker = admit(&ActSet::of(&[]), &[], &r, NS, &Ed25519Verifier);
+    a.log().held.derived.kept = Some((r.clone(), marker.clone()));
+    assert_eq!(a.admission(&r).unwrap(), marker, "the second ask folded again");
 }
 
 /// **An offer kept for a digest is the offer of the file read whole**
