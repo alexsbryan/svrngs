@@ -190,6 +190,20 @@
       li.cut {
         border-left: 0.5rem solid var(--warn);
       }
+      /* A run of asks: its row opens onto each ask, set in under it. */
+      summary {
+        cursor: default;
+      }
+      details > ol {
+        margin: 0.2rem 0 0 1rem;
+      }
+      details > ol > li:last-child {
+        border-bottom: 0;
+      }
+      :focus-visible {
+        outline: 3px solid LinkText;
+        outline-offset: 2px;
+      }
       li.missed {
         border: 3px dashed var(--ink);
         font-weight: 700;

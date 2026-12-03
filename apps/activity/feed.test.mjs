@@ -31,6 +31,15 @@ function ended(fields = {}) {
 const after = (lines, state = start()) =>
   lines.reduce((now, text) => fold(now, parse(text)), state);
 const rows = (state, list = 'asked-of-you') => state.rows[list];
+/** A list as its rows, each the ids of its asks, or how many updates it says were missed. */
+const folded = (state, list = 'asked-of-you') =>
+  rows(state, list).map((row) =>
+    row.kind === 'missed' ? `missed ${row.count}` : row.asks.map((ask) => ask.id),
+  );
+/** A list's asks one by one, whatever rows hold them. */
+const each = (state, list = 'asked-of-you') => rows(state, list).flatMap((row) => row.asks ?? []);
+/** An ask that began and ended, as its two lines. */
+const whole = (fields) => [began(fields), ended(fields)];
 
 test('a line that began is an ask with the line’s own fields', () => {
   assert.deepEqual(parse(began()), {
@@ -115,8 +124,8 @@ test('a refusal word this program does not know makes its line unreadable, not h
 
   const state = after([began(), ended({ outcome: 'refused', refusal: 'sleepy' })]);
   assert.equal(state.unreadable, 1);
-  assert.equal(rows(state).length, 1);
-  assert.equal(rows(state)[0].state, 'began');
+  assert.equal(each(state).length, 1);
+  assert.equal(each(state)[0].state, 'began');
   assert.equal(state.running.size, 1);
 });
 
@@ -148,31 +157,29 @@ test('a line happened when its ask began, or that long after for an end', () => 
 
 test('an ask that began is a running row, and its end is the same row, ended', () => {
   const running = after([began()]);
-  assert.equal(rows(running).length, 1);
-  assert.equal(rows(running)[0].state, 'began');
+  assert.deepEqual(rows(running), [{ n: 1, kind: 'asks', asks: [{ ...parse(began()), n: 1 }] }]);
   assert.deepEqual(
-    [...running.running.values()],
-    [{ id: 12, direction: 'asked-of-you', who: 'k1ana' }],
+    [...running.running],
+    [[1, { id: 12, direction: 'asked-of-you', who: 'k1ana' }]],
   );
-  assert.deepEqual(running.last, { rows: [{ list: 'asked-of-you', n: 1 }], gone: [] });
+  const drawn = { rows: [{ list: 'asked-of-you', n: 1, placed: [], dropped: [] }], gone: [] };
+  assert.deepEqual(running.last, drawn);
 
   const done = fold(running, parse(ended()));
-  assert.equal(rows(done).length, 1);
-  assert.equal(rows(done)[0].n, 1);
-  assert.equal(rows(done)[0].outcome, 'answered');
+  assert.deepEqual(rows(done), [{ n: 1, kind: 'asks', asks: [{ ...parse(ended()), n: 1 }] }]);
   assert.equal(done.running.size, 0);
   assert.equal(done.asks['asked-of-you'], 1);
-  assert.deepEqual(done.last, { rows: [{ list: 'asked-of-you', n: 1 }], gone: [] });
+  assert.deepEqual(done.last, drawn);
   // The state before is as it was: a fold changes nothing it was given.
-  assert.equal(rows(running)[0].state, 'began');
+  assert.equal(each(running)[0].state, 'began');
   assert.equal(running.running.size, 1);
 });
 
 test('an end with no start is a row whole, counted once', () => {
   const state = after([ended({ id: 7 })]);
-  assert.equal(rows(state).length, 1);
-  assert.equal(rows(state)[0].outcome, 'answered');
-  assert.equal(rows(state)[0].out, 1203441);
+  assert.deepEqual(folded(state), [[7]]);
+  assert.equal(each(state)[0].outcome, 'answered');
+  assert.equal(each(state)[0].out, 1203441);
   assert.equal(state.asks['asked-of-you'], 1);
   assert.equal(state.running.size, 0);
   assert.deepEqual(state.people.get('k1ana'), { name: 'Ana', asks: 1 });
@@ -181,7 +188,7 @@ test('an end with no start is a row whole, counted once', () => {
 test('an ask that never ends stays running while others come and go', () => {
   const state = after([began({ id: 1 }), began({ id: 2 }), ended({ id: 2 }), ended({ id: 3 })]);
   assert.deepEqual(
-    rows(state).map((row) => [row.id, row.state]),
+    each(state).map((ask) => [ask.id, ask.state]),
     [
       [1, 'began'],
       [2, 'ended'],
@@ -198,36 +205,155 @@ test('the two lists number their asks apart: the same id in each is two asks', (
     began({ id: 5, direction: 'you-asked', person: cy }),
     ended({ id: 5, direction: 'you-asked', person: cy }),
   ]);
-  assert.equal(rows(state, 'asked-of-you')[0].state, 'began');
-  assert.equal(rows(state, 'you-asked')[0].state, 'ended');
+  assert.equal(each(state, 'asked-of-you')[0].state, 'began');
+  assert.equal(each(state, 'you-asked')[0].state, 'ended');
   assert.equal(state.running.size, 1);
 });
 
 test('an id that begins again is a new row, and an end closes the newest', () => {
   const state = after([began({ id: 9 }), began({ id: 9 }), ended({ id: 9 })]);
   assert.deepEqual(
-    rows(state).map((row) => row.state),
+    each(state).map((ask) => ask.state),
     ['began', 'ended'],
   );
   assert.equal(state.running.size, 1);
 });
 
-test('a missed count is a row in both lists, where it fell', () => {
-  const state = after([began({ id: 1 }), '{"missed":14}', ended({ id: 2 })]);
-  assert.deepEqual(
-    rows(state).map((row) => row.kind),
-    ['ask', 'missed', 'ask'],
-  );
+test('asks that end alike, one after another, are one row, which keeps its number', () => {
+  const two = after([...whole({ id: 1 }), ...whole({ id: 2 })]);
+  assert.deepEqual(folded(two), [[1, 2]]);
+  assert.equal(rows(two)[0].n, 1);
+  // The row was one ask and is now a run: both its asks are placed under it,
+  // and the row the second ask began as is gone.
+  assert.deepEqual(two.last, {
+    rows: [{ list: 'asked-of-you', n: 1, placed: [1, 2], dropped: [] }],
+    gone: [{ list: 'asked-of-you', n: 2 }],
+  });
+
+  const three = after(whole({ id: 3 }), two);
+  assert.deepEqual(folded(three), [[1, 2, 3]]);
+  assert.deepEqual(three.last, {
+    rows: [{ list: 'asked-of-you', n: 1, placed: [3], dropped: [] }],
+    gone: [{ list: 'asked-of-you', n: 3 }],
+  });
+  // Each ask is kept whole, and each is still counted.
+  assert.deepEqual(each(three)[1], { ...parse(ended({ id: 2 })), n: 2 });
+  assert.equal(three.asks['asked-of-you'], 3);
+  assert.deepEqual(three.people.get('k1ana'), { name: 'Ana', asks: 3 });
+});
+
+test('a run of one is a row as it was before any run', () => {
+  const state = after([...whole({ id: 1 }), ...whole({ id: 2, lend: 'films' })]);
+  assert.deepEqual(folded(state), [[1], [2]]);
+  assert.deepEqual(rows(state)[0], {
+    n: 1,
+    kind: 'asks',
+    asks: [{ ...parse(ended({ id: 1 })), n: 1 }],
+  });
+});
+
+test('asks fold only when they are alike in person, group, lend, how they ended, and path', () => {
+  const apart = [
+    { person: cy },
+    { person: null },
+    { group: 'Workshop' },
+    { group: undefined },
+    { lend: 'films' },
+    { path: 'relayed' },
+    { outcome: 'cut' },
+    { status: 404 },
+    { outcome: 'refused', refusal: 'full' },
+  ];
+  for (const fields of apart) {
+    const state = after([ended({ id: 1 }), ended({ id: 2, ...fields })]);
+    assert.deepEqual(folded(state), [[1], [2]], JSON.stringify(fields));
+  }
+  const detail = [
+    [
+      { outcome: 'refused', refusal: 'away' },
+      { outcome: 'refused', refusal: 'full' },
+    ],
+    [
+      { outcome: 'unreached', why: 'asleep' },
+      { outcome: 'unreached', why: 'failed' },
+    ],
+  ];
+  for (const [one, other] of detail) {
+    assert.deepEqual(folded(after([ended({ id: 1, ...one }), ended({ id: 2, ...other })])), [
+      [1],
+      [2],
+    ]);
+    assert.deepEqual(folded(after([ended({ id: 1, ...one }), ended({ id: 2, ...one })])), [[1, 2]]);
+  }
+  // What differs from ask to ask does not hold them apart, nor does a new name for one key.
+  const alike = { at: '2026-12-03T19:09:00.000Z', in: 0, out: 7, ms: 2 };
+  const renamed = { person: { name: 'Ana B', key: 'k1ana' } };
+  assert.deepEqual(folded(after([ended({ id: 1 }), ended({ id: 2, ...alike, ...renamed })])), [
+    [1, 2],
+  ]);
+  // The two lists never fold into each other.
+  const lists = after([ended({ id: 1 }), ended({ id: 2, direction: 'you-asked' })]);
+  assert.deepEqual([folded(lists), folded(lists, 'you-asked')], [[[1]], [[2]]]);
+});
+
+test('a running ask never folds, and holds the asks either side of it apart until it ends', () => {
+  const lines = [ended({ id: 1 }), began({ id: 2 }), ended({ id: 3 }), began({ id: 4 })];
+  // Two running side by side, alike in all they say so far, are two rows.
+  const held = after([...lines, began({ id: 5 })]);
+  assert.deepEqual(folded(held), [[1], [2], [3], [4], [5]]);
+  assert.deepEqual([...held.running.keys()], [2, 4, 5]);
+
+  const closed = fold(held, parse(ended({ id: 2 })));
+  assert.deepEqual(folded(closed), [[1, 2, 3], [4], [5]]);
+  assert.equal(rows(closed)[0].n, 1);
+  assert.deepEqual(closed.last, {
+    rows: [{ list: 'asked-of-you', n: 1, placed: [1, 2, 3], dropped: [] }],
+    gone: [
+      { list: 'asked-of-you', n: 2 },
+      { list: 'asked-of-you', n: 3 },
+    ],
+  });
+  assert.equal(each(closed).at(-1).state, 'began');
+});
+
+test('a missed count is a row in both lists, where it fell, and breaks a run', () => {
+  const state = after([
+    ...whole({ id: 1 }),
+    '{"missed":14}',
+    ...whole({ id: 2 }),
+    ...whole({ id: 3 }),
+  ]);
+  assert.deepEqual(folded(state), [[1], 'missed 14', [2, 3]]);
   assert.deepEqual(rows(state, 'you-asked'), [{ kind: 'missed', count: 14, n: 2 }]);
   assert.equal(state.asks['you-asked'], 0);
 });
 
-test('an unreadable line is counted and changes no row', () => {
-  const before = after([began()]);
+test('two missed counts with nothing between them are one count', () => {
+  const state = after(['{"missed":14}', '{"missed":3}', ended({ id: 1 }), '{"missed":2}']);
+  assert.deepEqual(folded(state), ['missed 17', [1], 'missed 2']);
+  assert.deepEqual(folded(state, 'you-asked'), ['missed 19']);
+  assert.equal(rows(state, 'you-asked')[0].n, 1);
+});
+
+test('a line that could not be read is counted, changes no row, and breaks a run', () => {
+  const before = after([ended({ id: 1 }), began({ id: 2 })]);
   const state = fold(before, parse('{"id":12,'));
   assert.equal(state.unreadable, 1);
-  assert.deepEqual(state.rows, before.rows);
+  assert.deepEqual(folded(state), folded(before));
   assert.deepEqual(state.last, { rows: [], gone: [] });
+  // The ask that began before it folds back; the asks after it do not fold across it.
+  const later = after([ended({ id: 2 }), ...whole({ id: 3 }), ...whole({ id: 4 })], state);
+  assert.deepEqual(folded(later), [
+    [1, 2],
+    [3, 4],
+  ]);
+  // In the other list too, where the line may as well have belonged.
+  const lists = after([
+    ended({ id: 1, direction: 'you-asked' }),
+    'nothing',
+    ended({ id: 2, direction: 'you-asked' }),
+  ]);
+  assert.deepEqual(folded(lists, 'you-asked'), [[1], [2]]);
 });
 
 test('people are met by key, under the name said last, with their asks counted', () => {
@@ -250,22 +376,66 @@ test('people are met by key, under the name said last, with their asks counted',
   );
 });
 
-test('a list keeps its newest rows, and says how many it let go', () => {
+test('a list keeps its newest asks, and says how many it let go', () => {
   const lines = [];
   for (let id = 1; id <= KEPT + 3; id++) lines.push(began({ id }));
   const state = after(lines);
   assert.equal(rows(state).length, KEPT);
-  assert.equal(rows(state)[0].id, 4);
+  assert.equal(each(state)[0].id, 4);
   assert.equal(state.older['asked-of-you'], 3);
   assert.equal(state.asks['asked-of-you'], KEPT + 3);
   assert.deepEqual(state.last.gone, [{ list: 'asked-of-you', n: 3 }]);
-  // An ask whose row was let go is still running, and its end is a new row.
+  // An ask whose row was let go is still running, and its end is a new row,
+  // on the page again, so one fewer is said to be off it.
   assert.equal(state.running.size, KEPT + 3);
   const closed = fold(state, parse(ended({ id: 1 })));
   assert.equal(closed.running.size, KEPT + 2);
-  assert.equal(rows(closed).at(-1).id, 1);
-  assert.equal(rows(closed).at(-1).state, 'ended');
+  assert.equal(each(closed).at(-1).id, 1);
+  assert.equal(each(closed).at(-1).state, 'ended');
+  assert.equal(each(closed).length, KEPT);
+  assert.equal(closed.older['asked-of-you'], 3);
   assert.equal(closed.asks['asked-of-you'], KEPT + 3);
+});
+
+test('what a list keeps is counted in asks, however its rows fold them', () => {
+  const lines = ['{"missed":5}', ...whole({ id: 0, lend: 'films' })];
+  for (let id = 1; id <= KEPT - 1; id++) lines.push(...whole({ id }));
+  const full = after(lines);
+  // One row of one ask, one run of the rest, and the missed count before them: all kept.
+  assert.deepEqual(
+    rows(full).map((row) => row.asks?.length ?? 'missed'),
+    ['missed', 1, KEPT - 1],
+  );
+  assert.equal(full.older['asked-of-you'], 0);
+
+  // One ask more lets the oldest ask go, and the missed count that came before it.
+  const over = after(whole({ id: KEPT }), full);
+  assert.deepEqual(
+    rows(over).map((row) => row.asks?.length),
+    [KEPT],
+  );
+  assert.equal(over.older['asked-of-you'], 1);
+  // The next takes the run's own oldest ask from under it as it begins, and
+  // is placed under the run as it ends; the run keeps its number throughout.
+  const run = rows(over)[0];
+  const begun = fold(over, parse(began({ id: KEPT + 1 })));
+  assert.equal(begun.older['asked-of-you'], 2);
+  assert.deepEqual(begun.last.rows, [
+    { list: 'asked-of-you', n: run.n, placed: [], dropped: [run.asks[0].n] },
+    { list: 'asked-of-you', n: begun.next - 1, placed: [], dropped: [] },
+  ]);
+  const next = fold(begun, parse(ended({ id: KEPT + 1 })));
+  assert.equal(each(next).length, KEPT);
+  assert.equal(each(next)[0].id, 2);
+  assert.deepEqual(
+    rows(next).map((row) => row.n),
+    [run.n],
+  );
+  assert.deepEqual(next.last, {
+    rows: [{ list: 'asked-of-you', n: run.n, placed: [begun.next - 1], dropped: [] }],
+    gone: [{ list: 'asked-of-you', n: begun.next - 1 }],
+  });
+  assert.equal(next.asks['asked-of-you'], KEPT + 2);
 });
 
 test('the lists are the feed’s two directions', () => {

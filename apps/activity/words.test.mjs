@@ -232,19 +232,27 @@ test('each list says its count, and a line that could not be read is said', () =
   ]);
 });
 
-test('a list past what it keeps says so, with how many rows it let go', () => {
+test('a list past what it keeps says so, in asks, with how many it let go', () => {
   const lines = [];
-  for (let id = 1; id <= KEPT + 1; id++) lines.push(ended({ id }));
+  for (let id = 1; id <= KEPT + 1; id++) lines.push(ended({ id, lend: `lend-${id}` }));
   const one = after(lines);
   assert.equal(
     all(one).capped['asked-of-you'],
-    `The newest ${KEPT} rows are shown. 1 older row is no longer on this page.`,
+    `The newest ${KEPT} asks are shown. 1 older ask is no longer on this page.`,
   );
   assert.equal(all(one).capped['you-asked'], null);
   assert.equal(all(one).rows.length, KEPT);
   assert.deepEqual(change(one).gone, [{ list: 'asked-of-you', n: 1 }]);
   const two = fold(one, parse(ended({ id: KEPT + 2 })));
-  assert.match(all(two).capped['asked-of-you'], /2 older rows are no longer on this page\.$/);
+  assert.match(all(two).capped['asked-of-you'], /2 older asks are no longer on this page\.$/);
+
+  // Asks that fold into one row are still counted one by one.
+  const alike = [];
+  for (let id = 1; id <= KEPT + 5; id++) alike.push(ended({ id }));
+  const run = all(after(alike));
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.rows[0].times, KEPT);
+  assert.match(run.capped['asked-of-you'], /^The newest 200 asks are shown\. 5 older asks are /);
 });
 
 test('a change carries only the rows the last line touched', () => {
@@ -256,6 +264,114 @@ test('a change carries only the rows the last line touched', () => {
     [['asked-of-you', 1, 'answered']],
   );
   assert.deepEqual(change(fold(state, parse('nothing'))).rows, []);
+});
+
+test('a run says how many times, over how long, how each ended, and what moved in all', () => {
+  const at = (seconds) => `2026-12-03T19:04:${String(seconds).padStart(2, '0')}.000Z`;
+  const polls = (fields) =>
+    [0, 1, 2].map((id) => ended({ id, at: at(id), in: 0, out: 14, ms: 100, ...fields }));
+  const run = (lines) => {
+    const { rows } = all(after(lines));
+    assert.equal(rows.length, 1);
+    return rows[0];
+  };
+  const said = (lines) => `${run(lines).lead} ${run(lines).end}`;
+
+  // From the first one's start to the last one's end: 2 s and 100 ms.
+  assert.equal(
+    said(polls({ status: 404 })),
+    'Ana asked your trees, lent to House, 3 times in 2.1 s. Answered with status 404 each time: a total of 42 bytes out, direct.',
+  );
+  assert.equal(
+    said(polls({ group: undefined, in: 500, out: 400_000, path: 'relayed' })),
+    'Ana asked your trees 3 times in 2.1 s. Answered each time: a total of 1.5 KB in, 1.2 MB out, relayed.',
+  );
+  assert.equal(
+    said(polls(asked({ group: undefined, status: 404, in: 14, out: 0, path: 'unknown' }))),
+    "You asked Cy's model 3 times in 2.1 s. Answered with status 404 each time: a total of 42 bytes in, path not known.",
+  );
+  assert.equal(
+    said(polls(asked({ person: null }))),
+    'You asked model, lent to House by someone this computer does not know, 3 times in 2.1 s. Answered each time: a total of 42 bytes out, direct.',
+  );
+  assert.equal(
+    said(polls({ person: null, group: undefined, in: 0, out: 0 })),
+    'Someone this computer does not know asked your trees 3 times in 2.1 s. Answered each time: direct.',
+  );
+  assert.equal(
+    said(polls({ outcome: 'refused', refusal: 'full' })),
+    'Ana asked your trees, lent to House, 3 times in 2.1 s. Refused each time: as many people as its limit allows were using it.',
+  );
+  assert.equal(
+    said(polls(asked({ outcome: 'refused', refusal: 'using' }))),
+    "You asked Cy's model, lent to House, 3 times in 2.1 s. Refused each time: Cy is using it for now.",
+  );
+  assert.equal(
+    said(polls({ outcome: 'cut', out: 2_000_000 })),
+    'Ana asked your trees, lent to House, 3 times in 2.1 s. Cut off before it finished each time: a total of 6.0 MB out, direct.',
+  );
+  assert.equal(
+    said(polls(asked({ outcome: 'unreached', why: 'asleep', out: 0, ms: 10_000 }))),
+    "You asked Cy's model, lent to House, 3 times in 12 s. Cy's computer is asleep each time.",
+  );
+
+  const row = run(polls({ status: 404 }));
+  assert.equal(row.times, 3);
+  assert.equal(row.stands, 'answered');
+  assert.equal(row.at, at(0));
+});
+
+test('under a run, each of its asks reads exactly as a row of one reads', () => {
+  const lines = [1, 2, 3].map((id) => ended({ id, ms: 300 + id }));
+  const [run] = all(after(lines)).rows;
+  const alone = lines.map((text) => all(after([text])).rows[0]);
+  assert.deepEqual(
+    run.asks.map((ask) => [ask.at, ask.stands, ask.lead, ask.end]),
+    alone.map((row) => [row.at, row.stands, row.lead, row.end]),
+  );
+  assert.deepEqual(
+    run.asks.map((ask) => ask.n),
+    [1, 2, 3],
+  );
+  assert.match(run.asks[2].end, /^Answered: 412 bytes in, 1\.2 MB out, 303 ms, direct\.$/);
+  // A row of one says once, carries nothing under it, and is no run.
+  assert.deepEqual(
+    alone.map((row) => [row.times, row.asks, row.dropped]),
+    Array(3).fill([1, [], []]),
+  );
+});
+
+test('a change to a run carries only the asks newly under it, and those let go', () => {
+  const one = after([ended({ id: 1 })]);
+  const two = fold(one, parse(ended({ id: 2 })));
+  const three = fold(two, parse(ended({ id: 3 })));
+  // One ask becoming a run places both; a run growing places the new one.
+  assert.deepEqual(
+    change(two).rows.map((row) => [row.n, row.times, row.asks.map((ask) => ask.n)]),
+    [[1, 2, [1, 2]]],
+  );
+  assert.deepEqual(
+    change(three).rows.map((row) => [row.n, row.times, row.asks.map((ask) => ask.n)]),
+    [[1, 3, [3]]],
+  );
+  // An end heard alone was never a row of its own on the page, so no row is gone.
+  assert.deepEqual(change(three).gone, []);
+  assert.equal(all(three).rows[0].asks.length, 3);
+
+  const lines = [];
+  for (let id = 1; id <= KEPT; id++) lines.push(ended({ id }));
+  const over = fold(after(lines), parse(began({ id: KEPT + 1, lend: 'films' })));
+  const [run, begun] = change(over).rows;
+  assert.deepEqual([run.times, run.asks, run.dropped], [KEPT - 1, [], [1]]);
+  assert.equal(begun.stands, 'running');
+});
+
+test('the counts above a list and in the picture are of asks, not of rows', () => {
+  const state = after([ended({ id: 1 }), ended({ id: 2 }), ended({ id: 3 }), began({ id: 4 })]);
+  const page = all(state);
+  assert.equal(page.rows.length, 2);
+  assert.equal(page.counts['asked-of-you'], '4 asks, 1 running.');
+  assert.deepEqual(page.people, [{ name: 'Ana', tally: '4 asks, 1 running', running: true }]);
 });
 
 test('the picture has each person once, with their asks and whether one is running', () => {

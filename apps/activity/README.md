@@ -29,7 +29,11 @@ keeps its own timing. To watch it again, stop the program and start it.
 without it the system picks a free one. `--write EVENTS.jsonl` appends each
 ask to that file as it comes, one line of JSON each, in the feed's own shape.
 
-Each list keeps its newest 200 rows and says so once older ones are gone. A
+Asks that end alike, one after another, are one row: it says how many
+times, over how long, and what moved in all, and it opens onto each ask. A
+running ask is always a row of its own.
+
+Each list keeps its newest 200 asks and says so once older ones are gone. A
 line Activity cannot read is counted on the page and explained in the
 terminal; no part of it is shown.
 
@@ -42,8 +46,9 @@ worker is stopped at clip 2, and east finishes. `megatron-east.jsonl` is the
 east worker's computer in the same run. Both were written by hand from that
 run's README and from `apps/megatron/megatron.mjs`, not captured: the names,
 the order and the 11.67 s are the run's, and the times and sizes of each ask
-are worked out from them. Most of the recorder's rows are its checks for a
-clip the camera has not published yet, four a second.
+are worked out from them. Most of the recorder's asks are its checks for a
+clip the camera has not published yet, four a second, which fold into a row
+for each run of them.
 
 ## The feed
 

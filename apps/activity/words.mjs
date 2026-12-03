@@ -96,69 +96,118 @@ function other(person, unknown) {
   return { they, their: `${they}'s` };
 }
 
-function lead(ask) {
-  const lent = ask.group === undefined ? '' : ` to ${ask.group}`;
+/**
+ * Who asked what. `often` is how many times and over how long, for a run of
+ * asks: it follows the lend, set off by a comma after words about who lent it.
+ */
+function lead(ask, often = '') {
+  const to = ask.group === undefined ? '' : ` to ${ask.group}`;
+  const times = (after) => (often === '' ? '' : `${after ? ',' : ''} ${often}`);
   if (ask.direction === 'asked-of-you') {
     const asker = ask.person === null ? 'Someone this computer does not know' : ask.person.name;
-    return `${asker} asked your ${ask.lend}${lent && `, lent${lent}`}.`;
+    return `${asker} asked your ${ask.lend}${to && `, lent${to}`}${times(to !== '')}.`;
   }
   if (ask.person === null)
-    return `You asked ${ask.lend}, lent${lent} by someone this computer does not know.`;
-  return `You asked ${ask.person.name}'s ${ask.lend}${lent && `, lent${lent}`}.`;
+    return `You asked ${ask.lend}, lent${to} by someone this computer does not know${times(true)}.`;
+  return `You asked ${ask.person.name}'s ${ask.lend}${to && `, lent${to}`}${times(to !== '')}.`;
 }
 
-/** What moved and how: each size that is not nothing, how long, and the path. */
-function facts(ask) {
+/** What moved and how: each size that is not nothing, how long where one is given, and the path. */
+function facts({ in: came, out: went, ms, path }) {
   const moved = [
-    ask.in > 0 && `${size(ask.in)} in`,
-    ask.out > 0 && `${size(ask.out)} out`,
-    time(ask.ms),
-    PATH[ask.path],
+    came > 0 && `${size(came)} in`,
+    went > 0 && `${size(went)} out`,
+    ms !== undefined && time(ms),
+    PATH[path],
   ];
   return moved.filter(Boolean).join(', ');
 }
 
+/**
+ * How an ask ended. `said` is what differs between one ask and a run of them:
+ * `each` is nothing or " each time", `facts` one ask's or the run's totals,
+ * and `waited` how long one ask waited, which a run's first sentence says.
+ */
 const ENDED = Object.freeze({
-  answered: (ask) => {
+  answered: (ask, said) => {
     const fine = ask.status >= 200 && ask.status < 300;
-    return `${fine ? 'Answered' : `Answered with status ${ask.status}`}: ${facts(ask)}.`;
+    return `${fine ? 'Answered' : `Answered with status ${ask.status}`}${said.each}: ${said.facts}.`;
   },
-  refused: (ask) => {
-    if (ask.direction === 'asked-of-you') return `Refused: ${REFUSED_HERE[ask.refusal]}.`;
-    return `Refused: ${REFUSED_THERE[ask.refusal](other(ask.person, 'the lender'))}.`;
+  refused: (ask, said) => {
+    if (ask.direction === 'asked-of-you')
+      return `Refused${said.each}: ${REFUSED_HERE[ask.refusal]}.`;
+    return `Refused${said.each}: ${REFUSED_THERE[ask.refusal](other(ask.person, 'the lender'))}.`;
   },
-  cut: (ask) => `Cut off before it finished: ${facts(ask)}.`,
-  unreached: (ask) => {
+  cut: (ask, said) => `Cut off before it finished${said.each}: ${said.facts}.`,
+  unreached: (ask, said) => {
     const unknown = ask.direction === 'asked-of-you' ? 'the asker' : 'the lender';
-    return `${capital(UNREACHED[ask.why](other(ask.person, unknown)))}. Waited ${time(ask.ms)}.`;
+    return `${capital(UNREACHED[ask.why](other(ask.person, unknown)))}${said.each}.${said.waited}`;
   },
 });
+
+/** One ask as its two sentences, when it began, and one word for how it stands. */
+function one(ask) {
+  if (ask.state === 'began')
+    return {
+      n: ask.n,
+      at: ask.at,
+      stands: 'running',
+      lead: lead(ask),
+      end: `Running, ${PATH[ask.path]}.`,
+    };
+  const said = { each: '', facts: facts(ask), waited: ` Waited ${time(ask.ms)}.` };
+  return {
+    n: ask.n,
+    at: ask.at,
+    stands: ask.outcome,
+    lead: lead(ask),
+    end: ENDED[ask.outcome](ask, said),
+  };
+}
+
+/**
+ * A run of asks that ended alike as two sentences: how many times and over
+ * how long, from the first one's start to the last one's end, then how each
+ * ended with what moved in all.
+ */
+function run(asks) {
+  const [first] = asks;
+  const began = asks.map((ask) => Date.parse(ask.at));
+  const over = Math.max(...asks.map((ask, at) => began[at] + ask.ms)) - Math.min(...began);
+  const total = (name) => asks.reduce((sum, ask) => sum + ask[name], 0);
+  const moved = { in: total('in'), out: total('out'), path: first.path };
+  // "each time: 336 bytes in" would read as 336 bytes an ask, so a run's sizes say they are sums.
+  const sums = moved.in + moved.out > 0 ? 'a total of ' : '';
+  const said = { each: ' each time', facts: `${sums}${facts(moved)}`, waited: '' };
+  return {
+    at: first.at,
+    stands: first.outcome,
+    lead: lead(first, `${asks.length.toLocaleString('en-US')} times in ${time(over)}`),
+    end: ENDED[first.outcome](first, said),
+  };
+}
 
 /**
  * A row as the page shows it: which list, its number there, when it began,
  * its two sentences, and one word for how it stands, which the words say too.
+ * A run of asks says how many `times`, and carries each ask of it that is in
+ * `placed` (all of them, given none) to show under it as a row of one reads.
  */
-function shown(list, row) {
+function shown(list, row, { placed = null, dropped = [] } = {}) {
+  const alone = { list, n: row.n, times: 1, asks: [], dropped: [] };
   if (row.kind === 'missed') {
     const missed = plural(row.count, 'update');
     return {
-      list,
-      n: row.n,
+      ...alone,
       at: null,
       stands: 'missed',
       lead: `This program fell behind here and missed ${missed} from svrngs.`,
       end: 'Asks near here may not be shown, or may still say running.',
     };
   }
-  const running = row.state === 'began';
-  return {
-    list,
-    n: row.n,
-    at: row.at,
-    stands: running ? 'running' : row.outcome,
-    lead: lead(row),
-    end: running ? `Running, ${PATH[row.path]}.` : ENDED[row.outcome](row),
-  };
+  if (row.asks.length === 1) return { ...one(row.asks[0]), ...alone };
+  const under = row.asks.filter((ask) => placed === null || placed.includes(ask.n));
+  return { ...alone, ...run(row.asks), times: row.asks.length, asks: under.map(one), dropped };
 }
 
 /** How many asks are running, in each list and with each person. */
@@ -191,7 +240,7 @@ function around(state) {
     capped[list] =
       state.older[list] === 0
         ? null
-        : `The newest ${KEPT} rows are shown. ${plural(state.older[list], 'older row is', 'older rows are')} no longer on this page.`;
+        : `The newest ${KEPT} asks are shown. ${plural(state.older[list], 'older ask is', 'older asks are')} no longer on this page.`;
   }
   const notes = [];
   if (state.unreadable === 1)
@@ -222,12 +271,10 @@ export function all(state) {
 
 /** What the last line of the feed changed, for a page already open. */
 export function change(state) {
-  const rows = state.last.rows.map(({ list, n }) =>
-    shown(
-      list,
-      state.rows[list].find((row) => row.n === n),
-    ),
-  );
+  const rows = state.last.rows.map(({ list, n, placed, dropped }) => {
+    const row = state.rows[list].find((kept) => kept.n === n);
+    return shown(list, row, { placed, dropped });
+  });
   return { rows, gone: state.last.gone, ...around(state) };
 }
 

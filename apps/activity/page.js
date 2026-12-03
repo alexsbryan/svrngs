@@ -21,6 +21,34 @@ function set(node, attributes) {
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
 }
 
+/** When an ask began and its two sentences, as the nodes of a row. */
+function sentences(shown) {
+  const lead = document.createElement('span');
+  lead.textContent = shown.lead;
+  const end = document.createElement('span');
+  end.className = 'end';
+  end.textContent = shown.end;
+  if (shown.at === null) return [lead, ' ', end];
+  const time = document.createElement('time');
+  time.dateTime = shown.at;
+  time.textContent = clock.format(new Date(shown.at));
+  return [time, ' ', lead, ' ', end];
+}
+
+/**
+ * The list under a run's row, where each of its asks is shown. It is made
+ * once and kept, so a run a person opened stays open as the run grows.
+ */
+function under(item) {
+  const kept = item.querySelector('ol');
+  if (kept) return kept;
+  const each = document.createElement('ol');
+  const run = document.createElement('details');
+  run.append(document.createElement('summary'), each);
+  item.replaceChildren(run);
+  return each;
+}
+
 /** One row of a list, new at the top, or drawn again where it stands. */
 function row(shown) {
   const id = `row-${shown.list}-${shown.n}`;
@@ -31,19 +59,20 @@ function row(shown) {
     at(`rows-${shown.list}`).prepend(item);
   }
   item.className = shown.stands;
-  const lead = document.createElement('span');
-  lead.textContent = shown.lead;
-  const end = document.createElement('span');
-  end.className = 'end';
-  end.textContent = shown.end;
-  const parts = [lead, ' ', end];
-  if (shown.at !== null) {
-    const time = document.createElement('time');
-    time.dateTime = shown.at;
-    time.textContent = clock.format(new Date(shown.at));
-    parts.unshift(time, ' ');
+  if (shown.times === 1) {
+    item.replaceChildren(...sentences(shown));
+    return;
   }
-  item.replaceChildren(...parts);
+  // A run of asks: its sentences open onto each ask, the newest at the top.
+  const each = under(item);
+  item.querySelector('summary').replaceChildren(...sentences(shown));
+  for (const gone of shown.dropped) at(`ask-${shown.list}-${gone}`)?.remove();
+  for (const ask of shown.asks) {
+    const one = document.createElement('li');
+    one.id = `ask-${shown.list}-${ask.n}`;
+    one.append(...sentences(ask));
+    each.prepend(one);
+  }
 }
 
 /** A person in the picture: a line to this computer, a box, a name and a tally. */
@@ -130,10 +159,13 @@ function counts() {
 const feed = new EventSource('/events');
 feed.addEventListener('open', () => (at('lost').hidden = true));
 feed.addEventListener('error', () => (at('lost').hidden = false));
-// The whole page, sent as its stream opens: after a break it replaces what is here.
+// The whole page, sent as its stream opens: after a break it replaces what is
+// here, and a run that was open is opened again.
 feed.addEventListener('all', (event) => {
-  for (const list of document.querySelectorAll('main ol')) list.replaceChildren();
+  const open = [...document.querySelectorAll('main details[open]')].map((run) => run.parentNode.id);
+  for (const list of document.querySelectorAll('main section > ol')) list.replaceChildren();
   place(JSON.parse(event.data));
+  for (const id of open) at(id)?.querySelector('details')?.setAttribute('open', '');
 });
 feed.addEventListener('change', (event) => place(JSON.parse(event.data)));
 

@@ -81,9 +81,32 @@ test('the recorder’s feed: 71 asks of three computers, one refused, none left 
       "You asked render-west's render-west, lent to Workshop. Refused: render-west's computer, or the program it lends, did not answer.",
     ],
   );
-  const rendered = page.rows.filter((row) => row.lead.includes("render-east's"));
-  assert.equal(rendered.length, 5);
-  assert.equal(rendered.at(-1).end, 'Answered: 24 KB in, 26 KB out, 284 ms, path not known.');
+  // The camera's 58 answers that a clip is not there yet fold into the runs they
+  // came in: 71 asks are 19 rows, and each ask is still under its run.
+  assert.equal(page.rows.length, 19);
+  const polls = page.rows.filter((row) => row.end.startsWith('Answered with status 404'));
+  assert.deepEqual(
+    polls.map((row) => row.times),
+    [24, 1, 6, 14, 1, 7, 5],
+  );
+  assert.equal(
+    `${polls[0].lead} ${polls[0].end}`,
+    "You asked workshop-camera's workshop-camera, lent to Workshop, 24 times in 2.8 s. Answered with status 404 each time: a total of 336 bytes in, path not known.",
+  );
+  assert.equal(polls[0].asks.length, 24);
+  assert.equal(
+    `${polls[0].asks[0].lead} ${polls[0].asks[0].end}`,
+    "You asked workshop-camera's workshop-camera, lent to Workshop. Answered with status 404: 14 bytes in, 4 ms, path not known.",
+  );
+  assert.equal(
+    page.rows.reduce((asks, row) => asks + row.times, 0),
+    71,
+  );
+  const last = page.rows.at(-1);
+  assert.equal(
+    `${last.lead} ${last.end}`,
+    "You asked render-east's render-east, lent to Workshop. Answered: 24 KB in, 26 KB out, 284 ms, path not known.",
+  );
 });
 
 test('the east worker’s feed: the recorder asked it five times, each answered', async (t) => {
@@ -92,8 +115,14 @@ test('the east worker’s feed: the recorder asked it five times, each answered'
   const page = await first(running.url);
   assert.equal(page.counts['asked-of-you'], '5 asks, none running.');
   assert.deepEqual(page.people, [{ name: 'Recorder', tally: '5 asks', running: false }]);
+  assert.deepEqual(
+    page.rows.map((row) => `${row.lead} ${row.end}`),
+    [
+      'Recorder asked your render-east, lent to Workshop, 5 times in 6.7 s. Answered each time: a total of 132 KB in, 124 KB out, direct.',
+    ],
+  );
   assert.equal(
-    `${page.rows[0].lead} ${page.rows[0].end}`,
+    `${page.rows[0].asks[0].lead} ${page.rows[0].asks[0].end}`,
     'Recorder asked your render-east, lent to Workshop. Answered: 27 KB in, 25 KB out, 296 ms, direct.',
   );
 });
@@ -166,6 +195,14 @@ test('a page open while the feed comes is sent each change, then that it ended',
   assert.deepEqual(sent[2][1].people, [
     { name: 'Recorder', tally: '1 ask, 1 running', running: true },
   ]);
+  // The second ask ends as the first did: the first row becomes a run of the
+  // two, both placed under it, and the row the second began as goes.
+  const [, folded] = sent[5];
+  assert.deepEqual(
+    folded.rows.map((row) => [row.n, row.times, row.asks.map((ask) => ask.n)]),
+    [[1, 2, [1, 2]]],
+  );
+  assert.deepEqual(folded.gone, [{ list: 'asked-of-you', n: 2 }]);
   assert.deepEqual(sent.at(-1)[1].rows, []);
 });
 
