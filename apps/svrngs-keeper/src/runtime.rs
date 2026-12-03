@@ -19,9 +19,9 @@ use crate::podman::{Podman, PodmanError};
 #[cfg(any(target_os = "linux", test))]
 use crate::{
     kept,
-    kept::Places,
+    kept::{KeptError, Places},
     systemd::SystemdUser,
-    unit::{OOM_SCORE, SLICE},
+    unit::{OOM_SCORE, SLICE, SLICE_WEIGHT},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -168,6 +168,15 @@ pub enum Outside {
     /// file is systemd's own, at a weight that ranks nothing.
     #[error("the file of {slice} could not be put right ({0})", slice = SLICE)]
     Unwritten(String),
+    /// The file is right and systemd has not given the slice its weight,
+    /// by what it says after a reload ([`kept::slice_read`]): a pod in it
+    /// would run at whatever weight that is, unsaid.
+    #[error(
+        "systemd has not given {slice} its weight, {weight}: it says {0}",
+        slice = SLICE,
+        weight = SLICE_WEIGHT
+    )]
+    Unweighted(String),
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -214,8 +223,9 @@ impl<'a> App<'a> {
     /// ```
     ///
     /// Only where Podman's cgroup manager is systemd, and with the slice's
-    /// file put right first ([`kept::slice_read`]), so the slice has its
-    /// weight before the pod is in it. Elsewhere ([`Outside`]) the pod is
+    /// file put right and systemd saying its weight first
+    /// ([`kept::slice_read`]), so the slice has its weight before the pod
+    /// is in it. Elsewhere ([`Outside`]) the pod is
     /// made where Podman puts it, as before, which is said on stderr: this
     /// library's log is silent below error unless it is asked (main.rs).
     /// The start is never failed for it, since what ran before this starts
@@ -231,7 +241,10 @@ impl<'a> App<'a> {
                 Some((systemd, places)) => kept::slice_read(systemd, places),
                 None => kept::slice_here(),
             }
-            .map_err(|why| Outside::Unwritten(why.to_string())),
+            .map_err(|why| match why {
+                KeptError::Slice { said } => Outside::Unweighted(said),
+                why => Outside::Unwritten(why.to_string()),
+            }),
             Ok(said) => Err(Outside::Manager(said)),
             Err(why) => Err(Outside::Unasked(why.to_string())),
         };

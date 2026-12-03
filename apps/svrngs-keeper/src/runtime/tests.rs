@@ -1,7 +1,7 @@
 //! What a start tells Podman, read from a stand-in that records each call
-//! and answers as Podman does: no Podman is run, and no user manager asked
-//! (`true` stands in for `systemctl`). Unix's: no slice's file is written
-//! elsewhere.
+//! and answers as Podman does: no Podman is run, and the user manager asked
+//! is tests/systemctl.sh, linked into each test's own folder. Unix's: no
+//! slice's file is written elsewhere.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -53,21 +53,44 @@ const ASKED: &str = "info --format {{.Host.CgroupManager}}";
 const POD: &str = "pod create --name recipes --publish 127.0.0.1:8101:80/tcp --add-host web:127.0.0.1";
 const IN_SLICE: &str = " --cgroup-parent kept.slice";
 const WRITTEN: &str = ", its slice's file written";
+/// What the user manager is asked of the slice, and told when its answer
+/// is not the slice's weight (kept.rs `slice_read`).
+const WEIGHT: &str = "--user show kept.slice -p CPUWeight";
+const RELOAD: &str = "--user daemon-reload";
 
-/// What a start asks of Podman's cgroup manager, and the pod it makes, on
-/// a computer whose units are in `units`.
-fn started(manager: Manager, units: &Path, start: impl FnOnce(&App)) -> Vec<String> {
-    let (calls, called) = mpsc::channel();
-    let podman = Podman::by(Arc::new(Recorded(calls, manager, units.join("kept.slice"))));
-    let card = Card::parse(RECIPES).unwrap();
+/// A computer of a test's own in `home`: its units in `home/units`, and
+/// its user manager the stand-in, linked beside them.
+fn account(home: &Path) -> (SystemdUser, Places) {
+    std::fs::create_dir_all(home).unwrap();
+    let systemctl = home.join("systemctl");
+    if !systemctl.exists() {
+        let stand_in = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/systemctl.sh");
+        std::os::unix::fs::symlink(stand_in, &systemctl).unwrap();
+    }
     let places = Places {
-        data: units.join("data"),
-        units: units.into(),
+        data: home.join("data"),
+        units: home.join("units"),
     };
+    (SystemdUser::at(systemctl, "true"), places)
+}
+
+/// What a start asks of Podman's cgroup manager and the pod it makes, on
+/// the computer in `home`, then what it asked of the user manager.
+fn started(manager: Manager, home: &Path, start: impl FnOnce(&App)) -> (Vec<String>, Vec<String>) {
+    let (calls, called) = mpsc::channel();
+    let (systemd, places) = account(home);
+    let podman = Podman::by(Arc::new(Recorded(calls, manager, places.units.join("kept.slice"))));
+    let card = Card::parse(RECIPES).unwrap();
     let app = App::new(&podman, &card, Name::new("recipes").unwrap());
-    start(&app.in_account(SystemdUser::at("true", "true"), places));
+    start(&app.in_account(systemd, places));
     let about = |c: &String| c.starts_with("info ") || c.starts_with("pod create ");
-    called.try_iter().filter(about).collect()
+    let log = home.join("systemctl.log");
+    let asked = std::fs::read_to_string(&log).unwrap_or_default();
+    let _ = std::fs::remove_file(log);
+    (
+        called.try_iter().filter(about).collect(),
+        asked.lines().map(str::to_string).collect(),
+    )
 }
 
 /// Give's start and the author's check's, and a kept card's.
@@ -81,31 +104,45 @@ fn kept(app: &App) {
 
 /// Whatever starts a pod, Give for a group as much as a kept card: where
 /// Podman's cgroup manager is systemd it is made in the slice, the slice's
-/// file put right first, so its containers step back for their person's
-/// own work. Under another manager, or with Podman unasked, it is made as
-/// it always was, no file is written, and the start is not failed.
+/// file put right and its weight said by systemd first, so its containers
+/// step back for their person's own work. Under another manager, or with
+/// Podman unasked, it is made as it always was, no file is written, the
+/// user manager is not asked, and the start is not failed.
 #[test]
 fn every_pod_is_made_in_the_slice_where_systemd_makes_its_cgroup() {
     let owned = format!("{POD} --label {OWNER}=its-owner");
     let dir = tempfile::tempdir().unwrap();
     for (who, start, pod) in [("given", given as fn(&App), POD), ("kept", kept, &owned)] {
         for (case, manager) in [("cgroupfs", Ok("cgroupfs")), ("unasked", Err("no runtime"))] {
-            let units = dir.path().join(who).join(case);
-            assert_eq!(started(manager, &units, start), [ASKED, pod], "{who}, {case}");
+            let home = dir.path().join(who).join(case);
+            let (podman, systemd) = started(manager, &home, start);
+            assert_eq!(podman, [ASKED, pod], "{who}, {case}");
+            assert!(systemd.is_empty(), "{who}, {case}: {systemd:?}");
             assert!(
-                !units.exists(),
+                !home.join("units").exists(),
                 "{who}, {case}: a slice's file, and no pod in the slice"
             );
         }
-        let units = dir.path().join(who).join("systemd");
+        let home = dir.path().join(who).join("systemd");
         let in_slice = [ASKED.to_string(), format!("{pod}{IN_SLICE}{WRITTEN}")];
-        assert_eq!(started(Ok("systemd"), &units, start), in_slice, "{who}, the file gone");
-        std::fs::write(units.join("kept.slice"), "[Slice]\nCPUWeight=100\n").unwrap();
-        assert_eq!(
-            started(Ok("systemd"), &units, start),
-            in_slice,
-            "{who}, the file changed"
-        );
+        let (podman, systemd) = started(Ok("systemd"), &home, start);
+        assert_eq!(podman, in_slice, "{who}, the file gone");
+        assert_eq!(systemd, [WEIGHT, RELOAD, WEIGHT], "{who}, the file gone");
+        let (podman, systemd) = started(Ok("systemd"), &home, start);
+        assert_eq!(podman, in_slice, "{who}, the file and the weight right");
+        assert_eq!(systemd, [WEIGHT], "{who}, the file and the weight right");
+        // Changed, and read by the manager so: put right, and read again.
+        std::fs::write(home.join("units/kept.slice"), "[Slice]\nCPUWeight=100\n").unwrap();
+        std::fs::write(home.join("read"), "CPUWeight=100\n").unwrap();
+        let (podman, systemd) = started(Ok("systemd"), &home, start);
+        assert_eq!(podman, in_slice, "{who}, the file changed");
+        assert_eq!(systemd, [WEIGHT, RELOAD, WEIGHT], "{who}, the file changed");
+        // Right, and never read by the manager: a file written whose
+        // reload failed. The answer, not the file, has it read.
+        std::fs::remove_file(home.join("read")).unwrap();
+        let (podman, systemd) = started(Ok("systemd"), &home, start);
+        assert_eq!(podman, in_slice, "{who}, the file right and unread");
+        assert_eq!(systemd, [WEIGHT, RELOAD, WEIGHT], "{who}, the file right and unread");
     }
 }
 
@@ -118,15 +155,11 @@ fn every_container_goes_first_when_memory_runs_short() {
     for (who, start) in [("given", given as fn(&App)), ("kept", kept)] {
         for manager in [Ok("systemd"), Ok("cgroupfs"), Err("no runtime")] {
             let (calls, called) = mpsc::channel();
-            let units = dir.path().join(who).join(format!("{manager:?}"));
-            let podman = Podman::by(Arc::new(Recorded(calls, manager, units.join("kept.slice"))));
+            let (systemd, places) = account(&dir.path().join(who).join(format!("{manager:?}")));
+            let podman = Podman::by(Arc::new(Recorded(calls, manager, places.units.join("kept.slice"))));
             let card = Card::parse(RECIPES).unwrap();
-            let places = Places {
-                data: units.join("data"),
-                units: units.clone(),
-            };
             let app = App::new(&podman, &card, Name::new("recipes").unwrap());
-            start(&app.in_account(SystemdUser::at("true", "true"), places));
+            start(&app.in_account(systemd, places));
             let runs: Vec<String> = called.try_iter().filter(|c| c.starts_with("run ")).collect();
             let [run] = &runs[..] else {
                 panic!("{who}, {manager:?}: one container, {runs:?}")
@@ -144,9 +177,26 @@ fn every_container_goes_first_when_memory_runs_short() {
 #[test]
 fn a_slice_whose_file_cannot_be_written_holds_no_pod() {
     let dir = tempfile::tempdir().unwrap();
-    let units = dir.path().join("a-file");
-    std::fs::write(&units, "not a folder").unwrap();
-    assert_eq!(started(Ok("systemd"), &units, given), [ASKED, POD]);
+    std::fs::write(dir.path().join("units"), "not a folder").unwrap();
+    let (podman, systemd) = started(Ok("systemd"), dir.path(), given);
+    assert_eq!(podman, [ASKED, POD]);
+    assert!(systemd.is_empty(), "{systemd:?}");
+}
+
+/// A slice systemd does not give its weight, asked again after a reload,
+/// holds no pod either: the file is right and the slice is not, so a pod
+/// in it would run at a weight nobody chose. It is made outside, started,
+/// and that is said.
+#[test]
+fn a_slice_without_its_weight_after_a_reload_holds_no_pod() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("deaf"), "").unwrap();
+    for start in [given as fn(&App), kept] {
+        let (podman, systemd) = started(Ok("systemd"), dir.path(), start);
+        assert_eq!(podman.len(), 2, "{podman:?}");
+        assert!(!podman[1].contains("--cgroup-parent"), "{podman:?}");
+        assert_eq!(systemd, [WEIGHT, RELOAD, WEIGHT]);
+    }
 }
 
 /// A pod made outside the slice is said, with why.
@@ -166,6 +216,10 @@ fn a_pod_outside_the_slice_is_said_with_why() {
         (
             Outside::Unwritten("read-only".into()),
             "the file of kept.slice could not be put right (read-only)",
+        ),
+        (
+            Outside::Unweighted("CPUWeight=[not set]".into()),
+            "systemd has not given kept.slice its weight, CPUWeight=1: it says CPUWeight=[not set]",
         ),
     ] {
         assert_eq!(outside.said("recipes"), format!("recipes: {why}{after}"));

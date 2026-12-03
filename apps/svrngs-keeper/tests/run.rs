@@ -100,6 +100,7 @@ fn a_foreign_answer_after_the_busy_check_does_not_verify_run() {
                 format!(
                     "#!/bin/sh\necho \"$@\" >> calls\ncase \"$2\" in
                 show) case \"$5\" in
+                    CPUWeight) echo CPUWeight=1 ;;
                     LoadState) echo LoadState=not-found ;;
                     LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState)
                         printf '%s\\n' LoadState=loaded \"FragmentPath=$XDG_CONFIG_HOME/systemd/user/$3\" NeedDaemonReload=no ;;

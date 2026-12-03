@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::card::{Card, Refused};
 use crate::runtime::{Name, RunError};
 use crate::systemd::{SystemdUser, UserUnit};
-use crate::unit::{SLICE, SLICE_FILE, before_first, native, unit_name};
+use crate::unit::{SLICE, SLICE_FILE, SLICE_WEIGHT, before_first, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
@@ -33,6 +33,15 @@ pub enum KeptError {
     File { path: PathBuf, why: String },
     #[error("{0}")]
     Systemd(String),
+    /// The slice does not have its weight, by systemd's own answer after a
+    /// reload: what is started in it would not step back, so nothing is.
+    #[error(
+        "{slice} should have {weight}, and after reading its file again systemd says {said}, so nothing was started: \
+         what is kept would not step back for your own work. See what else sets it with: systemctl --user cat {slice}",
+        slice = SLICE,
+        weight = SLICE_WEIGHT
+    )]
+    Slice { said: String },
     #[cfg(target_os = "macos")]
     #[error("{0}")]
     Manager(String),
@@ -313,13 +322,14 @@ pub fn install(
             "{unit} already belongs to a different setup"
         )));
     }
+    // Before anything is asked of its person or written of the card: a
+    // slice without its weight keeps nothing.
+    slice_read(systemd, places)?;
     let boot = boot();
     let stored = store(places, card, &name)?;
     let seal = places.card_dir(&name).join("unit.hash");
     regular_text(&seal)?;
     private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))?;
-    // The unit's own daemon-reload, next, has the manager read it.
-    slice_file(places)?;
     let user_unit = UserUnit {
         name: &unit,
         path: &unit_path,
@@ -394,12 +404,12 @@ fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError>
 }
 
 /// The file of the slice every kept unit names, as Keeper writes it, before
-/// anything is started in it: one gone or changed is written again, and
-/// whether it was. With no file systemd makes the slice all the same, at
-/// its default weight, and says nothing: what is kept would step back no
-/// longer (Fedora, systemd 262, 2026-12-03: the file deleted, `restart`
-/// exited 0 with the unit active in `kept.slice` and `CPUWeight=[not set]`).
-fn slice_file(places: &Places) -> Result<bool, KeptError> {
+/// anything is started in it: one gone or changed is written again. With
+/// no file systemd makes the slice all the same, at its default weight,
+/// and says nothing: what is kept would step back no longer (Fedora,
+/// systemd 262, 2026-12-03: the file deleted, `restart` exited 0 with the
+/// unit active in `kept.slice` and `CPUWeight=[not set]`).
+fn slice_file(places: &Places) -> Result<(), KeptError> {
     let slice = places.units.join(SLICE);
     let written = regular_text(&slice)?.as_deref() != Some(SLICE_FILE);
     tracing::debug!(slice = %slice.display(), written, "kept: the slice every kept unit runs in");
@@ -407,18 +417,36 @@ fn slice_file(places: &Places) -> Result<bool, KeptError> {
         std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
         private(&slice, SLICE_FILE.as_bytes()).map_err(file(&slice))?;
     }
-    Ok(written)
+    Ok(())
 }
 
-/// [`slice_file`] before a start of a unit already there, and the manager
-/// told to read it when it was written. A reload is enough, with nothing
-/// kept started again for it: a weight changed in the file showed on the
-/// running slice after one (`CPUWeight=50`, the same Fedora run).
+/// The slice at its weight before anything starts in it, judged by what
+/// systemd says and not by the file: [`slice_file`], then the manager is
+/// asked the slice's weight, told to read its files again when the answer
+/// is not [`SLICE_WEIGHT`], and asked once more. A file written whose
+/// reload then failed, or one the manager never read, is caught by the
+/// answer, where "reload if this wrote it" would pass it for good. Still
+/// wrong after a reload is a refusal ([`KeptError::Slice`]): something
+/// else sets it, and a start would put what is kept beside its person's
+/// own work, unsaid. A reload is enough, with nothing kept started again
+/// for it: a weight changed in the file showed on the running slice after
+/// one (`CPUWeight=50`, the same Fedora run).
 pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
-    if slice_file(places)? {
+    slice_file(places)?;
+    for reloaded in [false, true] {
+        let said = systemd.show(SLICE, &["CPUWeight"]).map_err(KeptError::Systemd)?;
+        let (said, right) = (said.trim(), said.trim() == SLICE_WEIGHT);
+        tracing::debug!(said, right, reloaded, "kept: the slice's weight, as systemd says it");
+        if right {
+            return Ok(());
+        }
+        if reloaded {
+            let said = if said.is_empty() { "nothing" } else { said }.to_string();
+            return Err(KeptError::Slice { said });
+        }
         systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     }
-    Ok(())
+    unreachable!("the second answer returns")
 }
 
 /// [`slice_read`] for whoever runs this, through their own user manager

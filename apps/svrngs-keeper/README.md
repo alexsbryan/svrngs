@@ -20,11 +20,12 @@ svrngs crate and no Give (`tests/surface.rs`).
   every pod it starts, a kept card's, an app Give keeps for a group and an
   author's check alike, is made in `kept.slice` (below), so its containers
   step back for their person's own work, where Podman's cgroup manager is
-  systemd: it asks Podman which it is, puts the slice's file right, then
-  `pod create --cgroup-parent kept.slice`. Under another manager, with
-  Podman unasked, or with the file not written, the pod is made where
-  Podman puts it and starts as it always did, and one line on stderr says
-  its containers will not step back, and why.
+  systemd: it asks Podman which it is, puts the slice's file right, has
+  systemd say the slice's weight, then `pod create --cgroup-parent
+  kept.slice`. Under another manager, with Podman unasked, with the file
+  not written, or with systemd not giving the slice its weight, the pod is
+  made where Podman puts it and starts as it always did, and one line on
+  stderr says its containers will not step back, and why.
 - `src/machine.rs`: Podman's machine on a Mac.
 - `src/check.rs`: the author's check of a card (`give check`).
 - `src/systemd.rs`: a user unit written, driven and read back, and linger
@@ -81,7 +82,12 @@ the one it replaced beside it as `previous.yaml`; the unit goes in
 and `kept.slice` beside it, which each keep, start and restart, each start
 of a container card's unit, and each start of a pod made in it, writes
 again if it is changed or gone, before it starts anything, and `remove`
-leaves.
+leaves. The file is not what decides: each of them then asks systemd the
+slice's weight (`systemctl --user show kept.slice -p CPUWeight`), has it
+read its files again when the answer is not `CPUWeight=1`, and asks once
+more. Still not 1, and keep, run, start and restart refuse, with what
+systemd said and `systemctl --user cat kept.slice` to see what else sets
+it; a pod is made outside the slice, which is said.
 The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's
@@ -91,7 +97,9 @@ keeps the unit, and linger starts it at boot. While the account doesn't
 linger, `keep` asks first whether it may run with nobody logged in; on no,
 or with no terminal to ask in, the unit starts at login.
 
-`tests/kept.rs` drives it through a stand-in `systemctl` and `loginctl`.
+`tests/kept.rs` drives it through a stand-in `systemctl` and `loginctl`;
+`tests/systemctl.sh` is the user manager a pod's start asks
+(`src/runtime/tests.rs`).
 `tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with
 linger on, under the real user manager: kill -9 brings it back, `stop`
 stays stopped, `remove` leaves its data, and `keep` twice resets nothing.

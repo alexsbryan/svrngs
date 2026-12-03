@@ -67,12 +67,33 @@ pub fn before_first(unit: &str) -> String {
     unit.replace(&first(), "")
 }
 
+/// The weight [`SLICE`] has on the processor and the disk: 1, the least
+/// systemd gives. One home: [`SLICE_FILE`] is built from it, and it is the
+/// answer systemd is asked for before anything starts in the slice
+/// (kept.rs `slice_read`). A macro, since `concat!` takes only literals.
+macro_rules! weight {
+    () => {
+        "1"
+    };
+}
+
+/// What systemd says of [`SLICE`] once it has read [`SLICE_FILE`]
+/// (`systemctl --user show kept.slice -p CPUWeight`). The disk's weight is
+/// not asked: Omarchy 4.5's user manager is delegated `cpu memory pids` and
+/// no `io` (2026-12-03), so `IOWeight=` is ignored there, by design.
+pub const SLICE_WEIGHT: &str = concat!("CPUWeight=", weight!());
+
 /// [`SLICE`]'s file, beside the units. Inside it kept programs share evenly.
-pub const SLICE_FILE: &str = "# svrngs-keeper runs every program it keeps in this slice, behind your own work.\n\
-     # svrngs-keeper writes this file again before it starts one: a change here does not last.\n\
-     [Slice]\n\
-     CPUWeight=1\n\
-     IOWeight=1\n";
+pub const SLICE_FILE: &str = concat!(
+    "# svrngs-keeper runs every program it keeps in this slice, behind your own work.\n",
+    "# svrngs-keeper writes this file again before it starts one: a change here does not last.\n",
+    "[Slice]\n",
+    "CPUWeight=",
+    weight!(),
+    "\nIOWeight=",
+    weight!(),
+    "\n"
+);
 
 /// The unit file for `card`, kept under `name`.
 pub fn native(name: &Name, card: &Card, native: &Native) -> String {

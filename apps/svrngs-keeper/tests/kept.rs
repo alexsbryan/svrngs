@@ -26,6 +26,9 @@ const CODER: &str = r#"x-svrngs:
 const SHOW: &str =
     "--user show svrngs-keeper-coder.service -p LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState";
 const ABSENT: &str = "--user show svrngs-keeper-coder.service -p LoadState";
+/// The slice's weight, asked of systemd before anything starts in it.
+const WEIGHT: &str = "--user show kept.slice -p CPUWeight";
+const RELOAD: &str = "--user daemon-reload";
 
 /// The unit `CODER` renders to, every word quoted and escaped.
 const CODER_UNIT: &str = r#"[Unit]
@@ -75,6 +78,11 @@ impl Here {
             &systemctl,
             format!(
                 "#!/bin/sh\necho \"$@\" >> {log}\n\
+                 if [ \"$2\" = show ] && [ \"$3\" = kept.slice ]; then\n\
+                   if [ -s {read} ]; then cat {read}; else echo 'CPUWeight=[not set]'; fi; exit 0\n\
+                 elif [ \"$2\" = daemon-reload ] && [ ! -f {root}/deaf ]; then\n\
+                   grep '^CPUWeight=' '{units}/kept.slice' > {read} 2>/dev/null || rm -f {read}\n\
+                 fi\n\
                  if [ \"$2\" = show ]; then\n\
                    if [ -f '{units}'/\"$3\" ]; then\n\
                      if [ -f {root}/foreign ]; then path='{root}/foreign'; else path='{units}/svrngs-keeper-coder.service'; fi\n\
@@ -83,12 +91,16 @@ impl Here {
                    else echo LoadState=not-found; fi\n\
                  elif [ \"$2\" = disable ] && [ -f {root}/refuse-stop ]; then exit 1; fi\nexit 0\n",
                 log = log.display(),
+                read = root.join("slice-read").display(),
                 show = root.join("show.txt").display(),
                 root = root.display(),
                 units = places.units.display()
             ),
         )
         .unwrap();
+        // The slice as the manager last read it is the file `slice-read`,
+        // which a `daemon-reload` writes from the slice's file unless the
+        // file `deaf` is there; with none, the slice has no weight set.
         // Linger is the file `lingers`, as `enable-linger` leaves it.
         let loginctl = root.join("loginctl");
         std::fs::write(
@@ -142,7 +154,11 @@ impl Here {
     /// keep `CODER` with what it answered: the questions asked, the answer,
     /// and whether linger was turned on.
     fn keep_answering(&self, answer: Option<bool>) -> (Vec<String>, Boot, bool) {
-        let before = if self.unit().exists() { SHOW } else { ABSENT };
+        let before: &[&str] = if self.unit().exists() {
+            &[SHOW, WEIGHT]
+        } else {
+            &[ABSENT, WEIGHT, RELOAD, WEIGHT]
+        };
         let mut asked = Vec::new();
         let boot = kept::boot(&self.systemd, |q| {
             asked.push(q.to_string());
@@ -153,14 +169,10 @@ impl Here {
         kept::keep(&self.systemd, &self.places, CODER, None, || kept_with).unwrap();
         let loginctl = std::fs::read_to_string(self.root.join("loginctl.log")).unwrap_or_default();
         let turned_on = loginctl.lines().any(|l| l.starts_with("enable-linger "));
+        let after = [RELOAD, SHOW, "--user enable --now svrngs-keeper-coder.service"];
         assert_eq!(
             self.argv(),
-            [
-                before,
-                "--user daemon-reload",
-                SHOW,
-                "--user enable --now svrngs-keeper-coder.service"
-            ],
+            [before, &after].concat(),
             "the unit is enabled whatever the answer"
         );
         (asked, boot, turned_on)
@@ -211,11 +223,16 @@ fn keep_stores_the_card_writes_its_unit_and_enables_it_now() {
         std::fs::read_to_string(here.places.data.join("coder/compose.yaml")).unwrap(),
         CODER
     );
+    // The first keep here: the slice's file is new to the manager, so it
+    // is told to read it and asked again before the unit is written.
     assert_eq!(
         here.argv(),
         [
             ABSENT,
-            "--user daemon-reload",
+            WEIGHT,
+            RELOAD,
+            WEIGHT,
+            RELOAD,
             SHOW,
             "--user enable --now svrngs-keeper-coder.service"
         ]
@@ -253,7 +270,8 @@ fn keep_twice_resets_nothing() {
         here.argv(),
         [
             SHOW,
-            "--user daemon-reload",
+            WEIGHT,
+            RELOAD,
             SHOW,
             "--user enable --now svrngs-keeper-coder.service"
         ],
@@ -284,7 +302,8 @@ fn a_new_card_keeps_the_one_before_and_starts_again_from_it() {
         here.argv(),
         [
             SHOW,
-            "--user daemon-reload",
+            WEIGHT,
+            RELOAD,
             SHOW,
             "--user enable --now svrngs-keeper-coder.service",
             "--user restart svrngs-keeper-coder.service"
@@ -331,6 +350,7 @@ fn stop_and_start_last_past_a_boot() {
         here.argv(),
         [
             SHOW,
+            WEIGHT,
             "--user reset-failed svrngs-keeper-coder.service",
             "--user enable --now svrngs-keeper-coder.service"
         ]
@@ -453,13 +473,17 @@ fn keep_writes_the_slice_its_unit_names_and_puts_it_right() {
 }
 
 /// A start and a restart put the slice's file back as a keep does, gone or
-/// changed, and have the manager read it before they start anything: else
-/// systemd makes the slice the unit names at its default weight, and what
-/// is kept no longer steps back. One that is as written asks no reload.
+/// changed, and judge the slice by what systemd says of it, not by the
+/// file: else systemd makes the slice the unit names at its default
+/// weight, and what is kept no longer steps back. The manager is told to
+/// read its files again only when its answer is not the weight, whatever
+/// was or was not written: a file that is right and was never read (one
+/// written whose reload failed) is read now.
 #[test]
-fn start_and_restart_put_the_slice_back_before_they_start() {
+fn start_and_restart_put_the_slice_right_by_what_systemd_says() {
     let here = Here::new();
     let slice = here.places.units.join("kept.slice");
+    let read = here.root.join("slice-read");
     here.keep(CODER).unwrap();
     let text = std::fs::read_to_string(&slice).unwrap();
     let changed = text.replace("CPUWeight=1", "CPUWeight=50");
@@ -467,11 +491,24 @@ fn start_and_restart_put_the_slice_back_before_they_start() {
         ("start", "--user enable --now svrngs-keeper-coder.service"),
         ("restart", "--user try-restart svrngs-keeper-coder.service"),
     ];
+    // The file as it is left, what systemd says of the slice, and whether
+    // that asks a reload.
+    let gaps = [
+        (None, None, true),
+        (Some(&changed), Some("CPUWeight=50\n"), true),
+        (Some(&text), None, true),
+        (Some(&text), Some("CPUWeight=1\n"), false),
+        (None, Some("CPUWeight=1\n"), false),
+    ];
     for (verb, asks) in verbs {
-        for gap in [None, Some(&changed), Some(&text)] {
-            match gap {
+        for (file, says, reloads) in gaps {
+            match file {
                 None => std::fs::remove_file(&slice).unwrap(),
                 Some(left) => std::fs::write(&slice, left).unwrap(),
+            }
+            match says {
+                None => drop(std::fs::remove_file(&read)),
+                Some(says) => std::fs::write(&read, says).unwrap(),
             }
             here.argv();
             match verb {
@@ -479,11 +516,53 @@ fn start_and_restart_put_the_slice_back_before_they_start() {
                 _ => kept::restart(&here.systemd, &here.places, "coder").unwrap(),
             };
             let now = std::fs::read_to_string(&slice).unwrap_or_default();
-            assert_eq!(now, text, "{verb}: the slice file, left {gap:?}");
-            let reload = (gap != Some(&text)).then_some("--user daemon-reload");
-            let asked: Vec<&str> = [SHOW].into_iter().chain(reload).chain([asks]).collect();
-            assert_eq!(here.argv(), asked, "{verb}, the slice file left {gap:?}");
+            assert_eq!(now, text, "{verb}: the slice file, left {file:?}");
+            let reload: &[&str] = if reloads { &[RELOAD, WEIGHT] } else { &[] };
+            let asked = [&[SHOW, WEIGHT], reload, &[asks]].concat();
+            assert_eq!(
+                here.argv(),
+                asked,
+                "{verb}, the slice file left {file:?}, systemd saying {says:?}"
+            );
         }
+    }
+}
+
+/// A slice systemd still does not give its weight after a reload keeps
+/// and starts nothing: something else sets it, and what is kept would run
+/// beside its person's own work with nothing said. The refusal says what
+/// systemd says, and the command that shows what sets it.
+#[test]
+fn a_slice_without_its_weight_after_a_reload_starts_nothing() {
+    let here = Here::new();
+    std::fs::write(here.root.join("deaf"), "").unwrap();
+    let refused = |r: Result<(), KeptError>, says: &str| match r {
+        Err(KeptError::Slice { said }) => {
+            assert_eq!(said, says);
+            let why = KeptError::Slice { said }.to_string();
+            assert!(
+                why.starts_with(&format!(
+                    "kept.slice should have CPUWeight=1, and after reading its file again systemd says {says}, so nothing was started"
+                )) && why.ends_with("systemctl --user cat kept.slice"),
+                "{why}"
+            );
+        }
+        other => panic!("expected the slice's refusal, got {other:?}"),
+    };
+    refused(here.keep(CODER).map(drop), "CPUWeight=[not set]");
+    assert_eq!(here.argv(), [ABSENT, WEIGHT, RELOAD, WEIGHT]);
+    assert!(
+        !here.unit().exists() && !here.places.data.exists(),
+        "a keep refused for its slice writes no unit and no card"
+    );
+    std::fs::remove_file(here.root.join("deaf")).unwrap();
+    here.keep(CODER).unwrap();
+    std::fs::write(here.root.join("deaf"), "").unwrap();
+    std::fs::write(here.root.join("slice-read"), "CPUWeight=100\n").unwrap();
+    here.argv();
+    for verb in [kept::start, kept::restart] {
+        refused(verb(&here.systemd, &here.places, "coder").map(drop), "CPUWeight=100");
+        assert_eq!(here.argv(), [SHOW, WEIGHT, RELOAD, WEIGHT], "nothing is started");
     }
 }
 
