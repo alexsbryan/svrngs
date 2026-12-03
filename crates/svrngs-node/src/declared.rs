@@ -127,14 +127,16 @@ pub fn secret_dir(dir: &Path) -> std::io::Result<()> {
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, DIRECTORY_MODE);
     builder.create(dir)?;
     #[cfg(unix)]
-    let mode = {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(dir)?.permissions().mode() & DIRECTORY_MODE
-    };
+    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
+    let mode = std::fs::metadata(dir)?.permissions().mode() & DIRECTORY_MODE;
     #[cfg(not(unix))]
     let mode = DIRECTORY_MODE;
     tracing::debug!(target: "media", dir = %dir.display(), mode = format!("{mode:o}"), "secret-dir: kept to its owner, the owner's rights never widened");
-    harden(dir, mode)
+    // Narrowed where the system has modes; elsewhere nothing.
+    #[cfg(unix)]
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))?;
+    Ok(())
 }
 
 /// `bytes` at `path`, owner-only and whole: written to a fresh random partial
@@ -207,20 +209,6 @@ pub(crate) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<O
     serde_json::from_slice(&bytes)
         .map(Some)
         .map_err(|e| e.to_string())
-}
-
-/// `path` narrowed to `mode` where the system has modes; elsewhere nothing.
-fn harden(path: &Path, mode: u32) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (path, mode);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
