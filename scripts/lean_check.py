@@ -1617,10 +1617,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # cut 4 from the usage ledger's reads (beeeb55a); the rest is new
 # behaviour with no duplicate in the code there is to fold it into. The
 # usage fix landed at 31,646, cap one past; hash-first carries its +10.
+# The operator's raise for the keeper's rules, +93 non-JavaScript and no
+# core (2026-12-03, "Yes"): those commits grew 31,432 -> 31,525 inside the
+# room held for the group-scale work (13f87c57, "of 31,577"), so the two
+# together read 31,739. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 31647,
+    ".": 31740,
 
     "js": 9243,
 
