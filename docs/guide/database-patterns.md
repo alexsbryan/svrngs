@@ -1,9 +1,8 @@
 # Shapes that merge well
 
 Your group's computers keep copies of your app's database and merge them
-when they meet ([how it works](database.md)). A few table shapes make
-those merges come out the way people expect. Each one here answers a
-thing that goes wrong otherwise.
+when they meet ([how it works](database.md)). These table shapes make the
+merges come out the way people expect.
 
 ## Counts are a row per person, then SUM
 

@@ -10,12 +10,7 @@ reads with SQL and writes by naming rows, at its own address, with plain
 It's for data people change together, like a board, votes or a shopping
 list. For a record of who said what, use the group's entries
 ([`svrngs/acts`](build.md#what-svrngsacts-gives-you)). For a program that
-runs on one computer, lend it instead: [Build an
-app](build.md#or-lend-a-server-on-a-port) draws the two shapes side by side.
-
-The database comes with the release after 1.13.3. To tell whether your
-svrngs has it, run `svrngs check` on a folder with a `schema.sql`: one that
-has it names the tables after "Nothing in … that apps can't load."
+runs on one computer, [lend it](build.md#or-lend-a-server-on-a-port).
 
 On this page: [start from Magnets](#start-from-magnets) ·
 [write schema.sql](#write-schemasql) · [read](#read) ·
@@ -27,14 +22,14 @@ The shapes that merge well are on [their own page](database-patterns.md).
 
 ## Start from Magnets
 
-Magnets is a fridge of word magnets your group shares, and it's on the
-shelf. Make a group of your own with `svrngs new <name>`, bring Magnets
-from its card on your home page, and open its folder,
+Magnets is a fridge of word magnets your group shares. Make a group of
+your own with `svrngs new <name>`, bring Magnets to it under **Add an
+app** ([Apps](apps.md#bring-an-app-to-your-group)), and open its folder,
 `~/svrngs/<name>/apps/Magnets/`. Its whole database is one table in
 `schema.sql`, and `board.js` reads and writes it. Change a word in
-`pack.json`, save, and reload. Copy the folder into another group's
-`apps/`, and it starts there with a fridge of its own: each group's
-database is its own, and neither sees the other's moves.
+`pack.json`, save, and reload. Each group's database is its own: copy the
+folder into another group's `apps/`, and it starts there with an empty
+fridge.
 
 ## Write schema.sql
 
@@ -57,12 +52,12 @@ app:
 
 ```
 $ svrngs check ~/svrngs/Test/apps/Movie-Votes
-Nothing in /Users/you/svrngs/Test/apps/Movie-Votes that apps can't load. Its database's tables: films, any member's to change. votes, each row its person's own.
+Nothing in /Users/you/svrngs/Test/apps/Movie-Votes that apps can't load. Its database's tables: films, any member's to change. votes, each row its person's own. A column you add stays in every copy of your group for good, so try a new one in a group of your own first.
 ```
 
 Copies on computers that were apart have to agree once they meet, so a
 table has limits a database on one computer doesn't. `svrngs check` names
-each one it finds, with the fix, and exits non-zero:
+each problem with its fix, and exits non-zero:
 
 - Every table has a primary key, and no part of it can be NULL.
   `INTEGER PRIMARY KEY` needs `NOT NULL` too.
@@ -82,18 +77,17 @@ each one it finds, with the fix, and exits non-zero:
   page as it writes.
 - At most 32 columns in a table or an index, so every row fits one read.
   Split a wider table in two, keyed by the same id.
+- A column has a name, a type, `NOT NULL` or not, its place in the key,
+  and a `DEFAULT` of one value, like `0`, `-1`, `'todo'` or `NULL`. No
+  `CHECK`, and no function or other expression anywhere. An index orders
+  columns as they are, with no expression and no `WHERE`. Work values out
+  in your page, and keep a value you sort or look up by in a column of its
+  own.
 
 A column named `file`, or ending in `_file` like `photo_file`, holds a
 file's name: 64 lowercase hex characters, or `NULL`. Declare it `TEXT`.
 `svrngs check` names each one, and a write of any other value is refused.
 Files themselves come in a later release.
-- A column has a name, a type, `NOT NULL` or not, its place in the key,
-  and a `DEFAULT` of one value, like `0`, `-1`, `'todo'` or `NULL`. No
-  `CHECK`, and no function or other expression anywhere. An index orders
-  columns as they are, with no expression and no `WHERE`. Every computer
-  would work an expression out for each row it writes or takes, so do
-  that work in your page, and keep a value you sort or look up by in a
-  column of its own.
 
 ## Read
 
@@ -110,17 +104,16 @@ const { rows, more, syncing } = await read(
 ```
 
 A read is one statement that only reads your app's own tables. It gives at
-most 1,000 rows and 4 MB, but always its first row, with `more: true` when
-there were more, and stops after 250 ms. A table has at most 32 columns and
-a value at most 128 KB, in a read or a write, so every row fits one read.
+most 1,000 rows and 4 MiB, but always its first row, with `more: true` when
+there were more, and stops after 250 ms. A value is at most 128 KiB, in a
+read or a write.
 Keep a longer value in parts, a row each in a table keyed by `(id, n)`, or
 lend a program that keeps its own files. Name the columns you want, rather
 than `SELECT *`.
 
-`syncing: true` means this computer hasn't completed an exchange with a
-synced copy, or an exchange deferred changes it couldn't yet apply. Say
-"still syncing" then, never an empty board. `false` does not promise there
-are no newer writes elsewhere.
+`syncing: true` means this computer's copy hasn't caught up with the
+group's yet. Say "still syncing" then, never show an empty board. Without
+it, there may still be newer writes on computers this one hasn't met.
 
 To keep a view current, subscribe. Each event is a read's answer, now and
 again each time the rows change, `syncing: true` beside its rows while this
@@ -164,15 +157,13 @@ a string for `TEXT`, a whole number for `INTEGER`, any number for `REAL`.
 A column declared otherwise, such as `DATE` or `BOOLEAN`, takes whole
 numbers, and one with no type takes anything. A BLOB goes in any column of
 a table that isn't `STRICT`. Another type is refused, 422 `unkept`, naming
-the column: SQLite would keep it converted, and computers could then keep
-different values. An `insert` names every key column. On a key that has a row it sets only the columns it names; on a
-new row the rest are NULL, so a `DEFAULT` never applies and a `NOT NULL`
-column has to be named.
+the column. An `insert` names every key column. On a key that has a row it
+sets only the columns it names; on a new row the rest are NULL, so a
+`DEFAULT` never applies and a `NOT NULL` column has to be named.
 
-SQL that writes is refused, with words that say this form. A write like
-`n = n + 1` or `WHERE claimed IS NULL` would hold only on the computer that
-ran it: two made apart count as one, or both claim. Read first, then write
-the rows you mean by key.
+SQL that writes is refused. A write like `n = n + 1` or `WHERE claimed IS
+NULL` would hold only on the computer that ran it: two made apart count as
+one, or both claim. Read first, then write the rows you mean by key.
 
 **Which value wins.** Each column merges on its own. When two computers
 change one apart, the value changed more times wins, then the larger
@@ -190,10 +181,8 @@ One write is at most 65 KiB of JSON, several hundred short rows; past
 that it's answered 413, `refused: "too-large"`, nothing of it kept. Send
 a longer list in parts.
 
-A write works the same from your own computer and from a phone. On a
-phone, the computer it reaches prepares the write, and the phone signs it
-as its own before any computer keeps it. An app that reads your friends'
-lends (`reads.txt`) doesn't write the group's database.
+A write works the same from a computer and from a phone. An app that reads
+your friends' lends (`reads.txt`) can't write the group's database.
 
 ## Whose row it is
 
@@ -212,7 +201,7 @@ When a row names a key your page doesn't know, someone may have joined
 since it read `svrngs/acts`, so read it again. `spans` is null for a moment
 while svrngs settles who's in; read it again then too. A write to someone
 else's row is refused, 403 `not-yours`, with words that say what to
-write instead. Once the group's keeper removes a person, any member can delete
+write instead. Once the group's [keeper](people.md#remove-someone) removes a person, any member can delete
 their rows. An owned table is `STRICT`, with `person_key TEXT NOT NULL`
 first in its key, and `svrngs check` refuses one that isn't.
 
@@ -239,14 +228,12 @@ $ svrngs check ~/svrngs/Test/apps/Movie-Votes ~/svrngs/House/apps/Movie-Votes
 
 It refuses a version that doesn't only add to the one it follows.
 
-Every computer of your group takes the widest version anyone in it runs,
+Every computer in your group takes the newest schema anyone in it runs,
 the one you're still editing included, as soon as it sees it. A page on an
-older version keeps working, and its rows get NULL in the new columns.
-So a column you add stays in every copy for good, even if you take it out
-of `schema.sql` later:
-
-- Add each new column after the table's last one.
-- Try a new column in a group of your own first.
+older version keeps working, and its rows get NULL in the new columns. So
+a column you add stays in every copy for good, even if you take it out of
+`schema.sql` later. Add each new column after the table's last one, and
+try it in a group of your own first.
 
 ## Send the link
 
@@ -268,7 +255,7 @@ $ HOME=~/test/ana SVRNGS_DIR=~/test/ana/.svrngs svrngs new Test --as Ana
 $ HOME=~/test/bo SVRNGS_DIR=~/test/bo/.svrngs svrngs join '<the link Ana's home page gives>' --as Bo
 ```
 
-Each runs on as svrngs does, with a home page of its own. Put your app in
+Each runs with a home page of its own. Put your app in
 Ana's group folder, `~/test/ana/svrngs/Test/apps/` or wherever **Folder
 location** on her home page says, open it on both, and act as each. To see
 owned rows hold, have Ana write her row, then have Bo's page change or
@@ -286,5 +273,5 @@ your page should say so.
 A time your page writes comes from that device's clock, so treat it as a
 claim, not a fact. A date people choose is data.
 
-There's no undo in the database. To let people take a change back, keep
-what they replaced and write it back by key.
+There's no undo in the database: [undo in the
+page](database-patterns.md#undo-in-the-page) instead.

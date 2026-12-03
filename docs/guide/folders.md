@@ -1,9 +1,7 @@
 # A folder your whole group shares
 
 svrngs can keep a folder the same on everyone's computer in a group: drop a
-file in yours, and it appears in theirs. This page shows how to use the
-folder every group already has, how to share another one, and what happens
-when two people change the same file.
+file in yours, and it appears in theirs.
 
 ## Use your group's folder
 
@@ -15,12 +13,12 @@ Elm's folder is /Users/ana/svrngs/Elm: what anyone in Elm puts there reaches thi
 ```
 
 That's `~/svrngs/<group>`, on each computer in the group. Put a file in
-yours, and within moments it's in Bo's and Cy's too. Change it or delete
-it, and the change reaches theirs the same way.
+yours, and within moments it's in Bo's and Cy's too; a change or a delete
+reaches them the same way.
 
-The apps you bring from your home page live here too, under `apps/` (see
-[the apps that come with svrngs](apps.md)). Leave that folder alone unless
-you mean to change an app.
+The apps you bring from your home page live here too, under `apps/` ([the
+apps that come with svrngs](apps.md)). Leave that folder alone unless you
+mean to change an app.
 
 ## Share another folder
 
@@ -49,13 +47,8 @@ and Cy's, and anything they add arrives in Ana's. A folder of a different
 name is a different folder: Bo's `~/Band/recordings` would stay Bo's own.
 
 `--group` takes your group's name, or the first 8 letters of its id when
-two of your groups share a name. svrngs has to be running on your computer
-for this to work, and keeps the folder in step from then on, every time it
-runs.
-
-A file that lives only on a computer that's off can't arrive yet. Your home
-page says so: "3 files are still only on Ana's computer. They'll arrive when
-it's back on."
+two of your groups share a name. svrngs has to be running, and keeps the
+folder in step from then on.
 
 ## A photo drop for a trip
 
@@ -67,8 +60,7 @@ svrngs share --folder ~/Pictures/lisbon --group Trip
 ```
 
 Everyone copies their photos into their own `lisbon` folder, and soon
-each of them has everyone's. Nobody uploaded anything anywhere: the
-photos went from one computer to the others.
+each of them has everyone's, sent straight between their computers.
 
 ## Who can do what
 
@@ -95,11 +87,11 @@ last put it there.
 
 ## When a computer is off
 
-Each computer gets a file from another computer in the group that has it.
-So a new file reaches you once some computer that holds it is on, and
-yours is on too. If Ana adds a song and closes the laptop straight away,
-Bo gets it when Ana's laptop, or anyone else's that already has it, is on
-again.
+A new file reaches you once your computer and some computer that holds it
+are both on. If Ana adds a song and closes the laptop straight away, Bo
+gets it when Ana's laptop, or anyone else's that already has it, is on
+again. Your home page says what's waiting, such as "3 files are still only
+on Ana's computer. They'll arrive when it's back on."
 
 Changes you make while svrngs isn't running aren't lost: it notices them
 when it starts and sends them then.

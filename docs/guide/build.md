@@ -2,22 +2,18 @@
 
 An app for your group is a folder with an `index.html` in it, inside your
 group's folder: `~/svrngs/<group>/apps/<name>/index.html`. Save it, and
-within seconds it's on the home page and the phone of everyone in the group,
+within seconds it's on the home page and phone of everyone in the group,
 and it opens while any of their computers is on. It's plain HTML and
 JavaScript: no build step, no SDK, no login. Your page reads and writes the
 group's entries with `fetch`, and svrngs signs each one as the person using
 it.
 
-Everything you put in the group's folder goes to every member's computer and
-stays in the group's record for good, even once you delete it. That includes
-code you're trying out, and anything you meant to keep to yourself. So try
-things in a group of your own first: `svrngs new <name>` makes one, with its
-folder at `~/svrngs/<name>`, and you can bring the finished app to your real
-group after.
-
-Use **Folder location** on the group's home page to find its actual folder.
-If a directory of that name already existed, svrngs may have chosen a different
-name to keep your existing files private. The paths below are examples.
+Everything in the group's folder goes to every member's computer and stays
+in the group's record for good, even once you delete it, test code
+included. So try things in a group of your own first: `svrngs new <name>`
+makes one, and you bring the finished app to your real group after. The
+paths below are examples; **Folder location** on the group's home page
+says where its folder really is.
 
 On this page: [a guestbook](#a-guestbook) ·
 [share the finished app](#share-the-finished-app) ·
@@ -94,24 +90,20 @@ else.
 ## Share the finished app
 
 When it works in your test group, copy only the finished app's folder into
-`apps/` in the group you want to share it with. For example, copy the rota's
-`index.html` and `index.js` into `~/svrngs/Garden/apps/Garden-rota/`. The folder
-name is the app's name, with spaces shown in place of `-`.
+`apps/` in the group you want to share it with. For example, copy the
+guestbook's `index.html` and `index.js` into
+`~/svrngs/Garden/apps/guestbook/`. The folder name is the app's name, with
+spaces shown in place of `-`.
 
-Its code becomes available to that group; the test group's entries stay in the
-test group. Before friends open it, their page names what opening it allows and
-which group it acts in. Opening your app does not let it use another app's
-entries or act in someone's other groups.
+The test group's entries stay in the test group. Your app can't use
+another app's entries or act in someone's other groups.
 
-You can keep editing your own copy and reload it. Friends keep the version they
-chose until they press **Open the new version** beside your change. Their saved
-entries stay with the group when they change versions.
+You can keep editing your copy and reloading it. Friends keep the version
+they have until they press **Open the new version**; their saved entries
+stay with the group either way.
 
-To stop offering the app, remove its folder from that group's `apps/` directory.
-Once svrngs has carried the removal, it is no longer offered and its routes no
-longer work. Already shared files and entries remain in the group's history;
-removing the app does not erase what people saved. There is no separate
-**Stop sharing** button for a folder app yet.
+To stop offering the app, remove its folder from the group's `apps/`.
+Files and entries already shared stay in the group's history.
 
 ## What `svrngs/acts` gives you
 
@@ -119,27 +111,23 @@ Your page asks `svrngs/acts`, at its own address.
 
 - **`GET`** answers your app's own entries as `ops`, with `kind` as you
   wrote it, plus `you` and `you_key` (who's asking), `group`, `people`
-  (names), and `spans` (each person's time in the group: `person`,
+  (names), `spans` (each person's time in the group: `person`,
   `person_key`, `joined`, `left`; null while svrngs is still settling who's
-  in). Each entry has `id`, `ts_unix`, `person`, `person_key`, `payload`
-  and `voided`. It answers every entry each time, so fold them all on each
-  read. Key on `you_key` and `person_key`, show `person`: two people can
-  share a name.
+  in), and `link` ([send the link](database.md#send-the-link)). Each entry
+  has `id`, `ts_unix`, `person`, `person_key`, `payload` and `voided`. It
+  answers every entry each time, so fold them all on each read. Key on
+  `you_key` and `person_key`, show `person`: two people can share a name.
 - **`POST {"op": {...}}`** writes one entry as the person, signed on their
-  own computer or phone. `op` needs a `kind`. Every member sees each entry,
-  and keeps it for good: a correction or a void is one more entry, and the
-  first stays. So send your test entries in a group of your own
-  (`svrngs new <name>`), never in the group you share with friends.
+  own computer or phone. `op` needs a `kind`. Every member keeps each entry
+  for good: a correction or a void is one more entry, and the first stays.
 - **`POST {"corrects": "<id>", "op": {...}}`** replaces one of your app's
   entries; `"op": null` voids it.
 
 An entry is at most 64 KiB, and an app writes up to 200 entries as one
 person at once, then one every 18 seconds, voids included, counted from the
 record. Past that, `POST` answers 429 with `x-svrngs-refused: limit`, a
-`Retry-After` in seconds, and words that say the limit; your app writes
-again after that wait. The fastest we've recorded a person using an app is
-20 entries in a minute, so only a loop reaches it, and that's what it's for:
-every member keeps every entry for good.
+`Retry-After` in seconds, and words that say the limit. A person using an
+app by hand doesn't reach it; a loop does.
 
 For data people change together, like a board or votes, put a `schema.sql`
 beside `index.html` and keep it in [the group's database](database.md).
@@ -155,12 +143,9 @@ jellyfin
 llama-server
 ```
 
-Every program you lend has a name: `jellyfin`, `immich`, or whatever you call
-your own. Apps find your program by that name, so type its real name, or the
-name of the one it works like.
-
-Your page can only connect to its own address, so it reaches each lend
-there. `GET svrngs-reads` lists the lends of those programs in your group, each
+A lend is found by its program's name: `jellyfin`, `immich`, or whatever
+its lender called it. Your page can only connect to its own address, so it
+reaches each lend there. `GET svrngs-reads` lists the lends of those programs in your group, each
 with its `kind`, `name`, `lender` and `address`, like
 `http://<your app>.localhost:<port>/svrngs-lend/<label>/`. Add the lend's
 own path after it:
@@ -207,10 +192,8 @@ const items = await (await fetch(`${films.address}Items?Recursive=true`)).json()
   lends.
 - **About ten times a second.** Your app reads each lend up to 600 times at
   once as one person, then 10 a second. Past that, svrngs answers 429 with
-  `x-svrngs-refused: limit`, a `Retry-After` in seconds, and words that say
-  why. Movie Night reads each library once a search, so only a loop or a
-  timer reaches it, and that's what it's for: a friend's computer answers
-  every read.
+  `x-svrngs-refused: limit` and a `Retry-After` in seconds. Read once a
+  search, as Movie Night does, not on a timer.
 - **Data only.** Your page gets `application/json`, `text/plain`, or a JPEG,
   PNG or WebP image, with its status and none of the lend's
   other headers. Any other type is refused `closed`.
@@ -226,25 +209,23 @@ your app is left off the list until it's fixed.
   another server, no camera, microphone or location. Put every script in a
   file beside `index.html`, and every font and image too, the font as a
   `.woff2`. To read another server's data, a friend lends it to your group
-  and your app reads it through its lend, as above. A page that asks for anything else is blank or broken,
-  and the browser says why only in its console, so run `svrngs check
-  ~/svrngs/<group>/apps/<name>`: it says each thing by file and line, and
-  what to change, and the app's line on the home page says the same.
+  and your app reads it through its lend, as above. A page that asks for
+  anything else is blank or broken, and the browser says why only in its
+  console, so run `svrngs check ~/svrngs/<group>/apps/<name>`: it names
+  each problem by file and line, with what to change.
 - **Your app reads and corrects only its own entries.** Correcting another
   app's is refused: *"an app corrects only its own acts"*. Within your app,
   `voided` is set whoever made the correction; Money and Events count a
   correction only from the entry's own author (`voids` in `expenses.js`).
-- **New versions wait for each person's yes.** Once brought, a change to
-  the files runs for nobody else until they press **Open the new version**.
-  A change you made yourself runs for you at once, so you can edit and
-  reload; once someone else's change is in it too, you're asked like
-  everyone. Test on a copy before you change the one your group uses.
-- **Check what the record will accept before you send it**, as Money and
-  Events do: each entry stays in the group's record for good, and a
-  correction counts only from the person who wrote the entry.
-- **Your app's content never names one of its own controls.** A word on a
-  magnet that reads "group chat", or a hint that ends "go ahead", looks like
-  something to press, and people press it.
+- **New versions wait for each person's yes.** A change to the files runs
+  for nobody else until they press **Open the new version**. Your own change
+  runs for you at once, so you can edit and reload; once someone else's
+  change is in it too, you're asked like everyone.
+- **Check an entry before you send it**, as Money and Events do: it stays
+  in the record for good.
+- **Don't let content look like a control.** A word on a magnet that reads
+  "group chat", or a hint that ends "go ahead", looks like something to
+  press, and people press it.
 
 Magnets does four small things any app can copy:
 
@@ -263,9 +244,8 @@ Magnets does four small things any app can copy:
 
 ## The reference
 
-This is everything an app in a folder can ask of svrngs. It only grows: a
-call here never changes or goes away, since each person's copy of your app
-runs as they accepted it.
+This is everything an app in a folder can ask of svrngs. A call here never
+changes or goes away; new ones may be added.
 
 | Call | Gives | Refused with |
 |---|---|---|
@@ -289,8 +269,9 @@ The limits:
 | Reads of one lend by an app as one person | 600 reads at once, then 10 a second |
 | What an app sends a lend at once | 1 MiB |
 
-When svrngs answers in your app's place, its answer carries
-`x-svrngs-refused`, one of these words, and your app's own answers never do.
+When svrngs answers in place of your app or your lent server, its answer
+carries `x-svrngs-refused` with one of these words; your own answers never
+do.
 A program gets JSON, `{"error": "...", "kind": "..."}`, the words in `error`;
 a browser tab gets a page of the words.
 
@@ -309,18 +290,15 @@ a browser tab gets a page of the words.
 | `removed` | This person was removed from the group | Nothing; they're no longer in it |
 | `ended` | This guest's visit ended | Nothing; the visit is over |
 | `limit` | Your app wrote, or read a lend, faster than the limits above | Wait the `Retry-After` seconds; look for a loop |
-| `share` | The lending computer has spent its share of the shared relay, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to the shared relay ends; a film plays on the lender's Wi-Fi, through the group's own relay, or in the svrngs app |
+| `share` | The lending computer has used its share of a shared relay, such as `relay.svrnme.sh`, and this answer is a range or over 8 MiB | It clears when the lending computer's connection to that relay ends; a film plays on the lender's WiFi, or through the group's own relay |
 | `using` | The person who lends it is using it themselves for now; `back` says when (`{"at": <Unix seconds>}`, or `"done"`: until they say) | Wait until then; the same address works again after |
 
 ## Or lend a server on a port
 
-Some apps need a process: a server on your computer, which you lend. It goes
-with you: it opens while your computer is on, and it runs outside the rules
-above. What your server does with what it's sent is yours to answer for,
-since svrngs only carries it.
-
-See [Bring a folder or lend a program?](choose-an-app.md) for when to use
-Give or the group's database.
+Some apps need a process: a server on your computer, which you lend. It
+opens while your computer is on, and the folder-app rules above don't apply
+to it. [Bring a folder or lend a program?](choose-an-app.md) helps you
+choose.
 
 ![The two shapes: a lent server goes with its lender and opens while that computer is on; a carried folder, an index.html under apps/ in the group's folder, is served by every computer and reads and writes svrngs/acts.](../diagrams/guide/build-shapes.svg)
 
@@ -328,17 +306,9 @@ Give or the group's database.
 
 ![A request from Bo's browser reaches Ana's computer, which strips any x-svrngs- header sent and sets x-svrngs-key, x-svrngs-person and x-svrngs-user before your app on 127.0.0.1:4400 sees it; entries your answer names in x-svrngs-append are signed by Bo's own computer into the group's record.](../diagrams/guide/build-headers.svg)
 
-Three things, and no login, SDK or bundle:
-
-1. **Who's asking, verified.** Every request that comes through svrngs
-   carries headers svrngs sets. Any `x-svrngs-*` header the browser sent is
-   stripped first, so these can't be forged from outside.
-2. **A record the whole group keeps.** Entries your app writes are kept on
-   every computer in the group, so they outlive the computer your app runs on.
-3. **Reach.** Everyone in the group opens your app from their own computer
-   or phone, through svrngs, wherever they are.
-
-The headers:
+Every request that comes through svrngs carries headers saying who's
+asking. Any `x-svrngs-*` header the browser sent is stripped first, so
+they can't be forged through svrngs.
 
 | Header | What it is | Use it to |
 |---|---|---|
@@ -381,7 +351,7 @@ http.createServer((req, res) => {
 }).listen(4400, '127.0.0.1', () => console.log('hello is on port 4400'));
 ```
 
-Run it, and lend it, with svrngs running:
+Run it and lend it, with svrngs running:
 
 ```
 node hello.mjs &
@@ -413,19 +383,17 @@ browser. svrngs files each under your lend's program, so `--program hello` write
 escape anything else in the JSON as `\uXXXX`. If an entry can't be saved,
 svrngs withholds your answer and tells the person why.
 
-**Read** through your own computer's svrngs, asked as you. `svrngs ask`
-asks it from a terminal, or from a program in any language, and prints its
-answer:
+**Read** through your own computer's svrngs with `svrngs ask`, from a
+terminal or a program in any language. It prints the answer:
 
 ```
 svrngs ask /v1/groups
 svrngs ask '/v1/rail/log?namespace=<group id>'
 ```
 
-It never sends svrngs's token. It checks first that what answers is your
-svrngs, then asks with a code good for that one connection. To post, put
-the JSON after the route: `svrngs ask <route> '<json>'`. It exits 1, saying
-why, when svrngs refuses, and 3 when svrngs isn't running. From Python:
+To post, put the JSON after the route: `svrngs ask <route> '<json>'`. It
+exits 1, saying why, when svrngs refuses, and 3 when svrngs isn't running.
+From Python:
 
 ```python
 import json, subprocess
@@ -455,35 +423,26 @@ svrngs share 4500 --program notes --ask "your notes" --group <group>
 
 An app lent with `--reads notes` finds yours at `/svrngs-reads` on its own
 address, with an `ask` address. It sends the person there, adding
-`&back=<its path>`. Their home page, or their phone's group page, asks them,
+`&back=<its path>`. Their home page, or the group's page on their phone, asks them,
 and sends them back. Each yes is listed under **What acts as you**, with a
 Stop. Your own pages are never held back. Without a yes, svrngs refuses the
 app with `x-svrngs-refused: unasked`; after a stop, `stopped`.
 
 ### Sign people in with svrngs (OpenID Connect)
 
-If your app already speaks OpenID Connect, add `--sign-in-with-svrngs`:
-
-```
-svrngs share 4500 --program myapp --sign-in-with-svrngs --group <group>
-```
-
-It prints an issuer, a client id and a secret for your app's settings
-(*"Copy the secret now: it is not shown again."*). Each person is signed in
-as themselves with nothing typed. The token says `sub` (their
-`x-svrngs-key`), `name`, `preferred_username` (their `x-svrngs-user`) and
-`groups`, `["member"]` or `["guest"]`. It is plain http on your computer,
-signs with ES256, and carries no email address, because svrngs has none.
+If your app already speaks OpenID Connect, lend it with
+`--sign-in-with-svrngs` ([how](lend.md#sign-people-in-with-svrngs)). Each
+person is signed in as themselves with nothing typed. The token says `sub`
+(their `x-svrngs-key`), `name`, `preferred_username` (their
+`x-svrngs-user`) and `groups`, `["member"]` or `["guest"]`. It has no email
+address, because svrngs has none.
 
 ### Tell svrngs's answer from your server's
 
 Whenever svrngs answers in your server's place, its answer carries
-`x-svrngs-refused`, one of the words in [the reference](#the-reference).
-Your server's own answers never carry it.
-
-The loopback API answers programs only: a call from a page in a browser is
-refused, and so is one that doesn't ask as you, through `svrngs ask` or
-svrngs.mjs.
+`x-svrngs-refused` with one of the words in [the reference](#the-reference).
+The loopback API (`svrngs ask`) answers programs only, never a page in a
+browser.
 
 ## Copy one to start
 

@@ -5,7 +5,7 @@ run one, then make your own.
 
 | Shape | What runs | Examples |
 |---|---|---|
-| **Carried** | A page in each person's browser. The group keeps its data. | Money, Events, House rules, Movie Night, Taste |
+| **Carried** | A page in each person's browser. The group keeps its data. | Money, Events, House rules, Movie Night, Magnets, Taste |
 | **Lent** | A program on your computer. Your group opens it through svrngs. | Spot, Doc, [Drop](../../apps/drop/README.md) |
 | **Yours alone** | A program on your computer, for you, that asks svrngs. | The pantry, the grapevine |
 
@@ -19,7 +19,7 @@ press **Bring the ticked ones to** your group. More in [Apps](apps.md).
 
 ## 2. Open one up
 
-Try changes in a group of your own. Whatever is in a group's folder reaches
+Try changes in a group of your own: whatever is in a group's folder reaches
 everyone in it, and stays in its record.
 
 1. Under **Make a group**, make one called `Sandbox`.
@@ -29,30 +29,29 @@ everyone in it, and stays in its record.
 5. Run `svrngs check ~/svrngs/Sandbox/apps/Money`. It says what svrngs would refuse.
 6. Happy with it? Copy the folder into your real group's `apps/`.
 
-**Folder location** on the group says where its folder really is.
+If the folder isn't at `~/svrngs/Sandbox`, **Folder location** on the
+group says where it is.
 
 ## 3. Run one
 
 Lent and yours-alone examples are programs. They need Node 24 or later and
-svrngs's source at your version, nothing else.
+svrngs's source at your version.
 
 1. Check Node: `node --version`. No Node, or older than 24? Get it from
    [nodejs.org](https://nodejs.org).
-2. Get the examples that match your svrngs (1.11.0 or later; `svrngs update`
-   first):
+2. Get the source that matches your svrngs:
    ```
    v=$(svrngs version | cut -d' ' -f2)
    curl -L "https://github.com/alexsbryan/svrngs/archive/refs/tags/v$v.tar.gz" | tar xz
    cd "svrngs-$v"
    ```
-3. Start the one you want. Its README's **Run it** has the line. Leave that
-   terminal open: closing it stops the example.
-4. A lent one: on your home page, under **Already running here**, press
-   **Look for programs running on this computer**. Every program on your
-   computer is listed; open the line naming your example's port (*node, at
-   localhost:8090*), fill in **Its name:** and **Which program:**, tick your
-   group, press **Lend it to** your group, then **Yes, lend it**. More in
-   [Lend](lend.md).
+3. Start the one you want: its README's **Run it** has the line. Leave that
+   terminal open; closing it stops the example.
+4. For a lent one: on your home page, under **Already running here**, press
+   **Look for programs running on this computer**. Open the line naming
+   your example's port (*node, at localhost:8090*), fill in **Its name:**
+   and **Which program:**, tick your group, press the **Lend** button, then
+   **Yes, lend it**. More in [Lend](lend.md).
 
 ## 4. Make your own
 

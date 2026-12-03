@@ -2,54 +2,56 @@
 
 ## Signed releases
 
-From V1.11.1, each release on GitHub carries a signature beside each
-file, `<file>.sig`, by the svrngs release key, and the key itself,
-`svrngs-release-key.asc` (also in this repository). Its fingerprint is
-`46B4D67C5E6621093BB1AB2B057BF9082AA03CFB`, and the release's tag is
-signed with it too. From V1.11.2, it also carries the installer,
-`install.sh`, as the release's commit has it, with its signature, so
-something that installs svrngs for you can check the installer before it
-runs it. A package checks a download against
-the key, and a PKGBUILD names this fingerprint in `validpgpkeys`, as
-svrngs's own does ([`packaging/arch`](packaging/arch/README.md)). To check
-one yourself, compare the key's fingerprint with the one above, import it,
-verify `SHA256SUMS.sig` and `install.sh.sig` against that key, and verify
-the archive against the signed sums. Only then run the installer. From
-V1.15.0, `SHA256SUMS` also carries an SSH signature by
-the same key, `SHA256SUMS.sshsig`, and the installer checks the release
-with the tool your system already has: `ssh-keygen` on a Mac and on most
-Linux computers, else `gpg`. Nothing has to be installed first. From
-V1.12.0, the installer installs
-exactly the file you checked, and the link's page only joins:
-`sh install.sh --archive svrngs-<os>-<arch>.tar.gz '<your link>'`. The
-key signs only when the person who releases svrngs types its passphrase
-(`scripts/release.sh sign`).
+Each release on GitHub is signed by the svrngs release key, whose
+fingerprint is `46B4D67C5E6621093BB1AB2B057BF9082AA03CFB`. The release
+carries the key itself, `svrngs-release-key.asc` (also in this
+repository), a `<file>.sig` beside each file, and the installer,
+`install.sh`, with its signature. The release's tag is signed too, and
+`SHA256SUMS` also carries an SSH signature, `SHA256SUMS.sshsig`.
+
+The installer checks the release with a tool your system already has:
+`ssh-keygen` on a Mac and most Linux computers, otherwise `gpg`. Nothing
+has to be installed first.
+
+To check a release yourself: compare the key's fingerprint with the one
+above, import the key, verify `SHA256SUMS.sig` and `install.sh.sig`
+against it, and verify the archive against the signed sums. Then run the
+installer on exactly the file you checked; the link only joins:
+`sh install.sh --archive svrngs-<os>-<arch>.tar.gz '<your link>'`.
+
+A package checks its download against the key the same way; a PKGBUILD
+names the fingerprint in `validpgpkeys`, as svrngs's own does
+([`packaging/arch`](packaging/arch/README.md)). The key signs only when the
+person releasing svrngs types its passphrase (`scripts/release.sh sign`).
+Signatures began with V1.11.1, the signed installer with V1.11.2,
+installing a checked archive with V1.12.0, and the SSH signature with
+V1.15.0.
 
 ### Signing Windows
 
-For the early Windows preview, the ordinary svrngs release key signs the
-download and update archive. The executable has no Authenticode signature;
-Windows may warn or block it. There is no signing service to provision.
+For the early Windows preview, the usual release key signs the download
+and update archive. The executable itself has no Authenticode signature,
+so Windows may warn about it or block it.
 
-When the release commit is at the tip of `main`, dispatch `windows-release`
-on `main`. Use its successful run ID in
-`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The run must
-have built that commit. The build gives the page the versioned download
-and its SHA-256 checksum, and packs the same executable in
-`svrngs-windows-x86_64.tar.gz` for self-update.
-`scripts/release.sh sign` signs the standalone executable and archive with
-the usual release key before publishing to GitHub. `page` publishes setup
-only after those assets are available. Without a Windows run, the page
-offers browser joining on Windows. The unsigned `windows-probe` downloads
-serve testers.
+To release it: with the release commit at the tip of `main`, dispatch
+`windows-release` on `main`, then pass its successful run ID, from a run
+that built that commit, as
+`SVRNGS_WINDOWS_RUN=<id> scripts/release.sh build <commit>`. The build
+gives the page the versioned download and its SHA-256 checksum, and packs
+the same executable in `svrngs-windows-x86_64.tar.gz` for self-update.
+`scripts/release.sh sign` signs the executable and archive before they go
+to GitHub, and `page` publishes setup only once they are there. Without a
+Windows run, the page offers browser joining on Windows; the unsigned
+`windows-probe` builds are for testers.
 
 Before publishing the setup page, try the staged command on desktop
-Windows 11 x64 as a standard user with Windows protections unchanged.
-Record Smart App Control's mode and whether Windows allowed, warned about,
-or blocked the executable. If it ran, join a Linux or Mac peer's group from
-a chat link and a short address, open a shared file, rerun without duplicating
-membership, sign out and in, and open from Start. Refuse a tampered download
-and an expired invitation. Record the run under `demo/runs/`.
+Windows 11 x64 as a standard user, with Windows protections unchanged.
+Note Smart App Control's mode and whether Windows allowed, warned about,
+or blocked the executable. If it ran, join a Linux or Mac computer's group
+from a chat link and from a short address, open a shared file, rerun
+without duplicating membership, sign out and in, and open svrngs from
+Start. Check that a tampered download and an expired invitation are
+refused. Record the run under `demo/runs/`.
 
 ## V1.17.1, 3 December 2026
 

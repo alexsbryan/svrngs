@@ -1,9 +1,8 @@
 # Play games together
 
-There are two ways to play with your group. Lend a game server you already
-run on your computer, and friends join it from their home pages. Or use
-Give to keep a game for the group, so it doesn't depend on one person's
-computer being on.
+Two ways to play with your group: lend a game server you run, and friends
+join it from their home pages; or use Give to keep a game for the group, so
+it doesn't depend on one person's computer being on.
 
 `svrngs` below means `~/.local/bin/svrngs` if your terminal doesn't find it.
 
@@ -13,13 +12,12 @@ Sam runs Minecraft: Java Edition's server on their computer, on its usual
 port, 25565, and lends it to the group:
 
 ```
-~/.local/bin/svrngs share 25565 --tcp --program minecraft --name minecraft --group <group>
+svrngs share 25565 --tcp --program minecraft --name minecraft --group <group>
 ```
 
-svrngs says *You lend minecraft (TCP port 25565) to House, …*, naming the
-group you gave. `--tcp` lends the port as it is, not as a web page. A game port
-needs `--program` to say which program it is; `--name` is what friends see. `--limit`
-works here too, if only so many may play at once.
+`--tcp` lends the port as it is, not as a web page. A game port needs
+`--program` to say which program it is; `--name` is what friends see, and
+`--limit` caps how many play at once.
 
 ## Lend your Factorio game
 
@@ -27,7 +25,7 @@ Factorio speaks UDP on port 34197. Bo hosts a game from Factorio's
 Multiplayer screen, then lends it with `--udp` in place of `--tcp`:
 
 ```
-~/.local/bin/svrngs share 34197 --udp --program factorio --name factorio --group <group>
+svrngs share 34197 --udp --program factorio --name factorio --group <group>
 ```
 
 For any other game, use its port and whichever of the two it speaks.
@@ -48,12 +46,11 @@ Ana opens the home page. Sam's row reads *Sam’s minecraft*, with
 For Factorio it's Multiplayer, then Connect to address, and paste.
 
 If your game expects a fixed port, enter it in **Local port (optional)**
-before pressing **Play**. Leave it blank to use the usual address. To
-change a port already open, press **Stop**, then enter the new one and press
-**Play**. If another program holds that port, Play says so.
+before pressing **Play**. To change it, press **Stop**, enter the new one
+and press **Play**.
 
-The address stays the same each time for that lend, so the game's saved
-server keeps working. Press **Play** again after a restart if it's off.
+The address stays the same for that lend, so the game's saved server keeps
+working. Press **Play** again after a restart if it's off.
 
 **While Play is on, any program on your computer can reach the game as
 you.** So it's listed on your home page under **What acts as you**, in
@@ -70,10 +67,8 @@ Some things to know:
 - Every player reaches the server from `127.0.0.1`, so the game's own bans
   by address can't tell players apart.
 - Someone removed from the group is cut off within seconds.
-- Not proven yet: a full session between two homes, and how a game plays
-  when the two computers can't reach each other directly and svrngs passes
-  it along in between. So far it has been played with both computers on
-  one desk.
+- So far games have been played with both computers on one desk; a full
+  session between two homes hasn't been tested yet.
 
 ## Keep a game for the group, with Give
 
@@ -95,8 +90,8 @@ computer can keep it can pick it up.
   ```
 
   If your group's links are on a page of its own, use that page's address
-  in both places. Give's page shows you the right line when your computer
-  can't keep yet.
+  in both places. Give's page shows the right line when your computer
+  can't keep games yet.
 - For Factorio on a Mac with Apple silicon, Rosetta turned on in Podman
   Desktop's settings. Give's page says so if it's off.
 
@@ -178,4 +173,4 @@ one, see [apps/give/README.md](../../apps/give/README.md).
 ---
 
 More: [lend.md](lend.md) for lending anything else, [people.md](people.md)
-for who's in your group. A step-by-step walk-through: [demo/give.md](../../demo/give.md).
+for who's in your group.

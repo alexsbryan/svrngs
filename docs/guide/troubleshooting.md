@@ -2,64 +2,52 @@
 
 Find the words svrngs showed you, under where you were when it happened.
 Each entry says what it means and what to do. Names in the examples (Sam,
-Lab, jellyfin) stand for yours.
-
-In a terminal, svrngs puts `svrngs:` in front of what it refuses. `svrngs`
-in a command means `~/.local/bin/svrngs` if your terminal doesn't find the
-short name.
+Lab, jellyfin) stand for yours. In a terminal, svrngs puts `svrngs:` in
+front of what it refuses.
 
 ## Installing, and your home page
 
 - **`svrngs: svrngs runs on Mac and Linux computers, Intel or ARM; this one is … so nothing was installed.`**
-  This is the Mac/Linux install script. For Windows x64, follow the
-  [Windows quickstart](start.md#set-up-windows-x64). You can also
-  use your group in the browser: open its link, type your name, press **Join**.
+  That line is for Mac and Linux. On Windows x64, follow
+  [Set up Windows x64](start.md#set-up-windows-x64), or use your group in
+  the browser: open its link, type your name, press **Join**.
 - **`svrngs: paste the whole line from your group's page, its link included: it says where svrngs comes from.`**
   The line was cut short. Press **Copy** on the page again and paste the
   whole line.
 - **`command not found: svrngs`**
   Open a new terminal window, or type the whole path,
   `~/.local/bin/svrngs`.
-- **Run is unavailable after updating.** Paste the install line again.
-  It installs the program that Run needs beside `svrngs`; `svrngs update`
-  updates only `svrngs`. If you installed with pacman, update the package instead.
 - **The home page says *"Open svrngs from your computer"*.**
-  Your home page opens only from svrngs on your computer. Open svrngs from
-  your Applications (on Linux, your applications menu), or type `svrngs
-  open`. After that, your bookmark works again. To use another browser,
-  type `svrngs open --print` and open the address it shows in that
-  browser within a minute.
+  Open svrngs from your Applications (on Linux, your applications menu),
+  or type `svrngs open`; after that, your bookmark works again. To use
+  another browser, type `svrngs open --print` and open the address it
+  shows in that browser within a minute.
 - **On Windows, the home page didn't open.** Find **svrngs** in Start.
-  To print the address instead, run
-  `& "$env:LOCALAPPDATA\svrngs\svrngs.exe" open --print` in PowerShell.
-  Open the address it prints in your browser within a minute.
+  Or run `& "$env:LOCALAPPDATA\svrngs\svrngs.exe" open --print` in
+  PowerShell and open the address it prints within a minute.
 - **``svrngs: svrngs is not running on this computer: start it with `svrngs`, then run this again``**, or the home page doesn't open at all.
   Type `svrngs`: it starts svrngs and opens your home page. Pasting the
   install line again does too, and keeps svrngs running whenever you log in.
 - **`svrngs: The svrngs running here didn't stop when asked, as one older than this one (…) can't: …`**
-  svrngs was updated while an old one kept running, one too old to stop
-  when the new one asks. Paste the `kill` line it shows, or restart your
-  computer, then run the command again. It happens once: the new one
-  stops itself when asked.
+  An older svrngs kept running through an update. Paste the `kill` line
+  it shows, or restart your computer, then run the command again. It
+  happens once.
 - **`svrngs: The svrngs running here (…) is newer than this command (…)`**
   The terminal found an older `svrngs` file than the one running. Type
   `svrngs update`, then try again.
 - **`svrngs: svrngs couldn't start here: …`**
-  It says what stopped svrngs, and the last lines of its log, which say
-  what went wrong. Once you've dealt with that, type `svrngs` again, or
-  paste the install line again if that is what you were running.
+  It shows what stopped svrngs and the last lines of its log. Once you've
+  dealt with that, type `svrngs` again, or paste the install line again.
 - **`svrngs: svrngs can't read or write its token, …`**
-  svrngs keeps a token in that file to tell your own programs from
-  anyone else's. Delete the file, then type `svrngs restart`, which makes
-  a new one.
+  Delete that file, then type `svrngs restart`, which makes a new one.
 
 ## Joining a group
 
 - ***"Open this page from your group’s link."***, in red, on
   `group.svrnme.sh`.
-  You opened the page without a link. On a computer, the line below it
-  makes a new group; to join one, open the link you were sent. On a
-  phone, open the link from the chat.
+  You opened the page without a link. To join a group, open the link you
+  were sent. On a computer, the line below it installs svrngs, so you can
+  make a group of your own.
 - ***"This link lets nobody in. Ask for a new one."*** (phone), or
   *"This link lets nobody new in: ask whoever sent it for a new one."*
   (home page or terminal).
@@ -79,10 +67,9 @@ short name.
   You left Lab from this computer, which can't rejoin yet. Join from your
   phone or another computer, with a new link.
 - ***"Pier was made by an older svrngs, so nothing in it changes now. To carry on, make it again and invite people by link."***
-  The group's link, its section on your home page, or the terminal says
-  this of a group made before this version of svrngs. Nothing in it
-  changes and nobody joins it. Whoever wants to carry on makes a new group
-  and sends everyone its link. [People](people.md).
+  The group was made by an older svrngs. It stays on your computer as it
+  was, but nothing in it changes and nobody joins it. To carry on, make a
+  new group and send everyone its link.
 - **`svrngs: svrngs is in /Users/<you>/.local/bin, and did not join the group: it said why above.`**
   svrngs installed, but the join was refused. The line above it says why;
   find it in this section.
@@ -153,7 +140,6 @@ short name.
   running on this computer** again.
 - ***"You already lend something called jellyfin: give it another name."***
   Use `--name` with `svrngs share`, or stop lending the other one first.
-
 - ***"Give it a name and say which program it is first: svrngs does not know what runs there."***
   On the home page, fill in **Its name:** and **Which program:**, one word
   each, such as `coder` and `llama-server`.
@@ -168,16 +154,18 @@ short name.
 - **"Port 8101 is in use by llama-server, the copy you started: stop it, then press Start."**
   Quit that copy yourself, then press **Start** again. svrngs hasn't stopped anything.
 - **"Not shared; svrngs couldn't verify coder is answering."**
-  Check the reported state and the port, then check the command, folder and
-  paths you gave it. It runs without your terminal's settings. To stop it,
+  It didn't answer on its port. Check the port, then the command, folder
+  and paths you gave it: it runs without your terminal's settings. To stop it,
   choose **Stop coder** under **Already running here** on your home page.
   This leaves its setup in place.
 - **"Running here; not shared."**
-  Run and Share are separate. If the share couldn't be saved, fix the reason
-  shown and share again; don't Run a second copy.
+  svrngs runs it, but the lend couldn't be saved. Fix the reason shown and
+  lend it again; don't start a second copy.
 - **It runs after sign-in, but friends can't open it before then.**
-  That's expected on a Mac. On Linux, read the Share review: both the app
-  and sharing must start without sign-in, and a locked disk needs unlocking.
+  That's expected on a Mac. On Linux, keep it again and choose to start it
+  when the computer starts, before you log in
+  ([Keep it running](lend.md#keep-it-running)). A disk that stays locked
+  until someone signs in still keeps it waiting.
 - **An app is still running after uninstall.**
   Uninstalling svrngs doesn't stop your apps or remove their setup or files.
   Before uninstalling, choose **Stop** on your home page for any app you
@@ -201,7 +189,8 @@ short name.
 ## Removing someone, and leaving
 
 - ***"You asked Sam to remove Dee from House. Dee stays in it until Sam does."***
-  Not an error. Only the person who decides removes; they've been asked.
+  Not an error: only the person who decides removes, and they've been
+  asked. [People](people.md#remove-someone).
 - ***"If you leave without handing it on, nobody keeps the order of removals until the others agree on who does."***
   You decide who is removed. Hand that on first if you want someone to
   decide straight away: `svrngs handover <name> --group House`.
