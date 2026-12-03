@@ -172,6 +172,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/running/confirm", axum::routing::post(lend_one))
     .route("/run", get(run_rows).post(run_one))
     .route("/run/action", axum::routing::post(run_action))
+    .route("/run/rules", axum::routing::post(run_rules))
     .route("/link", axum::routing::post(link))
     .route("/connection", axum::routing::post(connection))
     .route("/publication", get(crate::publication::status).post(crate::publication::publish))
@@ -868,6 +869,19 @@ async fn run_action(Json((name, action)): Json<(LendName, Action)>) -> Result<Js
     let verb = format!("{action:?}").to_lowercase();
     let answer = run::keeper(&plan::RunView::Page, [verb.as_str(), name.as_str()]).await;
     run_reply(answer.map(drop))
+}
+
+/// `POST /run/rules`, `[name, rules]`: the rules to set for a program
+/// svrngs runs, each in its person's own word, handed to the keeper's
+/// `rules` as arguments, a rule's flag then its word. What a word may be
+/// is the keeper's to say: its refusal reaches the page in its words, as
+/// what a change did does.
+async fn run_rules(
+    Json((name, rules)): Json<(LendName, plan::Rules)>,
+) -> Result<Json<String>, Response> {
+    let flag = |(rule, word): (plan::Rule, String)| [format!("--{rule:?}").to_lowercase(), word];
+    let flags: Vec<String> = rules.into_iter().flat_map(flag).collect();
+    run_reply(run::rules(plan::RunView::Page, name.as_str(), &flags).await)
 }
 
 async fn run_rows() -> Result<Json<serde_json::Value>, Response> {

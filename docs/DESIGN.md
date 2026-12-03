@@ -298,6 +298,22 @@ row leaves Keep sharing it to press beside what answers: the page never
 approves by itself what the person didn't see.
 The page's Start and Stop controls use only the keeper's observed jobs
 and leave sharing alone.
+A program svrngs keeps running takes what its person isn't using, up to
+what they gave it, and whatever already owns a resource decides both:
+svrngs keeps no meter of its own. Three rules say it, and each works with
+nothing set: its person's own work comes first (on: it has the least
+weight on the processor and the disk, and is the first to stop when
+memory runs short; off, for one program, it competes evenly), the most
+cores it may use (none), and the most memory it may hold (none; set, it
+is stopped at that size, with no swap). `svrngs rules <name>` shows them,
+and with `--first`, `--cores` or `--memory` sets them, through the
+keeper's `rules`, which alone reads a core count or a size and keeps what
+was set beside the program's card (apps/svrngs-keeper/README.md, "A
+program's rules"). The program's row under Already running here says
+each one set, and when memory was why it stopped: more than the size its
+person gave it, or this computer short, and what to do. A program run
+directly on a Mac has none, since macOS has nothing that holds one
+program back or to a number, and says so.
 When Share would grant a running service, it
 dials without sending bytes and checks the listeners and connection taker against
 that service and the reviewed approval before the conditional save

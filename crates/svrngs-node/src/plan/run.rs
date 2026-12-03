@@ -124,6 +124,18 @@ pub(crate) async fn keeper<'a>(
     }
 }
 
+/// The keeper's `rules <name>` with `flags`, each word as its person gave
+/// it, which the keeper alone reads: what it answers, in its own words
+/// (words.rs `ruled`). It is asked for JSON, so its refusal is its why;
+/// where the flags ask for JSON themselves, a terminal is given that.
+pub async fn rules(view: RunView, name: &str, flags: &[String]) -> Result<String, String> {
+    let json = flags.iter().any(|flag| flag == "--json");
+    let typed = flags.iter().map(String::as_str);
+    let args = ["rules", name].into_iter().chain(typed);
+    let out = keeper(&view, args.chain((!json).then_some("--json"))).await?;
+    words::ruled(name, view, json, &out)
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Row {

@@ -43,11 +43,42 @@ pub(super) struct Kept {
     name: String,
     port: u16,
     status: Status,
+    /// Each rule set for it, and the rules its person can set here: from
+    /// a keeper that says neither, none.
+    #[serde(default, rename = "typed")]
+    rules: Rules,
+    #[serde(default)]
+    can: Vec<Rule>,
 }
+
+/// One of a kept program's three rules, as the keeper names it: a closed
+/// set, and the keeper's flag for it less its dashes.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Rule {
+    First,
+    Cores,
+    Memory,
+}
+
+/// A kept program's rules, each in the word the keeper's `rules` takes for
+/// it: read from its `list` (only those set), shown by the page, and sent
+/// back by it (`POST /run/rules`: only those to change, `none` for no
+/// bound). svrngs decides none of the words: the keeper alone says what a
+/// core count or a size is.
+pub(crate) type Rules = std::collections::BTreeMap<Rule, String>;
 
 #[derive(serde::Deserialize)]
 struct Status {
     running: Running,
+    stopped: Option<LastStop>,
+}
+
+/// Why it last stopped, where the keeper says: a closed set.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum LastStop {
+    Memory,
 }
 
 #[derive(serde::Deserialize)]
@@ -59,18 +90,48 @@ enum Running {
     Failed(String),
 }
 
-pub(super) fn owned(Kept { name, port, status }: Kept) -> serde_json::Value {
+/// systemd's word for a program it stopped starting again, as the keeper
+/// passes it on: said to a person in words of their own, never as this.
+const LEFT: &str = "start-limit-hit";
+const FOR_MEMORY: &str = " Its last stop was for memory.";
+
+/// A program svrngs runs, as a row of the page's Already running here:
+/// whether it runs, and whether memory was why it last stopped; then each
+/// rule set for it. One left stopped for memory says which it was, more
+/// than the size its person gave it or this computer short, and what to
+/// do. `rules` and `can` are what the row's Rules is drawn from.
+pub(super) fn owned(kept: Kept) -> serde_json::Value {
     use {Action::*, Running::*};
-    let (text, action) = match status.running {
-        Since(Some(at)) => (format!("Run by svrngs, since {at}."), Stop),
-        Since(None) => ("Run by svrngs.".into(), Stop),
-        Starting => ("Starting…".into(), Stop),
+    let (name, rule) = (&kept.name, |rule| kept.rules.get(&rule));
+    // The keeper's word for a program its person's own work does not come
+    // first for.
+    let off = rule(Rule::First).is_some_and(|word| word == "off");
+    let memory = matches!(kept.status.stopped, Some(LastStop::Memory));
+    let last = if memory { FOR_MEMORY } else { "" };
+    let (text, action) = match kept.status.running {
+        Since(Some(at)) => (format!("Run by svrngs, since {at}.{last}"), Stop),
+        Since(None) => (format!("Run by svrngs.{last}"), Stop),
+        Starting => (format!("Starting…{last}"), Stop),
         Stopped => ("Stopped.".into(), Start),
+        Failed(why) if memory && why == LEFT => match (rule(Rule::Memory), off) {
+            (Some(most), _) => (format!("{name} kept needing more than the {most} of memory you gave it, so it was left stopped. Allow it more under Rules, then press Start {name}."), Start),
+            (None, false) => (format!("This computer ran short of memory, and what you keep for others goes first, so {name} was left stopped. Press Start {name} when there is room."), Start),
+            (None, true) => (format!("This computer ran short of memory, so {name} was left stopped. Press Start {name} when there is room."), Start),
+        },
+        Failed(_) if memory => (format!("{name} was stopped for memory."), Start),
+        Failed(why) if why == LEFT => (format!("{name} keeps stopping, so it was left stopped. Check it from your terminal, then press Start {name}."), Start),
         Failed(why) => (format!("{name} stopped ({why}). {RUN_UNREAD}"), Start),
     };
+    let first = off.then(|| " It does not step back for your own work.".into());
+    let cores = |n: &String| format!(" At most {n} core{}.", if n == "1" { "" } else { "s" });
+    let most = |most: &String| format!(" At most {most} of memory.");
+    let (cores, most) = (rule(Rule::Cores).map(cores), rule(Rule::Memory).map(most));
+    let set = [Some(text), first, cores, most];
+    let text: String = set.into_iter().flatten().collect();
+    tracing::debug!(target: "plan", name, memory, text, "plan: a program svrngs runs, as its row says it");
     // Its button names its action, Start or Stop, and the program.
     let button = format!("{action:?} {name}");
-    serde_json::json!({ "name": name, "port": port, "text": text, "action": action, "button": button })
+    serde_json::json!({ "name": name, "port": kept.port, "text": text, "action": action, "button": button, "rules": kept.rules, "can": kept.can })
 }
 
 #[derive(Debug, serde::Deserialize, Serialize)]
@@ -169,6 +230,36 @@ impl Plan<'_> {
 pub(super) enum Started {
     Verified { back: String },
     Refused { why: String },
+}
+
+/// What the keeper said of a program's rules (`rules --json`): them as its
+/// command prints them and the line under them, or why nothing changed.
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Ruled {
+    #[serde(alias = "not_available")]
+    Rules {
+        said: String,
+        after: String,
+    },
+    Refused {
+        why: String,
+    },
+}
+
+/// What `rules` says of the keeper's answer `out`: in a terminal the rules
+/// as the keeper's command prints them, or the answer itself where `json`
+/// was asked; on the page the line that says what a change did. A refusal
+/// is its why, and an answer that is none of these is not read.
+pub(super) fn ruled(name: &str, view: RunView, json: bool, out: &[u8]) -> Result<String, String> {
+    let ruled = serde_json::from_slice(out).map_err(|_| RUN_UNREAD)?;
+    tracing::debug!(target: "plan", name, ?ruled, ?view, json, "plan: what was answered of a program's rules");
+    match (ruled, view) {
+        (_, RunView::Terminal) if json => Ok(String::from_utf8_lossy(out).trim_end().into()),
+        (Ruled::Refused { why }, _) => Err(why),
+        (Ruled::Rules { said, after }, RunView::Terminal) => Ok(format!("{said}\n{after}")),
+        (Ruled::Rules { after, .. }, RunView::Page) => Ok(after),
+    }
 }
 
 #[derive(Debug)]

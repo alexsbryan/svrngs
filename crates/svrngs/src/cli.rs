@@ -201,6 +201,9 @@ pub enum Verb {
     RunApp(String, Vec<String>),
     /// `keep <port> -- <command>`: the port as typed, and what follows.
     Keep(String, Vec<String>),
+    /// `rules <name> [flags]`: a program svrngs runs, and the keeper's
+    /// flags as typed.
+    Rules(String, Vec<String>),
     New {
         name: Name,
         person: Option<Name>,
@@ -329,6 +332,10 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
     }
     if verb == "keep" {
         return Ok(Verb::Keep(it.next().unwrap_or_default(), it.collect()));
+    }
+    if verb == "rules" {
+        let name = it.next().ok_or("rules wants a name: `svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none]`")?;
+        return Ok(Verb::Rules(name, it.collect()));
     }
     #[cfg(windows)]
     if verb == "setup" {
@@ -838,6 +845,10 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 + "\n"
         }
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
+        Verb::Rules(name, flags) => {
+            let said = run::rules(Terminal, &name, &flags).await;
+            said.map_err(Refused::Said)? + "\n"
+        }
         Verb::Folder { dir, group } => format!("{}\n", folder(here, dir, &group).await?),
         Verb::Remove {
             kind,

@@ -136,6 +136,30 @@ fn every_refusal_keeps_its_exit_code() {
     }
 }
 
+/// `svrngs rules <name>` takes every word after the name as typed, for the
+/// keeper to read, which alone knows its flags; and with no name it says
+/// what it wants, as `run` does. Planted, watched failing: the name taken
+/// as the first of the flags.
+#[test]
+fn rules_takes_its_words_as_typed_and_wants_a_name() {
+    let typed = [
+        "rules", "coder", "--cores", "0.5", "--memory", "none", "--json",
+    ];
+    let rest = typed[2..].iter().map(|w| w.to_string()).collect();
+    assert_eq!(
+        cli::parse(argv(&typed)),
+        Ok(cli::Verb::Rules("coder".into(), rest))
+    );
+    assert_eq!(
+        cli::parse(argv(&["rules", "coder"])),
+        Ok(cli::Verb::Rules("coder".into(), Vec::new()))
+    );
+    assert_eq!(
+        cli::parse(argv(&["rules"])).unwrap_err(),
+        "rules wants a name: `svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none]`"
+    );
+}
+
 /// `svrngs keep <port> -- <command>` takes every word after the port as
 /// typed, the command's own flags too, since svrngs's flags never reach it;
 /// and a port nothing is lent on is refused, saying how to lend it first,

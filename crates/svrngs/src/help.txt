@@ -67,6 +67,14 @@ after it, and it checks that the new schema.sql only adds to that one's.
       log in. Nothing kept may be in a folder your groups sync, or be a
       file another account could change.
 
+  svrngs rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
+      Show what a program svrngs keeps running may use of this computer,
+      or change it: `svrngs rules coder --cores 2 --memory 4g`. With
+      nothing set it steps back while you work and stops first if memory
+      runs short; --first off lets it compete evenly, and none lifts a
+      limit. Also under Rules on your home page. macOS can't hold a
+      program run directly to any of these, and rules says so there.
+
   svrngs run <name> --port <port> [--folder <folder>] -- <command>
       Run a command here (Linux or macOS) under <name>, as keep does: it
       shows what it will run and where, and keeps it once you press Enter,

@@ -156,6 +156,15 @@ async fn ask(
     }
 }
 
+/// The routes that have svrngs run a program, start or stop one, or set
+/// one's rules take the home page's own requests alone, each of a closed
+/// shape: a word no route knows (an `argv`, a verb that is no action, a
+/// rule that is none of the three) is refused unread, 422, and another
+/// origin's post is refused, 403. A rule's own words are the keeper's to
+/// read: a well-formed ask reaches it, and its refusal comes back in its
+/// words, here that it is not installed beside this test. Planted,
+/// watched failing: `/run/rules` left out of the router (home.rs
+/// `router`), a 404 where the 422 is.
 #[tokio::test]
 async fn run_routes_take_only_the_home_pages_closed_requests() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,12 +180,18 @@ async fn run_routes_take_only_the_home_pages_closed_requests() {
             r#"{"name":"test","port":1,"folder":".","command":"/bin/false","argv":["/bin/true"]}"#,
         ),
         ("/run/action", r#"["test","remove"]"#),
+        ("/run/rules", r#"["test",{"gpu":"1"}]"#),
     ] {
         let got = ask(&browser, "POST", &host, path, &own, body).await;
         assert_eq!(got.status, 422, "{path}: {}", got.body);
         let got = ask(&browser, "POST", &host, path, foreign, body).await;
         assert_eq!(got.status, 403, "{path}: {}", got.body);
     }
+    let rules = r#"["test",{"first":"off","cores":"0.5","memory":"none"}]"#;
+    let got = ask(&browser, "POST", &host, "/run/rules", &own, rules).await;
+    assert_eq!(got.status, 403, "{}", got.body);
+    #[cfg(unix)]
+    assert!(got.body.contains("Keeper is missing."), "{}", got.body);
     alex.net().close().await;
 }
 
