@@ -1138,17 +1138,14 @@ fn keep_container(here: &Here) -> (Card, String) {
 
 /// A container card's pod has its bounds from when it is made, so any
 /// rule starts its unit again, and the pod is made under them
-/// (src/runtime/tests.rs). The unit rendered again keeps the owner its pod
-/// is labelled with, or its next start would leave the pod as another's.
+/// (src/runtime/tests.rs). The unit written again keeps the call it makes
+/// to the letter, with the owner its pod is labelled with, or its next
+/// start would leave the pod as another's.
 /// Its unit holds who is first, and not the bounds, which are the pod's.
 #[test]
 fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
     let here = Here::new();
     let (card, content) = keep_container(&here);
-    assert_eq!(
-        unit::owner(&content).as_deref(),
-        Some("0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11")
-    );
     assert!(
         content.contains(&format!(
             "\nSlice=kept.slice\nOOMScoreAdjust=1000\nOOMPolicy=kill\nType=exec\nKillMode=process\n\
@@ -1187,7 +1184,7 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
         !unit.contains("Slice=") && !unit.contains("OOM") && unit.contains("\nNice=10\nType=exec\n"),
         "{unit}"
     );
-    assert_eq!(unit::owner(&unit), unit::owner(&content));
+    assert_eq!(unit, content.replace(FIRST, ""), "its call is kept to the letter");
     // Its card asks for 1g: less than that for the whole program is
     // refused with both sizes, and nothing is written or restarted.
     here.argv();
@@ -1207,9 +1204,6 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
         std::fs::read_to_string(here.rules_file()).unwrap(),
         "{\"first\":\"off\",\"cores\":0.5,\"memory\":2147483648}\n"
     );
-    // A unit that does not say which pod is its own is left as it is.
-    assert_eq!(unit::owner(&unit.replace(" serve-card ", " serve ")), None);
-    assert_eq!(unit::owner(CODER_UNIT), None);
 }
 
 /// The lines a unit holds while its person is first, which is the default.
@@ -1257,12 +1251,12 @@ fn asks(name: &str) -> [String; 2] {
 
 /// A program kept by an older Keeper comes under the rules it has with
 /// nothing set, by one command and no step of its person's: its unit is
-/// rendered again from its stored card, differing from the one before
-/// only in the lines for who is first, and sealed, so it is still
-/// Keeper's own. Of four kept here, the one that was running is started
-/// again, once, to take its unit; the one that was stopped is rendered
-/// again and not started; the one already as this Keeper renders it is
-/// not written, reloaded or restarted; and the one its person changed is
+/// written again, differing from the one before only in the lines for
+/// who is first, and sealed, so it is still Keeper's own. Of four kept
+/// here, the one that was running is started again, once, to take its
+/// unit; the one that was stopped is written again and not started; the
+/// one that holds those lines already is not written, reloaded or
+/// restarted; and the one its person changed is
 /// left as it is, and said. systemd reads its files once for them all.
 /// The command again changes nothing and restarts nothing.
 #[test]
@@ -1354,12 +1348,11 @@ fn refresh_brings_what_an_older_keeper_kept_under_its_rules_and_again_changes_no
     );
 }
 
-/// A card of images' unit is rendered again around the call it already
+/// A card of images' unit is written again with the call it already
 /// makes, to the letter: the Keeper it was kept by, its card's path and
 /// the owner its pod is labelled with, so what it runs is what its person
 /// kept and only who is first is added. Its slice is put right before the
-/// unit names it. A stored card that is no longer the one its unit names
-/// is left as it is, as its own start would refuse it.
+/// unit names it.
 #[test]
 fn refresh_keeps_the_call_a_card_of_images_unit_makes_to_the_letter() {
     let here = Here::new();
@@ -1393,23 +1386,140 @@ fn refresh_keeps_the_call_a_card_of_images_unit_makes_to_the_letter() {
             "--user try-restart --no-block svrngs-keeper-coder.service"
         ]
     );
-    let card = here.places.data.join("coder/compose.yaml");
-    std::fs::write(&card, RECIPES.replace("A page of recipes", "Another page")).unwrap();
-    let Refreshed::Left(why) = &refresh(&here)[0].1 else {
-        panic!("a card its unit does not name is not rendered again")
-    };
-    assert!(
-        why.starts_with("svrngs-keeper-coder.service does not say which pod is its own, for this card"),
-        "{why}"
-    );
-    assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), after);
-    assert_eq!(here.argv(), [] as [&str; 0], "nothing asked of systemd");
 }
 
-/// What refresh cannot render again it leaves as it is and says, writing
-/// nothing, reloading no unit and restarting nothing: a name another
-/// command holds, rules that cannot be read, a unit its manager loads
-/// from elsewhere, and a slice without its weight. And a unit Keeper
+/// Every rule set and none of them, with the steps between: who is first
+/// alone, and each bound alone.
+fn rules_between() -> Vec<Rules> {
+    let (cores, memory) = (
+        Change::parse(None, Some("2"), None),
+        Change::parse(None, None, Some("2g")),
+    );
+    let (cores, memory) = (cores.unwrap().cores.unwrap(), memory.unwrap().memory.unwrap());
+    let rules = |first, cores, memory| Rules { first, cores, memory };
+    vec![
+        rules(First::Off, None, None),
+        rules(First::On, None, None),
+        rules(First::Off, cores, None),
+        rules(First::On, None, memory),
+        rules(First::On, cores, memory),
+    ]
+}
+
+/// **A unit written again for a rule is to the byte the one a keep
+/// renders**: for a program run directly and for a card of images, from
+/// each set of rules to each other, none and every one among them, the
+/// unit Keeper rendered under the first, with its lines for a rule taken
+/// out and the second's put in (`unit::ruled`), is the unit it renders
+/// from the card under the second. So there is one place those lines go
+/// and one list of them, whichever way a unit came to hold them. A card
+/// of images' unit holds only who is first, and says so itself
+/// (`unit::runs`). Planted, each watched failing: the lines it holds not
+/// taken out (`held` skipping none: `Slice=kept.slice` twice); a bound
+/// written for a pod's unit too (`settings` not asking how it runs).
+#[test]
+fn a_unit_written_again_for_a_rule_is_to_the_byte_the_one_a_keep_renders() {
+    let coder = Card::parse(CODER).unwrap();
+    let recipes = Card::parse(RECIPES).unwrap();
+    let name = Name::new("coder").unwrap();
+    let native = |rules: &Rules| unit::native(&name, &coder, coder.native.as_ref().unwrap(), rules);
+    let container = |rules: &Rules| {
+        let (keeper, owner) = ("/opt/a keeper/svrngs-keeper", "0b5e7b0e-6b1c-4a52-9a0e-3f5d7f6f2c11");
+        unit::container(&name, &recipes, keeper, "/cards/coder/compose.yaml", owner, rules)
+    };
+    let all = rules_between();
+    for from in &all {
+        for to in &all {
+            let (a, b) = (native(from), container(from));
+            assert_eq!(unit::ruled(&a, to), Some(native(to)), "{from:?} to {to:?}");
+            assert_eq!(unit::ruled(&b, to), Some(container(to)), "{from:?} to {to:?}");
+            assert_eq!((unit::runs(&a), unit::runs(&b)), (Some(Under::Unit), Some(Under::Pod)));
+        }
+    }
+    let every = &all[4];
+    assert!(native(every).contains(&format!("\nNice=10\n{FIRST}{BOUNDED}")));
+    assert!(container(every).contains(&format!("\nNice=10\n{FIRST}Type=exec\n")));
+    // A unit with no place for them takes none, and is not guessed at.
+    let unplaced = native(every).replace("Nice=10", "Nice=11");
+    assert_eq!((unit::ruled(&unplaced, every), unit::runs(&unplaced)), (None, None));
+}
+
+/// **A refresh and a change of rule write nothing from the card, and
+/// leave every line another build wrote**: the unit Keeper sealed is what
+/// they change, and only in the lines for a rule. A program run directly
+/// and a card of images, each kept as an older Keeper kept one whose unit
+/// also holds a line this build does not write and words of its own in
+/// the comment above; then its card's file is changed where it is kept
+/// (another command, another image). Refresh adds who is first and
+/// nothing else; a rule set and put back leaves the unit as it was kept,
+/// to the byte; asked again, refresh writes nothing. So what a kept
+/// program runs is what its person kept, and two builds with the same
+/// rules agree on every unit. Planted, watched failing: refresh rendering
+/// a program run directly from its card's file (`again` given `native` of
+/// the card as it is on disk: the unit took the other command and lost the
+/// other build's line).
+#[test]
+fn a_refresh_and_a_rule_write_nothing_from_the_card_and_keep_another_build_s_lines() {
+    let other_card = [
+        (CODER, CODER.replace("/usr/bin/llama-server", "/usr/bin/other")),
+        (RECIPES, RECIPES.replace("nginx:1@sha256:d12a", "nginx:2@sha256:d12b")),
+    ];
+    for (card, changed) in other_card {
+        assert!(Card::parse(&changed).unwrap().version != Card::parse(card).unwrap().version);
+        let here = Here::new();
+        // As another build of Keeper wrote it: a setting this one does not
+        // write, and its own words above.
+        let kept = Card::parse(card).unwrap();
+        let name = Name::new("coder").unwrap();
+        let before = kept_before(&here, "coder", card)
+            .replace("RestartSec=2\n", "RestartSec=2\nTimeoutStopSec=20\n")
+            .replace("change the card, not this file.", "a later Keeper's words.");
+        let first = First::Off;
+        kept::install(
+            &here.systemd,
+            &here.places,
+            &kept,
+            name,
+            || Boot::Lingers,
+            &before,
+            first,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), before);
+        std::fs::write(here.places.data.join("coder/compose.yaml"), &changed).unwrap();
+        here.active("active");
+
+        let rendered = [("coder".to_string(), Refreshed::Rendered { restarted: true })];
+        assert_eq!(refresh(&here), rendered);
+        let after = std::fs::read_to_string(here.unit()).unwrap();
+        assert!(after.contains(&format!("\nNice=10\n{FIRST}")), "{after}");
+        assert_eq!(after.replace(FIRST, ""), before, "only who is first was added");
+        here.argv();
+        assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
+        assert_eq!(here.argv(), [asks("coder")[0].as_str()], "nothing written or restarted");
+
+        here.rule(Some("off"), None, None).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(here.unit()).unwrap(),
+            before,
+            "as it was kept, to the byte"
+        );
+        here.rule(Some("on"), Some("2"), None).unwrap();
+        let ruled = std::fs::read_to_string(here.unit()).unwrap();
+        assert_eq!(
+            ruled.replace("CPUQuota=200%\n", ""),
+            after,
+            "a rule changed its own line alone"
+        );
+        assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
+        assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), ruled);
+    }
+}
+
+/// What refresh cannot bring under its rules it leaves as it is and says,
+/// writing nothing, reloading no unit and restarting nothing: a name
+/// another command holds, rules that cannot be read, a unit its manager
+/// loads from elsewhere, and a slice without its weight. And a unit Keeper
 /// sealed that its manager has not read, as a pass stopped after its
 /// write leaves one, is read and started again by the next.
 #[test]

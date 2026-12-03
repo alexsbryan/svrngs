@@ -67,9 +67,9 @@ const USAGE: &str = "usage: svrngs-keeper keep [--name <name>] <card>
   refusals too.
 
   list: each card kept here, whether it runs, and any rule set for it.
-  refresh (Linux): write each kept program's unit again from its card and
-  its rules, as this svrngs-keeper writes one, so a program kept by an
-  older one follows its rules too. Only the lines its rules decide change,
+  refresh (Linux): write each kept program's unit again with the lines
+  its rules ask for today, so a program kept by an older svrngs-keeper
+  follows its rules too. Only the lines its rules decide change,
   never what it runs. A running program whose unit changed is restarted
   to take it; one that is stopped stays stopped; a unit you changed
   yourself is left as it is, and said. Run again, it changes nothing.

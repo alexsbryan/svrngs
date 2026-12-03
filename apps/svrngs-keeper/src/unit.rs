@@ -9,7 +9,7 @@
 //! here, so nothing in it reads as a specifier, a variable or another word.
 
 use crate::card::{Card, Native};
-use crate::rules::{First, Rules};
+use crate::rules::{First, Rules, Under};
 use crate::runtime::Name;
 use crate::systemd::escape_specifiers;
 
@@ -51,32 +51,22 @@ pub const SLICE: &str = "kept.slice";
 /// container the runtime starts (runtime.rs `run_args`).
 pub const OOM_SCORE: &str = "1000";
 
-/// The lines that put a kept unit behind its person's own work: the slice
+/// Every line Keeper adds to a unit for a rule, by its key, each with the
+/// value `rules` give it today or none: the one home of those lines.
+/// [`held`] puts in each that has a value and takes out a line by these
+/// same keys, so what Keeper writes for a rule and what it takes away
+/// again are one list.
+///
+/// The first three put a kept unit behind its person's own work: the slice
 /// for the processor and the disk, [`OOM_SCORE`] for memory, so that if
 /// this computer runs short of memory this goes first, and whole. None of
 /// them once its person turns that off for it ([`First::Off`]): it competes
 /// evenly, as every kept unit did before there was a slice, which is also
 /// how an older Keeper's unit is told (kept.rs `saved_unit`).
 ///
-/// Settings only, no comment among them, here and in [`most`]: every line
-/// Keeper adds to a unit for a rule is one of six settings, none of which
-/// says what runs, so whoever approved the unit can tell a change of rule
-/// from a change of program by the lines alone. svrngs does: where it
-/// holds a lend to its unit's files it reads them without exactly these
-/// six (svrngs-node job.rs `Added`), so a rule asks that lend's lender
-/// nothing again. A seventh line written here would, for every lend, each
-/// time it changed; svrngs-node's job tests render through this file and
-/// fail on one.
-fn first(first: First) -> String {
-    match first {
-        First::Off => String::new(),
-        First::On => format!("Slice={SLICE}\nOOMScoreAdjust={OOM_SCORE}\nOOMPolicy=kill\n"),
-    }
-}
-
-/// The most a native program may take, where its person set one
-/// (`svrngs-keeper rules <name>` sets and shows them, which the unit
-/// itself does not say: see [`first`]): cores as systemd's `CPUQuota=`, memory as
+/// The last three are the most a program run directly may take, where its
+/// person set one (`svrngs-keeper rules <name>` sets and shows them, which
+/// the unit itself does not say): cores as systemd's `CPUQuota=`, memory as
 /// `MemoryMax=` with no swap. A container card's are its pod's
 /// (runtime.rs `launch`), not its unit's: the unit holds only the wrapper
 /// that waits on the pod.
@@ -97,15 +87,80 @@ fn first(first: First) -> String {
 /// slice held to half of memory, no swap, run 1 | first death after 11.7 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 0.2 s
 /// kept.slice as built today, run 1 | first death after 85.8 s | shared program: failed (oom-kill) | the person's own: active (success), longest stall 1.5 s
 /// ```
-fn most(rules: &Rules) -> String {
-    let mut lines = String::new();
-    if let Some(cores) = rules.cores {
-        lines += &format!("CPUQuota={}%\n", cores.percent());
-    }
-    if let Some(memory) = rules.memory {
-        lines += &format!("MemoryMax={}\nMemorySwapMax=0\n", memory.bytes());
-    }
-    lines
+///
+/// Settings only, no comment among them: every line Keeper adds to a unit
+/// for a rule is one of six settings, none of which says what runs, so
+/// whoever approved the unit can tell a change of rule from a change of
+/// program by the lines alone. svrngs does: where it holds a lend to its
+/// unit's files it reads them without exactly these six (svrngs-node
+/// job.rs `Added`), so a rule asks that lend's lender nothing again. A
+/// seventh line written here would, for every lend, each time it changed;
+/// svrngs-node's job tests render through this file and fail on one.
+fn settings(rules: &Rules, runs: Under) -> [(&'static str, Option<String>); 6] {
+    let first = |value: &str| (rules.first == First::On).then(|| value.to_string());
+    let most = |value: Option<String>| value.filter(|_| runs == Under::Unit);
+    [
+        ("Slice", first(SLICE)),
+        ("OOMScoreAdjust", first(OOM_SCORE)),
+        ("OOMPolicy", first("kill")),
+        (
+            "CPUQuota",
+            most(rules.cores.map(|cores| format!("{}%", cores.percent()))),
+        ),
+        ("MemoryMax", most(rules.memory.map(|memory| memory.bytes().to_string()))),
+        ("MemorySwapMax", most(rules.memory.map(|_| "0".into()))),
+    ]
+}
+
+/// The first lines of `[Service]` in every unit Keeper renders ([`render`]):
+/// the lines it adds for a rule come straight after them.
+const SERVICE: &str = "[Service]\nNice=10\n";
+
+/// The lines a card of images' unit begins what is its own with
+/// ([`serving`]), which the unit of a program run directly never holds:
+/// how a unit says which of the two it is ([`under`]).
+const POD: &str = "Type=exec\nKillMode=process\n";
+
+/// How the unit `below` belongs to runs its card, read from the unit and
+/// never from its card: in a pod it waits on, or directly. `below` is
+/// what follows [`SERVICE`] in it.
+fn under(below: &str) -> Under {
+    let pod = below.lines().any(|line| POD.lines().next() == Some(line));
+    if pod { Under::Pod } else { Under::Unit }
+}
+
+/// A unit under `rules`: `above` and [`SERVICE`], then the lines `rules`
+/// ask for today, then `below` without the lines for a rule it began
+/// with. Every other byte of the unit is as it was given, so what it runs
+/// is never changed here. The one writer of those lines: a unit rendered
+/// from its card ([`render`]) and one a rule or a refresh writes again
+/// ([`ruled`]) both come through it, and are the same bytes.
+fn held(above: &str, below: &str, rules: &Rules) -> String {
+    let settings = settings(rules, under(below));
+    let key = |line: &str| line.split_once('=').map(|(key, _)| key.to_string());
+    let its = |line: &&str| key(line).is_some_and(|key| settings.iter().any(|(k, _)| *k == key));
+    let rest: String = below.split_inclusive('\n').skip_while(its).collect();
+    let set = settings
+        .iter()
+        .filter_map(|(key, value)| Some(format!("{key}={}\n", value.as_ref()?)));
+    format!("{above}{SERVICE}{}{rest}", set.collect::<String>())
+}
+
+/// `unit`, one Keeper rendered and sealed, under `rules`: the lines for a
+/// rule it holds taken out and today's put in their place, and nothing
+/// else read or changed ([`held`]). Its card is not asked: what a kept
+/// program runs is what its person kept, whatever its card's file says
+/// now, and a unit another build of Keeper rendered keeps every line
+/// that build wrote. None where `unit` has no place for them.
+pub fn ruled(unit: &str, rules: &Rules) -> Option<String> {
+    let (above, below) = unit.split_once(SERVICE)?;
+    Some(held(above, below, rules))
+}
+
+/// Whether `unit` is a card of images' or a program run directly
+/// ([`under`]); none where it is laid out as neither.
+pub fn runs(unit: &str) -> Option<Under> {
+    Some(under(unit.split_once(SERVICE)?.1))
 }
 
 /// The weight [`SLICE`] has on the processor and the disk: 1, the least
@@ -151,7 +206,7 @@ pub fn native(name: &Name, card: &Card, native: &Native, rules: &Rules) -> Strin
     if !native.environment.is_empty() {
         service += &format!("PassEnvironment={}\n", native.environment.join(" "));
     }
-    render(name, &card.version, &(first(rules.first) + &most(rules) + &service))
+    render(name, &card.version, &service, rules)
 }
 
 /// The unit file for a card of images, kept under `name`: this program
@@ -170,23 +225,6 @@ pub fn container(name: &Name, card: &Card, program: &str, path: &str, owner: &st
     serving(name, card, &call, rules)
 }
 
-/// A container card's unit rendered again under `rules`, the call it makes
-/// kept to the letter from `unit`, the one [`container`] wrote: this
-/// program at the path it was kept from, its card's path, and the owner
-/// its pod is labelled with. So a unit rendered again differs from the
-/// one before only in the lines its rules decide ([`first`]), and what it
-/// runs is what its person kept. None where `unit` does not make that
-/// call for this name and this card ([`owner`]).
-pub fn container_again(unit: &str, name: &Name, card: &Card, rules: &Rules) -> Option<String> {
-    let call = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
-    let words = shlex::split(call)?;
-    let [_, _, named, _, _, version] = &words[..] else {
-        return None;
-    };
-    let its = owner(unit).is_some() && named == name.as_str() && *version == card.version;
-    its.then(|| serving(name, card, call, rules))
-}
-
 /// [`container`]'s unit, around the `call` that serves the card.
 fn serving(name: &Name, card: &Card, call: &str, rules: &Rules) -> String {
     let name = name.as_str();
@@ -194,44 +232,31 @@ fn serving(name: &Name, card: &Card, call: &str, rules: &Rules) -> String {
     // Stop before systemd signals a live wrapper: it may still be launching
     // under the card lock. If the wrapper is gone, systemd can skip ExecStop.
     // Clean up before the restart delay, since Stop can cancel the next start.
-    let service =
-        format!("Type=exec\nKillMode=process\nExecStart={call}\nExecStop={call} --stop\nExecStopPost={call} --stop\n");
-    render(name, &card.version, &(first(rules.first) + &service))
+    let service = format!("{POD}ExecStart={call}\nExecStop={call} --stop\nExecStopPost={call} --stop\n");
+    render(name, &card.version, &service, rules)
 }
 
-/// The owner a container card's unit labels its pod with, read back from
-/// the unit [`container`] wrote: the word after the card's path. A unit
-/// rendered again for a rule must keep it, or its next start would find
-/// the pod another setup's and leave it alone.
-pub fn owner(unit: &str) -> Option<String> {
-    let exec = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
-    let words = shlex::split(exec)?;
-    let [_, serve, _, _, owner, _] = &words[..] else {
-        return None;
-    };
-    let plain = !owner.is_empty() && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    (serve == "serve-card" && plain).then(|| owner.clone())
-}
-
-fn render(name: &str, version: &str, service: &str) -> String {
-    format!(
+/// A unit from its card's `service` lines, under `rules` ([`held`]).
+fn render(name: &str, version: &str, service: &str, rules: &Rules) -> String {
+    let above = format!(
         "# svrngs-keeper keeps {name} from its card, version {version}.\n\
          # svrngs-keeper keep writes this file again: change the card, not this file.\n\
          [Unit]\n\
          Description={name}, kept by svrngs-keeper\n\
          StartLimitIntervalSec=60\n\
          StartLimitBurst=4\n\
+         \n"
+    );
+    let below = format!(
+        "{service}Restart=on-failure\n\
+         RestartSec=2\n\
+         # A program that dies of the SIGTERM a stop sends may exit 143: a stop.\n\
+         SuccessExitStatus=143\n\
          \n\
-         [Service]\n\
-         Nice=10\n\
-         {service}Restart=on-failure\n\
-             RestartSec=2\n\
-             # A program that dies of the SIGTERM a stop sends may exit 143: a stop.\n\
-             SuccessExitStatus=143\n\
-             \n\
-             [Install]\n\
-             WantedBy=default.target\n"
-    )
+         [Install]\n\
+         WantedBy=default.target\n"
+    );
+    held(&above, &below, rules)
 }
 
 /// One word of `ExecStart=`, in double quotes: `%` doubled (a specifier),

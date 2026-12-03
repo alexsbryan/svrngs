@@ -651,13 +651,16 @@ pub struct Ruled {
 /// Read, or change, the rules of a program Keeper keeps under `name`;
 /// `None` when it keeps none by that name ([`rules_given`] is next).
 ///
-/// A change is written beside the card, then the unit is rendered again
-/// from the card and the rules and sealed, as a keep does ([`rendered`]):
-/// only the lines its rules decide change, so what it runs is as its
-/// person kept it. Whether it is started again
+/// A change is written beside the card, then the unit is written again
+/// and sealed with only the lines its rules decide changed ([`ruled`]):
+/// the unit as it is, never its card, is what they are put into, so what
+/// it runs is as its person kept it. The card is read for one thing,
+/// whether each of its services fits in a memory size asked for
+/// (`Rules::fits`), which can refuse the change and writes nothing.
+/// Whether it is started again
 /// follows what can take the change running: a native unit's cores and
 /// memory are read by systemd on its reload, the process left as it is
-/// (unit.rs `most`, with the run); a change of who is first moves it
+/// (unit.rs `settings`, with the run); a change of who is first moves it
 /// between slices, which only a start does; and a container card's pod
 /// has its bounds from when it is made. One more start: a native program
 /// that holds more than a memory size just set or lowered, by systemd's
@@ -696,19 +699,22 @@ pub fn rules_kept(
     if change.is_empty() {
         return done(before, Took::Read);
     }
-    let after = before.changed(change, name.as_str(), under(&card))?;
+    // How it runs its card is the unit's own to say, as what is written is.
+    let runs = unit::runs(&text).ok_or_else(|| unplaced(&name))?;
+    let direct = runs == Under::Unit;
+    let after = before.changed(change, name.as_str(), runs)?;
     after.fits(name.as_str(), &card)?;
     if after == before {
         return done(before, Took::Same);
     }
     let running = running(&active);
-    let again = after.first != before.first || card.native.is_none();
+    let again = after.first != before.first || !direct;
     // A native program's most memory, set or lowered: the one change it
     // may be over as it runs ([`holds`]), so the one that may start it
     // again though it takes the rule running.
     let sized = after
         .memory
-        .filter(|new| card.native.is_some() && before.memory.is_none_or(|old| *new < old));
+        .filter(|new| direct && before.memory.is_none_or(|old| *new < old));
     tracing::debug!(
         unit,
         active,
@@ -724,7 +730,7 @@ pub fn rules_kept(
     if running && (again || sized.is_some()) {
         slice_for(systemd, places, &name, after.first)?;
     }
-    let content = rendered(&name, &card, &text, &after)?;
+    let content = ruled(&name, &text, &after)?;
     rules_write(places, &name, &after.text())?;
     seal(places, &name, &content)?;
     private(&path, content.as_bytes()).map_err(file(&path))?;
@@ -754,63 +760,66 @@ pub fn rules_kept(
     done(after, took)
 }
 
-/// A kept program's unit, `text`, rendered again from its card and
-/// `rules`: the one render behind a change of rule and a refresh. A
-/// program run directly is rendered from its card alone. A card of
-/// images keeps the call its unit makes, to the letter (unit.rs
-/// `container_again`): the Keeper it was kept by, at that path, and the
-/// owner its pod is labelled with. So a unit rendered again differs from
-/// the one before only in the lines its rules decide.
-fn rendered(name: &Name, card: &Card, text: &str, rules: &Rules) -> Result<String, KeptError> {
-    let again = match &card.native {
-        Some(program) => Some(native(name, card, program, rules)),
-        None => unit::container_again(text, name, card, rules),
-    };
+/// A kept program's unit, `text`, under `rules`: the one write behind a
+/// change of rule and a refresh (unit.rs `ruled`). The unit Keeper sealed
+/// is taken as it is, the lines its rules decide are taken out and
+/// today's put in, and nothing else is read: not its card, so a card's
+/// file changed since it was kept changes nothing written here, and not
+/// what this build would render, so a unit another build wrote keeps
+/// every other line of that build's.
+fn ruled(name: &Name, text: &str, rules: &Rules) -> Result<String, KeptError> {
+    let again = unit::ruled(text, rules);
     tracing::debug!(
         name = name.as_str(),
-        native = card.native.is_some(),
-        rendered = again.is_some(),
-        "kept: a unit rendered again from its card and rules"
+        placed = again.is_some(),
+        changed = again.as_deref().is_some_and(|again| again != text),
+        "kept: a unit under its rules, by its own lines"
     );
-    again.ok_or_else(|| {
-        KeptError::Systemd(format!(
-            "{} does not say which pod is its own, for this card, so it was left as it is: remove {} and run its card again",
-            unit_name(name),
-            name.as_str()
-        ))
-    })
+    again.ok_or_else(|| unplaced(name))
+}
+
+/// Why a unit Keeper sealed takes no rule: it has no place for one as
+/// Keeper lays a unit out, so nothing of it is changed.
+fn unplaced(name: &Name) -> KeptError {
+    KeptError::Systemd(format!(
+        "{} is not laid out as svrngs-keeper writes a unit, so it was left as it is: keep or run its card again",
+        unit_name(name)
+    ))
 }
 
 /// What `refresh` did with one program kept here, a closed set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refreshed {
-    /// Its unit is what this Keeper renders from its card and rules, and
-    /// its manager has read it: nothing was written or restarted.
+    /// Its unit holds the lines its rules ask for today, and its manager
+    /// has read it: nothing was written or restarted.
     Current,
-    /// Its unit was rendered again and sealed, or was so already and its
-    /// manager had not read it; `restarted` when it was running, so it
+    /// Its unit was written again with those lines and sealed, or held
+    /// them already and its manager had not read it; `restarted` when it was running, so it
     /// was started again to take its unit. One not running is not started.
     Rendered { restarted: bool },
     /// Left as it is, and why.
     Left(String),
 }
 
-/// Render every program kept here again from its stored card and its
-/// rules, as this Keeper renders one: how a program kept by an older
-/// Keeper comes under the rules with no step for its person. The render
-/// is the one a change of rule makes ([`rendered`]), sealed the same way,
-/// so a unit changes only in the lines its rules decide. Then systemd
-/// reads its files once, and each unit rendered again that was running is
-/// asked to start again, since a unit changes slices only at a start;
-/// `--no-block`, so one slow stop holds up no other.
+/// Bring every program kept here under its rules: how one kept by an
+/// older Keeper comes under them with no step for its person. Each unit
+/// Keeper sealed is taken as it is and written again with the lines its
+/// rules ask for today, as a change of rule writes one ([`ruled`]) and
+/// sealed the same way, so only those lines change and never what it
+/// runs: its card is not read. Then systemd reads its files once, and
+/// each unit written again that was running is asked to start again,
+/// since a unit changes slices only at a start; `--no-block`, so one slow
+/// stop holds up no other.
 ///
-/// A unit already as this Keeper renders it is left alone: asked again,
-/// this changes nothing and restarts nothing. One program that cannot be
-/// rendered again is left as it is and said, and the others go on: a unit
-/// that is not the one Keeper sealed (its person changed it), one its
-/// manager loads from elsewhere or with overrides, a card or rules that
-/// cannot be read, a slice without its weight, or a name another command
-/// holds (`hold`, the command's lock for a name, kept until this ends).
+/// A unit that holds those lines already is left alone, whichever build
+/// of Keeper wrote the rest of it: asked again, this changes nothing and
+/// restarts nothing, and two builds with the same rules agree on every
+/// unit. One program that cannot be brought under them is left as it is
+/// and said, and the others go on: a unit that is not the one Keeper
+/// sealed (its person changed it), one its manager loads from elsewhere
+/// or with overrides, rules that cannot be read, a slice without its
+/// weight, or a name another command holds (`hold`, the command's lock
+/// for a name, kept until this ends).
 ///
 /// A unit Keeper sealed that its manager has not read yet
 /// (`NeedDaemonReload`) is what a pass stopped between its write and its
@@ -892,11 +901,11 @@ pub fn refresh_reply(did: &[(Name, Refreshed)]) -> serde_json::Value {
     })
 }
 
-/// [`refresh`] for the program kept as `name`: its unit made what this
-/// Keeper renders, and whether its manager has it to read. None for a
+/// [`refresh`] for the program kept as `name`: its unit given the lines
+/// its rules ask for, and whether its manager has it to read. None for a
 /// card that stays with no unit: it is not kept here now.
 fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<Refreshed>, KeptError> {
-    let (unit, path, card_path) = (unit_name(name), places.unit_path(name), places.card_path(name));
+    let (unit, path) = (unit_name(name), places.unit_path(name));
     let Some(text) = regular_text(&path)? else {
         tracing::debug!(
             name = name.as_str(),
@@ -905,16 +914,15 @@ fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<R
         return Ok(None);
     };
     saved_unit(places, name, &text)?;
-    let card = Card::parse(&std::fs::read_to_string(&card_path).map_err(file(&card_path))?)?;
     let rules = rules_of(places, name)?;
-    let content = rendered(name, &card, &text, &rules)?;
+    let content = ruled(name, &text, &rules)?;
     let said = systemd.show(&unit, &["NeedDaemonReload"]).map_err(KeptError::Systemd)?;
     let (same, unread) = (content == text, said.lines().any(|l| l == "NeedDaemonReload=yes"));
     tracing::debug!(
         unit,
         same,
         unread,
-        "refresh: whether its unit is this Keeper's render, and read"
+        "refresh: whether its unit holds the lines its rules ask for, and is read"
     );
     if same {
         let read = if unread {

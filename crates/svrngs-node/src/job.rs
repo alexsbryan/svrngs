@@ -59,7 +59,7 @@ impl Now {
 }
 
 /// A line svrngs-keeper adds to a unit it renders, for a program's rules
-/// (its unit.rs `first`, `most`): a closed set of six settings, each read
+/// (its unit.rs `settings`): a closed set of six settings, each read
 /// whole and from its first column. A grant leaves them out of what it
 /// hashes ([`runs`]), since an approval binds what runs and not how much
 /// of this computer it may take. None of them can change what runs, where

@@ -360,7 +360,7 @@ fn every_rule_and_none() -> (Rules, Rules) {
 
 /// **svrngs-keeper adds to a unit only the lines the door leaves out, and
 /// every one of them**: the set has two homes, in programs that do not
-/// link, Keeper that writes the lines (its unit.rs `first`, `most`) and
+/// link, Keeper that writes the lines (its unit.rs `settings`) and
 /// [`Added`] that leaves them out. Each unit Keeper renders with every
 /// rule set, with the door's lines left out, is to the byte the unit it
 /// renders with none: so nothing Keeper adds for a rule is hashed, and a
@@ -368,7 +368,7 @@ fn every_rule_and_none() -> (Rules, Rules) {
 /// unit is all six, in the order Keeper writes them, so the door leaves
 /// out nothing Keeper does not write; a card of images' unit holds only
 /// who is first. Planted, watched failing: a seventh line, `IOWeight=1`,
-/// added to Keeper's `first`.
+/// added to Keeper's `settings`.
 #[test]
 fn keeper_adds_to_a_unit_only_the_lines_the_door_leaves_out_and_every_one_of_them() {
     let (every, none) = every_rule_and_none();

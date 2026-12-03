@@ -18,7 +18,7 @@ use crate::card::{Card, bytes};
 
 /// Its person first: whether the program steps back for its person's own
 /// work on the processor and the disk, and goes first when memory runs
-/// short (unit.rs `first`, runtime.rs `slice`).
+/// short (unit.rs `settings`, runtime.rs `slice`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum First {

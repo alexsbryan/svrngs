@@ -482,10 +482,11 @@ key (`job::runs`), so a rule set or changed asks nothing again and one of
 the six never takes the place of a line its person wrote above it. A grant an older svrngs made, a hash of those files
 whole, stands while they are as they were (`job::Now::grants`). A program
 kept by an older build is brought under those rules when svrngs starts:
-once each start, waiting on nothing, it asks svrngs-keeper to render every
-kept unit again from its stored card and rules (`plan/run.rs` `refresh`;
-Keeper's `refresh`), which changes only those lines and starts again only
-a program that was running, so its lends are renewed with nothing asked.
+once each start, waiting on nothing, it asks svrngs-keeper to write every
+kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
+Keeper's `refresh`), which takes each unit as it was sealed and never
+reads its card, so it changes only those lines, and starts again only a
+program that was running, so its lends are renewed with nothing asked.
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
