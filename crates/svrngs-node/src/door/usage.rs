@@ -11,14 +11,15 @@ use rusqlite::{params, Connection};
 use serde::Serialize;
 use tokio::sync::oneshot;
 
+use super::feed::{Event, Outcome, State};
+
 #[derive(Clone)]
 pub(super) struct Usage(mpsc::Sender<Ask>);
 
 enum Ask {
     Fault(&'static str),
-    Start(String, i64),
-    In(String, u64),
-    End(String, u64, bool),
+    Began(String, i64),
+    Ended(String, u64, u64, bool),
     Read(oneshot::Sender<Result<Snapshot, String>>),
 }
 
@@ -63,18 +64,14 @@ impl Usage {
                 }
                 let Ok(conn) = &mut db else { continue };
                 let write = match ask {
-                    Ask::Start(lend, at) => conn.execute(
+                    Ask::Began(lend, at) => conn.execute(
                         "INSERT INTO usage (lend, requests, last_at) VALUES (?1, 1, ?2)
                         ON CONFLICT(lend) DO UPDATE SET requests=requests+1, last_at=?2",
                         params![lend, at],
                     ),
-                    Ask::In(lend, bytes) => conn.execute(
-                        "UPDATE usage SET in_bytes=in_bytes+?2 WHERE lend=?1",
-                        params![lend, bytes],
-                    ),
-                    Ask::End(lend, bytes, error) => conn.execute(
-                        "UPDATE usage SET out_bytes=out_bytes+?2, errors=errors+?3 WHERE lend=?1",
-                        params![lend, bytes, error],
+                    Ask::Ended(lend, received, out, error) => conn.execute(
+                        "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
+                        params![lend, received, out, error],
                     ),
                     Ask::Read(_) | Ask::Fault(_) => unreachable!(),
                 };
@@ -87,20 +84,26 @@ impl Usage {
         Self(tx)
     }
 
-    pub(super) fn start(&self, lend: &str) {
-        let Some(at) = super::unix_now() else {
-            let _ = self.0.send(Ask::Fault("clock before 1970"));
-            return;
+    /// The totals' one feed, an ask's [`Event`]: a request counted at its
+    /// time as it begins; as it ends, its bodies' bytes, and an error
+    /// unless it was answered under 400.
+    pub(super) fn said(&self, event: &Event) {
+        let lend = event.lend.clone();
+        let ask = match event.state {
+            State::Began => match super::unix_secs(event.at) {
+                Some(at) => Ask::Began(lend, at),
+                None => Ask::Fault("clock before 1970"),
+            },
+            State::Ended {
+                outcome,
+                received,
+                out,
+            } => {
+                let answered = matches!(outcome, Outcome::Answered { status } if status < 400);
+                Ask::Ended(lend, received, out, !answered)
+            }
         };
-        let _ = self.0.send(Ask::Start(lend.into(), at));
-    }
-
-    pub(super) fn incoming(&self, lend: String, bytes: u64) {
-        let _ = self.0.send(Ask::In(lend, bytes));
-    }
-
-    pub(super) fn end(&self, lend: String, bytes: u64, error: bool) {
-        let _ = self.0.send(Ask::End(lend, bytes, error));
+        let _ = self.0.send(ask);
     }
 
     pub(super) async fn read(&self) -> Result<Snapshot, String> {

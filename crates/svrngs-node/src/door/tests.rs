@@ -177,15 +177,18 @@ fn a_clock_before_1970_is_no_time() {
 }
 
 /// A kept local count survives the writer's restart, with an unanswered
-/// request distinguished from an empty ledger.
+/// request distinguished from an empty ledger. Its counts are an ask's one
+/// event's ([`feed::Ask`]): planted, watched failing, the bytes of the
+/// request's body left off the ended event's count (`in_bytes` 0, not 7).
 #[tokio::test]
 async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
     let first = usage::Usage::spawn(Some(file.clone()));
-    first.start("model");
-    first.incoming("model".into(), 7);
-    first.end("model".into(), 11, true);
+    let mut ask = feed::Ask::began(&first, "model".into());
+    ask.asked.fetch_add(7, Ordering::Relaxed);
+    ask.answered = 11;
+    drop(ask);
     let before = first.read().await.unwrap();
     let row = &before.lends["model"];
     assert_eq!(
@@ -204,6 +207,32 @@ async fn shared_http_usage_is_kept_across_restarts() {
     assert_eq!(after.since, before.since);
     let unreadable = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     assert!(unreadable.read().await.is_err(), "a directory is no ledger");
+}
+
+/// **An ask is an error in the kept count unless it was answered under
+/// 400**, as before the count read an ask's event: one that ended with no
+/// answer, and one answered 400 or over, svrngs's own 502 for a service
+/// that did not answer among them. Planted, watched failing: the line at
+/// 500 (a 400 counted as no error); an ask cut counted as none.
+#[tokio::test]
+async fn an_ask_is_an_error_in_the_count_unless_answered_under_400() {
+    let usage = usage::Usage::spawn(None);
+    let answered = |status| Some(feed::Outcome::Answered { status });
+    let ended = [
+        (None, 1),
+        (answered(200), 0),
+        (answered(399), 0),
+        (answered(400), 1),
+        (answered(502), 1),
+    ];
+    for (n, (outcome, error)) in ended.into_iter().enumerate() {
+        let mut ask = feed::Ask::began(&usage, format!("lend-{n}"));
+        ask.outcome = outcome.unwrap_or(ask.outcome);
+        drop(ask);
+        let read = usage.read().await.unwrap();
+        let row = &read.lends[&format!("lend-{n}")];
+        assert_eq!((row.requests, row.errors), (1, error), "{outcome:?}");
+    }
 }
 
 /// The scheme a lend's service is told is the one the browser used:
@@ -1241,6 +1270,7 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/confined.rs", "the filesystem adapter draws an unguessable partial file name, and times its copy and sync for their trace"),
         ("crates/svrngs-node/src/declared.rs", "the secret-file adapter draws a fresh partial name, never reusing a readable inode"),
         ("crates/svrngs-node/src/door.rs", "the door's and the relay's clock: whether a pass has lapsed, and until when a computer's own lasts"),
+        ("crates/svrngs-node/src/door/feed.rs", "the door's clock: when an ask began"),
         ("crates/svrngs-node/src/folder.rs", "the fetch is an adapter: it times what a holder takes, and when one did not answer"),
         ("crates/svrngs-node/src/folder.rs", "the sweep's adapter reads when it asks, so a lapse is read against it"),
         ("crates/svrngs-node/src/folder.rs", "times each get's read of the record for its trace (perf-1); no decision reads it"),

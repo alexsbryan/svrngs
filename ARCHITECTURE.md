@@ -584,7 +584,9 @@ exact `Origin` (`only_itself`), and only to a browser showing its session
 or a program showing the token, every answer `default-src 'self';
 frame-ancestors 'none'`. `door/usage.rs`
 keeps shared HTTP request counts, errors, and streamed body bytes by lend
-in `<data dir>/usage.sqlite`, through one writer thread. `GET /lent` reads
+in `<data dir>/usage.sqlite`, through one writer thread, counted from each
+ask's one event (`door/feed.rs`), made as the door begins to carry it and
+again as it ends. `GET /lent` reads
 that local snapshot for the owner's lend rows; a failed read is reported
 as unavailable rather than zero. `session.rs` holds this computer's opens and
 sessions for the home page and every lend's origin alike: `POST /v1/open`

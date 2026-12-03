@@ -84,6 +84,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -117,6 +118,7 @@ use svrngs_core::token::Group;
 
 pub mod bound;
 pub mod choices;
+mod feed;
 pub mod limit;
 pub(crate) mod mine;
 pub mod tcp;
@@ -2291,7 +2293,8 @@ async fn send_to(
 /// player decides, which no other line shows.
 struct Carriage {
     lend: String,
-    usage: Option<usage::Usage>,
+    /// What the kept totals count of it ([`feed`]); none for the lender's own.
+    ask: Option<feed::Ask>,
     range: Option<String>,
     began: Instant,
     answered: Option<(u16, Option<u64>)>,
@@ -2300,9 +2303,11 @@ struct Carriage {
 
 impl Drop for Carriage {
     fn drop(&mut self) {
-        if let Some(usage) = &self.usage {
-            let error = self.answered.is_none_or(|(status, _)| status >= 400);
-            usage.end(self.lend.clone(), self.sent, error);
+        if let Some(ask) = &mut self.ask {
+            ask.answered = self.sent;
+            if let Some((status, _)) = self.answered {
+                ask.outcome = feed::Outcome::Answered { status };
+            }
         }
         let (lend, range, sent) = (&self.lend, &self.range, self.sent);
         let ms = self.began.elapsed().as_millis();
@@ -2316,30 +2321,6 @@ impl Drop for Carriage {
             Some((status, length)) => {
                 tracing::debug!(target: "carriage", lend, ?range, status, sent, ?length, ms, "door: the answer sent to its end")
             }
-        }
-    }
-}
-
-struct Received {
-    lend: String,
-    usage: Option<usage::Usage>,
-    bytes: u64,
-}
-
-impl Received {
-    /// A method, not `received.bytes += ..` in the body's `move` closure:
-    /// that closure would capture the `u64` field alone, by copy, and
-    /// `Received` would drop at once, counting nothing (clippy says so:
-    /// "value captured by `received.bytes` is never read").
-    fn add(&mut self, bytes: usize) {
-        self.bytes += bytes as u64;
-    }
-}
-
-impl Drop for Received {
-    fn drop(&mut self) {
-        if let Some(usage) = &self.usage {
-            usage.incoming(self.lend.clone(), self.bytes);
         }
     }
 }
@@ -2399,14 +2380,10 @@ async fn forward(
     if over_share(spent, req.headers().contains_key(header::RANGE), None) {
         return Err(share_spent(door, lend));
     }
-    let usage = shared.then(|| door.using.1.clone());
-    if let Some(usage) = &usage {
-        usage.start(lend.name.as_str());
-    }
     let range = req.headers().get(header::RANGE);
     let mut carriage = Carriage {
         lend: lend.name.to_string(),
-        usage: usage.clone(),
+        ask: shared.then(|| feed::Ask::began(&door.using.1, lend.name.to_string())),
         range: range.and_then(|r| r.to_str().ok()).map(str::to_string),
         began: now(),
         answered: None,
@@ -2425,13 +2402,12 @@ async fn forward(
             .headers
             .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
     }
-    let mut received = Received {
-        lend: lend.name.to_string(),
-        usage,
-        bytes: 0,
-    };
+    // The lender's own is counted too, into a count nothing reads.
+    let asked = carriage.ask.as_ref().map(|ask| ask.asked.clone());
+    let asked = asked.unwrap_or_default();
     let body = Body::new(body.map_frame(move |frame| {
-        received.add(frame.data_ref().map_or(0, |data| data.len()));
+        let read = frame.data_ref().map_or(0, |data| data.len() as u64);
+        asked.fetch_add(read, Ordering::Relaxed);
         frame
     }));
     let (lender, name) = (lender_of(door), &lend.name);
