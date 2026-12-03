@@ -1603,10 +1603,21 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (2026-12-03) The pass before a phone's page says "Reaching…" over what
 # its tab kept: people.js `judged` one expression (-3), the heading's
 # `reached` +1. JavaScript 9,244 -> 9,242, the cap lowered to one past.
+# The operator approved up to +38 non-JavaScript (2026-12-03) for a lend's
+# approval binding what runs and not the lines svrngs-keeper adds for a
+# program's rules, and for svrngs asking Keeper at each start to bring
+# what it keeps under them: +83 in all, the closed set of those lines and
+# their reader, the two hashes, the one comparison of a grant
+# (crates/svrngs-node/src/job.rs), and the ask (plan/run.rs, cli.rs). Its
+# economizing pass cut a private enum that only named which hash matched,
+# now two traced booleans, and a boxed closure in `hashes` (-7). The rest
+# is the rule's own checks and their traces; no second reader of a unit's
+# lines or hasher of its files was found in the node to fold into.
+# 31,525 -> 31,608, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3553,
 
-    ".": 31578,
+    ".": 31609,
 
     "js": 9243,
 
