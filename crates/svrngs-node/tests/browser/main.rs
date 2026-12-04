@@ -678,9 +678,12 @@ fn kept_at(
                 if n == 0 {
                     return;
                 }
-                kept.lock()
-                    .unwrap()
-                    .push(String::from_utf8_lossy(&head[..n]).into_owned());
+                let head = String::from_utf8_lossy(&head[..n]).into_owned();
+                if origins::tile_ask(&head) {
+                    let _ = sock.write_all(origins::NO_TILE).await;
+                    return;
+                }
+                kept.lock().unwrap().push(head);
                 // A page is HTML; a body that isn't is data a reader may have.
                 let kind = if html.starts_with('<') {
                     "text/html; charset=utf-8"

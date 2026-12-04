@@ -10,7 +10,8 @@
 //! stall and the rate), its 256 KiB `CHUNK` kept, and serves one file from a
 //! listener on 127.0.0.1:0 this file binds (`range_origin`), where upstream's
 //! `origin` read its port and file from flags, and keeps each request head
-//! it reads (`kept_range_origin`, u4-6).
+//! it reads (`kept_range_origin`, u4-6), but svrngs's own ask for the lend's
+//! tile, answered no tile (`tile_ask`).
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -121,6 +122,26 @@ pub async fn kept_range_origin(
     (addr, heads)
 }
 
+/// Whether `head` is svrngs's own ask of a lent program for its tile, each
+/// time a list of lends is drawn (door/tile.rs `said`), known by its whole
+/// shape: a GET of `/.well-known/svrngs-tile` that names nobody, no
+/// `x-svrngs-` header on it. A stand-in that keeps what people asked keeps
+/// this apart and answers it [`NO_TILE`]: DESIGN §3 has a program asked
+/// with no key, and never read as anyone's. Never known by its path alone:
+/// a person's request to that path names them through the door, so it is
+/// kept and held to their key like any other (door/lists.rs
+/// `a_tile_is_asked_as_nobody_and_a_person_at_its_path_is_named`).
+pub fn tile_ask(head: &str) -> bool {
+    let mut lines = head.lines();
+    let asked = (lines.next()).is_some_and(|l| l.starts_with("GET /.well-known/svrngs-tile "));
+    asked && lines.all(|l| !l.to_ascii_lowercase().starts_with("x-svrngs-"))
+}
+
+/// A stand-in's answer to [`tile_ask`]: no tile, as a program that says no
+/// look of its own answers.
+pub const NO_TILE: &[u8] =
+    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
 /// Parse `Range: bytes=a-b` / `bytes=a-` / `bytes=-n` into an inclusive
 /// byte range. `None` for an absent header; `Err` for one that is present
 /// and unsatisfiable — those are different answers and the caller must
@@ -177,6 +198,9 @@ async fn serve_http(
         }
     }
     let text = String::from_utf8_lossy(&head).to_string();
+    if tile_ask(&text) {
+        return sock.write_all(NO_TILE).await;
+    }
     kept.lock().unwrap().push(text.clone());
     let range_hdr = text
         .lines()
@@ -308,9 +332,10 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
     let addr = listener.local_addr().unwrap();
     let (first, first_rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
-        // The upload is the first connection that sends a head: one that
-        // sends nothing is its lender asking whether it runs (door.rs
-        // `answering`), and the next is taken.
+        // The upload is the first connection that sends a person's head:
+        // one that sends nothing is its lender asking whether it runs
+        // (door.rs `answering`), and one that sends svrngs's own ask for
+        // its tile ([`tile_ask`]) is answered no tile; the next is taken.
         let (mut sock, head) = loop {
             let Ok((mut sock, _)) = listener.accept().await else {
                 return;
@@ -323,7 +348,9 @@ pub async fn upload_origin() -> (SocketAddr, tokio::sync::oneshot::Receiver<()>)
                 }
                 head.push(byte[0]);
             }
-            if head.ends_with(b"\r\n\r\n") {
+            if tile_ask(&String::from_utf8_lossy(&head)) {
+                let _ = sock.write_all(NO_TILE).await;
+            } else if head.ends_with(b"\r\n\r\n") {
                 break (sock, head);
             }
         };

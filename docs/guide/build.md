@@ -474,11 +474,13 @@ browser.
 ### Say how its cell looks
 
 Your server can give its cell in the group's list a color, a line and a
-title. Each time someone's list is drawn, svrngs asks it for
-`/.well-known/svrngs-tile`, as nobody: the request carries `Host` and no
-`x-svrngs-` header. svrngs follows no redirect and waits at most 300 ms.
-Answer `200` with `Content-Type: text/plain`, at most 1 KiB, a key and its
-value on each line:
+title. Each time someone's list is drawn, svrngs asks every server it lends
+for `/.well-known/svrngs-tile`, yours too if it says no look. It asks as
+nobody: the request carries `Host` and no `x-svrngs-` header, so never read
+it as anyone's. svrngs follows no redirect and waits at most 300 ms. Answer
+`404` and the cell takes no look from your server. To give it one, answer
+`200` with `Content-Type: text/plain`, at most 1 KiB, a key and its value
+on each line:
 
 ```
 # hello's look
