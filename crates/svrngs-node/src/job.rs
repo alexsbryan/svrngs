@@ -117,11 +117,20 @@ impl Added {
 /// for that backslash, so the line before is read without them here too:
 /// where either reader joins, the line is hashed. Lines end at `\n` alone
 /// here, so a line with anything else in it is never one of the six.
+///
+/// And only where no earlier line of the file sets the same key, the
+/// words before its `=`: systemd takes a setting's last line, so one of
+/// the six below a line of its person's own for that key would replace
+/// it. Left out, the six can add a limit or a place to a unit and never
+/// take the place of one written above them; Keeper writes each key once.
 pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
     let (mut kept, mut left, mut whole) = (Vec::with_capacity(body.len()), Vec::new(), true);
+    let mut keys = BTreeSet::new();
     for line in body.split_inclusive(|&b| b == b'\n') {
         let text = line.strip_suffix(b"\n").unwrap_or(line);
-        match Added::read(text).filter(|_| whole) {
+        let key = text.split(|&b| b == b'=').next().unwrap_or(text);
+        let first = keys.insert(key.trim_ascii());
+        match Added::read(text).filter(|_| whole && first) {
             Some(added) => left.push(added),
             None => kept.extend_from_slice(line),
         }

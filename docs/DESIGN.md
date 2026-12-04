@@ -476,8 +476,10 @@ is never granted. The approval binds what runs, not how much of the
 computer it may take: the hash leaves out the six lines svrngs-keeper adds
 to a unit for a program's rules (`job::Added`: its slice, what goes first
 when memory is short, its most cores and memory), each only where it
-stands as a setting of its own (`job::runs`), so a rule set or changed
-asks nothing again. A grant an older svrngs made, a hash of those files
+stands as a setting of its own, joined to no line above it by systemd's
+reading or Podman's, and where no earlier line of its file sets the same
+key (`job::runs`), so a rule set or changed asks nothing again and one of
+the six never takes the place of a line its person wrote above it. A grant an older svrngs made, a hash of those files
 whole, stands while they are as they were (`job::Now::grants`). A program
 kept by an older build is brought under those rules when svrngs starts:
 once each start, waiting on nothing, it asks svrngs-keeper to render every

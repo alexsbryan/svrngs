@@ -196,16 +196,64 @@ fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
         );
     }
     // The joined line ends the setting, so one of the six after it is its own.
-    let after = "ExecStart=/bin/x \\\nMemoryMax=1\nMemoryMax=2\n";
+    let after = "ExecStart=/bin/x \\\nMemoryMax=1\nCPUQuota=5%\n";
     let (kept, left) = runs(after.as_bytes());
     assert_eq!(kept, b"ExecStart=/bin/x \\\nMemoryMax=1\n");
-    assert_eq!(left, [Added::Memory]);
+    assert_eq!(left, [Added::Cores]);
     // A backslash with more than blanks after it joins nothing, for
     // either reader.
     assert_eq!(
         runs(b"ExecStart=/bin/x \\ --port 1\nMemoryMax=1\n").1,
         [Added::Memory]
     );
+}
+
+/// **One of the six below an earlier line for the same key is hashed as
+/// it stands**: systemd takes a setting's last line, so there the line
+/// would take the place of the one above it. A person's own most memory,
+/// slice, score, policy, quota or swap, then one of the six for that key
+/// anywhere below: the unit is hashed whole, and taking the lower line
+/// out or changing it changes the hash. So is the second where the first
+/// is itself in one of the six's forms, and where the first has blanks
+/// about its key, which systemd reads as the same key. Keeper writes each
+/// key once, so its own units lose nothing (the two tests below this
+/// file's last hold them, unchanged). Planted, watched failing: no
+/// earlier line asked after (`MemoryMax=512M` ... `MemoryMax=<digits>`
+/// left out).
+#[test]
+fn one_of_the_six_below_an_earlier_line_for_its_key_is_hashed_as_it_stands() {
+    let pairs = [
+        ("MemoryMax=512M", "MemoryMax=18446744073709551615"),
+        ("Slice=mine.slice", "Slice=kept.slice"),
+        ("OOMScoreAdjust=-900", "OOMScoreAdjust=1000"),
+        ("CPUQuota=20.5%", "CPUQuota=100000%"),
+        ("OOMPolicy=continue", "OOMPolicy=kill"),
+        ("MemorySwapMax=1G", "MemorySwapMax=0"),
+        ("MemoryMax =512M", "MemoryMax=1"),
+        ("MemoryMax\t= 512M", "MemoryMax=1"),
+    ];
+    for (own, lower) in pairs {
+        let above = with(&format!("{own}\nRestart=no"));
+        let unit = format!("{above}{lower}\n");
+        let (kept, left) = runs(unit.as_bytes());
+        assert_eq!((kept.as_slice(), left), (unit.as_bytes(), vec![]), "{own}");
+        assert_ne!(hash(&unit).0, hash(&above).0, "{own}: {lower} is hashed");
+    }
+    // Its person's own line in one of the six's own forms is left out as
+    // the first for its key, and the one below it is hashed.
+    let twice = "MemoryMax=536870912\nNice=10\nMemoryMax=18446744073709551615\n";
+    let (kept, left) = runs(twice.as_bytes());
+    assert_eq!(kept, b"Nice=10\nMemoryMax=18446744073709551615\n");
+    assert_eq!(left, [Added::Memory]);
+    let twice = "CPUQuota=20%\nNice=10\nCPUQuota=100000%\n";
+    let (kept, left) = runs(twice.as_bytes());
+    assert_eq!(kept, b"Nice=10\nCPUQuota=100000%\n");
+    assert_eq!(left, [Added::Cores]);
+    assert_ne!(hash(twice).0, hash("CPUQuota=20%\nNice=10\n").0);
+    // Another key between them, or the same key later for another of the
+    // six, changes nothing: each key is asked after by itself.
+    let each = "MemoryMax=1\nMemorySwapMax=0\nCPUQuota=5%\n";
+    assert_eq!(runs(each.as_bytes()).1.len(), 3);
 }
 
 /// **A change in what runs changes the hash**, with Keeper's lines there
