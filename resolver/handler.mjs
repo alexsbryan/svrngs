@@ -37,7 +37,6 @@ for (const w of eff.toSorted((a, b) => a.length - b.length || (a < b ? -1 : 1)))
   if (!words.some((kept) => near(kept, w))) words.push(w);
 // Three words and a four-digit number, such as cedar-otter-robin-4821.
 const [WORDS, DIGITS] = [3, 4];
-export const SPACE = words.length ** WORDS * 10 ** DIGITS;
 export const phrase = () =>
   Array.from({ length: WORDS }, () => words[randomInt(words.length)]).join('-') +
   `-${String(randomInt(10 ** DIGITS)).padStart(DIGITS, '0')}`;

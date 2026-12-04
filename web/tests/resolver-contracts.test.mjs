@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createResolver, phrase, read, SPACE, words } from '../../resolver/handler.mjs';
+import { createResolver, phrase, read, words } from '../../resolver/handler.mjs';
 import { GENERATION, MISSES, OPEN, PREFIX, SCRIPT } from '../../resolver/store.mjs';
 import {
   ownerKey,
@@ -18,6 +18,11 @@ import {
   mutation,
   refused,
 } from './resolver-fixture.mjs';
+
+// The space of the phrases the handler issues, read from the shape of one: each
+// word drawn from `words`, then a number of that many digits.
+const issued = phrase().split('-');
+const SPACE = words.length ** (issued.length - 1) * 10 ** issued.at(-1).length;
 
 // Levenshtein distance by the textbook table, an instrument apart from
 // handler.mjs's `near`, which the pruned list is held against.
