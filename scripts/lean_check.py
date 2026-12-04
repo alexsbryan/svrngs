@@ -1763,10 +1763,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scoreboard.py (73) and, through check.sh, every step's script out of
 # the closure, and cut 5 in verdicts.py; what is left is the note's form,
 # writer and judge, one home the check and the release share. Cap one past.
+# A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
+# `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
+# to one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40081,
+    ".": 40080,
 
     "js": 9637,
 
