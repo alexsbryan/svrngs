@@ -108,6 +108,15 @@ build() {
   rm -rf "$STATE" "$SITE" "$WORK/target/debug"
   mkdir -p "$WORK/target"
   cd "$WORK"
+  # A release is built only from what the size budget counts as shipping or
+  # making it: each other file of scripts/ and apps/ leaves the tree first
+  # (lean_check.py --unshipped), so a build that reaches one fails. They come
+  # back as this ends.
+  local unshipped
+  unshipped="$(python3 -I scripts/lean_check.py --unshipped)" \
+    || stop "${COMMIT:0:8}'s scripts/lean_check.py did not say which files of scripts/ and apps/ the release leaves out, so nothing was built"
+  trap 'git -C "$WORK" checkout --quiet -- scripts apps' EXIT
+  printf '%s\n' "$unshipped" | while IFS= read -r file; do [ -z "$file" ] || rm -f -- "$file"; done
   local staged=""
   unset SVRNGS_WINDOWS_RELEASE
   if [ -n "${SVRNGS_WINDOWS_RUN:-}" ]; then

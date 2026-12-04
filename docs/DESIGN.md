@@ -2818,9 +2818,19 @@ each move, and PLAN §4 the moves before it. A raise is the operator's, and
 is asked only after an economizing pass: its commit gives the reason, names
 what the pass cut, and says why the rest could not be found in the code
 there is. The pass's cuts lower the cap to where they land, so room freed is
-never spent but by the operator's choice. The budget counts the product:
-tests, `apps/` and `demo/runs/` apart. A recorded run's driver is what ran,
-kept byte for byte so its data reads against it, and no check runs one; a
+never spent but by the operator's choice. The budget counts the source we
+maintain that ships, or that builds and releases what ships, wherever it
+lives and whatever it is written in: each package the release builds and the
+path dependencies it is built with (Keeper and Give among them, though they
+sit in `apps/`), each file a binary bundles, the page, the installers, the
+packages' files, and the scripts that make the release. `apps/`'s example
+apps never ship, and the community may take them on: they are not counted,
+nor the check's tooling in `scripts/`, tests or `demo/runs/`. The line is
+held where it could slip: no product code names `scripts/`, a release script
+finds others only from the root, and `scripts/release.sh build` takes every
+file of `scripts/` and `apps/` that neither ships nor makes the release out
+of the tree it builds, so a build that reaches one fails. A recorded run's
+driver is what ran, kept byte for byte so its data reads against it; a
 helper a check runs lives outside `demo/runs/` (`web/tests/serve.mjs`,
 `web/tests/control.mjs`), and code elsewhere under `demo/` counts.
 `ARCHITECTURE.md` maps what exists and changes in the commit that changes

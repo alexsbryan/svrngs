@@ -98,7 +98,8 @@ function fixture(t) {
   const builds = (whose) => {
     put(
       'scripts/build-web.sh',
-      `#!/bin/sh\nmkdir -p "$2"\necho ${whose} >"$2/index.html"\n` +
+      '#!/bin/sh\n[ ! -e apps/example/app.js ] || { echo "an example app reached the build" >&2; exit 1; }\n' +
+        `mkdir -p "$2"\necho ${whose} >"$2/index.html"\n` +
         'if [ -n "$SVRNGS_WINDOWS_RELEASE" ]; then cp "$SVRNGS_WINDOWS_RELEASE" "$2/windows.json"; fi\n',
       0o755,
     );
@@ -115,6 +116,13 @@ function fixture(t) {
   put('.gitignore', 'target/\nnode_modules/\n');
   put('Cargo.toml', '[workspace.package]\nversion = "1.0.0"\n');
   put('RELEASES.md', RELEASES);
+  // An example app, which never ships, and a stand-in of the size budget's
+  // line naming it among what the release leaves out of the tree it builds.
+  put('apps/example/app.js', 'an example\n');
+  put(
+    'scripts/lean_check.py',
+    'import sys\nassert sys.argv[1:] == ["--unshipped"]\nprint("apps/example/app.js")\n',
+  );
   builds('prepare');
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'release@example.invalid');
@@ -169,6 +177,9 @@ test('build builds the commit that set the version, by its own scripts, in the k
   assert.equal(readFileSync(join(f.site, 'index.html'), 'utf8'), 'prepare\n');
   assert.ok(existsSync(join(f.site, 'vercel.json')));
   assert.equal(f.git('-C', f.work, 'rev-parse', 'HEAD'), f.prepare);
+  // The example app was out of the tree while it built, and is back.
+  assert.equal(readFileSync(join(f.work, 'apps/example/app.js'), 'utf8'), 'an example\n');
+  assert.equal(f.git('-C', f.work, 'status', '--porcelain'), '');
   assert.deepEqual(built.asked('npm'), ['npm ci --prefix web']);
   assert.equal(built.asked('lockf').length, 1);
   assert.match(built.asked('lockf')[0], /^lockf -k \/tmp\/svrngs-gate\.lock bash -c /);

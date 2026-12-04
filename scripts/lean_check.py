@@ -14,20 +14,24 @@
    refuses any other, and no source there exempts code from it but one
    function in each of `UNSAFE_HOMES`, libproc's read of sockets (DESIGN §5).
 4. Lines of code — not blank, not a comment, not a test — stay under the
-   caps `BUDGET` holds below, their one home (#197), scripts included. The
-   budget counts the product: apps/, installed packages (any
-   node_modules/), demo/runs/ and the pictures' generators
+   caps `BUDGET` holds below, their one home (#197). The budget counts the
+   source we maintain that ships, or that builds and releases it, wherever it
+   lives and whatever it is written in (`MAKES_RELEASE` and `shipped`, below):
+   apps/'s example apps, the check's tooling in scripts/, installed packages
+   (any node_modules/), demo/runs/ and the pictures' generators
    (docs/diagrams/src/, docs/brand/src/) apart. A recorded run's driver is what ran,
    kept byte for byte so its data reads against it (ralph/REVIEW_FINDINGS.md
-   #61), and no check runs one; code elsewhere under demo/ counts.
+   #61); code elsewhere under demo/ counts.
 """
+import ast
+import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 TEST_FILE = re.compile(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$")
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
+ROOT = Path(sys.argv[1]) if sys.argv[1:] and not sys.argv[1].startswith("--") else Path(__file__).resolve().parent.parent
 FOREIGN = re.compile(r'^name = "(commonwealth-[\w-]+|sovereign-[\w-]+|oicp-[\w-]+|kernel-types|oplog(-types)?|corpus-engine|host-kit|mesh-[\w-]+)"$', re.M)
 # The files whose one function each may allow `unsafe_code` (uid.rs `kernel`).
 UNSAFE_HOMES = {"crates/svrngs-node/src/uid.rs"}
@@ -1742,16 +1746,57 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # outside the feed's files (the four `economize:` commits before 842de232).
 # Merged after the release candidate's fixes: non-JavaScript 32,448 ->
 # 32,459, the cap one past.
+# The operator, 2026-12-04: the budget counts the source we maintain that
+# ships, or that builds and releases it, wherever it lives (`shipped`,
+# MAKES_RELEASE, above), so no room is new. Against the rule before it, all
+# code but JavaScript 32,459 -> 40,039: Keeper +5,345 and Give with its fold
+# +2,535 (apps/, which the release builds); the page's and home page's HTML
+# +76 and CSS +140; Windows's PowerShell, its login and its installer, +76;
+# the Arch package +92; the check's tooling in scripts/ out, with release.sh
+# taking out what doesn't ship and lean_check.py now making the release, -684
+# net. JavaScript 9,293 -> 9,636: Give's page +483, the tooling's -140. Each
+# cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 32460,
+    ".": 40040,
 
-    "js": 9294,
+    "js": 9637,
 
     "swift": 1,
 }
 CODE = {".rs", ".ts", ".py", ".sh"}
+# What is counted is the source we maintain that ships, or that builds and
+# releases what ships (the operator, 2026-12-04: "if we maintain the source
+# and it ships that's what feels countable", "or it allows us to ship"),
+# wherever it lives and whatever it is written in:
+# - each package the release builds (build-release.sh's `-p` names) and every
+#   path dependency it is built with, so Keeper and Give count though they
+#   sit in apps/;
+# - each file a shipped package bundles into its binary (`include_str!`,
+#   `include_bytes!`), whatever its folder;
+# - the page, the installers and the packages' files, in SHIPPED_KINDS too;
+# - MAKES_RELEASE and every file under scripts/ they name or import, followed
+#   to the end.
+# Not counted: tests; the rest of scripts/, the check's tooling; apps/'s
+# example apps, which the community may take on and which never ship; words
+# (.md, .txt); a file built from counted source (GENERATED). The line is held
+# where it could slip ("as long as we can trace with certainty that no agent
+# will use [it] as a backdoor for product code"): no product line, manifest or
+# build script names scripts/; a release script finds no other by its own
+# place, only from the root (`backdoors`); and release.sh build takes every
+# file of scripts/ and apps/ that neither ships nor makes the release out of
+# the tree it builds (`--unshipped` lists them), so a build that reaches one
+# fails.
+MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
+# What a shipped place holds besides CODE and JavaScript: markup, styles,
+# Windows's scripts, a container card, units and the Arch package's script.
+SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
+SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
+# A shipped file built from counted source, so not counted twice: the file,
+# and what it is built from, whose check holds it to that source.
+BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
+GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)"}
 # Each rung as a person reads it; the keys above stay paths, as this file's
 # history names them (the operator, 2026-11-09: "can we do better than
 # whatever `.` means?").
@@ -1773,23 +1818,154 @@ def files(base):
     return (ROOT / p for p in r.stdout.decode().split("\0") if p)
 
 
-def code_lines(base, kinds=CODE):
-    n = 0
+def code(text, suffix=""):
+    """The lines of code: not blank, not a comment."""
+    if suffix in BLOCK_COMMENTS:
+        start, end = BLOCK_COMMENTS[suffix]
+        text = re.sub(re.escape(start) + ".*?" + re.escape(end), "", text, flags=re.S)
+    return [s for s in map(str.strip, text.splitlines()) if s and not s.startswith(("//", "#", "/*", "*"))]
+
+
+def release_scripts():
+    """MAKES_RELEASE and each file under scripts/ they name, or import beside
+    them, followed to the end."""
+    found, todo = set(), list(MAKES_RELEASE)
+    while todo:
+        rel = todo.pop()
+        if rel in found or not (ROOT / rel).is_file():
+            continue
+        found.add(rel)
+        for line in code((ROOT / rel).read_text(errors="replace")):
+            todo += re.findall(r"scripts/[\w./-]*\w", line)
+            if rel.endswith(".py"):
+                todo += [f"scripts/{m}.py" for m in re.findall(r"^(?:from|import)\s+(\w+)", line)]
+    return found
+
+
+def shipped():
+    """The release's packages and the path dependencies they build with, as
+    their directories, and the files their sources bundle; None when what the
+    release builds can't be read."""
+    manifest = (ROOT / "Cargo.toml").read_text()
+    names = {n for line in code((ROOT / "scripts/build-release.sh").read_text())
+             for n in re.findall(r"(?:^|\s)-p\s+([\w-]+)", line)}
+    members = re.search(r"^members\s*=\s*\[(.*?)\]", manifest, re.M | re.S)
+    named = {}
+    for d in re.findall(r'"([^"]+)"', members[1] if members else ""):
+        if (m := re.search(r'^name\s*=\s*"([\w-]+)"', (ROOT / d / "Cargo.toml").read_text(), re.M)):
+            named[m[1]] = ROOT / d
+    if not names or names - named.keys():
+        return None
+    workspace = dict(re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=\s*"([^"]+)"', manifest, re.M))
+    dirs, todo = set(), [named[n] for n in names]
+    while todo:
+        d = todo.pop().resolve()
+        if d in dirs or not (d / "Cargo.toml").is_file():
+            continue
+        dirs.add(d)
+        built = re.split(r"^\[(?:target\.[^\]]*\.)?dev-dependencies\][^\[]*", (d / "Cargo.toml").read_text(), flags=re.M)
+        for part in built:
+            todo += [d / p for p in re.findall(r'^[\w-]+\s*=\s*\{[^}\n]*\bpath\s*=\s*"([^"]+)"', part, re.M)]
+            todo += [ROOT / workspace[w] for w in re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bworkspace\s*=\s*true', part, re.M)
+                     if w in workspace]
+    places = tuple(sorted(f"{d.relative_to(ROOT).as_posix()}/" for d in dirs))
+    bundled = set()
+    for f in files(ROOT):
+        rel = f.relative_to(ROOT).as_posix()
+        if f.suffix == ".rs" and rel.startswith(places) and not TEST_FILE.search(rel) and "/tests/" not in rel:
+            for m in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', f.read_text(errors="replace")):
+                target = (f.parent / m).resolve()
+                if target.is_relative_to(ROOT):
+                    bundled.add(target.relative_to(ROOT).as_posix())
+    return places, bundled
+
+
+def counted(base, kinds=CODE):
+    """Each counted file under base, as (its path, its lines of code)."""
+    scripts = release_scripts()
+    places, bundled = shipped() or ((), set())
+    apps = tuple(p for p in places if p.startswith("apps/"))
     for f in files(base):
         rel = f.relative_to(ROOT).as_posix()
-        if (f.suffix not in kinds or not f.is_file() or "/tests/" in f"/{rel}"
-                or "/node_modules/" in f"/{rel}"
+        ships = rel in bundled or rel.startswith((*SHIPPED_PLACES, *apps))
+        kind = f.suffix in kinds or (kinds is CODE and ships and (f.suffix in SHIPPED_KINDS or f.name == "PKGBUILD"))
+        if (not kind or not f.is_file() or "/tests/" in f"/{rel}" or "/fixtures/" in f"/{rel}"
+                or "/node_modules/" in f"/{rel}" or rel in GENERATED
                 # Preact's and htm's type declarations, vendored for `types`
                 # and never served (ralph/next/js/CHARTER.md, "Answered" 3).
                 or (rel.startswith("web/vendor/") and rel.endswith(".d.ts"))
-                or rel.startswith(("apps/", "target/", "demo/runs/", "docs/diagrams/src/", "docs/brand/src/"))
+                or (rel.startswith("apps/") and not ships)
+                or (rel.startswith("scripts/") and rel not in scripts)
+                or rel.startswith(("target/", "demo/runs/", "docs/diagrams/src/", "docs/brand/src/"))
                 or re.search(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$|\.test\.m?js$", rel)):
             continue
-        for line in f.read_text(errors="replace").splitlines():
-            s = line.strip()
-            if s and not s.startswith(("//", "#", "/*", "*")):
-                n += 1
-    return n
+        yield rel, code(f.read_text(errors="replace"), f.suffix)
+
+
+def code_lines(base, kinds=CODE):
+    return sum(len(lines) for _, lines in counted(base, kinds))
+
+
+def unshipped():
+    """The files of scripts/ and apps/ that neither ship nor make the release."""
+    scripts, (places, bundled) = release_scripts(), shipped()
+    apps = tuple(p for p in places if p.startswith("apps/"))
+    return sorted(rel for f in files(ROOT) if (rel := f.relative_to(ROOT).as_posix()).startswith(("scripts/", "apps/"))
+                  and rel not in scripts and rel not in bundled and not rel.startswith(apps))
+
+
+def tooling():
+    """The lines of the check's tooling: scripts/ that doesn't make the release."""
+    return sum(len(code((ROOT / r).read_text(errors="replace"))) for r in (unshipped() if shipped() else ())
+               if r.startswith("scripts/") and Path(r).suffix in CODE | RUNG_KINDS["js"] and "/tests/" not in r)
+
+
+def backdoors():
+    """Product code drawing on scripts/ outside the count, and a release
+    script finding another by its own place."""
+    if shipped() is None:
+        yield "what the release builds can't be read (build-release.sh's -p names, each a workspace member): fix them, so what ships is counted"
+        return
+    apps = tuple(p for p in shipped()[0] if p.startswith("apps/"))
+    product = [*counted(ROOT, CODE | RUNG_KINDS["js"])]
+    # A package.json's description is words; every other field npm may run.
+    said = lambda f: json.dumps({k: v for k, v in json.loads(f.read_text()).items() if k != "description"}) \
+        if f.name == "package.json" else f.read_text(errors="replace")
+    product += [(rel, code(said(f))) for f in files(ROOT)
+                if f.name in ("Cargo.toml", "package.json", "build.rs") and f.is_file()
+                and (rel := f.relative_to(ROOT).as_posix()).startswith(("Cargo.toml", *SHIPPED_PLACES, *apps))]
+    for rel, lines in product:
+        if not rel.startswith("scripts/") and any("scripts/" in s for s in lines):
+            yield f"{rel} names scripts/, which the budget counts only as making the release: put the code where it ships"
+    for rel in sorted(release_scripts()):
+        if (place := found_by_place(rel)):
+            yield f"{rel} finds code by its own place ({place[:60]}): name it from the root, scripts/<file>, so the budget follows it"
+
+
+def found_by_place(rel):
+    """What in a release script finds other code by the script's own place,
+    not from the root: a shell script's `dirname "$0"` but in `cd` to the
+    root, `${0%...}` or BASH_SOURCE; a JavaScript one's import.meta or __dirname; a Python one's `__file__` but as the root, or importlib, runpy,
+    `__import__`, `exec` and `eval`, read from its syntax, not its words."""
+    text = (ROOT / rel).read_text(errors="replace")
+    if rel.endswith(".py"):
+        tree = ast.parse(text)
+        root = "Path(__file__).resolve().parent.parent"
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Import) and any(a.name.split(".")[0] in ("importlib", "runpy") for a in node.names)
+                    or isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in ("importlib", "runpy")
+                    or isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id in ("__import__", "exec", "eval")):
+                return ast.unparse(node)
+        files_ = sum(isinstance(n, ast.Name) and n.id == "__file__" for n in ast.walk(tree))
+        if files_ > sum(ast.unparse(n) == root for n in ast.walk(tree) if isinstance(n, ast.Attribute)):
+            return "__file__"
+        return None
+    for s in code(text):
+        if (re.search(r'BASH_SOURCE|dirname\s+(--\s+)?"?\$\{?0\b|\$\{0[%#]|import\.meta|__dirname', s)
+                and s != 'cd "$(dirname "$0")/.."'):
+            return s
+    return None
 
 
 def process_signals(paths):
@@ -1860,15 +2036,22 @@ def main():
         found = len(EXEMPT.findall(f.read_text(errors="replace")))
         if found > (rel in UNSAFE_HOMES):
             broken.append(f"{rel} exempts code from `unsafe_code`: svrngs's `unsafe` is one function in each of {sorted(UNSAFE_HOMES)} (DESIGN §5); write this safe")
-    print("Lines of code, tests and apps/ not counted, and the most each may have:")
+    broken.extend(backdoors())
+    print("Lines of code that ship or make the release, and the most each may have:")
     for rung, cap in BUDGET.items():
         n = code_lines(ROOT, RUNG_KINDS[rung]) if rung in RUNG_KINDS else code_lines(ROOT / rung)
         print(f"  {LABEL[rung]:<24} {n:>7,}   most {cap - 1:>7,}")
         if n >= cap:
             broken.append(f"{LABEL[rung]} has {n:,} lines of code, over the {cap - 1:,} it may have: raised only by the operator, with the reason in the commit")
+    print(f"  {"the check's tooling":<24} {tooling():>7,}   not counted (scripts/, apart from what makes the release)")
     for b in broken: print(f"BROKEN  {b}")
     return 1 if broken else 0
 
 
 if __name__ == "__main__":
+    if "--unshipped" in sys.argv:
+        if shipped() is None:
+            sys.exit("lean_check: what the release builds can't be read (build-release.sh's -p names)")
+        print("\n".join(unshipped()))
+        sys.exit(0)
     sys.exit(main())
