@@ -803,7 +803,12 @@ impl Keeper {
     /// so what the app writes up to its stop is in the copy the next keeper
     /// starts from. A step before the move is written that fails is said,
     /// the app started again here from its own volumes if it was stopped,
-    /// and lent again, and the move tried again after [`RETRY`].
+    /// and lent again, and the move tried again after [`RETRY`]. A write
+    /// of the move that fails may have reached the record all the same, its
+    /// answer lost: the record's fold says whether this computer keeps it
+    /// still, and only then is it started again here. Its last copy is
+    /// written down as the state held here before the move is written, so
+    /// back after a crash, the move standing, nothing is copied as had.
     fn hand(&mut self, me: &str, app: &str, k: &Keeping, now: u64) {
         let Some((yes, r)) = k.offer.clone().zip(self.running.get(app).cloned()) else {
             return tracing::debug!(app, "keep: no yes, or not kept here, so not moved");
@@ -839,9 +844,26 @@ impl Keeper {
             Ok(last) => last,
             Err(why) => return failed(self, true, format!("its last copy was not taken: {why}")),
         };
+        let held = self.held_at(app);
+        if let Err(why) = write_held(&held, &r.group, &k.act, true) {
+            return failed(self, true, format!("its last copy was not written down here: {why}"));
+        }
         let moved = json!({ "kind": "moved", "app": app, "card": k.card, "over": k.act, "from": from, "sum": sum });
         if let Err(why) = self.record.write(&r.group, moved) {
-            return failed(self, true, format!("the move was not written: {why}"));
+            let acts = self.record.acts(&r.group);
+            let stays = acts.map(|acts| give_fold::fold(&acts).apps.get(app).is_some_and(|now| now.act == k.act));
+            tracing::debug!(app, %why, ?stays, "keep: the move's write failed: whether this computer keeps it still");
+            match stays {
+                Ok(true) => return failed(self, true, format!("the move was not written: {why}")),
+                Ok(false) => tracing::debug!(app, "keep: the move was written, its answer lost"),
+                Err(read) => {
+                    // Stopped and unlent: the next round's fold starts it
+                    // again here only if it keeps it still (`plan`, `start`).
+                    eprintln!("give: whether {app}'s move was written can't be read yet: {read}");
+                    self.failed.insert(app.into(), (yes.act.clone(), now));
+                    return drop(self.running.remove(app));
+                }
+            }
         }
         tracing::debug!(
             app,
@@ -851,7 +873,7 @@ impl Keeper {
             "keep: stopped, and moved from its last copy"
         );
         self.running.remove(app);
-        match remove(&self.held_at(app)) {
+        match remove(&held) {
             Ok(()) => println!("Moved {app} to {}’s computer, from its last copy.", yes.person),
             Err(why) => eprintln!("give: {app} moved: {why}"),
         }
@@ -863,6 +885,7 @@ impl Keeper {
     fn again(&self, app: &str, r: &Running, stopped: bool) -> Result<(), StartError> {
         let (card, run) = (self.card(app)?, self.run(app)?);
         if stopped {
+            write_held(&self.held_at(app), &r.group, &r.act, false)?;
             run.stop()?;
             run.start(r.at, &Agreed::to(&card.asks))?;
             run.wait_healthy()?;

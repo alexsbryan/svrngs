@@ -543,7 +543,7 @@ impl give::lend::Runs for Lends {
 /// computer gives it: one log, written by any of them, each act stamped at
 /// the clock the test set, or, none set, at its place in the log.
 #[derive(Debug, Default)]
-pub struct Record(Mutex<(Vec<Value>, Vec<String>)>, Mutex<Option<i64>>);
+pub struct Record(Mutex<(Vec<Value>, Vec<String>, bool)>, Mutex<Option<i64>>);
 
 /// A computer by its key, its person and their key.
 pub type Who = (&'static str, &'static str, &'static str);
@@ -584,7 +584,15 @@ impl Record {
     /// A write of each of `kinds` answered 500 from now, as a record that
     /// could not write it.
     pub fn refuse(&self, kinds: &[&str]) {
-        self.0.lock().unwrap().1 = kinds.iter().map(|k| k.to_string()).collect();
+        let mut log = self.0.lock().unwrap();
+        (log.1, log.2) = (kinds.iter().map(|k| k.to_string()).collect(), false);
+    }
+
+    /// A write of each of `kinds` written from now, and answered 500, as
+    /// a record whose answer was lost after it wrote it.
+    pub fn lose(&self, kinds: &[&str]) {
+        self.refuse(kinds);
+        self.0.lock().unwrap().2 = true;
     }
 
     /// Give's fold of the record now.
@@ -647,13 +655,17 @@ impl give::record::Answers for Computer {
                 json!({ "ops": ops })
             }
             ("/v1/rail/append?namespace=g1", Some(body)) => {
-                if log.1.iter().any(|k| body["payload"]["kind"] == k.as_str()) {
+                let fails = log.1.iter().any(|k| body["payload"]["kind"] == k.as_str());
+                if fails && !log.2 {
                     return Ok((500, json!({ "error": "the record could not be written" }).to_string()));
                 }
                 let id = format!("op{}", log.0.len() + 1);
                 let ts = self.record.stamp(log.0.len());
                 let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": body["payload"] });
                 log.0.push(op);
+                if fails {
+                    return Ok((500, json!({ "error": "the answer was lost" }).to_string()));
+                }
                 json!({ "id": id })
             }
             _ => return Ok((404, json!({ "error": route }).to_string())),

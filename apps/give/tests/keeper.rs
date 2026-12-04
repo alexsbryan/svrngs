@@ -625,6 +625,48 @@ fn a_move_that_fails_starts_the_app_again_where_it_was() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A move written whose answer is lost is a move: Cy's computer, its
+/// record answering 500 after it wrote the move, starts and lends the app
+/// no more, and back after a crash it copies nothing as it had it, since
+/// its last copy is the move's. Bo's computer starts it from that copy.
+#[test]
+fn a_move_written_whose_answer_is_lost_hands_the_app_on() {
+    let (root, card) = (root("move-lost"), standin());
+    let record = Arc::new(fake::Record::default());
+    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
+    let mut now = T0;
+    cy.round(now);
+    bo.round(now);
+    let started = record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let offer = record.act(
+        CY,
+        json!({ "kind": "offered", "app": "standin", "over": started, "to": "b1" }),
+    );
+    record.act(
+        BO,
+        json!({ "kind": "accepted", "app": "standin", "offer": offer, "agreed": true }),
+    );
+    record.lose(&["give/moved"]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let moved = record.of("moved", "a1").pop().expect("the move is written");
+    assert!(!cy.runs(), "not started again here");
+    assert_eq!(cy.lends.shares().len(), 1, "nor lent again: {:?}", cy.lends.asked());
+
+    record.refuse(&[]);
+    cy.restarted();
+    cy.rounds(&mut now, 2, give::keep::RETRY.as_secs());
+    assert!(!cy.runs() && cy.lends.shares().len() == 1, "{:?}", cy.lends.asked());
+    assert!(cy.had().is_empty(), "its last copy is the move's: {:?}", cy.had());
+    carry(&cy, &bo, moved["payload"]["from"].as_str().unwrap(), true);
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(bo.runs() && bo.lends.shares().len() == 1, "bo's computer keeps it");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The keeper is gone, then back (give-app-takeover; GIVE.md §3 scenes 4
 /// and 5). Cy's computer keeps the stand-in, copying it each interval, and
 /// loses power. Bo's takes it over from Cy's newest copy, which does not
