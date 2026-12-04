@@ -19,6 +19,13 @@ use alloc::vec::Vec;
 
 use crate::*;
 
+/// The authority's wire types only tests name, beside the ones it reads
+/// (`authority/sources.rs`).
+pub type PeopleSnapshot = eudoxia_community::PeopleSnapshot<OpId, Person>;
+pub type OfficeDispute = eudoxia_community::OfficeDispute<OpId>;
+pub type RecoveryChoice = eudoxia_community::RecoveryChoice<OpId, Person>;
+pub type OfficeConflict = eudoxia_community::OfficeConflict<OpId>;
+
 pub const NS: &str = "house-things";
 
 pub fn key(seed: u8) -> SigningKey {
