@@ -15,9 +15,14 @@
 // there. The signed site is v1.11.2's own sums and signature
 // (crates/svrngs-node/tests/fixtures/).
 //
+// Each commit of the fixture is noted as passing the whole check on macOS
+// and on Linux, as scripts/verdicts.py notes it, which build asks for.
+//
 // Planted, each watched failing: the default commit taken as HEAD, or as the
 // last to change Cargo.toml; the build scripts run from the checkout, not
 // the release tree; the build run without the gate lock; target/debug kept;
+// a commit with no whole check from macOS and Linux built, or one with a
+// failed step, or a step neither could judge;
 // the tree's own changes not refused; state that is missing not refused; a
 // tag that exists or a commit not on origin/main not refused; an argument
 // after sign taken; the signature's check removed (the unsigned site and
@@ -46,6 +51,7 @@ const READ = [
   'scripts/release.sh',
   'scripts/relay-answers.sh',
   'scripts/interface_check.py',
+  'scripts/verdicts.py',
   'svrngs-release-key.asc',
   'crates/svrngs/src/cli.rs',
   'web/install.sh',
@@ -140,6 +146,15 @@ function fixture(t) {
   execFileSync('git', ['init', '-q', '--bare', join(at, 'origin.git')], { env });
   git('remote', 'add', 'origin', join(at, 'origin.git'));
   git('push', '-q', 'origin', 'main');
+  // A whole check that passed on each system, noted on `commit`.
+  const checked = (commit, ...lines) => {
+    lines = lines.length
+      ? lines
+      : ['macOS mac', 'Linux box'].map((s) => `${s} 2026-12-04T00:00:00Z exit 0`);
+    for (const line of lines) git('notes', '--ref', 'checks', 'append', '-m', line, commit);
+  };
+  checked(prepare);
+  checked(after);
   mkdirSync(join(at, 'bin'));
   mkdirSync(join(at, 'gpg'), { mode: 0o700 });
   for (const [name, body] of Object.entries(STANDS_IN)) {
@@ -152,6 +167,7 @@ function fixture(t) {
     work,
     git,
     put,
+    checked,
     prepare,
     after,
     env,
@@ -203,6 +219,42 @@ test('build refuses a release tree with changes of its own, and builds nothing',
   assert.match(said.stderr, new RegExp(`git -C ${f.work} status`));
   assert.deepEqual(said.asked('lockf'), []);
   assert.equal(f.git('-C', f.work, 'rev-parse', 'HEAD'), f.prepare);
+});
+
+test('build refuses a commit with no passing whole check from macOS and from Linux, and builds nothing', (t) => {
+  const f = fixture(t);
+  const refused = (because) => {
+    const said = f.release('build');
+    assert.equal(said.status, 1, said.stderr);
+    assert.match(said.stderr, because);
+    assert.match(
+      said.stderr,
+      /has not passed the whole check on both systems, as above, so nothing was built/,
+    );
+    assert.deepEqual(said.asked('lockf'), []);
+    assert.ok(!existsSync(f.work));
+  };
+  f.git('notes', '--ref', 'checks', 'remove', f.prepare);
+  refused(
+    /no whole check from macOS that exited 0: run check\.sh in scripts\/, with no arguments, on a Mac/,
+  );
+  f.checked(f.prepare, 'macOS mac 2026-12-04T00:00:00Z exit 0; could-not-judge internet');
+  refused(/no whole check from Linux that exited 0: run the gate image/);
+  f.checked(f.prepare, 'Linux box 2026-12-04T00:00:00Z exit 1; failed browser');
+  refused(/no whole check from Linux that exited 0/);
+  f.checked(f.prepare, 'Linux box 2026-12-04T01:00:00Z exit 0; could-not-judge internet');
+  refused(/could judge neither of internet/);
+  // Fetched from the gate image's clone to a ref of its own.
+  f.git(
+    'notes',
+    '--ref',
+    'checks-box',
+    'append',
+    '-m',
+    'Linux box 2026-12-04T02:00:00Z exit 0',
+    f.prepare,
+  );
+  assert.equal(f.release('build').status, 0);
 });
 
 test('Windows release setup and update use the executable from the verified run for this commit', (t) => {
@@ -275,6 +327,7 @@ test('sign refuses a commit not on origin/main, and tags nothing', (t) => {
   const f = fixture(t);
   f.put('Cargo.toml', '[workspace.package]\nversion = "1.0.1"\n');
   f.git('commit', '-q', '-am', 'prepare V1.0.1, not pushed');
+  f.checked(f.git('rev-parse', 'HEAD'));
   assert.equal(f.release('build').status, 0);
   const said = f.release('sign');
   assert.equal(said.status, 1, said.stderr);

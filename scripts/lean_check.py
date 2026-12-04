@@ -1756,10 +1756,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # taking out what doesn't ship and lean_check.py now making the release, -684
 # net. JavaScript 9,293 -> 9,636: Give's page +483, the tooling's -140. Each
 # cap one past.
+# The operator, 2026-12-04 ("Yes to the release refusal"): release.sh build
+# refuses a commit without a passing whole check from macOS and Linux, its
+# judge scripts/verdicts.py, now a release script: 40,039 -> 40,080, +41,
+# verdicts.py's 40 and release.sh's one. The pass before asking kept
+# scoreboard.py (73) and, through check.sh, every step's script out of
+# the closure, and cut 5 in verdicts.py; what is left is the note's form,
+# writer and judge, one home the check and the release share. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40040,
+    ".": 40081,
 
     "js": 9637,
 

@@ -6,6 +6,12 @@
 #   scripts/release.sh sign     signs it with the release key's passphrase, then makes the GitHub release
 #   scripts/release.sh page     publishes the signed page
 #
+# Before them, in this order (DESIGN §7): the release's RELEASES.md section
+# and the commit that sets its version; that commit pushed; then the whole
+# scripts/check.sh on it on a Mac and in Linux's gate image, each of which
+# notes its verdict on the commit (scripts/verdicts.py); then build, which
+# refuses a commit whose notes lack a pass from both.
+#
 # What it publishes is the page where a group's link opens it: the page at
 # https://<host>/ and every app at https://<label>.<host>/ (DESIGN §7), the
 # same files at the root of every name under the host, so the host needs no
@@ -22,7 +28,11 @@
 # build builds the commit that set Cargo.toml's version, the release's
 # prepare commit, though main has moved on (9be0fcc7 for V1.13.2, with main
 # past it, on 2026-11-21); `build <commit>` builds another. The tag is that
-# commit's own version. It checks the commit out in one worktree kept from
+# commit's own version. It builds only a commit whose notes, every
+# refs/notes/checks* ref's, hold a whole check from macOS and one from Linux
+# that exited 0, no step left unjudged by both (`verdicts.py judge`): a
+# release is its commit, so its commit is the one checked whole, not an
+# earlier one. It checks the commit out in one worktree kept from
 # release to release, ../svrngs-release beside this checkout, so cargo's
 # release targets stay warm. A tree with changes of its own is refused, so
 # a build is only its commit's. Then web/node_modules from the lock (npm
@@ -102,6 +112,7 @@ build() {
   COMMIT="$(git rev-parse --quiet --verify "${1:-$(git log -1 --format=%H -G"^version = \"$(version HEAD)\"\$" -- Cargo.toml)}^{commit}")" \
     || stop "${1:-the commit that set version $(version HEAD)} is not a commit here, so nothing was built. Name one this checkout has: scripts/release.sh build <commit>"
   TAG="v$(version "$COMMIT")" SITE="$WORK/target/release-site" LOG="$WORK/target/release.log"
+  python3 -I scripts/verdicts.py judge "$COMMIT" >&2 || stop "$TAG at ${COMMIT:0:8} has not passed the whole check on both systems, as above, so nothing was built"
   [ -e "$WORK" ] || git worktree add --quiet --detach "$WORK" "$COMMIT"
   [ -z "$(git -C "$WORK" status --porcelain)" ] || stop "$WORK, where releases are built, has changes of its own, so a build there would not be ${COMMIT:0:8}'s alone. See them with git -C $WORK status; keep what you need elsewhere, then git -C $WORK stash --include-untracked and build again"
   git -C "$WORK" checkout --quiet --detach "$COMMIT"

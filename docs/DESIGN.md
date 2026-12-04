@@ -3522,7 +3522,11 @@ release's signature (`scripts/release.sh`):
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
    that commit's own build scripts under the gate lock, in one worktree kept
-   from release to release, `../svrngs-release`. It refuses a tree with
+   from release to release, `../svrngs-release`. It refuses a commit whose
+   notes (every `refs/notes/checks*`) hold no whole check from macOS and
+   none from Linux that exited 0, or whose two could each judge only what
+   the other could not judge either, naming what is missing and the command
+   that makes it. It refuses a tree with
    changes of its own, deploys nothing, and saves the tag, commit and site
    the next two read;
 2. `scripts/release.sh sign`, the operator's, refuses a commit not on

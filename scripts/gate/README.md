@@ -102,15 +102,17 @@ The build takes about 10 minutes, once. Each flag is for a reason:
 A whole run on a commit with no tracked file changed notes its verdict on
 that commit, in the clone at `/work`: a line under `refs/notes/checks`
 with the system, the host, its start, its exit and each step it did not
-pass (`scripts/verdicts.py`). A release's commit is checked here as on a
-Mac, so the note goes to the Mac's checkout, a ref of this clone's own:
+pass (`scripts/verdicts.py`). `scripts/release.sh build` builds a commit
+only with a whole check from macOS and from Linux that exited 0 in its
+notes, so a release's commit is checked here as on a Mac, and the note
+goes to the Mac's checkout, a ref of this clone's own:
 
     git fetch <this clone> refs/notes/checks:refs/notes/checks-<its name>
 
 `<this clone>` is a path or an ssh address (`host:path/to/clone`), and
 `<its name>` the computer's, such as `fedora`. The Mac's own note is
-`refs/notes/checks`; `python3 scripts/verdicts.py judge <commit>` reads
-every `refs/notes/checks*` and says whether they hold a pass from both.
+`refs/notes/checks`; build reads every `refs/notes/checks*`, and
+`python3 scripts/verdicts.py judge <commit>` says what it reads there.
 
 ## Why a container
 
