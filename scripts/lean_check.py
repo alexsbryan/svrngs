@@ -1731,10 +1731,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # candidate's fixes (2026-12-03). The core 3,571 and non-JavaScript 32,444,
 # each cap one past. JavaScript lowered to where the resolver's fix left it,
 # 9,293, the cap one past.
+# A grant the last release made of a Quadlet container stands once (job.rs
+# `hashes`, door/bound.rs `renewed`): +4 to all code but JavaScript, from
+# the same pool. Non-JavaScript 32,448, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 32445,
+    ".": 32449,
 
     "js": 9294,
 

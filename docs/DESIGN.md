@@ -480,17 +480,19 @@ the user manager's runtime folder is hashed with it; the system's under
 never granted or renewed, as a transient unit, one whose files its manager
 has not read since they changed, and one with no file of its person's
 never are. Hashing the generated unit costs this: a lend of a Quadlet
-container that an older svrngs granted is asked once after the update,
-and again when an update of Podman words the command it generates
-differently. The approval binds what runs, not how much of the
+container is asked again when an update of Podman words the command it
+generates differently. The approval binds what runs, not how much of the
 computer it may take: the hash leaves out the six lines svrngs-keeper adds
 to a unit for a program's rules (`job::Added`: its slice, what goes first
 when memory is short, its most cores and memory), each only where it
 stands as a setting of its own, joined to no line above it by systemd's
 reading or Podman's, and where no earlier line of its file sets the same
 key (`job::runs`), so a rule set or changed asks nothing again and one of
-the six never takes the place of a line its person wrote above it. A grant an older svrngs made, a hash of those files
-whole, stands while they are as they were (`job::Now::grants`). A program
+the six never takes the place of a line its person wrote above it. A grant the last release made, a hash of the files under
+`~/.config` whole (a Quadlet container's source without its generated
+unit), stands while they are as they were (`job::Now::grants`), once: the
+renewal it lets through writes the grant made now in its place, so a lend
+approved before an update is renewed after it with nothing asked. A program
 kept by an older build is brought under those rules when svrngs starts:
 once each start, waiting on nothing, it asks svrngs-keeper to write every
 kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;

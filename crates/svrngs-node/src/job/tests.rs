@@ -25,7 +25,7 @@ const SIX: [(&str, Added); 6] = [
 /// `body`'s two hashes, as the one file of a unit: as a grant covers it,
 /// and whole.
 fn hash(body: &str) -> (String, String) {
-    hashes(&[(PATH.into(), body.into())])
+    hashes(&[(PATH.into(), body.into())], CONFIG)
 }
 
 /// [`UNIT`] with `line` on a line of its own after `Nice=10`, where Keeper
@@ -82,9 +82,10 @@ fn each_of_keeper_s_six_lines_is_left_out_and_a_unit_with_none_hashes_as_it_did(
         "the last, unended"
     );
     // Each file's own path and length are hashed with it.
-    let other = hashes(&[("/home/sam/.config/x.conf".into(), UNIT.into())]);
+    let other = hashes(&[("/home/sam/.config/x.conf".into(), UNIT.into())], CONFIG);
     assert_ne!(other.0, then, "the same body at another path");
-    let two = |a: &str, b: &str| hashes(&[(PATH.into(), a.into()), (PATH.into(), b.into())]).0;
+    let two =
+        |a: &str, b: &str| hashes(&[(PATH.into(), a.into()), (PATH.into(), b.into())], CONFIG).0;
     assert_ne!(two("ab", "c"), two("a", "bc"), "where one file ends");
 }
 
@@ -411,7 +412,7 @@ fn a_unit_the_last_release_wrote_is_granted_as_it_was_once_this_build_renders_it
                 files,
             };
             let granted = grant(before(&path, then));
-            let (files, whole) = hashes(&[(path.clone(), text.into_bytes())]);
+            let (files, whole) = hashes(&[(path.clone(), text.into_bytes())], CONFIG);
             assert_eq!(files, granted.files, "{path} under {rules:?}");
             assert_ne!(whole, granted.files, "{path}: whole, it is another file");
             let now = Now {
@@ -568,22 +569,26 @@ fn a_path_systemd_prints_in_quotes_is_one_path_never_skipped_and_never_split() {
 }
 
 /// **A unit generated from a file of its person's is granted by that
-/// file and by the unit systemd runs of it**: for a Quadlet container,
-/// systemd names the source under `~/.config/` and a unit its generator
-/// made in the manager's runtime folder, where a drop-in of Podman's own
-/// has already changed the command. Both are hashed, the source first,
-/// so a change in the generated unit changes the grant though the source
-/// is as it was. A grant an older svrngs made of such a unit, the hash
-/// of its source alone, is one of neither hash now, by what runs or
-/// whole: it does not stand, and its lender is asked once. And a
-/// generated unit is hashed only with a source of its person's: one
-/// with no source, with the system's, or where no runtime folder is
-/// known, refuses the unit. Planted, each watched failing: a generated
-/// unit passed over as the system's files are (it was not among the
-/// files hashed); a generated unit hashed whatever its source (one with
-/// no source was granted).
+/// file and by the unit systemd runs of it, and the last release's grant
+/// of its source alone stands**: for a Quadlet container, systemd names
+/// the source under `~/.config/`, a unit its generator made in the
+/// manager's runtime folder, where a drop-in of Podman's own has already
+/// changed the command, and a drop-in of its person's. All are hashed,
+/// the source first, so a change in the generated unit changes the grant
+/// though the source is as it was. The last release hashed the files
+/// under `~/.config/` alone (v1.17.1 job.rs `now`: `SourcePath`,
+/// `FragmentPath` and `DropInPaths` under it, in that order, whole), and
+/// a grant it made is that hash: the unit's hash as the last release made
+/// one, so it stands, while its generated unit is as it was or not. A
+/// generated unit is hashed only with a source of its person's: one with
+/// no source, with the system's, or where no runtime folder is known,
+/// refuses the unit. Planted, each watched failing: a generated unit
+/// passed over as the system's files are (it was not among the files
+/// hashed); a generated unit hashed whatever its source (one with no
+/// source was granted); the last release's hash taken over every file
+/// hashed now (the grant of its source did not stand).
 #[test]
-fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_an_older_grant_of_one_does_not_stand(
+fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_the_last_release_s_grant_of_one_stands(
 ) {
     let source = "/home/sam/.config/containers/systemd/web.container";
     let vendor = "/usr/lib/systemd/user/service.d/10-timeout-abort.conf";
@@ -612,40 +617,53 @@ fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_an_older_grant
             "no runtime folder known"
         );
     }
-    let (written, generated) = (
+    let mine = "/home/sam/.config/systemd/user/web.service.d/env.conf";
+    let (written, generated, env) = (
         "[Container]\nImage=web\n",
         "[Service]\nExecStart=/usr/bin/podman run web\n",
+        "[Service]\nEnvironment=MODE=fast\n",
     );
     let both = |generated: &str| {
         let fragment = format!("{MADE}/web.service");
-        hashes(&[
-            (source.into(), written.into()),
-            (fragment, generated.into()),
-        ])
+        let files = [
+            (source, written),
+            (fragment.as_str(), generated),
+            (mine, env),
+        ];
+        hashes(
+            &files.map(|(path, body)| (path.into(), body.into())),
+            CONFIG,
+        )
     };
     let (runs, whole) = both(generated);
-    let older = Keep {
+    let last = |path: &str, body: &str| format!("{path}\0{}\0{body}", body.len());
+    let then = Keep {
         unit: "web.service".into(),
-        files: before(source, written),
+        files: hex::encode(ring::digest::digest(
+            &ring::digest::SHA256,
+            (last(source, written) + &last(mine, env)).as_bytes(),
+        )),
     };
-    let now = Now {
+    let now = |(runs, whole): (String, String)| Now {
         keep: Keep {
             unit: "web.service".into(),
-            files: runs.clone(),
+            files: runs,
         },
-        whole: whole.clone(),
+        whole,
         scope: Scope::Cgroups([4].into()),
     };
+    assert_eq!(whole, then.files, "as the last release hashed it");
     assert!(
-        !now.grants(&older),
-        "a grant of the source alone does not stand"
+        now((runs.clone(), whole)).grants(&then),
+        "the last release's grant stands"
     );
-    assert!(now.grants(&now.keep));
     let changed = both("[Service]\nExecStart=/usr/bin/podman run --privileged web\n");
     assert_ne!(
         changed.0, runs,
         "the generated unit changed, its source as it was"
     );
+    let changed = now(changed);
+    assert!(changed.grants(&then) && !changed.grants(&now(both(generated)).keep));
 }
 
 /// **A unit whose files its manager has not read is not granted**: what
