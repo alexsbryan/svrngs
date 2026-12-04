@@ -95,10 +95,13 @@ async fn k_run_01_keep_it_running_from_the_home_page() {
     );
     let row = row(&ana, "pad").await;
     let text = row["text"].as_str().unwrap_or_default();
-    assert!(
-        text.starts_with("Run by svrngs, since "),
-        "Ana's row: {row}"
-    );
+    // launchd keeps no time an agent started, so a Mac's row says none
+    // (catalog P-01; svrngs-keeper launchd.rs `observe`).
+    let says = match cfg!(target_os = "macos") {
+        true => text == "Run by svrngs.",
+        false => text.starts_with("Run by svrngs, since "),
+    };
+    assert!(says, "Ana's row: {row}");
     assert_eq!(row["button"], "Stop pad", "{row}");
     // What the page does once Start answered (keep-running.js `carry`).
     let (status, lent) = lent_row(&ana, "pad").await;

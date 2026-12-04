@@ -16,7 +16,9 @@
 //!
 //! The computers are real ([`computer`]): each its own systemd user manager,
 //! D-Bus, cgroup, home and Podman storage, svrngs kept running in it as a
-//! person's login keeps it, in the gate image (scripts/gate). No simulator.
+//! person's login keeps it, in the gate image (scripts/gate); or, on a Mac
+//! the seat runs it on, agents of the computer's own labels in its account's
+//! real launchd ([`mac`]). No simulator.
 //! A wait guards a hang only (can-831cdf60283f): nothing passes or fails on
 //! a time load can move. Where today's code fails a scenario, the scenario
 //! says what is right and is marked a known failure (docs/CHECKS.md, "A
@@ -40,6 +42,8 @@ mod unjudged;
 mod computer;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 
 // Keep: run, verify, refuse (catalog §2.1), and what Keep's scenarios share.
 mod keep;
@@ -54,5 +58,16 @@ mod crash;
 #[test]
 #[ignore = "a process of its own: each computer's svrngs runs it as svrngs"]
 fn svrngs_here() {
+    #[cfg(target_os = "macos")]
+    mac::guard();
     as_main::main()
+}
+
+/// svrngs's login agent written by svrngs's own code, in a process of a
+/// Mac's computer's own ([`mac::keeps_svrngs_here`]).
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "a process of its own: a Mac's computer writes svrngs's login agent by it"]
+fn keeps_svrngs_here() {
+    mac::keeps_svrngs_here()
 }

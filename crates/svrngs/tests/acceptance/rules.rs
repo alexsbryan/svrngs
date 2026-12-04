@@ -9,7 +9,13 @@ use crate::computer::{Computer, Job, World};
 use crate::keep::{kept, row, words};
 
 /// The computer `name`, where it can bound a job; or none, said never-ran.
+/// A Mac bounds no program's cores or memory (svrngs-keeper rules.rs
+/// `Under::Agent`), so these are Linux's; a Mac's is K-RULE-09.
 async fn bounding(world: &World, scenario: &str, name: &str) -> Option<Computer> {
+    let why = "a Mac's launchd bounds no program's cores or memory: K-RULE-09 is a Mac's";
+    if !crate::computer::linux_judges(scenario, why) {
+        return None;
+    }
     let at = world.computer(name).await?;
     match at.cannot_bound() {
         None => Some(at),

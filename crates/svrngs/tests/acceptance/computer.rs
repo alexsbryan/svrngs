@@ -5,9 +5,9 @@
 //! presses what the home page offers, and reads what their own tools say.
 //!
 //! [`Os`] is the one boundary between the scenarios and an operating
-//! system: Linux's private systemd user manager ([`crate::linux`]) today;
-//! a Mac's launchd, with a scratch home and labels of the scenario's own,
-//! behind the same trait next. Nothing above it names systemd or launchd.
+//! system: Linux's private systemd user manager ([`crate::linux`]), and a
+//! Mac's own launchd, with a scratch home and labels of the scenario's own
+//! ([`crate::mac`]). Nothing above it names systemd or launchd.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -32,7 +32,9 @@ pub trait Os: Send + Sync {
     /// svrngs at `program`, over the data dir `root`, kept running whenever
     /// its person logs in, as `svrngs` keeps itself (login.rs `keep`), and
     /// started now as `svrngs restart` starts it. Its words go to `log`.
-    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), String>;
+    /// Where it can't be, why: never-ran, or could-not-judge where a run
+    /// was asked to start nothing (mac.rs, a dry run).
+    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), Unready>;
 
     /// Each process listening on TCP `port` on loopback, and the job it
     /// runs in, as the OS's own tool says it (`ss --cgroup`; `lsof`).
@@ -64,14 +66,15 @@ pub trait Os: Send + Sync {
     fn cannot_bound(&self) -> Option<String>;
 }
 
+/// What every computer's svrngs traces, at debug where svrngs decides
+/// what it keeps and lends (plan, home, door, uid).
+pub const TRACED: &str = "info,plan=debug,home=debug,door=debug,uid=debug,cli=debug,transport=warn";
+
 /// Why a scenario can't run here: on another system, could-not-judge
 /// (check.sh says it apart); where this system can but lacks what it needs,
 /// never-ran, with what is missing and how to get it (AGENTS.md 6).
 pub enum Unready {
-    #[cfg_attr(
-        target_os = "linux",
-        allow(dead_code, reason = "said off Linux, until a Mac's Os stands")
-    )]
+    #[cfg_attr(target_os = "linux", allow(dead_code, reason = "said off Linux"))]
     CouldNotJudge(String),
     NeverRan(String),
 }
@@ -218,8 +221,7 @@ impl Computer {
         let program = crate::as_main::installed_from(&bin, &here, crate::as_main::build_relay());
         let os = boot(scenario, home, &bin)?;
         let root = home.join(".svrngs");
-        os.keeps_svrngs(&program, &root, &home.join("svrngs.log"))
-            .map_err(Unready::NeverRan)?;
+        os.keeps_svrngs(&program, &root, &home.join("svrngs.log"))?;
         let first = PORTS.fetch_add(BLOCK, Ordering::Relaxed);
         let mut computer = Computer {
             name: name.into(),
@@ -760,9 +762,24 @@ fn boot(scenario: &str, home: &Path, bin: &Path) -> Result<Box<dyn Os>, Unready>
     Ok(Box::new(crate::linux::Linux::boot(scenario, home, bin)?))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn boot(scenario: &str, home: &Path, bin: &Path) -> Result<Box<dyn Os>, Unready> {
+    Ok(Box::new(crate::mac::Mac::boot(scenario, home, bin)?))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn boot(_: &str, _: &Path, _: &Path) -> Result<Box<dyn Os>, Unready> {
     Err(Unready::CouldNotJudge(
-        "a computer here is a systemd user manager of its own, which is Linux's: the gate image judges it (scripts/gate/README.md); a Mac's launchd tier is not built yet".into(),
+        "a computer here is a systemd user manager or a Mac's launchd, and this is neither".into(),
     ))
+}
+
+/// Whether a claim of Linux's own (systemd's bounds of a unit, its crash
+/// limit) is judged here: elsewhere it is could-not-judge, with `why`.
+pub fn linux_judges(scenario: &str, why: &str) -> bool {
+    if cfg!(target_os = "linux") {
+        return true;
+    }
+    crate::unjudged::unjudged(&format!("{scenario}: {why}"));
+    false
 }

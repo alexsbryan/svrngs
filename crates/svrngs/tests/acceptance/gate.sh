@@ -15,7 +15,7 @@ if [ -n "${SVRNGS_RUN:-}" ]; then
   exit 0
 fi
 if [ "$(uname)" != Linux ]; then
-  echo "each computer here is a systemd user manager, Linux's, and a Mac's launchd tier is not built yet: the gate image judges these" >"target/could-not-judge/${SVRNGS_STEP:-acceptance}.step"
+  echo "each computer here is a systemd user manager, Linux's: the gate image judges these; a Mac's launchd tier loads agents into its account, so the seat runs it by hand (docs/CHECKS.md, acceptance on a Mac)" >"target/could-not-judge/${SVRNGS_STEP:-acceptance}.step"
   exit 0
 fi
 cargo build --quiet --locked -p svrngs-keeper -p give || exit 1

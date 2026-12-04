@@ -11,12 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::computer::{Job, Listener, Os, Unready};
+use crate::computer::{Job, Listener, Os, Unready, TRACED};
 use crate::timing::HANG_GUARD;
-
-/// What every computer's processes trace, at debug where svrngs decides
-/// what it keeps and lends (plan, home, door, uid).
-const TRACED: &str = "info,plan=debug,home=debug,door=debug,uid=debug,cli=debug,transport=warn";
 
 pub struct Linux {
     home: PathBuf,
@@ -249,9 +245,9 @@ impl Os for Linux {
         self.env.clone()
     }
 
-    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), String> {
+    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), Unready> {
         svrngs::login::keep(&self.home, root, program)
-            .map_err(|e| format!("svrngs's login unit: {e}"))?;
+            .map_err(|e| Unready::NeverRan(format!("svrngs's login unit: {e}")))?;
         // Its words where a scenario's reader finds them, with no journal in
         // the gate: svrngs's own unit only, never a kept program's.
         let drop_in = self.home.join(".config/systemd/user/svrngs.service.d");
@@ -265,10 +261,10 @@ impl Os for Linux {
         let out = self.systemctl(&["enable", "--now", "svrngs.service"]);
         match out.status.success() {
             true => Ok(()),
-            false => Err(format!(
+            false => Err(Unready::NeverRan(format!(
                 "systemctl --user enable --now svrngs.service: {}",
                 String::from_utf8_lossy(&out.stderr)
-            )),
+            ))),
         }
     }
 
