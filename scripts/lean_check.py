@@ -1696,12 +1696,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # command's and the page's wiring and each end's trace (+20). The pass
 # before it cut 9 (RelayConfig's default, which only two tests asked). The
 # cap one past.
+# The operator's raise for the resolver's sealed store (2026-12-03, "Yes" to
+# +52 of JavaScript): the short-address resolver keeps no phrase and no
+# invitation, each sealed under a key from a pepper only its hosting holds,
+# and for one day it still reads what the resolver before it wrote (about 8
+# of the 52, which go with that reading). The pass before it found nothing
+# in the resolver's files to cut. The cap one past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
     ".": 32327,
 
-    "js": 9244,
+    "js": 9296,
 
     "swift": 1,
 }
