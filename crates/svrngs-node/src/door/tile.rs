@@ -27,7 +27,7 @@
 //! of lends is drawn ([`wear`]).
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use axum::body::{Body, Bytes};
 use axum::http::{header, Request, StatusCode};
@@ -188,6 +188,12 @@ fn kept(dir: &Path, name: &LendName) -> Option<Vec<u8>> {
     read?.ok().map(|_| bytes)
 }
 
+/// The tile the lender of the lend `name` says in its file, its program
+/// unasked: what its row on their home page renames ([`retitle`]).
+pub(crate) fn filed(dir: &Path, name: &LendName) -> Option<Tile> {
+    kept(dir, name).and_then(|bytes| read(&bytes))
+}
+
 /// Each declared lend of `offered` wears its tile ([`worn`]): its lender's
 /// file over what its program says, each program asked at once, for at
 /// most [`ANSWER_WAIT`]. Called only by a route that draws tiles, on the
@@ -229,6 +235,85 @@ async fn said(door: &Door, offered: &Offered) -> Result<Bytes, &'static str> {
     }
     let body = Limited::new(answer.into_body(), TEXT_MOST).collect().await;
     Ok(body.map_err(|_| "past 1 KiB, or cut short")?.to_bytes())
+}
+
+/// A rename its lender asked for that svrngs didn't make, said on the
+/// lend's row (home.rs `change`): what to change in the title, or why its
+/// file can't be renamed from the page; or why the lend can't be changed
+/// now, said as for any change to it.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Unrenamed {
+    #[error("A name in your groups’ lists is at most 32 characters. Shorten it, then Rename.")]
+    Long,
+    #[error("A name in your groups’ lists can’t hold a line break, a joined emoji, or a character that hides or turns text around. Take it out, then Rename.")]
+    Unshown,
+    #[error("{} isn’t a file of text svrngs can read, so renaming it here would lose what it says. Change the title in it yourself, or remove it, then Rename.", .0.display())]
+    Unread(PathBuf),
+    #[error(transparent)]
+    Lend(#[from] lend::LendError),
+}
+
+/// The lend `name` renamed by its lender, on its row on their home page
+/// (home.rs `change`), under the lend's lock, so a Stop or another change
+/// never meets it halfway ([`lend::lock_lend`]). `title`, trimmed, is held
+/// to what a title may be ([`words`], as [`of`] reads one) and refused in
+/// words that say what to change, never written to be dropped; then said in
+/// its file's `title` line, every other line kept as it was, a script's
+/// among them. An empty one takes the `title` line away, so its cell says
+/// what it did before it was renamed ([`worn`]). A file that [`written`]
+/// can't keep is refused, never replaced; a lend this computer doesn't
+/// declare is `Ok(false)`, nothing written.
+pub(crate) fn retitle(dir: &Path, name: &LendName, title: &str) -> Result<bool, Unrenamed> {
+    let title = title.trim();
+    let said = match (title.is_empty(), words(title, 32)) {
+        (true, _) => None,
+        (false, Some(title)) => Some(title),
+        (false, None) if title.chars().count() > 32 => return Err(Unrenamed::Long),
+        (false, None) => return Err(Unrenamed::Unshown),
+    };
+    tracing::debug!(target: "lend", lend = %name, ?said, "tile: its lender renames it, or takes its title away (none)");
+    let _held = lend::lock_lend(dir, name, true)?;
+    if lend::read(dir, name)?.is_none() {
+        tracing::debug!(target: "lend", lend = %name, "tile: not renamed, as this computer declares no lend by that name");
+        return Ok(false);
+    }
+    let path = lend::tile_path(dir, name);
+    let had = written(&path)?;
+    let titled = |line: &&str| line.trim().split([' ', '\t']).next() == Some("title");
+    let lines = had.trim_start_matches('\u{feff}').lines();
+    let kept = lines.filter(|line| !titled(line));
+    let mut text: String = kept.map(|line| format!("{line}\n")).collect();
+    text.extend(said.map(|title| format!("title {title}\n")));
+    let folder = path.parent().unwrap_or(dir);
+    let made = std::fs::create_dir_all(folder).map_err(|e| (folder.to_owned(), e));
+    let wrote = made.and_then(|()| crate::declared::write_whole(&path, text.as_bytes()));
+    wrote.map_err(|(path, source)| lend::LendError::Unwritable { path, source })?;
+    Ok(true)
+}
+
+/// What the tile's file at `path` says, for [`retitle`] to keep: nothing
+/// where there is none yet. Refused where what is there isn't a plain file,
+/// so a symlink or a FIFO a script keeps there is never replaced by one
+/// (`write_whole` renames over it), or isn't UTF-8 of at most
+/// [`TEXT_MOST`] bytes, so no text its lender wrote is lost to a rename.
+fn written(path: &Path) -> Result<String, Unrenamed> {
+    let plain = match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            tracing::debug!(target: "lend", path = %path.display(), "tile: no file yet, so a rename starts one");
+            return Ok(String::new());
+        }
+        found => found.is_ok_and(|kept| kept.is_file()),
+    };
+    let mut bytes = Vec::new();
+    let read = plain.then(|| {
+        let file = std::fs::File::open(path)?;
+        file.take(TEXT_MOST as u64 + 1).read_to_end(&mut bytes)
+    });
+    let read = read.and_then(Result::ok);
+    let text = read.and_then(|_| String::from_utf8(bytes).ok());
+    let text = text.filter(|text| text.len() <= TEXT_MOST);
+    tracing::debug!(target: "lend", path = %path.display(), plain, text = text.is_some(), "tile: its file, kept by a rename; or refused: not a plain file, unreadable, not UTF-8, or past 1 KiB");
+    text.ok_or_else(|| Unrenamed::Unread(path.to_owned()))
 }
 
 #[cfg(test)]

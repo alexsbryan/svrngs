@@ -495,7 +495,9 @@ title record shop
 - `title`: 1 to 32 characters, said in its cell in place of its name.
   svrngs still says whose it is, **Ana’s record shop**, and its address
   stays the same. Everywhere else svrngs names it, asking someone's yes
-  among them, it says its name and kind, as before.
+  among them, it says its name and kind, as before. Its lender can rename
+  it on their home page ([lend.md](lend.md#rename-its-cell)), which wins
+  over yours.
 
 svrngs passes over a key it doesn't know, so later keys won't break it. It
 drops a key said twice, and a value that doesn't fit, which it never cuts to

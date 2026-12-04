@@ -1307,7 +1307,11 @@ fn advance(path: &Path, rev: u64) -> Result<u64, LendError> {
 /// standard library's file locks, as `cli::claim` uses them: no new
 /// lock crate (LENDING_SCOPE). A held lock is a visible busy, never a lost
 /// update. A read never creates a lock; absence precedes all versioned writes.
-fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Locked>, LendError> {
+pub(crate) fn lock_lend(
+    data_dir: &Path,
+    name: &LendName,
+    writing: bool,
+) -> Result<Option<Locked>, LendError> {
     let path = lock_path(data_dir, name, "lock");
     let file = if writing {
         let dir = path.parent().expect("lock has a folder");
@@ -1347,7 +1351,7 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<L
 /// that program runs, so closing alone left the lock held a moment, and
 /// the next change refused busy (lend/tests.rs
 /// `a_change_let_go_is_never_held_by_a_program_starting_at_the_time`).
-struct Locked(std::fs::File);
+pub(crate) struct Locked(std::fs::File);
 
 impl Drop for Locked {
     fn drop(&mut self) {

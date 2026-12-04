@@ -247,3 +247,101 @@ async fn a_lend_in_many_groups_is_asked_its_look_once_for_all_of_them() {
     assert_eq!(asked, 1, "its program was asked once for both groups");
     sam.net().close().await;
 }
+
+/// **A lend is renamed in its file, and nothing else there is lost**
+/// (home.rs `change`, door/tile.rs `retitle`; SN4 and SN5 of the tile looks
+/// small security read): Sam renames shelf on its row, `POST /lent`. Its
+/// file, a script's, its first line led by a byte-order mark and saying a
+/// title, keeps the script's line and says the new title once, trimmed,
+/// and `/lent` reads it back. A title past 32 characters, and one holding
+/// a joiner, is refused in words that say what to change, the file as it
+/// was; an empty one takes the title away, the script's line kept. A file
+/// that isn't UTF-8, and a symlink a script keeps there, are refused and
+/// left as they were; a lend Sam doesn't declare is answered 404, nothing
+/// written. Planted, each watched failing: `retitle` not holding a title
+/// to `words`; `retitle` keeping a line led by a byte-order mark;
+/// `written` reading a file that isn't UTF-8 as empty; `written` following
+/// a symlink; an empty title written as a `title` line.
+#[tokio::test]
+async fn a_lend_is_renamed_in_its_file_and_nothing_else_there_is_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let sam = on_wire::start(2, dir.path()).await;
+    let at = lend::lends_dir(dir.path());
+    std::fs::create_dir_all(&at).unwrap();
+    let body = serde_json::json!({ "port": 9, "kind": "k", "groups": [NS] });
+    std::fs::write(at.join("shelf.json"), svrngs_node::node::approving(&body)).unwrap();
+    let shelf = lend::LendName::parse("shelf").unwrap();
+    let file = lend::tile_path(dir.path(), &shelf);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "\u{feff}title old shop\nline from a script\n").unwrap();
+
+    let browser = &Browser::of(&sam);
+    let home = format!("svrngs.localhost:{}", sam.api_addr().port());
+    let own = "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\n";
+    // A change is posted by the home page itself, its Origin said.
+    let posted = format!("{own}Origin: http://{home}\r\n");
+    let rename = async |lend: &str, title: &str| {
+        let to = serde_json::json!({ "lend": lend, "to": { "title": title } });
+        ask(browser, "POST", &home, "/lent", &posted, &to.to_string()).await
+    };
+    let kept = || std::fs::read(&file).unwrap();
+    let renamed = rename("shelf", "  record shop ").await;
+    assert_eq!(renamed.status, 204, "{}", renamed.body);
+    let titled = b"line from a script\ntitle record shop\n".to_vec();
+    assert_eq!(kept(), titled, "the script's line kept, one title");
+    let listed = ask(browser, "GET", &home, "/lent", own, "").await.json();
+    let read = serde_json::json!({ "line": "from a script", "title": "record shop" });
+    assert_eq!(listed["lent"][0]["tile"], read, "{listed:#}");
+
+    let refused = [
+        ("a".repeat(33), "at most 32 characters"),
+        ("👩\u{200d}💻 lab".to_string(), "a joined emoji"),
+    ];
+    for (title, says) in refused {
+        let refused = rename("shelf", &title).await;
+        assert_eq!(refused.status, 400, "{title}: {}", refused.body);
+        assert!(refused.body.contains(says), "{title}: {}", refused.body);
+        assert_eq!(kept(), titled, "{title}: the file as it was");
+    }
+    let emptied = rename("shelf", "").await;
+    assert_eq!(emptied.status, 204, "{}", emptied.body);
+    assert_eq!(kept(), b"line from a script\n", "its title taken away");
+
+    std::fs::write(&file, b"line \xff\ntitle old shop\n").unwrap();
+    let unread = rename("shelf", "record shop").await;
+    assert_eq!(unread.status, 400, "{}", unread.body);
+    assert!(
+        unread.body.contains("isn’t a file of text"),
+        "{}",
+        unread.body
+    );
+    assert_eq!(
+        kept(),
+        b"line \xff\ntitle old shop\n",
+        "not UTF-8, left as it was"
+    );
+    #[cfg(unix)]
+    {
+        let script = dir.path().join("now-playing");
+        std::fs::write(&script, "line kept by a script\n").unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(&script, &file).unwrap();
+        let linked = rename("shelf", "record shop").await;
+        assert_eq!(linked.status, 400, "{}", linked.body);
+        let still = std::fs::symlink_metadata(&file).unwrap();
+        assert!(still.file_type().is_symlink(), "the script's link left");
+        let said = std::fs::read_to_string(&script).unwrap();
+        assert_eq!(
+            said, "line kept by a script\n",
+            "what it links to, as it was"
+        );
+    }
+    let none = rename("pad", "record shop").await;
+    assert_eq!(none.status, 404, "{}", none.body);
+    let pad = lend::LendName::parse("pad").unwrap();
+    assert!(
+        !lend::tile_path(dir.path(), &pad).exists(),
+        "nothing written"
+    );
+    sam.net().close().await;
+}

@@ -1328,7 +1328,10 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   each list that draws it, after that list's own filter. A value that isn't
   one is dropped and traced, never cut and never shown. Only the computer
   lending a lend wears its tile: an app a group carries wears none, from
-  any computer.
+  any computer. Its lender renames it on its row under What you lend,
+  which writes that file's `title` line alone, under the lend's lock, and
+  refuses, in words, a title a cell wouldn't draw and a file it can't keep
+  whole (`door/tile.rs` `retitle`); Stop lending removes the file.
   The app that also opens your friends' things its
   sentence on a row of its own, with "Open" on its button, since that press
   is the yes (`home/page/index.js`, `lend-name.js`; the law that draws 8

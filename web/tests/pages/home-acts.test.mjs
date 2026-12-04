@@ -141,6 +141,53 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
+// A lend renamed on its row (lent-row.js, home.rs `change`, door/tile.rs
+// `retitle`): its field under More settings starts from the title its
+// tile's file says (`GET /lent`); Rename posts what is typed, read back; a
+// refusal's words are said on the row; emptied, Rename posts an empty
+// title, which takes the file's away, and the words the field is described
+// by say what its cell says then. What the file keeps, and what is
+// refused, are home.rs's: tests/home/tile.rs
+// a_lend_is_renamed_in_its_file_and_nothing_else_there_is_lost. Planted,
+// watched failing: lent-row.js's field starting from the lend's name, not
+// its file's title.
+test('a lend is renamed on its row from its file’s title, and emptied takes the title away', async () => {
+  let shelf = lend('shelf', { tile: { title: 'record shop' } });
+  const posted = [];
+  const long = 'x'.repeat(33);
+  const shorten = 'A name in your groups’ lists is at most 32 characters. Shorten it, then Rename.';
+  const page = await home(
+    ada({
+      lent: [shelf],
+      'GET /lent': () => ({ lent: [shelf], signing: [], readers: {} }),
+      'POST /lent': (body) => {
+        posted.push(body.to);
+        if (body.to.title === long) return { status: 400, body: { error: shorten } };
+        const { tile: _, ...untitled } = shelf;
+        shelf = body.to.title ? { ...shelf, tile: { title: body.to.title } } : untitled;
+        return { status: 204 };
+      },
+    }),
+  );
+  const field = '#lent li input[name=title]';
+  const typed = () => page.all(field)[0].value;
+  assert.equal(typed(), 'record shop');
+  const [box] = page.all(field);
+  assert.deepEqual(page.all(`#${box.attributes['aria-describedby']}`).map(words), [
+    'Leave it empty for the name its program gives it, or its own.',
+  ]);
+  await page.type(field, 'records');
+  await page.press('#lent li button', 'Rename');
+  assert.equal(typed(), 'records', 'read back');
+  await page.type(field, long);
+  await page.press('#lent li button', 'Rename');
+  assert.ok(page.text('#lent li').join().includes(shorten), page.text('#lent li').join());
+  await page.type(field, '');
+  await page.press('#lent li button', 'Rename');
+  assert.equal(typed(), '', 'its title taken away');
+  assert.deepEqual(posted, [{ title: 'records' }, { title: long }, { title: '' }]);
+});
+
 // The owner reads one generic ledger for every HTTP lend. A request body
 // must count without the page knowing whether the lend is a model or media.
 test('the owner sees recorded requests and bytes on a lend’s row', async () => {

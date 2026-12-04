@@ -128,6 +128,16 @@ svrngs share 8096 --name films --group <group>
 
 Your friends see **Sam’s films (jellyfin)**. Without `--name`, it's **Sam’s jellyfin**. A name is letters, digits, `-` and `_`.
 
+## Rename its cell
+
+Open its line under **What you lend**, then **More settings**. Type a name in **Its name in your groups’ lists:** and press **Rename**. Your friends see **Sam’s record shop** in your group's list in place of **Sam’s films (jellyfin)**, and its address stays the same. Everywhere else svrngs names it, asking someone's yes among them, it still says **Sam’s films (jellyfin)**.
+
+A name is up to 32 characters. svrngs refuses a line break, a joined emoji, and a character that hides or turns text around, and says what to take out.
+
+Empty the box and press **Rename** to take the name away. The cell goes back to what the program you lend calls it, if it says, else **Sam’s films (jellyfin)**.
+
+The name is kept in `~/.svrngs/tile/films`, as the `title` line, beside any lines your own scripts keep there ([build.md](build.md#say-how-its-cell-looks)). Renaming leaves those lines as they are. If that file isn't plain text svrngs can read, or is a link, svrngs says so and leaves it alone: change it there. **Stop lending** removes it.
+
 ## Let in only so many at once
 
 ```
