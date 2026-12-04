@@ -17,8 +17,8 @@
 //! The computers are real ([`computer`]): each its own systemd user manager,
 //! D-Bus, cgroup, home and Podman storage, svrngs kept running in it as a
 //! person's login keeps it, in the gate image (scripts/gate); or, on a Mac
-//! the seat runs it on, agents of the computer's own labels in its account's
-//! real launchd ([`mac`]). No simulator.
+//! (check.sh's `acceptance mac`), agents of the computer's own labels in its
+//! account's real launchd ([`mac`]). No simulator.
 //! A wait guards a hang only (can-831cdf60283f): nothing passes or fails on
 //! a time load can move. Where today's code fails a scenario, the scenario
 //! says what is right and is marked a known failure (docs/CHECKS.md, "A

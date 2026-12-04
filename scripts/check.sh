@@ -173,7 +173,7 @@ step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_acceptance_mac
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -266,6 +266,13 @@ step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
 # "The acceptance suite"). Off Linux could-not-judge; outside the image,
 # never-ran.
 step "acceptance" sh crates/svrngs/tests/acceptance/gate.sh
+# Keep as a person meets it on a Mac: each scenario's computers agents of
+# this account's own launchd, under labels of their own, each in a scratch
+# home, four scenarios at a time (crates/svrngs/tests/acceptance/mac.rs).
+# After the run, any agent of the suite's labels still in the account's
+# launchd fails the step. Off a Mac, and in the touched tier, the step is
+# could-not-judge.
+step "acceptance mac" sh crates/svrngs/tests/acceptance/mac.sh
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network
 # namespace whose ::1 is off, curl and Node on PATH, and llama-server with

@@ -74,7 +74,7 @@ impl Mac {
                 )))
             }
             Err(_) => return Err(Unready::CouldNotJudge(format!(
-                "a Mac's computers are agents in this account's own launchd, beside its real svrngs: they run only when the seat asks, {ASKED}=run (or dry-run, which loads nothing; crates/svrngs/tests/acceptance/mac.rs)"
+                "a Mac's computers are agents in this account's own launchd, beside its real svrngs: they run only when asked, {ASKED}=run, as check.sh's acceptance mac step asks (or dry-run, which loads nothing; crates/svrngs/tests/acceptance/mac.rs)"
             ))),
         };
         for (tool, there) in [

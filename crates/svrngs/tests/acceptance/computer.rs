@@ -775,11 +775,14 @@ fn boot(_: &str, _: &Path, _: &Path) -> Result<Box<dyn Os>, Unready> {
 }
 
 /// Whether a claim of Linux's own (systemd's bounds of a unit, its crash
-/// limit) is judged here: elsewhere it is could-not-judge, with `why`.
+/// limit) is judged here. Elsewhere it is said with `why` and left to the
+/// `acceptance` step on Linux, unmarked: a mark would leave a Mac's
+/// `acceptance mac` could-not-judge on every run, and a release refuses a
+/// step neither system of its pair judged (scripts/verdicts.py:72).
 pub fn linux_judges(scenario: &str, why: &str) -> bool {
     if cfg!(target_os = "linux") {
         return true;
     }
-    crate::unjudged::unjudged(&format!("{scenario}: {why}"));
+    eprintln!("Linux's, judged by the acceptance step there: {scenario}: {why}");
     false
 }
