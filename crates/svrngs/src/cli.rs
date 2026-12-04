@@ -1029,14 +1029,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                     issued(sharing, api).to_string()
                 }
                 claimed => {
-                    return start(
-                        Verb::Run,
-                        root,
-                        relay,
-                        claimed?.expect("the share is not a preview"),
-                        Some(sharing),
-                    )
-                    .await
+                    let claimed = claimed?.expect("the share is not a preview");
+                    return start(Verb::Run, root, relay, claimed, Some(sharing)).await;
                 }
             }
         }
