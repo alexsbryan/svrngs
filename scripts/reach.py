@@ -2,9 +2,9 @@
 """What runs each ignored test and builds each crate of this tree (docs/CHECKS.md,
 "What the gate reaches"). Exit 0 holds, 1 broken.
 
-1. Every `#[ignore]` in a tracked .rs file gives a reason that opens as a
-   row of `WHY` does, and its rule holds: `WHY` is the one closed set of
-   why a test is ignored. A reason opening with none of them, and one that
+1. Every `#[ignore]` in a tracked .rs file, on every system or on one,
+   gives a reason that opens as a row of `WHY` does, and its rule holds:
+   `WHY` is the one closed set of why a test is ignored. A reason opening with none of them, and one that
    says "by hand", is refused, since a test nothing runs fails unseen.
 2. Every Cargo.toml and package.json, but under a vendor/ or node_modules/,
    is a member of the workspace or in a folder a step of scripts/check.sh
@@ -24,7 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from touched import STEP  # noqa: E402  a step of check.sh, as the touched tier reads it
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
-IGNORE = re.compile(r'^[ \t]*#\[ignore(?:\s*=\s*"((?:\\.|[^"\\])*)")?\]', re.M)
+# An ignore on one system alone, `#[cfg_attr(target_os = "macos", ignore = ..)]`, is one too.
+IGNORE = re.compile(r'^[ \t]*#\[(?:cfg_attr\((?:[^,()"]|\((?:[^()]|\([^()]*\))*\)|"[^"]*")*,\s*)?ignore(?:\s*=\s*"((?:\\.|[^"\\])*)")?(?:,?\s*\))?\]', re.M)
 FIX = "give it a reason that opens as a row of WHY in scripts/reach.py does"
 
 

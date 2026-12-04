@@ -133,6 +133,18 @@ class Reach(unittest.TestCase):
         row = "t::wrong\tX\tignored\tstate\tits claim\tstays\tnone\n"
         self.assertEqual(reached(tree(**{"crates/a/tests/t.rs": failing, "docs/seams.tsv": row})), (0, []))
 
+    def test_a_known_failure_on_one_system_holds_only_with_its_row(self):
+        # Asserted on Linux, ignored on a Mac alone, as rustfmt lays it out:
+        # its row names the Mac.
+        failing = TESTS + '\n#[test]\n#[cfg_attr(\n    target_os = "macos",\n    ignore = "known failure: a Mac\'s words"\n)]\nfn wrong() {}\n'
+        status, broken = reached(tree(**{"crates/a/tests/t.rs": failing}))
+        self.assertEqual(status, 1)
+        self.assertIn("wrong: no row of docs/seams.tsv names it `ignored`", broken[0])
+        row = "t::wrong (on a Mac)\tX\tignored\tstate\tits claim\tstays\tnone\n"
+        self.assertEqual(reached(tree(**{"crates/a/tests/t.rs": failing, "docs/seams.tsv": row})), (0, []))
+        unknown = failing.replace("known failure", "watched")
+        self.assertIn('"watched: a Mac\'s words" opens as no row of WHY', reached(tree(**{"crates/a/tests/t.rs": unknown}))[1][0])
+
 
 if __name__ == "__main__":
     unittest.main()

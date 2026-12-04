@@ -99,7 +99,10 @@ is right, run and said, never passed: a Node law as node:test's `todo`
 (its failure fails no run, and node prints it under `todo`), a Rust test
 `#[ignore]`d with a reason opening "known failure" and its `docs/seams.tsv`
 row `ignored`, which `reach` says on every run, run by name with
-`--ignored`. The fix's commit drops the mark.
+`--ignored`. Watched wrong on one system alone, the mark is
+`#[cfg_attr(target_os = "macos", ignore = "known failure: …")]` and its
+row is the test's name with ` (on a Mac)` after it, so every other system
+still asserts it. The fix's commit drops the mark.
 
 ### What the gate reaches
 
