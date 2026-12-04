@@ -55,6 +55,25 @@ const GONE: u64 = 15 * 60 * 1000;
 /// reaches Dee's computer before Bo's loses power, and no second is begun.
 const EVERY: u64 = 30;
 
+/// The first step `log`, a program for computers' traces, says past its
+/// first `had` bytes: the first it took since it was started again.
+async fn first_step(log: &std::path::Path, had: usize) -> String {
+    let said = tokio::time::timeout(crate::timing::HANG_GUARD, async {
+        loop {
+            let read = std::fs::read_to_string(log).unwrap_or_default();
+            let step = read
+                .get(had..)
+                .and_then(|new| new.lines().find(|l| l.contains("keep: a step step=")));
+            if let Some(step) = step {
+                return step.to_string();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    said.await
+        .expect("Bo's program took a step within the hang guard")
+}
+
 /// `who`'s folder of `group`, as its svrngs says.
 async fn folder(who: &Person, group: &str) -> PathBuf {
     let groups = who.get("/v1/groups").await;
@@ -259,11 +278,25 @@ async fn give_gone(engine: Engine) {
     lenders(&dee, &elm, &["Dee"]).await;
 
     // Bo's computer comes back: it lends nothing, starts nothing, and keeps
-    // what it had as a copy every row lists.
+    // what it had as a copy every row lists. Dee's lid is closed while it
+    // does, and opened once Bo's program for computers has taken its first
+    // step: that step is taken on the record as Bo's computer had it, Dee's
+    // keeping not yet in it, so it is the wait and never a start, by no
+    // clock. Bo's svrngs dials Dee's in the meantime, which waits for it
+    // (dial.rs `DIAL_WITHIN`), and hears from it once it is open.
+    dee.lid(true);
     let bo = scene.start("Bo", &[]).await;
+    let log = bos_scratch.join("keep.log");
+    let had = std::fs::read_to_string(&log).unwrap_or_default().len();
     removed
         .0
         .push(keeps(&program, SCENE, &bo, &bos_scratch, card, Some(EVERY)));
+    let first = first_step(&log, had).await;
+    dee.lid(false);
+    assert!(
+        first.contains("step=Wait"),
+        "Bo's program, back, waits to hear from Elm before it starts anything: {first}"
+    );
     let bos = give_at(&bo, &elm).await;
     steps(
         &mut browsers,
