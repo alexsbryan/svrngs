@@ -29,6 +29,7 @@ fn this_agent(label: &str) -> Read {
     };
     let root = (me, crate::uid::start(me).expect("this process"));
     Ok(super::super::Now {
+        whole: keep.files.clone(),
         keep,
         scope: Scope::Agent(root),
     })
@@ -116,6 +117,7 @@ fn a_mac_lend_is_kept_only_to_its_agent_and_only_for_the_agent_s_processes() {
             files: "unit".into(),
         };
         Ok(super::super::Now {
+            whole: keep.files.clone(),
             keep,
             scope: Scope::Cgroups(BTreeSet::new()),
         })

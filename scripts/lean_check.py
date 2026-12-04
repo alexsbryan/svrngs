@@ -1661,10 +1661,33 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # the outcome the group-scale work added, where the feed spells each kind
 # (iroh.rs), 32,106. The core and JavaScript are as each side left them.
 # Non-JavaScript 32,106, the cap one past.
+# The operator approved two raises (2026-12-03) for a lend's approval that
+# binds what runs. Up to +38, for an approval that leaves out the lines
+# svrngs-keeper adds to a unit for a program's rules, and for svrngs asking
+# Keeper at each start to bring what it keeps under them: the closed set
+# of those lines and their reader, the two hashes, the one comparison of a
+# grant (crates/svrngs-node/src/job.rs), the ask (plan/run.rs, cli.rs)
+# and, after its review, the keys a file has already set, so that one of
+# those lines is left out only where no earlier line sets its key (job.rs
+# `runs`): +86. Its economizing pass, counted in that, cut a private enum
+# that only named which hash matched, now two traced booleans, and a boxed
+# closure in `hashes` (-7); no second reader of a unit's lines or hasher
+# of its files was found in the node to fold into. Then up to +30 more,
+# for a grant that hashes or refuses every file systemd names for a unit:
+# the four places a file can lie (job.rs `Place`), the one function that
+# decides a unit's files from its manager's words and traces each
+# (`files`), and the refusal of files its manager has not read: +33. The
+# look before it took that from +64: the list is read by `shlex`, which
+# svrngs-keeper already reads a unit's words with, where a reader was
+# written here, and placing, refusing and tracing are one function, where
+# `now` had a copy of each. What is left is the classification's checks
+# and their trace. +119 in all, on a tree that stood 52 under its cap when
+# the first was approved. Non-JavaScript 32,106 -> 32,225, the cap one
+# past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 32107,
+    ".": 32226,
 
     "js": 9244,
 

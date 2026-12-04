@@ -13,10 +13,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 /// What a lend's lender granted when they approved a unit's job: the unit,
-/// and a hash of its files they control, those under `~/.config` (its
-/// Quadlet source, its unit file, its drop-ins there). Systemd's generated
-/// unit and vendor drop-ins are left out, so an update of Podman or the
-/// distribution asks nothing again.
+/// and a hash of the files that decide what it runs ([`Place`]): those
+/// under `~/.config` (its unit file, its drop-ins there, its Quadlet
+/// source) and, for a unit generated from such a source, the unit systemd
+/// runs of it, which is where a drop-in of Podman's own changes the
+/// command. The system's own files, which this account cannot write, are
+/// left out, so an update of the distribution asks nothing again; and so
+/// are the lines svrngs-keeper adds for a program's rules ([`Added`]), so
+/// neither does a rule. A unit with a file anywhere else is never
+/// granted. The generated unit costs this: a lend of a Quadlet container
+/// that an older svrngs granted, by its source alone, is asked once
+/// after the update, and again when an update of Podman words the
+/// command it generates differently.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keep {
@@ -31,11 +39,207 @@ impl std::fmt::Display for Keep {
 }
 
 /// A unit as its user manager says now, to renew: its grant as one made
-/// now would be, and the cgroups of its subtree, this boot's ids.
+/// now would be, its files hashed whole, and the cgroups of its subtree,
+/// this boot's ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Now {
     pub keep: Keep,
+    /// Its files hashed whole, as a grant was made before [`Added`]'s lines
+    /// were left out of one. On a Mac, where none are, `keep`'s own hash.
+    pub whole: String,
     pub scope: Scope,
+}
+
+impl Now {
+    /// Whether `granted` is a grant of this unit as it is now: by what
+    /// runs, as every grant made now is ([`runs`]); or by its files whole,
+    /// as an older svrngs granted, so that a grant made then over a unit
+    /// of its person's own that holds one of [`Added`]'s lines still
+    /// stands, for as long as that file is as it was. The one comparison
+    /// of a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
+    pub fn grants(&self, granted: &Keep) -> bool {
+        let runs = *granted == self.keep;
+        let whole = granted.unit == self.keep.unit && granted.files == self.whole;
+        tracing::debug!(target: "job", unit = %self.keep.unit, runs, whole, "job: a grant against its unit now, by what runs, by its files whole, or by neither");
+        runs || whole
+    }
+}
+
+/// A line svrngs-keeper adds to a unit it renders, for a program's rules
+/// (its unit.rs `settings`): a closed set of six settings, each read
+/// whole and from its first column. A grant leaves them out of what it
+/// hashes ([`runs`]), since an approval binds what runs and not how much
+/// of this computer it may take. None of them can change what runs, where
+/// it listens or what it can read: `Slice` moves a unit between slices of
+/// its own user manager; `OomScore` and `OomPolicy` rank it when memory is
+/// short, and stop it whole; `Cores`, `Memory` and `NoSwap` bound its
+/// processor and memory. This set is the door's: any other line Keeper
+/// writes is its person's here, hashed, and asks its lender again. The
+/// two programs do not link, so tests.rs holds Keeper's own render to it:
+/// what Keeper adds for a rule is these lines and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Added {
+    /// `Slice=kept.slice`
+    Slice,
+    /// `OOMScoreAdjust=1000`
+    OomScore,
+    /// `OOMPolicy=kill`
+    OomPolicy,
+    /// `CPUQuota=<digits>%`
+    Cores,
+    /// `MemoryMax=<digits>`
+    Memory,
+    /// `MemorySwapMax=0`
+    NoSwap,
+}
+
+impl Added {
+    /// `line`, without its newline, as one of them; none is its person's.
+    pub fn read(line: &[u8]) -> Option<Added> {
+        let digits = |n: &[u8]| !n.is_empty() && n.iter().all(u8::is_ascii_digit);
+        let cores = line.strip_prefix(b"CPUQuota=");
+        let cores = cores.and_then(|n| n.strip_suffix(b"%"));
+        match (line, cores, line.strip_prefix(b"MemoryMax=")) {
+            (b"Slice=kept.slice", ..) => Some(Added::Slice),
+            (b"OOMScoreAdjust=1000", ..) => Some(Added::OomScore),
+            (b"OOMPolicy=kill", ..) => Some(Added::OomPolicy),
+            (b"MemorySwapMax=0", ..) => Some(Added::NoSwap),
+            (_, Some(n), _) if digits(n) => Some(Added::Cores),
+            (_, _, Some(n)) if digits(n) => Some(Added::Memory),
+            _ => None,
+        }
+    }
+}
+
+/// `body`, a unit file's, as a grant covers it, and the lines left out of
+/// it: each of [`Added`]'s that stands as a setting of its own. systemd
+/// joins a line to the one above it after a trailing backslash, comment
+/// lines between passed over, and a line joined so is part of that
+/// setting, so it is hashed as it stands. One is therefore left out only
+/// where the line before it, if there is one, begins at a letter in its
+/// first column, does not end in a backslash and holds no carriage return
+/// or NUL, at which systemd also ends a line: a setting's own line or its
+/// last, after which nothing is joined. Podman reads a Quadlet file by
+/// its own rules and takes the blanks off a line's end before it looks
+/// for that backslash, so the line before is read without them here too:
+/// where either reader joins, the line is hashed. Lines end at `\n` alone
+/// here, so a line with anything else in it is never one of the six.
+///
+/// And only where no earlier line of the file sets the same key, the
+/// words before its `=`: systemd takes a setting's last line, so one of
+/// the six below a line of its person's own for that key would replace
+/// it. Left out, the six can add a limit or a place to a unit and never
+/// take the place of one written above them; Keeper writes each key once.
+pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
+    let (mut kept, mut left, mut whole) = (Vec::with_capacity(body.len()), Vec::new(), true);
+    let mut keys = BTreeSet::new();
+    for line in body.split_inclusive(|&b| b == b'\n') {
+        let text = line.strip_suffix(b"\n").unwrap_or(line);
+        let key = text.split(|&b| b == b'=').next().unwrap_or(text);
+        let first = keys.insert(key.trim_ascii());
+        match Added::read(text).filter(|_| whole && first) {
+            Some(added) => left.push(added),
+            None => kept.extend_from_slice(line),
+        }
+        whole = text.first().is_some_and(u8::is_ascii_alphabetic)
+            && !String::from_utf8_lossy(text).trim_end().ends_with('\\')
+            && !text.iter().any(|b| matches!(b, b'\r' | 0));
+    }
+    (kept, left)
+}
+
+/// The two hashes of a unit's `files`, each its path and body: as a grant
+/// made now covers them ([`runs`]), and whole. Each file is `path\0len\0`
+/// and its body, the length that of the body as hashed, so a file with
+/// none of [`Added`]'s lines hashes the same both ways, as it always did.
+pub fn hashes(files: &[(String, Vec<u8>)]) -> (String, String) {
+    let hashed = |files: &[(String, Vec<u8>)]| {
+        let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+        for (path, body) in files {
+            hash.update(format!("{path}\0{}\0", body.len()).as_bytes());
+            hash.update(body);
+        }
+        hex::encode(hash.finish())
+    };
+    let cover = |(path, body): &(String, Vec<u8>)| {
+        let (kept, left) = runs(body);
+        tracing::debug!(target: "job", path, ?left, "job: the lines of Keeper's left out of one of a unit's files, as its grant covers it");
+        (path.clone(), kept)
+    };
+    let covered: Vec<_> = files.iter().map(cover).collect();
+    (hashed(&covered), hashed(files))
+}
+
+/// Where a file systemd names for a unit lies, which is what a grant
+/// does with it: a closed set, so none is passed over unsaid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// Under `~/.config/`: its person's, hashed.
+    Yours,
+    /// Under a generator's folder in the user manager's runtime folder,
+    /// for a unit whose source is [`Place::Yours`]: what systemd runs of
+    /// that source, hashed with it.
+    Generated,
+    /// Under `/usr/` or `/etc/`: the system's, which this account cannot
+    /// write. Passed over.
+    System,
+    /// Anywhere else, where this account can write and no grant looks: a
+    /// unit with one is not granted and not renewed.
+    Elsewhere,
+}
+
+/// Where `path` lies; `made` is where a generator's units are, for a
+/// unit that has a source of its person's, and none for any other. A
+/// path that climbs out of a folder (`..`) is under none of them.
+fn place(path: &str, config: &str, made: Option<&str>) -> Place {
+    let under = |dir: &str| path.starts_with(dir) && !path.contains("/../");
+    match () {
+        () if under(config) => Place::Yours,
+        () if made.is_some_and(under) => Place::Generated,
+        () if under("/usr/") || under("/etc/") => Place::System,
+        () => Place::Elsewhere,
+    }
+}
+
+/// The files of a unit that a grant hashes, in their order, or why it
+/// can't be granted or renewed. Every file systemd names for it has a
+/// [`Place`], traced: its `SourcePath` and its `FragmentPath`, each the
+/// whole of its line, which is how systemd prints one path, then its
+/// `DropInPaths`. Its person's and what is generated from theirs are
+/// hashed, the system's passed over, and one anywhere else refuses the
+/// unit, as do files its manager has not read since they changed
+/// (`NeedDaemonReload`), since what it says of them is then not what is
+/// on the disk. `said` is what its user manager says of it, `config`
+/// this account's `~/.config/`, and `made` the folder that manager's
+/// generators make units in, which counts only for a unit whose source
+/// is its person's. No file is read here: the text in, the paths out.
+///
+/// `systemctl show` prints a list with a space between items, and an
+/// item that holds a space or a character a shell reads in double
+/// quotes, a backslash before each `"`, `\`, `$` and backquote in it
+/// (systemd's `shell_maybe_quote`): a shell's own quoting, so it is read
+/// by a shell's rules (`shlex`, as svrngs-keeper reads a unit's words),
+/// and a path with a space is one path. `--json` would need no reading
+/// back, and `show` has none. A list that can't be read so refuses the
+/// unit: a quote left open, which systemd writes when a name holds a
+/// line's end, so the list is not all on its line and is not guessed at.
+pub fn files(said: &Said, config: &str, made: Option<&str>) -> Result<Vec<String>, &'static str> {
+    let one = |key: &str| said.get(key).cloned().unwrap_or_default();
+    if one("NeedDaemonReload") == "yes" {
+        return Err("its files changed and it has not read them yet");
+    }
+    let (source, fragment) = (one("SourcePath"), one("FragmentPath"));
+    let made = made.filter(|_| place(&source, config, None) == Place::Yours);
+    let rest = shlex::split(&one("DropInPaths")).ok_or("the list of its files can't be read")?;
+    let paths = [source, fragment].into_iter().chain(rest);
+    let placed = |path: String| (place(&path, config, made), path);
+    let mut named: Vec<_> = paths.filter(|path| !path.is_empty()).map(placed).collect();
+    tracing::debug!(target: "job", unit = one("Id"), ?named, "job: each file its user manager names for a unit, and where it lies");
+    if named.iter().any(|(place, _)| *place == Place::Elsewhere) {
+        return Err("a file outside your settings folder decides what it runs");
+    }
+    named.retain(|(place, _)| *place != Place::System);
+    Ok(named.into_iter().map(|(_, path)| path).collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +285,8 @@ pub fn of(pid: u32, uid: Option<u32>) -> Option<crate::lend::Answer> {
 
 /// `unit` now: the grant an approval of its job makes now, and its
 /// subtree's cgroups; or why it can't be granted or renewed: transient,
-/// with no file of its lender's, or not running.
+/// with files no grant can be made of ([`files`]) or none of its
+/// lender's, or not running.
 #[cfg(not(target_os = "macos"))]
 pub fn now(unit: &str) -> Read {
     let mut said = show(unit)?;
@@ -90,17 +295,13 @@ pub fn now(unit: &str) -> Read {
     }
     let config = std::env::var("HOME").map(|h| h + "/.config/");
     let config = config.map_err(|_| "this account's home can't be read")?;
-    let paths = ["SourcePath", "FragmentPath", "DropInPaths"].map(|k| said.remove(k));
-    let paths = paths.iter().flatten().flat_map(|v| v.split_whitespace());
-    let mut files = paths.filter(|p| p.starts_with(&config)).peekable();
-    files.peek().ok_or("it has no file of yours")?;
-    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
-    for file in files {
-        let body = std::fs::read(file).map_err(|_| "one of its files can't be read")?;
-        hash.update(format!("{file}\0{}\0", body.len()).as_bytes());
-        hash.update(&body);
-    }
-    let (unit, files) = (unit.to_owned(), hex::encode(hash.finish()));
+    let made = std::env::var("XDG_RUNTIME_DIR").map(|dir| dir + "/systemd/generator");
+    let files = files(&said, &config, made.as_deref().ok())?;
+    files.first().ok_or("it has no file of yours")?;
+    let read = |file: String| std::fs::read(&file).map(|body| (file, body));
+    let read: Result<Vec<_>, _> = files.into_iter().map(read).collect();
+    let (files, whole) = hashes(&read.map_err(|_| "one of its files can't be read")?);
+    let unit = unit.to_owned();
     let keep = Keep { unit, files };
     let cgroup = said.remove("ControlGroup").filter(|c| !c.is_empty());
     let mut stack = vec![format!("/sys/fs/cgroup{}", cgroup.ok_or("it isn't running")?).into()];
@@ -119,6 +320,7 @@ pub fn now(unit: &str) -> Read {
     }
     Ok(Now {
         keep,
+        whole,
         scope: Scope::Cgroups(cgroups),
     })
 }
@@ -126,11 +328,17 @@ pub fn now(unit: &str) -> Read {
 #[cfg(target_os = "macos")]
 pub use mac::now;
 
+#[cfg(test)]
+mod tests;
+
+/// What a user manager says of a unit, by property.
+pub type Said = BTreeMap<String, String>;
+
 /// What `/usr/bin/systemctl --user show` says of `unit`, by property, each
 /// read traced.
-pub(crate) fn show(unit: &str) -> Result<BTreeMap<String, String>, &'static str> {
+pub(crate) fn show(unit: &str) -> Result<Said, &'static str> {
     let asked =
-        "Description,Transient,SourcePath,FragmentPath,DropInPaths,ControlGroup,UnitFileState,WantedBy";
+        "Id,Description,Transient,NeedDaemonReload,SourcePath,FragmentPath,DropInPaths,ControlGroup,UnitFileState,WantedBy";
     let systemctl = std::process::Command::new("/usr/bin/systemctl")
         .args(["--user", "show", "-p", asked, "--", unit])
         .output();

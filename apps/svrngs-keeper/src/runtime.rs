@@ -390,7 +390,7 @@ impl<'a> App<'a> {
         // any system: on a Mac it bounds the pod inside Podman's machine.
         // A pod's bounds are fixed when it is made, so a changed rule
         // reaches it at its next start. Memory with no swap, as a unit's
-        // (unit.rs `most`, with the run): Podman counts `--memory-swap` as
+        // (unit.rs `settings`, with the run): Podman counts `--memory-swap` as
         // memory and swap together, so the same number leaves none.
         if let Some(cores) = rules.cores {
             pod.extend(["--cpus".into(), cores.to_string()]);

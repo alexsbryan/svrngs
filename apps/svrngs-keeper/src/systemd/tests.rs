@@ -135,7 +135,7 @@ fn stand_ins(dir: &Path) -> SystemdUser {
 
 #[cfg(unix)]
 #[test]
-fn an_installed_unit_is_written_reloaded_and_enabled() {
+fn a_written_unit_is_reloaded_and_enabled() {
     let dir = tempfile::tempdir().unwrap();
     let systemd = stand_ins(dir.path());
     let path = dir.path().join("user").join("x.service");
@@ -143,22 +143,9 @@ fn an_installed_unit_is_written_reloaded_and_enabled() {
         systemd.state("x.service"),
         UnitState::Disabled("disabled".into())
     );
-    systemd
-        .install(
-            &UserUnit {
-                name: "x.service",
-                path: &path,
-                content: "[Service]\nExecStart=/bin/true\n",
-                prefix: "test",
-                what: "program",
-            },
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        "[Service]\nExecStart=/bin/true\n"
-    );
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "[Service]\nExecStart=/bin/true\n").unwrap();
+    systemd.enable("x.service", &path, false).unwrap();
     let argv = std::fs::read_to_string(dir.path().join("argv.log")).unwrap();
     let lines: Vec<&str> = argv.lines().collect();
     assert_eq!(

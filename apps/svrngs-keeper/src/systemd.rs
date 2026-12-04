@@ -41,21 +41,6 @@ pub const JOURNAL_LAST: u32 = 40;
 /// Whose journal entries say why a unit stopped: the user manager's own.
 const JOURNAL_BY: &str = "_SYSTEMD_USER_UNIT=init.scope";
 
-/// One unit, as its program spells it.
-#[derive(Debug, Clone, Copy)]
-pub struct UserUnit<'a> {
-    /// The unit name, e.g. `svrnmesh.service`.
-    pub name: &'a str,
-    /// Where the unit file is written.
-    pub path: &'a Path,
-    /// The unit file's text, placeholders already substituted.
-    pub content: &'a str,
-    /// The prefix of every line its linger step prints (`svrnmesh`).
-    pub prefix: &'a str,
-    /// What stops at logout, in the linger warning's words (`daemon`).
-    pub what: &'a str,
-}
-
 /// Whether the unit is started at boot, per `systemctl --user is-enabled`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnitState {
@@ -97,25 +82,20 @@ impl SystemdUser {
             .map_err(|e| format!("systemctl {}: {e}", args.join(" ")))
     }
 
-    /// Write the unit, reload the user manager, and enable it (and start it
-    /// now when `start_now`). Linger is the caller's to ask for
+    /// Reload the user manager for the unit `name`, written at `path`,
+    /// and enable it (and start it now when `start_now`). The file is
+    /// its caller's to write, with its seal, before this (kept.rs
+    /// `sealed`). Linger is the caller's to ask for too
     /// ([`Self::ensure_linger`]): it changes the whole account, so the
     /// keeper asks first (kept.rs `boot`).
-    pub fn install(&self, unit: &UserUnit<'_>, start_now: bool) -> Result<(), String> {
-        if let Some(parent) = unit.path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("create {}: {e}", parent.display()))?;
-        }
-        // The unit holds the command, which can hold a key: its person's alone.
-        crate::kept::private(unit.path, unit.content.as_bytes())
-            .map_err(|e| format!("write {}: {e}", unit.path.display()))?;
+    pub fn enable(&self, name: &str, path: &Path, start_now: bool) -> Result<(), String> {
         let out = self.systemctl(&["--user", "daemon-reload"])?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
             return Err(format!("systemctl daemon-reload failed: {}", stderr.trim()));
         }
-        self.owns(unit.name, unit.path)?;
-        let out = self.systemctl(&enable_argv(unit.name, start_now))?;
+        self.owns(name, path)?;
+        let out = self.systemctl(&enable_argv(name, start_now))?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
             let verb = if start_now { "enable --now" } else { "enable" };

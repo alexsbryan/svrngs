@@ -16,7 +16,7 @@ use crate::card::{Card, Refused};
 use crate::podman::Podman;
 use crate::rules::{Change, First, Memory, Refusal, Rule, Rules, Typed, Under};
 use crate::runtime::{Name, RunError};
-use crate::systemd::{SystemdUser, UserUnit};
+use crate::systemd::SystemdUser;
 use crate::unit::{self, SLICE, SLICE_FILE, SLICE_WEIGHT, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
@@ -185,22 +185,44 @@ impl Places {
     }
 }
 
-/// Write `bytes` at `path` for its owner alone: a new file is made 0600,
-/// and an old one is made so before its bytes change, so no other account
-/// ever reads what it holds.
+/// Write `bytes` at `path` for its owner alone, whole or not at all: they
+/// go to a new file beside it, made 0600 so no other account ever reads
+/// what it holds, which is on the disk before it takes `path`'s name. So
+/// whoever reads `path`, and whenever this stops, finds every byte of
+/// the file before or every byte of this one, never some of each and
+/// never an empty file. The new file's name holds this process's id, so
+/// two commands writing one path never share it; one a stopped command
+/// left under that name is not this write's, and goes first.
 #[cfg(unix)]
 pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(path)?;
-    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    f.set_len(0)?;
-    f.write_all(bytes)
+    use std::os::unix::fs::OpenOptionsExt;
+    let no_folder = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+    let (dir, name) = (
+        path.parent().ok_or_else(no_folder)?,
+        path.file_name().ok_or_else(no_folder)?,
+    );
+    let mut new = name.to_owned();
+    new.push(format!(".{}.new", std::process::id()));
+    let new = dir.join(new);
+    let _ = std::fs::remove_file(&new);
+    let written = (|| {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&new)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&new, path)?;
+        // The folder holds the name: on the disk too, or a power cut
+        // could give the old file back after this returned.
+        std::fs::File::open(dir)?.sync_all()
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// Make `dir` and any folder above it that is missing 0700, and `dir`
@@ -370,8 +392,9 @@ pub fn keep_card(
     install(systemd, places, card, name, boot, &content, rules.first)
 }
 
-/// Store `card` and write, enable and start its unit, `content`, rendered
-/// from the card and its rules; `first` is those rules' own, which says
+/// Store `card`, write its unit, `content`, with its seal ([`sealed`]),
+/// and enable and start it. `content` is rendered from the card and its
+/// rules; `first` is those rules' own, which says
 /// whether the unit runs in the slice.
 pub fn install(
     systemd: &SystemdUser,
@@ -397,17 +420,10 @@ pub fn install(
     slice_for(systemd, places, &name, first)?;
     let boot = boot();
     let stored = store(places, card, &name)?;
-    seal(places, &name, content)?;
-    let user_unit = UserUnit {
-        name: &unit,
-        path: &unit_path,
-        content,
-        prefix: "svrngs-keeper",
-        what: "programs it keeps",
-    };
-    systemd.install(&user_unit, true).map_err(KeptError::Systemd)?;
+    sealed(places, &name, unit_before.as_deref(), content)?;
+    systemd.enable(&unit, &unit_path, true).map_err(KeptError::Systemd)?;
     if boot == Boot::TurnOn {
-        systemd.ensure_linger(user_unit.prefix, user_unit.what);
+        systemd.ensure_linger("svrngs-keeper", "programs it keeps");
     }
     // `enable --now` leaves a running unit as it is, so a changed unit runs
     // only once it starts again. The unit names its card's version, so any
@@ -432,12 +448,88 @@ pub fn install(
     })
 }
 
-/// The seal on a unit Keeper wrote, beside its card: a hash of the unit's
-/// text, by which [`saved_unit`] knows a unit as its own.
-fn seal(places: &Places, name: &Name, content: &str) -> Result<(), KeptError> {
-    let seal = places.card_dir(name).join("unit.hash");
-    regular_text(&seal)?;
-    private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))
+/// The file of the seal on a unit Keeper wrote, beside its card: the
+/// names of the texts that unit may hold and be Keeper's own
+/// ([`saved_unit`]), a line each. One name, but while the unit is being
+/// changed ([`sealed`]).
+const SEAL: &str = "unit.hash";
+
+/// The name a seal gives a unit's text: its hash.
+fn sealed_as(text: &str) -> String {
+    blake3::hash(text.as_bytes()).to_hex().to_string()
+}
+
+/// One of the writes a kept unit's text is changed by ([`WRITES`]), a
+/// closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// The seal names the text the unit holds and the one it is to hold.
+    Both,
+    /// The unit's file takes its new text.
+    Unit,
+    /// The seal names the new text alone.
+    One,
+}
+
+/// The order a kept unit and its seal are written in, every write whole
+/// or not at all ([`private`]). The seal is what makes a unit Keeper's
+/// own, and two files cannot change at one instant, so between the two
+/// the seal names both texts: whichever the unit's file holds when a
+/// command stops, at any point, is one the seal names. The program is
+/// still Keeper's, running what it ran or what it was about to run, and
+/// no verb refuses it for a change that did not finish. Not the unit
+/// first, which would be a text no seal names; and not the new name
+/// alone first, which would disown the unit still on the disk.
+const WRITES: [Write; 3] = [Write::Both, Write::Unit, Write::One];
+
+/// Write the unit kept as `name`, `after`, and seal it; `before` is its
+/// text now, none where there is no unit yet. The one place a unit and
+/// its seal are written, by a keep, a rule and a refresh ([`WRITES`]).
+/// Asked with the text a unit already holds, it writes only a seal that
+/// does not yet name that text alone: how a change that stopped between
+/// its writes is finished by the next.
+fn sealed(places: &Places, name: &Name, before: Option<&str>, after: &str) -> Result<(), KeptError> {
+    let each = |step| write(places, name, before, after, step);
+    WRITES.into_iter().try_for_each(each)?;
+    // An older Keeper's unit and seal, open to every account, are made
+    // their person's alone though nothing of them was written.
+    owner_only(&places.unit_path(name))?;
+    owner_only(&places.card_dir(name).join(SEAL))
+}
+
+/// `at`, a file Keeper keeps, made its person's alone.
+fn owner_only(at: &Path) -> Result<(), KeptError> {
+    #[cfg(unix)]
+    let made = std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    #[cfg(not(unix))]
+    let made = Err(not_here());
+    made.map_err(file(at))
+}
+
+/// One of [`WRITES`], or nothing where it has nothing to change.
+fn write(places: &Places, name: &Name, before: Option<&str>, after: &str, step: Write) -> Result<(), KeptError> {
+    let (path, seal) = (places.unit_path(name), places.card_dir(name).join(SEAL));
+    let names = regular_text(&seal)?;
+    let (one, changes) = (sealed_as(after), before != Some(after));
+    let both = || before.map(sealed_as).into_iter().chain([one.clone()]);
+    let (at, text) = match step {
+        Write::Both if changes => (&seal, both().collect::<Vec<_>>().join("\n")),
+        Write::Unit if changes => (&path, after.to_string()),
+        Write::One if names.as_deref() != Some(one.as_str()) => (&seal, one.clone()),
+        _ => {
+            tracing::debug!(
+                name = name.as_str(),
+                ?step,
+                "kept: a write of a unit and its seal with nothing to change"
+            );
+            return Ok(());
+        }
+    };
+    tracing::debug!(name = name.as_str(), ?step, at = %at.display(), "kept: a write of a unit and its seal");
+    if step == Write::Unit {
+        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
+    }
+    private(at, text.as_bytes()).map_err(file(at))
 }
 
 fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError> {
@@ -458,13 +550,6 @@ fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError>
     // private whatever this keep writes; the same card is left as it was.
     private_dir(&places.data).map_err(file(&places.data))?;
     private_dir(&dir).map_err(file(&dir))?;
-    let owner_only = |at: &Path| {
-        #[cfg(unix)]
-        let made = std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o600));
-        #[cfg(not(unix))]
-        let made = Err(not_here());
-        made.map_err(file(at))
-    };
     if regular_text(&previous)?.is_some() {
         owner_only(&previous)?;
     }
@@ -651,24 +736,27 @@ pub struct Ruled {
 /// Read, or change, the rules of a program Keeper keeps under `name`;
 /// `None` when it keeps none by that name ([`rules_given`] is next).
 ///
-/// A change is written beside the card, then the unit is rendered again
-/// from the card and the rules and sealed, as a keep does, so whoever
-/// approved the unit sees that it changed. Whether it is started again
+/// A change is written beside the card, then the unit is written again
+/// and sealed with only the lines its rules decide changed ([`ruled`]):
+/// the unit as it is, never its card, is what they are put into, so what
+/// it runs is as its person kept it. The card is read for one thing,
+/// whether each of its services fits in a memory size asked for
+/// (`Rules::fits`), which can refuse the change and writes nothing.
+/// Whether it is started again
 /// follows what can take the change running: a native unit's cores and
 /// memory are read by systemd on its reload, the process left as it is
-/// (unit.rs `most`, with the run); a change of who is first moves it
+/// (unit.rs `settings`, with the run); a change of who is first moves it
 /// between slices, which only a start does; and a container card's pod
 /// has its bounds from when it is made. One more start: a native program
 /// that holds more than a memory size just set or lowered, by systemd's
 /// answer after that reload ([`holds`]), since the kernel leaves it above
 /// the size until then. A program that is not running is never started for
-/// a rule. `keeper` is this program, which a container card's unit runs.
+/// a rule.
 pub fn rules_kept(
     systemd: &SystemdUser,
     places: &Places,
     name: &str,
     change: &Change,
-    keeper: &Path,
 ) -> Result<Option<Ruled>, KeptError> {
     let Ok(name) = Name::new(name) else {
         return Ok(None);
@@ -696,19 +784,22 @@ pub fn rules_kept(
     if change.is_empty() {
         return done(before, Took::Read);
     }
-    let after = before.changed(change, name.as_str(), under(&card))?;
+    // How it runs its card is the unit's own to say, as what is written is.
+    let runs = unit::runs(&text).ok_or_else(|| unplaced(&name))?;
+    let direct = runs == Under::Unit;
+    let after = before.changed(change, name.as_str(), runs)?;
     after.fits(name.as_str(), &card)?;
     if after == before {
         return done(before, Took::Same);
     }
-    let running = matches!(active.as_str(), "active" | "activating" | "reloading");
-    let again = after.first != before.first || card.native.is_none();
+    let running = running(&active);
+    let again = after.first != before.first || !direct;
     // A native program's most memory, set or lowered: the one change it
     // may be over as it runs ([`holds`]), so the one that may start it
     // again though it takes the rule running.
     let sized = after
         .memory
-        .filter(|new| card.native.is_some() && before.memory.is_none_or(|old| *new < old));
+        .filter(|new| direct && before.memory.is_none_or(|old| *new < old));
     tracing::debug!(
         unit,
         active,
@@ -724,27 +815,9 @@ pub fn rules_kept(
     if running && (again || sized.is_some()) {
         slice_for(systemd, places, &name, after.first)?;
     }
-    let content = match &card.native {
-        Some(program) => native(&name, &card, program, &after),
-        None => {
-            let word = |p: &Path| {
-                p.to_str().map(str::to_owned).ok_or_else(|| KeptError::File {
-                    path: p.into(),
-                    why: "its path is not UTF-8".into(),
-                })
-            };
-            let owner = unit::owner(&text).ok_or_else(|| {
-                KeptError::Systemd(format!(
-                    "{unit} does not say which pod is its own, so it was left as it is: remove {} and run its card again",
-                    name.as_str()
-                ))
-            })?;
-            unit::container(&name, &card, &word(keeper)?, &word(&card_path)?, &owner, &after)
-        }
-    };
+    let content = ruled(&name, &text, &after)?;
     rules_write(places, &name, &after.text())?;
-    seal(places, &name, &content)?;
-    private(&path, content.as_bytes()).map_err(file(&path))?;
+    sealed(places, &name, Some(&text), &content)?;
     systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
     let restart = || {
@@ -769,6 +842,201 @@ pub fn rules_kept(
         },
     };
     done(after, took)
+}
+
+/// A kept program's unit, `text`, under `rules`: the one write behind a
+/// change of rule and a refresh (unit.rs `ruled`). The unit Keeper sealed
+/// is taken as it is, the lines its rules decide are taken out and
+/// today's put in, and nothing else is read: not its card, so a card's
+/// file changed since it was kept changes nothing written here, and not
+/// what this build would render, so a unit another build wrote keeps
+/// every other line of that build's.
+fn ruled(name: &Name, text: &str, rules: &Rules) -> Result<String, KeptError> {
+    let again = unit::ruled(text, rules);
+    tracing::debug!(
+        name = name.as_str(),
+        placed = again.is_some(),
+        changed = again.as_deref().is_some_and(|again| again != text),
+        "kept: a unit under its rules, by its own lines"
+    );
+    again.ok_or_else(|| unplaced(name))
+}
+
+/// Why a unit Keeper sealed takes no rule: it has no place for one as
+/// Keeper lays a unit out, so nothing of it is changed.
+fn unplaced(name: &Name) -> KeptError {
+    KeptError::Systemd(format!(
+        "{} is not laid out as svrngs-keeper writes a unit, so it was left as it is: keep or run its card again",
+        unit_name(name)
+    ))
+}
+
+/// What `refresh` did with one program kept here, a closed set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refreshed {
+    /// Its unit holds the lines its rules ask for today, and its manager
+    /// has read it: nothing was written or restarted.
+    Current,
+    /// Its unit was written again with those lines and sealed, or held
+    /// them already and its manager had not read it; `restarted` when it was running, so it
+    /// was started again to take its unit. One not running is not started.
+    Rendered { restarted: bool },
+    /// Left as it is, and why.
+    Left(String),
+}
+
+/// Bring every program kept here under its rules: how one kept by an
+/// older Keeper comes under them with no step for its person. Each unit
+/// Keeper sealed is taken as it is and written again with the lines its
+/// rules ask for today, as a change of rule writes one ([`ruled`]) and
+/// sealed the same way, so only those lines change and never what it
+/// runs: its card is not read. Then systemd reads its files once, and
+/// each unit written again that was running is asked to start again,
+/// since a unit changes slices only at a start; `--no-block`, so one slow
+/// stop holds up no other.
+///
+/// A unit that holds those lines already is left alone, whichever build
+/// of Keeper wrote the rest of it: asked again, this changes nothing and
+/// restarts nothing, and two builds with the same rules agree on every
+/// unit. One program that cannot be brought under them is left as it is
+/// and said, and the others go on: a unit that is not the one Keeper
+/// sealed (its person changed it), one its manager loads from elsewhere
+/// or with overrides, rules that cannot be read, a slice without its
+/// weight, or a name another command holds (`hold`, the command's lock
+/// for a name, kept until this ends).
+///
+/// A unit Keeper sealed that its manager has not read yet
+/// (`NeedDaemonReload`) is what a pass stopped between its write and its
+/// reload leaves: it is read now and counted as rendered again. And one
+/// whose change stopped between its writes ([`WRITES`]) is finished here:
+/// a unit still as it was is written as any other, and a seal that still
+/// names two texts is made the unit's own alone.
+pub fn refresh<L>(
+    systemd: &SystemdUser,
+    places: &Places,
+    mut hold: impl FnMut(&Name) -> Result<L, String>,
+) -> Result<Vec<(Name, Refreshed)>, KeptError> {
+    let (mut did, mut held) = (Vec::new(), Vec::new());
+    for name in names(places)? {
+        let Ok(name) = Name::new(&name) else {
+            tracing::debug!(
+                name,
+                "refresh: a folder whose name no program is kept under is passed over"
+            );
+            continue;
+        };
+        let one = match hold(&name) {
+            Ok(lock) => {
+                held.push(lock);
+                again(systemd, places, &name)
+            }
+            Err(why) => Err(KeptError::Systemd(why)),
+        };
+        tracing::debug!(name = name.as_str(), ?one, "refresh: one program kept here");
+        match one {
+            Ok(None) => {}
+            Ok(Some(one)) => did.push((name, one)),
+            Err(why) => did.push((name, Refreshed::Left(why.to_string()))),
+        }
+    }
+    let rendered = |r: &Refreshed| matches!(r, Refreshed::Rendered { .. });
+    if did.iter().any(|(_, r)| rendered(r)) {
+        systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
+    }
+    for (name, one) in did.iter_mut().filter(|(_, r)| rendered(r)) {
+        let (unit, path) = (unit_name(name), places.unit_path(name));
+        let restarted = systemd.owns(&unit, &path).and_then(|active| {
+            let running = running(&active);
+            tracing::debug!(
+                unit,
+                active,
+                running,
+                "refresh: whether it is started again to take its unit"
+            );
+            if running {
+                systemd.ctl(&["--user", "try-restart", "--no-block", &unit])?;
+            }
+            Ok(running)
+        });
+        *one = match restarted {
+            Ok(restarted) => Refreshed::Rendered { restarted },
+            Err(why) => Refreshed::Left(format!(
+                "its unit was rendered again, and it was not started again: {why}"
+            )),
+        };
+    }
+    Ok(did)
+}
+
+/// `refresh --json`'s answer: the names whose unit was rendered again,
+/// those of them started again, and each one left with why. A program
+/// already current is in none of the three.
+pub fn refresh_reply(did: &[(Name, Refreshed)]) -> serde_json::Value {
+    let names = |pick: fn(&Refreshed) -> bool| -> Vec<&str> {
+        let picked = did.iter().filter(|(_, one)| pick(one));
+        picked.map(|(name, _)| name.as_str()).collect()
+    };
+    let left = did.iter().filter_map(|(name, one)| match one {
+        Refreshed::Left(why) => Some(serde_json::json!({ "name": name.as_str(), "why": why })),
+        _ => None,
+    });
+    serde_json::json!({
+        "kind": "refreshed",
+        "rendered": names(|one| matches!(one, Refreshed::Rendered { .. })),
+        "restarted": names(|one| matches!(one, Refreshed::Rendered { restarted: true })),
+        "left": left.collect::<Vec<_>>(),
+    })
+}
+
+/// [`refresh`] for the program kept as `name`: its unit given the lines
+/// its rules ask for, and whether its manager has it to read. None for a
+/// card that stays with no unit: it is not kept here now.
+fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<Refreshed>, KeptError> {
+    let (unit, path) = (unit_name(name), places.unit_path(name));
+    let Some(text) = regular_text(&path)? else {
+        tracing::debug!(
+            name = name.as_str(),
+            "refresh: a card with no unit is not kept here now"
+        );
+        return Ok(None);
+    };
+    saved_unit(places, name, &text)?;
+    let rules = rules_of(places, name)?;
+    let content = ruled(name, &text, &rules)?;
+    let said = systemd.show(&unit, &["NeedDaemonReload"]).map_err(KeptError::Systemd)?;
+    let (same, unread) = (content == text, said.lines().any(|l| l == "NeedDaemonReload=yes"));
+    tracing::debug!(
+        unit,
+        same,
+        unread,
+        "refresh: whether its unit holds the lines its rules ask for, and is read"
+    );
+    if same {
+        // A seal that names two texts, as a change stopped after the
+        // unit's write leaves it, is made this text's alone.
+        sealed(places, name, Some(&text), &text)?;
+        let read = if unread {
+            Refreshed::Rendered { restarted: false }
+        } else {
+            Refreshed::Current
+        };
+        return Ok(Some(read));
+    }
+    // Before anything is written: its manager runs this file and no
+    // override of it, and the slice it will name has its weight. A unit
+    // not read yet cannot be asked the first, and is asked after the reload.
+    if !unread {
+        systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
+    }
+    slice_for(systemd, places, name, rules.first)?;
+    sealed(places, name, Some(&text), &content)?;
+    Ok(Some(Refreshed::Rendered { restarted: false }))
+}
+
+/// Whether a unit in `active`, systemd's `ActiveState`, is running or on
+/// its way up: what a restart is for.
+fn running(active: &str) -> bool {
+    matches!(active, "active" | "activating" | "reloading")
 }
 
 /// Read, or change, the rules of an app Keeper keeps no card for: one
@@ -843,10 +1111,12 @@ fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
 }
 
 fn saved_unit(places: &Places, name: &Name, text: &str) -> Result<(), KeptError> {
-    let seal = regular_text(&places.card_dir(name).join("unit.hash"))?;
+    let seal = regular_text(&places.card_dir(name).join(SEAL))?;
     let card = regular_text(&places.card_path(name))?;
     let ours = match seal.as_deref() {
-        Some(seal) => card.is_some() && seal == blake3::hash(text.as_bytes()).to_hex().as_str(),
+        // One of the texts its seal names: the one, or either of the two
+        // of a change in the writing ([`WRITES`]).
+        Some(seal) => card.is_some() && seal.lines().any(|named| named == sealed_as(text)),
         // An older native card can prove its exact generated fragment, as
         // Keeper wrote it then: before the seal, so before the slice, what
         // goes first for memory and any rule, which is how a unit whose
@@ -1171,6 +1441,12 @@ pub fn listed(
     runs: impl Fn(&Card) -> Under,
     observe: impl Fn(&Name) -> Result<Option<Status>, String>,
 ) -> Result<Vec<Row>, KeptError> {
+    let row = |name| row(places, name, &runs, &observe);
+    Ok(names(places)?.into_iter().map(row).collect())
+}
+
+/// The folder of each card kept here, by name, in name order.
+fn names(places: &Places) -> Result<Vec<String>, KeptError> {
     let mut names = match std::fs::read_dir(&places.data) {
         Ok(entries) => entries
             .flatten()
@@ -1181,8 +1457,7 @@ pub fn listed(
         Err(e) => return Err(file(&places.data)(e)),
     };
     names.sort();
-    let row = |name| row(places, name, &runs, &observe);
-    Ok(names.into_iter().map(row).collect())
+    Ok(names)
 }
 
 fn row(
@@ -1313,3 +1588,7 @@ impl std::fmt::Display for Row {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "kept/tests.rs"]
+mod tests;

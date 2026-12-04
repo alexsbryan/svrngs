@@ -72,6 +72,10 @@ rand = "0.9"
 # x and y. Neither is a new crate here.
 ring = "0.17"
 base64 = "0.22"
+# The list of a unit's files as `systemctl show` prints it, in a shell's
+# quoting (job.rs `files`): the reader svrngs-keeper reads a unit's words
+# with, already in the lock.
+shlex = "2"
 # The one HTTP client the command's page check and the update share
 # (http.rs): iroh's reqwest 0.13 and the platform verifier the command
 # already used, both already in the lock.
@@ -168,6 +172,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The scale instrument (tests/scale.rs) reads its own processor time with
 # `getrusage`, which std does not offer; libc is already in the lock.
 libc = "0.2"
+# The lines the door leaves out of a grant are held to the lines Keeper's
+# own render adds to a unit (src/job/tests.rs): its library, in tests
+# alone. The product links nothing of Keeper and starts its program
+# (plan/run.rs).
+svrngs-keeper = { path = "../../apps/svrngs-keeper" }
 
 # The same instrument on Windows: GetProcessTimes and the peak working set,
 # by the windows-sys the lock already holds; and Ctrl-Break, by which

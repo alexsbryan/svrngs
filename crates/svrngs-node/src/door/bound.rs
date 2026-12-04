@@ -117,7 +117,7 @@ pub(crate) fn renewed(
         let another = |why| (Hold::Another, why);
         let before = lend.terms.approved.as_ref().filter(|a| !a.held);
         let before = before.ok_or(another("held: only its lender approves again"))?;
-        let job = Some(job.map_err(another)?).filter(|job| job.keep == *keep);
+        let job = Some(job.map_err(another)?).filter(|job| job.grants(keep));
         let job = job.ok_or((Hold::Changed, "its files changed since its lender kept it"))?;
         let new = job_approval(&job, now, took).filter(|n| n.at == before.at);
         new.ok_or(another("not all the service's, or moved"))
@@ -184,7 +184,7 @@ pub(crate) fn witnesses_job(port: u16, approved: &Approved, keep: &crate::job::K
         let (read, took) = crate::uid::port(Raw::Tcp, port, Some(conn)).ok()?;
         let job = crate::job::now(&keep.unit)
             .ok()
-            .filter(|j| j.keep == *keep)?;
+            .filter(|j| j.grants(keep))?;
         job_approval(&job, &read, &took)
     };
     let witnessed = fresh().as_ref() == Some(approved);

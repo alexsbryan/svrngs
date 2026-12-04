@@ -470,9 +470,34 @@ that job (its name and `Description`, `job.rs`), not its executable. The
 home page uses the job's description or name without the manager's terms
 (`running-look.js`, checked by `vocab_check.py`). Approving one unit's
 job alone, by `svrngs share`, `svrngs approve` or Keep sharing it, grants
-it (`Terms::keep`: the unit and a hash of its files under `~/.config`),
-unless `--ask-after-restart`; a transient unit, or one with no file there,
-is never granted. Where a kept TCP lend's request is held as another's,
+it (`Terms::keep`: the unit and a hash of the files that decide what it
+runs), unless `--ask-after-restart`. Every file systemd names for the unit
+has one of four places (`job::Place`, decided in `job::files`): its
+person's under `~/.config` is hashed; where the unit is generated from
+such a file, as a Quadlet container's is, the unit the generator made in
+the user manager's runtime folder is hashed with it; the system's under
+`/usr` or `/etc` is passed over; and a unit with a file anywhere else is
+never granted or renewed, as a transient unit, one whose files its manager
+has not read since they changed, and one with no file of its person's
+never are. Hashing the generated unit costs this: a lend of a Quadlet
+container that an older svrngs granted is asked once after the update,
+and again when an update of Podman words the command it generates
+differently. The approval binds what runs, not how much of the
+computer it may take: the hash leaves out the six lines svrngs-keeper adds
+to a unit for a program's rules (`job::Added`: its slice, what goes first
+when memory is short, its most cores and memory), each only where it
+stands as a setting of its own, joined to no line above it by systemd's
+reading or Podman's, and where no earlier line of its file sets the same
+key (`job::runs`), so a rule set or changed asks nothing again and one of
+the six never takes the place of a line its person wrote above it. A grant an older svrngs made, a hash of those files
+whole, stands while they are as they were (`job::Now::grants`). A program
+kept by an older build is brought under those rules when svrngs starts:
+once each start, waiting on nothing, it asks svrngs-keeper to write every
+kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
+Keeper's `refresh`), which takes each unit as it was sealed and never
+reads its card, so it changes only those lines, and starts again only a
+program that was running, so its lends are renewed with nothing asked.
+Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
 cgroups this boot: only when the lend isn't held, the unit's files hash to

@@ -80,6 +80,7 @@ svrngs crate and no Give (`tests/surface.rs`).
 svrngs-keeper keep [--name <name>] <card>   # a native card, run here for good
 svrngs-keeper rules <name> [--first on|off] [--cores <n>|none] [--memory <size>|none] [--json]
 svrngs-keeper list [--json]
+svrngs-keeper refresh [--json]              # each unit under its rules as they are today
 svrngs-keeper stop <name>                   # until you start it, at boot too
 svrngs-keeper start <name>                  # clears a failed unit's start limit
 svrngs-keeper restart <name>                # only if running
@@ -102,6 +103,16 @@ The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's
 open ones are closed at the next keep.
+Each of those files is written whole or not at all: its bytes go to a new
+file beside it, which is on the disk before it takes the name, so a
+command that stops at any point leaves the file before or the new one,
+never part of one. A unit is Keeper's own while its seal, `unit.hash`,
+names its text, and the two change in three such writes: the seal names
+the text before and the text after, then the unit is written, then the
+seal names the new text alone. So whichever text the unit holds when a
+command stops, its seal names it, the program is still Keeper's and runs
+what it ran, and the next `refresh`, change of rule or `keep` finishes
+the change.
 The same card kept again resets nothing. It supervises nothing: systemd
 keeps the unit, and linger starts it at boot. While the account doesn't
 linger, `keep` asks first whether it may run with nobody logged in; on no,
@@ -125,9 +136,15 @@ rule, is a refusal that names it, for `rules`, `keep`, `start`, `restart`
 and a pod's start alike: rules are never guessed. A card kept again keeps
 its rules, and `remove` leaves them with the card.
 
-`rules <name>` alone prints them. With a rule it writes the file, renders
-the unit again from the card and the rules and seals it, as a keep does,
-has systemd read it, and says whether the program was restarted:
+`rules <name>` alone prints them. With a rule it writes the file, writes
+the unit again with only the lines that rule decides changed and seals it,
+has systemd read it, and says whether the program was restarted. The unit
+as Keeper sealed it is what those lines are put into, never its card: the
+lines a rule can write are taken out and today's put where a keep writes
+them (`src/unit.rs` `settings`, the one list both read), so every other
+byte is as its person kept it, and a unit written this way is to the byte
+the one a keep renders. The card is read for one thing, the last of
+these:
 
 - a native program's cores and memory: not restarted. systemd applies a
   changed `CPUQuota=` and `MemoryMax=` on its reload, the process left as
@@ -184,6 +201,28 @@ under systemd, none for a program run directly on a Mac), decided where
 `rules` refuses (`src/rules.rs` `Under::can`); and in its `status`
 `"stopped":"memory"` when its last stop was for memory (below).
 
+`refresh` is how a program kept by an older Keeper comes under these
+rules, with no step for its person: svrngs runs it each time it starts.
+For each program kept here it takes the unit Keeper sealed as it is,
+writes it again with the lines its rules ask for today, as a change of
+rule does, and seals it. Only those lines can differ, never what it runs:
+its card is not read, so a card's file changed since it was kept changes
+nothing, and a unit another build of Keeper wrote keeps every other line
+of that build's. Then systemd reads its files once, and each unit that
+changed and was running is restarted (`try-restart --no-block`), since a
+unit changes slices only at a start. One that is stopped stays stopped. A
+unit that holds those lines already is not written, reloaded or restarted,
+so `refresh` again does nothing, and two builds with the same rules agree
+on every unit. A program is left as it is, and said, when its unit is not
+the one Keeper sealed (its person changed it), when systemd loads it from
+elsewhere or with overrides, when its rules cannot be read, when the slice
+has no weight, or while another `svrngs-keeper` command holds its name. A unit Keeper sealed that systemd has not read yet, as a
+refresh stopped after its write leaves one, is read and restarted by the
+next. `--json` answers
+`{"kind":"refreshed","rendered":[…],"restarted":[…],"left":[{"name":…,"why":…}]}`,
+names in each list. On a Mac there is nothing to write again: a launch
+agent holds no line of a rule.
+
 ### A stop for memory
 
 `list` says when memory was why a program stopped, by systemd's own
@@ -222,7 +261,7 @@ again says it by its count: "3 restarts, the last for memory".
 `tests/kept.rs` drives it through a stand-in `systemctl`, `loginctl` and
 `journalctl`;
 `tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
-for Podman;
+for Podman, and `tests/refresh.rs` the `refresh` command with nothing kept;
 `tests/systemctl.sh` is the user manager a pod's start asks
 (`src/runtime/tests.rs`).
 `tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with
