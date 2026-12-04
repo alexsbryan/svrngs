@@ -37,12 +37,18 @@ pub struct Borrow {
 /// Whether `words` are a name a person typed, as a name is anywhere here
 /// ([`svrngs_core::Name::parse`]: something, at most 64 bytes, and no
 /// control character, which would break the line it is said on), with no
-/// character that hides text or turns it around, which could make one
-/// name read as another.
+/// character that [`hides`] text.
 pub fn said(words: &str) -> bool {
-    let hides = |c| matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
-    let hides = |c: char| c.is_control() || hides(c);
     svrngs_core::Name::parse(words).is_ok() && !words.chars().any(hides)
+}
+
+/// Whether `c` hides text or turns it around, which could make one name
+/// read as another: a control character, or a mark that joins, hides or
+/// overrides the direction of what is around it. One set, so whatever is
+/// held to it is held to the same.
+pub(crate) fn hides(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
 }
 
 impl Borrow {
