@@ -295,7 +295,12 @@ with that grant (`share::kept`: on Linux one unit's job; on macOS the
 keeper's launch agent for the lend's name, every process approved that
 agent's, as Share keeps it). Else it approves nothing and says why, and the
 row leaves Keep sharing it to press beside what answers: the page never
-approves by itself what the person didn't see.
+approves by itself what the person didn't see. One rule holds every
+approval, with one decider (`share::granted`, its `Keeping` the closed
+set of what an approval asks): one its person was shown — Keep sharing
+it, `svrngs approve` on a y or by a list's token — makes the grant where
+what answers has one; one nobody was shown — Keep it running's — is
+taken only with the grant.
 The page's Start and Stop controls use only the keeper's observed jobs
 and leave sharing alone.
 A program svrngs keeps running takes what its person isn't using, up to

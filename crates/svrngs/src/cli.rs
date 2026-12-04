@@ -147,7 +147,7 @@ use crate::group::{self, Name, Seed};
 use crate::identity;
 use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
-use crate::share::{self, Share, Terms};
+use crate::share::{self, Keeping, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, RunView::Terminal};
 
@@ -254,7 +254,7 @@ pub enum Verb {
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
     /// `--token` what a lend's list showed of it (`Offered::token`), and
-    /// `--ask-after-restart` ([`share::kept`]).
+    /// `--ask-after-restart` ([`share::Keeping::Shown`]).
     Approve(LendName, Option<share::Pid>, Option<String>, bool),
     /// `share --folder --group`, asked of svrngs running here: the
     /// directory, absolute, and the group as typed.
@@ -804,7 +804,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
             stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
-        Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
+        Verb::Approve(name, pid, token, ask) => {
+            approve(here, &name, (pid, token), Keeping::Shown { ask })?
+        }
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         #[cfg(windows)]
         Verb::Setup(setup) => setup.install(&root).await?,
@@ -2342,12 +2344,12 @@ type Read = (Terms, String);
 /// `token`, what a lend's list showed; else at a terminal, what answers now
 /// said first, approved on a y by that read's token, so what changed before
 /// the y is refused; else refused, nothing approved unseen; with the grant
-/// it makes, unless `ask` ([`share::kept`]). What it approved, said.
+/// `keeping` asks of it ([`share::granted`]). What it approved, said.
 pub fn approve(
     here: &impl Here,
     name: &LendName,
     (pid, token): (Option<share::Pid>, Option<String>),
-    ask: bool,
+    keeping: Keeping,
 ) -> Result<String, Refusal> {
     let (lend, port) = share::shared(here.root(), name)?;
     let read = || here.answering(lend.raw(), port, pid.map(|p| p.pid));
@@ -2366,7 +2368,7 @@ pub fn approve(
         }
     };
     let (approved, answers) = share::approve((port, lend.raw()), read(), pid, Some(&token))?;
-    let keep = share::kept(&lend, (&approved, &answers), ask);
+    let keep = share::granted(&lend, (&approved, &answers), keeping)?;
     let again = keep
         .as_ref()
         .map_or("", |_| ", and each time it starts again");
@@ -2393,8 +2395,8 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     let (said, _) = said.map_err(Refused::Said)?;
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
-    let token = Some(share::token(&seen));
-    let approved = approve(here, &lend.name, (None, token), false)?;
+    let token = (None, Some(share::token(&seen)));
+    let approved = approve(here, &lend.name, token, Keeping::Shown { ask: false })?;
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
