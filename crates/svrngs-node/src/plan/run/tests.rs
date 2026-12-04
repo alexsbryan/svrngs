@@ -32,6 +32,28 @@ async fn at_start_the_keeper_beside_svrngs_is_asked_to_refresh_and_one_missing_i
     );
 }
 
+/// **A Run's answer is read whole**: a kept one gives the job the keeper
+/// keeps it as and when it comes back, as svrngs-keeper's `Outcome`
+/// serializes them; a refused one its why. Planted, watched failing: the
+/// unit read under another key (`label`), so a kept Run was not read.
+#[test]
+fn a_run_s_answer_gives_the_job_the_keeper_keeps_it_as_or_why_not() {
+    let verified =
+        r#"{"kind":"verified","unit":"coder.service","port":8101,"back":"when you log in"}"#;
+    let Ok(Started::Verified { unit, back }) = serde_json::from_str(verified) else {
+        panic!("a kept Run is read");
+    };
+    assert_eq!(
+        (unit.as_str(), back.as_str()),
+        ("coder.service", "when you log in")
+    );
+    let refused = r#"{"kind":"refused","why":"Port 8101 is in use by python3."}"#;
+    let Ok(Started::Refused { why }) = serde_json::from_str(refused) else {
+        panic!("a refused Run is read");
+    };
+    assert_eq!(why, "Port 8101 is in use by python3.");
+}
+
 /// **A Keeper that fails or hangs when svrngs asks it at start is only
 /// said, and one that hangs is stopped**: svrngs's start waits on no
 /// answer (svrngs's cli.rs spawns the ask and drops what it says), so what

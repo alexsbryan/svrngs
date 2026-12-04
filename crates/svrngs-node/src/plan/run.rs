@@ -59,20 +59,37 @@ fn on_disk(_: &Path) -> Option<(u64, u64)> {
 
 /// Run is local only; it takes no share witness or access terms. It keeps
 /// nothing in a folder `data_dir` syncs; the keeper confirms a command a
-/// terminal gave (after `--`) there before it keeps it.
+/// terminal gave (after `--`) there before it keeps it. What it said
+/// ([`words::started`]) and the job the keeper named keeping it; or why
+/// not, the keeper's words.
 pub async fn native<'a>(
     data_dir: &Path,
     name: &'a str,
     view: RunView,
     args: impl IntoIterator<Item = &'a str>,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     let synced = crate::folder::synced(data_dir)?;
     let mut words = vec!["run", name, "--json"];
     words.extend(synced.iter().flat_map(|dir| ["--synced", dir]));
     words.extend(args.into_iter().map(|a| a as &str));
     let out = keeper(&view, words).await?;
     let started = serde_json::from_slice(&out).map_err(|_| RUN_UNREAD)?;
-    words::started(name, view, started)
+    tracing::debug!(target: "plan", ?started, ?view, "plan: Run verdict");
+    match started {
+        Started::Verified { unit, back } => Ok((words::started(name, &back), unit)),
+        Started::Refused { why } => Err(why),
+    }
+}
+
+/// What the keeper said of a Run (svrngs-keeper native_run.rs `Outcome`):
+/// kept, verified, the job it keeps it as (a unit's name; on a Mac its
+/// launch agent's label) and when it comes back; or why nothing was kept,
+/// in the person's words.
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Started {
+    Verified { unit: String, back: String },
+    Refused { why: String },
 }
 
 pub(crate) async fn keeper<'a>(

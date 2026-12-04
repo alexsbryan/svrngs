@@ -223,15 +223,6 @@ impl Plan<'_> {
     }
 }
 
-/// What the keeper said of a Run: kept, verified, and when it comes back;
-/// or why nothing was kept, in the person's words.
-#[derive(Debug, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum Started {
-    Verified { back: String },
-    Refused { why: String },
-}
-
 /// What the keeper said of a program's rules (`rules --json`): them as its
 /// command prints them and the line under them, or why nothing changed.
 #[derive(Debug, serde::Deserialize)]
@@ -268,12 +259,10 @@ pub enum RunView {
     Terminal,
 }
 
-pub(super) fn started(name: &str, view: RunView, started: Started) -> Result<String, String> {
-    tracing::debug!(target: "plan", ?started, ?view, "plan: Run verdict");
-    match started {
-        Started::Verified { back } => Ok(format!("svrngs runs {name} now. It comes back {back}.")),
-        Started::Refused { why } => Err(why),
-    }
+/// What a Run that kept `name` says: it runs, and when it comes back
+/// (`back`, the keeper's words; run.rs `Started`).
+pub(super) fn started(name: &str, back: &str) -> String {
+    format!("svrngs runs {name} now. It comes back {back}.")
 }
 
 #[cfg(test)]

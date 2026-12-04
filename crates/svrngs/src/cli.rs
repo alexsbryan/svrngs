@@ -846,10 +846,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             came_up(here, started).await?
         }
         Verb::RunApp(name, args) => {
-            run::native(&root, &name, Terminal, args.iter().map(String::as_str))
-                .await
-                .map_err(Refused::Said)?
-                + "\n"
+            let ran = run::native(&root, &name, Terminal, args.iter().map(String::as_str)).await;
+            ran.map_err(Refused::Said)?.0 + "\n"
         }
         Verb::Keep(port, args) => keep(here, &port, &args).await?,
         Verb::Rules(name, flags) => {
@@ -2401,7 +2399,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
         .into_iter()
         .chain(args.iter().map(String::as_str));
     let said = run::native(here.root(), lend.name.as_str(), Terminal, words).await;
-    let said = said.map_err(Refused::Said)?;
+    let (said, _) = said.map_err(Refused::Said)?;
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
     let token = Some(share::token(&seen));

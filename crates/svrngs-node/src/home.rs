@@ -862,7 +862,8 @@ async fn run_one(
     let args = ["--port", &port, "--folder", folder, "--command", command];
     let args = args.into_iter().chain(ask.boot.then_some("--at-boot"));
     let name = ask.name.as_str();
-    run_reply(run::native(&at.door.data_dir, name, plan::RunView::Page, args).await)
+    let ran = run::native(&at.door.data_dir, name, plan::RunView::Page, args).await;
+    run_reply(ran.map(|(said, _)| said))
 }
 
 async fn run_action(Json((name, action)): Json<(LendName, Action)>) -> Result<Json<()>, Response> {
