@@ -256,8 +256,23 @@ pub fn trace_log() -> PathBuf {
 /// (demo/runs/security/2026-11-02-webkit-partition/README.md). Nodes ask it
 /// in the clear, as before.
 pub async fn relay() -> Server {
+    fronted(None).await
+}
+
+/// [`relay`], one that never lets in the key `but`, 64 hex, so nothing sent
+/// through it reaches that computer. iroh's relay passes a packet on to
+/// any key connected to it, and a node connects to each relay it dials a
+/// member through (crates/svrngs-node/src/iroh.rs `endpoint_addr_for`), so
+/// a computer whose own relay is another one is reached through this one
+/// too, unless it is kept out.
+pub async fn relay_without(but: &str) -> Server {
+    fronted(Some(but.into())).await
+}
+
+/// A relay started behind its front ([`relay`]), `but` kept out of it.
+async fn fronted(but: Option<String>) -> Server {
     traced();
-    let server = spawned().await;
+    let server = spawned(but).await;
     let inner = server.http_addr().expect("the relay serves HTTP");
     let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = front.local_addr().unwrap();
@@ -295,18 +310,19 @@ pub async fn relay_again(gone: std::net::SocketAddr) -> Server {
         .unwrap()
         .get(&gone)
         .expect("a relay this file started");
-    let server = spawned().await;
+    let server = spawned(None).await;
     let inner = server.http_addr().expect("the relay serves HTTP");
     FRONTS.lock().unwrap().insert(inner, at);
     ROUTES.lock().unwrap().insert(at, inner);
     server
 }
 
-/// The relay server [`relay`] runs: on 127.0.0.1, letting [`Presented`] in.
-async fn spawned() -> Server {
+/// The relay server [`relay`] runs: on 127.0.0.1, letting [`Presented`] in,
+/// every key but `but`.
+async fn spawned(but: Option<String>) -> Server {
     let mut config = ServerConfig::default();
     let mut relay = RelayServer::new(([127, 0, 0, 1], 0));
-    relay.access = std::sync::Arc::new(Presented);
+    relay.access = std::sync::Arc::new(Presented { but });
     config.relay = Some(relay);
     Server::spawn(config)
         .await
@@ -318,9 +334,12 @@ static ROUTES: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAdd
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Who [`relay`] lets through: everyone, as iroh's relay does by default,
-/// each connection's token kept by the key that presented it ([`TOKENS`]).
+/// each connection's token kept by the key that presented it ([`TOKENS`]);
+/// but never the key `but`, 64 hex, when one is named ([`relay_without`]).
 #[derive(Debug)]
-struct Presented;
+struct Presented {
+    but: Option<String>,
+}
 
 /// Every token a relay [`relay`] started was presented, by the key that
 /// presented it, in 64 hex, each connection's in turn: none for a
@@ -334,6 +353,11 @@ impl iroh_relay::server::AccessControl for Presented {
         request: &iroh_relay::server::ClientRequest,
     ) -> iroh_relay::server::Access {
         let key = hex::encode(request.endpoint_id().as_bytes());
+        if self.but.as_deref() == Some(key.as_str()) {
+            return iroh_relay::server::Access::Deny {
+                reason: Some("the test keeps this key out of this relay".into()),
+            };
+        }
         let mut tokens = TOKENS.lock().unwrap();
         tokens.entry(key).or_default().push(request.auth_token());
         iroh_relay::server::Access::Allow

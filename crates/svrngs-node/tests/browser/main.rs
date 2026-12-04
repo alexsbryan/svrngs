@@ -201,13 +201,18 @@ async fn computer_on(
 /// the other's people (u5-2: the page lists cy's lends, and a pass names
 /// them, only when cy is in the group the phone opened).
 async fn joined(dir: &Path, relay: &Server, ada: &Node, me: u8, person: &str) -> Node {
+    joined_on(dir, relay_url(relay), ada, me, person).await
+}
+
+/// [`joined`], its relay reached at `relay`, a URL.
+async fn joined_on(dir: &Path, relay: String, ada: &Node, me: u8, person: &str) -> Node {
     svrngs_core::tests_support::let_in_by(NS, &signing(me), person, |act| {
         let act = svrngs_core::tests_support::Fixture { act };
         ada.rail().commit(NS, &act).unwrap().unwrap().lines()[0]
             .id
             .clone()
     });
-    standing(dir, relay, ada, me, person).await
+    standing_on(dir, relay, ada, me, person, "ada").await
 }
 
 /// The computer of `person`, whose key `signing(me)` ada's group already
@@ -1985,20 +1990,85 @@ async fn the_dials_cost_with_everyone_awake() {
     }
 }
 
-/// A way to `relay` that holds each new connection `by` before passing it
-/// on, so a dial through it lands that much after one through the relay
-/// itself: which computer answers first, made so rather than raced.
-async fn slow_way(relay: &Server, by: Duration) -> String {
+/// A way to `relay` shut to a browser until `open` says true: a connection
+/// that opens with TLS (0x16), which here only a browser's does
+/// ([`harness::relay`]: nodes ask a relay in the clear), is kept, not passed
+/// on, until then, and passed on then; a node's passes as it comes. So a
+/// page reaches nothing through it while it is shut, by no clock, and the
+/// computer whose relay it is stays online and in reach of the others.
+async fn gated_way(relay: &Server, open: tokio::sync::watch::Receiver<bool>) -> String {
     let to = harness::relay_at(relay);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = listener.local_addr().unwrap();
     tokio::spawn(async move {
         while let Ok((mut near, _)) = listener.accept().await {
+            let mut open = open.clone();
             tokio::spawn(async move {
-                tokio::time::sleep(by).await;
+                let mut first = [0u8; 1];
+                let read = near.peek(&mut first).await;
+                if matches!(read, Ok(1)) && first[0] == 0x16 {
+                    // Its test over, the gate's sender gone: never passed on.
+                    let over = open.wait_for(|open| *open).await.is_err();
+                    if over {
+                        return;
+                    }
+                }
                 if let Ok(mut far) = tokio::net::TcpStream::connect(to).await {
                     let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
                 }
+            });
+        }
+    });
+    format!("http://{at}/")
+}
+
+/// A way to `relay` on which each part the relay sends arrives `late`
+/// after it was sent, `late` as it stood then, in the order sent; what is
+/// sent to the relay passes as it comes. A plant's: a computer whose relay
+/// this is answers a dial that much later, as one starved by a loaded host
+/// does. Its caller keeps `late` under the 5 s a relay's client waits for
+/// a pong (iroh-relay-1.4.2 src/ping_tracker.rs `PING_TIMEOUT`), and at
+/// nothing while the computer comes online, since each step of the relay's
+/// handshake would wait it.
+async fn late_way(relay: &Server, late: tokio::sync::watch::Receiver<Duration>) -> String {
+    use tokio::io::AsyncReadExt;
+    let to = harness::relay_at(relay);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((near, _)) = listener.accept().await {
+            let late = late.clone();
+            tokio::spawn(async move {
+                let Ok(far) = tokio::net::TcpStream::connect(to).await else {
+                    return;
+                };
+                let (mut from_near, mut to_near) = near.into_split();
+                let (mut from_far, mut to_far) = far.into_split();
+                let (sent, mut due) = tokio::sync::mpsc::unbounded_channel();
+                let up = tokio::spawn(async move {
+                    let _ = tokio::io::copy(&mut from_near, &mut to_far).await;
+                });
+                let down = tokio::spawn(async move {
+                    let mut part = vec![0u8; 64 * 1024];
+                    loop {
+                        let n = match from_far.read(&mut part).await {
+                            Ok(n) if n > 0 => n,
+                            _ => return,
+                        };
+                        let when = tokio::time::Instant::now() + *late.borrow();
+                        if sent.send((when, part[..n].to_vec())).is_err() {
+                            return;
+                        }
+                    }
+                });
+                while let Some((when, part)) = due.recv().await {
+                    tokio::time::sleep_until(when).await;
+                    if to_near.write_all(&part).await.is_err() {
+                        break;
+                    }
+                }
+                up.abort();
+                down.abort();
             });
         }
     });

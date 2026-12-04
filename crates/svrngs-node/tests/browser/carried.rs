@@ -231,21 +231,87 @@ in_webkit!(
     /// computer still runs svrngs and answers the dial, but its
     /// `/people/lends` fails; ada's is on. Opened once more, the page lists
     /// House rules through ada's computer, with the page not opened again.
-    /// The run met it as a race, so here cy's computer answers first: ada's
-    /// relay is reached through a way that holds each new connection 2 s.
-    /// Red at canon-fix (a): "This browser could not open the page." (web/
-    /// app.js `failed`). Planted: the first computer's failure ending the
-    /// reach, as before (d).
+    /// The run met it as a race, so here cy's computer answers first, by an
+    /// order and no clock: the page has two ways to ada's computer and both
+    /// are shut to it. The link's relay never lets ada's key in
+    /// (harness.rs `relay_without`), and the relay ada's group names for
+    /// her is reached through a way shut to a browser (main.rs
+    /// `gated_way`), which this test opens only once the page, opened once
+    /// more, says it reached house through cy's (web/tests/reach.mjs
+    /// `args.reached`): by then its read asks cy's and closes any other
+    /// that answers (web/page/dial.js `reach`, `lends`). So what it lists
+    /// through ada's it lists by going on, which its own line for cy's
+    /// failure says too. What a clock still decides is the page's own:
+    /// ada's computer, in reach, answers the dial that goes on within
+    /// `dial::DIAL_WITHIN`. Red at canon-fix (a): "This browser could not
+    /// open the page." (web/app.js `failed`). Planted: the first computer's
+    /// failure ending the reach, as before (d); and `GoesOn`'s two, by
+    /// `SVRNGS_GOES_ON_PLANT`.
     the_phone_goes_on_to_a_computer_that_answers
 );
+
+/// What `SVRNGS_GOES_ON_PLANT` plants in
+/// [`the_phone_goes_on_to_a_computer_that_answers`]: nothing when unset.
+/// Each plant starves cy's computer, as the loaded host did in the run
+/// that failed: what her relay sends her arrives [`STARVED`] late (main.rs
+/// `late_way`).
+#[derive(Clone, Copy, PartialEq)]
+enum GoesOn {
+    Unplanted,
+    /// `starved`: cy's computer starved and nothing else. The test passes:
+    /// nobody but cy's can answer the page, however late she does.
+    Starved,
+    /// `open`: starved, and the way to ada's relay never shut. Ada's
+    /// computer answers a read before cy's, and the test fails: at the
+    /// first visit's reads when one dialled both, else at the second's.
+    Open,
+}
+
+/// How late what cy's relay sends reaches her under a plant: past the 2 s
+/// head start the test gave her before the gate, and under the 5 s her
+/// relay's client waits for a pong (main.rs `late_way`).
+const STARVED: Duration = Duration::from_secs(3);
+
+/// The line web/tests/reach.mjs puts in its log as it opens the page once
+/// more: the first visit's lines before it, the second's after.
+const AGAIN: &str = "reach.mjs: opened once more";
+/// The page's line for the computer a read reached house through, which
+/// ends [`THE_LINK_S`] or with a person's (web/page/dial.js `reach`).
+const REACHED: &str = "PAGE: reached house through";
+const THE_LINK_S: &str = "through the link's computer";
+/// The page's line for a computer that answered the dial and failed the
+/// read, the next to answer then asked (web/page/dial.js `lends`).
+const FAILED: &str = "PAGE: /people/lends failed through";
+
+impl GoesOn {
+    fn planted() -> Self {
+        match std::env::var("SVRNGS_GOES_ON_PLANT").as_deref() {
+            Err(_) => Self::Unplanted,
+            Ok("starved") => Self::Starved,
+            Ok("open") => Self::Open,
+            Ok(other) => panic!("SVRNGS_GOES_ON_PLANT names no plant: {other}"),
+        }
+    }
+}
+
 async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     use svrngs_node::removal::{LeaveAsk, Outcome, LEAVES_ROUTE};
-    let (near, far) = (relay().await, relay().await);
+    let plant = GoesOn::planted();
+    // Ada's computer dials cy's through cy's relay, the link's, and so
+    // would be reached through it (harness.rs `relay_without`).
+    let ada_key = actor_of(&signing(1));
+    let (near, far) = (harness::relay_without(&ada_key).await, relay().await);
     let bo = signing(7);
     let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
-    let slow = slow_way(&far, Duration::from_secs(2)).await;
-    let ada = computer_on(dirs[0].path(), slow, &bo, 1, "ada").await;
-    let cy = joined(dirs[1].path(), &near, &ada, 2, "cy").await;
+    let (gate, shut) = tokio::sync::watch::channel(plant == GoesOn::Open);
+    let to_ada = gated_way(&far, shut).await;
+    let (starve, late) = tokio::sync::watch::channel(Duration::ZERO);
+    let to_cy = match plant {
+        GoesOn::Unplanted => relay_url(&near),
+        GoesOn::Starved | GoesOn::Open => late_way(&near, late).await,
+    };
+    let ada = computer_on(dirs[0].path(), to_ada, &bo, 1, "ada").await;
+    let cy = joined_on(dirs[1].path(), to_cy, &ada, 2, "cy").await;
     let folder = dirs[0].path().join("house");
     std::fs::create_dir(&folder).unwrap();
     keep_folder(&ada, &folder).await;
@@ -269,7 +335,6 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     );
     // Cy's computer lists ada's pad, so the phone keeps ada's computer to
     // reach the group through.
-    let ada_key = actor_of(&signing(1));
     let mut listed = false;
     let by = std::time::Instant::now() + timing::HANG_GUARD;
     while std::time::Instant::now() < by {
@@ -291,13 +356,19 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         listed,
         "cy's computer never listed ada's lends within the hang guard"
     );
-    let ready = dirs[2].path().join("ready");
+    // Starved only now: cy's computer came online and listed ada's lends
+    // unstarved, so a plant changes nothing before the phone starts.
+    if plant != GoesOn::Unplanted {
+        starve.send_replace(STARVED);
+    }
+    let (ready, reached) = (dirs[2].path().join("ready"), dirs[2].path().join("reached"));
     let (go, release) = tokio::sync::oneshot::channel();
     let args = json!({
         "site": site(),
         "key": hex::encode(bo.to_bytes()),
         "token": token(&signing(2), &near),
         "ready": ready,
+        "reached": reached,
     });
     let phone = tokio::spawn(drive(engine, "reach.mjs", args, Some(release)));
     tokio::time::timeout(Duration::from_secs(120), async {
@@ -328,11 +399,49 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         "cy's leave never reached ada's computer within the hang guard"
     );
     go.send(()).unwrap();
+    // The way to ada's relay is opened once the page, opened once more,
+    // says it reached house through cy's computer: an order, the file
+    // reach.mjs writes then, and no clock. A run that never says so is
+    // opened too, when it ends or at the hang guard, and fails below.
+    let by = std::time::Instant::now() + timing::HANG_GUARD;
+    while !reached.exists() && !phone.is_finished() && std::time::Instant::now() < by {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    gate.send_replace(true);
     let seen = phone.await.unwrap();
     eprintln!("the phone's run: {seen:#}");
+    // The page's own lines (web/page/dial.js): each computer a read
+    // reached house through, and a read failed by one that answered its
+    // dial, the next then asked. Before reach.mjs's `AGAIN` they are the
+    // first visit's, after it the second's.
+    let logs = seen["logs"].as_array().into_iter().flatten();
+    let said: Vec<&str> = logs
+        .filter_map(Value::as_str)
+        .filter(|l| {
+            [AGAIN, REACHED, FAILED]
+                .iter()
+                .any(|line| l.contains(*line))
+        })
+        .collect();
+    let again = said.iter().position(|l| l.contains(AGAIN));
+    let (before, after) = said.split_at(again.unwrap_or(said.len()));
+    // The control: with the way to ada's relay shut, each of the first
+    // visit's reads, however many, reached house through cy's computer,
+    // the link's, so whichever the status was read after says so.
+    let mut first = before.iter().filter(|l| l.contains(REACHED)).peekable();
+    assert!(
+        first.peek().is_some() && first.all(|l| l.ends_with(THE_LINK_S)),
+        "a read of the first visit reached house through another computer than cy's: {before:?}\n{seen:#}"
+    );
     assert_eq!(
         seen["first"]["status"], "You’re in house, as bo",
         "{seen:#}"
+    );
+    // Going on: opened once more, the page reached house through cy's
+    // computer first, her computer failed the read, and the next was asked.
+    assert!(
+        after.len() > 2 && after[1].ends_with(THE_LINK_S) && after[2].contains(FAILED),
+        "the page, opened once more, did not reach cy's computer first and go on from its failure: {after:?}\n{seen:#}"
     );
     let listed = &seen["listed"];
     assert_eq!(
