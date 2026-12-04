@@ -132,11 +132,9 @@ async fn keeper_beside<'a>(
         RunView::Page => (Stdio::null(), Stdio::piped()),
     };
     child.stdin(stdin).stdout(Stdio::piped()).stderr(stderr);
+    let commit = option_env!("SVRNGS_COMMIT").unwrap_or("dev");
     child
-        .args([
-            "--for-svrngs",
-            option_env!("SVRNGS_COMMIT").unwrap_or("dev"),
-        ])
+        .args(["--for-svrngs", commit])
         .args(args)
         .kill_on_drop(true);
     let answer = tokio::time::timeout(std::time::Duration::from_secs(90), async {
