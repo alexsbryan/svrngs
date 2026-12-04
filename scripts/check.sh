@@ -250,6 +250,13 @@ step "browser" cargo test --quiet --workspace --test browser -- --skip playback:
 # systemd, restarted, owed a start, and its rules read back from systemd
 # and from the kernel (apps/svrngs-keeper/tests/host.sh).
 step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# Keep and Give as a person meets them, on real computers: each scenario's
+# computers a systemd user manager, D-Bus, cgroup and home of their own in
+# the gate image, svrngs kept running in each as a login keeps it
+# (crates/svrngs/tests/acceptance/main.rs; svrn-docs HOSTING_AND_GIVE_BOUNDARY,
+# "The acceptance suite"). Off Linux could-not-judge; outside the image,
+# never-ran.
+step "acceptance" sh crates/svrngs/tests/acceptance/gate.sh
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network
 # namespace whose ::1 is off, curl and Node on PATH, and llama-server with
