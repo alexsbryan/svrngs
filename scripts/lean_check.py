@@ -1684,10 +1684,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and their trace. +119 in all, on a tree that stood 52 under its cap when
 # the first was approved. Non-JavaScript 32,106 -> 32,225, the cap one
 # past.
+# The operator's raise, 2026-12-03, of one line for scripts/check.sh: a
+# step removes its own could-not-judge and never-ran notes before it runs,
+# so a note an earlier run left is never said as this run's verdict. The
+# look before it found nothing in check.sh or schedule.py that the code
+# does not need. Non-JavaScript 32,225 -> 32,226, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 32226,
+    ".": 32227,
 
     "js": 9244,
 

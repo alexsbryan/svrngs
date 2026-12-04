@@ -51,11 +51,12 @@ failed=0
 slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
-# writes why to target/could-not-judge/<step>.step, a directory emptied
-# before the slow steps (below): the step is said could-not-judge with it,
+# writes why to target/could-not-judge/<step>.step, which `step` removes
+# before the step runs, and the directory is emptied before the slow steps
+# (below), its tests' lists with it: the step is said could-not-judge with it,
 # never passed, and the gate does not fail on it. A test that never ran its claim, what it needs
 # not here (a model: crates/svrngs-node/tests/common/model.rs), writes what
-# was missing and how to get it to target/never-ran/<step>.step, emptied with
+# was missing and how to get it to target/never-ran/<step>.step, removed with
 # it: that step is said never-ran and the gate fails on it.
 # Each step runs in a process group of its own (set -m), ended whole at its
 # limit and when it ends, so no server or browser it started outlives it
@@ -95,6 +96,11 @@ step() {  # step <name> <command...>
   fi
   reached "$1" || return
   local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  # A step's notes are its own run's alone. One an earlier run left (a bare
+  # `cargo test` writes tests.step, unjudged.rs) said a step run by
+  # SVRNGS_ONE could-not-judge where it passed (2026-12-03), and
+  # the cheap steps run before the whole run empties the notes, below.
+  rm -f "$unjudged" "$unran"
   times >/tmp/svrngs-check.$$.cpu
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
