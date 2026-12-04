@@ -1756,10 +1756,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # taking out what doesn't ship and lean_check.py now making the release, -684
 # net. JavaScript 9,293 -> 9,636: Give's page +483, the tooling's -140. Each
 # cap one past.
+# fix/keep-give-faults, 2026-12-04: the Keep/Give review's four faults
+# (rootless at ready and start, a move's copy of the stopped app, the
+# fold's takeover and had rules, `svrngs keep` approving by the grant)
+# paid for by that review's measured cuts in the files they touch: all
+# code but JavaScript 40,039 -> 40,030, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40040,
+    ".": 40031,
 
     "js": 9637,
 
