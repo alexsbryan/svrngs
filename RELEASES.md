@@ -53,6 +53,71 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under `demo/runs/`.
 
+## V1.18.0, 4 December 2026
+
+V1.18.0 lets you set how much of your computer a program you keep for the
+group may take, and protects each connection with a post-quantum key
+exchange.
+
+**Set how much of your computer a kept program may take.** Lin keeps her
+model running for the house. On her home page, under **Already running
+here**, she opens **Rules for model**, types 4 in **Most cores** and 12g in
+**Most memory**, and presses **Save rules**. The model's row now says "At
+most 4 cores. At most 12g of memory." **Your own work comes first** is on
+unless you turn it off: what you keep for others steps back while you use
+the computer, and it is the first to stop if memory runs short. A program
+stopped for memory says so on its row. From a terminal: `svrngs rules
+model --cores 4 --memory 12g`. On Linux you can set all three rules. On a
+Mac, a program in Podman's machine takes cores and memory, and a program
+run directly takes none. Programs you already keep move under the rules
+when you update, and lends you approved stay approved, with nothing for you
+to do.
+
+![A terminal where Lin sets rules for the model she keeps for the house: svrngs rules model --cores 4 --memory 12g. svrngs answers with each rule. Her own work comes first, so the model steps back while she uses the computer and is the first to stop if memory runs short. It may use 4 cores at most, and it is stopped if it takes more than 12g of memory, with no swap. The model was not restarted: it took the rules as it runs.](docs/pictures/keep/rules.png)
+
+**Connections use a post-quantum key exchange.** When two computers
+running V1.18.0 connect, or a phone's group page connects to one, they set
+up the connection's key with X25519MLKEM768. It pairs X25519 with ML-KEM,
+which is designed so that a future quantum computer can't recover the key
+from recorded traffic. Computers still prove who they are with the keys
+they already have, so nothing about your groups changes. A computer or
+page that hasn't updated yet still connects, on X25519.
+
+![The traces of two computers on V1.18.0 connecting, as a terminal shows them. The computer that answers says its handshake settled on X25519MLKEM768, and the computer that dialled says the same.](docs/pictures/connect/hybrid.png)
+
+Also in this release:
+
+- When a computer that keeps an app for your group comes back on, Give
+  waits until it has heard from the group before starting anything, so it
+  never starts an app another computer took over while it was away. Give
+  says, for example, "Waiting to hear from the group before starting
+  Jellyfin." A computer alone in its groups, or one that reaches nobody,
+  starts what it keeps as before.
+- If svrngs can't read your computer's clock, signing in to an app with
+  svrngs stops and says svrngs is at fault, until it can read the clock
+  again.
+- A limit on how many people use a lend at once never turns away its
+  lender. You are counted like anyone else, and the others share what is
+  left.
+- On a phone, going back from an app to the group's page shows its list at
+  once, under "Reaching" and the group's name, until a computer answers.
+- With many groups, your home page asks each computer once for what all of
+  them lend, and coming back to the window starts no second read while
+  one is still out.
+- The short-address service keeps each invitation sealed under a secret
+  only its hosting holds. If you host your own from `resolver/`, set
+  `SVRNGS_RESOLVER_PEPPER` before you deploy; see [The
+  pepper](resolver/README.md#the-pepper).
+- The Pantry stops asking a lend when its caller leaves, and passes on an
+  event stream as it comes.
+- [Activity](apps/activity/README.md), an example to run from a checkout,
+  shows what your computer's door does as it happens: who asked what you
+  lend, what you asked of others, and how each ask ended, never what was
+  asked. svrngs now tells it each ask as it begins and ends. If svrngs
+  doesn't answer what a group or lend is called within 15 seconds,
+  Activity says so and asks again later. Its page opens only from the
+  address it prints, and what it records is readable only by you.
+
 ## V1.17.1, 3 December 2026
 
 **See how much your friends use what you lend.** Under **What you lend**
