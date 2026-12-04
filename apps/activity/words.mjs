@@ -3,6 +3,7 @@
 // folds, so the page only places them. No I/O here.
 
 import { DIRECTIONS, KEPT } from './feed.mjs';
+import { none } from './names.mjs';
 
 /** The longest name the picture draws whole; the lists always say all of it. */
 const PICTURED = 20;
@@ -100,17 +101,26 @@ function other(person, unknown) {
 /**
  * Who asked what. `often` is how many times and over how long, for a run of
  * asks: it follows the lend, set off by a comma after words about who lent it.
+ *
+ * The feed names a group by its id and a lend this computer asked by its
+ * label. `names` (names.mjs) has what people call them; neither an id nor a
+ * label is ever said. A group with no name known is left out, and a lend
+ * with none is said as a lend of its lender's.
  */
-function lead(ask, often = '') {
-  const to = ask.group === undefined ? '' : ` to ${ask.group}`;
+function lead(ask, names, often = '') {
+  const group = ask.group === undefined ? undefined : names.groups.get(ask.group);
+  const to = group === undefined ? '' : ` to ${group}`;
   const times = (after) => (often === '' ? '' : `${after ? ',' : ''} ${often}`);
   if (ask.direction === 'asked-of-you') {
     const asker = ask.person === null ? 'Someone this computer does not know' : ask.person.name;
     return `${asker} asked your ${ask.lend}${to && `, lent${to}`}${times(to !== '')}.`;
   }
+  const lend = names.lends.get(ask.lend);
   if (ask.person === null)
-    return `You asked ${ask.lend}, lent${to} by someone this computer does not know${times(true)}.`;
-  return `You asked ${ask.person.name}'s ${ask.lend}${to && `, lent${to}`}${times(to !== '')}.`;
+    return `You asked ${lend ?? 'a lend'}, lent${to} by someone this computer does not know${times(true)}.`;
+  const theirs =
+    lend === undefined ? `one of ${ask.person.name}'s lends` : `${ask.person.name}'s ${lend}`;
+  return `You asked ${theirs}${to && `, lent${to}`}${times(to !== '')}.`;
 }
 
 /** What moved and how: each size that is not nothing, how long where one is given, and the path. */
@@ -153,17 +163,17 @@ const UNENDED = Object.freeze({
 });
 
 /** One ask as its two sentences, when it began, and one word for how it stands. */
-function one(ask) {
+function one(ask, names) {
   if (ask.state !== 'ended') {
     const [stands, end] = UNENDED[ask.state](ask);
-    return { n: ask.n, at: ask.at, stands, lead: lead(ask), end };
+    return { n: ask.n, at: ask.at, stands, lead: lead(ask, names), end };
   }
   const said = { each: '', facts: facts(ask), waited: ` Waited ${time(ask.ms)}.` };
   return {
     n: ask.n,
     at: ask.at,
     stands: ask.outcome,
-    lead: lead(ask),
+    lead: lead(ask, names),
     end: ENDED[ask.outcome](ask, said),
   };
 }
@@ -173,7 +183,7 @@ function one(ask) {
  * how long, from the first one's start to the last one's end, then how each
  * ended with what moved in all.
  */
-function run(asks) {
+function run(asks, names) {
   const [first] = asks;
   const began = asks.map((ask) => Date.parse(ask.at));
   const over = Math.max(...asks.map((ask, at) => began[at] + ask.ms)) - Math.min(...began);
@@ -185,7 +195,7 @@ function run(asks) {
   return {
     at: first.at,
     stands: first.outcome,
-    lead: lead(first, `${asks.length.toLocaleString('en-US')} times in ${time(over)}`),
+    lead: lead(first, names, `${asks.length.toLocaleString('en-US')} times in ${time(over)}`),
     end: ENDED[first.outcome](first, said),
   };
 }
@@ -196,7 +206,7 @@ function run(asks) {
  * A run of asks says how many `times`, and carries each ask of it that is in
  * `placed` (all of them, given none) to show under it as a row of one reads.
  */
-function shown(list, row, { placed = null, dropped = [] } = {}) {
+function shown(list, row, names, { placed = null, dropped = [] } = {}) {
   const alone = { list, n: row.n, times: 1, asks: [], dropped: [] };
   if (row.kind === 'missed') {
     const missed = plural(row.count, 'update');
@@ -216,9 +226,10 @@ function shown(list, row, { placed = null, dropped = [] } = {}) {
       lead: "svrngs's feed stopped here and came back.",
       end: 'What its door did in between is not shown.',
     };
-  if (row.asks.length === 1) return { ...one(row.asks[0]), ...alone };
+  if (row.asks.length === 1) return { ...one(row.asks[0], names), ...alone };
   const under = row.asks.filter((ask) => placed === null || placed.includes(ask.n));
-  return { ...alone, ...run(row.asks), times: row.asks.length, asks: under.map(one), dropped };
+  const each = under.map((ask) => one(ask, names));
+  return { ...alone, ...run(row.asks, names), times: row.asks.length, asks: each, dropped };
 }
 
 /** How many asks are running, in each list and with each person. */
@@ -274,17 +285,17 @@ function around(state) {
   return { counts, capped, notes, people };
 }
 
-/** The whole page, for one that has just opened. */
-export function all(state) {
-  const rows = DIRECTIONS.flatMap((list) => state.rows[list].map((row) => shown(list, row)));
+/** The whole page, for one that has just opened, or when a name is learned: every row is said again. */
+export function all(state, names = none()) {
+  const rows = DIRECTIONS.flatMap((list) => state.rows[list].map((row) => shown(list, row, names)));
   return { rows, gone: [], ...around(state) };
 }
 
 /** What the last line of the feed changed, for a page already open. */
-export function change(state) {
+export function change(state, names = none()) {
   const rows = state.last.rows.map(({ list, n, placed, dropped }) => {
     const row = state.rows[list].find((kept) => kept.n === n);
-    return shown(list, row, { placed, dropped });
+    return shown(list, row, names, { placed, dropped });
   });
   return { rows, gone: state.last.gone, ...around(state) };
 }

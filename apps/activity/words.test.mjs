@@ -4,10 +4,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEPT, REFUSALS, WHYS, fold, parse, start } from './feed.mjs';
+import { none } from './names.mjs';
 import { LIVE, RECORDED, all, change, size, time } from './words.mjs';
 
 const ana = { name: 'Ana', key: 'k1ana' };
 const cy = { name: 'Cy', key: 'k1cy' };
+// As the feed names them: a group by its id, and a lend this computer asks by its label.
+const HOUSE = 'f15cb92ae0af6d8ce791aece958a434c422e78655edd56955768f9a533606c14';
+const MODEL = '6mhk2n01ugkxw5959t5n4w8l9jf4ztcamqq2kl1ctsp2qf28wj7t9m7f0djg91';
+const names = { groups: new Map([[HOUSE, 'House']]), lends: new Map([[MODEL, 'model']]) };
 
 function began(fields = {}) {
   return JSON.stringify({
@@ -15,7 +20,7 @@ function began(fields = {}) {
     at: '2026-12-03T19:04:05.123Z',
     direction: 'asked-of-you',
     person: ana,
-    group: 'House',
+    group: HOUSE,
     lend: 'trees',
     state: 'began',
     path: 'direct',
@@ -28,11 +33,11 @@ function ended(fields = {}) {
   return began({ state: 'ended', ...answered, in: 412, out: 1203441, ms: 340, ...fields });
 }
 
-const asked = (fields) => ({ direction: 'you-asked', person: cy, lend: 'model', ...fields });
+const asked = (fields) => ({ direction: 'you-asked', person: cy, lend: MODEL, ...fields });
 const after = (lines) => lines.reduce((now, text) => fold(now, parse(text)), start());
-/** The one row a line makes, as its two sentences. */
-function said(text) {
-  const [row] = all(after([text])).rows;
+/** The one row a line makes, as its two sentences, with the names known, or those given. */
+function said(text, known = names) {
+  const [row] = all(after([text]), known).rows;
   return `${row.lead} ${row.end}`;
 }
 
@@ -106,6 +111,84 @@ test('an ask you made says whose lend, and what came of it', () => {
   assert.equal(
     said(began(asked({ person: null, group: undefined }))),
     'You asked model, lent by someone this computer does not know. Running, direct.',
+  );
+});
+
+test('a group is said by its name and a lend you asked by its name, in both lists', () => {
+  // Each name is what this computer was told, whatever the id or label beside it.
+  const other = { groups: new Map([[HOUSE, 'Workshop']]), lends: new Map([[MODEL, 'camera']]) };
+  assert.equal(said(began(), other), 'Ana asked your trees, lent to Workshop. Running, direct.');
+  assert.equal(
+    said(began(asked()), other),
+    "You asked Cy's camera, lent to Workshop. Running, direct.",
+  );
+  assert.equal(
+    said(began(asked({ person: null })), other),
+    'You asked camera, lent to Workshop by someone this computer does not know. Running, direct.',
+  );
+});
+
+test('a group or a lend with no name known is said without one, never by its id or label', () => {
+  const group = { groups: names.groups, lends: new Map() };
+  const lend = { groups: new Map(), lends: names.lends };
+  // An ask of you: the lend's name is the feed's own, and the group is left out.
+  assert.equal(said(began(), none()), 'Ana asked your trees. Running, direct.');
+  // An ask you made, with neither known, then with each alone.
+  assert.equal(said(began(asked()), none()), "You asked one of Cy's lends. Running, direct.");
+  assert.equal(
+    said(began(asked()), group),
+    "You asked one of Cy's lends, lent to House. Running, direct.",
+  );
+  assert.equal(said(began(asked()), lend), "You asked Cy's model. Running, direct.");
+  assert.equal(
+    said(began(asked({ person: null })), none()),
+    'You asked a lend, lent by someone this computer does not know. Running, direct.',
+  );
+  assert.equal(
+    said(began(asked({ person: null })), group),
+    'You asked a lend, lent to House by someone this computer does not know. Running, direct.',
+  );
+  // A run of them reads the same way.
+  const polls = [0, 1, 2].map((id) => ended(asked({ id, in: 14, out: 0, ms: 100 })));
+  const [run] = all(after(polls), none()).rows;
+  assert.equal(run.lead, "You asked one of Cy's lends 3 times in 100 ms.");
+  assert.equal(
+    all(after(polls), group).rows[0].lead,
+    "You asked one of Cy's lends, lent to House, 3 times in 100 ms.",
+  );
+
+  // Nothing the page is sent holds an id, a label, or a person's key, with names known or not.
+  const lines = [began(), ended(asked({ id: 1 })), ...polls, began({ id: 7, person: null })];
+  for (const known of [none(), group, lend, names]) {
+    for (const message of [all(after(lines), known), change(after(lines), known)]) {
+      const sent = JSON.stringify(message);
+      for (const word of [HOUSE, MODEL, ana.key, cy.key]) assert.equal(sent.includes(word), false);
+    }
+  }
+});
+
+test('asks fold by what the feed says of them, never by what they are called', () => {
+  const RADIO = 'p555h9prv3pkfvczmrm9cwtqwzfu2hg6213f5z09pa52bshj0rbah9hmlm2j4g';
+  const SHED = '0a'.repeat(32);
+  const lines = [
+    ended(asked({ id: 0 })),
+    ended(asked({ id: 1, lend: RADIO })),
+    ended(asked({ id: 2, lend: RADIO, group: SHED })),
+  ];
+  // With no name known the three read alike, and are still three rows.
+  const bare = all(after(lines), none()).rows;
+  assert.deepEqual(
+    bare.map((row) => [row.times, row.lead]),
+    [1, 1, 1].map((times) => [times, "You asked one of Cy's lends."]),
+  );
+  // Two lends and two groups called the same are still not one.
+  const twins = {
+    groups: new Map([HOUSE, SHED].map((id) => [id, 'House'])),
+    lends: new Map([MODEL, RADIO].map((at) => [at, 'model'])),
+  };
+  assert.deepEqual(
+    all(after(lines), twins).rows.map((row) => [row.times, row.lead]),
+    [1, 1, 1].map((times) => [times, "You asked Cy's model, lent to House."]),
   );
 });
 
@@ -272,7 +355,7 @@ test('a run says how many times, over how long, how each ended, and what moved i
   const polls = (fields) =>
     [0, 1, 2].map((id) => ended({ id, at: at(id), in: 0, out: 14, ms: 100, ...fields }));
   const run = (lines) => {
-    const { rows } = all(after(lines));
+    const { rows } = all(after(lines), names);
     assert.equal(rows.length, 1);
     return rows[0];
   };
@@ -413,7 +496,7 @@ test('with 28 people and 40 lends the words outside the lists are no longer than
 
 test('an ask lost when the feed stopped says so, and the place the feed broke is said in each list', () => {
   const state = fold(after([began({ id: 1 }), began(asked({ id: 2 }))]), { kind: 'gap' });
-  const page = all(state);
+  const page = all(state, names);
   assert.deepEqual(
     page.rows.map((row) => [row.list, row.stands, row.at === null, `${row.lead} ${row.end}`]),
     [

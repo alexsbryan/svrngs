@@ -8,20 +8,26 @@
 // `standing`, the source's own words for how it stands, which the page and
 // the terminal say, `waiting` when it has no feed and is about to ask again. `live` reads svrngs's own feed, through svrngs.mjs beside
 // this file (a copy of apps/client/svrngs.mjs); `recorded` replays a file.
+//
+// The feed names a group by its id and a lend this computer asks by its
+// label. What people call them is asked of svrngs apart from the feed
+// (`named`), kept apart from its lines (names.mjs), and said in their place.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { fold, happened, line, parse, start } from './feed.mjs';
+import { beside, ids, learned, merged, none, read, unknown, written } from './names.mjs';
 import { svrngs } from './svrngs.mjs';
 import { all, change, LIVE, RECORDED } from './words.mjs';
 
 const usage = `node apps/activity/activity.mjs [--port PORT] [--write EVENTS.jsonl]
-node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]`;
+node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]
+--write also keeps the names of groups and lends, in EVENTS.jsonl.names.json. --replay reads FEED.jsonl.names.json when it is there.`;
 
 const HERE = '127.0.0.1';
 // A page that reads nothing is cut off at this much unsent, and sent the
@@ -108,6 +114,38 @@ export async function* live({
 }
 
 /**
+ * What svrngs calls each group this computer is in, and each lend their
+ * people lend, asked now as any program of this computer's may: the groups,
+ * then in one ask what each group's people lend, which svrngs answers by
+ * asking each of their computers once.
+ */
+export async function named(client) {
+  const groups = await client.ask('/v1/groups');
+  const each = ids(groups).map(encodeURIComponent).join(',');
+  const lends = each === '' ? {} : await client.ask(`/v1/lends/each?namespaces=${each}`);
+  return learned(groups, lends);
+}
+
+/** The names kept beside `path`, none when no file of them is there. One that cannot be read is said. */
+async function kept(path) {
+  let text;
+  try {
+    text = await readFile(beside(path), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return none();
+    throw error;
+  }
+  try {
+    return read(text);
+  } catch (error) {
+    console.error(
+      `activity: ${beside(path)} could not be read: ${error.message}. Its names are left out.`,
+    );
+    return none();
+  }
+}
+
+/**
  * A recorded feed, each line as its item, the line's number with it. Lines
  * come as far apart as the times they carry, or at once with `instant`. A
  * blank line is no line. Answers once the file is open, so a file that is
@@ -190,10 +228,11 @@ function refused(req, authority) {
  * The page, listening on this computer alone. `show` sends a state to every
  * open page; `watched` resolves when the first page opens its stream.
  */
-export async function serve({ port = 0, said = '' } = {}) {
+export async function serve({ port = 0, said = '', names: given = none() } = {}) {
   const served = files();
   const pages = new Set();
   let state = start();
+  let names = given;
   let about = said;
   // Whether the source has no feed and waits to ask again: the page marks its line.
   let waiting = false;
@@ -220,7 +259,7 @@ export async function serve({ port = 0, said = '' } = {}) {
     const route = new URL(req.url, `http://${authority}`).pathname;
     if (route === '/events') {
       res.writeHead(200, { ...heads, 'content-type': 'text/event-stream' });
-      send(res, 'all', all(state));
+      send(res, 'all', all(state, names));
       pages.add(res);
       res.on('close', () => pages.delete(res));
       return firstPage();
@@ -232,12 +271,12 @@ export async function serve({ port = 0, said = '' } = {}) {
   await new Promise((done, failed) => server.once('error', failed).listen(port, HERE, done));
   authority = `${HERE}:${server.address().port}`;
 
-  const tell = (message) => {
+  const tell = (name, message) => {
     for (const res of pages) {
       if (res.writableLength > UNSENT_MOST) {
         console.error('activity: a page stopped reading, so its stream was closed');
         res.destroy();
-      } else send(res, 'change', message);
+      } else send(res, name, message);
     }
   };
   return {
@@ -246,13 +285,18 @@ export async function serve({ port = 0, said = '' } = {}) {
     /** The state after one more item of the feed, to every open page. */
     show(next) {
       state = next;
-      tell(change(state));
+      tell('change', change(state, names));
     },
     /** What the page says of its source from now on, to every open page. */
     say(words, waits = false) {
       about = words;
       waiting = waits;
-      tell(change({ ...state, last: { rows: [], gone: [] } }));
+      tell('change', change({ ...state, last: { rows: [], gone: [] } }, names));
+    },
+    /** What groups and lends are called from now on: every row is said again, to every open page. */
+    name(next) {
+      names = next;
+      tell('all', all(state, names));
     },
     async close() {
       for (const res of pages) res.destroy();
@@ -268,16 +312,73 @@ export async function serve({ port = 0, said = '' } = {}) {
  * page is watching). Each ask and missed count is appended to `write` as its
  * line: the file holds what svrngs said, and nothing this program made of it.
  * Answers once the page is up: `done` settles when the source ends.
+ *
+ * `names` are what groups and lends are called, as known at the start, and
+ * `learn()` asks for them anew. It is asked each time the source's feed
+ * starts, and when an ask names a group or lend with no name known that no
+ * answer has yet been asked about: one ask at a time, so never one for each
+ * ask of the feed. The names are kept beside `write` (names.mjs `beside`).
  */
-export async function activity({ source, said, port, write, hold = false }) {
+export async function activity({ source, said, port, write, hold = false, names = none(), learn }) {
   const out = write ? await open(write, 'a') : null;
   let page;
   try {
-    page = await serve({ port, said: hold ? said.waiting : said.during });
+    page = await serve({ port, said: hold ? said.waiting : said.during, names });
   } catch (error) {
     await out?.close();
     throw error;
   }
+  let known = names;
+  /** The names kept whole beside what is written, the file never half of them. */
+  const keep = async () => {
+    if (!write) return;
+    try {
+      await writeFile(`${beside(write)}.new`, written(known));
+      await rename(`${beside(write)}.new`, beside(write));
+    } catch (error) {
+      console.error(`activity: the names could not be kept in ${beside(write)}: ${error.message}`);
+    }
+  };
+  if (known.groups.size + known.lends.size > 0) await keep();
+  // Whether svrngs is being asked for names now; what it was asked about and
+  // had no name for; and why the last ask failed, said once.
+  let asking = false;
+  const sought = new Set();
+  let failed = null;
+  const look = async (seeking) => {
+    asking = true;
+    try {
+      const { names: next, changed } = merged(known, await learn());
+      if (failed !== null)
+        console.log('activity: svrngs says what its groups and lends are called again.');
+      failed = null;
+      for (const key of seeking) sought.add(key);
+      if (changed) {
+        known = next;
+        await keep();
+        page.name(known);
+        const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+        console.log(
+          `activity: names known for ${count(known.groups.size, 'group')} and ${count(known.lends.size, 'lend')}.`,
+        );
+      }
+    } catch (error) {
+      if (error.message !== failed)
+        console.error(
+          `activity: svrngs did not say what its groups and lends are called: ${error.message}\nRows leave out the names not known. svrngs is asked again when an ask names one.`,
+        );
+      failed = error.message;
+    } finally {
+      asking = false;
+    }
+  };
+  /** svrngs asked for names, unless it is being asked already, or `seeking` is all it had no name for. */
+  const seek = (seeking, anew = false) => {
+    if (learn === undefined || asking) return;
+    if (anew) sought.clear();
+    else if (seeking.every((key) => sought.has(key))) return;
+    look(seeking);
+  };
   let stands = null;
   /** How the source stands, said once each time it changes, here and on the page. */
   const standing = (item) => {
@@ -295,6 +396,8 @@ export async function activity({ source, said, port, write, hold = false }) {
       for await (const item of source) {
         if (item.kind === 'standing') {
           standing(item);
+          // A feed that starts may be of a svrngs started again, in other groups.
+          if (item.standing === 'live') seek([], true);
           continue;
         }
         if (item.kind === 'unreadable')
@@ -302,6 +405,7 @@ export async function activity({ source, said, port, write, hold = false }) {
         if (item.kind === 'ask' || item.kind === 'missed') await out?.appendFile(`${line(item)}\n`);
         state = fold(state, item);
         page.show(state);
+        if (item.kind === 'ask') seek(unknown(known, item));
       }
       if (said.after !== undefined) page.say(said.after);
     } finally {
@@ -337,11 +441,15 @@ function options(args) {
 
 /** The page on svrngs's own feed, until this program is stopped. */
 async function watch({ port, write }) {
+  const client = svrngs();
   const running = await activity({
-    source: live({ client: svrngs() }),
+    source: live({ client }),
     said: { during: LIVE.asking() },
     port,
     write,
+    // What an earlier run kept beside the same file still names its lines.
+    names: write ? await kept(write) : none(),
+    learn: () => named(client),
   });
   console.log(`Activity is at ${running.url}`);
   await running.done;
@@ -350,12 +458,15 @@ async function watch({ port, write }) {
 /** The page on a recorded feed, which stays up after the recording ends. */
 async function replay({ replay: path, instant, port, write }) {
   const name = basename(path);
+  const source = await recorded(path, { instant });
+  const names = merged(write ? await kept(write) : none(), await kept(path)).names;
   const running = await activity({
-    source: await recorded(path, { instant }),
+    source,
     said: Object.fromEntries(Object.entries(RECORDED).map(([when, say]) => [when, say(name)])),
     port,
     write,
     hold: !instant,
+    names,
   });
   console.log(`Activity is at ${running.url}`);
   if (!instant) console.log(`${name} starts when that page opens.`);
