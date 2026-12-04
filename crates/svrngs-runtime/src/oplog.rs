@@ -336,19 +336,23 @@ pub(crate) fn read_lines<'a, K: Journaled>(
     let (mut ops, mut skipped) = (Vec::new(), Vec::new());
     for (n, text) in lines.enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         let line = before + n as u64 + 1;
-        // The version gate runs BEFORE the body parse (leg 5 of
-        // `ra-membership-is-order-free`): an act whose KIND this build
-        // has never seen fails serde, and a parse-first gate would name
-        // that Malformed exactly when NewerVersion is the honest answer.
-        match serde_json::from_str::<LinePeek>(text) {
-            Ok(LinePeek { v }) if v > K::UNDERSTANDS => skipped.push(SkippedLine::NewerVersion { line, v }),
-            _ => match serde_json::from_str(text) {
-                Ok(op) => ops.push(op),
-                Err(e) => skipped.push(SkippedLine::Malformed {
+        // The body is read first, and a line that parses is an op whatever
+        // `v` it states: a tenant's `v` may be outside what its lines sign
+        // (the ring's is outside the id and the signature), so it decides
+        // nothing about a line this build reads; the tenant's own checks
+        // judge the op afterwards. `v` speaks only for a line that does not
+        // parse: an act whose KIND this build has never seen fails serde,
+        // and above `UNDERSTANDS` that is NewerVersion, the honest answer,
+        // never Malformed (leg 5 of `ra-membership-is-order-free`).
+        match serde_json::from_str(text) {
+            Ok(op) => ops.push(op),
+            Err(e) => skipped.push(match serde_json::from_str::<LinePeek>(text) {
+                Ok(LinePeek { v }) if v > K::UNDERSTANDS => SkippedLine::NewerVersion { line, v },
+                _ => SkippedLine::Malformed {
                     line,
                     error: e.to_string(),
-                }),
-            },
+                },
+            }),
         }
     }
     (ops, skipped)

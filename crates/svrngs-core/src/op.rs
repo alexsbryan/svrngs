@@ -41,14 +41,15 @@ pub trait Journaled: Serialize + DeserializeOwned {
     /// same body were written at the same second by the same actor.
     const ID_PREFIX: &'static str;
     /// Line format version this build writes for entries in the base
-    /// format. Bump only when a reader must opt in to new semantics;
-    /// [`Oplog::read_all`] skips lines declaring a higher `v` rather than
-    /// silently misreading them.
+    /// format. Bump only when a reader must opt in to new semantics: a
+    /// reader names a line it cannot parse, declaring a higher `v`, newer
+    /// rather than malformed.
     const VERSION: u32 = 1;
-    /// The highest line format version this build understands on read.
-    /// Lines declaring more are skipped as [`SkippedLine::NewerVersion`]
-    /// BEFORE their body is parsed — an act whose KIND this build has never
-    /// seen must be named NewerVersion, never Malformed (leg 5 of
+    /// The highest line format version this build understands on read. A
+    /// line this build parses is read whatever `v` it states; one it cannot
+    /// parse, declaring more than this, is skipped as
+    /// [`SkippedLine::NewerVersion`] — an act whose KIND this build has
+    /// never seen must be named NewerVersion, never Malformed (leg 5 of
     /// `ra-membership-is-order-free`).
     const UNDERSTANDS: u32 = Self::VERSION;
     /// The version stamp this entry carries. A kind whose semantics came
@@ -127,7 +128,7 @@ pub struct Op<K> {
 pub enum SkippedLine {
     /// This build could not parse the line at all.
     Malformed { line: u64, error: String },
-    /// The line declares a format version newer than `K::VERSION`, so reading
-    /// it would be guessing at semantics this build does not have.
+    /// This build could not parse the line, and it declares a format version
+    /// newer than `K::UNDERSTANDS`: an act this build does not have yet.
     NewerVersion { line: u64, v: u32 },
 }
