@@ -1586,6 +1586,68 @@ fn refresh_leaves_what_it_cannot_render_again_and_finishes_a_pass_that_stopped()
     assert_eq!(here.argv(), [read]);
 }
 
+/// A seal as Keeper writes one: the name of each text it names, a line each.
+fn seal_of(texts: &[&str]) -> String {
+    let names = texts
+        .iter()
+        .map(|text| blake3::hash(text.as_bytes()).to_hex().to_string());
+    names.collect::<Vec<_>>().join("\n")
+}
+
+/// **A change that stopped between its writes is still Keeper's, and the
+/// next refresh, rule or keep finishes it**: a unit and its seal are
+/// changed by three writes (src/kept/tests.rs holds what is on the disk
+/// after each), and between them the seal names the text before and the
+/// text after. Left at either point, with the unit's file still as it was
+/// or already written, the program is one every verb knows as its own
+/// (`restart` asks, and is not refused); a refresh, a change of rule, and
+/// the same card kept again each end with the unit under its rules and a
+/// seal that names that text alone; and a unit written that its manager
+/// has not read is read and started again by the refresh. Planted, each
+/// watched failing: a seal read as one name (`saved_unit` comparing it
+/// whole: `restart` refused, "does not match a saved setup"); a refresh
+/// that finds the unit under its rules leaving its seal as it is (the
+/// seal still named two texts).
+#[test]
+fn a_change_that_stopped_between_its_writes_is_finished_by_the_next_refresh_rule_or_keep() {
+    for unit_written in [false, true] {
+        for finish in ["refresh", "rule", "keep"] {
+            let here = Here::new();
+            let before = kept_before(&here, "coder", CODER);
+            let after = unit::ruled(&before, &Rules::default()).unwrap();
+            let seal = here.places.data.join("coder/unit.hash");
+            std::fs::write(&seal, seal_of(&[&before, &after])).unwrap();
+            if unit_written {
+                std::fs::write(here.unit(), &after).unwrap();
+            }
+            here.active("active");
+            let at = format!("the unit written: {unit_written}, finished by {finish}");
+            kept::restart(&here.systemd, &here.places, "coder").expect(&at);
+            let ends = match finish {
+                "refresh" => {
+                    if unit_written {
+                        std::fs::write(here.root.join("svrngs-keeper-coder.service.unread"), "").unwrap();
+                    }
+                    let rendered = [("coder".to_string(), Refreshed::Rendered { restarted: true })];
+                    assert_eq!(refresh(&here), rendered, "{at}");
+                    after.clone()
+                }
+                "rule" => {
+                    let ruled = here.rule(None, Some("2"), None).expect(&at);
+                    unit::ruled(&after, &ruled.rules).unwrap()
+                }
+                _ => {
+                    here.keep(CODER).expect(&at);
+                    after.clone()
+                }
+            };
+            assert_eq!(std::fs::read_to_string(here.unit()).unwrap(), ends, "{at}");
+            assert_eq!(std::fs::read_to_string(&seal).unwrap(), seal_of(&[&ends]), "{at}");
+            assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)], "{at}");
+        }
+    }
+}
+
 /// A stand-in Podman that knows a pod by name, or cannot be asked.
 #[derive(Debug)]
 struct Pods(Result<&'static str, &'static str>);

@@ -16,7 +16,7 @@ use crate::card::{Card, Refused};
 use crate::podman::Podman;
 use crate::rules::{Change, First, Memory, Refusal, Rule, Rules, Typed, Under};
 use crate::runtime::{Name, RunError};
-use crate::systemd::{SystemdUser, UserUnit};
+use crate::systemd::SystemdUser;
 use crate::unit::{self, SLICE, SLICE_FILE, SLICE_WEIGHT, native, unit_name};
 
 #[derive(Debug, thiserror::Error)]
@@ -185,22 +185,44 @@ impl Places {
     }
 }
 
-/// Write `bytes` at `path` for its owner alone: a new file is made 0600,
-/// and an old one is made so before its bytes change, so no other account
-/// ever reads what it holds.
+/// Write `bytes` at `path` for its owner alone, whole or not at all: they
+/// go to a new file beside it, made 0600 so no other account ever reads
+/// what it holds, which is on the disk before it takes `path`'s name. So
+/// whoever reads `path`, and whenever this stops, finds every byte of
+/// the file before or every byte of this one, never some of each and
+/// never an empty file. The new file's name holds this process's id, so
+/// two commands writing one path never share it; one a stopped command
+/// left under that name is not this write's, and goes first.
 #[cfg(unix)]
 pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(path)?;
-    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    f.set_len(0)?;
-    f.write_all(bytes)
+    use std::os::unix::fs::OpenOptionsExt;
+    let no_folder = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+    let (dir, name) = (
+        path.parent().ok_or_else(no_folder)?,
+        path.file_name().ok_or_else(no_folder)?,
+    );
+    let mut new = name.to_owned();
+    new.push(format!(".{}.new", std::process::id()));
+    let new = dir.join(new);
+    let _ = std::fs::remove_file(&new);
+    let written = (|| {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&new)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&new, path)?;
+        // The folder holds the name: on the disk too, or a power cut
+        // could give the old file back after this returned.
+        std::fs::File::open(dir)?.sync_all()
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// Make `dir` and any folder above it that is missing 0700, and `dir`
@@ -370,8 +392,9 @@ pub fn keep_card(
     install(systemd, places, card, name, boot, &content, rules.first)
 }
 
-/// Store `card` and write, enable and start its unit, `content`, rendered
-/// from the card and its rules; `first` is those rules' own, which says
+/// Store `card`, write its unit, `content`, with its seal ([`sealed`]),
+/// and enable and start it. `content` is rendered from the card and its
+/// rules; `first` is those rules' own, which says
 /// whether the unit runs in the slice.
 pub fn install(
     systemd: &SystemdUser,
@@ -397,17 +420,10 @@ pub fn install(
     slice_for(systemd, places, &name, first)?;
     let boot = boot();
     let stored = store(places, card, &name)?;
-    seal(places, &name, content)?;
-    let user_unit = UserUnit {
-        name: &unit,
-        path: &unit_path,
-        content,
-        prefix: "svrngs-keeper",
-        what: "programs it keeps",
-    };
-    systemd.install(&user_unit, true).map_err(KeptError::Systemd)?;
+    sealed(places, &name, unit_before.as_deref(), content)?;
+    systemd.enable(&unit, &unit_path, true).map_err(KeptError::Systemd)?;
     if boot == Boot::TurnOn {
-        systemd.ensure_linger(user_unit.prefix, user_unit.what);
+        systemd.ensure_linger("svrngs-keeper", "programs it keeps");
     }
     // `enable --now` leaves a running unit as it is, so a changed unit runs
     // only once it starts again. The unit names its card's version, so any
@@ -432,12 +448,88 @@ pub fn install(
     })
 }
 
-/// The seal on a unit Keeper wrote, beside its card: a hash of the unit's
-/// text, by which [`saved_unit`] knows a unit as its own.
-fn seal(places: &Places, name: &Name, content: &str) -> Result<(), KeptError> {
-    let seal = places.card_dir(name).join("unit.hash");
-    regular_text(&seal)?;
-    private(&seal, blake3::hash(content.as_bytes()).to_hex().as_bytes()).map_err(file(&seal))
+/// The file of the seal on a unit Keeper wrote, beside its card: the
+/// names of the texts that unit may hold and be Keeper's own
+/// ([`saved_unit`]), a line each. One name, but while the unit is being
+/// changed ([`sealed`]).
+const SEAL: &str = "unit.hash";
+
+/// The name a seal gives a unit's text: its hash.
+fn sealed_as(text: &str) -> String {
+    blake3::hash(text.as_bytes()).to_hex().to_string()
+}
+
+/// One of the writes a kept unit's text is changed by ([`WRITES`]), a
+/// closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// The seal names the text the unit holds and the one it is to hold.
+    Both,
+    /// The unit's file takes its new text.
+    Unit,
+    /// The seal names the new text alone.
+    One,
+}
+
+/// The order a kept unit and its seal are written in, every write whole
+/// or not at all ([`private`]). The seal is what makes a unit Keeper's
+/// own, and two files cannot change at one instant, so between the two
+/// the seal names both texts: whichever the unit's file holds when a
+/// command stops, at any point, is one the seal names. The program is
+/// still Keeper's, running what it ran or what it was about to run, and
+/// no verb refuses it for a change that did not finish. Not the unit
+/// first, which would be a text no seal names; and not the new name
+/// alone first, which would disown the unit still on the disk.
+const WRITES: [Write; 3] = [Write::Both, Write::Unit, Write::One];
+
+/// Write the unit kept as `name`, `after`, and seal it; `before` is its
+/// text now, none where there is no unit yet. The one place a unit and
+/// its seal are written, by a keep, a rule and a refresh ([`WRITES`]).
+/// Asked with the text a unit already holds, it writes only a seal that
+/// does not yet name that text alone: how a change that stopped between
+/// its writes is finished by the next.
+fn sealed(places: &Places, name: &Name, before: Option<&str>, after: &str) -> Result<(), KeptError> {
+    let each = |step| write(places, name, before, after, step);
+    WRITES.into_iter().try_for_each(each)?;
+    // An older Keeper's unit and seal, open to every account, are made
+    // their person's alone though nothing of them was written.
+    owner_only(&places.unit_path(name))?;
+    owner_only(&places.card_dir(name).join(SEAL))
+}
+
+/// `at`, a file Keeper keeps, made its person's alone.
+fn owner_only(at: &Path) -> Result<(), KeptError> {
+    #[cfg(unix)]
+    let made = std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    #[cfg(not(unix))]
+    let made = Err(not_here());
+    made.map_err(file(at))
+}
+
+/// One of [`WRITES`], or nothing where it has nothing to change.
+fn write(places: &Places, name: &Name, before: Option<&str>, after: &str, step: Write) -> Result<(), KeptError> {
+    let (path, seal) = (places.unit_path(name), places.card_dir(name).join(SEAL));
+    let names = regular_text(&seal)?;
+    let (one, changes) = (sealed_as(after), before != Some(after));
+    let both = || before.map(sealed_as).into_iter().chain([one.clone()]);
+    let (at, text) = match step {
+        Write::Both if changes => (&seal, both().collect::<Vec<_>>().join("\n")),
+        Write::Unit if changes => (&path, after.to_string()),
+        Write::One if names.as_deref() != Some(one.as_str()) => (&seal, one.clone()),
+        _ => {
+            tracing::debug!(
+                name = name.as_str(),
+                ?step,
+                "kept: a write of a unit and its seal with nothing to change"
+            );
+            return Ok(());
+        }
+    };
+    tracing::debug!(name = name.as_str(), ?step, at = %at.display(), "kept: a write of a unit and its seal");
+    if step == Write::Unit {
+        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
+    }
+    private(at, text.as_bytes()).map_err(file(at))
 }
 
 fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError> {
@@ -458,13 +550,6 @@ fn store(places: &Places, card: &Card, name: &Name) -> Result<Stored, KeptError>
     // private whatever this keep writes; the same card is left as it was.
     private_dir(&places.data).map_err(file(&places.data))?;
     private_dir(&dir).map_err(file(&dir))?;
-    let owner_only = |at: &Path| {
-        #[cfg(unix)]
-        let made = std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o600));
-        #[cfg(not(unix))]
-        let made = Err(not_here());
-        made.map_err(file(at))
-    };
     if regular_text(&previous)?.is_some() {
         owner_only(&previous)?;
     }
@@ -732,8 +817,7 @@ pub fn rules_kept(
     }
     let content = ruled(&name, &text, &after)?;
     rules_write(places, &name, &after.text())?;
-    seal(places, &name, &content)?;
-    private(&path, content.as_bytes()).map_err(file(&path))?;
+    sealed(places, &name, Some(&text), &content)?;
     systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
     systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
     let restart = || {
@@ -823,7 +907,10 @@ pub enum Refreshed {
 ///
 /// A unit Keeper sealed that its manager has not read yet
 /// (`NeedDaemonReload`) is what a pass stopped between its write and its
-/// reload leaves: it is read now and counted as rendered again.
+/// reload leaves: it is read now and counted as rendered again. And one
+/// whose change stopped between its writes ([`WRITES`]) is finished here:
+/// a unit still as it was is written as any other, and a seal that still
+/// names two texts is made the unit's own alone.
 pub fn refresh<L>(
     systemd: &SystemdUser,
     places: &Places,
@@ -925,6 +1012,9 @@ fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<R
         "refresh: whether its unit holds the lines its rules ask for, and is read"
     );
     if same {
+        // A seal that names two texts, as a change stopped after the
+        // unit's write leaves it, is made this text's alone.
+        sealed(places, name, Some(&text), &text)?;
         let read = if unread {
             Refreshed::Rendered { restarted: false }
         } else {
@@ -939,8 +1029,7 @@ fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<R
         systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
     }
     slice_for(systemd, places, name, rules.first)?;
-    seal(places, name, &content)?;
-    private(&path, content.as_bytes()).map_err(file(&path))?;
+    sealed(places, name, Some(&text), &content)?;
     Ok(Some(Refreshed::Rendered { restarted: false }))
 }
 
@@ -1022,10 +1111,12 @@ fn regular_text(path: &Path) -> Result<Option<String>, KeptError> {
 }
 
 fn saved_unit(places: &Places, name: &Name, text: &str) -> Result<(), KeptError> {
-    let seal = regular_text(&places.card_dir(name).join("unit.hash"))?;
+    let seal = regular_text(&places.card_dir(name).join(SEAL))?;
     let card = regular_text(&places.card_path(name))?;
     let ours = match seal.as_deref() {
-        Some(seal) => card.is_some() && seal == blake3::hash(text.as_bytes()).to_hex().as_str(),
+        // One of the texts its seal names: the one, or either of the two
+        // of a change in the writing ([`WRITES`]).
+        Some(seal) => card.is_some() && seal.lines().any(|named| named == sealed_as(text)),
         // An older native card can prove its exact generated fragment, as
         // Keeper wrote it then: before the seal, so before the slice, what
         // goes first for memory and any rule, which is how a unit whose
@@ -1497,3 +1588,7 @@ impl std::fmt::Display for Row {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "kept/tests.rs"]
+mod tests;

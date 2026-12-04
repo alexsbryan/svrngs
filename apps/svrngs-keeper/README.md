@@ -103,6 +103,16 @@ The command can hold a key, so every file that can hold it (the unit or
 plist, the card, `previous.yaml`, `unit.hash`, and on a Mac the program's
 `program.log`) is made 0600, and Keeper's folders 0700; an older Keeper's
 open ones are closed at the next keep.
+Each of those files is written whole or not at all: its bytes go to a new
+file beside it, which is on the disk before it takes the name, so a
+command that stops at any point leaves the file before or the new one,
+never part of one. A unit is Keeper's own while its seal, `unit.hash`,
+names its text, and the two change in three such writes: the seal names
+the text before and the text after, then the unit is written, then the
+seal names the new text alone. So whichever text the unit holds when a
+command stops, its seal names it, the program is still Keeper's and runs
+what it ran, and the next `refresh`, change of rule or `keep` finishes
+the change.
 The same card kept again resets nothing. It supervises nothing: systemd
 keeps the unit, and linger starts it at boot. While the account doesn't
 linger, `keep` asks first whether it may run with nobody logged in; on no,
