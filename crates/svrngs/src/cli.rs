@@ -2787,7 +2787,6 @@ async fn join_running(
         Refused::Older
     };
     let said: JoinOutcome = serde_json::from_str(&text).map_err(|e| older(e.to_string()))?;
-    let held = |text: String| Seed::from_text(&text).map_err(&older);
     let (seed, person, dir, placed) = match said {
         JoinOutcome::In {
             seed,
@@ -2798,7 +2797,7 @@ async fn join_running(
         JoinOutcome::AlreadyIn { seed, dir, placed } => (seed, None, dir, placed),
         JoinOutcome::Not(why) => return Err(why.into()),
     };
-    let seed = held(seed)?;
+    let seed = Seed::from_text(&seed).map_err(&older)?;
     let first = match person {
         Some(person) => Said::Joined {
             seed: seed.clone(),
