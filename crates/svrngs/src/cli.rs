@@ -126,7 +126,7 @@ use svrngs_node::door::bound::{Bound, Unsent};
 use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
-use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
+use svrngs_node::job::{self, LOGIN_AGENT, LOGIN_UNIT};
 use svrngs_node::join::{JoinAsk, NotJoined, Outcome as JoinOutcome, JOINS_ROUTE};
 use svrngs_node::lend::Answer;
 use svrngs_node::lend::{
@@ -1338,7 +1338,8 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     let uid = 0;
     let home = home().unwrap_or_default();
     let (domain, file) = (format!("gui/{uid}"), login::file(&home));
-    let (gui, at) = (format!("{domain}/{LOGIN_AGENT}"), file.to_string_lossy());
+    let (label, at) = (job::label(LOGIN_AGENT), file.to_string_lossy());
+    let gui = format!("{domain}/{label}");
     // The entry loaded, so it runs now and at each login.
     let load: &[&str] = match cfg!(target_os = "macos") {
         true => &["bootstrap", &domain, &at],

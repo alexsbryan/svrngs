@@ -265,9 +265,21 @@ pub type Read = Result<Now, &'static str>;
 /// `svrngs restart` asks them by these (svrngs `cli.rs`), a lend kept
 /// through restarts is granted against them (`mac.rs`, plan/run.rs), and
 /// packaging/arch ships the unit by its name; web/install.sh spells both in
-/// shell, and svrngs's tests/install.rs holds the three to these.
+/// shell, and svrngs's tests/install.rs holds the three to these. launchd
+/// knows the agent by its [`label`].
 pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
 pub const LOGIN_UNIT: &str = "svrngs.service";
+
+/// The launchd label `base` ([`LOGIN_AGENT`], mac.rs `PREFIX` and a name)
+/// is known by here: `SVRNGS_TEST_LABELS`, where a test sets it, before
+/// `base`, else `base`. A test's computers are agents in its person's own
+/// launchd domain, beside their real svrngs and its kept programs, so
+/// each names its own apart (svrngs's tests/acceptance/mac.rs). No person
+/// sets it or is told of it. The one reader in svrngs; svrngs-keeper's
+/// launchd.rs `label` reads it too, linking no svrngs crate.
+pub fn label(base: &str) -> String {
+    std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
+}
 
 /// The unit of the user manager of `uid` whose cgroup `path` (a `0::`
 /// line of `/proc/<pid>/cgroup`) lies in: the first that isn't a slice

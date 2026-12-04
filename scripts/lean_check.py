@@ -1763,10 +1763,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scoreboard.py (73) and, through check.sh, every step's script out of
 # the closure, and cut 5 in verdicts.py; what is left is the note's form,
 # writer and judge, one home the check and the release share. Cap one past.
+# The operator, 2026-12-04 ("Raise by 6"): a test's launchd labels named
+# apart by SVRNGS_TEST_LABELS, so the acceptance suite's Mac tier runs on a
+# person's own launchd without sharing a name with their real svrngs:
+# 40,080 -> 40,086, +6, its one reader in svrngs-node and Keeper's, which
+# links no svrngs crate. The pass before asking swept the crates and Keeper
+# for unused items and found only trait impls and items other crates use;
+# the rewrite folds Keeper's reader into svrngs's. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40081,
+    ".": 40087,
 
     "js": 9637,
 

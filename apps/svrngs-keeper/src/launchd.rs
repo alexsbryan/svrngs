@@ -15,8 +15,13 @@ use crate::{
     runtime::Name,
 };
 
+/// The label launchd knows `name` kept by: `svrngs-keeper-<name>`, with
+/// `SVRNGS_TEST_LABELS` before it where a test sets it, so a test's agents
+/// in its person's own launchd domain are named apart from theirs. svrngs
+/// reads it, and the wire name, the same (svrngs-node job.rs `label`,
+/// job/mac.rs `PREFIX`); no person sets it.
 pub fn label(name: &Name) -> String {
-    format!("svrngs-keeper-{}", name.as_str())
+    std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + "svrngs-keeper-" + name.as_str()
 }
 
 fn xml_escape(s: &str) -> String {
