@@ -806,23 +806,7 @@
     }
   },
   {
-    "name": "once every computer that can keep reads by rules 1, a takeover of a keeper that answered less than GONE before the take's own time is refused, and at GONE it stands",
-    "ops": [
-      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
-      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
-      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
-      { "actor": "a1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "copied", "over": "s1", "sum": "x1" }, "person": "cy", "person_key": "ka", "ts_unix": 1000, "voided": false },
-      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "s1", "sum": "x1" }, "person": "bo", "person_key": "kb", "ts_unix": 1899, "voided": false },
-      { "actor": "b1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "s1", "sum": "x1" }, "person": "bo", "person_key": "kb", "ts_unix": 1900, "voided": false }
-    ],
-    "kept": {
-      "apps": { "standin": { "act": "t2", "agreed": true, "answered": 1900, "card": "v1", "failed": null, "from": "give/standin/a1/1000", "gone": false, "had": [], "how": "taken", "keeper": "b1", "next": { "act": "c1", "card": "v1", "computer": "a1", "from": "give/standin/a1/1000", "person": "cy", "person_key": "ka", "since": 1000, "sum": "x1" }, "offer": null, "person": "bo", "person_key": "kb", "since": 1900, "state": "running", "stop": null, "sum": "x1" } },
-      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true } },
-      "refused": [ { "act": "t1", "app": "standin", "refusal": "answering", "why": "t1 takes standin over from a1, which answered at 1000, less than 900 s before: a takeover follows a keeper gone that long, a copy that did not start, or a copy as a computer had it" } ]
-    }
-  },
-  {
-    "name": "while a computer that can keep has not said it reads by rules 1, a takeover of a keeper that answers and a copy as had from a computer that never kept it stand, as its program reads them; once it says so, a takeover of a keeper that answers is refused",
+    "name": "while a computer that can keep has not said it reads by rules 1, a copy as had from a computer that never kept the app stands, as that computer's program reads it; a takeover of a keeper that answers stands before and after it says so",
     "ops": [
       { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
       { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
@@ -836,13 +820,13 @@
       { "actor": "a1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/b1/1004", "kind": "taken", "over": "t1", "sum": "x3" }, "person": "cy", "person_key": "ka", "ts_unix": 1005, "voided": false }
     ],
     "kept": {
-      "apps": { "standin": { "act": "t1", "agreed": true, "answered": 1004, "card": "v1", "failed": null, "from": "give/standin/a1/1000", "gone": false, "had": [ { "act": "c2", "card": "v1", "computer": "d1", "from": "give/standin/d1/had/1002", "person": "dee", "person_key": "kd", "since": 1002, "sum": "x2" } ], "how": "taken", "keeper": "b1", "next": { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/1004", "person": "bo", "person_key": "kb", "since": 1004, "sum": "x3" }, "offer": null, "person": "bo", "person_key": "kb", "since": 1001, "state": "running", "stop": null, "sum": "x1" } },
+      "apps": { "standin": { "act": "t2", "agreed": true, "answered": 1005, "card": "v1", "failed": null, "from": "give/standin/b1/1004", "gone": false, "had": [ { "act": "c2", "card": "v1", "computer": "d1", "from": "give/standin/d1/had/1002", "person": "dee", "person_key": "kd", "since": 1002, "sum": "x2" } ], "how": "taken", "keeper": "a1", "next": { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/1004", "person": "bo", "person_key": "kb", "since": 1004, "sum": "x3" }, "offer": null, "person": "cy", "person_key": "ka", "since": 1005, "state": "running", "stop": null, "sum": "x3" } },
       "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
-      "refused": [ { "act": "t2", "app": "standin", "refusal": "answering", "why": "t2 takes standin over from b1, which answered at 1004, less than 900 s before: a takeover follows a keeper gone that long, a copy that did not start, or a copy as a computer had it" } ]
+      "refused": []
     }
   },
   {
-    "name": "a keeper that answers is taken over at once when its copy did not start, or from a copy as a computer had it",
+    "name": "once every computer reads by rules 1, a copy as had from the computer that kept the app by the act it names stands, and a takeover from it stands",
     "ops": [
       { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
       { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
@@ -862,7 +846,7 @@
     }
   },
   {
-    "name": "a copy as a computer had it, from a computer that never kept the app by the act it names, is refused, and a takeover from it of a keeper that answers is refused too",
+    "name": "once every computer that can keep reads by rules 1, a copy as had from a computer that never kept the app by the act it names is refused, and listed nowhere",
     "ops": [
       { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
       { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
@@ -874,9 +858,9 @@
       { "actor": "d1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/d1/had/1001", "kind": "taken", "over": "t1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1003, "voided": false }
     ],
     "kept": {
-      "apps": { "standin": { "act": "t1", "agreed": true, "answered": 1002, "card": "v1", "failed": null, "from": "give/standin/a1/1", "gone": false, "had": [], "how": "taken", "keeper": "b1", "next": { "act": "c2", "card": "v1", "computer": "b1", "from": "give/standin/b1/1002", "person": "bo", "person_key": "kb", "since": 1002, "sum": "z" }, "offer": null, "person": "bo", "person_key": "kb", "since": 1000, "state": "running", "stop": null, "sum": "x0" } },
+      "apps": { "standin": { "act": "t2", "agreed": true, "answered": 1003, "card": "v1", "failed": null, "from": "give/standin/d1/had/1001", "gone": false, "had": [], "how": "taken", "keeper": "d1", "next": { "act": "c2", "card": "v1", "computer": "b1", "from": "give/standin/b1/1002", "person": "bo", "person_key": "kb", "since": 1002, "sum": "z" }, "offer": null, "person": "dee", "person_key": "kd", "since": 1003, "state": "running", "stop": null, "sum": "y" } },
       "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
-      "refused": [ { "act": "c1", "app": "standin", "refusal": "never_kept", "why": "c1 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" }, { "act": "t2", "app": "standin", "refusal": "answering", "why": "t2 takes standin over from b1, which answered at 1002, less than 900 s before: a takeover follows a keeper gone that long, a copy that did not start, or a copy as a computer had it" } ]
+      "refused": [ { "act": "c1", "app": "standin", "refusal": "never_kept", "why": "c1 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" } ]
     }
   }
 ]

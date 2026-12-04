@@ -22,9 +22,9 @@ fold that is not built again fails the gate:
 
 | file | sha256 |
 |---|---|
-| `fold.js` | `21a0a6202f5b9ca98c2a9907560218f6743b39de46c4e24ad5d3aae5ea74a860` |
+| `fold.js` | `bf315e90b838f9adb0484b8b80d9194a0fc6610250dd35f88e5e8ded5ba07807` |
 | `call.mjs` | `f3bd898ffeb3db23c5a541457e9e15afade89e4f1fe4bbcc1f230d0d07a04039` |
-| `../../fold/src/lib.rs` | `767545d3281f1ee813bc0a80f2be54218a96b59d1440465da6b6b082732b44d6` |
+| `../../fold/src/lib.rs` | `abd5436cf9837b92a7f4a2712052c0140d21b2ab3aaa93ae62555468ef680803` |
 | `../../fold/Cargo.toml` | `b2819db50e7a6207321f305d6e0472828a85cb457de9cea5359a893ddb065ccf` |
 
 To build it again and check it is these bytes:

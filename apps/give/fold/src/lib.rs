@@ -24,23 +24,18 @@
 //! - `taken {app, card, over, from, sum, agreed?}`: the writer's computer
 //!   keeps it from the copy `from`, once its copy there sums to `sum`: the
 //!   keeper gone, a copy that did not start, or a copy as a computer had it
-//!   started instead. It is a person's yes, as every takeover is. Over a
-//!   keeper that runs, it stands only for one of those three: the keeper
-//!   answered last [`GONE`] or more before the act's own time, said its copy
-//!   did not start, or `from` is a copy as a computer had it.
+//!   started instead. It is a person's yes, as every takeover is.
 //! - `copied {app, card, over, from, sum}`: the writer's computer took a
 //!   copy of the app's state, kept by the act `over`, into the group's
 //!   folder at `from`. Over the keeping that stands, it is the keeper's own
 //!   copy, and its answer that it is still there; over any other, it is the
 //!   state a computer had after another took the app over, kept apart as
 //!   that computer had it (`had`), never merged (GIVE.md §3 scene 5), and
-//!   only from the computer that kept it by `over`.
-//!
-//! Those two rules hold once every computer that can keep says its program
-//! reads by them (`ready`'s `rules`): a program from before them folds a
-//! takeover or a copy they refuse as standing, and starts, stops or lends by
-//! that, so until then the fold reads both as it did, and every keeper
-//! program reads the group's record alike.
+//!   only from the computer that kept it by `over`, once every computer
+//!   that can keep says its program reads by that rule (`ready`'s `rules`):
+//!   a program from before it folds such a copy as standing, and a
+//!   takeover from it, so until then the fold reads it as it did, and every
+//!   keeper program reads the group's record alike.
 //! - `failed {app, over}`: the computer that keeps it says the copy it
 //!   started from did not start, so the copy before it is offered.
 //! - `offered {app, over, to}`: the person whose computer keeps it offers
@@ -101,8 +96,8 @@ pub const KEEP: usize = 3;
 pub const GONE: u64 = 3 * EVERY;
 
 /// The rules this fold reads by, which a keeper program says in its
-/// `ready`: 1, a takeover of a keeper that runs, and a copy as a computer
-/// had it, each held to what the page offers (`taken`, `copied`, above).
+/// `ready`: 1, a copy as a computer had it only from the computer that
+/// kept it so (`copied`, above).
 pub const RULES: u64 = 1;
 
 /// How an app came to its keeper.
@@ -405,12 +400,6 @@ pub enum Refusal {
     UnknownStep {
         step: String,
     },
-    /// A takeover of a keeper that runs, answered within [`GONE`] of it,
-    /// whose copy started, from a copy that is not one as a computer had it.
-    Answering {
-        keeper: String,
-        answered: i64,
-    },
     /// A copy as a computer had it, from a computer that never kept the
     /// app by the act it names.
     NeverKept {
@@ -452,7 +441,6 @@ impl Refused {
             Refusal::OldProgram { .. } => "old_program",
             Refusal::NotThatStop { .. } => "not_that_stop",
             Refusal::UnknownStep { .. } => "unknown_step",
-            Refusal::Answering { .. } => "answering",
             Refusal::NeverKept { .. } => "never_kept",
         }
     }
@@ -529,10 +517,6 @@ impl std::fmt::Display for Refused {
                 )
             }
             Refusal::UnknownStep { step } => write!(f, "{act} names the step {step}, which a stop has not"),
-            Refusal::Answering { keeper, answered } => write!(
-                f,
-                "{act} takes {app} over from {keeper}, which answered at {answered}, less than {GONE} s before: a takeover follows a keeper gone that long, a copy that did not start, or a copy as a computer had it"
-            ),
             Refusal::NeverKept { writer, over } => write!(
                 f,
                 "{act} is a copy of {app} as {writer} had it, and {writer} never kept it by {over}: only the computer that kept it so copies it as it had it"
@@ -669,19 +653,6 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             }
         }
         None => {}
-    }
-    // A takeover of a keeper that runs follows one of the page's three
-    // offers, judged at the act's own time: the fold has no clock.
-    let had = |c: &&Copy| (Some(&c.from), Some(&c.sum), &c.card) == (from.as_ref(), sum.as_ref(), &card);
-    if let (How::Taken, Some(k)) = (how, now)
-        && k.state == State::Running
-        && !k.gone(at)
-        && k.failed.is_none()
-        && !kept.had(&app).iter().any(had)
-        && kept.read_by(1)
-    {
-        let (keeper, answered) = (k.keeper.clone(), k.answered);
-        return Err(refuse(Refusal::Answering { keeper, answered }));
     }
     let (mut to, mut agreed) = (writer.clone(), payload["agreed"] == true);
     if let (How::Moved, Some(now)) = (how, now) {

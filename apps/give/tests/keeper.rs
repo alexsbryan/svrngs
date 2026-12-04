@@ -625,56 +625,6 @@ fn a_move_that_fails_starts_the_app_again_where_it_was() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A takeover of a keeper that still answers, its copy started, from a
-/// copy that is not one as a computer had it, moves nothing: every program
-/// here says it reads by the fold's rules, so Cy's computer keeps and lends
-/// the app on, and Bo's starts nothing.
-#[test]
-fn a_takeover_of_a_keeper_that_answers_moves_nothing() {
-    let (root, card) = (root("answers"), standin());
-    let record = Arc::new(fake::Record::default());
-    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
-    let mut now = T0;
-    cy.round(now);
-    bo.round(now);
-    let started = record.act(
-        CY,
-        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
-    );
-    cy.rounds(&mut now, 1, ROUND.as_secs());
-    cy.rounds(&mut now, 1, EVERY.as_secs());
-    let copy = cy.snapshots().pop().expect("a copy while it runs");
-    carry(&cy, &bo, &rel(&cy, &copy), true);
-    let (from, sum) = (rel(&cy, &copy), give::runtime::sum(&copy).unwrap());
-    let taken = record.act(
-        BO,
-        json!({ "kind": "taken", "app": "standin", "card": card.version, "over": started, "from": from, "sum": sum, "agreed": true }),
-    );
-    cy.rounds(&mut now, 1, ROUND.as_secs());
-    bo.rounds(&mut now, 1, ROUND.as_secs());
-    let refused = record
-        .kept()
-        .refused
-        .into_iter()
-        .find(|r| r.act == taken)
-        .expect("refused");
-    assert_eq!(refused.code(), "answering", "{refused}");
-    assert!(
-        cy.runs() && cy.lends.shares().len() == 1,
-        "cy's computer keeps and lends it on"
-    );
-    assert!(
-        !cy.lends.asked().iter().any(|l| l.starts_with("unshare")),
-        "{:?}",
-        cy.lends.asked()
-    );
-    assert!(
-        !bo.runs() && bo.lends.asked().is_empty(),
-        "bo's computer starts nothing"
-    );
-    let _ = std::fs::remove_dir_all(&root);
-}
-
 /// The keeper is gone, then back (give-app-takeover; GIVE.md §3 scenes 4
 /// and 5). Cy's computer keeps the stand-in, copying it each interval, and
 /// loses power. Bo's takes it over from Cy's newest copy, which does not
