@@ -1760,11 +1760,11 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (rootless at ready and start, a move's copy of the stopped app, the
 # fold's takeover and had rules, `svrngs keep` approving by the grant)
 # paid for by that review's measured cuts in the files they touch: all
-# code but JavaScript 40,039 -> 40,030, the cap one past.
+# code but JavaScript 40,039 -> 40,010, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40031,
+    ".": 40011,
 
     "js": 9637,
 
