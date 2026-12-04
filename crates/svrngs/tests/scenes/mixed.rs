@@ -28,8 +28,8 @@
 //!
 //! v1.13.3 runs as this build's people do: its own test binary as its
 //! src/main.rs's `main`, at the scenes' build relay on 127.0.0.1
-//! ([`last_release`]). The scene runs once a release, by name, out of the
-//! gate (`mixed::chromium`).
+//! ([`last_release`]). The scene runs by name in the whole check's `mixed
+//! releases` step (`mixed::chromium`, scripts/check.sh).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -295,7 +295,7 @@ fn runs_their_yes(who: &Person, from: u64, person: &str) -> bool {
 )]
 mod mixed {
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "a release's recorded run (docs/DESIGN.md §7): last-release.sh, then this by name with --ignored"]
+    #[ignore = "run by name by scripts/check.sh: mixed releases, after last-release.sh"]
     async fn chromium() {
         super::mixed(crate::harness::Engine::Chromium).await
     }

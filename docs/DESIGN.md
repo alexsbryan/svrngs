@@ -3533,21 +3533,20 @@ never-ran.
 - Each with the open-files limit raised as `scripts/check.sh` raises it,
   since W1's seeds open more than a login's 1,024 at once.
 
-Beside them, each release records the mixed scene
-(`crates/svrngs/tests/scenes/mixed.rs`): one group where a computer runs
-v1.13.3, the last release with no app databases, beside two that run the
-release's commit, until it upgrades to it. It compares a release with the
-last one, so it runs once a release and not in every check, where it is
-ignored. It is recorded under `demo/runs/<version>/mixed/`, with its
-command and its verdict.
-1. `sh crates/svrngs/tests/scenes/last-release.sh` makes v1.13.3's binary
-   in `target/last-release/`, built once a computer: it is kept by the
-   tag's commit and the tests' key under the user's cache
-   (`XDG_CACHE_HOME`, else `~/.cache`), which a fresh `target/` or another
-   worktree copies; or `SCENES_LAST_RELEASE` names one already made.
-2. `cargo test -p svrngs --test scenes mixed::mixed::chromium -- --ignored
-   --nocapture`, under the gate lock. Without the binary the scene is
-   never-ran, and says which command makes it.
+The mixed scenes run in every whole check, in its `mixed releases` step,
+so the commit a release builds carries their verdict in its note. Each is
+one group where computers run an earlier release beside this build:
+`mixed.rs`, v1.13.3, the last release with no app databases, until it
+upgrades to this build; `mixed_record.rs`, v1.17.1, which reads a line's
+version. The step first runs `sh crates/svrngs/tests/scenes/last-release.sh
+<tag>` for each, which makes the tag's binary in `target/last-release/`,
+built once a computer: it is kept by the tag's commit and the tests' key
+under the user's cache (`XDG_CACHE_HOME`, else `~/.cache`), which a fresh
+`target/` or another worktree copies. Then `cargo test -p svrngs --test
+scenes -- --ignored --exact mixed::mixed::chromium
+mixed_record::mixed_record::chromium`. A scene without its binary is
+never-ran, says which command makes it, and fails the check; so does a
+run in which the two scenes did not both run.
 
 sign and page read the commit's `cli::SHIPPED` (§3, "Where a computer meets
 its groups"): a build at n0's relays they go on with and say so; a build at

@@ -48,7 +48,10 @@ failed=0
 # a gate's runs set it. A limit covers the step's build in a fresh checkout:
 # 2026-12-01 on the Mac three ended at theirs still building (the release
 # build, the stock relay, v1.15.0), so 240, 240 and 480 for those.
-slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
+# `mixed releases`, new on 2026-12-04, builds v1.17.1 from cold as upgrade
+# builds v1.13.3, then plays two scenes, so upgrade's 480 until a gate's
+# runs set it.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -305,6 +308,18 @@ step "internet" cargo test -p svrngs --test internet
 # First use on the candidate; the previous release's browser update with
 # real group data and a friend still on it; and the V1.13.3 Keeper migration.
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
+# The mixed scenes (DESIGN §7, "A computer updates only from a signed
+# release"): one group where computers run this build beside an earlier
+# release, that release's own test binary as svrngs, made by
+# last-release.sh once a computer: v1.13.3, the last with no app databases
+# (mixed.rs), and v1.17.1, which reads a line's version (mixed_record.rs).
+# A scene with no binary writes never-ran in its place,
+# moved to the step's, as is a run where the two did not both pass, and the
+# gate fails. After upgrade, which builds v1.13.3 in the same
+# target/last-release/, and scenes, which reads every scene's place.
+after "mixed releases" upgrade
+after "mixed releases" scenes
+step "mixed releases" sh -c 'for tag in v1.13.3 v1.17.1; do sh crates/svrngs/tests/scenes/last-release.sh $tag >/dev/null; done; log=target/mixed-releases.log; cargo test -p svrngs --test scenes -- --ignored --exact mixed::mixed::chromium mixed_record::mixed_record::chromium >$log 2>&1; s=$?; cat $log; mkdir -p target/never-ran; { cat target/scenes/mixed*-chromium/never-ran.txt; grep -q "^test result: ok. 2 passed" $log || echo "not both of its scenes ran: each must be at the name this step gives it"; } >"target/never-ran/$SVRNGS_STEP.step" 2>/dev/null; rm -f target/scenes/mixed*-chromium/never-ran.txt; exit $s'
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 # A step's own check.sh leaves no scratch behind, its samples the largest.
 [ -z "$one" ] || { rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; exit "$failed"; }
