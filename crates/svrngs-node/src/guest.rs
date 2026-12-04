@@ -27,9 +27,22 @@ mod tests;
 /// The rustls crypto provider for `EndpointBuilder::crypto_provider`.
 /// iroh's `Builder::empty()` deliberately sets no provider (only
 /// presets choose one), and `bind()` errors without it — pass this.
-/// Ring, matching the rest of the workspace's rustls usage.
-pub fn ring_crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+/// svrngs: aws-lc-rs, its key exchange groups in this order whatever
+/// rustls's features say (iroh-1.4.2 examples/prefer-pq-key-exchange.rs):
+/// the hybrid X25519MLKEM768 first, which two such endpoints settle on, and
+/// the classical groups after it, which an endpoint with no hybrid still
+/// connects on. Each end traces the group taken ([`crate::dial::kx_group`]).
+/// The rest of the workspace's rustls stays ring's (`http.rs`, the relay).
+pub fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
+    let mut provider = default_provider();
+    provider.kx_groups = vec![
+        kx_group::X25519MLKEM768,
+        kx_group::X25519,
+        kx_group::SECP256R1,
+        kx_group::SECP384R1,
+    ];
+    Arc::new(provider)
 }
 
 /// How an endpoint reaches the wider network — the sovereignty knob
@@ -43,8 +56,9 @@ pub struct RelayConfig {
     /// direct-addr only — without it).
     pub relay_urls: Vec<String>,
     /// Use n0's public infrastructure — BOTH the public relays AND the
-    /// n0 DNS/pkarr address-lookup (`iroh.link`). `true` is the
-    /// bootstrap default. `false` severs ALL n0 contact: the endpoint
+    /// n0 DNS/pkarr address-lookup (`iroh.link`). (svrngs: no default;
+    /// the command names each posture, `cli::reach`.) `false` severs ALL n0
+    /// contact: the endpoint
     /// builds from `presets::Minimal` (crypto only — no n0 relay, no n0
     /// DNS), so peers are reached ONLY via gossiped `iroh_direct_addrs`
     /// (a flat LAN/VPC) and/or the `relay_urls` above (a self-hosted
@@ -59,18 +73,6 @@ pub struct RelayConfig {
     /// door guesses is home (ralph/REVIEW_FINDINGS.md #33). `false` listens
     /// on every interface, as iroh does.
     pub loopback_only: bool,
-}
-
-impl Default for RelayConfig {
-    fn default() -> Self {
-        // Bootstrap posture: full n0 (relays + DNS). Callers that want
-        // sovereignty opt out with `n0_services: false`.
-        Self {
-            relay_urls: Vec::new(),
-            n0_services: true,
-            loopback_only: false,
-        }
-    }
 }
 
 impl RelayConfig {
@@ -175,7 +177,7 @@ fn relayed_endpoint_builder(
         EndpointBuilder::new(presets::Minimal)
     };
     let mut builder = preset_builder
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(secret_key)
         .alpns(alpns)
         // Honor corporate HTTP(S) proxies on the relay dial. No-op when

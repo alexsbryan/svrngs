@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-transport/src/iroh.rs@e1a43bcd2
 use super::*;
-use crate::guest::ring_crypto_provider;
+use crate::guest::crypto_provider;
 use iroh::endpoint::Builder as EndpointBuilder;
 
 /// What a test's subscriber writes, kept to be read: one copy, where
@@ -84,7 +84,7 @@ impl Fetch for InProcess {
 /// Bind an empty (no-relay, deterministic) endpoint serving `alpns`.
 pub(crate) async fn hermetic_endpoint(seed: u8, alpns: Vec<Vec<u8>>) -> Endpoint {
     EndpointBuilder::empty()
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(SecretKey::from_bytes(&[seed; 32]))
         .alpns(alpns)
         .bind()
@@ -164,7 +164,7 @@ async fn a_bare_key_is_dialled_through_the_endpoints_address_lookup() {
     }
     lookup.add_endpoint_info(found);
     let dialling = EndpointBuilder::empty()
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(SecretKey::from_bytes(&[37; 32]))
         .address_lookup(lookup)
         .bind()

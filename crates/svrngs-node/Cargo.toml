@@ -64,7 +64,17 @@ cap-std = "3"
 tokio-util = { version = "0.7", features = ["io"] }
 # `signal`: a node stopped by SIGTERM closes its endpoint (syp-6 b).
 tokio = { version = "1", features = ["net", "rt", "sync", "time", "io-util", "macros", "signal", "fs", "process"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# `aws_lc_rs` is the provider with the hybrid key exchange X25519MLKEM768,
+# which an endpoint offers a peer first (guest.rs `crypto_provider`); `ring`
+# stays the HTTP client's (http.rs). aws-lc-rs was already in the lock,
+# through str0m.
+rustls = { version = "0.23", default-features = false, features = ["ring", "aws_lc_rs"] }
+# The type a connection's handshake data is, to read the key exchange group
+# it settled on (dial.rs `kx_group`): iroh hands the data back as `dyn Any`
+# (iroh-1.4.2 src/endpoint/connection.rs:1080) and re-exports no name for
+# it, downcasting to this one itself (the same file, :279). The version
+# iroh =1.4.2 resolves, so no new crate joins the lock.
+noq-proto = { version = "=1.4.0", default-features = false, features = ["rustls"] }
 hex = { workspace = true }
 rand = "0.9"
 # The lender's sign-in key: ES256 through `ring`, already in the lock
@@ -146,10 +156,13 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Netwo
 
 [dev-dependencies]
 # The browser tests' relay front ends a page's TLS (tests/browser/harness.rs
-# `relay`): rustls with ring, as the product uses it, and a certificate made
-# there, both already in the lock through iroh-relay.
+# `relay`): rustls with ring, as `svrngs relay` serves it, and a certificate
+# made there, both already in the lock through iroh-relay.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 rcgen = "0.14"
+# The phone page's key exchange, dialed natively against a computer's
+# (tests/hybrid_kx.rs); the product links it only in the page (web/).
+svrngs-kx = { workspace = true }
 svrngs-core = { workspace = true, features = ["test-support"] }
 # This crate's integration tests (tests/) link it as any caller does, so they
 # turn its test support on here.

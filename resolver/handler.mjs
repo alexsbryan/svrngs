@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { createHash, createPublicKey, randomInt, verify } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createPublicKey,
+  hkdfSync,
+  randomBytes,
+  randomInt,
+  verify,
+} from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { GENERATION, PREFIX, SCRIPT } from './store.mjs';
@@ -83,6 +92,31 @@ export function read(path) {
 // The handler's own refusals. A debug event names their code, never a foreign
 // error's text, which can quote a phrase or token.
 class Refusal extends Error {}
+
+// Every name and key the store's contents hang from: HKDF-SHA256 of the
+// pepper, a secret the store never holds, under a label and the text it is
+// for. `index` names a phrase's reservation, `secret` seals its invitation,
+// and `owner` seals the phrase for the signed binding that published it
+// (README.md, "What the store holds").
+export const derive = (pepper, label, text) =>
+  Buffer.from(hkdfSync('sha256', pepper, '', `svrngs:resolver:${label}:v1:${text}`, 32));
+// AES-256-GCM under a fresh nonce: nonce, tag and ciphertext, as base64url.
+function seal(key, text) {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), sealed]).toString('base64url');
+}
+function unseal(key, sealed) {
+  const bytes = Buffer.from(sealed, 'base64url');
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return decipher.update(bytes.subarray(28), undefined, 'utf8') + decipher.final('utf8');
+  } catch {
+    throw new Refusal('sealed');
+  }
+}
 // The store's refusal reasons, read from the script that gives them.
 const reasons = new Set(Array.from(SCRIPT.matchAll(/refuse\('(\w+)'\)/g), ([, reason]) => reason));
 
@@ -165,11 +199,16 @@ async function navigation(response) {
 
 /** Concrete REST transport; the hosting edge must supply its trusted IP.
  * No listener, deployment wiring, forwarded-header fallback or store reseeding.
- * @param {{token: string, url?: string, fetch?: typeof globalThis.fetch, debug?: (event: string) => void}} config
+ * `pepper` is 32 random bytes or more as base64url, the hosting's secret as
+ * `token` is. `phrase` draws a publication's phrase; a test names its own.
+ * @param {{token: string, pepper: string, url?: string, fetch?: typeof globalThis.fetch, debug?: (event: string) => void, phrase?: () => string}} config
  */
 export function createResolver(config) {
   const url = config.url ?? 'https://true-pheasant-225442.upstash.io';
   const fetcher = config.fetch ?? globalThis.fetch;
+  // Parsed once: the bytes, or false, which refuses every request.
+  const pepper =
+    /^[A-Za-z0-9_-]{43,}$/.test(config.pepper ?? '') && Buffer.from(config.pepper, 'base64url');
   const debug =
     config.debug ??
     ((event) => {
@@ -199,17 +238,23 @@ export function createResolver(config) {
   };
 
   async function run(request, ip, signal) {
-    if (!config.token || !isIP(ip) || !url.startsWith('https://'))
+    if (!config.token || !pepper || !isIP(ip) || !url.startsWith('https://'))
       throw new Refusal('configuration');
     const ipKey = `ip:${hash(network(ip))}`;
     const at = new URL(request.url);
     let q;
     let subject;
+    let opens;
+    let owned;
     if (request.method === 'GET') {
       const typed = read(at.pathname.slice(1));
       debug(`read:${typed.wrong ? 'wrong' : 'phrase'}`);
       if (typed.wrong) return answer({ state: 'wrong', message: typed.wrong }, 404);
-      q = { action: 'lookup', phrase: typed.phrase };
+      opens = derive(pepper, 'secret', typed.phrase);
+      // `phrase` finds a reservation made while the store held phrases, until
+      // README.md, "Reservations made before", says to delete it.
+      const index = derive(pepper, 'index', typed.phrase).toString('hex');
+      q = { action: 'lookup', index, phrase: typed.phrase };
       subject = ipKey;
     } else if (request.method === 'POST' && at.pathname === '/' && !at.search) {
       const raw = await bounded(request.body, signal);
@@ -243,18 +288,25 @@ export function createResolver(config) {
           : body.token === null)
       )
         throw new Refusal('body');
+      const bound = JSON.stringify([owner, body.id, body.group, body.until, body.page]);
+      owned = derive(pepper, 'owner', bound);
       q = {
         action: body.action,
         idkey: hash(`${owner}:${body.id}`),
         until: body.until,
-        binding: hash(JSON.stringify([owner, body.id, body.group, body.until, body.page])),
+        binding: hash(bound),
         digest: body.action === 'publish' ? hash(body.token) : '',
-        phrase: phrase(),
-        secret: JSON.stringify({ token: body.token, page: body.page, until: body.until }),
         id: body.id,
       };
+      if (body.action === 'publish') {
+        const drawn = (config.phrase ?? phrase)();
+        q.index = derive(pepper, 'index', drawn).toString('hex');
+        q.sealed = seal(owned, drawn);
+        const secret = { token: body.token, page: body.page, until: body.until };
+        q.secret = seal(derive(pepper, 'secret', drawn), JSON.stringify(secret));
+      }
       // The largest reply a lookup of this secret can bring, under the 8 KiB read.
-      const largest = { state: 'open', phrase: 'xxxxx-xxxxx-xxxxx-xxxxx-xxxxx', secret: q.secret };
+      const largest = { state: 'open', phrase: '', sealed: q.sealed, secret: q.secret };
       if (Buffer.byteLength(JSON.stringify({ result: JSON.stringify(largest) })) > 8192)
         throw new Refusal('secret_response_limit');
       subject = body.action === 'status' ? ipKey : `owner:${owner}`;
@@ -294,15 +346,21 @@ export function createResolver(config) {
       return answer({ error: 'misses', message: misses(result.reason) }, 429);
     if (result.state === 'closed' && q.action === 'close')
       return answer({ id: q.id, closed: true });
-    if (result.state !== 'open' || read(result.phrase).phrase !== result.phrase)
-      throw new Refusal('store_refusal');
+    if (result.state !== 'open') throw new Refusal('store_refusal');
     if (q.action === 'lookup') {
-      const secret = JSON.parse(result.secret);
+      // A secret written while the store held invitations is the JSON itself,
+      // read until `phrase` above is deleted.
+      const stored = result.secret.startsWith('{');
+      debug(`secret:${stored ? 'plain' : 'sealed'}`);
+      const secret = JSON.parse(stored ? result.secret : unseal(opens, result.secret));
       if (typeof secret.token !== 'string' || !Number.isSafeInteger(secret.until))
         throw new Refusal('secret');
       return answer({ state: 'open', ...secret });
     }
     if (q.action === 'close') throw new Refusal('close_not_acknowledged');
-    return answer({ id: q.id, phrase: result.phrase, state: 'open' });
+    // `result.phrase` is such a reservation's, deleted with them.
+    const issued = result.phrase || unseal(owned, result.sealed);
+    if (read(issued).phrase !== issued) throw new Refusal('store_refusal');
+    return answer({ id: q.id, phrase: issued, state: 'open' });
   }
 }

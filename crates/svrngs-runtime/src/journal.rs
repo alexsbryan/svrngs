@@ -371,6 +371,18 @@ impl RingJournal {
         Ok(log.held.digest.digest())
     }
 
+    /// The hash of the verified lines this node holds ([`DigestFold::same`]),
+    /// from the same caught-up fold as [`Self::digest`], under one lock and
+    /// one reading of the log, and traced as the digest's catch-up is. No
+    /// copy of it is kept here: each actor's view and leaf are one entry of
+    /// that fold, refolded together when a line of the actor's lands, and
+    /// dropped with the rest of [`Held`] when the log restarts.
+    pub fn same(&self) -> Result<Same, RailError> {
+        let (mut log, restarted) = self.caught_up()?;
+        tracing::debug!(namespace = %self.namespace, restarted, "ring rail: digest caught up with the log");
+        Ok(log.held.digest.same())
+    }
+
     /// The group's register from `seed` ([`crate::register::register_of`]):
     /// who stands and who was cut, read from the kept fold of every line
     /// held, else one made now and kept, judged by [`Checked`]; and true

@@ -2,7 +2,10 @@
 //! an upgrade"): one group whose computers run two builds. Ana's and Cy's
 //! run this build; Bo's runs the last release, [`LAST`], which keeps no app
 //! database. The group forms, and each one's line in the record reaches the
-//! other two, as it always did. Ana carries Magnets and moves a word, and
+//! other two, as it always did; Ana's and Cy's computers ask Bo's whether
+//! it holds the same lines before the record's exchange posts to it, at a
+//! route v1.13.3 doesn't serve, and its 404 runs the exchange as before.
+//! Ana carries Magnets and moves a word, and
 //! Cy's copy has it; Cy moves another, and Ana's has it. Bo's computer is in
 //! each round's exchange of the record, and Ana's and Cy's each ask it once
 //! a round for Magnets' database, at the members' route v1.13.3 doesn't
@@ -219,6 +222,23 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
         "{}'s computer exchanged the record with Bo's in those rounds",
         who.name
     );
+    // The ask before a post that gives nothing (ring_sync.rs `same`), at the members'
+    // route v1.13.3 doesn't serve: Bo's computer answers it 404, which is
+    // no, so the record's exchange above runs after it.
+    let ask = |l: &&str| l.contains("ring sync: asked whether") && l.contains(&peer);
+    let asks: Vec<&str> = log.lines().filter(|l| ask(l)).collect();
+    assert!(
+        !asks.is_empty(),
+        "{}'s computer asked Bo's whether it holds the same lines",
+        who.name
+    );
+    for line in &asks {
+        assert!(
+            line.contains(" status=404 ") && line.contains(" same=false"),
+            "{}'s ask of Bo's computer is answered 404, and is no: {line}",
+            who.name
+        );
+    }
 }
 
 /// Within a minute, `who`'s copy at `origin` answers `read` with `want`'s
@@ -263,7 +283,10 @@ fn runs_their_yes(who: &Person, from: u64, person: &str) -> bool {
 /// 1..`, `None => continue`), and Ana's computer asked Bo's 305,998 times
 /// in one round that never ended, so Cy's fridge never showed goose; asked
 /// again within the round's chunks alone (`None => continue`), and Ana's
-/// computer asked it at a round's second chunk ([`rounds_go_on`]).
+/// computer asked it at a round's second chunk ([`rounds_go_on`]). The
+/// ask's plant, in ring_sync.rs `same`, is a 404 taken as "same": Ana's
+/// ask of Bo's computer says yes, and her computer never exchanges the
+/// record with it.
 #[expect(
     clippy::module_inception,
     reason = "named as scene! names a scene's test, <file>::<scene>::<engine>, which docs/seams.tsv and the gate's step read"

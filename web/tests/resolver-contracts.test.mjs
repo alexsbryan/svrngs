@@ -6,7 +6,18 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createResolver, phrase, read, SPACE, words } from '../../resolver/handler.mjs';
 import { GENERATION, MISSES, OPEN, PREFIX, SCRIPT } from '../../resolver/store.mjs';
-import { ownerKey, owner, hash, fixed, old, body, mutation, refused } from './resolver-fixture.mjs';
+import {
+  ownerKey,
+  owner,
+  hash,
+  pepper,
+  index,
+  fixed,
+  old,
+  body,
+  mutation,
+  refused,
+} from './resolver-fixture.mjs';
 
 // Levenshtein distance by the textbook table, an instrument apart from
 // handler.mjs's `near`, which the pruned list is held against.
@@ -67,14 +78,16 @@ test('phrase source, pruned list, space and Rust signing-key vector are pinned',
   }
 });
 
-// A store that counts what reached it and answers one result.
+// A store that counts what reached it, by the index a phrase is found by,
+// and answers one result.
 function store(result = { state: 'ended', phrase: '', secret: false }) {
   const asked = [];
   return {
     handle: createResolver({
       token: 'fixture',
+      pepper,
       fetch: async (_url, options) => {
-        asked.push(JSON.parse(JSON.parse(options.body).at(-1)).phrase);
+        asked.push(JSON.parse(JSON.parse(options.body).at(-1)).index);
         return Response.json({ result: JSON.stringify(result) });
       },
     }),
@@ -102,7 +115,7 @@ test('an address is read forgivingly, before any store call, as one canonical ph
     const { handle, asked } = store();
     const answer = await handle(new Request(`https://join.example/${typed}`), '192.0.2.1');
     assert.equal(answer.status, 200, typed);
-    assert.deepEqual(asked, [meant], `${typed}: one lookup of the canonical phrase`);
+    assert.deepEqual(asked, [index(meant)], `${typed}: one lookup of the canonical phrase`);
   }
 });
 
@@ -171,7 +184,7 @@ test('each answer says what happened: never issued, ended, or unavailable', asyn
       assert.match(text, said);
       assert.doesNotMatch(text, /<script|ordinary-invitation/);
       if (status !== 503) assert.doesNotMatch(text, /temporarily unavailable/);
-      assert.deepEqual(asked, [fixed]);
+      assert.deepEqual(asked, [index(fixed)]);
     }
 });
 
@@ -190,6 +203,7 @@ test('a budget is kept per network: IPv4 by address, IPv6 by its /56', async () 
     let key;
     const handle = createResolver({
       token: 'fixture',
+      pepper,
       fetch: async (_url, options) => {
         key = JSON.parse(options.body)[7];
         return Response.json({ result: JSON.stringify({ state: 'missing' }) });
@@ -235,6 +249,7 @@ test('provider failures are unavailable with one attempt and no false ended', as
     let attempts = 0;
     const failed = createResolver({
       token: 'fixture',
+      pepper,
       fetch: async () => {
         attempts++;
         return response();
@@ -255,6 +270,7 @@ function untouched() {
   return {
     handle: createResolver({
       token: 'fixture',
+      pepper,
       fetch: async () => {
         calls++;
         throw new Error('rejected ingress reached the store');
@@ -295,6 +311,7 @@ test('a UTF-8 BOM cannot change the bytes whose signature is checked', async () 
 test('resolver refuses provider failure with retry guidance, never ended', async () => {
   const handle = createResolver({
     token: 'fixture',
+    pepper,
     fetch: async () => new Response('', { status: 429 }),
   });
   const answer = await handle(
@@ -309,6 +326,7 @@ test('debug events name codes and store reasons, never foreign text', async () =
     const events = [];
     const handle = createResolver({
       token: 'fixture',
+      pepper,
       fetch: async () => reply(),
       debug: (e) => events.push(e),
     });
@@ -348,8 +366,8 @@ test('debug events name codes and store reasons, never foreign text', async () =
   assert.deepEqual(await seen(refusing(), new Request('https://join.example/acron-x')), [
     'read:wrong',
   ]);
-  // 2,000 quotes fit the 8 KiB body, but escaped twice in the store's reply they do not.
-  assert.deepEqual(await seen(refusing(), mutation(body({ token: '"'.repeat(2000) }))), [
+  // 6,200 letters fit the 8 KiB body, but sealed, as base64url in the store's reply, they do not.
+  assert.deepEqual(await seen(refusing(), mutation(body({ token: 'x'.repeat(6200) }))), [
     'unavailable:secret_response_limit',
   ]);
   assert.deepEqual(await seen(refusing('lookup_limit'), mutation(body())), [
@@ -359,10 +377,107 @@ test('debug events name codes and store reasons, never foreign text', async () =
   ]);
 });
 
+test('a publication leaves sealed, and only its phrase or its owner opens it', async () => {
+  const events = [];
+  let given;
+  let reply;
+  const handle = createResolver({
+    token: 'fixture',
+    pepper,
+    phrase: () => fixed,
+    debug: (event) => events.push(event),
+    fetch: async (_url, options) => {
+      given = JSON.parse(JSON.parse(options.body).at(-1));
+      return Response.json({ result: JSON.stringify(reply(given)) });
+    },
+  });
+  const ask = async (request) => {
+    const answer = await handle(request, '192.0.2.1');
+    return [answer.status, await answer.json()];
+  };
+  const visit = (name = fixed) => ask(new Request(`https://join.example/${name}`));
+  const q = body();
+  const opened = { id: q.id, phrase: fixed, state: 'open' };
+  const invitation = { state: 'open', token: q.token, page: q.page, until: q.until };
+  const open = (fields) => ({ state: 'open', phrase: '', sealed: '', secret: false, ...fields });
+  // The store answers a publication with what it was given, as store.mjs does.
+  reply = (asked) => open({ sealed: asked.sealed });
+  assert.deepEqual(await ask(mutation(q)), [200, opened]);
+  const published = given;
+  assert.equal(published.index, index(fixed));
+  for (const text of [fixed, hash(fixed), q.token, 'svrnme.sh'])
+    assert.ok(!JSON.stringify(published).includes(text), `the store was given ${text}`);
+  await ask(mutation(q));
+  assert.notEqual(given.secret, published.secret, 'each sealing has its own nonce');
+  // The owner asking again carries no invitation and still reads the phrase.
+  reply = () => open({ sealed: published.sealed });
+  assert.deepEqual(await ask(mutation({ ...q, action: 'status', token: null })), [200, opened]);
+  // Sealed for another group, the phrase does not open: unavailable.
+  assert.equal((await ask(mutation(body({ group: 'other' }))))[0], 503);
+  assert.deepEqual(events.slice(-2), ['publish:open', 'unavailable:sealed']);
+  // The phrase opens its invitation; another phrase's key, or a changed secret, does not.
+  reply = () => open({ secret: published.secret });
+  events.length = 0;
+  assert.deepEqual(await visit(), [200, invitation]);
+  assert.deepEqual(events, ['read:phrase', 'lookup:open', 'secret:sealed']);
+  assert.equal((await visit('acorn-basil-robin-0043'))[0], 503);
+  assert.equal(events.at(-1), 'unavailable:sealed');
+  const changed = published.secret.replace(/.$/, (last) => (last === 'A' ? 'B' : 'A'));
+  reply = () => open({ secret: changed });
+  assert.equal((await visit())[0], 503);
+  // What a store wrote before it stopped holding phrases and invitations reads as it was.
+  reply = () => open({ phrase: fixed });
+  assert.deepEqual(await ask(mutation(q)), [200, opened]);
+  reply = () => open({ secret: JSON.stringify({ token: q.token, page: q.page, until: q.until }) });
+  events.length = 0;
+  assert.deepEqual(await visit(), [200, invitation]);
+  assert.deepEqual(events, ['read:phrase', 'lookup:open', 'secret:plain']);
+});
+
+test('the pepper decides every name and key, and without one nothing is served', async () => {
+  let given;
+  let reply;
+  const under = (secret) =>
+    createResolver({
+      token: 'fixture',
+      pepper: secret,
+      phrase: () => fixed,
+      fetch: async (_url, options) => {
+        given = JSON.parse(JSON.parse(options.body).at(-1));
+        return Response.json({ result: JSON.stringify(reply(given)) });
+      },
+    });
+  const q = body();
+  reply = (asked) => ({ state: 'open', phrase: '', sealed: asked.sealed, secret: false });
+  assert.equal((await under(pepper)(mutation(q), '192.0.2.1')).status, 200);
+  const published = given;
+  assert.equal(published.index, index(fixed));
+  // Another pepper finds the phrase under another name, and opens neither
+  // the invitation nor the phrase kept for its owner.
+  const other = Buffer.alloc(32, 8).toString('base64url');
+  const visit = new Request(`https://join.example/${fixed}`);
+  reply = () => ({ state: 'open', phrase: '', sealed: published.sealed, secret: published.secret });
+  assert.equal((await under(pepper)(visit, '192.0.2.1')).status, 200);
+  assert.equal(given.index, published.index);
+  await refused(await under(other)(visit, '192.0.2.1'));
+  assert.equal(given.index, index(fixed, other));
+  assert.notEqual(given.index, published.index);
+  assert.equal((await under(pepper)(mutation(q), '192.0.2.1')).status, 200);
+  await refused(await under(other)(mutation(q), '192.0.2.1'));
+  // Absent, empty, a byte short, or not base64url: refused before the store.
+  for (const secret of [undefined, '', pepper.slice(1), `${pepper.slice(1)}=`]) {
+    given = undefined;
+    for (const request of [visit, mutation(q)])
+      await refused(await under(secret)(request, '192.0.2.1'));
+    assert.equal(given, undefined, `${secret}: the store was asked`);
+  }
+});
+
 test('a lookup is one EVAL of five keys under one hash tag', async () => {
   const sent = [];
   const handle = createResolver({
     token: 'fixture',
+    pepper,
     fetch: async (_url, options) => {
       sent.push(JSON.parse(options.body));
       return Response.json({
@@ -383,7 +498,7 @@ test('a lookup is one EVAL of five keys under one hash tag', async () => {
     `${PREFIX}:quota:ip:${hash('127.0.0.1')}`,
     GENERATION,
   ]);
-  assert.equal(JSON.parse(command[9]).phrase, fixed);
+  assert.equal(JSON.parse(command[9]).index, index(fixed));
   assert.equal(command.length, 10);
 });
 
@@ -397,6 +512,7 @@ test('whole-response timeout cancels stalled streams and cannot later publish', 
   const reached = new Promise((resolve) => (asked = resolve));
   const stalled = createResolver({
     token: 'fixture',
+    pepper,
     fetch: async () => {
       attempts++;
       asked();

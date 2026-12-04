@@ -25,12 +25,18 @@ globalThis.fetch = async (_url, options) => {
 };
 
 // A fresh adapter instance per case: it reads the environment and builds one
-// handler at import, so the token case needs its own module instance. Each
-// request's captured command is appended to the shared `seen`.
-async function adapter(token) {
-  if (token === undefined) delete process.env.SVRNGS_RESOLVER_TOKEN;
-  else process.env.SVRNGS_RESOLVER_TOKEN = token;
-  const module = await import(`./api/join.mjs?case=${encodeURIComponent(String(token))}`);
+// handler at import, so the token and pepper cases need their own module
+// instance. Each request's captured command is appended to the shared `seen`.
+// The pepper is a fixture's bytes, set here; no test reads a real one.
+const fixturePepper = Buffer.alloc(32, 7).toString('base64url');
+async function adapter(token, pepper = fixturePepper) {
+  for (const [name, value] of [
+    ['SVRNGS_RESOLVER_TOKEN', token],
+    ['SVRNGS_RESOLVER_PEPPER', pepper],
+  ])
+    if (value == null) delete process.env[name];
+    else process.env[name] = value;
+  const module = await import(`./api/join.mjs?case=${encodeURIComponent(`${token} ${pepper}`)}`);
   return module.default.fetch;
 }
 
@@ -77,4 +83,13 @@ test('a malformed ingress IP refuses service', async () => {
 test('a missing server-side token refuses service', async () => {
   const fetch = await adapter(undefined);
   await refused(await fetch(lookup({ 'x-forwarded-for': '203.0.113.7' })));
+});
+
+test('a missing, short or misspelled pepper refuses service and asks the store nothing', async () => {
+  for (const pepper of [null, '', fixturePepper.slice(1), `${fixturePepper.slice(1)}=`]) {
+    const fetch = await adapter('fixture-token', pepper);
+    const before = seen.length;
+    await refused(await fetch(lookup({ 'x-forwarded-for': '203.0.113.7' })));
+    assert.equal(seen.length, before, String(pepper));
+  }
 });

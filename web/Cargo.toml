@@ -70,6 +70,16 @@ base64 = "0.22"
 n0-future = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "std", "registry"] }
+# The page's key exchange (src/lib.rs `bind`, `direct_start`): ring's
+# provider with the hybrid group X25519MLKEM768 offered first, in Rust
+# alone. A crate of the tree's, as svrngs-core is, so the gate's tests hold
+# it to a computer's natively.
+svrngs-kx = { path = "../crates/svrngs-kx" }
+# The type a connection's handshake data is, which the node's reader of the
+# key exchange group a dial settled on names (dial.rs `kx_group`, compiled
+# here by `#[path]`), for the reason the node's manifest gives. The version
+# this lock holds through iroh.
+noq-proto = { version = "=1.4.0", default-features = false, features = ["rustls"] }
 
 # Its own workspace root: without this, cargo walks up to the repo's
 # [workspace] and refuses the crate as a non-member.

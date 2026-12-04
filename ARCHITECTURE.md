@@ -168,7 +168,12 @@ no address in its contact or seeded, is dialled when the endpoint has an
 address lookup (n0's DNS under `RelayConfig::n0_services`), where upstream
 refused it (PLAN §4, U1's "A bare key is dialled"); and `RelayConfig::loopback_only`
 binds the endpoint to 127.0.0.1 alone, for nodes that share one computer in
-a test (ralph/REVIEW_FINDINGS.md #33). `iroh.rs` also holds the
+a test (ralph/REVIEW_FINDINGS.md #33); and the endpoint's rustls provider is
+aws-lc's with the hybrid key exchange X25519MLKEM768 offered first and the
+classical groups after it (`guest.rs` `crypto_provider`, where upstream
+handed ring's), the group each handshake settled on read by `dial.rs`
+`kx_group` and traced by the dial and the accept loop (`kx=`;
+`tests/hybrid_kx.rs`). `iroh.rs` also holds the
 serving half, upstream's accept loop (`IrohAcceptor`) forked without its
 `Forward` kinds and then changed: `IrohAcceptor::spawn` takes an admit decision
 on each connection's ALPN and verified key (`Admit`), closing a refused
@@ -830,6 +835,17 @@ changed, so a failed write can spend a revision without publishing access.
 target, how it runs, terms and revision; the terminal uses this fold
 (svrn-docs `KEEP_IT_RUNNING_RELEASE.md` §3).
 
+**`crates/svrngs-kx`**: the phone page's key exchange (DESIGN §5), one file.
+`provider` is ring's rustls provider with `X25519MLKEM768` put first: the
+group's X25519 half is ring's, its ML-KEM-768 half RustCrypto's `ml-kem`, in
+Rust alone so it builds for wasm32, laid out on the wire as rustls lays out
+its own. Both halves draw ring's randomness; what is drawn and the ML-KEM
+secrets are wiped when dropped. A peer's share it refuses is traced
+(`refused`). `web/` takes the crate by path, as it takes svrngs-core, and
+the node links it only in its tests: `tests/interop.rs` holds it to rustls's
+aws-lc group, which a computer offers, in memory, and svrngs-node's
+`tests/hybrid_kx.rs` over QUIC.
+
 **`crates/svrngs`**: the command (DESIGN §5), the one crate with a binary.
 `refusal.rs` is why it stops, in a person's words, and each stop's exit code
 (`Refusal`, `Refused`, `Unjudged`), as the node's `update/refusal.rs` is
@@ -929,7 +945,10 @@ happens: `connect` dials the link's issuer on the members' protocol,
 `connect_to_join` the issuer on the redeem protocol, and `endpoint`'s
 `dial` a lender by its key (DESIGN §3, call 4). The dialled computer's `fetch` is HTTP over
 one bi-stream per request by hyper's HTTP/1 client (`src/http.rs`, u4-4), its
-body a `ReadableStream` either way. `src/join.rs` (u4-5) signs and believes
+body a `ReadableStream` either way. Both of the page's endpoints, the one it
+binds and a direct path's data endpoint, are handed svrngs-kx's provider, and
+each dial says the key exchange group it settled on (`LAYER tls/kx`, read by
+the node's `dial.rs` `kx_group`, compiled here). `src/join.rs` (u4-5) signs and believes
 with svrngs-core's bodies, as `svrngs join` does: `ask`, `believe` (the seed
 hashing to the group, `seed::answered`) and `redemption`, naming a browser.
 `store.js` (u4-5) is the page's store: IndexedDB `svrngs` v2, a
@@ -1029,8 +1048,9 @@ a public deployment or listener. `handler.mjs` verifies the host's existing
 domain-separated Ed25519 signature, samples the attributed EFF wordlist and
 uses one concrete Upstash REST transport. `store.mjs` owns the generation pin,
 atomic reservation/commit/close lifecycle and shared request/capacity limits.
-Redis holds TTL-bound capabilities and permanent digest-bound reservations,
-never a group record or shared file. The hosting adapter must provide a trusted
+Redis holds TTL-bound capabilities, each sealed under a key of its phrase
+and the hosting's pepper, and permanent digest-bound reservations found by
+an index of the same two, never a phrase, a group record or a shared file. The hosting adapter must provide a trusted
 IP; missing configuration and every provider refusal return unavailable with
 retry guidance. `web/tests/resolver.integration.test.mjs` owns a local Unix-socket
 Redis child and plants errors around every write. Isolated signature/ingress and

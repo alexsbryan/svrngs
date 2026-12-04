@@ -49,6 +49,15 @@
 //! group-scale/RECHECK_TIER1.md §3; before, a third post asked again what
 //! the push's answer had already said, and its acts were dropped).
 //!
+//! A post that would give nothing, the first and any after an answer that
+//! brought acts and left nothing they lack, is asked first, at
+//! [`SAME_ROUTE`], **`{same_mine}`**: the hash of the verified lines we hold
+//! (svrngs-core `DigestFold::same`). Only a parsed `{"same": true}` ends the
+//! exchange there, as converged, so a round between copies that agree is
+//! one 32-byte ask a peer, not two digests. Any other answer, an older
+//! build's 404 or a refusal's 403 included, sends the post; no answer at
+//! all is the peer unreachable.
+//!
 //! A dropped call costs one round of convergence and never a duplicate entry,
 //! because ingest is keyed on the content-addressed op id.
 //!
@@ -91,9 +100,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::peer_wire::{RingSyncRequest, RingSyncResponse, RING_SYNC_OPS_BUDGET_BYTES};
+use crate::peer_wire::RING_SYNC_OPS_BUDGET_BYTES;
+use crate::peer_wire::{RingSameRequest, RingSameResponse, RingSyncRequest, RingSyncResponse};
 use crate::register::{RemovalSaid, Removing};
-use crate::{RailError, RingRail};
+use crate::{RailError, RingRail, Same};
 use n0_future::task::AbortOnDropHandle;
 use tokio::sync::{watch, Notify};
 use tracing::{debug, info, warn};
@@ -608,6 +618,14 @@ async fn posts(
     let (mut for_peer, mut last_peer_digest) = (Vec::new(), None::<crate::Digest>);
 
     for post in 1..=2 * MAX_CHUNKS_PER_EXCHANGE {
+        // A post with nothing to give asks first whether they hold the
+        // verified lines we hold: its yes is converged, as that post
+        // moving nothing either way would be.
+        if for_peer.is_empty()
+            && same(to, rail.same(namespace).map_err(local)?, namespace, post).await?
+        {
+            return Ok(());
+        }
         // Give them one budget of what they lack, none on the first post;
         // learn what they hold, and take one budget of what we lack.
         let mine = rail.digest(namespace).map_err(local)?;
@@ -670,6 +688,27 @@ async fn posts(
     Ok(())
 }
 
+/// Whether the member at `to` holds the verified lines `ours` hashes:
+/// true only on its parsed yes. Any other answer, which an older build's
+/// 404, a refusal's 403 or a body this build can't read is, is no, so
+/// the exchange runs and a cut computer is told its cut there; no answer
+/// at all stops the exchange, as the post's own would.
+async fn same(to: To<'_>, ours: Same, namespace: &str, post: usize) -> Result<bool, ExchangeStop> {
+    let ask = RingSameRequest {
+        namespace: namespace.to_string(),
+        same: ours,
+    };
+    let ask = serde_json::to_vec(&ask).expect("an ask is written in memory");
+    let answer = to.0.fetch(to.1, crate::iroh::posted(SAME_ROUTE, ask)).await;
+    let answer = answer?;
+    let (status, body) = (answer.status(), answer.body());
+    let read = (status.is_success()).then(|| serde_json::from_slice::<RingSameResponse>(body));
+    let said = matches!(read, Some(Ok(RingSameResponse { same: true })));
+    debug!(namespace, peer = %to.1.key, post, %status, ?read, same = said,
+        "ring sync: asked whether the member holds the verified lines held here; only its parsed yes ends the exchange");
+    Ok(said)
+}
+
 pub(crate) async fn post(
     to: To<'_>,
     body: &RingSyncRequest,
@@ -697,6 +736,10 @@ pub(crate) async fn post(
 
 /// Where a member's exchange is asked, and served (`ring_routes.rs`).
 pub const SYNC_ROUTE: &str = "/internal/ring/sync";
+
+/// Where a member is asked whether it holds the same verified lines
+/// ([`crate::ring_routes::ring_same`]), before each post that gives nothing.
+pub const SAME_ROUTE: &str = "/internal/ring/same";
 
 /// Where a member's app databases are exchanged, and served
 /// ([`crate::ring_routes::ring_state`]).

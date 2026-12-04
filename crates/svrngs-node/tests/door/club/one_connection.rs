@@ -15,7 +15,7 @@
 //! [`bridge_as`]: super::super::common::bridge_as
 
 use iroh::endpoint::{Builder as EndpointBuilder, Connection, Endpoint, RecvStream, SendStream};
-use svrngs_node::guest::ring_crypto_provider;
+use svrngs_node::guest::crypto_provider;
 use svrngs_node::iroh::{EndpointAddr, SecretKey};
 use svrngs_node::node::Node;
 
@@ -43,7 +43,7 @@ impl Held {
     /// Dial `to` as `key` on `alpn`, once.
     pub(crate) async fn dial(key: u8, to: &Node, alpn: svrngs_core::alpn::Alpn) -> Self {
         let endpoint = EndpointBuilder::empty()
-            .crypto_provider(ring_crypto_provider())
+            .crypto_provider(crypto_provider())
             .secret_key(SecretKey::from_bytes(&signing(key).to_bytes()))
             .bind()
             .await

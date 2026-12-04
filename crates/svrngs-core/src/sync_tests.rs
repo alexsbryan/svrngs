@@ -126,21 +126,20 @@ fn an_older_copy_is_never_sent_below_the_floor_it_claims() {
 /// verifies it. `act_id` is the same derivation the honest fixtures use,
 /// so the id is self-consistent and only the signature gives it away.
 fn spoofed(signer: u8, claimed: u8, seq: u64, ts: i64, act: RailAct) -> Op<SignedOp> {
+    spelled(signer, &actor(claimed), seq, ts, act)
+}
+
+/// A line `signer` signs for an actor spelled `as_actor`: another's key, a
+/// forgery; its own in capitals, a line that verifies under a second actor.
+fn spelled(signer: u8, as_actor: &str, seq: u64, ts: i64, act: RailAct) -> Op<SignedOp> {
     let body = crate::body_json(&act, None, None, None);
-    let id = crate::act_id(
-        crate::tests_support::NS,
-        &actor(claimed),
-        seq,
-        None,
-        ts,
-        &body,
-    );
+    let id = crate::act_id(crate::tests_support::NS, as_actor, seq, None, ts, &body);
     let sig = crate::sign_ring_op(&key(signer), &id);
     Op {
         id,
         v: 1,
         ts_unix: ts,
-        actor: actor(claimed),
+        actor: as_actor.to_string(),
         kind: SignedOp {
             seq,
             prev: None,
@@ -411,8 +410,10 @@ fn journals() -> impl Iterator<Item = Vec<Op<SignedOp>>> {
 /// **A fold caught up from the tail answers what a fold of the whole
 /// journal would.** Each journal is folded in pieces, its digest asked
 /// between them as a journal asks it between appends, and each answer is
-/// the whole-journal digest of what was folded so far. Watched failing on
-/// a fold that did not refold the other actors when a floor moved.
+/// the whole-journal digest of what was folded so far; so is its `same`,
+/// asked between them too. Watched failing on a fold that did not refold
+/// the other actors when a floor moved, and on a hash kept in the fold
+/// and answered without settling it.
 #[test]
 fn a_digest_folded_in_pieces_is_the_whole_journals() {
     for ops in journals() {
@@ -423,10 +424,109 @@ fn a_digest_folded_in_pieces_is_the_whole_journals() {
             for (id, op) in authentic(&ops[at..to], NS, &Ed25519Verifier) {
                 fold.add(id, op);
             }
+            let whole = || fold_of(&ops[..to]);
+            assert_eq!(fold.same(), whole().same(), "{:#?}", &ops[..to]);
             assert_eq!(fold.digest(), digest_of(&ops[..to]), "{:#?}", &ops[..to]);
             at = to;
         }
     }
+}
+
+/// The derived ids of the lines that verify: what a copy holds that counts.
+fn verified(ops: &[Op<SignedOp>]) -> BTreeSet<OpId> {
+    authentic(ops, NS, &Ed25519Verifier)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// **`same` is equal exactly when the verified holdings are**, over pairs
+/// of every shape the generated journals make: a journal and itself, its
+/// prefix, it with a forged line, the two branches of a fork, it with a
+/// verified line above a hole, and a fresh key's seq-1 line held by one
+/// side or, reordered and duplicated, by both. And where it is equal, each
+/// side's offer for the other's digest carries no verified line the other
+/// lacks, so today's exchange between them would append none. Watched
+/// failing on a leaf without the view's head (the fork pair is equal), a
+/// leaf without the ids above the mark (the hole pair is equal), and the
+/// digest's hash with the side test "nothing above a mark" in place of
+/// the leaves (the pair both holding the fresh line never agrees).
+#[test]
+fn same_is_equal_exactly_when_the_verified_holdings_are() {
+    let (mut equal, mut apart) = (0, 0);
+    let fresh = signed(&key(9), 105, 1, record("t"));
+    let branch = |what: &str| signed(&key(1), 106, 0, record(what));
+    for ops in journals() {
+        let with = |more: &[Op<SignedOp>]| [&ops[..], more].concat();
+        let mut shuffled = with(&[
+            fresh.clone(),
+            ops.first().cloned().unwrap_or_else(|| fresh.clone()),
+        ]);
+        shuffled.reverse();
+        let pairs = [
+            (ops.clone(), ops.clone()),
+            (ops.clone(), ops[..ops.len() / 2].to_vec()),
+            (ops.clone(), with(&[spoofed(2, 1, 1, 107, record("f"))])),
+            (with(&[branch("p")]), with(&[branch("q")])),
+            (with(&[signed(&key(2), 108, 20, record("h"))]), ops.clone()),
+            (with(&[fresh.clone()]), shuffled),
+            (with(&[fresh.clone()]), ops.clone()),
+        ];
+        for (a, b) in pairs {
+            let agree = fold_of(&a).same() == fold_of(&b).same();
+            assert_eq!(agree, verified(&a) == verified(&b), "{a:#?}\n{b:#?}");
+            if !agree {
+                apart += 1;
+                continue;
+            }
+            equal += 1;
+            for (from, to) in [(&a, &b), (&b, &a)] {
+                let sent =
+                    ops_missing_from_within(from, NS, &Ed25519Verifier, &digest_of(to), NO_BUDGET)
+                        .0;
+                assert!(
+                    verified(&sent).is_subset(&verified(to)),
+                    "{from:#?}\n{to:#?}"
+                );
+            }
+        }
+    }
+    assert!(
+        equal > 100 && apart > 100,
+        "both outcomes exercised: {equal} equal, {apart} apart"
+    );
+}
+
+/// **`same`'s encoding, pinned**, for a second build to reproduce: an
+/// actor's run, the same key's line spelled in capitals, which verifies
+/// and is a second actor in the digest and so a second leaf, never folded
+/// onto the first, and a fresh key's line above its hole. Watched failing
+/// on the actor decoded before hashing and on the leaf's fields swapped.
+#[test]
+fn same_is_pinned_and_hashes_each_actor_as_the_digest_keys_it() {
+    let capitals = actor(1).to_uppercase();
+    let ops = [
+        op(1, 0, 10),
+        op(1, 1, 11),
+        spelled(1, &capitals, 0, 12, record("x")),
+        signed(&key(2), 13, 3, record("x")),
+    ];
+    let mut fold = fold_of(&ops);
+    assert_eq!(marks(&fold.digest()).len(), 2, "two spellings, two actors");
+    let lower = fold_of(&ops[..2]).same();
+    assert_ne!(
+        fold_of(&[&ops[..2], &ops[3..]].concat()).same(),
+        fold.same(),
+        "the capitals' leaf counts"
+    );
+    assert_ne!(lower, fold.same());
+    assert_eq!(
+        serde_json::to_string(&fold.same()).unwrap(),
+        "\"de366cd55aa751853513d799e2a95c78d325f8ba29609016b40d0fd8091d77c0\"",
+        "the wire form: 64 lowercase hex"
+    );
+    let read: Same = serde_json::from_str(&serde_json::to_string(&fold.same()).unwrap()).unwrap();
+    assert_eq!(read, fold.same(), "read back off the wire");
 }
 
 /// **An equal digest is answered unread exactly when the slow path would
@@ -442,13 +542,16 @@ fn fold_of(ops: &[Op<SignedOp>]) -> DigestFold {
     fold
 }
 
+/// `newest` as the product passes it: over the verified lines alone
+/// (svrngs-runtime journal.rs `Held::newest`, U7), so for a peer in step
+/// the slow path may still send a forged line, which counts for nothing.
 #[test]
 fn missing_nothing_agrees_with_the_slow_path() {
     let (mut unread, mut slow) = (0, 0);
     for ops in journals() {
         let ours = digest_of(&ops);
         let mut newest: BTreeMap<&str, u64> = BTreeMap::new();
-        for op in &ops {
+        for (_, op) in authentic(&ops, NS, &Ed25519Verifier) {
             let n = newest.entry(op.actor.as_str()).or_default();
             *n = (*n).max(op.kind.seq);
         }
@@ -458,7 +561,7 @@ fn missing_nothing_agrees_with_the_slow_path() {
             let sent = ops_missing_from_within(&ops, NS, &Ed25519Verifier, theirs, NO_BUDGET).0;
             let judged = fold_of(&ops).missing_nothing(theirs, newest());
             if theirs == &ours {
-                assert_eq!(judged, sent.is_empty(), "{ops:#?}");
+                assert_eq!(judged, verified(&sent).is_empty(), "{ops:#?}");
                 if judged {
                     unread += 1
                 } else {

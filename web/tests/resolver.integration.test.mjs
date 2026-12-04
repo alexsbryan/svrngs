@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createResolver } from '../../resolver/handler.mjs';
+import { createResolver, phrase } from '../../resolver/handler.mjs';
 import { GENERATION, PREFIX } from '../../resolver/store.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,10 @@ import {
   owner,
   otherKey,
   hash,
+  pepper,
+  index,
   fixed,
+  old,
   seconds,
   body,
   mutation,
@@ -26,6 +29,7 @@ const directory = mkdtempSync(join(tmpdir(), 'svrngs-resolver-'));
 const socket = join(directory, 'redis.sock');
 let redis;
 let commands = [];
+let sent = [];
 let fault;
 let candidate;
 let readOverride;
@@ -90,6 +94,7 @@ function reset() {
   candidate = undefined;
   readOverride = undefined;
   commands = [];
+  sent = [];
 }
 function instrument(source) {
   if (plant === 'expiry') source = source.replace(", q.secret, 'EXAT', r['until'])", ', q.secret)');
@@ -104,15 +109,19 @@ function instrument(source) {
       '',
     );
   if (plant === 'reuse')
-    source = source.replace(
-      "if redis.call('HGET', KEYS[2], 'p:'..q.phrase) then return refuse('collision') end",
-      '',
-    );
+    source = source.replace("if held and held ~= id then return refuse('collision') end", '');
   if (plant === 'reopen')
     source = source.replace(
       'local fresh =',
       "if r and q.action == 'publish' then r.state = 'pending' end\nlocal fresh =",
     );
+  if (plant === 'kept')
+    source = source.replace(
+      "if r then redis.call('HDEL', KEYS[2], 'p:'..(r.index or r.phrase)) end",
+      '',
+    );
+  if (plant === 'before')
+    source = source.replace("'p:'..q.index, 'p:'..q.phrase)", "'p:'..q.index)");
   if (plant === 'limits')
     source = source
       .replace('n >= cap', 'n >= 1000000000')
@@ -130,7 +139,7 @@ local writes = 0
 local function call(command, ...)
   metered = metered + 1
   ${readOverride ? `if command == '${readOverride.command}' then return cjson.decode(${JSON.stringify(JSON.stringify(readOverride.value))}) end` : ''}
-  local write = command == 'SET' or command == 'HSET' or command == 'ZADD' or command == 'DEL' or command == 'ZREM'
+  local write = command == 'SET' or command == 'HSET' or command == 'ZADD' or command == 'DEL' or command == 'ZREM' or command == 'HDEL'
   if write then writes = writes + 1 end
   if write and writes == ${which} and '${when}' == 'before' then error('injected_before_write') end
   local result = redis.call(command, ...)
@@ -140,10 +149,8 @@ end\n${source}`;
 }
 async function localFetch(_url, options) {
   const command = JSON.parse(options.body);
-  const q = JSON.parse(command.at(-1));
-  if (candidate && q.action === 'publish') q.phrase = candidate;
+  sent.push(command.at(-1));
   command[1] = instrument(command[1]);
-  command[command.length - 1] = JSON.stringify(q);
   try {
     const { stdout } = await execute(
       'redis-cli',
@@ -160,7 +167,13 @@ async function localFetch(_url, options) {
     return Response.json({ error: error.message });
   }
 }
-const handle = createResolver({ token: 'fixture', fetch: localFetch });
+// `candidate` names the phrase a publication draws; without one it is drawn.
+const handle = createResolver({
+  token: 'fixture',
+  pepper,
+  fetch: localFetch,
+  phrase: () => candidate ?? phrase(),
+});
 const publish = (value, key) => handle(mutation(value, key), '127.0.0.1');
 const lookup = (name, ip = '127.0.0.1') => handle(new Request(`https://join.example/${name}`), ip);
 
@@ -194,6 +207,159 @@ test('authenticated lifecycle, immutable binding, closure and no reopen', async 
   assert.equal((await (await lookup(newPhrase)).json()).token, newer.token);
   assert.ok(Math.max(...commands) <= 16, `metered commands: ${commands}`);
   console.log(`lifecycle command maximum: ${Math.max(...commands)}`);
+});
+
+// Every key the store holds and its value, as one text.
+function held() {
+  const read = { hash: ['HGETALL'], zset: ['ZRANGE', 0, -1, 'WITHSCORES'], string: ['GET'] };
+  return cli('KEYS', '*')
+    .map((key) => {
+      const [command, ...rest] = read[cli('TYPE', key)];
+      return JSON.stringify([key, cli(command, key, ...rest)]);
+    })
+    .join('\n');
+}
+// A reservation as the resolver wrote it while the store held phrases and
+// invitations (store.mjs at 4bf29832, lines 99 to 106).
+function earlier(q, name, state = 'open') {
+  const id = hash(`${owner}:${q.id}`);
+  const binding = hash(JSON.stringify([owner, q.id, q.group, q.until, q.page]));
+  const r = { binding, digest: hash(q.token), until: q.until, phrase: name, state };
+  cli('HSET', stateKey, `i:${id}`, JSON.stringify(r), `p:${name}`, id);
+  if (state !== 'open') return;
+  cli('ZADD', `${PREFIX}:active`, q.until, id);
+  const secret = JSON.stringify({ token: q.token, page: q.page, until: q.until });
+  cli('SET', `${stateKey}:secret:${id}`, secret, 'EXAT', q.until);
+}
+const html = { headers: { accept: 'text/html' } };
+const arrival = (name) => handle(new Request(`https://join.example/${name}`, html), '127.0.0.1');
+
+test('a publication gives the store no phrase, invitation or page, and it holds none', async () => {
+  reset();
+  const q = body({
+    token: 'ordinary-invitation-kept-from-the-store',
+    page: 'https://page.example',
+  });
+  const first = await (await publish(q)).json();
+  assert.equal((await (await publish(q)).json()).phrase, first.phrase);
+  const status = await (await publish({ ...q, action: 'status', token: null })).json();
+  assert.equal(status.phrase, first.phrase);
+  const given = sent.join('\n');
+  for (const [name, text] of [
+    ['the phrase', first.phrase],
+    ['a plain hash of the phrase', hash(first.phrase)],
+    ['the invitation', q.token],
+    ['the page', 'page.example'],
+  ]) {
+    assert.ok(!given.includes(text), `the store was given ${name}`);
+    assert.ok(!held().includes(text), `the store holds ${name}`);
+  }
+  assert.ok(held().includes(`p:${index(first.phrase)}`), 'the reservation is found by its index');
+  assert.deepEqual(await (await lookup(first.phrase)).json(), {
+    state: 'open',
+    token: q.token,
+    page: q.page,
+    until: q.until,
+  });
+  const arrived = await arrival(first.phrase);
+  assert.equal(arrived.status, 303);
+  assert.equal(arrived.headers.get('location'), `https://page.example/#${q.token}&native`);
+  // Another phrase's key does not open this secret: unavailable, never another's.
+  const id = hash(`${owner}:${q.id}`);
+  const other = body({ id: 'cd'.repeat(32), token: 'another-invitation' });
+  const second = await (await publish(other)).json();
+  cli(
+    'COPY',
+    `${stateKey}:secret:${id}`,
+    `${stateKey}:secret:${hash(`${owner}:${other.id}`)}`,
+    'REPLACE',
+  );
+  await refused(await lookup(second.phrase));
+});
+
+test('under another pepper an open address reads missing until the first is back, and close still ends it', async () => {
+  reset();
+  const changed = createResolver({
+    token: 'fixture',
+    pepper: Buffer.alloc(32, 8).toString('base64url'),
+    fetch: localFetch,
+  });
+  const q = body();
+  const first = await (await publish(q)).json();
+  const visit = () => new Request(`https://join.example/${first.phrase}`);
+  assert.equal((await changed(visit(), '127.0.0.1')).status, 404);
+  await refused(await changed(mutation(q), '127.0.0.1'));
+  await refused(await changed(mutation({ ...q, action: 'status', token: null }), '127.0.0.1'));
+  // A new publication under the changed pepper gets an address that works.
+  const newer = body({ id: 'cd'.repeat(32), token: 'newer-invitation' });
+  const second = await (await changed(mutation(newer), '127.0.0.1')).json();
+  const found = await changed(new Request(`https://join.example/${second.phrase}`), '127.0.0.1');
+  assert.equal((await found.json()).token, newer.token);
+  // The first pepper back, the first address resolves again.
+  assert.equal((await (await lookup(first.phrase)).json()).token, q.token);
+  const close = mutation({ ...q, action: 'close', token: null });
+  assert.equal((await (await changed(close, '127.0.0.1')).json()).closed, true);
+  assert.equal((await (await lookup(first.phrase)).json()).state, 'ended');
+});
+
+test('a reservation from before the store stopped holding phrases resolves until it ends', async () => {
+  reset();
+  const q = body();
+  earlier(q, fixed);
+  assert.deepEqual(await (await lookup(fixed)).json(), {
+    state: 'open',
+    token: q.token,
+    page: q.page,
+    until: q.until,
+  });
+  const arrived = await arrival(fixed);
+  assert.equal(arrived.status, 303);
+  assert.equal(arrived.headers.get('location'), `https://svrnme.sh/#${q.token}&native`);
+  // Its owner publishing again, or asking, is told the same phrase.
+  assert.equal((await (await publish(q)).json()).phrase, fixed);
+  assert.equal(
+    (await (await publish({ ...q, action: 'status', token: null })).json()).phrase,
+    fixed,
+  );
+  await refused(await publish({ ...q, token: 'other' }));
+  const close = { ...q, action: 'close', token: null };
+  assert.equal((await (await publish(close)).json()).closed, true);
+  assert.equal((await (await lookup(fixed)).json()).state, 'ended');
+  assert.equal(cli('EXISTS', `${stateKey}:secret:${hash(`${owner}:${q.id}`)}`), 0);
+  await refused(await publish(q));
+  // One that never opened takes the phrase its next publication draws.
+  const waiting = body({ id: 'cd'.repeat(32), token: 'waiting-invitation' });
+  const unopened = 'acorn-basil-robin-0043';
+  earlier(waiting, unopened, 'pending');
+  await refused(await lookup(unopened));
+  const opened = await (await publish(waiting)).json();
+  assert.notEqual(opened.phrase, unopened);
+  assert.equal((await lookup(unopened)).status, 404);
+  assert.equal((await (await lookup(opened.phrase)).json()).token, waiting.token);
+  assert.ok(!held().includes(unopened));
+  // One whose day is over reads ended, as does a five-word phrase from before those.
+  const over = body({ id: 'ef'.repeat(32), until: seconds() - 1 });
+  earlier(over, 'acorn-basil-robin-0044');
+  earlier(body({ id: 'aa'.repeat(32) }), old, 'closed');
+  for (const name of ['acorn-basil-robin-0044', old])
+    assert.equal((await (await lookup(name)).json()).state, 'ended', name);
+});
+
+test('a publication that never opened takes the phrase of the request that opens it', async () => {
+  reset();
+  candidate = fixed;
+  const q = body();
+  // After the third write the reservation is pending under the first phrase.
+  fault = { which: 3, when: 'after' };
+  await refused(await publish(q));
+  fault = undefined;
+  await refused(await lookup(fixed));
+  candidate = 'acorn-basil-robin-0043';
+  assert.equal((await (await publish(q)).json()).phrase, candidate);
+  assert.equal((await (await lookup(candidate)).json()).token, q.token);
+  assert.equal((await lookup(fixed)).status, 404, 'the phrase nobody was told names nothing');
+  assert.equal((await (await publish(q)).json()).phrase, candidate);
+  assert.ok(Math.max(...commands) <= 16, `metered commands: ${commands}`);
 });
 
 test('a phrase never issued reads missing, a closed one ended, a slip as its phrase', async () => {
@@ -348,7 +514,7 @@ test('every lookup and owner limits include retries and status', async () => {
     cli('SET', key, JSON.stringify({ [name]: [bucket, cap - 1] }));
     assert.equal((await lookup(fixed)).status, 404, `${name}: last allowed miss`);
     // A new handler instance still shares Redis counters.
-    const another = createResolver({ token: 'fixture', fetch: localFetch });
+    const another = createResolver({ token: 'fixture', pepper, fetch: localFetch });
     await refused(await another(new Request(`https://join.example/${fixed}`), '127.0.0.1'));
     assert.equal(cli('EXISTS', stateKey), 0);
   }
