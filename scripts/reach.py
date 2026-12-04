@@ -36,8 +36,12 @@ class Tree:
         self.files = [p for p in out.decode().split("\0") if p]
         self.rust = {f: (ROOT / f).read_text(errors="replace") for f in self.files if f.endswith(".rs") and (ROOT / f).is_file()}
         self.defined = collections.Counter(n for text in self.rust.values() for n in re.findall(r"\bfn (\w+)", text))
-        # What each step of check.sh says: its command, and each file of this tree it runs.
-        self.said = {s: c + "".join((ROOT / f).read_text(errors="replace") for f in re.findall(r"[\w.-]+(?:/[\w.-]+)+", c) if (ROOT / f).is_file())
+        # What each step of check.sh says: its command, and each script of
+        # this tree it runs, tracked and a program by its suffix. A file a step
+        # only names, such as docs/seams.tsv in its message or a log under
+        # target/, runs nothing: read, every test it names counted as run.
+        runs = {f for f in self.files if f.endswith((".py", ".sh", ".mjs"))}
+        self.said = {s: c + "".join((ROOT / f).read_text(errors="replace") for f in re.findall(r"[\w.-]+(?:/[\w.-]+)+", c) if f in runs and (ROOT / f).is_file())
                      for s, c in re.findall(STEP, (ROOT / "scripts/check.sh").read_text(), re.M)}
         self.tests = list(self.ignored())
         self.skipped = {t.fn for t in self.tests}

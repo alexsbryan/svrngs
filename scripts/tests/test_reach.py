@@ -116,6 +116,15 @@ class Reach(unittest.TestCase):
         self.assertEqual(reached(tree(**{"r/package.json": "{}", "scripts/check.sh": runs, "scripts/run.mjs": "['r/']"})), (0, []))
         self.assertEqual(reached(tree(**{"web/vendor/x/package.json": "{}", "a/node_modules/y/package.json": "{}"})), (0, []))
 
+    def test_a_file_a_step_only_names_runs_nothing(self):
+        # A step whose message names docs/seams.tsv, a file naming the test,
+        # with --ignored for another test: the named file runs nothing.
+        names = CHECK.replace(" named_one", "").replace('step "named"    ', 'step "named"    sh -c "echo see docs/seams.tsv"; ')
+        status, broken = reached(tree(**{"scripts/check.sh": names, "docs/seams.tsv": "t::named_one\tX\tfragile\n"}))
+        self.assertEqual(status, 1)
+        self.assertEqual(len(broken), 1, broken)
+        self.assertIn("t.rs:3: named_one: no step of scripts/check.sh names it", broken[0])
+
     def test_a_known_failure_holds_only_with_its_row(self):
         failing = TESTS + '\n#[test]\n#[ignore = "known failure: watched wrong"]\nfn wrong() {}\n'
         status, broken = reached(tree(**{"crates/a/tests/t.rs": failing}))
