@@ -20,7 +20,9 @@ its fixture backend so far).
 **Yours alone**: a program on your computer, for you, that asks svrngs.
 `pantry/` (every friend's model behind one address), `model-kit/` (eight
 jobs for friends to host, and a page of which answer now, built on the
-pantry) and `grapevine/` (asks carried group to group).
+pantry), `grapevine/` (asks carried group to group) and
+[`activity/`](activity/) (a page of what your door is doing as it happens:
+who asked what you lend, and what you asked of others).
 
 **Kept by the group**: `give/`, which keeps an app on one member's computer
 at a time.
@@ -29,8 +31,8 @@ at a time.
 
 **For your own program**: `client/svrngs.mjs`, the one way a program on
 your computer asks svrngs as you, never sending svrngs's token. Copy it
-beside your code and `import { ask } from './svrngs.mjs'`; pantry, Events
-and Grapevine each carry a copy, byte for byte. A shell or Python script
+beside your code and `import { ask } from './svrngs.mjs'`; pantry, Events,
+Grapevine and Activity each carry a copy, byte for byte. A shell or Python script
 asks through `svrngs ask <route> [<json>]` instead.
 
 **For svrngs's own checks**: `web-conformance/`, `on-air/`, `tap/`,
