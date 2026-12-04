@@ -122,6 +122,7 @@ pub(crate) mod feed;
 pub mod limit;
 pub(crate) mod mine;
 pub mod tcp;
+pub mod tile;
 pub mod udp;
 pub(crate) mod usage;
 

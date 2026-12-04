@@ -98,6 +98,83 @@ section[data-colour="11"] { --group: lightskyblue; }
 section[data-colour] > h2 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
 :is(h1, h2) small { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 
+/* A tile's color (door/tile.rs): one its lender or its program chose, by a
+   name this file draws, the set's one home, a rule each here, held to the
+   set's rule by a law (door/tile/tests.rs), so a name outside it draws
+   nothing. A cell or a line names it (`data-tile`), and no value from
+   outside is ever a style. */
+[data-tile="indianred"] { --tile: indianred; }
+[data-tile="lightcoral"] { --tile: lightcoral; }
+[data-tile="rosybrown"] { --tile: rosybrown; }
+[data-tile="salmon"] { --tile: salmon; }
+[data-tile="darksalmon"] { --tile: darksalmon; }
+[data-tile="coral"] { --tile: coral; }
+[data-tile="lightsalmon"] { --tile: lightsalmon; }
+[data-tile="chocolate"] { --tile: chocolate; }
+[data-tile="peachpuff"] { --tile: peachpuff; }
+[data-tile="sandybrown"] { --tile: sandybrown; }
+[data-tile="peru"] { --tile: peru; }
+[data-tile="bisque"] { --tile: bisque; }
+[data-tile="darkorange"] { --tile: darkorange; }
+[data-tile="antiquewhite"] { --tile: antiquewhite; }
+[data-tile="burlywood"] { --tile: burlywood; }
+[data-tile="tan"] { --tile: tan; }
+[data-tile="blanchedalmond"] { --tile: blanchedalmond; }
+[data-tile="navajowhite"] { --tile: navajowhite; }
+[data-tile="papayawhip"] { --tile: papayawhip; }
+[data-tile="moccasin"] { --tile: moccasin; }
+[data-tile="orange"] { --tile: orange; }
+[data-tile="wheat"] { --tile: wheat; }
+[data-tile="olivedrab"] { --tile: olivedrab; }
+[data-tile="yellowgreen"] { --tile: yellowgreen; }
+[data-tile="greenyellow"] { --tile: greenyellow; }
+[data-tile="chartreuse"] { --tile: chartreuse; }
+[data-tile="lawngreen"] { --tile: lawngreen; }
+[data-tile="forestgreen"] { --tile: forestgreen; }
+[data-tile="darkseagreen"] { --tile: darkseagreen; }
+[data-tile="lightgreen"] { --tile: lightgreen; }
+[data-tile="lime"] { --tile: lime; }
+[data-tile="limegreen"] { --tile: limegreen; }
+[data-tile="palegreen"] { --tile: palegreen; }
+[data-tile="seagreen"] { --tile: seagreen; }
+[data-tile="mediumseagreen"] { --tile: mediumseagreen; }
+[data-tile="springgreen"] { --tile: springgreen; }
+[data-tile="mediumspringgreen"] { --tile: mediumspringgreen; }
+[data-tile="aquamarine"] { --tile: aquamarine; }
+[data-tile="mediumaquamarine"] { --tile: mediumaquamarine; }
+[data-tile="turquoise"] { --tile: turquoise; }
+[data-tile="lightseagreen"] { --tile: lightseagreen; }
+[data-tile="mediumturquoise"] { --tile: mediumturquoise; }
+[data-tile="cyan"] { --tile: cyan; }
+[data-tile="darkcyan"] { --tile: darkcyan; }
+[data-tile="lightcyan"] { --tile: lightcyan; }
+[data-tile="paleturquoise"] { --tile: paleturquoise; }
+[data-tile="darkturquoise"] { --tile: darkturquoise; }
+[data-tile="cadetblue"] { --tile: cadetblue; }
+[data-tile="powderblue"] { --tile: powderblue; }
+[data-tile="deepskyblue"] { --tile: deepskyblue; }
+[data-tile="lightblue"] { --tile: lightblue; }
+[data-tile="skyblue"] { --tile: skyblue; }
+[data-tile="lightskyblue"] { --tile: lightskyblue; }
+[data-tile="steelblue"] { --tile: steelblue; }
+[data-tile="slategray"] { --tile: slategray; }
+[data-tile="dodgerblue"] { --tile: dodgerblue; }
+[data-tile="lightslategray"] { --tile: lightslategray; }
+[data-tile="lightsteelblue"] { --tile: lightsteelblue; }
+[data-tile="cornflowerblue"] { --tile: cornflowerblue; }
+[data-tile="mediumslateblue"] { --tile: mediumslateblue; }
+[data-tile="mediumpurple"] { --tile: mediumpurple; }
+[data-tile="mediumorchid"] { --tile: mediumorchid; }
+[data-tile="magenta"] { --tile: magenta; }
+[data-tile="plum"] { --tile: plum; }
+[data-tile="violet"] { --tile: violet; }
+[data-tile="orchid"] { --tile: orchid; }
+[data-tile="deeppink"] { --tile: deeppink; }
+[data-tile="hotpink"] { --tile: hotpink; }
+[data-tile="palevioletred"] { --tile: palevioletred; }
+[data-tile="pink"] { --tile: pink; }
+[data-tile="lightpink"] { --tile: lightpink; }
+
 /* The door: each person a cell, a doorbell on a building's panel, lit while
    their computer answers, drawn off when it did not, a phone's marked; the
    words say each, not the colour. */
