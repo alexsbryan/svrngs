@@ -48,16 +48,25 @@ const follow = async (page, href) => {
   ]);
   await arrived(page);
 };
+// The page again, once it is there: a goto that passes through an open
+// (its session opened again) ends at the open's bootstrap page, which goes
+// on to the page by itself, so a click before `arrived` waited on that load
+// and took the page for where the link led (gate 2026-12-03, WebKit, the
+// notes' `linked` the page's own address).
+const back = async (page) => {
+  await page.goto(args.url);
+  await arrived(page);
+};
 try {
   const page = await context.newPage();
-  await page.goto(args.url);
+  await back(page);
   await follow(page, `${args.url}own/next${suffix}`);
   const within = page.url();
   const into = [];
   const reads = await page.evaluate(() => fetch('/svrngs-reads').then((r) => r.json()));
   for (const plain of args.into) {
     const to = reads.lends.find((l) => l.address.startsWith(plain))?.address ?? plain;
-    await page.goto(args.url);
+    await back(page);
     const bare = await page.evaluate(
       (url) =>
         fetch(url).then(
@@ -97,7 +106,7 @@ try {
     ]);
     await arrived(page);
     const posted = page.url();
-    await page.goto(args.url);
+    await back(page);
     await follow(page, `${to}linked${suffix}`);
     into.push({ to, bare, fetched, framed, posted, linked: page.url() });
   }
