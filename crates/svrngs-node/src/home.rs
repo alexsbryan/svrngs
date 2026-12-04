@@ -186,11 +186,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/group", get(namesakes).post(found))
     .route("/join", get(asked).post(join))
     .with_state(at.clone())
-    .merge(
-        Router::new()
-            .route("/v1/rail/people", get(crate::rail::people))
-            .with_state(rail),
-    )
+    .route("/v1/rail/people", get(crate::rail::people).with_state(rail))
     .merge(crate::surface::router(at.clone()))
     .merge(crate::removal::router(at.clone()))
     .merge(crate::room::route::router(at.clone()))
