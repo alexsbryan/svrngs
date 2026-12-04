@@ -13,9 +13,9 @@
 // label. What people call them is asked of svrngs apart from the feed
 // (`named`), kept apart from its lines (names.mjs), and said in their place.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { open, readFile, rename, writeFile } from 'node:fs/promises';
+import { open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -230,12 +230,19 @@ function files() {
   ]);
 }
 
+/** Whether `given` is `key`, in a time that says nothing of either. */
+const same = (given, key) =>
+  timingSafeEqual(...[given, key].map((text) => createHash('sha256').update(text).digest()));
+
 /**
  * Why a request is not answered, or null. The feed is this computer's alone:
  * a name that resolves here is not this address, and another site's page is
  * not this page. No answer carries a header that lets another origin read it.
+ * The stream is the person's alone: every account on this computer reaches
+ * 127.0.0.1 and sets any header, so it is sent only for the key drawn as this
+ * program started, which the address it printed carries after its `#`.
  */
-function refused(req, authority) {
+function refused(req, authority, key) {
   const address = `http://${authority}/`;
   if (req.headers.host !== authority)
     return [403, `Activity answers only at ${address} on this computer. Open that address.`];
@@ -245,6 +252,12 @@ function refused(req, authority) {
   if (!typed || (origin !== undefined && origin !== `http://${authority}`))
     return [403, `Another site asked for this page, so nothing was sent. Open ${address} itself.`];
   if (req.method !== 'GET') return [405, 'This page only shows. It takes GET and nothing else.'];
+  const asked = new URL(req.url, address);
+  if (asked.pathname === '/events' && !same(asked.searchParams.get('key') ?? '', key))
+    return [
+      403,
+      'This address has no key, or one from an earlier run, so nothing was sent. Open the address Activity printed, all of it.',
+    ];
   return null;
 }
 
@@ -261,6 +274,7 @@ export async function serve({ port = 0, said = '', names: given = none() } = {})
   // Whether the source has no feed and waits to ask again: the page marks its line.
   let waiting = false;
   let authority;
+  const key = randomBytes(32).toString('base64url');
   let firstPage;
   const watched = new Promise((opened) => (firstPage = opened));
   const heads = {
@@ -275,7 +289,7 @@ export async function serve({ port = 0, said = '', names: given = none() } = {})
   const server = createServer((req, res) => {
     const plain = (status, words) =>
       res.writeHead(status, { ...heads, 'content-type': 'text/plain; charset=utf-8' }).end(words);
-    const no = refused(req, authority);
+    const no = refused(req, authority, key);
     if (no) {
       console.error(`activity: refused ${req.method} ${req.url} (${no[0]}): ${no[1]}`);
       return plain(...no);
@@ -304,7 +318,8 @@ export async function serve({ port = 0, said = '', names: given = none() } = {})
     }
   };
   return {
-    url: `http://${authority}/`,
+    // The key after the `#`, which a browser never sends: page.js asks its stream with it.
+    url: `http://${authority}/#key=${key}`,
     watched,
     /** The state after one more item of the feed, to every open page. */
     show(next) {
@@ -354,20 +369,32 @@ export async function activity({
   // Resolves once an ask for names has waited as long as it may; ended early by `signal`.
   within = (signal) => wait(NAMED_WITHIN_MS, undefined, { signal }),
 }) {
-  const out = write ? await open(write, 'a') : null;
+  const out = write ? await open(write, 'a', 0o600) : null;
   let page;
   try {
+    // Who asked what of whom, and when, is yours alone to read: a file kept
+    // from before is made so too, before a line is added to it.
+    await out?.chmod(0o600).catch((error) => {
+      throw new Error(
+        `${write} could not be made yours alone to read (${error.message}). Name a file of your own with --write.`,
+      );
+    });
     page = await serve({ port, said: hold ? said.waiting : said.during, names });
   } catch (error) {
     await out?.close();
     throw error;
   }
   let known = names;
-  /** The names kept whole beside what is written, the file never half of them. */
+  /**
+   * The names kept whole beside what is written, the file never half of them,
+   * and yours alone: made anew, so a file left at its name, or put there, is
+   * never written into.
+   */
   const keep = async () => {
     if (!write) return;
     try {
-      await writeFile(`${beside(write)}.new`, written(known));
+      await rm(`${beside(write)}.new`, { force: true });
+      await writeFile(`${beside(write)}.new`, written(known), { flag: 'wx', mode: 0o600 });
       await rename(`${beside(write)}.new`, beside(write));
     } catch (error) {
       console.error(`activity: the names could not be kept in ${beside(write)}: ${error.message}`);

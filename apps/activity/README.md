@@ -6,8 +6,10 @@ Above the two lists, a picture of the same rows: this computer, each person
 it has spoken with, and a heavy line while an ask runs.
 
 It shows who, which lend, when, how much and how it ended. It never shows
-what was asked: the feed has no address, header or body in it. Only this
-computer can open the page.
+what was asked: the feed has no address, header or body in it. Only the
+address Activity prints opens the page: it ends in a key, after its `#`,
+drawn anew each time Activity starts. Without it, another account on this
+computer or another site is sent nothing.
 
 Use Node 24 or later. There is nothing to install.
 
@@ -17,7 +19,7 @@ Use Node 24 or later. There is nothing to install.
 node apps/activity/activity.mjs
 ```
 
-Open the address it prints. It reads the feed from the svrngs running on
+Open the address it prints, all of it. It reads the feed from the svrngs running on
 this computer, as any program of yours asks svrngs, and each ask shows as it
 happens. svrngs keeps no feed, so asks from before Activity was listening
 are not shown.
@@ -51,6 +53,9 @@ is not written either. The names Activity learned are kept beside it, in
   "lends": { "6mhk2n01...": "workshop-camera" }
 }
 ```
+
+Both files are yours alone to read (mode 600), an `EVENTS.jsonl` kept from
+before too. One that belongs to another account is refused.
 
 ## Replay a recording
 

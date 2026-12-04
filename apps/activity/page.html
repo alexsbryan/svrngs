@@ -61,6 +61,7 @@
         margin: 0.25rem 0;
       }
       #lost,
+      #refused,
       #about.waiting,
       #notes p {
         padding: 0.25rem 0.5rem;
@@ -225,6 +226,10 @@
     <p id="about" role="status"></p>
     <p id="lost" role="alert" hidden>
       This page lost the program that fills it. It fills again when the program is back.
+    </p>
+    <p id="refused" role="alert" hidden>
+      This address has no key, or one from an earlier run, so nothing is shown. Open the address
+      Activity printed in your terminal, all of it.
     </p>
     <noscript><p>This page fills with JavaScript, which is off here.</p></noscript>
     <div id="notes"></div>

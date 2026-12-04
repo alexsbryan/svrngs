@@ -291,7 +291,10 @@ test('told to stop, it reads no more and asks no more', async (t) => {
 
 /** A page's stream, read message by message: `until(found)` is the first message `found` is true of. */
 async function watching(t, url) {
-  const stream = await fetch(new URL('events', url));
+  // Asked as page.js asks it: with the key after the address's `#`.
+  const stream = await fetch(new URL(`events?${new URL(url).hash.slice(1)}`, url));
+  // A refused stream is said at once, not read for messages it never sends.
+  if (stream.status !== 200) assert.fail(`${stream.status}: ${await stream.text()}`);
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
   t.after(() => reader.cancel());
   let text = '';
