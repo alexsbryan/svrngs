@@ -17,8 +17,12 @@ pub fn door_at_login(pid: Option<u32>) -> Option<()> {
     registered_agent(super::LOGIN_AGENT, pid).ok().map(|_| ())
 }
 
+/// The agent `base` names ([`super::LOGIN_AGENT`], or [`PREFIX`] and a
+/// name), registered from its plist in this account's LaunchAgents, by the
+/// label launchd knows it by here ([`super::label`]).
 #[cfg(target_os = "macos")]
-fn registered_agent(label: &str, pid: Option<u32>) -> Result<(PathBuf, String), &'static str> {
+fn registered_agent(base: &str, pid: Option<u32>) -> Result<(PathBuf, String), &'static str> {
+    let label = super::label(base);
     let uid = crate::uid::mine()?;
     let domain = format!("gui/{uid}");
     let target = format!("{domain}/{label}");
