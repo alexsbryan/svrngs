@@ -367,6 +367,10 @@ mod tests {
         assert!(parsed(&config("none", &"00".repeat(32)).replace("\"port\"", "\"prot\"")).is_err());
     }
 
+    // proc_pid_rusage and rusage_info_v0 are Apple's alone (libc has them
+    // for Apple targets only), as is the footprint task_info reads: on
+    // Linux the gate's `phone tunnel` step builds the rest, this left out.
+    #[cfg(target_vendor = "apple")]
     #[test]
     fn the_footprint_is_the_one_proc_pid_rusage_reads() {
         let mut ru: libc::rusage_info_v0 = unsafe { std::mem::zeroed() };
