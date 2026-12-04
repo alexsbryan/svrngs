@@ -423,3 +423,242 @@ fn a_unit_the_last_release_wrote_is_granted_as_it_was_once_this_build_renders_it
         }
     }
 }
+
+const CONFIG: &str = "/home/sam/.config/";
+/// Where the user manager's generators make units, in its runtime folder.
+const MADE: &str = "/run/user/1000/systemd/generator";
+const OUTSIDE: &str = "a file outside your settings folder decides what it runs";
+
+/// What a user manager says of a unit, the properties given.
+fn said(properties: &[(&str, &str)]) -> Said {
+    let pair = |(key, value): &(&str, &str)| (key.to_string(), value.to_string());
+    properties.iter().map(pair).collect()
+}
+
+/// [`files`] for a unit whose file is [`PATH`], with the drop-ins its
+/// manager lists, as it prints the list.
+fn with_drop_ins(listed: &str) -> Result<Vec<String>, &'static str> {
+    let said = said(&[("FragmentPath", PATH), ("DropInPaths", listed)]);
+    files(&said, CONFIG, Some(MADE))
+}
+
+/// **Every file systemd names for a unit has a place, and none is passed
+/// over unsaid**: its person's under `~/.config/` is hashed, the
+/// system's under `/usr/` or `/etc/` is passed over, and a unit with a
+/// file anywhere else is refused, so nothing that decides what it runs
+/// lies where no grant looks. Each place systemd reads a user unit's
+/// files from that this account can write and that is not its settings
+/// folder refuses: the manager's runtime folder, its control folder
+/// there, `~/.local/share`, a drop-in for every service there, a
+/// generator's folder where the unit has no source of its person's, and
+/// a path that climbs out of a folder. Planted, watched failing: a path
+/// that is nowhere known passed over as the system's are (`place`'s last
+/// arm: the unit with a drop-in in its runtime folder was granted).
+#[test]
+fn every_file_systemd_names_for_a_unit_has_a_place_and_none_is_passed_over_unsaid() {
+    let yours = [
+        "/home/sam/.config/systemd/user/recipes.service.d/more.conf",
+        "/home/sam/.config/systemd/user/service.d/all.conf",
+        "/home/sam/.config/systemd/user.control/recipes.service.d/50-CPUQuota.conf",
+    ];
+    for path in yours {
+        assert_eq!(place(path, CONFIG, Some(MADE)), Place::Yours, "{path}");
+        assert_eq!(
+            with_drop_ins(path),
+            Ok(vec![PATH.into(), path.into()]),
+            "{path}"
+        );
+    }
+    let system = [
+        "/usr/lib/systemd/user/service.d/10-timeout-abort.conf",
+        "/etc/systemd/user/recipes.service.d/site.conf",
+    ];
+    for path in system {
+        assert_eq!(place(path, CONFIG, Some(MADE)), Place::System, "{path}");
+        assert_eq!(with_drop_ins(path), Ok(vec![PATH.into()]), "{path}");
+    }
+    let elsewhere = [
+        "/run/user/1000/systemd/user/recipes.service.d/more.conf",
+        "/run/user/1000/systemd/user.control/recipes.service.d/50-ExecStart.conf",
+        "/home/sam/.local/share/systemd/user/recipes.service.d/more.conf",
+        "/run/user/1000/systemd/user/service.d/all.conf",
+        "/run/user/1000/systemd/generator/recipes.service.d/more.conf",
+        "/run/user/1000/systemd/generator.late/recipes.service.d/more.conf",
+        "/home/sam/.config/../.local/share/more.conf",
+        "/usr/../home/sam/more.conf",
+        "/home/sam/.configs/more.conf",
+        "/tmp/more.conf",
+        "more.conf",
+    ];
+    for path in elsewhere {
+        assert_eq!(place(path, CONFIG, None), Place::Elsewhere, "{path}");
+        assert_eq!(with_drop_ins(path), Err(OUTSIDE), "{path}");
+        let among = format!("{} {path} {}", system[0], yours[0]);
+        assert_eq!(with_drop_ins(&among), Err(OUTSIDE), "{path}, among others");
+    }
+    // The unit's own file is held to the same: one loaded from elsewhere,
+    // with every drop-in its person's, is refused.
+    let loaded = said(&[("FragmentPath", elsewhere[0]), ("DropInPaths", yours[0])]);
+    assert_eq!(files(&loaded, CONFIG, Some(MADE)), Err(OUTSIDE));
+    // Only the system's files, or none at all: nothing to make a grant of.
+    let vendor = said(&[("FragmentPath", "/usr/lib/systemd/user/recipes.service")]);
+    assert_eq!(files(&vendor, CONFIG, Some(MADE)), Ok(vec![]));
+    assert_eq!(files(&said(&[]), CONFIG, Some(MADE)), Ok(vec![]));
+}
+
+/// **A path systemd prints in quotes is one path, hashed where it lies,
+/// never skipped and never split**: `systemctl show` quotes an item of a
+/// list that holds a space or a character a shell reads, a backslash
+/// before each `"`, `\`, `$` and backquote in it. A drop-in under
+/// `~/.config/` named with a space, a `;`, a `(`, or each of the
+/// characters it escapes is hashed by its own name; one named so
+/// elsewhere refuses the unit; and the paths before and after it in the
+/// list are read as they were. A unit's own file and its source are each
+/// the whole of their line, with no quotes, so one in a folder with a
+/// space is one path too. A list with a quote left open, which is what a
+/// name holding a line's end leaves on its line, refuses the unit.
+/// Planted, watched failing: the list split at its spaces (the drop-in
+/// with a space in its name was two paths, each nowhere known).
+#[test]
+fn a_path_systemd_prints_in_quotes_is_one_path_never_skipped_and_never_split() {
+    let dir = "/home/sam/.config/systemd/user/recipes.service.d";
+    let quoted = [
+        (format!("\"{dir}/a b.conf\""), format!("{dir}/a b.conf")),
+        (format!("\"{dir}/a;b.conf\""), format!("{dir}/a;b.conf")),
+        (format!("\"{dir}/a(b.conf\""), format!("{dir}/a(b.conf")),
+        (
+            format!("\"{dir}/a'b*c?.conf\""),
+            format!("{dir}/a'b*c?.conf"),
+        ),
+        (
+            format!("\"{dir}/a\\\"b\\$c\\\\d\\`e.conf\""),
+            format!("{dir}/a\"b$c\\d`e.conf"),
+        ),
+    ];
+    let vendor = "/usr/lib/systemd/user/service.d/10-timeout-abort.conf";
+    for (printed, path) in &quoted {
+        assert_eq!(
+            with_drop_ins(printed),
+            Ok(vec![PATH.into(), path.clone()]),
+            "{printed}"
+        );
+        let among = format!("{vendor} {printed} {dir}/z.conf");
+        let all = vec![PATH.into(), path.clone(), format!("{dir}/z.conf")];
+        assert_eq!(with_drop_ins(&among), Ok(all), "{printed}, among others");
+        let outside = printed.replace("/home/sam/.config/", "/run/user/1000/");
+        assert_eq!(with_drop_ins(&outside), Err(OUTSIDE), "{outside}");
+    }
+    let spaced = "/home/sam/.config/my units/recipes.service";
+    let loaded = said(&[
+        ("FragmentPath", spaced),
+        ("SourcePath", "/home/sam/.config/my units/a b.container"),
+    ]);
+    assert_eq!(
+        files(&loaded, CONFIG, None),
+        Ok(vec![
+            "/home/sam/.config/my units/a b.container".into(),
+            spaced.into()
+        ])
+    );
+    let open = format!("\"{dir}/a");
+    assert_eq!(
+        with_drop_ins(&open),
+        Err("the list of its files can't be read")
+    );
+}
+
+/// **A unit generated from a file of its person's is granted by that
+/// file and by the unit systemd runs of it**: for a Quadlet container,
+/// systemd names the source under `~/.config/` and a unit its generator
+/// made in the manager's runtime folder, where a drop-in of Podman's own
+/// has already changed the command. Both are hashed, the source first,
+/// so a change in the generated unit changes the grant though the source
+/// is as it was. A grant an older svrngs made of such a unit, the hash
+/// of its source alone, is one of neither hash now, by what runs or
+/// whole: it does not stand, and its lender is asked once. And a
+/// generated unit is hashed only with a source of its person's: one
+/// with no source, with the system's, or where no runtime folder is
+/// known, refuses the unit. Planted, each watched failing: a generated
+/// unit passed over as the system's files are (it was not among the
+/// files hashed); a generated unit hashed whatever its source (one with
+/// no source was granted).
+#[test]
+fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_an_older_grant_of_one_does_not_stand(
+) {
+    let source = "/home/sam/.config/containers/systemd/web.container";
+    let vendor = "/usr/lib/systemd/user/service.d/10-timeout-abort.conf";
+    for made in [MADE.to_string(), format!("{MADE}.late")] {
+        let fragment = format!("{made}/web.service");
+        let quadlet = |source: &str| {
+            let said = said(&[
+                ("SourcePath", source),
+                ("FragmentPath", &fragment),
+                ("DropInPaths", vendor),
+            ]);
+            files(&said, CONFIG, Some(MADE))
+        };
+        assert_eq!(place(&fragment, CONFIG, Some(MADE)), Place::Generated);
+        assert_eq!(quadlet(source), Ok(vec![source.into(), fragment.clone()]));
+        assert_eq!(quadlet(""), Err(OUTSIDE), "no source");
+        assert_eq!(
+            quadlet("/etc/containers/systemd/users/web.container"),
+            Err(OUTSIDE)
+        );
+        assert_eq!(quadlet("/home/sam/web.container"), Err(OUTSIDE));
+        let unknown = said(&[("SourcePath", source), ("FragmentPath", &fragment)]);
+        assert_eq!(
+            files(&unknown, CONFIG, None),
+            Err(OUTSIDE),
+            "no runtime folder known"
+        );
+    }
+    let (written, generated) = (
+        "[Container]\nImage=web\n",
+        "[Service]\nExecStart=/usr/bin/podman run web\n",
+    );
+    let both = |generated: &str| {
+        let fragment = format!("{MADE}/web.service");
+        hashes(&[
+            (source.into(), written.into()),
+            (fragment, generated.into()),
+        ])
+    };
+    let (runs, whole) = both(generated);
+    let older = Keep {
+        unit: "web.service".into(),
+        files: before(source, written),
+    };
+    let now = Now {
+        keep: Keep {
+            unit: "web.service".into(),
+            files: runs.clone(),
+        },
+        whole: whole.clone(),
+        scope: Scope::Cgroups([4].into()),
+    };
+    assert!(
+        !now.grants(&older),
+        "a grant of the source alone does not stand"
+    );
+    assert!(now.grants(&now.keep));
+    let changed = both("[Service]\nExecStart=/usr/bin/podman run --privileged web\n");
+    assert_ne!(
+        changed.0, runs,
+        "the generated unit changed, its source as it was"
+    );
+}
+
+/// **A unit whose files its manager has not read is not granted**: what
+/// systemd says of a unit's files is of the files it read, and while it
+/// says they changed since (`NeedDaemonReload=yes`) the ones on the disk
+/// are not the ones it runs. Planted, watched failing: the property not
+/// asked after (the unit was granted by files its manager had not read).
+#[test]
+fn a_unit_whose_files_its_manager_has_not_read_is_not_granted() {
+    let unit = |unread: &str| said(&[("FragmentPath", PATH), ("NeedDaemonReload", unread)]);
+    assert_eq!(files(&unit("no"), CONFIG, None), Ok(vec![PATH.into()]));
+    assert_eq!(
+        files(&unit("yes"), CONFIG, None),
+        Err("its files changed and it has not read them yet")
+    );
+}

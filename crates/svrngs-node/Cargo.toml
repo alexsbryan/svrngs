@@ -72,6 +72,10 @@ rand = "0.9"
 # x and y. Neither is a new crate here.
 ring = "0.17"
 base64 = "0.22"
+# The list of a unit's files as `systemctl show` prints it, in a shell's
+# quoting (job.rs `files`): the reader svrngs-keeper reads a unit's words
+# with, already in the lock.
+shlex = "2"
 # The one HTTP client the command's page check and the update share
 # (http.rs): iroh's reqwest 0.13 and the platform verifier the command
 # already used, both already in the lock.
