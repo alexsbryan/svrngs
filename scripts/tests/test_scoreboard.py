@@ -68,19 +68,62 @@ class Board(unittest.TestCase):
         self.assertEqual(said, "board      carried: p50 0 s, p95 0 s, n 1 on mac\nboard      lint: p50 2 s, p95 3 s, n 3 on mac\n")
 
     def test_a_step_s_cost_is_said_and_a_row_without_one_still_reads(self):
-        rows = self.earlier("tests", [100] * 4) + [row("now", "tests", 90, cost=["412.5", "2048"])]
+        rows = self.earlier("tests", [100] * 4) + [row("now", "tests", 90, cost=["412.5", "2048", "11.5"]), row("now", "pages", 9, cost=["9", "100"])]
         said = self.board(rows + [row("now", "lint", 1)])
-        self.assertEqual(said, "board      tests 90 s: no history (n 4); load 3.10; cpu 412.5 s, peak 2048 MiB\n"
+        self.assertEqual(said, "board      tests 90 s: no history (n 4); load 3.10; cpu 412.5 s, peak 2048 MiB and 11.5 cores\n"
+                               "board      pages 9 s: no history (n 0); load 3.10; cpu 9 s, peak 100 MiB\n"
                                "board      lint 1 s: no history (n 0); load 3.10\n")
 
     def test_a_step_s_cost_is_its_p95_over_rows_that_ran_whole_on_this_host(self):
         sys.path.insert(0, str(BOARD.parent))
         import scoreboard
-        rows = [row("a", "tests", 100, cost=["400", "2000"]), row("b", "tests", 50, verdict="could-not-judge", cost=["300", "1000"]),
-                row("c", "tests", 10, verdict="failed", cost=["900", "9000"]), row("d", "tests", 100, host="fedora", cost=["1", "1"]),
+        rows = [row("a", "tests", 100, cost=["400", "2000", "6.5"]), row("b", "tests", 50, verdict="could-not-judge", cost=["300", "1000", "7"]),
+                row("c", "tests", 10, verdict="failed", cost=["900", "9000", "90"]), row("d", "tests", 100, host="fedora", cost=["1", "1", "1"]),
                 row("e", "lint", 1)]
         self.runs.write_text("".join(r + "\n" for r in rows))
-        self.assertEqual(scoreboard.costs(scoreboard.read(self.runs), "mac"), ({"tests": (6.0, 2000.0)}, {"tests": 100.0, "lint": 1.0}))
+        self.assertEqual(scoreboard.costs(scoreboard.read(self.runs), "mac"), ({"tests": (7.0, 2000.0)}, {"tests": 100.0, "lint": 1.0}))
+
+    # 2026-12-03: `tests` averaged 1.2 cores and burst far past it, so packed
+    # by its average it ran beside `scenes` at twice its time alone.
+    def test_a_step_s_cores_are_its_peak_never_under_its_average_and_a_row_without_a_peak_is_no_history(self):
+        sys.path.insert(0, str(BOARD.parent))
+        import scoreboard
+        rows = [row("a", "tests", 100, cost=["120", "2000", "9.5"]), row("b", "scenes", 10, cost=["40", "500", "0.0"]),
+                row("c", "pages", 100, cost=["150", "800"])]
+        self.runs.write_text("".join(r + "\n" for r in rows))
+        cost, took = scoreboard.costs(scoreboard.read(self.runs), "mac")
+        self.assertEqual(cost, {"tests": (9.5, 2000.0), "scenes": (4.0, 500.0)})
+        self.assertEqual(took["pages"], 100.0)
+
+
+class Peaks(unittest.TestCase):
+    def peaks(self, *ticks):  # each tick (epoch seconds, [(pid, KiB, ps time)])
+        sys.path.insert(0, str(BOARD.parent))
+        import scoreboard
+        return scoreboard.peaks("".join(f"at {at}\n" + "".join(f"{pid} {kib} {time}\n" for pid, kib, time in procs) for at, procs in ticks).splitlines())
+
+    def test_cores_are_each_process_s_time_since_the_sample_before_over_at_least_ten_seconds(self):
+        # A server idle throughout, a test binary on 8 cores for 10 s, then
+        # one on 2 that starts between samples with 4 s used already.
+        ticks = [(0, [(1, 1024, "0:01.00")])]
+        ticks += [(t, [(1, 1024, "0:01.00"), (2, 3072, f"0:{8 * t:02}.00")]) for t in (2, 4, 6, 8, 10)]
+        ticks += [(12, [(1, 1024, "0:01.00"), (3, 2048, "0:04.00")]), (14, [(1, 1024, "0:01.00"), (3, 2048, "0:08.00")])]
+        self.assertEqual(self.peaks(*ticks), (4, 8.0))
+
+    def test_one_sample_s_spike_is_no_peak_and_a_step_under_ten_seconds_has_none(self):
+        ticks = [(t, [(1, 1024, f"00:00:{s:02}")]) for t, s in ((0, 0), (2, 0), (4, 6), (6, 6), (8, 6), (10, 6), (12, 6))]
+        self.assertEqual(self.peaks(*ticks), (1, 0.6))
+        self.assertEqual(self.peaks((0, [(1, 1024, "0:00.00")]), (8, [(1, 1024, "0:40.00")])), (1, 0.0))
+
+    def test_ps_time_reads_on_macos_and_linux(self):
+        sys.path.insert(0, str(BOARD.parent))
+        import scoreboard
+        self.assertEqual([scoreboard.cpu_seconds(t) for t in ("123:04.50", "01:02:03", "2-00:00:01")], [7384.5, 3723.0, 172801.0])
+
+    def test_a_line_cut_short_as_the_step_ended_is_no_sample(self):
+        sys.path.insert(0, str(BOARD.parent))
+        import scoreboard
+        self.assertEqual(scoreboard.peaks(["at 0\n", "1 1024 0:00.00\n", "at 2\n", "1 20"]), (1, 0.0))
 
 
 if __name__ == "__main__":

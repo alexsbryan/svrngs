@@ -1689,10 +1689,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # so a note an earlier run left is never said as this run's verdict. The
 # look before it found nothing in check.sh or schedule.py that the code
 # does not need. Non-JavaScript 32,225 -> 32,226, the cap one past.
+# The operator's raise, 2026-12-03, of +30 for the gate's scheduler: each
+# slow step's peak cores, measured from its process group's processor time
+# (scoreboard.py `peaks`), and admission by that peak held for the step's
+# whole run (schedule.py `decide`), where the average let tests and scenes
+# burst together (1,314 s and 1,333 s packed, against about 590 and 630
+# alone). The look before it found only joins in check.sh, schedule.py and
+# scoreboard.py, and moved prose out of a docstring (-4). Non-JavaScript
+# 32,226 -> 32,256, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 32227,
+    ".": 32257,
 
     "js": 9244,
 

@@ -72,10 +72,12 @@ trap 'kill -TERM -${running:-} -${watch:-} -${sampler:-} 2>/dev/null; exit 1' IN
 # commit, the host, the 1-minute load at the step's end, the name, the
 # verdict or `reading`, the seconds, a reading's own line if it gives
 # one, and a step's cost: the processor seconds (user and system) of what it
-# ran, as this shell's `times` counts its waited children, and its peak
-# memory in MiB, the resident size of its process group summed, read every
-# 2 s by ps, so a briefer peak can go unseen. scripts/scoreboard.py reads it
-# (docs/CHECKS.md, "The scoreboard").
+# ran, as this shell's `times` counts its waited children; its peak memory
+# in MiB, the resident size of its process group summed; and its peak cores,
+# the group's processor seconds over seconds across 10 s. The two peaks are
+# from ps's reading of the group every 2 s (scoreboard.py `peaks`), so a
+# briefer peak can go unseen. scripts/scoreboard.py reads it (docs/CHECKS.md,
+# "The scoreboard").
 export SVRNGS_RUN_BEGAN=${SVRNGS_RUN_BEGAN:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 run_began=$SVRNGS_RUN_BEGAN
 [ -n "$one" ] || rm -rf target/timings; mkdir -p target/scoreboard
@@ -95,7 +97,7 @@ step() {  # step <name> <command...>
     return
   fi
   reached "$1" || return
-  local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch mib cores unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   # A step's notes are its own run's alone. One an earlier run left (a bare
   # `cargo test` writes tests.step, unjudged.rs) said a step run by
   # SVRNGS_ONE could-not-judge where it passed (2026-12-03), and
@@ -104,9 +106,10 @@ step() {  # step <name> <command...>
   times >/tmp/svrngs-check.$$.cpu
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
-  (while kill -0 $running; do ps -axo pgid=,rss= | awk -v g=$running '$1 == g { k += $2 } END { print k + 0 }'; sleep 2; done) >/tmp/svrngs-check.$$.rss 2>/dev/null & sampler=$!
+  (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null & sampler=$!
   wait $running; status=$?; { kill -TERM -$watch -$sampler; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
   times >>/tmp/svrngs-check.$$.cpu
+  read -r mib cores < <(python3 scripts/scoreboard.py --peaks /tmp/svrngs-check.$$.ps)
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
   elif [ $status = 0 ]; then verdict=passed; echo "passed     $name ($((SECONDS - began)) s)"
@@ -114,8 +117,8 @@ step() {  # step <name> <command...>
   else verdict=failed; echo "failed     $name ($((SECONDS - began)) s)"; sed 's/^/           /' /tmp/svrngs-check.$$; failed=1; fi
   awk -v OFS='\t' -v run="$run_began" -v commit="$(git rev-parse --short HEAD)" -v host="$(hostname -s)" -v load="$(uptime | sed -E 's/.*averages?: ([0-9.]+).*/\1/')" -v name="$name" -v verdict="$verdict" -v took=$((SECONDS - began)) \
     -v cpu="$(awk 'function s(t) { split(t, m, "m"); return m[1] * 60 + m[2] } NR == 2 { b = s($1) + s($2) } NR == 4 { printf "%.1f", s($1) + s($2) - b }' /tmp/svrngs-check.$$.cpu)" \
-    -v peak="$(awk '$1 > m { m = $1 } END { printf "%d", m / 1024 }' /tmp/svrngs-check.$$.rss)" '
-    BEGIN { print run, commit, host, load, name, verdict, took, "", cpu, peak }
+    -v peak="${mib:-}" -v cores="${cores:-}" '
+    BEGIN { print run, commit, host, load, name, verdict, took, "", cpu, peak, cores }
     FILENAME != ARGV[1] && /^TIMING / { s = $0; sub(/^TIMING /, "", s); sub(/ WARNING.*/, "", s); bar = ""
       if (match(s, / \(line [0-9.]+s\)$/)) { bar = substr(s, RSTART + 7, RLENGTH - 9); s = substr(s, 1, RSTART - 1) }
       if (match(s, / [0-9.]+s$/)) print run, commit, host, load, substr(s, 1, RSTART - 1), "reading", substr(s, RSTART + 1, RLENGTH - 2), bar }
@@ -303,7 +306,8 @@ step "internet" cargo test -p svrngs --test internet
 # real group data and a friend still on it; and the V1.13.3 Keeper migration.
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
-[ -z "$one" ] || exit "$failed"
+# A step's own check.sh leaves no scratch behind, its samples the largest.
+[ -z "$one" ] || { rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; exit "$failed"; }
 # The slow steps, declared above, run at once as far as this computer has
 # room for them, each step's cost its history on the board
 # (scripts/schedule.py; docs/CHECKS.md, "The slow steps, at once").

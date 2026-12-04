@@ -39,6 +39,10 @@ ROOT = Path(__file__).resolve().parent.parent
 # and counts threads waiting, not cores used. A step started within SETTLE
 # seconds counts at its whole cost against it: cargo's freshness check and a
 # harness starting its browsers take a few seconds before it draws its share.
+# And past SETTLE every running step's peak is held against the computer's
+# whole, its cores and memory, for its whole run: a step's cost is its peak
+# (scoreboard.py `costs`), and a reading taken in its lull, between two test
+# binaries, would let in a step that then bursts beside it.
 TICK = 2
 SETTLE = 20
 
@@ -46,15 +50,18 @@ SETTLE = 20
 # Which of `queue`, in its order, start now: [(name, starts, why)]. `running`
 # is each running step's seconds since it started, `costs` each step's
 # (cores, MiB) from its history, `free` the computer's (idle cores, available
-# MiB) now. A step with no history, or declared alone, runs with nothing of
+# MiB) now and `whole` its (cores, MiB) in all. A step with no history, or declared alone, runs with nothing of
 # the gate beside it, and while it waits nothing starts. With nothing of the
 # gate running, the first that may start does, at any load, so others' load
 # alone never stops the gate.
-def decide(queue, running, costs, free, alone=(), after=None):
+def decide(queue, running, costs, free, whole, alone=(), after=None):
     cores, mib = free
+    held = [costs[name] for name in running if name in costs]
     for name, age in running.items():
         if age < SETTLE and name in costs:
             cores, mib = cores - costs[name][0], mib - costs[name][1]
+    cores = min(cores, whole[0] - sum(c for c, _ in held))
+    mib = min(mib, whole[1] - sum(m for _, m in held))
     busy, said = dict(running), []
     for name in queue:
         lone = "declared alone" if name in alone else None if name in costs else "no history on this host"
@@ -122,13 +129,15 @@ def ticks():
     return cpu[3] + cpu[4], sum(cpu)  # idle and iowait
 
 
-# Memory to be had without pressure: on macOS the kernel's level, the
-# percentage free it pages by, of all there is; Linux's MemAvailable.
-def available_mib():
+# Memory to be had without pressure, and all there is, in MiB: on macOS the
+# kernel's level, the percentage free it pages by, of hw.memsize; Linux's
+# MemAvailable and MemTotal.
+def memory_mib():
     if sys.platform == "darwin":
         level, total = (int(subprocess.check_output(["sysctl", "-n", k])) for k in ("kern.memorystatus_level", "hw.memsize"))
-        return total * level / 100 / 2**20
-    return int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) / 1024
+        return total * level / 100 / 2**20, total / 2**20
+    info = Path("/proc/meminfo").read_text()
+    return tuple(int(re.search(rf"{k}:\s+(\d+)", info)[1]) / 1024 for k in ("MemAvailable", "MemTotal"))
 
 
 def run(path):
@@ -161,7 +170,8 @@ def run(path):
             now = ticks()
             idle = os.cpu_count() * (now[0] - last[0]) / max(now[1] - last[1], 1)
             last, ages = now, {n: time.time() - began for n, (_, began, _) in running.items()}
-            for name, starts, why in decide(queue, ages, costs, (idle, available_mib()), alone, after):
+            available, total = memory_mib()
+            for name, starts, why in decide(queue, ages, costs, (idle, available), (os.cpu_count(), total), alone, after):
                 if said.get(name) != re.sub(r"[\d.]+", "#", why):  # a wait is said again when its reason changes
                     said[name] = re.sub(r"[\d.]+", "#", why)
                     print(f"{'start' if starts else 'wait':<10} {name}: {why}", flush=True)

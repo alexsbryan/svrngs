@@ -217,10 +217,13 @@ ignores: when the run began (UTC), the commit, the host, the 1-minute load
 at the step's end, the step, its verdict and its seconds, then its cost:
 the processor seconds of what it ran (user and system, as the shell's
 `times` counts the children it waited for, so a server a test leaves to
-the end's kill is not counted) and its peak memory in MiB (its process
+the end's kill is not counted), its peak memory in MiB (its process
 group's resident sizes summed, read every 2 s; WebKit's processes on macOS
-are launchd's, outside it). Rows from before 2026-12-03 have no cost and
-still read. Beside it goes a
+are launchd's, outside it) and its peak cores (from the same reading, each
+process's processor time less what it had the reading before, summed,
+over the narrowest span at least 10 s wide: `peaks` in scoreboard.py, which
+says why not ps's `%cpu`). Rows from before 2026-12-03 have no cost, or no
+peak cores, and still read. Beside it goes a
 `reading` row for each line of the step's output of the form `TIMING <test>
 <what> <seconds>s (line <bar>s)`, which a test prints for a time it no
 longer asserts (the line part is optional), and for the ceiling canary's
@@ -267,14 +270,22 @@ ends.
 When a step may start is one pure decision (`decide`, held by
 scripts/tests/test_schedule.py). A step's cost is its history on the
 board, the p95 over this host's passed and could-not-judge rows of its
-cores (processor seconds over seconds) and of its peak MiB; there is no
-number set by hand and no count of lanes. What is free is read from the
+peak cores (never under its average, processor seconds over seconds) and
+of its peak MiB; there is no number set by hand and no count of lanes. A
+step packs by its peak, not its average: on 2026-12-03 `tests` averaged
+1.2 cores and `scenes` 1.5, and packed together by those each took over
+twice its time alone (1314 s against 528 to 593, 1333 against 526 to 629),
+three tests failing on time guards. A row with no peak cores is no cost,
+so a step with only such rows has no history (below). What is free is read from the
 whole computer at each 2 s tick, other sessions' load with it: idle cores
 from the processor's own tick counters (macOS `host_statistics`, Linux
 `/proc/stat`), not the 1-minute load average, which lags a step by about a
 minute, and available memory (macOS `kern.memorystatus_level`, Linux
-`MemAvailable`). A step started in the last 20 s counts at its whole cost,
-as the reading has not seen it yet. A step starts when its cost fits; with
+`MemAvailable`). A step started in the last 20 s counts at its whole cost
+against that reading, as it has not seen it yet; and every running step's
+peak is held against the computer's whole cores and memory for its whole
+run, as a reading in one step's lull, between two test binaries, is no room
+for another that bursts beside it. A step starts when its cost fits; with
 nothing of the gate running, the next starts at any load and says so, so a
 loaded computer slows the gate and never stops it. A step with no history
 runs with nothing of the gate beside it, so the first run on a checkout is
