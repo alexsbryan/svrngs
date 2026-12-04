@@ -93,6 +93,7 @@ impl Here {
                  elif [ \"$2\" = daemon-reload ] && [ ! -f {root}/deaf ]; then\n\
                    grep '^CPUWeight=' '{units}/kept.slice' > {read} 2>/dev/null || rm -f {read}\n\
                    rm -f {root}/*.unread\n\
+                   for f in {root}/*.at-reload; do [ -f \"$f\" ] && mv \"$f\" \"${{f%.at-reload}}.show\"; done\n\
                  fi\n\
                  if [ \"$2\" = show ]; then\n\
                    if [ -f '{units}'/\"$3\" ]; then\n\
@@ -120,7 +121,8 @@ impl Here {
         // manager says of one unit alone is the file `<unit>.show`, before
         // `show.txt`, which is said of every unit; and it has a unit's
         // file still to read while `<unit>.unread` is there, until a
-        // `daemon-reload` it hears.
+        // `daemon-reload` it hears; and from that reload on it says of the
+        // unit what the file `<unit>.at-reload` holds.
         // Linger is the file `lingers`, as `enable-linger` leaves it.
         let loginctl = root.join("loginctl");
         std::fs::write(
@@ -1646,6 +1648,38 @@ fn a_change_that_stopped_between_its_writes_is_finished_by_the_next_refresh_rule
             assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)], "{at}");
         }
     }
+}
+
+/// **Refresh starts nothing again under an override that appeared while
+/// it wrote**: it asks whose the unit is before it writes, and again
+/// after its manager has read the files, before the restart. A drop-in
+/// that was not there at the first look and is at the second leaves the
+/// program as it runs, and is said: what would start is no longer the
+/// unit Keeper wrote alone. Planted, watched failing: the second look
+/// asking only whether it runs (the program was started again under the
+/// override).
+#[test]
+fn refresh_starts_nothing_again_under_an_override_that_appeared_as_it_wrote() {
+    let here = Here::new();
+    kept_before(&here, "coder", CODER);
+    here.active("active");
+    let over = "DropInPaths=/home/sam/.config/systemd/user/svrngs-keeper-coder.service.d/more.conf\n";
+    std::fs::write(here.root.join("svrngs-keeper-coder.service.at-reload"), over).unwrap();
+    let did = refresh(&here);
+    let [(_, Refreshed::Left(why))] = &did[..] else {
+        panic!("expected it left as it runs, got {did:?}")
+    };
+    assert!(
+        why.starts_with("its unit was rendered again, and it was not started again: svrngs-keeper-coder.service is not loaded from the saved setup without overrides"),
+        "{why}"
+    );
+    let asked = asks("coder");
+    let [read, whose] = asked.each_ref().map(String::as_str);
+    assert_eq!(
+        here.argv(),
+        [read, whose, WEIGHT, RELOAD, WEIGHT, RELOAD, whose],
+        "asked whose it is again after the reload, and nothing started again"
+    );
 }
 
 /// A stand-in Podman that knows a pod by name, or cannot be asked.
