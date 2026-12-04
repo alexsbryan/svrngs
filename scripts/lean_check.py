@@ -1702,10 +1702,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # and for one day it still reads what the resolver before it wrote (about 8
 # of the 52, which go with that reading). The pass before it found nothing
 # in the resolver's files to cut. The cap one past.
+# The hash-first idle check, inside the operator's group-scale raises
+# (2026-12-03: +145/+28, +133/+1, +19 "Yes"), its share carried on its own
+# reviewed branch: a hash of the verified lines a copy holds, read from the
+# digest's fold, and a post that gives nothing asking first whether the
+# member holds the same. +28 core, +82 non-JavaScript. Caps one past.
 BUDGET = {
-    "crates/svrngs-core": 3526,
+    "crates/svrngs-core": 3554,
 
-    ".": 32327,
+    ".": 32409,
 
     "js": 9296,
 
