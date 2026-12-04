@@ -695,14 +695,7 @@ impl Keeper {
             let _ = run.stop();
             return Err(why);
         }
-        write_held(
-            &held,
-            &Held {
-                group: group.into(),
-                act: k.act.clone(),
-                copied: false,
-            },
-        )?;
+        write_held(&held, group, &k.act, false)?;
         tracing::debug!(app, group, me, at, act = k.act, "keep: kept, and lent");
         Ok(Running {
             group: group.into(),
@@ -969,12 +962,7 @@ impl Keeper {
             );
         }
         tracing::debug!(app, from, sum, "keep: stopped with a copy, and said");
-        let held = Held {
-            group: group.into(),
-            act: k.act.clone(),
-            copied: true,
-        };
-        if let Err(why) = write_held(&self.held_at(app), &held).and_then(|()| remove(&at)) {
+        if let Err(why) = write_held(&self.held_at(app), group, &k.act, true).and_then(|()| remove(&at)) {
             eprintln!("give: {why}");
         }
         println!("Stopped {app} for the group; its last copy is kept in the group's folder.");
@@ -1057,14 +1045,7 @@ impl Keeper {
         let held = self.held_at(app);
         let wrote = match (copy, &copied, self.running.remove(app)) {
             (Some(As::Had), Some(Ok(())), _) | (None, _, _) => remove(&held),
-            (Some(As::Kept), Some(Ok(())), Some(r)) => write_held(
-                &held,
-                &Held {
-                    group: r.group,
-                    act: r.act,
-                    copied: true,
-                },
-            ),
+            (Some(As::Kept), Some(Ok(())), Some(r)) => write_held(&held, &r.group, &r.act, true),
             _ => Ok(()),
         };
         if let Err(why) = wrote {
@@ -1105,9 +1086,9 @@ fn read_held(path: &Path) -> Option<Held> {
     })
 }
 
-fn write_held(path: &Path, h: &Held) -> Result<(), StartError> {
-    let copied = if h.copied { "copied\n" } else { "" };
-    write(path, &format!("{}\n{}\n{copied}", h.act, h.group))
+fn write_held(path: &Path, group: &str, act: &str, copied: bool) -> Result<(), StartError> {
+    let copied = if copied { "copied\n" } else { "" };
+    write(path, &format!("{act}\n{group}\n{copied}"))
 }
 
 /// A stop written down at `path`: its act, and the copy taken of it once
