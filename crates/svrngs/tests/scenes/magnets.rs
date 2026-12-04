@@ -436,7 +436,10 @@ async fn magnets_fork(engine: Engine) {
     let bo = scene
         .joins("Bo", &ana.invites(&office).await, "Office")
         .await;
-    let at_bo = bo.opens(&office, "magnets").await;
+    // Bo's own copy, listed once his folder is in step: until then his
+    // computer lists Ana's alone and asks hers, which keeps no write of his.
+    let own = format!("magnets-{}", &office[..16]);
+    let at_bo = bo.lent_by(&office, "Bo", &own).await;
     shows(&bo, &at_bo, &[]).await;
     assert_eq!(
         asked(&ana, &at_fridge, put("haunted", 2)).await,
