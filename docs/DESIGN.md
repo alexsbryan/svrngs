@@ -2876,7 +2876,11 @@ from the journal waits in PLAN §2.
   namespace, actor, seq, previous act, timestamp and body, and the
   signature is over the id (`act_id`, `crates/svrngs-core/src/sig.rs`).
   Every comparison of acts as identity uses the id the content derives
-  (`derive_id`), never the `id` a line carries. A computer signs at the
+  (`derive_id`), never the `id` a line carries. A line's `v` is outside
+  the id too: a line that parses is the act it signs, whatever `v` it
+  states, and every copy writes and sends it at the version its act
+  derives (`Op`, `crates/svrngs-core/src/op.rs`), so a build that reads
+  `v` reads it as its author's did. A computer signs at the
   later of now and one second past the newest act its journal holds
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps

@@ -13,15 +13,24 @@
 //! an ordinary act (a member's `Record`) and one that changes who stands
 //! (the keeper's `Remove`), a copy X of T with only `v` changed, lowered
 //! below the kind's own version or raised above `SignedOp::UNDERSTANDS`,
-//! arriving before T, after it, in one batch with it, or alone, is the act:
-//! counted, with no gap, the same after a restart, and the same on a third
-//! computer fed from this one.
+//! arriving as text before T, after it, in one batch with it, or alone, is
+//! the act: counted, with no gap, the same after a restart, and the same on
+//! a third computer fed from this one.
+//!
+//! And the copy keeps and sends the act at the version its author stamped,
+//! whatever `v` X stated (`Op`, svrngs-core/src/op.rs): a build that reads
+//! `v`, as v1.17.1 does, skips a line above what it understands (at the
+//! tag, crates/svrngs-runtime/src/oplog.rs:308) and counts none below its
+//! kind's (crates/svrngs-core/src/authority/evidence.rs:157, Eudoxia's
+//! `SourceFault::Version`), so a copy that relayed X as it came would have
+//! that build read the act otherwise than it does.
 //!
 //! Run: `cargo test -p svrngs-runtime --test line_version_free`
 
 use std::sync::Arc;
 
-use svrngs_core::tests_support::{after, key, p, record, ring, signed, wire_ops, NS};
+use serde_json::Value;
+use svrngs_core::tests_support::{after, key, p, read_stating, record, ring, signed, stating, wire_ops, NS};
 use svrngs_runtime::{
     act_id, actor_of, admit, body_json, derive_id, sign_ring_op, ActSet, Admission, Append, Digest, Ed25519Verifier,
     Journaled, Op, RailAct, RailGap, Removal, RingRail, RingVerifier, SignedOp, NO_BUDGET,
@@ -64,6 +73,16 @@ struct Scene {
     kind: Kind,
     before: Vec<Op<SignedOp>>,
     truth: Op<SignedOp>,
+}
+
+/// The `v` `op`'s line is written with, as its text spells it.
+fn stated(op: &Op<SignedOp>) -> u64 {
+    text(op)["v"].as_u64().unwrap()
+}
+
+/// `op` as the text a line carries.
+fn text(op: &Op<SignedOp>) -> Value {
+    serde_json::to_value(op).unwrap()
 }
 
 /// Every line `rail` holds and can read.
@@ -111,27 +130,28 @@ fn scene(kind: Kind) -> Scene {
         "the true line is the kind the scene names"
     );
     assert_eq!(
-        truth.v,
-        truth.kind.line_version(),
+        stated(&truth),
+        u64::from(truth.kind.line_version()),
         "its author stamped its kind's version"
     );
     Scene { kind, before, truth }
 }
 
 impl Scene {
-    /// X: the true line, only `v` changed. Its id and its signature are the
-    /// true line's, since neither covers `v`.
-    fn altered(&self, how: Altered) -> Op<SignedOp> {
-        let mut x = self.truth.clone();
-        x.v = match how {
+    /// X: the true line's text, only `v` changed. Its id and its signature
+    /// are the true line's, since neither covers `v`.
+    fn altered(&self, how: Altered) -> Value {
+        let v = match how {
             Altered::Lowered => self.truth.kind.line_version() - 1,
             Altered::Raised => SignedOp::UNDERSTANDS + 1,
         };
-        assert_ne!(x.v, self.truth.v, "the control: X is another line");
-        let (id, true_id) = (derive_id(&x, NS), derive_id(&self.truth, NS));
+        let x = stating(&self.truth, v);
+        assert_ne!(x, text(&self.truth), "the control: X is another line");
+        let read: Op<SignedOp> = serde_json::from_value(x.clone()).unwrap();
+        let (id, true_id) = (derive_id(&read, NS), derive_id(&self.truth, NS));
         assert_eq!(id, true_id, "`v` is not in the id");
         assert!(
-            Ed25519Verifier.verify(&x.actor, &id, &x.kind.sig),
+            Ed25519Verifier.verify(&read.actor, &id, &read.kind.sig),
             "X's signature is valid, since it is over the id"
         );
         x
@@ -219,8 +239,11 @@ impl Computer {
         s.reading(&RingRail::new(self.dir.path(), Arc::new(key(2))))
     }
 
-    fn take(&self, ops: &[&Op<SignedOp>]) -> usize {
-        let ops: Vec<_> = ops.iter().map(|op| (*op).clone()).collect();
+    /// `lines`, read as a round's body is read, ingested in one batch.
+    fn take(&self, lines: &[&Value]) -> usize {
+        let ops: Vec<Op<SignedOp>> = (lines.iter())
+            .map(|l| serde_json::from_value((*l).clone()).unwrap())
+            .collect();
         self.rail.ingest_all(NS, &ops).unwrap()
     }
 
@@ -247,7 +270,7 @@ fn control_the_true_line_alone_is_stored_and_counted() {
             "{kind:?}: not counted before it arrives"
         );
         assert!(before.gaps.is_empty(), "{kind:?}: no gap before it: {before:?}");
-        assert_eq!(c.take(&[&s.truth]), 1);
+        assert_eq!(c.take(&[&text(&s.truth)]), 1);
         let r = s.reading(&c.rail);
         assert!(r.whole(), "{kind:?}: {r:?}");
         assert_eq!(c.reread(&s), r, "{kind:?}: reread from disk");
@@ -258,7 +281,8 @@ fn control_the_true_line_alone_is_stored_and_counted() {
 /// says each part of it that does not hold.
 fn held(kind: Kind, how: Altered, arrives: Arrives) -> Result<(), String> {
     let s = scene(kind);
-    let (c, x, t) = (s.copy(), s.altered(how), &s.truth);
+    let (c, x, t) = (s.copy(), s.altered(how), &text(&s.truth));
+    let stamped = stated(&s.truth);
     let stored = match arrives {
         Arrives::XThenTrue => c.take(&[&x]) + c.take(&[t]),
         Arrives::TrueThenX => c.take(&[t]) + c.take(&[&x]),
@@ -275,8 +299,8 @@ fn held(kind: Kind, how: Altered, arrives: Arrives) -> Result<(), String> {
     };
     hold(stored == 1, format!("one line of the act is stored, not {stored}"));
     hold(
-        disk.len() == 1,
-        format!("one line of the act is on disk, not v={disk:?}"),
+        disk == [stamped],
+        format!("one line of the act is on disk, at v {stamped}, not v={disk:?}"),
     );
     hold(r.counted && r.effect, format!("the act is counted: {r:?}"));
     hold(
@@ -303,7 +327,13 @@ fn held(kind: Kind, how: Altered, arrives: Arrives) -> Result<(), String> {
         given.len() == 1 && !more,
         format!("it offers a third copy the act's one line, not {}", given.len()),
     );
-    third.rail.ingest_all(NS, &given).unwrap();
+    let sent: Vec<Value> = given.iter().map(text).collect();
+    let said: Vec<u64> = sent.iter().map(|l| l["v"].as_u64().unwrap()).collect();
+    hold(
+        said.iter().all(|v| *v == stamped),
+        format!("it sends the act at v {stamped}, as its author stamped it, not v={said:?}"),
+    );
+    third.take(&sent.iter().collect::<Vec<_>>());
     let fed = s.reading(&third.rail);
     hold(fed.whole(), format!("a third copy fed from it counts the act: {fed:?}"));
     let fed_again = third.reread(&s);
@@ -375,6 +405,38 @@ fn an_altered_v_alone_is_the_act() {
     rule(Altered::Raised, Arrives::XAlone);
 }
 
+/// **A line already on disk stating another `v` is sent at its author's.**
+/// A copy that kept X as it came holds it in its journal file: v1.17.1
+/// keeps a lowered `v` it parses, and this build kept whatever `v` a line
+/// arrived with until `Op` held none. Read here, X is the act, and a peer
+/// that lacks it is sent its line at the version its author stamped, the
+/// one v1.17.1 counts: neither above what it understands nor below its
+/// kind's.
+#[test]
+fn an_altered_line_already_on_disk_is_sent_at_its_authors_version() {
+    let mut wrong = Vec::new();
+    for kind in KINDS {
+        for how in [Altered::Lowered, Altered::Raised] {
+            let s = scene(kind);
+            let c = s.copy();
+            c.append_raw(&s.altered(how));
+            let r = s.reading(&c.rail);
+            if !r.whole() {
+                wrong.push(format!("{kind:?}, v {how:?}: the act is not counted: {r:?}"));
+            }
+            let lacks = s.copy().rail.digest(NS).unwrap();
+            let (given, _) = c.rail.ops_missing_from_within(NS, &lacks, NO_BUDGET).unwrap();
+            let (sent, stamped) = (given.iter().map(stated).collect::<Vec<_>>(), stated(&s.truth));
+            if sent != [stamped] {
+                wrong.push(format!(
+                    "{kind:?}, v {how:?}: sent at v={sent:?}, its author's {stamped}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
 /// **Whatever `v` a line states, the fold reads the act its signature
 /// covers** (`svrngs-core/src/authority/evidence.rs` `statement`): over
 /// lines signed at fixed times, for every `v` from 0 to past what this
@@ -403,8 +465,7 @@ fn the_fold_counts_an_act_whatever_v_its_line_states() {
     assert!(!counts(&[]), "the control: no cut held, none counts");
     let mut wrong = Vec::new();
     for v in 0..=SignedOp::UNDERSTANDS + 3 {
-        let mut x = truth.clone();
-        x.v = v;
+        let x = read_stating(&truth, v);
         if !counts(&[&x]) {
             wrong.push(format!("v {v} alone"));
         }
@@ -429,7 +490,7 @@ fn control_a_line_of_an_unknown_kind_is_one_skip_named_by_its_v() {
         line["op"] = "a_kind_from_a_later_build".into();
         line["v"] = v.into();
         c.append_raw(&line);
-        assert_eq!(c.take(&[&s.truth]), 1, "v {v}: the true line is stored after it");
+        assert_eq!(c.take(&[&text(&s.truth)]), 1, "v {v}: the true line is stored after it");
         let r = s.reading(&c.rail);
         assert!(r.counted && r.effect, "v {v}: every other line is read: {r:?}");
         match (newer, r.gaps.as_slice()) {
@@ -456,7 +517,7 @@ fn a_line_signed_over_a_field_this_build_does_not_know_counts_nowhere() {
     let known = body_json(&k.act, k.on_behalf_of.as_deref(), k.view.as_ref(), k.grant.as_ref());
     let body = format!(r#"{},"said_by_a_later_build":1}}"#, known.strip_suffix('}').unwrap());
     let id = act_id(NS, &t.actor, t.kind.seq, t.kind.prev.as_ref(), t.ts_unix, &body);
-    for v in [SignedOp::UNDERSTANDS + 1, t.v] {
+    for v in [u64::from(SignedOp::UNDERSTANDS) + 1, stated(t)] {
         let c = s.copy();
         let mut line = serde_json::to_value(t).unwrap();
         line["said_by_a_later_build"] = 1.into();

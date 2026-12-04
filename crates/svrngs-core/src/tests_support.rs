@@ -103,6 +103,20 @@ pub fn absent_parent() -> OpId {
     stray_id(0xab)
 }
 
+/// `op`'s line as text, stating `v` in place of the version its author
+/// stamped: what a copy that rewrote the one field outside the id and the
+/// signature would send or keep.
+pub fn stating(op: &Op<SignedOp>, v: u32) -> serde_json::Value {
+    let mut line = serde_json::to_value(op).unwrap();
+    line["v"] = v.into();
+    line
+}
+
+/// [`stating`]'s line, read as a peer's line is read.
+pub fn read_stating(op: &Op<SignedOp>, v: u32) -> Op<SignedOp> {
+    serde_json::from_value(stating(op, v)).unwrap()
+}
+
 /// The act `k` signs next after `prev`: one seq on, naming `prev`'s id.
 pub fn after(k: &SigningKey, prev: &Op<SignedOp>, ts: i64, act: RailAct) -> Op<SignedOp> {
     after_in(NS, k, prev, ts, act)
@@ -340,10 +354,8 @@ impl<K: crate::Journaled> crate::Op<K> {
         let body = serde_json::to_string(&kind)
             .expect("a kind serialises — an id over empty bytes is the named catastrophe");
         let input = alloc::format!("{}|{ts_unix}|{actor}|{body}", K::ID_PREFIX);
-        let v = kind.line_version();
         Self {
             id: OpId::from_hash(ContentHash::of(input.as_bytes())),
-            v,
             ts_unix,
             actor,
             kind,

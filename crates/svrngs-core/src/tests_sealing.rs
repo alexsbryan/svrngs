@@ -216,7 +216,7 @@ fn a_holder_s_pass_is_inside_its_line_s_id() {
         None,
         Some(pass(2)),
     );
-    assert_eq!(held.v, AUTHORSHIP_LINE_VERSION);
+    assert_eq!(held.kind.line_version(), AUTHORSHIP_LINE_VERSION);
     let mut moved = held.clone();
     moved.kind.grant = Some(pass(3));
     let derived = derive_id(&moved, NS);
@@ -334,12 +334,19 @@ fn the_membership_acts_ship_at_a_bumped_line_version() {
         },
     );
     assert_eq!(
-        (wrote.v, sealed.v, corrected.v),
+        (
+            wrote.kind.line_version(),
+            sealed.kind.line_version(),
+            corrected.kind.line_version()
+        ),
         (1, 1, 1),
         "Record, Correct and Seal keep the version they always had"
     );
     assert_eq!(
-        (admitted_someone.v, cut.v),
+        (
+            admitted_someone.kind.line_version(),
+            cut.kind.line_version()
+        ),
         (MEMBERSHIP_LINE_VERSION, crate::REMOVAL_LINE_VERSION),
         "the membership acts ship at the bump, a removal at U7's"
     );

@@ -64,6 +64,12 @@ fn journal() -> Vec<(String, Op<SignedOp>)> {
     lines(JOURNAL)
 }
 
+/// The `v` a line states, as its text spells it.
+fn stated(raw: &str) -> u32 {
+    let line: serde_json::Value = serde_json::from_str(raw).unwrap();
+    line["v"].as_u64().unwrap() as u32
+}
+
 fn lines(of: &str) -> Vec<(String, Op<SignedOp>)> {
     (of.lines().filter(|l| !l.trim().is_empty()))
         .map(|l| {
@@ -135,9 +141,13 @@ fn every_kind_of_act_written_today_keeps_its_bytes_id_signature_and_version() {
             Ed25519Verifier.verify(&op.actor, &op.id, &op.kind.sig),
             "{at}: its signature"
         );
-        assert_eq!(op.kind.line_version(), op.v, "{at}: its line version");
+        assert_eq!(
+            op.kind.line_version(),
+            stated(raw),
+            "{at}: its line version"
+        );
     }
-    let versions: Vec<u32> = lines.iter().map(|(_, op)| op.v).collect();
+    let versions: Vec<u32> = lines.iter().map(|(raw, _)| stated(raw)).collect();
     assert_eq!(
         versions,
         [3, 3, 3, 3, 8, 4, 2, 1, 1, 1, 1, 1, 6, 6, 10, 10, 10, 9, 9, 11, 1, 1, 1, 7, 7, 1],
@@ -188,9 +198,13 @@ fn the_keepers_cutover_and_the_acts_past_it_keep_their_bytes_id_signature_and_ve
             Ed25519Verifier.verify(&op.actor, &op.id, &op.kind.sig),
             "{at}: its signature"
         );
-        assert_eq!(op.kind.line_version(), op.v, "{at}: its line version");
+        assert_eq!(
+            op.kind.line_version(),
+            stated(raw),
+            "{at}: its line version"
+        );
     }
-    let versions: Vec<u32> = lines.iter().map(|(_, op)| op.v).collect();
+    let versions: Vec<u32> = lines.iter().map(|(raw, _)| stated(raw)).collect();
     assert_eq!(versions, [12, 1, 1, 1], "the cutover, then three records");
 }
 

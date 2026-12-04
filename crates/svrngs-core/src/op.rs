@@ -52,9 +52,10 @@ pub trait Journaled: Serialize + DeserializeOwned {
     /// never seen must be named NewerVersion, never Malformed (leg 5 of
     /// `ra-membership-is-order-free`).
     const UNDERSTANDS: u32 = Self::VERSION;
-    /// The version stamp this entry carries. A kind whose semantics came
-    /// after the base format returns the bumped version, so an un-upgraded
-    /// node names it NewerVersion and nothing else changes byte.
+    /// The version stamp this entry carries: every line of it is written at
+    /// this, whatever `v` it arrived with ([`Op`]). A kind whose semantics
+    /// came after the base format returns the bumped version, so an
+    /// un-upgraded node names it NewerVersion and nothing else changes byte.
     fn line_version(&self) -> u32 {
         Self::VERSION
     }
@@ -100,14 +101,21 @@ impl core::fmt::Display for OpId {
 // ── The envelope ─────────────────────────────────────────────
 
 /// One line in an `Oplog` — an act (`kind`) plus its provenance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Its line format version is no field of its own. A line's `v` is in
+/// neither its id nor its signature, so a copy that kept the `v` a line
+/// arrived with would write and relay a version its author never stated,
+/// and a build that reads `v` (v1.17.1 skips a line above what it
+/// understands and counts none below its kind's) would read that act
+/// otherwise than the copy that sent it. So a line's `v` is passed over
+/// when it parses, as any field outside the envelope and its act is, and
+/// every line is written at the version its act derives
+/// ([`Journaled::line_version`]), the one its author's build stamped.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(bound(deserialize = "K: DeserializeOwned"))]
 pub struct Op<K> {
     /// Content-addressed op id (see [`OpId`]). Stable across replays.
     pub id: OpId,
-    /// Line format version. Always written; the read-side gate skips lines
-    /// declaring a version this build does not understand.
-    pub v: u32,
     /// When the act happened (Unix seconds).
     pub ts_unix: i64,
     /// Who performed it. `human:<name>` for an adjudication a person made,
@@ -117,6 +125,32 @@ pub struct Op<K> {
     pub actor: String,
     #[serde(flatten)]
     pub kind: K,
+}
+
+/// An [`Op`] as its line spells it: `v`, the version its act derives,
+/// after the id, and the act's own fields flattened after the actor.
+#[derive(Serialize)]
+struct Line<'a, K> {
+    id: &'a OpId,
+    v: u32,
+    ts_unix: i64,
+    actor: &'a str,
+    #[serde(flatten)]
+    kind: &'a K,
+}
+
+impl<K: Journaled> Serialize for Op<K> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let (id, ts_unix, actor, kind) = (&self.id, self.ts_unix, &self.actor, &self.kind);
+        Line {
+            id,
+            v: kind.line_version(),
+            ts_unix,
+            actor,
+            kind,
+        }
+        .serialize(s)
+    }
 }
 
 /// A line present in the journal that this build did not turn into an [`Op`].

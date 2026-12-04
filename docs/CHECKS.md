@@ -717,7 +717,10 @@ Movie Night's startup is B's own: a module held in flight.
    (once a computer: kept by the tag's commit and key in the user's cache) or
    named by `SCENES_LAST_RELEASE`; with neither, the scene is never-ran.
    It is `#[ignore]`d, so the scenes step lists it ignored and never runs
-   it: a release runs it by name, as DESIGN §7's recorded run.
+   it: a release runs it by name, as DESIGN §7's recorded run. The mixed
+   record scene's Bo runs v1.17.1 the same way (`last-release.sh v1.17.1`;
+   `SCENES_LAST_RELEASE` names v1.13.3's alone), ignored and run by name
+   too.
    Sampled with `lsof` over the scenes step's whole process tree
    (demo/runs/flakes/2026-11-13): every scene's svrngs opened 421 sockets
    to loopback and 13 to this host's LAN address (night's room), none

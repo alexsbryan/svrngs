@@ -137,7 +137,6 @@ fn spelled(signer: u8, as_actor: &str, seq: u64, ts: i64, act: RailAct) -> Op<Si
     let sig = crate::sign_ring_op(&key(signer), &id);
     Op {
         id,
-        v: 1,
         ts_unix: ts,
         actor: as_actor.to_string(),
         kind: SignedOp {

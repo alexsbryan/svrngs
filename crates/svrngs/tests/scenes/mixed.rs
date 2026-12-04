@@ -43,23 +43,25 @@ use crate::people::{Person, Scene};
 /// The last release, which keeps no app database.
 const LAST: &str = "v1.13.3";
 
-/// [`LAST`]'s svrngs as `svrngs` here: its test binary that names its
-/// src/main.rs's `main` in the ignored `svrngs_here` (its
-/// tests/common/as_main.rs is this build's but for `installed_from`), at
-/// `SCENES_LAST_RELEASE`, else where last-release.sh makes it, run at the
-/// scenes' build relay as this build's people are. With neither, the scene
-/// never ran, said in its place with the command that makes it.
-fn last_release(scene: &Scene) -> Option<PathBuf> {
-    let made = repo().join(format!("target/last-release/svrngs-{LAST}-test-key"));
-    let exe = std::env::var_os("SCENES_LAST_RELEASE").map_or(made, PathBuf::from);
+/// The release `tag`'s svrngs as `svrngs` here: its test binary that names
+/// its src/main.rs's `main` in the ignored `svrngs_here` (its
+/// tests/common/as_main.rs is this build's but for `installed_from`), where
+/// `last-release.sh <tag>` makes it, or for [`LAST`] at
+/// `SCENES_LAST_RELEASE`, run at the scenes' build relay as this build's
+/// people are. With neither, the scene never ran, said in its place with
+/// the command that makes it. mixed_record.rs runs v1.17.1 by it.
+pub(crate) fn last_release(scene: &Scene, tag: &str) -> Option<PathBuf> {
+    let made = repo().join(format!("target/last-release/svrngs-{tag}-test-key"));
+    let named = (tag == LAST).then(|| std::env::var_os("SCENES_LAST_RELEASE"));
+    let exe = named.flatten().map_or(made, PathBuf::from);
     if !exe.is_file() {
         scene.never_ran(&format!(
-            "{LAST}'s svrngs isn't at {}: `sh crates/svrngs/tests/scenes/last-release.sh` makes it, or SCENES_LAST_RELEASE names it",
+            "{tag}'s svrngs isn't at {}: `sh crates/svrngs/tests/scenes/last-release.sh {tag}` makes it",
             exe.display()
         ));
         return None;
     }
-    let dir = scene.scratch(LAST);
+    let dir = scene.scratch(tag);
     std::fs::create_dir_all(&dir).unwrap();
     Some(crate::as_main::installed_from(
         &dir,
@@ -70,7 +72,7 @@ fn last_release(scene: &Scene) -> Option<PathBuf> {
 
 /// `mark` written to `who`'s copy of `group`'s record, as a program on that
 /// computer writes, as them.
-async fn writes(who: &Person, group: &str, mark: &str) {
+pub(crate) async fn writes(who: &Person, group: &str, mark: &str) {
     let act = json!({ "op": "record", "payload": { "mixed": mark } });
     let path = format!("/v1/rail/append?namespace={group}");
     let (status, said) = who.post(&path, &act).await;
@@ -83,7 +85,7 @@ async fn writes(who: &Person, group: &str, mark: &str) {
 
 /// Within two minutes, two of a round's minutes, each of `people`'s copies
 /// of `group` holds every one of `marks`; else the scene is late.
-async fn hold(people: &[&Person], group: &str, marks: &[String]) {
+pub(crate) async fn hold(people: &[&Person], group: &str, marks: &[String]) {
     for who in people {
         let mut lacks = marks.to_vec();
         for _ in 0..240 {
@@ -107,7 +109,7 @@ async fn hold(people: &[&Person], group: &str, marks: &[String]) {
 
 /// The key of `name`'s computer and that of their person, as `who`'s copy
 /// of `group`'s record names them.
-async fn keys(who: &Person, group: &str, name: &str) -> (String, String) {
+pub(crate) async fn keys(who: &Person, group: &str, name: &str) -> (String, String) {
     let log = who.get(&format!("/v1/rail/log?namespace={group}")).await;
     let people = log["people"].as_array().into_iter().flatten();
     let theirs = people.into_iter().find(|p| p["person"] == name);
@@ -300,7 +302,7 @@ mod mixed {
 }
 async fn mixed(engine: Engine) {
     let scene = Scene::new("mixed", engine).await;
-    let Some(last) = last_release(&scene) else {
+    let Some(last) = last_release(&scene, LAST) else {
         return;
     };
     // Which build Bo's is, by its commit, said for the record; its last

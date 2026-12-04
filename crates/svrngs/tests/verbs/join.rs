@@ -635,7 +635,10 @@ async fn the_redeem_route_writes_the_device_the_request_names() {
             panic!("{who}: an Admit redeeming the link, not {:?}", admits[0])
         };
         assert_eq!(
-            (redeemed.device, admits[0].v),
+            (
+                redeemed.device,
+                svrngs_node::Journaled::line_version(&admits[0].kind)
+            ),
             (device, version),
             "{who}: the Admit names what the request named"
         );
