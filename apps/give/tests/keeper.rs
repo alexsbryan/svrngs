@@ -60,6 +60,7 @@ struct Computer {
     record: Arc<fake::Record>,
     podman: Arc<fake::Podman>,
     lends: Arc<fake::Lends>,
+    standing: Arc<fake::Standing>,
     folder: PathBuf,
     dir: PathBuf,
     cards: PathBuf,
@@ -71,13 +72,14 @@ impl Computer {
         let (folder, dir) = (root.join(who.0).join("Elm"), root.join(who.0).join("give"));
         std::fs::create_dir_all(&folder).unwrap();
         let (podman, lends) = (Arc::new(fake::Podman::default()), Arc::new(fake::Lends::default()));
-        let cards = root.join("cards");
-        let keeper = program(record, who, &folder, &dir, &cards, &podman, &lends);
+        let (cards, standing) = (root.join("cards"), Arc::new(fake::Standing::default()));
+        let keeper = program((record, &standing), who, &folder, &dir, &cards, &podman, &lends);
         Computer {
             who,
             record: record.clone(),
             podman,
             lends,
+            standing,
             folder,
             dir,
             cards,
@@ -89,7 +91,7 @@ impl Computer {
     /// memory gone: as after a crash, or a restart.
     fn restarted(&mut self) {
         self.keeper = program(
-            &self.record,
+            (&self.record, &self.standing),
             self.who,
             &self.folder,
             &self.dir,
@@ -171,7 +173,7 @@ impl Computer {
 
 /// A keeper program for `who`, over its fakes, both stand-ins on its shelf.
 fn program(
-    record: &Arc<fake::Record>,
+    (record, standing): (&Arc<fake::Record>, &Arc<fake::Standing>),
     who: Who,
     folder: &Path,
     dir: &Path,
@@ -183,6 +185,7 @@ fn program(
         record: record.clone(),
         who,
         folder: folder.to_path_buf(),
+        standing: standing.clone(),
     };
     let shelf = Shelf::with(&[cards.join("standin"), cards.join("other")]).unwrap();
     let record = Record::by(Arc::new(answers));
@@ -681,6 +684,94 @@ fn the_keeper_gone_then_back() {
         "both copies as each had it stand: nothing thrown away"
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A computer back after another took its app over (GIVE.md §3 scene 5),
+/// its svrngs just up: the record there is as it was when the computer
+/// went, naming it for the stand-in, and svrngs has not heard from the
+/// group. Its program starts nothing, and asks nothing of svrngs's
+/// command, for as long as svrngs says so, and says why at debug. Once
+/// svrngs's round has ended, Bo's computer answering, the record names
+/// Bo's: Cy's unlends what its svrngs kept lent and copies the state it
+/// had, with not one start more in it. Then a computer that reaches nobody
+/// in its group: its round ended with no answer, and it starts what the
+/// record it has names it for. Planted, watched failing: keep.rs `plan`
+/// starting in a group not heard from (`unheard` made `false`), "nothing
+/// is started on the record it had".
+#[test]
+fn a_keeper_back_starts_nothing_until_svrngs_has_heard_from_the_group() {
+    let (root, card) = (root("heard"), standin());
+    let record = Arc::new(fake::Record::default());
+    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
+    let mut now = T0;
+    cy.round(now);
+    bo.round(now);
+    let begun = json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true });
+    let started = record.act(CY, begun.clone());
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    cy.rounds(&mut now, 1, EVERY.as_secs());
+    assert_eq!(record.of("copied", "a1").len(), 1, "cy's computer copied it once");
+
+    // Cy's computer loses power, and Bo keeps the stand-in from its copy.
+    cy.podman(&["pod", "stop", "--time", "0", &cy.pod()]);
+    let (went, cy_had) = (record.ops().len(), cy.starts());
+    for c in cy.snapshots() {
+        carry(&cy, &bo, &rel(&cy, &c), true);
+    }
+    let next = record.kept().next("standin").unwrap().clone();
+    record.act(
+        BO,
+        json!({ "kind": "taken", "app": "standin", "card": card.version, "over": started, "from": next.from, "sum": next.sum, "agreed": true }),
+    );
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert_eq!(bo.lends.shares().len(), 1, "bo's computer lends standin");
+
+    // Cy's computer comes back, its svrngs holding the record as it went.
+    cy.standing.came_up_holding(went);
+    cy.restarted();
+    let asked = cy.lends.asked();
+    let ((), said) = fake::traced(|| cy.rounds(&mut now, 3, ROUND.as_secs()));
+    assert_eq!(
+        (cy.starts(), cy.lends.asked(), cy.had()),
+        (cy_had.clone(), asked, Vec::new()),
+        "nothing is started on the record it had, nor lent, nor copied"
+    );
+    assert!(
+        said.contains("svrngs has not heard from the group since it came up"),
+        "the wait is traced: {said}"
+    );
+
+    // Its svrngs's round ends, Bo's computer answering: the record names Bo's.
+    cy.standing.round_ended(1);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert_eq!(cy.lends.asked().last().unwrap(), "unshare standin");
+    let had = cy.had().pop().expect("cy's computer copies the state it had");
+    assert_eq!(starts_in(&had), cy_had, "as it had it, with not one start more");
+    assert_eq!((cy.starts(), cy.runs()), (cy_had, false), "nor started since");
+
+    // Alone in its group, a computer back starts what it keeps once its
+    // svrngs's round has ended with nobody answering.
+    let (alone, record) = (self::root("alone"), Arc::new(fake::Record::default()));
+    let mut cy = Computer::new(&record, CY, &alone);
+    cy.round(now);
+    record.act(CY, begun);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    cy.podman(&["pod", "stop", "--time", "0", &cy.pod()]);
+    let (shares, starts) = (cy.lends.shares().len(), cy.starts().lines().count());
+    cy.standing.came_up_holding(record.ops().len());
+    cy.restarted();
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert_eq!(cy.lends.shares().len(), shares, "it waits for its svrngs's round");
+    cy.standing.round_ended(0);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert_eq!(
+        (cy.lends.shares().len(), cy.starts().lines().count()),
+        (shares + 1, starts + 1),
+        "alone, it starts what it keeps, and lends it"
+    );
+    for root in [root, alone] {
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 /// Stop running and keep a copy (docs/APP_ACCESS_AND_STOP.md B2, B3, B5,

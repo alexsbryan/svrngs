@@ -44,7 +44,7 @@ fn not_svrngs() -> (u16, std::thread::JoinHandle<String>) {
         while let Ok(n @ 1..) = c.read(&mut buf) {
             got.extend_from_slice(&buf[..n]);
             if !answered && got.windows(4).any(|w| w == b"\r\n\r\n") {
-                let body = r#"{"key": "k", "groups": []}"#;
+                let body = r#"{"key": "k", "groups": [], "answered": null}"#;
                 let answer = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
                 answered = c.write_all(answer.as_bytes()).is_ok();
             }
@@ -251,7 +251,7 @@ fn svrngs(proves: Option<&'static str>, after: Duration) -> (u16, std::thread::J
                     serde_json::json!({ "proof": give::record::proof(TOKEN, challenge, client, server), "nonce": proves })
                 }
                 true => serde_json::Value::Null,
-                false if head.contains(&code) => serde_json::json!({ "key": "k", "groups": [] }),
+                false if head.contains(&code) => serde_json::json!({ "key": "k", "groups": [], "answered": null }),
                 false => serde_json::json!({ "kind": "unasked" }),
             };
             let (status, answer) = match (answer.is_null(), answer["kind"].is_string()) {
@@ -392,4 +392,47 @@ fn a_proof_dribbled_past_its_deadline_is_refused_in_time() {
     assert!(refused.contains("did not answer"), "{refused}");
     let heard = heard.join().unwrap();
     assert_eq!(heard.len(), 1, "asked the proof alone: {heard:?}");
+}
+
+/// **Whether svrngs has heard from its groups is read as svrngs says it**
+/// (`answered` in `/v1/groups`), a closed set: `null` is not yet, a count
+/// is how many exchanges a member answered since svrngs came up, none of
+/// them being a computer alone or out of reach. A svrngs that says nothing of it is
+/// older than Give and is said so, and what is neither `null` nor a count
+/// is unreadable: neither is ever taken as heard, nor as not yet. Planted,
+/// watched failing: a group with no `answered` read as not yet (record.rs
+/// `Heard::said`, its `None` joined to `null`'s arm), "a svrngs from
+/// before it said so".
+#[test]
+fn whether_svrngs_has_heard_from_its_groups_is_read_as_svrngs_says_it() {
+    use give::record::{Answers, Heard, RecordError};
+    use serde_json::{Value, json};
+
+    #[derive(Debug)]
+    struct Says(Value);
+    impl Answers for Says {
+        fn call(&self, _: &str, _: Option<&Value>) -> Result<(u16, String), RecordError> {
+            Ok((200, self.0.to_string()))
+        }
+    }
+    let heard = |answered: Option<Value>| {
+        let mut said = json!({ "key": "k", "groups": [{ "id": "g1" }, { "id": "g2" }] });
+        if let Some(answered) = answered {
+            said["answered"] = answered;
+        }
+        let groups = Record::by(std::sync::Arc::new(Says(said))).groups();
+        groups
+            .map(|g| g.groups.iter().map(|g| g.heard).collect::<Vec<_>>())
+            .map_err(|e| e.to_string())
+    };
+    assert_eq!(heard(Some(json!(null))), Ok(vec![Heard::NotYet; 2]));
+    assert_eq!(heard(Some(json!(0))), Ok(vec![Heard::FromNone; 2]));
+    let two = std::num::NonZeroU64::new(2).unwrap();
+    assert_eq!(heard(Some(json!(2))), Ok(vec![Heard::From(two); 2]));
+    let older = heard(None).expect_err("a svrngs from before it said so");
+    assert!(older.contains("older than this give: run `svrngs restart`"), "{older}");
+    for not_a_count in [json!("soon"), json!(-1), json!(1.5), json!(true)] {
+        let said = heard(Some(not_a_count.clone())).expect_err("neither null nor a count");
+        assert!(said.contains("neither null nor a count"), "{not_a_count}: {said}");
+    }
 }

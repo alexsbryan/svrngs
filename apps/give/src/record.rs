@@ -13,6 +13,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,7 +34,7 @@ pub enum RecordError {
     )]
     Unproven { api: String },
     #[error("the svrngs running here is older than this give: run `svrngs restart`, then try again")]
-    Behind { api: String },
+    Behind,
     #[error("svrngs on this computer refused {route}: {status} {said}")]
     Refused { route: String, status: u16, said: String },
     #[error("svrngs on this computer answered {route} with what give cannot read: {why}")]
@@ -48,6 +49,44 @@ pub struct Group {
     pub name: String,
     /// The group's synced folder here, if it keeps one.
     pub folder: Option<PathBuf>,
+    pub heard: Heard,
+}
+
+/// Whether the svrngs here has heard from its groups since it came up, as
+/// `/v1/groups` says it (`answered`): `null` until its first round over
+/// their records has ended, then how many exchanges a member answered
+/// since. Until then the record here is as this computer last had it, which
+/// may be from before it was away; once a round has ended, it holds what
+/// every computer that answered held, or nobody was there to ask. A closed
+/// set, read once ([`Heard::said`]); keep.rs `plan` is the one place that
+/// acts on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// `null`: no round has ended since svrngs came up.
+    NotYet,
+    /// A round ended, and members answered this many exchanges since.
+    From(NonZeroU64),
+    /// `0`: a round ended and none answered. This computer is alone in its
+    /// groups, or reaches nobody in them now.
+    FromNone,
+}
+
+impl Heard {
+    /// What `said`, `/v1/groups`'s `answered`, says. None, where svrngs says
+    /// nothing of it, is a svrngs from before it did, never read as heard;
+    /// what is neither `null` nor a count is unreadable.
+    fn said(said: Option<&Value>) -> Result<Heard, RecordError> {
+        let count = match said {
+            None => return Err(RecordError::Behind),
+            Some(Value::Null) => return Ok(Heard::NotYet),
+            Some(count) => count,
+        };
+        let answered = count.as_u64().ok_or_else(|| RecordError::Unreadable {
+            route: "/v1/groups".into(),
+            why: format!("answered is {count}, neither null nor a count"),
+        })?;
+        Ok(NonZeroU64::new(answered).map_or(Heard::FromNone, Heard::From))
+    }
 }
 
 /// This computer's key, and the groups it holds.
@@ -129,7 +168,7 @@ impl Answers for Loopback {
         tracing::debug!(api, %client, status, proved, nonce = nonce.is_some(), "record: whether svrngs proved it holds the token on this connection and gave it a nonce, asked on it only if so");
         let code = match (proved, nonce, status) {
             (true, Some(nonce), _) => ask(&self.token, nonce, client, server),
-            (true, None, _) | (false, _, 404) => return Err(RecordError::Behind { api }),
+            (true, None, _) | (false, _, 404) => return Err(RecordError::Behind),
             (false, ..) => return Err(RecordError::Unproven { api }),
         };
         let method = if body.is_some() { "POST" } else { "GET" };
@@ -340,7 +379,8 @@ impl Record {
         })
     }
 
-    /// This computer's key and the groups it holds.
+    /// This computer's key and the groups it holds, each with whether
+    /// svrngs has heard from it since it came up ([`Heard`]).
     pub fn groups(&self) -> Result<Groups, RecordError> {
         let read = self.call("/v1/groups", None)?;
         let unreadable = |why: &str| RecordError::Unreadable {
@@ -348,19 +388,26 @@ impl Record {
             why: why.into(),
         };
         let key = read["key"].as_str().ok_or_else(|| unreadable("no key"))?.to_string();
-        let groups = (read["groups"].as_array().ok_or_else(|| unreadable("no groups"))?.iter())
-            .filter_map(|g| {
-                let folder = g["folders"]
-                    .as_array()
-                    .and_then(|f| f.first()?.as_str().map(PathBuf::from));
-                let name = g["name"].as_str().unwrap_or_default().to_string();
-                Some(Group {
-                    id: g["id"].as_str()?.to_string(),
-                    name,
-                    folder,
-                })
-            })
-            .collect();
+        let held = (read["groups"].as_array()).ok_or_else(|| unreadable("no groups"))?;
+        let heard = Heard::said(read.get("answered"))?;
+        tracing::debug!(
+            ?heard,
+            "record: whether svrngs has heard from its groups since it came up"
+        );
+        let mut groups = Vec::with_capacity(held.len());
+        for g in held {
+            let Some(id) = g["id"].as_str() else { continue };
+            let folder = g["folders"]
+                .as_array()
+                .and_then(|f| f.first()?.as_str().map(PathBuf::from));
+            let name = g["name"].as_str().unwrap_or_default().to_string();
+            groups.push(Group {
+                id: id.to_string(),
+                name,
+                folder,
+                heard,
+            });
+        }
         Ok(Groups { key, groups })
     }
 

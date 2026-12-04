@@ -559,24 +559,59 @@ impl Record {
     }
 }
 
+/// How the svrngs on one computer stands with the group: how much of the
+/// one log its copy of the record holds, none being all of it, and what
+/// its `/v1/groups` says as `answered`. As made, it holds all of it and a
+/// computer has answered since it came up: a svrngs that has been on.
+#[derive(Debug)]
+pub struct Standing(Mutex<(Option<usize>, Value)>);
+
+impl Default for Standing {
+    fn default() -> Self {
+        Standing(Mutex::new((None, json!(1))))
+    }
+}
+
+impl Standing {
+    /// It came up again after being off since the log held `acts` acts:
+    /// its copy holds those and what its own computer writes, and no round
+    /// of its has ended.
+    pub fn came_up_holding(&self, acts: usize) {
+        *self.0.lock().unwrap() = (Some(acts), Value::Null);
+    }
+
+    /// Its round ended, members having answered `answered` exchanges: its
+    /// copy holds all of the log if any did, and what it held if none did.
+    pub fn round_ended(&self, answered: u64) {
+        let mut s = self.0.lock().unwrap();
+        *s = ((answered == 0).then_some(s.0).flatten(), json!(answered));
+    }
+}
+
 /// The record's API on one computer: `who`'s, whose folder of `g1` is
-/// `folder`.
+/// `folder`, and whose svrngs stands with the group as `standing` says.
 #[derive(Debug)]
 pub struct Computer {
     pub record: Arc<Record>,
     pub who: Who,
     pub folder: PathBuf,
+    pub standing: Arc<Standing>,
 }
 
 impl give::record::Answers for Computer {
     fn call(&self, route: &str, body: Option<&Value>) -> Result<(u16, String), give::record::RecordError> {
         let (actor, person, key) = self.who;
         let mut log = self.record.0.lock().unwrap();
+        let (holds, answered) = self.standing.0.lock().unwrap().clone();
         let answer = match (route, body) {
             ("/v1/groups", None) => {
-                json!({ "key": actor, "groups": [{ "id": "g1", "name": "Elm", "folders": [self.folder] }] })
+                json!({ "key": actor, "groups": [{ "id": "g1", "name": "Elm", "folders": [self.folder] }], "answered": answered })
             }
-            ("/v1/rail/log?namespace=g1", None) => json!({ "ops": log.0 }),
+            ("/v1/rail/log?namespace=g1", None) => {
+                let held = |(at, op): &(usize, &Value)| holds.is_none_or(|n| *at < n) || op["actor"] == actor;
+                let ops: Vec<&Value> = log.0.iter().enumerate().filter(held).map(|(_, op)| op).collect();
+                json!({ "ops": ops })
+            }
             ("/v1/rail/append?namespace=g1", Some(body)) => {
                 if log.1.iter().any(|k| body["payload"]["kind"] == k.as_str()) {
                     return Ok((500, json!({ "error": "the record could not be written" }).to_string()));

@@ -28,7 +28,13 @@
 //!   stops it, copies its stopped state apart under `stopped/`, which
 //!   nothing removes, and says it stopped naming that copy. A step that
 //!   fails is said, and the same stop tried again after [`RETRY`]; it
-//!   never starts the app again on its own, nor lends it.
+//!   never starts the app again on its own, nor lends it;
+//! - it starts nothing in a group svrngs has not heard from since it came
+//!   up ([`Heard`]): the record here may be from before this computer was
+//!   away, and name it for an app another keeps now. It waits until
+//!   svrngs's round over the group has ended, whether a computer answered
+//!   it or none was there to. What stops, copies or removes waits on
+//!   nothing.
 //!
 //! It says `ready` in each group once, and that it stops apps with a copy,
 //! so the fold counts this computer among those that can keep. What to do
@@ -45,7 +51,7 @@ use serde_json::{Value, json};
 use crate::card::Card;
 use crate::lend::Svrngs;
 use crate::podman::Podman;
-use crate::record::{Group, Record};
+use crate::record::{Group, Heard, Record};
 use crate::runtime::{Agreed, App, CARD, Name, RunError};
 use crate::shelf::Shelf;
 
@@ -106,6 +112,13 @@ pub enum Step {
         group: String,
         app: String,
         keeping: Keeping,
+    },
+    /// Start nothing yet: `act` names this computer to keep `app`, in a
+    /// group svrngs has not heard from since it came up ([`Heard::NotYet`]).
+    Wait {
+        group: String,
+        app: String,
+        act: String,
     },
     Snapshot {
         app: String,
@@ -176,15 +189,25 @@ pub fn readiness(cannot: Value) -> Value {
     json!({ "kind": "ready", "cannot": cannot, "stops": true })
 }
 
-/// What this computer does now: `folds` being each group's fold, `running`
+/// What this computer does now: `folds` being each group's fold and
+/// whether svrngs has heard from the group since it came up, `running`
 /// what it keeps now, `held` the state each app's volumes hold here,
 /// `failed` each app's last start, move or copy that failed (its act or
 /// its offer's, and when), and `now` the time in seconds. Stops and copies
 /// of what was held come first, so an app that changes keeping here stops,
 /// and its state is copied, before it starts again.
+///
+/// No start is planned in a group not heard from yet ([`Heard::NotYet`]):
+/// its fold is of the record as this computer last had it, so a keeping it
+/// names may be one another computer took over since. The start waits
+/// ([`Step::Wait`]) for svrngs's round to end, which it does whether a
+/// computer answered ([`Heard::From`]) or none did ([`Heard::FromNone`]:
+/// alone, or offline, it starts what it keeps). Nothing else waits: what a
+/// stale record has this computer stop, copy or hand on, a newer one does
+/// too, or names it for again.
 pub fn plan(
     me: &str,
-    folds: &[(String, Kept)],
+    folds: &[(String, Heard, Kept)],
     running: &BTreeMap<String, Running>,
     held: &BTreeMap<String, Held>,
     failed: &BTreeMap<String, (String, u64)>,
@@ -200,7 +223,8 @@ pub fn plan(
     let waits = |app: &str, act: &str| {
         (failed.get(app)).is_some_and(|(a, at)| a == act && now.saturating_sub(*at) < RETRY.as_secs())
     };
-    for (group, kept) in folds {
+    let unheard = |group: &str| folds.iter().any(|(g, heard, _)| g == group && *heard == Heard::NotYet);
+    for (group, _, kept) in folds {
         if !kept.can_keep.contains_key(me) {
             steps.push(Step::Ready { group: group.clone() });
         }
@@ -298,10 +322,18 @@ pub fn plan(
             });
             continue;
         }
-        starts.push(Step::Start {
-            group: group.into(),
-            app: app.into(),
-            keeping: k.clone(),
+        starts.push(if unheard(group) {
+            Step::Wait {
+                group: group.into(),
+                app: app.into(),
+                act: k.act.clone(),
+            }
+        } else {
+            Step::Start {
+                group: group.into(),
+                app: app.into(),
+                keeping: k.clone(),
+            }
         });
     }
     steps.extend(halts);
@@ -395,10 +427,13 @@ impl Keeper {
     /// One round, at `now` in seconds: read, fold, plan, do. This
     /// computer's key, as svrngs says it.
     pub fn round(&mut self, now: u64) -> Result<String, crate::record::RecordError> {
+        // Whether svrngs has heard from each group is read before the
+        // group's acts: a round that ends between the two only adds to
+        // them, so acts read as heard from are never older than that.
         let groups = self.record.groups()?;
         let mut folds = Vec::new();
         let cannot = self.cannot();
-        for Group { id, folder, .. } in &groups.groups {
+        for Group { id, folder, heard, .. } in &groups.groups {
             let acts = self.record.acts(id)?;
             let kept = give_fold::fold(&acts);
             if kept.can_keep.contains_key(&groups.key) && resay(&acts, &groups.key, &cannot) {
@@ -413,7 +448,7 @@ impl Keeper {
             if let Some(folder) = folder {
                 self.folders.insert(id.clone(), folder.clone());
             }
-            folds.push((id.clone(), kept));
+            folds.push((id.clone(), *heard, kept));
         }
         let held = self.held();
         let steps = plan(&groups.key, &folds, &self.running, &held, &self.failed, now, self.every);
@@ -434,6 +469,17 @@ impl Keeper {
                 Err(why) => tracing::debug!(group, %why, "keep: not ready, so not said"),
             },
             Step::Refuse { group, app, why } => tracing::debug!(group, app, why, "keep: refused"),
+            Step::Wait { group, app, act } => {
+                tracing::debug!(
+                    group,
+                    app,
+                    act,
+                    "keep: not started yet: svrngs has not heard from the group since it came up, so its record here may be an older one"
+                );
+                if self.told.insert(format!("{act}#heard")) {
+                    println!("Waiting to hear from the group before starting {app}.");
+                }
+            }
             Step::Start { group, app, keeping } => match self.start(me, &group, &app, &keeping, now) {
                 Ok(r) => {
                     println!("Keeping {app} for {group}, on 127.0.0.1:{}.", r.at);
