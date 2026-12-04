@@ -56,15 +56,14 @@ const GONE: u64 = 15 * 60 * 1000;
 const EVERY: u64 = 30;
 
 /// The first step `log`, a program for computers' traces, says past its
-/// first `had` bytes: the first it took since it was started again.
+/// first `had` bytes: the first it took since it was started again. Its
+/// traces are coloured, so the colours' escapes are taken out first.
 async fn first_step(log: &std::path::Path, had: usize) -> String {
     let said = tokio::time::timeout(crate::timing::HANG_GUARD, async {
         loop {
             let read = std::fs::read_to_string(log).unwrap_or_default();
-            let step = read
-                .get(had..)
-                .and_then(|new| new.lines().find(|l| l.contains("keep: a step step=")));
-            if let Some(step) = step {
+            let read = uncoloured(read.get(had..).unwrap_or_default());
+            if let Some(step) = read.lines().find(|l| l.contains("keep: a step step=")) {
                 return step.to_string();
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -72,6 +71,19 @@ async fn first_step(log: &std::path::Path, had: usize) -> String {
     });
     said.await
         .expect("Bo's program took a step within the hang guard")
+}
+
+/// `text` without the escapes that colour a terminal's text (`ESC [ ... m`).
+fn uncoloured(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("\u{1b}[") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        rest = after.find('m').map_or("", |end| &after[end + 1..]);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `who`'s folder of `group`, as its svrngs says.
