@@ -1398,17 +1398,46 @@ async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends)
 }
 
 /// Whether `s`, a step of computer `who`'s round alone, reached fewer
-/// awake computers than it dialled: `asleep` past the asleep it dials,
-/// every one but `who` asleep in `awake`, or any `late`, `unreached` or
-/// `failed_here`. A dial past its bound (dial.rs DIAL_WITHIN, 4 s) on a
-/// loaded host is such a miss, and leaves that computer without what the
-/// round carried, so a claim on it after that step is not judged. Every
-/// recorded step of one computer's round read its not reached exactly its
-/// asleep (demo/runs/group-of-25/).
+/// awake computers than it dialled: its reached and refused, each an
+/// answer, short of every one but `who` up in `awake`. How an asleep one
+/// stopped is not read: a computer just woken holds no address for one it
+/// has not heard since (iroh.rs `endpoint_addr_for`, `NoPath`), so its dial
+/// stops unreached, not asleep (W2's "admitter back", train/1 89946704:
+/// reached 19, unreached 5). A dial past its bound (dial.rs DIAL_WITHIN,
+/// 4 s) on a loaded host is a miss, and leaves that computer without what
+/// the round carried, so a claim on it after that step is not judged.
 fn dials_missed(s: &serde_json::Value, awake: &[bool], who: usize) -> bool {
-    let asleep = (0..awake.len()).filter(|&i| i != who && !awake[i]).count();
-    let apart = ["late", "unreached", "failed_here"].map(|k| s[k].as_u64());
-    s["asleep"].as_u64() != Some(asleep as u64) || apart.iter().any(|n| *n != Some(0))
+    let up = (0..awake.len()).filter(|&i| i != who && awake[i]).count() as u64;
+    let answered = ["reached", "refused"].map(|k| s[k].as_u64().unwrap_or(0));
+    answered.iter().sum::<u64>() < up
+}
+
+/// [`dials_missed`] judges by whom the round reached: a woken computer's
+/// dials to the asleep stopping unreached are no miss; an awake one
+/// unreached, or late, is.
+#[test]
+fn a_round_misses_only_an_awake_computer_it_did_not_reach() {
+    let awake = [true, true, true, false, false];
+    let at = |reached: u64, asleep: u64, late: u64, unreached: u64| {
+        serde_json::json!({"reached": reached, "refused": 0, "asleep": asleep,
+            "late": late, "unreached": unreached, "failed_here": 0})
+    };
+    assert!(
+        !dials_missed(&at(2, 2, 0, 0), &awake, 0),
+        "the asleep asleep"
+    );
+    assert!(
+        !dials_missed(&at(2, 0, 0, 2), &awake, 0),
+        "the asleep unreached, as from one woken"
+    );
+    assert!(
+        dials_missed(&at(1, 2, 0, 1), &awake, 0),
+        "an awake one unreached"
+    );
+    assert!(
+        dials_missed(&at(1, 2, 1, 0), &awake, 0),
+        "an awake one late"
+    );
 }
 
 /// One step: the rounds of `who`, all at once, as each computer's own clock
