@@ -158,9 +158,15 @@ function counts() {
     .join(' ');
 }
 
-const feed = new EventSource('/events');
+// Asked with the key after this address's `#`, which the program printed.
+const feed = new EventSource(`/events?${location.hash.slice(1)}`);
 feed.addEventListener('open', () => (at('lost').hidden = true));
-feed.addEventListener('error', () => (at('lost').hidden = false));
+feed.addEventListener('error', () => {
+  // A stream refused is never asked again: this address's key is not this run's.
+  const refused = feed.readyState === EventSource.CLOSED;
+  at('refused').hidden = !refused;
+  at('lost').hidden = refused;
+});
 // The whole page, sent as its stream opens: after a break it replaces what is
 // here, and a run that was open is opened again.
 feed.addEventListener('all', (event) => {

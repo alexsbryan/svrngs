@@ -391,7 +391,11 @@ impl Sessions {
 
     pub(crate) fn open(&self, name: &str, at: Option<&str>) -> String {
         let at = at.filter(|a| local(a)).unwrap_or("/");
-        let code = self.codes.mint((name.into(), at.into()));
+        // No code while the clock cannot be read (`Codes::mint` says so at
+        // debug): the open then enrolls nothing, as a spent one.
+        let now = crate::door::unix_now();
+        let code = self.codes.mint((name.into(), at.into()), now);
+        let code = code.unwrap_or_default();
         tracing::debug!(target: "session", name, "session: a single-use enrollment open minted");
         format!("http://{}{OPEN_PATH}?code={code}", self.host(name))
     }
@@ -408,14 +412,15 @@ impl Sessions {
             let at = at.filter(|a| local(a));
             let local_at = at.is_some();
             let proved = local_at && name != HOME && self.shown(req, name) == Shown::Session;
-            return Some(match at.filter(|_| proved) {
-                Some(at) => {
+            let now = crate::door::unix_now();
+            let minted = |at| self.sockets.mint((name.into(), at), now);
+            return Some(match at.filter(|_| proved).and_then(minted) {
+                Some(code) => {
                     tracing::debug!(target: "session", name, "session: a WebSocket's single-use open minted for a proved fetch");
-                    Json(serde_json::json!({ "code": self.sockets.mint((name.into(), at)) }))
-                        .into_response()
+                    Json(serde_json::json!({ "code": code })).into_response()
                 }
                 None => {
-                    tracing::debug!(target: "session", name, proved, local_at, "session: refused — a WebSocket open asked without this origin's proof, at the home page, or for a path not on this origin");
+                    tracing::debug!(target: "session", name, proved, local_at, "session: refused — a WebSocket open asked without this origin's proof, at the home page, for a path not on this origin, or while this computer's clock cannot be read");
                     StatusCode::FORBIDDEN.into_response()
                 }
             });
@@ -457,7 +462,7 @@ impl Sessions {
         let rest = rest.join("&");
         let mark = if rest.is_empty() { "" } else { "?" };
         let at = format!("{}{mark}{rest}", req.uri().path());
-        let redeemed = self.sockets.redeem(code);
+        let redeemed = self.sockets.redeem(code, crate::door::unix_now());
         let valid = redeemed.is_ok_and(|(host, path)| host == name && path == at);
         if let Ok(uri) = at.parse() {
             *req.uri_mut() = uri;
@@ -490,7 +495,8 @@ impl Sessions {
         }
         let query = req.uri().query().unwrap_or_default();
         let code = query.split('&').find_map(|p| p.strip_prefix("code="));
-        match self.codes.redeem(code.unwrap_or_default()) {
+        let now = crate::door::unix_now();
+        match self.codes.redeem(code.unwrap_or_default(), now) {
             Ok((host, at)) if host == name => {
                 tracing::debug!(target: "session", name, "session: origin enrolled once, no cookie issued");
                 ([NO_STORE], Json(serde_json::json!({ "key": URL_SAFE_NO_PAD.encode(self.browser_key(name)), "at": at }))).into_response()

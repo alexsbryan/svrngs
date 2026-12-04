@@ -10,7 +10,9 @@
 //! **A code stays in this run's memory** ([`Codes`]): one use, expiring
 //! after [`CODE_LIFETIME`], bound to the person, the lend, the client, the
 //! redirect and the PKCE challenge ([`Code`]). Tokens are never in the
-//! record and never on disk.
+//! record and never on disk. Codes and tokens are held to the door's clock
+//! ([`crate::door::unix_now`]); while it cannot be read, none is minted,
+//! redeemed, issued or verified.
 //!
 //! **The lender's declaration and key are read from one place**: the client
 //! id and secret from [`crate::lend::SignInWithSvrngs`], the ES256 key from
@@ -24,7 +26,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -60,16 +61,13 @@ pub fn issuer(port: u16, name: &str) -> String {
     format!("http://127.0.0.1:{port}/oidc/{name}")
 }
 
-/// Seconds since the epoch, the clock the codes and tokens are held to.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the provider is the adapter that reads the clock for a code and a token"
-)]
-pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+/// What a route answers when this computer's clock cannot be read
+/// ([`crate::door::unix_now`], the clock the codes and tokens are held to):
+/// it redeems no code and issues or verifies no token, since none can be
+/// held to a time.
+fn clock_unread() -> Response {
+    let words = "this computer's clock cannot be read";
+    refuse(StatusCode::INTERNAL_SERVER_ERROR, "server_error", words)
 }
 
 /// The provider's state: the lender's key, the codes kept in this run's
@@ -139,10 +137,11 @@ impl Provider {
         }
     }
 
-    /// Mint `code`, answering the one string the token route redeems.
-    pub(crate) fn mint(&self, code: Code) -> String {
-        tracing::debug!(target: "oidc", lend = %code.lend, client = %code.client, "oidc: minted a one-time code");
-        self.codes.mint(code)
+    /// Mint `code`, answering the one string the token route redeems; none
+    /// while this computer's clock cannot be read ([`Codes::mint`]).
+    pub(crate) fn mint(&self, code: Code) -> Option<String> {
+        tracing::debug!(target: "oidc", lend = %code.lend, client = %code.client, "oidc: a one-time code asked for");
+        self.codes.mint(code, crate::door::unix_now())
     }
 }
 
@@ -198,7 +197,9 @@ impl S256Challenge {
 /// The codes this run has minted, in memory and nowhere else, each with
 /// when it lapses, [`CODE_LIFETIME`] after it was minted, and whether it
 /// was redeemed: one use, and expired ones dropped on each mint and
-/// redemption. Sign-in's codes, and an open's (`crate::session`).
+/// redemption. Sign-in's codes, and an open's (`crate::session`). Each is
+/// given the time, `None` for a clock that cannot be read: then none is
+/// minted and none redeemed, since when one lapses cannot be judged.
 #[expect(
     clippy::disallowed_types,
     reason = "the code store is one process's map, read and written by its own routes"
@@ -220,22 +221,30 @@ impl<T: Clone> Codes<T> {
         }
     }
 
-    pub(crate) fn mint(&self, code: T) -> String {
+    pub(crate) fn mint(&self, code: T, now: Option<i64>) -> Option<String> {
         use ring::rand::SecureRandom;
+        let Some(now) = now else {
+            tracing::debug!(target: "oidc", "codes: none minted — this computer's clock cannot be read");
+            return None;
+        };
         let mut bytes = [0u8; 32];
         self.rng
             .fill(&mut bytes)
             .expect("failed to draw a one-time code");
         let text = URL_SAFE_NO_PAD.encode(bytes);
         let mut codes = self.inner.lock().expect("the code store's lock");
-        codes.retain(|_, (_, expires, _)| *expires > now());
-        codes.insert(text.clone(), (code, now() + CODE_LIFETIME, false));
-        text
+        codes.retain(|_, (_, expires, _)| *expires > now);
+        codes.insert(text.clone(), (code, now + CODE_LIFETIME, false));
+        Some(text)
     }
 
-    pub(crate) fn redeem(&self, text: &str) -> Result<T, &'static str> {
+    pub(crate) fn redeem(&self, text: &str, now: Option<i64>) -> Result<T, &'static str> {
+        let Some(now) = now else {
+            tracing::debug!(target: "oidc", "codes: none redeemed — this computer's clock cannot be read");
+            return Err("this computer's clock cannot be read");
+        };
         let mut codes = self.inner.lock().expect("the code store's lock");
-        codes.retain(|_, (_, expires, _)| *expires > now());
+        codes.retain(|_, (_, expires, _)| *expires > now);
         let Some((code, _, used)) = codes.get_mut(text) else {
             return Err("no code was minted with that value, or it lapsed");
         };
@@ -325,7 +334,8 @@ async fn token(
     let Some(text) = form.code.as_deref() else {
         return bad("invalid_request", "no code was presented");
     };
-    let code = p.codes.redeem(text).or_else(grant)?;
+    let now = crate::door::unix_now().ok_or_else(clock_unread)?;
+    let code = p.codes.redeem(text, Some(now)).or_else(grant)?;
     if code.lend != name {
         return grant("the code was minted for another lend");
     }
@@ -367,7 +377,7 @@ async fn token(
     }
     let issuer = issuer(p.port, name.as_str());
     let sub = code.who.sub.clone();
-    let mut claims = Claims::new(&issuer, &client_id, code.who, now(), TOKEN_LIFETIME);
+    let mut claims = Claims::new(&issuer, &client_id, code.who, now, TOKEN_LIFETIME);
     claims.nonce = code.nonce;
     let signed = p.key.token(claims).map_err(|why| {
         tracing::warn!(target: "oidc", %why, "oidc: refused — the token cannot be signed");
@@ -392,7 +402,8 @@ async fn userinfo(
     let token = shown.and_then(|v| v.ok()?.strip_prefix("Bearer "));
     let token = token.ok_or_else(|| invalid("no Bearer access token was sent"))?;
     let issuer = issuer(p.port, name.as_str());
-    let verified = p.key.verified(token, &issuer, &config.client_id, now());
+    let now = crate::door::unix_now().ok_or_else(clock_unread)?;
+    let verified = p.key.verified(token, &issuer, &config.client_id, now);
     let mut claims = verified.map_err(invalid)?;
     claims.nonce = None;
     tracing::debug!(target: "oidc", %issuer, client = %config.client_id, "oidc: userinfo answered");

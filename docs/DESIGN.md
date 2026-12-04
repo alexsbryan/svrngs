@@ -480,23 +480,30 @@ the user manager's runtime folder is hashed with it; the system's under
 never granted or renewed, as a transient unit, one whose files its manager
 has not read since they changed, and one with no file of its person's
 never are. Hashing the generated unit costs this: a lend of a Quadlet
-container that an older svrngs granted is asked once after the update,
-and again when an update of Podman words the command it generates
-differently. The approval binds what runs, not how much of the
+container is asked again when an update of Podman words the command it
+generates differently. The approval binds what runs, not how much of the
 computer it may take: the hash leaves out the six lines svrngs-keeper adds
 to a unit for a program's rules (`job::Added`: its slice, what goes first
 when memory is short, its most cores and memory), each only where it
 stands as a setting of its own, joined to no line above it by systemd's
 reading or Podman's, and where no earlier line of its file sets the same
 key (`job::runs`), so a rule set or changed asks nothing again and one of
-the six never takes the place of a line its person wrote above it. A grant an older svrngs made, a hash of those files
-whole, stands while they are as they were (`job::Now::grants`). A program
+the six never takes the place of a line its person wrote above it. A grant the last release made, a hash of the files under
+`~/.config` whole (a Quadlet container's source without its generated
+unit), stands while they are as they were (`job::Now::grants`), once: the
+renewal it lets through writes the grant made now in its place, so a lend
+approved before an update is renewed after it with nothing asked. A program
 kept by an older build is brought under those rules when svrngs starts:
 once each start, waiting on nothing, it asks svrngs-keeper to write every
 kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
 Keeper's `refresh`), which takes each unit as it was sealed and never
 reads its card, so it changes only those lines, and starts again only a
 program that was running, so its lends are renewed with nothing asked.
+Before Keeper writes a running program a unit only a start takes, by a
+refresh, a rule or a new card, it notes the run systemd says it is
+(`InvocationID`); while that run still runs, the program is not current
+and the rule not already set, so a pass that stopped before the start,
+or a start that failed, is finished by the next (Keeper's `owed`).
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's
@@ -2876,7 +2883,11 @@ from the journal waits in PLAN §2.
   namespace, actor, seq, previous act, timestamp and body, and the
   signature is over the id (`act_id`, `crates/svrngs-core/src/sig.rs`).
   Every comparison of acts as identity uses the id the content derives
-  (`derive_id`), never the `id` a line carries. A computer signs at the
+  (`derive_id`), never the `id` a line carries. A line's `v` is outside
+  the id too: a line that parses is the act it signs, whatever `v` it
+  states, and every copy writes and sends it at the version its act
+  derives (`Op`, `crates/svrngs-core/src/op.rs`), so a build that reads
+  `v` reads it as its author's did. A computer signs at the
   later of now and one second past the newest act its journal holds
   (`crates/svrngs-core/src/command.rs`), so a member's first act sorts after
   the `Admit` it has seen; writes faster than one a second run the stamps

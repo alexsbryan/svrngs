@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use iroh::endpoint::TransportAddrUsage;
 use serde::{Deserialize, Serialize};
 use svrngs_node::door::tcp::{Carried, carried};
-use svrngs_node::iroh::{Endpoint, EndpointAddr, PublicKey, RelayConfig, SecretKey, build_relayed_endpoint};
+use svrngs_node::iroh::{Endpoint, EndpointAddr, IrohTransport, PublicKey, RelayConfig, SecretKey, build_relayed_endpoint};
 use svrngs_node::lend::LendName;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::oneshot;
@@ -199,7 +199,9 @@ async fn run(config: Config, mut stopped: oneshot::Receiver<()>) {
     // The bare step holds no endpoint: what iOS does with an idle tunnel, the floor the others stand on.
     let endpoint = match config.rung {
         Rung::Bare => None,
-        _ => match build_relayed_endpoint(key, alpns, &RelayConfig::default()).await {
+        // n0's relays and lookup, on every interface: the posture this spike ran with,
+        // named here since svrngs-node's `RelayConfig` has no default.
+        _ => match build_relayed_endpoint(key, alpns, &RelayConfig { relay_urls: Vec::new(), n0_services: true, loopback_only: false }).await {
             Ok(endpoint) => Some(endpoint),
             Err(e) => return debug!(target: "tunnel", error = e, "stopped: no endpoint"),
         },
@@ -280,7 +282,9 @@ async fn opened(endpoint: &Endpoint, config: &Config) -> Option<Carried> {
             return None;
         }
     };
-    let carried = carried(endpoint, EndpointAddr::new(config.lender), &config.lend, local).await;
+    // svrngs-node dials through its `Net`; the transport over this endpoint dials as the endpoint itself did.
+    let net = IrohTransport::new(endpoint.clone());
+    let carried = carried(&net, EndpointAddr::new(config.lender), &config.lend, local).await;
     debug!(target: "tunnel", lend = %config.lend, port = config.port, refused = ?carried.as_ref().err(), "the lend opened on 127.0.0.1 and carried to its lender, or not");
     carried.ok()
 }

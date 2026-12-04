@@ -47,7 +47,7 @@ use alloc::vec::Vec;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 
 use crate::hash::ContentHash;
-use crate::op::{Journaled, Op, OpId};
+use crate::op::{Op, OpId};
 use crate::SignedOp;
 
 // ── Every domain svrngs signs or hashes under, in this one home ──────────
@@ -298,7 +298,6 @@ pub fn sign_act(
 /// bytes (DESIGN §3), signs [`ring_op_message`] of its id.
 pub fn unsigned_act(actor: String, namespace: &str, ts_unix: i64, kind: SignedOp) -> Op<SignedOp> {
     Op {
-        v: kind.line_version(),
         id: content_id(namespace, &actor, ts_unix, &kind),
         ts_unix,
         actor,

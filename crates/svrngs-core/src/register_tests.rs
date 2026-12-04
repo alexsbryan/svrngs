@@ -897,7 +897,7 @@ fn only_the_keeper_says_where_the_group_meets() {
             .unwrap();
         assert_eq!(done.lines().len(), writes, "at {now}");
         assert_eq!(
-            done.lines().first().map(|l| l.v),
+            done.lines().first().map(|l| l.kind.line_version()),
             (writes == 1).then_some(MEETS_LINE_VERSION)
         );
         assert_eq!(

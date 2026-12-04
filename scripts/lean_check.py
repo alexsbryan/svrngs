@@ -1725,12 +1725,29 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # its group. No route said it before. The look through the route found
 # nothing to cut but joins. Non-JavaScript 32,423 -> 32,426, the cap one
 # past.
+# A record line is kept and sent at the version its act derives (Op has no
+# v of its own, op.rs): `Line` and Op's Serialize, +18 to the core and to
+# all code but JavaScript, from the operator's pool for the V1.18.0 release
+# candidate's fixes (2026-12-03). The core 3,571 and non-JavaScript 32,444,
+# each cap one past. JavaScript lowered to where the resolver's fix left it,
+# 9,293, the cap one past.
+# A grant the last release made of a Quadlet container stands once (job.rs
+# `hashes`, door/bound.rs `renewed`): +4 to all code but JavaScript, from
+# the same pool. Non-JavaScript 32,448, the cap one past.
+# The operator, 2026-12-03, for sign-in held to the door's clock
+# (oidc/provider.rs, oidc/front.rs, session.rs: no code minted or
+# redeemed, and no token issued or verified, while the clock cannot be
+# read; the provider's own clock reading goes): +11. Its economizing pass
+# is the activity feed's of the same day, which found nothing more to cut
+# outside the feed's files (the four `economize:` commits before 842de232).
+# Merged after the release candidate's fixes: non-JavaScript 32,448 ->
+# 32,459, the cap one past.
 BUDGET = {
-    "crates/svrngs-core": 3554,
+    "crates/svrngs-core": 3572,
 
-    ".": 32427,
+    ".": 32460,
 
-    "js": 9296,
+    "js": 9294,
 
     "swift": 1,
 }

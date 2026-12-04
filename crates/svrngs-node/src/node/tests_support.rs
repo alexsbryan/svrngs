@@ -196,7 +196,7 @@ impl Node {
             .ok()
             .flatten();
         let through = read.and_then(|l| l.terms.audience.ids()?.first().cloned());
-        self.asking.door.oidc.mint(crate::oidc::Code {
+        let minted = self.asking.door.oidc.mint(crate::oidc::Code {
             lend,
             client: client.into(),
             device: who.sub.clone(),
@@ -205,7 +205,8 @@ impl Node {
             redirect: redirect.into(),
             challenge,
             nonce: nonce.map(Into::into),
-        })
+        });
+        minted.expect("a test's clock is read")
     }
 
     /// Run one round now, beside the interval's, and say what it moved.

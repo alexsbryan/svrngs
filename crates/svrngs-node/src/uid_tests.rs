@@ -331,8 +331,10 @@ fn libproc_s_records_are_read_where_they_hold_it() {
 /// a connection its listener accepts after the first missed read, in no
 /// process's files until then, found by the retry; one never accepted is not
 /// this account's. Read as this computer reads them, so it passes on each
-/// only with its reader right. Planted on the Mac, watched failing: one
-/// scan, no look again (the late accept not this account's).
+/// only with its reader right; and one accepted 300 ms on. Planted on the
+/// Mac, watched failing: one scan, no look again (the late accept not this
+/// account's); and ACCEPT_WITHIN at 100 ms (accepted 300 ms on, not
+/// this account's).
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
 fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
@@ -388,6 +390,20 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
         let subscriber = tracing_subscriber::registry().with(accept);
         let seen = tracing::subscriber::with_default(subscriber, || owner(queued));
         assert_eq!(seen, Owner::Uid(uid), "accepted after the first miss");
+        // A listener busy a moment: it accepts 300 ms on, past the 100 ms
+        // the reader once looked for, and the end is still this account's.
+        let late = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let late = Conn {
+            local: late.local_addr().unwrap(),
+            peer: late.peer_addr().unwrap(),
+        };
+        let busy = listener.try_clone().unwrap();
+        let accepting = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            busy.accept().unwrap().0
+        });
+        assert_eq!(owner(late), Owner::Uid(uid), "accepted 300 ms on");
+        let _late = accepting.join().unwrap();
         let never = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let never = Conn {
             local: never.local_addr().unwrap(),

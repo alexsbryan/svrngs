@@ -213,19 +213,23 @@ fn a_newer_version_line_this_build_cannot_parse_is_named_newer() {
 
 /// A line this build parses is read whatever version it states: `v` names
 /// an absence for a line that does not parse, and decides nothing else. What
-/// a tenant's lines sign judges them afterwards.
+/// a tenant's lines sign judges them afterwards, and the act is written
+/// again at the version it derives.
 #[test]
 fn a_line_this_build_parses_is_read_whatever_version_it_states() {
     let dir = tempfile::tempdir().unwrap();
     let log: Oplog<Probe> = Oplog::new(dir.path());
-    let mut future = Op::new(touch("x"), 7, "ingest");
-    future.v = Probe::VERSION + 1;
-    log.append(&future).unwrap();
+    let future = Op::new(touch("x"), 7, "ingest");
+    let mut line = serde_json::to_value(&future).unwrap();
+    line["v"] = (Probe::VERSION + 1).into();
+    fs::write(log.path(), format!("{line}\n")).unwrap();
     log.append(&Op::new(touch("y"), 8, "ingest")).unwrap();
     let (back, skipped) = log.read_all_with_skips().unwrap();
     assert_eq!(back.len(), 2, "both lines parse, so both are read");
-    assert_eq!((back[0].ts_unix, back[0].v), (7, Probe::VERSION + 1));
+    assert_eq!(back[0], future, "the act its line states, whatever its `v`");
     assert!(skipped.is_empty(), "{skipped:?}");
+    let again = serde_json::to_value(&back[0]).unwrap();
+    assert_eq!(again["v"], Probe::VERSION, "written at the version it derives");
 }
 
 #[test]

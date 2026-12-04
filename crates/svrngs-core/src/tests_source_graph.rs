@@ -429,8 +429,7 @@ fn source_assessment_does_not_treat_every_signed_member_control_as_established()
     );
     // The version a line states is outside its id and signature: the same
     // signed act, stating a version above this build's, is assessed as it is.
-    let mut future = data.clone();
-    future.v = SignedOp::UNDERSTANDS + 1;
+    let future = crate::tests_support::read_stating(&data, SignedOp::UNDERSTANDS + 1);
     let held = ActSet::of([&future]);
     assert!(NativeAuthority::new(&roots, &held, &Ed25519Verifier)
         .assess(&future.id)
@@ -530,8 +529,7 @@ fn an_unsigned_future_version_alias_cannot_displace_the_verified_supported_origi
     );
     let mut held = ActSet::of([&data]);
     for version in (AUTHORITY_LINE_VERSION + 1)..=(AUTHORITY_LINE_VERSION + 32) {
-        let mut alias = data.clone();
-        alias.v = version;
+        let alias = crate::tests_support::read_stating(&data, version);
         assert_eq!(
             derive_id(&alias, GROUP),
             data.id,

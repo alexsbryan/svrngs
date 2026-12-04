@@ -540,7 +540,8 @@ signed. `oidc/provider.rs` answers discovery, the keys, the token and
 userinfo on the record API's listener, its one-time codes kept in this run's
 memory and bound to the person, the client, the redirect, the PKCE challenge
 (S256's alone, its `S256Challenge`, so no method is checked twice) and the
-nonce; `oidc/front.rs` and `door::lend_for` answer the authorize
+nonce, its codes and tokens held to the door's clock (`door::unix_now`) and
+none minted, redeemed, issued or verified while that cannot be read; `oidc/front.rs` and `door::lend_for` answer the authorize
 path on the lend's own origin, after the asker is known and never carried to
 the service, accepting the app's redirect on its own address or on the
 lend's own origin (the browser's `X-Forwarded-Host`/`-Proto`). What the

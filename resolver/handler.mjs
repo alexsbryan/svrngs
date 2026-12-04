@@ -306,7 +306,7 @@ export function createResolver(config) {
         q.secret = seal(derive(pepper, 'secret', drawn), JSON.stringify(secret));
       }
       // The largest reply a lookup of this secret can bring, under the 8 KiB read.
-      const largest = { state: 'open', phrase: '', sealed: q.sealed, secret: q.secret };
+      const largest = { state: 'open', sealed: q.sealed, secret: q.secret };
       if (Buffer.byteLength(JSON.stringify({ result: JSON.stringify(largest) })) > 8192)
         throw new Refusal('secret_response_limit');
       subject = body.action === 'status' ? ipKey : `owner:${owner}`;
@@ -348,18 +348,19 @@ export function createResolver(config) {
       return answer({ id: q.id, closed: true });
     if (result.state !== 'open') throw new Refusal('store_refusal');
     if (q.action === 'lookup') {
-      // A secret written while the store held invitations is the JSON itself,
-      // read until `phrase` above is deleted.
-      const stored = result.secret.startsWith('{');
-      debug(`secret:${stored ? 'plain' : 'sealed'}`);
-      const secret = JSON.parse(stored ? result.secret : unseal(opens, result.secret));
+      // `plain` is the secret of a reservation found by `phrase` above, made
+      // while the store held invitations; one found by `index` is unsealed or
+      // refused, whatever it looks like (store.mjs).
+      debug(`secret:${result.plain ? 'plain' : 'sealed'}`);
+      const secret = JSON.parse(result.plain || unseal(opens, result.secret));
       if (typeof secret.token !== 'string' || !Number.isSafeInteger(secret.until))
         throw new Refusal('secret');
       return answer({ state: 'open', ...secret });
     }
     if (q.action === 'close') throw new Refusal('close_not_acknowledged');
-    // `result.phrase` is such a reservation's, deleted with them.
-    const issued = result.phrase || unseal(owned, result.sealed);
+    // Only the owner's key opens the phrase: a phrase the store holds plain
+    // is never told, so its owner's repeated publication is unavailable.
+    const issued = unseal(owned, result.sealed);
     if (read(issued).phrase !== issued) throw new Refusal('store_refusal');
     return answer({ id: q.id, phrase: issued, state: 'open' });
   }

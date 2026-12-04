@@ -66,6 +66,21 @@ pass "keep: $unit answers on $port, pid $pid, $(show UnitFileState)"
 [ "$(cat "$folder/kept.txt")" = "the program's own data" ] || fail "keep twice: the folder changed"
 pass "keep twice resets nothing: pid $pid, NRestarts 0, its folder as it was"
 
+# A start owed: the note a refresh or a rule leaves when it stops before its
+# restart, naming the run going now. refresh makes the start, systemd gives
+# the unit another run, and refresh again finds it current.
+run=$(show InvocationID)
+[ -n "$run" ] || fail "owed: no InvocationID for a running unit"
+owed="$XDG_DATA_HOME/svrngs-keeper/$name/start.owed"
+printf %s "$run" > "$owed"
+"$bin" refresh
+another() { [ "$(show InvocationID)" != "$run" ] && answers; }
+until_true 10 another || fail "owed: still run $run 10 s after refresh"
+"$bin" refresh | grep -q "nothing was changed" || fail "owed: refresh again changed something"
+[ ! -e "$owed" ] || fail "owed: the note outlived the run it named"
+pid=$(show MainPID)
+pass "a start owed is made by refresh: run $run became $(show InvocationID), and refresh again changes nothing"
+
 if [ "${PLANT:-}" = no-restart ]; then
   sed -i 's/^Restart=on-failure$/Restart=no/' "$HOME/.config/systemd/user/$unit"
   systemctl --user daemon-reload

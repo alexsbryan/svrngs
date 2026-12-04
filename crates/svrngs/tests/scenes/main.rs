@@ -97,6 +97,9 @@ mod borrow;
 mod hold;
 // Mixed (APP_STATE §11, W5): the last release and this build in one group.
 mod mixed;
+// Mixed record: v1.17.1 and this build agree on who stands after the cuts,
+// whatever `v` a cut's line stated on its way.
+mod mixed_record;
 // A group of three: "not listed yet" clears by itself.
 mod unheard;
 // A newcomer (V1.17.0): pastes a short address, then plays on his own port.

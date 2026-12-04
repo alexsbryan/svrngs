@@ -399,7 +399,7 @@ test('a publication leaves sealed, and only its phrase or its owner opens it', a
   const q = body();
   const opened = { id: q.id, phrase: fixed, state: 'open' };
   const invitation = { state: 'open', token: q.token, page: q.page, until: q.until };
-  const open = (fields) => ({ state: 'open', phrase: '', sealed: '', secret: false, ...fields });
+  const open = (fields) => ({ state: 'open', sealed: '', secret: false, plain: false, ...fields });
   // The store answers a publication with what it was given, as store.mjs does.
   reply = (asked) => open({ sealed: asked.sealed });
   assert.deepEqual(await ask(mutation(q)), [200, opened]);
@@ -425,10 +425,17 @@ test('a publication leaves sealed, and only its phrase or its owner opens it', a
   const changed = published.secret.replace(/.$/, (last) => (last === 'A' ? 'B' : 'A'));
   reply = () => open({ secret: changed });
   assert.equal((await visit())[0], 503);
-  // What a store wrote before it stopped holding phrases and invitations reads as it was.
-  reply = () => open({ phrase: fixed });
-  assert.deepEqual(await ask(mutation(q)), [200, opened]);
-  reply = () => open({ secret: JSON.stringify({ token: q.token, page: q.page, until: q.until }) });
+  // A secret found by its index is only unsealed, and an owner's phrase only
+  // unsealed: plain text in either place is refused, whatever it names.
+  const plain = (page) => JSON.stringify({ token: q.token, page, until: q.until });
+  reply = () => open({ secret: plain('https://elsewhere.example') });
+  assert.equal((await visit())[0], 503);
+  assert.equal(events.at(-1), 'unavailable:sealed');
+  reply = () => open({ phrase: 'acorn-basil-robin-0043' });
+  assert.equal((await ask(mutation(q)))[0], 503);
+  assert.equal(events.at(-1), 'unavailable:sealed');
+  // Found by its phrase, a reservation made while the store held invitations reads as it was.
+  reply = () => open({ plain: plain(q.page) });
   events.length = 0;
   assert.deepEqual(await visit(), [200, invitation]);
   assert.deepEqual(events, ['read:phrase', 'lookup:open', 'secret:plain']);

@@ -613,7 +613,9 @@ async fn an_unreadable_register_is_not_read_as_not_removed() {
     let made = made_by_alex(&body);
     assert_eq!(
         body,
-        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
+        // `answered` is the record's rounds since svrngs came up, whatever
+        // they are when it is asked: not what this test is about.
+        serde_json::json!({ "answered": body["answered"], "groups": [{ "id": house.id, "name": "house", "made": made, "person": null, "removed": null, "removals": null, "left": null, "keeps": null, "visiting": null, "slots": null, "folders": [], "waiting": null, "fallback": null }], "key": actor_of(&signing(1)), "share": null }),
     );
     house.close().await;
 }

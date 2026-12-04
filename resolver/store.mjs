@@ -3,9 +3,13 @@
 // only the final marker exposes a secret. Redis isolates EVAL, not rollback.
 // The store keeps no phrase and no invitation: a reservation is found by
 // q.index and keeps q.sealed and q.secret, which only handler.mjs with its
-// pepper can read (its derive, seal). r.phrase, q.phrase and a secret that is plain JSON are
-// reservations made before that, read until README.md, "Reservations made
-// before", says to delete them.
+// pepper can read (its derive, seal). A reservation made before that is found
+// by q.phrase, and its secret, plain JSON, is replied as `plain`: the key a
+// lookup found decides how its secret is read, never what the value looks
+// like, so plain text under an index is refused. An address under both keys
+// names two reservations and is refused ('collision'): a publication gives no
+// phrase to check the old key with. q.phrase, r.phrase and `plain` are read
+// until README.md, "Reservations made before", says to delete them.
 // Reservations are permanent, so a lookup with no record is a phrase never
 // issued ('missing'), told apart from a closed or expired one ('ended').
 //
@@ -23,8 +27,8 @@ export const OPEN = 100;
 export const GENERATION = 'onboarding-2026-11-04-v1';
 export const PREFIX = 'svrngs:{onboarding}';
 export const SCRIPT = `
-local function reply(state, r, secret)
-  return cjson.encode({state=state, phrase=r and r.phrase or '', sealed=r and r.sealed or '', secret=secret or false})
+local function reply(state, r, secret, plain)
+  return cjson.encode({state=state, sealed=r and r.sealed or '', [plain and 'plain' or 'secret']=secret or false})
 end
 local function refuse(reason) return cjson.encode({state='unavailable', reason=reason}) end
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return refuse('generation') end
@@ -33,10 +37,8 @@ local now = tonumber(redis.call('TIME')[1])
 if now < q.monthStart or now >= q.monthEnd then return refuse('clock') end
 local id = q.idkey
 local lookup = q.action == 'lookup'
-if lookup then
-  local found = redis.call('HMGET', KEYS[2], 'p:'..q.index, 'p:'..q.phrase)
-  id = found[1] or found[2]
-end
+local found = lookup and redis.call('HMGET', KEYS[2], 'p:'..q.index, 'p:'..q.phrase) or {}
+if lookup then id = found[1] or found[2] end
 local raw = id and redis.call('HGET', KEYS[2], 'i:'..id)
 local r = raw and cjson.decode(raw)
 local fresh = q.action == 'publish' and not r
@@ -88,11 +90,12 @@ if fresh or (q.action == 'close' and not r) then
 end
 if public then
   if miss == 1 then return reply('missing') end
+  if found[1] and found[2] then return refuse('collision') end
   if not r or r.state == 'closed' or r['until'] <= now then return reply('ended', r) end
   if r.state ~= 'open' then return refuse('pending') end
   local secret = redis.call('GET', KEYS[2]..':secret:'..id)
   if not secret then return refuse('missing_secret') end
-  return reply('open', r, q.action == 'lookup' and secret or false)
+  return reply('open', r, lookup and secret, lookup and not found[1])
 end
 if q.action == 'close' then
   r = r or {binding=q.binding, digest='', ['until']=q['until']}

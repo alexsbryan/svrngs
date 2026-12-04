@@ -1,6 +1,13 @@
 // Shared original signing vectors and request builders, not a store substitute.
 import assert from 'node:assert/strict';
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createCipheriv,
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  randomBytes,
+  sign,
+} from 'node:crypto';
 import { derive } from '../../resolver/handler.mjs';
 
 export const ownerKey = createPrivateKey({
@@ -23,6 +30,15 @@ export const pepper = Buffer.alloc(32, 7).toString('base64url');
 // The name the store finds a phrase's reservation by, under that pepper.
 export const index = (phrase, under = pepper) =>
   derive(Buffer.from(under, 'base64url'), 'index', phrase).toString('hex');
+// The invitation a lookup of `phrase` opens, sealed by this instrument apart
+// from handler.mjs's own seal: AES-256-GCM's nonce, tag and ciphertext.
+export function sealed(phrase, value) {
+  const nonce = randomBytes(12);
+  const key = derive(Buffer.from(pepper, 'base64url'), 'secret', phrase);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const text = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString('base64url');
+}
 export const fixed = 'acorn-basil-robin-0042';
 // A five-word phrase, the shape issued before, which still resolves.
 export const old = 'acid-acorn-acre-acts-afar';

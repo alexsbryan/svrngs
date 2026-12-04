@@ -22,9 +22,10 @@ use serde::{Deserialize, Serialize};
 /// are the lines svrngs-keeper adds for a program's rules ([`Added`]), so
 /// neither does a rule. A unit with a file anywhere else is never
 /// granted. The generated unit costs this: a lend of a Quadlet container
-/// that an older svrngs granted, by its source alone, is asked once
-/// after the update, and again when an update of Podman words the
-/// command it generates differently.
+/// is asked again when an update of Podman words the command it
+/// generates differently. One the last release granted, by its source
+/// alone, is not: that grant is taken once and written as one made now
+/// ([`Now::grants`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keep {
@@ -44,19 +45,22 @@ impl std::fmt::Display for Keep {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Now {
     pub keep: Keep,
-    /// Its files hashed whole, as a grant was made before [`Added`]'s lines
-    /// were left out of one. On a Mac, where none are, `keep`'s own hash.
+    /// Its files under `~/.config/` hashed whole, as the last release
+    /// made a grant: [`Added`]'s lines in, and a unit generated from a
+    /// source there left out. On a Mac, where none are, `keep`'s own hash.
     pub whole: String,
     pub scope: Scope,
 }
 
 impl Now {
     /// Whether `granted` is a grant of this unit as it is now: by what
-    /// runs, as every grant made now is ([`runs`]); or by its files whole,
-    /// as an older svrngs granted, so that a grant made then over a unit
-    /// of its person's own that holds one of [`Added`]'s lines still
-    /// stands, for as long as that file is as it was. The one comparison
-    /// of a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
+    /// runs, as every grant made now is ([`runs`]); or as the last release
+    /// made one ([`Now::whole`]), so that a grant made then, over a unit of
+    /// its person's own that holds one of [`Added`]'s lines or over a
+    /// Quadlet container's source, stands with no approval asked again.
+    /// It stands once: the renewal it lets through writes the grant made
+    /// now in its place (door/bound.rs `renewed`). The one comparison of
+    /// a grant (door/bound.rs `renewed`, `witnesses_job`), traced.
     pub fn grants(&self, granted: &Keep) -> bool {
         let runs = *granted == self.keep;
         let whole = granted.unit == self.keep.unit && granted.files == self.whole;
@@ -149,10 +153,12 @@ pub fn runs(body: &[u8]) -> (Vec<u8>, Vec<Added>) {
 }
 
 /// The two hashes of a unit's `files`, each its path and body: as a grant
-/// made now covers them ([`runs`]), and whole. Each file is `path\0len\0`
-/// and its body, the length that of the body as hashed, so a file with
-/// none of [`Added`]'s lines hashes the same both ways, as it always did.
-pub fn hashes(files: &[(String, Vec<u8>)]) -> (String, String) {
+/// made now covers them ([`runs`]), and as the last release made one, of
+/// those under `config` whole ([`Now::whole`]). Each file is
+/// `path\0len\0` and its body, the length that of the body as hashed, so
+/// a unit of its person's with none of [`Added`]'s lines hashes the same
+/// both ways, as it always did.
+pub fn hashes(files: &[(String, Vec<u8>)], config: &str) -> (String, String) {
     let hashed = |files: &[(String, Vec<u8>)]| {
         let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
         for (path, body) in files {
@@ -167,7 +173,9 @@ pub fn hashes(files: &[(String, Vec<u8>)]) -> (String, String) {
         (path.clone(), kept)
     };
     let covered: Vec<_> = files.iter().map(cover).collect();
-    (hashed(&covered), hashed(files))
+    let yours = |(path, _): &&(String, Vec<u8>)| place(path, config, None) == Place::Yours;
+    let then: Vec<_> = files.iter().filter(yours).cloned().collect();
+    (hashed(&covered), hashed(&then))
 }
 
 /// Where a file systemd names for a unit lies, which is what a grant
@@ -300,7 +308,8 @@ pub fn now(unit: &str) -> Read {
     files.first().ok_or("it has no file of yours")?;
     let read = |file: String| std::fs::read(&file).map(|body| (file, body));
     let read: Result<Vec<_>, _> = files.into_iter().map(read).collect();
-    let (files, whole) = hashes(&read.map_err(|_| "one of its files can't be read")?);
+    let read = read.map_err(|_| "one of its files can't be read")?;
+    let (files, whole) = hashes(&read, &config);
     let unit = unit.to_owned();
     let keep = Keep { unit, files };
     let cgroup = said.remove("ControlGroup").filter(|c| !c.is_empty());

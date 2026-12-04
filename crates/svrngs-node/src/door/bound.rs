@@ -106,7 +106,9 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
 /// read; with every socket on its address and what took the connection in
 /// the unit's subtree now, at the address approved before; and only while
 /// its approval is still the one judged, or carried by the one made since.
-/// Every branch traced.
+/// Its grant is written with it as one made now, so a grant the last
+/// release made is taken once ([`crate::job::Now::grants`]). Every branch
+/// traced.
 pub(crate) fn renewed(
     dir: &Path,
     lend: &Lend,
@@ -120,16 +122,17 @@ pub(crate) fn renewed(
         let job = Some(job.map_err(another)?).filter(|job| job.grants(keep));
         let job = job.ok_or((Hold::Changed, "its files changed since its lender kept it"))?;
         let new = job_approval(&job, now, took).filter(|n| n.at == before.at);
-        new.ok_or(another("not all the service's, or moved"))
+        let new = new.ok_or(another("not all the service's, or moved"))?;
+        Ok((new, job.keep))
     };
     let (mut carried, mut kept) = (false, None);
     let (hold, why) = match fresh() {
         Err(not) => not,
-        Ok(new) => {
+        Ok((new, grant)) => {
             kept = Some(mutated(dir, &lend.name, |l| {
                 let judged = lend.terms.revision.is_some() && &*l == lend;
                 if judged {
-                    l.terms.approved = Some(new.clone());
+                    (l.terms.approved, l.terms.keep) = (Some(new.clone()), Some(grant.clone()));
                 }
                 carried = judged || binding::check(l.terms.approved.as_ref(), now, took).is_ok();
             }));

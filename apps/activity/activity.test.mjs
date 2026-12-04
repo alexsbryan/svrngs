@@ -4,7 +4,7 @@
 // every replay here is instant, so nothing waits on a clock.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,8 +42,9 @@ async function replayed(t, path, options = {}) {
 /** One request with exactly these headers, as fetch would not send a Host of our choosing. */
 function get(url, headers = {}, method = 'GET') {
   return new Promise((done, failed) => {
-    const { hostname, port, pathname } = new URL(url);
-    const req = http.request({ hostname, port, path: pathname, method, headers }, (res) => {
+    const { hostname, port, pathname, search } = new URL(url);
+    const path = pathname + search;
+    const req = http.request({ hostname, port, path, method, headers }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (text) => (body += text));
@@ -53,9 +54,12 @@ function get(url, headers = {}, method = 'GET') {
   });
 }
 
+/** A page's stream at `url`, asked as page.js asks it: with the key after the address's `#`. */
+const events = (url) => new URL(`events?${new URL(url).hash.slice(1)}`, url);
+
 /** The first thing a page's stream is sent: the whole page. */
 async function first(url) {
-  const stream = await fetch(new URL('events', url));
+  const stream = await fetch(events(url));
   assert.equal(stream.headers.get('content-type'), 'text/event-stream');
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
   let text = '';
@@ -210,7 +214,8 @@ test('a page open while the feed comes is sent each change, then that it ended',
     hold: true,
   });
   t.after(running.close);
-  const stream = await fetch(new URL('events', running.url));
+  const stream = await fetch(events(running.url));
+  assert.equal(stream.status, 200);
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
   await running.done;
   let text = '';
@@ -288,7 +293,7 @@ test('only this address, asked by this page or by hand, is answered', async (t) 
   const wrong = await get(running.url, { host: `evil.example:${port}` });
   assert.equal(
     wrong.body,
-    `Activity answers only at ${running.url} on this computer. Open that address.`,
+    `Activity answers only at http://${host}/ on this computer. Open that address.`,
   );
   assert.doesNotMatch(wrong.body, /Recorder/);
   assert.equal(await status('', {}, 'POST'), 405);
@@ -299,7 +304,60 @@ test('only this address, asked by this page or by hand, is answered', async (t) 
 
 test('the program listens on this computer alone', async (t) => {
   const running = await replayed(t, example('megatron-east.jsonl'));
-  assert.match(running.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.match(running.url, /^http:\/\/127\.0\.0\.1:\d+\/#key=[\w-]{43}$/);
+});
+
+test('the stream is sent only with the key in the address it printed, which each run draws anew', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const [running, earlier] = await Promise.all([
+    replayed(t, example('megatron-east.jsonl')),
+    replayed(t, example('megatron-east.jsonl')),
+  ]);
+  await running.done;
+  const { hash } = new URL(running.url);
+  // Another account's program on this computer reaches 127.0.0.1 and sets any header it likes.
+  for (const query of [
+    '',
+    '?key=',
+    `?key=${hash.slice('#key='.length, -1)}`,
+    `?${new URL(earlier.url).hash.slice(1)}`,
+  ]) {
+    const answer = await fetch(new URL(`events${query}`, running.url));
+    assert.equal(answer.status, 403, query);
+    assert.equal(
+      await answer.text(),
+      'This address has no key, or one from an earlier run, so nothing was sent. Open the address Activity printed, all of it.',
+    );
+  }
+  assert.equal(errors.mock.calls.length, 4);
+  // The page itself holds nothing of the feed, and is what reads the key.
+  assert.equal((await fetch(running.url)).status, 200);
+  assert.deepEqual((await first(running.url)).people, [
+    { name: 'Recorder', tally: '5 asks', running: false },
+  ]);
+});
+
+test('what it writes, and the names beside it, are yours alone, a file kept from before too', async (t) => {
+  const dir = await folder(t);
+  const written = join(dir, 'written.jsonl');
+  // Left wider than yours alone: one written before, and a names file a stopped run left half made.
+  await writeFile(written, 'what was here before\n');
+  await writeFile(`${beside(written)}.new`, 'half');
+  for (const path of [written, `${beside(written)}.new`]) await chmod(path, 0o644);
+  const running = await replayed(t, example('megatron-east.jsonl'), { write: written });
+  await running.done;
+  const mode = async (path) => (await stat(path)).mode & 0o777;
+  assert.equal(await mode(written), 0o600);
+  assert.equal(await mode(beside(written)), 0o600);
+  assert.deepEqual(await named(written), await named(example('megatron-east.jsonl')));
+  assert.deepEqual((await readdir(dir)).sort(), ['written.jsonl', 'written.jsonl.names.json']);
+  // A new one is made yours alone.
+  const fresh = join(dir, 'fresh.jsonl');
+  await (
+    await replayed(t, example('megatron-east.jsonl'), { write: fresh })
+  ).done;
+  assert.equal(await mode(fresh), 0o600);
+  assert.equal(await mode(beside(fresh)), 0o600);
 });
 
 test('what it is run with is read whole, or it says how it is run', async (t) => {

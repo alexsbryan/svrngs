@@ -4,8 +4,8 @@
 //! ship at. Whether they count is the interpreter's
 //! (`tests_source_graph.rs`).
 use super::*;
-use crate::actor_of;
 use crate::tests_support::{after, key, signed, NS};
+use crate::{actor_of, Journaled};
 
 /// The link's key: the `Invite` names its public half.
 const LINK: u8 = 9;
@@ -50,7 +50,7 @@ fn the_link_ships_at_its_own_line_version() {
     let inv = signed(&key(1), 100, 0, invite(200));
     let dee = after(&key(1), &inv, 101, redeem(&inv, "dee", 4));
     let phone = after(&key(1), &dee, 103, redeem_browser(&inv, "fay", 6));
-    assert_eq!(phone.v, crate::BROWSER_LINE_VERSION);
+    assert_eq!(phone.kind.line_version(), crate::BROWSER_LINE_VERSION);
     let plain = signed(
         &key(1),
         102,
@@ -62,7 +62,11 @@ fn the_link_ships_at_its_own_line_version() {
         },
     );
     assert_eq!(
-        (inv.v, dee.v, plain.v),
+        (
+            inv.kind.line_version(),
+            dee.kind.line_version(),
+            plain.kind.line_version()
+        ),
         (
             crate::LINK_LINE_VERSION,
             crate::LINK_LINE_VERSION,
