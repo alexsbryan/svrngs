@@ -39,6 +39,9 @@ const WEIGHT: &str = "--user show kept.slice -p CPUWeight";
 const RELOAD: &str = "--user daemon-reload";
 /// What a running unit holds, asked after a memory size is set or lowered.
 const HELD: &str = "--user show svrngs-keeper-coder.service -P MemoryCurrent";
+/// The run a running unit is, asked when a start it may owe is noted or
+/// judged.
+const RUN: &str = "--user show svrngs-keeper-coder.service -P InvocationID";
 
 /// The unit `CODER` renders to, every word quoted and escaped.
 const CODER_UNIT: &str = r#"[Unit]
@@ -103,7 +106,11 @@ impl Here {
                      if [ -f {root}/\"$3\".show ]; then cat {root}/\"$3\".show; fi\n\
                      if [ -f {show} ]; then cat {show}; fi\n\
                    else echo LoadState=not-found; fi\n\
-                 elif [ \"$2\" = disable ] && [ -f {root}/refuse-stop ]; then exit 1; fi\nexit 0\n",
+                 elif [ \"$2\" = disable ] && [ -f {root}/refuse-stop ]; then exit 1\n\
+                 elif [ \"$2\" = restart ] || [ \"$2\" = try-restart ]; then\n\
+                   if [ -f {root}/refuse-restart ]; then exit 1; fi\n\
+                   echo \"run-$$\" > {root}/InvocationID\n\
+                 fi\nexit 0\n",
                 log = log.display(),
                 read = root.join("slice-read").display(),
                 show = root.join("show.txt").display(),
@@ -122,7 +129,9 @@ impl Here {
         // `show.txt`, which is said of every unit; and it has a unit's
         // file still to read while `<unit>.unread` is there, until a
         // `daemon-reload` it hears; and from that reload on it says of the
-        // unit what the file `<unit>.at-reload` holds.
+        // unit what the file `<unit>.at-reload` holds. The run a unit is
+        // (`-P InvocationID`) is the file `InvocationID`, a new one at each
+        // `restart` or `try-restart`, unless `refuse-restart` refuses it.
         // Linger is the file `lingers`, as `enable-linger` leaves it.
         let loginctl = root.join("loginctl");
         std::fs::write(
@@ -138,6 +147,7 @@ impl Here {
         )
         .unwrap();
         std::fs::write(root.join("lingers"), "").unwrap();
+        std::fs::write(root.join("InvocationID"), "first\n").unwrap();
         // The journal is the file `journal.txt`, printed as it is; with
         // none, a journal that cannot be read, as its own program says it.
         let journalctl = root.join("journalctl");
@@ -881,7 +891,7 @@ fn a_native_program_takes_cores_and_memory_as_it_runs() {
     );
     assert_eq!(
         here.argv(),
-        [SHOW, WEIGHT, RELOAD, SHOW, HELD],
+        [SHOW, WEIGHT, RUN, RELOAD, SHOW, HELD],
         "a reload and no restart: systemd reads the new bounds for the running program, which holds less than its size"
     );
     // Its own again, so a start goes on, and a keep of the same card
@@ -923,14 +933,18 @@ fn a_memory_size_under_what_a_running_program_holds_starts_it_again() {
     assert_eq!(over.took, Took::Over(size("32m")));
     assert_eq!(
         here.argv(),
-        [SHOW, WEIGHT, RELOAD, SHOW, HELD, restart],
+        [SHOW, WEIGHT, RUN, RELOAD, SHOW, HELD, restart],
         "started again once, after systemd read the size and said what the program holds"
     );
 
     here.holds("20971520");
     let within = here.rule(None, None, Some("24m")).unwrap();
     assert_eq!(within.took, Took::Running);
-    assert_eq!(here.argv(), [SHOW, WEIGHT, RELOAD, SHOW, HELD]);
+    assert_eq!(
+        here.argv(),
+        [SHOW, RUN, WEIGHT, RUN, RELOAD, SHOW, HELD],
+        "the start owed before is seen made"
+    );
     // Exactly the size is within it: the kernel stops what takes more.
     here.holds("16777216");
     assert_eq!(here.rule(None, None, Some("16m")).unwrap().took, Took::Running);
@@ -946,7 +960,7 @@ fn a_memory_size_under_what_a_running_program_holds_starts_it_again() {
         assert_eq!(untold.took, Took::Unmeasured(size(most)), "systemd saying {said:?}");
         assert_eq!(
             here.argv(),
-            [SHOW, WEIGHT, RELOAD, SHOW, HELD],
+            [SHOW, WEIGHT, RUN, RELOAD, SHOW, HELD],
             "systemd saying {said:?}: nothing is started again on a guess"
         );
     }
@@ -985,7 +999,13 @@ fn who_is_first_changes_at_a_restart_and_off_leaves_the_slice() {
     );
     assert_eq!(
         here.argv(),
-        [SHOW, RELOAD, SHOW, "--user try-restart svrngs-keeper-coder.service"]
+        [
+            SHOW,
+            RUN,
+            RELOAD,
+            SHOW,
+            "--user try-restart svrngs-keeper-coder.service"
+        ]
     );
     // A slice out of order is no reason to refuse a program not in it.
     std::fs::write(here.root.join("deaf"), "").unwrap();
@@ -1007,7 +1027,7 @@ fn who_is_first_changes_at_a_restart_and_off_leaves_the_slice() {
         Err(KeptError::Slice { .. })
     ));
     assert_eq!(body(&here.unit()), CODER_UNIT.replace(first, ""));
-    assert_eq!(here.argv(), [SHOW, WEIGHT, RELOAD, WEIGHT]);
+    assert_eq!(here.argv(), [SHOW, RUN, WEIGHT, RELOAD, WEIGHT]);
     std::fs::remove_file(here.root.join("deaf")).unwrap();
     let on = here.rule(Some("on"), None, None).unwrap();
     assert_eq!((on.took, on.rules), (Took::Restarted, Rules::default()));
@@ -1019,6 +1039,7 @@ fn who_is_first_changes_at_a_restart_and_off_leaves_the_slice() {
             WEIGHT,
             RELOAD,
             WEIGHT,
+            RUN,
             RELOAD,
             SHOW,
             "--user try-restart svrngs-keeper-coder.service"
@@ -1174,6 +1195,7 @@ fn a_container_card_is_started_again_for_any_rule_and_keeps_its_pod_its_own() {
         [
             SHOW,
             WEIGHT,
+            RUN,
             RELOAD,
             SHOW,
             "--user try-restart svrngs-keeper-coder.service"
@@ -1242,11 +1264,11 @@ fn refresh(here: &Here) -> Vec<(String, Refreshed)> {
 }
 
 /// What `show` asks of the unit kept as `name`: whether its manager has
-/// read its file, and whose it is with its state.
+/// read its file, with its state, and whose it is with its state.
 fn asks(name: &str) -> [String; 2] {
     let unit = format!("--user show svrngs-keeper-{name}.service -p");
     [
-        format!("{unit} NeedDaemonReload"),
+        format!("{unit} NeedDaemonReload,ActiveState"),
         format!("{unit} LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState"),
     ]
 }
@@ -1309,6 +1331,7 @@ fn refresh_brings_what_an_older_keeper_kept_under_its_rules_and_again_changes_no
             ran_read,
             ran,
             WEIGHT,
+            "--user show svrngs-keeper-ran.service -P InvocationID",
             RELOAD,
             idle,
             ran,
@@ -1383,6 +1406,7 @@ fn refresh_keeps_the_call_a_card_of_images_unit_makes_to_the_letter() {
             WEIGHT,
             RELOAD,
             WEIGHT,
+            RUN,
             RELOAD,
             whose,
             "--user try-restart --no-block svrngs-keeper-coder.service"
@@ -1498,7 +1522,8 @@ fn a_refresh_and_a_rule_write_nothing_from_the_card_and_keep_another_build_s_lin
         assert_eq!(after.replace(FIRST, ""), before, "only who is first was added");
         here.argv();
         assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
-        assert_eq!(here.argv(), [asks("coder")[0].as_str()], "nothing written or restarted");
+        let read = asks("coder")[0].clone();
+        assert_eq!(here.argv(), [read.as_str(), RUN], "nothing written or restarted");
 
         here.rule(Some("off"), None, None).unwrap();
         assert_eq!(
@@ -1579,11 +1604,11 @@ fn refresh_leaves_what_it_cannot_render_again_and_finishes_a_pass_that_stopped()
     let restart = "--user try-restart --no-block svrngs-keeper-coder.service";
     assert_eq!(
         here.argv(),
-        [read, whose, WEIGHT, RELOAD, WEIGHT, RELOAD, whose, restart]
+        [read, whose, WEIGHT, RELOAD, WEIGHT, RUN, RELOAD, whose, restart]
     );
     std::fs::write(here.root.join("svrngs-keeper-coder.service.unread"), "").unwrap();
     assert_eq!(refresh(&here), rendered);
-    assert_eq!(here.argv(), [read, RELOAD, whose, restart]);
+    assert_eq!(here.argv(), [read, RUN, RELOAD, whose, restart]);
     assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
     assert_eq!(here.argv(), [read]);
 }
@@ -1677,9 +1702,109 @@ fn refresh_starts_nothing_again_under_an_override_that_appeared_as_it_wrote() {
     let [read, whose] = asked.each_ref().map(String::as_str);
     assert_eq!(
         here.argv(),
-        [read, whose, WEIGHT, RELOAD, WEIGHT, RELOAD, whose],
+        [read, whose, WEIGHT, RELOAD, WEIGHT, RUN, RELOAD, whose],
         "asked whose it is again after the reload, and nothing started again"
     );
+}
+
+/// **A program still running from before its unit was written is not
+/// current**: refresh writes a running program's unit and systemd reads
+/// it, and the restart that would take it is refused, as it is when a
+/// pass stops before the start or the start fails: the run from before
+/// goes on under the unit it started with. The next refresh, its unit as
+/// its rules ask and read, starts it again, since that is still the run
+/// noted before the unit was written; once systemd says another run, it
+/// is current, and the note is gone. Planted, watched failing: refresh
+/// judging a unit by its file and its manager's read alone (`owed` not
+/// asked: the second refresh said `Current` with the old run going).
+#[test]
+fn a_program_still_running_from_before_its_unit_was_written_is_not_current() {
+    let here = Here::new();
+    kept_before(&here, "coder", CODER);
+    here.active("active");
+    std::fs::write(here.root.join("InvocationID"), "before\n").unwrap();
+    std::fs::write(here.root.join("refuse-restart"), "").unwrap();
+    let did = refresh(&here);
+    let [(_, Refreshed::Left(why))] = &did[..] else {
+        panic!("expected its restart refused, got {did:?}")
+    };
+    assert!(
+        why.starts_with("its unit was rendered again, and it was not started again"),
+        "{why}"
+    );
+    let note = here.places.data.join("coder/start.owed");
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), "before");
+    std::fs::remove_file(here.root.join("refuse-restart")).unwrap();
+    here.argv();
+
+    let restarted = [("coder".to_string(), Refreshed::Rendered { restarted: true })];
+    assert_eq!(refresh(&here), restarted, "the run from before is owed its start");
+    let asked = asks("coder");
+    let [read, whose] = asked.each_ref().map(String::as_str);
+    let restart = "--user try-restart --no-block svrngs-keeper-coder.service";
+    assert_eq!(here.argv(), [read, RUN, RELOAD, whose, restart]);
+    assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
+    assert_eq!(here.argv(), [read, RUN], "another run: nothing written or restarted");
+    assert!(!note.exists());
+}
+
+/// **The same rule asked again after a change that stopped short finishes
+/// it, never "already set"**: who is first turned off for a running
+/// program whose restart is refused leaves its rules and unit written and
+/// the run from before going in the slice. Asked again, the rule is not
+/// `Same`: the start noted before anything was written is still owed, and
+/// it is made. Asked once more, another run going, it is `Same`. And a
+/// size the program is within, taken as it runs, owes no start: the next
+/// refresh finds it current. Planted, each watched failing: the rule
+/// judged the same by its rules alone (`Same`, the old run going); the
+/// note kept after a size taken as it runs (the refresh started it again).
+#[test]
+fn the_same_rule_after_a_change_that_stopped_short_finishes_it() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.active("active");
+    std::fs::write(here.root.join("InvocationID"), "before\n").unwrap();
+    std::fs::write(here.root.join("refuse-restart"), "").unwrap();
+    assert!(here.rule(Some("off"), None, None).is_err());
+    assert_eq!(body(&here.unit()), CODER_UNIT.replace(FIRST, ""));
+    std::fs::remove_file(here.root.join("refuse-restart")).unwrap();
+    here.argv();
+
+    let again = here.rule(Some("off"), None, None).unwrap();
+    assert_eq!(again.took, Took::Restarted, "the start it owed");
+    let restart = "--user try-restart svrngs-keeper-coder.service";
+    assert_eq!(here.argv(), [SHOW, RUN, RUN, RELOAD, SHOW, restart]);
+    assert_eq!(here.rule(Some("off"), None, None).unwrap().took, Took::Same);
+    assert_eq!(here.argv(), [SHOW, RUN]);
+
+    here.holds("20971520");
+    assert_eq!(here.rule(None, None, Some("24m")).unwrap().took, Took::Running);
+    assert_eq!(
+        refresh(&here),
+        [("coder".to_string(), Refreshed::Current)],
+        "a size taken as it runs owes no start"
+    );
+}
+
+/// **A new card whose restart failed is started again by the next
+/// refresh**: a running program kept again from a changed card, its
+/// restart refused, runs the card before under the new card's unit,
+/// which is as Keeper wrote it and read. The refresh does not call it
+/// current: the start noted before the unit was written is owed, and it
+/// is made. Planted, watched failing: `install` noting nothing (the
+/// refresh said `Current`, the card before still running).
+#[test]
+fn a_new_card_whose_restart_failed_is_started_again_by_the_next_refresh() {
+    let here = Here::new();
+    here.keep(CODER).unwrap();
+    here.active("active");
+    std::fs::write(here.root.join("refuse-restart"), "").unwrap();
+    let changed = CODER.replace("--port, 8101", "--port, 8101, -c, 4096");
+    assert!(here.keep(&changed).is_err());
+    std::fs::remove_file(here.root.join("refuse-restart")).unwrap();
+    let restarted = [("coder".to_string(), Refreshed::Rendered { restarted: true })];
+    assert_eq!(refresh(&here), restarted);
+    assert_eq!(refresh(&here), [("coder".to_string(), Refreshed::Current)]);
 }
 
 /// A stand-in Podman that knows a pod by name, or cannot be asked.

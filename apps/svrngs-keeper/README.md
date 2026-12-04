@@ -218,7 +218,14 @@ the one Keeper sealed (its person changed it), when systemd loads it from
 elsewhere or with overrides, when its rules cannot be read, when the slice
 has no weight, or while another `svrngs-keeper` command holds its name. A unit Keeper sealed that systemd has not read yet, as a
 refresh stopped after its write leaves one, is read and restarted by the
-next. `--json` answers
+next. Before a refresh, a rule or a new card writes a running program a
+unit that only a start takes, Keeper notes the run systemd says it is
+(`InvocationID`) in `<name>/start.owed`. While that run still runs the
+program is not current, and the same rule asked again is not "already
+set": the next `refresh` or `rules` makes the start, so a command that
+stopped before it, or a restart that failed, is finished. systemd saying
+the program is stopped, or is another run, takes the note away; so does
+a size the program is within, which it takes as it runs. `--json` answers
 `{"kind":"refreshed","rendered":[…],"restarted":[…],"left":[{"name":…,"why":…}]}`,
 names in each list. On a Mac there is nothing to write again: a launch
 agent holds no line of a rule.

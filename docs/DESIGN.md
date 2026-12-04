@@ -497,6 +497,11 @@ kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
 Keeper's `refresh`), which takes each unit as it was sealed and never
 reads its card, so it changes only those lines, and starts again only a
 program that was running, so its lends are renewed with nothing asked.
+Before Keeper writes a running program a unit only a start takes, by a
+refresh, a rule or a new card, it notes the run systemd says it is
+(`InvocationID`); while that run still runs, the program is not current
+and the rule not already set, so a pass that stopped before the start,
+or a start that failed, is finished by the next (Keeper's `owed`).
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's

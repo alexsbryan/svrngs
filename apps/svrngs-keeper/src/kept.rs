@@ -407,9 +407,10 @@ pub fn install(
 ) -> Result<Kept, KeptError> {
     let (unit, unit_path) = (unit_name(&name), places.unit_path(&name));
     let unit_before = regular_text(&unit_path)?;
+    let mut active = String::new();
     if let Some(before) = &unit_before {
         saved_unit(places, &name, before)?;
-        systemd.owns(&unit, &unit_path).map_err(KeptError::Systemd)?;
+        active = systemd.owns(&unit, &unit_path).map_err(KeptError::Systemd)?;
     } else if systemd.show(&unit, &["LoadState"]).map_err(KeptError::Systemd)?.trim() != "LoadState=not-found" {
         return Err(KeptError::Systemd(format!(
             "{unit} already belongs to a different setup"
@@ -420,15 +421,18 @@ pub fn install(
     slice_for(systemd, places, &name, first)?;
     let boot = boot();
     let stored = store(places, card, &name)?;
+    // `enable --now` leaves a running unit as it is, so a changed unit runs
+    // only once it starts again, a start noted as owed before it is written
+    // ([`owe`]). The unit names its card's version, so any new card changes it.
+    let restart = unit_before.as_deref().is_some_and(|b| b != content);
+    if restart {
+        owe(systemd, places, &name, &active)?;
+    }
     sealed(places, &name, unit_before.as_deref(), content)?;
     systemd.enable(&unit, &unit_path, true).map_err(KeptError::Systemd)?;
     if boot == Boot::TurnOn {
         systemd.ensure_linger("svrngs-keeper", "programs it keeps");
     }
-    // `enable --now` leaves a running unit as it is, so a changed unit runs
-    // only once it starts again. The unit names its card's version, so any
-    // new card changes it.
-    let restart = unit_before.is_some_and(|b| b != content);
     tracing::debug!(unit, restart, "unit installed");
     if restart {
         systemd.ctl(&["--user", "restart", &unit]).map_err(KeptError::Systemd)?;
@@ -663,7 +667,8 @@ fn rules_write(places: &Places, name: &Name, rules: &str) -> Result<(), KeptErro
 pub enum Took {
     /// Nothing was asked to change: its rules, as they are.
     Read,
-    /// What was asked is what they were already: nothing was written.
+    /// What was asked is what they were already, its unit holds them and
+    /// owes no start ([`owed`]): nothing was written.
     Same,
     /// It was running and was started again to take them.
     Restarted,
@@ -751,7 +756,9 @@ pub struct Ruled {
 /// that holds more than a memory size just set or lowered, by systemd's
 /// answer after that reload ([`holds`]), since the kernel leaves it above
 /// the size until then. A program that is not running is never started for
-/// a rule.
+/// a rule. A start that may follow is noted as owed before anything is
+/// written ([`owe`]), so the same rules asked again after a change that
+/// stopped short finish it, never "already set".
 pub fn rules_kept(
     systemd: &SystemdUser,
     places: &Places,
@@ -789,11 +796,16 @@ pub fn rules_kept(
     let direct = runs == Under::Unit;
     let after = before.changed(change, name.as_str(), runs)?;
     after.fits(name.as_str(), &card)?;
-    if after == before {
+    // The same rules are set already only once a change to them is done:
+    // one that stopped after its rules were written, before its unit was
+    // or before the start it owed, is finished here.
+    let content = ruled(&name, &text, &after)?;
+    let owed = owed(systemd, places, &name, &active)?;
+    if after == before && content == text && !owed {
         return done(before, Took::Same);
     }
     let running = running(&active);
-    let again = after.first != before.first || !direct;
+    let again = after.first != before.first || !direct || owed;
     // A native program's most memory, set or lowered: the one change it
     // may be over as it runs ([`holds`]), so the one that may start it
     // again though it takes the rule running.
@@ -805,17 +817,19 @@ pub fn rules_kept(
         active,
         running,
         again,
+        owed,
         ?sized,
         "rules: whether it is started again to take them"
     );
     // Only a start here needs the slice, and it is asked before anything
     // is written: a refusal leaves the rules and the unit as they were. A
     // size that may start it again asks too, before it is known whether it
-    // will: what it holds is read only after the reload.
+    // will: what it holds is read only after the reload. And the start is
+    // noted as owed before anything is written ([`owe`]).
     if running && (again || sized.is_some()) {
         slice_for(systemd, places, &name, after.first)?;
+        owe(systemd, places, &name, &active)?;
     }
-    let content = ruled(&name, &text, &after)?;
     rules_write(places, &name, &after.text())?;
     sealed(places, &name, Some(&text), &content)?;
     systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
@@ -837,11 +851,76 @@ pub fn rules_kept(
                 restart()?;
                 Took::Over(most)
             }
-            Holds::Within => Took::Running,
-            Holds::Untold => Took::Unmeasured(most),
+            // Taken as it runs: the start noted for it is not owed.
+            Holds::Within => paid(places, &name).map(|()| Took::Running)?,
+            Holds::Untold => paid(places, &name).map(|()| Took::Unmeasured(most))?,
         },
     };
     done(after, took)
+}
+
+/// The file beside a card that notes a start owed to its program: the run
+/// of its unit (systemd's `InvocationID`) that was running when Keeper
+/// wrote it a unit only a start takes. Written before that unit is, so a
+/// command that stops before the start, or a start that fails, leaves it
+/// for the next ([`owed`]): a unit as its rules ask is not current while
+/// the run from before it still runs.
+const OWED: &str = "start.owed";
+
+/// Note a start owed to the program kept as `name`, its unit `active`
+/// (systemd's `ActiveState`), before Keeper writes it a unit only a start
+/// takes: the run it is now. One not running owes none, and none is noted.
+fn owe(systemd: &SystemdUser, places: &Places, name: &Name, active: &str) -> Result<(), KeptError> {
+    if !running(active) {
+        return Ok(());
+    }
+    let run = systemd
+        .value(&unit_name(name), "InvocationID")
+        .map_err(KeptError::Systemd)?;
+    let path = places.card_dir(name).join(OWED);
+    tracing::debug!(
+        name = name.as_str(),
+        run,
+        "kept: a start owed, noted before the unit it is for is written"
+    );
+    private(&path, run.as_bytes()).map_err(file(&path))
+}
+
+/// Whether a start noted for the program kept as `name` ([`owe`]) is still
+/// owed: its unit, `active`, still runs as the run noted. systemd's word
+/// that none runs, or another, settles it, and the note is taken away; so
+/// does a run it gives no id for, so no program is started again for good.
+fn owed(systemd: &SystemdUser, places: &Places, name: &Name, active: &str) -> Result<bool, KeptError> {
+    let Some(noted) = regular_text(&places.card_dir(name).join(OWED))? else {
+        return Ok(false);
+    };
+    let run = match running(active) {
+        true => systemd
+            .value(&unit_name(name), "InvocationID")
+            .map_err(KeptError::Systemd)?,
+        false => String::new(),
+    };
+    let owed = !run.is_empty() && run == noted;
+    tracing::debug!(
+        name = name.as_str(),
+        noted,
+        run,
+        owed,
+        "kept: whether a start noted is still owed"
+    );
+    if !owed {
+        paid(places, name)?;
+    }
+    Ok(owed)
+}
+
+/// The note of a start owed to the program kept as `name` taken away.
+fn paid(places: &Places, name: &Name) -> Result<(), KeptError> {
+    let path = places.card_dir(name).join(OWED);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(file(&path)(e)),
+        _ => Ok(()),
+    }
 }
 
 /// A kept program's unit, `text`, under `rules`: the one write behind a
@@ -874,12 +953,14 @@ fn unplaced(name: &Name) -> KeptError {
 /// What `refresh` did with one program kept here, a closed set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refreshed {
-    /// Its unit holds the lines its rules ask for today, and its manager
-    /// has read it: nothing was written or restarted.
+    /// Its unit holds the lines its rules ask for today, its manager has
+    /// read it, and no run from before it was written still runs ([`owed`]):
+    /// nothing was written or restarted.
     Current,
     /// Its unit was written again with those lines and sealed, or held
-    /// them already and its manager had not read it; `restarted` when it was running, so it
-    /// was started again to take its unit. One not running is not started.
+    /// them already and its manager had not read it or a start it owed was
+    /// not made; `restarted` when it was running, so it was started again
+    /// to take its unit. One not running is not started.
     Rendered { restarted: bool },
     /// Left as it is, and why.
     Left(String),
@@ -907,10 +988,13 @@ pub enum Refreshed {
 ///
 /// A unit Keeper sealed that its manager has not read yet
 /// (`NeedDaemonReload`) is what a pass stopped between its write and its
-/// reload leaves: it is read now and counted as rendered again. And one
-/// whose change stopped between its writes ([`WRITES`]) is finished here:
-/// a unit still as it was is written as any other, and a seal that still
-/// names two texts is made the unit's own alone.
+/// reload leaves: it is read now and counted as rendered again. So is one
+/// still running the run noted before its unit was written ([`owe`]),
+/// which a pass stopped before the start leaves, or a start that failed:
+/// it is started again now. And one whose change stopped between its
+/// writes ([`WRITES`]) is finished here: a unit still as it was is
+/// written as any other, and a seal that still names two texts is made
+/// the unit's own alone.
 pub fn refresh<L>(
     systemd: &SystemdUser,
     places: &Places,
@@ -1003,19 +1087,25 @@ fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<R
     saved_unit(places, name, &text)?;
     let rules = rules_of(places, name)?;
     let content = ruled(name, &text, &rules)?;
-    let said = systemd.show(&unit, &["NeedDaemonReload"]).map_err(KeptError::Systemd)?;
-    let (same, unread) = (content == text, said.lines().any(|l| l == "NeedDaemonReload=yes"));
+    let said = systemd
+        .show(&unit, &["NeedDaemonReload", "ActiveState"])
+        .map_err(KeptError::Systemd)?;
+    let field = |key: &str| said.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('='));
+    let (same, unread) = (content == text, field("NeedDaemonReload") == Some("yes"));
+    let active = field("ActiveState").unwrap_or_default();
+    let owed = owed(systemd, places, name, active)?;
     tracing::debug!(
         unit,
         same,
         unread,
-        "refresh: whether its unit holds the lines its rules ask for, and is read"
+        owed,
+        "refresh: whether its unit holds the lines its rules ask for, is read, and owes no start"
     );
     if same {
         // A seal that names two texts, as a change stopped after the
         // unit's write leaves it, is made this text's alone.
         sealed(places, name, Some(&text), &text)?;
-        let read = if unread {
+        let read = if unread || owed {
             Refreshed::Rendered { restarted: false }
         } else {
             Refreshed::Current
@@ -1029,6 +1119,7 @@ fn again(systemd: &SystemdUser, places: &Places, name: &Name) -> Result<Option<R
         systemd.owns(&unit, &path).map_err(KeptError::Systemd)?;
     }
     slice_for(systemd, places, name, rules.first)?;
+    owe(systemd, places, name, active)?;
     sealed(places, name, Some(&text), &content)?;
     Ok(Some(Refreshed::Rendered { restarted: false }))
 }
