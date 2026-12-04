@@ -579,18 +579,14 @@ impl<'a> App<'a> {
             .unwrap_or_else(|e| format!("(no logs: {e})"))
     }
 
-    /// Snapshot the state volumes into a new directory under `into`: the app
-    /// paused, each volume copied inside podman's storage (a reflink where
-    /// the filesystem has one), the app unpaused, then each copy written out
-    /// as `<volume>.tar`. The directory appears whole or not at all. An app
-    /// with no pod, stopped, or gone with a computer that lost power, has
-    /// nothing writing its volumes, so they are copied with no pause.
-    pub fn snapshot(&self, into: &Path) -> Result<Snapshot, RunError> {
-        self.snapshot_at(into, stamp)
-    }
-
-    /// [`App::snapshot`], named by `stamp` when it is taken: the wall
-    /// clock's milliseconds, or a test's.
+    /// Snapshot the state volumes into a new directory under `into`, named
+    /// by `stamp` when it is taken (the wall clock's milliseconds,
+    /// [`stamp`], or a test's): the app paused, each volume copied inside
+    /// podman's storage (a reflink where the filesystem has one), the app
+    /// unpaused, then each copy written out as `<volume>.tar`. The
+    /// directory appears whole or not at all. An app with no pod, stopped,
+    /// or gone with a computer that lost power, has nothing writing its
+    /// volumes, so they are copied with no pause.
     #[expect(clippy::disallowed_methods, reason = "a snapshot times its pause")]
     pub fn snapshot_at(&self, into: &Path, stamp: fn() -> u128) -> Result<Snapshot, RunError> {
         let shell = self.storage_shell()?;
@@ -682,17 +678,13 @@ impl<'a> App<'a> {
     /// takes one, else a plain copy into a fresh volume.
     fn copy(&self, shell: &[&str], volume: &str) -> Result<Made, RunError> {
         let (from, to) = (self.volume(volume), format!("{}-snapshot", self.volume(volume)));
-        let from = self
-            .podman
-            .run(&["volume", "inspect", "--format", "{{.Mountpoint}}", &from])?;
+        let from = self.mountpoint(&from)?;
         for (copy, flag) in [(Made::Reflink, "--reflink=always"), (Made::Plain, "--reflink=never")] {
             if self.podman.answers(&["volume", "exists", &to])? {
                 self.podman.run(&["volume", "rm", &to])?;
             }
             self.podman.run(&["volume", "create", &to])?;
-            let into = self
-                .podman
-                .run(&["volume", "inspect", "--format", "{{.Mountpoint}}", &to])?;
+            let into = self.mountpoint(&to)?;
             let (src, dst) = (format!("{from}/."), format!("{into}/"));
             let args: Vec<&str> = shell.iter().copied().chain(["cp", "-a", flag, &src, &dst]).collect();
             match (copy, self.podman.run(&args)) {
@@ -794,21 +786,13 @@ impl<'a> App<'a> {
             let (tar, root) = (snapshot.join(format!("{v}.tar")), snapshot.join(format!("{v}.root")));
             let owner = std::fs::read_to_string(&root).map_err(|e| file(&root, e))?;
             let parts: Vec<&str> = owner.trim().split(':').collect();
-            let [uid, gid, mode] = parts.as_slice() else {
+            let digits = (parts.iter()).all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+            let ([uid, gid, mode], true) = (parts.as_slice(), digits) else {
                 return Err(RunError::File {
                     path: root,
                     why: format!("{owner} is not uid:gid:mode"),
                 });
             };
-            if !parts
-                .iter()
-                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-            {
-                return Err(RunError::File {
-                    path: root,
-                    why: format!("{owner} is not uid:gid:mode"),
-                });
-            }
             if !tar.is_file() {
                 return Err(RunError::File {
                     path: tar,

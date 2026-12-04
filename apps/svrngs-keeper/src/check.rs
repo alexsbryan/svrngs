@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::card::{Card, Transport};
 use crate::machine;
 use crate::podman::Podman;
-use crate::runtime::{Agreed, App, Name};
+use crate::runtime::{Agreed, App, Name, stamp};
 
 /// Each step of a check, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,7 +152,7 @@ fn steps(
     passed(Step::Start, format!("its door on 127.0.0.1:{at}"));
     app.wait_healthy().map_err(|e| fail(Step::Healthy)(&e))?;
     passed(Step::Healthy, String::new());
-    let snapshot = app.snapshot(scratch).map_err(|e| fail(Step::Snapshot)(&e))?;
+    let snapshot = app.snapshot_at(scratch, stamp).map_err(|e| fail(Step::Snapshot)(&e))?;
     passed(
         Step::Snapshot,
         format!("{:?}, paused {:?}", snapshot.copies, snapshot.paused),
