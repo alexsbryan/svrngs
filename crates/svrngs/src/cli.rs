@@ -2379,8 +2379,10 @@ pub fn approve(
 
 /// `svrngs keep <port> -- <command>`: the lend on `port` kept running from
 /// the command, in this folder, as the page's Keep it running keeps it (Run,
-/// which shows it here and waits for Enter), then approved as that job. The
-/// `--` is the person's: what follows it is the command, as typed.
+/// which shows it here and waits for Enter), then approved as that job: what
+/// answers, which its person wasn't shown, only with the grant of the job
+/// the keeper named keeping it ([`Keeping::Kept`]), else nothing approved.
+/// The `--` is the person's: what follows it is the command, as typed.
 async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, Refusal> {
     let unlent = || Refused::Said(format!("Nothing is lent on port {port} here. {UNLENT}"));
     let lent = lend::all(here.root()).map_err(|e| Refused::Said(e.to_string()))?;
@@ -2392,11 +2394,11 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
         .into_iter()
         .chain(args.iter().map(String::as_str));
     let said = run::native(here.root(), lend.name.as_str(), Terminal, words).await;
-    let (said, _) = said.map_err(Refused::Said)?;
+    let (said, unit) = said.map_err(Refused::Said)?;
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
     let token = (None, Some(share::token(&seen)));
-    let approved = approve(here, &lend.name, token, Keeping::Shown { ask: false })?;
+    let approved = approve(here, &lend.name, token, Keeping::Kept(Some(&unit)))?;
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =

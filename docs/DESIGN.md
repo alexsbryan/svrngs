@@ -282,7 +282,9 @@ the same way on every computer: the person gives it. First, the line to
 put in front of their own command in the terminal they started it in,
 `svrngs keep <port> --`, whose shell does the quoting, `~`, `$VAR` and the
 folder; `svrngs keep` finds the lend on that port and runs it as the page
-does, then approves what answers as that job. Then, for anyone who didn't
+does, then approves what answers only as the job the keeper named in its
+answer, with that job's grant, and otherwise approves nothing and says
+why. Then, for anyone who didn't
 start it in a terminal, Keep it running asks the command and folder, which
 the person types, and off a Mac when it comes back. Start posts
 `/run` with the lend's own name and port; the keeper parses quoting
@@ -299,8 +301,9 @@ approves by itself what the person didn't see. One rule holds every
 approval, with one decider (`share::granted`, its `Keeping` the closed
 set of what an approval asks): one its person was shown — Keep sharing
 it, `svrngs approve` on a y or by a list's token — makes the grant where
-what answers has one; one nobody was shown — Keep it running's — is
-taken only with the grant.
+what answers has one; one nobody was shown — Keep it running's, `svrngs
+keep`'s — is taken only with the grant, of the job the keeper named where
+it named one.
 The page's Start and Stop controls use only the keeper's observed jobs
 and leave sharing alone.
 A program svrngs keeps running takes what its person isn't using, up to
