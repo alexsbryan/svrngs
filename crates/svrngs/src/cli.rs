@@ -1777,14 +1777,11 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
     // Every name under localhost is this computer (RFC 6761), which
     // Windows's resolver answers for no name but localhost: so one is asked
     // of localhost by its Host, as a browser asks it.
-    let port = authority
-        .split_once(':')
-        .map_or(String::new(), |(_, p)| format!(":{p}"));
-    let theirs = match authority
-        .split(':')
-        .next()
-        .is_some_and(|h| h == "localhost" || h.ends_with(".localhost"))
-    {
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, format!(":{port}")),
+        None => (authority, String::new()),
+    };
+    let theirs = match host == "localhost" || host.ends_with(".localhost") {
         true => get(format!("{scheme}://localhost{port}/"), Some(nobody)).await,
         false => get(format!("{scheme}://{nobody}/"), None).await,
     };
