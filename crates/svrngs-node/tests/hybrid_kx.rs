@@ -152,4 +152,13 @@ async fn the_nodes_endpoints_trace_the_hybrid_at_both_ends() {
         let line = line.unwrap_or_else(|| panic!("no line for {end:?} in:\n{log}"));
         assert!(line.contains("kx=Some(X25519MLKEM768)"), "{line}");
     }
+    // The changelog's picture (RELEASES.md V1.18.0): both ends' lines as said.
+    if let Some(pictures) = std::env::var_os("SVRNGS_PICTURES") {
+        let shown: Vec<&str> = log.lines().filter(|l| l.contains("kx=")).collect();
+        std::fs::write(
+            std::path::Path::new(&pictures).join("hybrid.txt"),
+            shown.join("\n"),
+        )
+        .unwrap();
+    }
 }
