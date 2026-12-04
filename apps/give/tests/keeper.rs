@@ -380,6 +380,36 @@ fn a_computer_whose_podman_runs_as_root_does_not_say_it_can_keep() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Podman turned to root after this computer said it can keep: a start
+/// is refused before it pulls, stops or removes anything, so the app's pod
+/// and volumes stay as they were, here a start from fresh state whose old
+/// volumes it would otherwise remove.
+#[test]
+fn a_start_on_podman_turned_root_touches_nothing() {
+    let (root, card) = (root("turned-root"), standin());
+    let record = Arc::new(fake::Record::default());
+    let mut cy = Computer::new(&record, CY, &root);
+    cy.round(T0);
+    record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.round(T0 + ROUND.as_secs());
+    assert!(cy.runs());
+    let (pods, volumes) = (cy.podman.pods(), cy.podman.volumes());
+    cy.restarted();
+    std::fs::remove_file(cy.dir.join("standin.act")).unwrap();
+    cy.podman.rootful(true);
+    let said = cy.podman.said().len();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.podman.said()[said..].to_string();
+    let touches = |l: &&str| ["image", "pull", "pod", "volume"].iter().any(|w| l.starts_with(w));
+    assert!(!asked.lines().any(|l| touches(&l)), "{asked}");
+    assert_eq!((cy.podman.pods(), cy.podman.volumes()), (pods, volumes));
+    assert!(cy.lends.shares().len() == 1, "{:?}", cy.lends.asked());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Asked to stop, the keeper stops cleanly: it unlends what it keeps, stops
 /// it, and copies its state to the group a last time, with what the app
 /// wrote as it stopped.

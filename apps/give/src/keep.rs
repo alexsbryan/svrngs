@@ -668,6 +668,9 @@ impl Keeper {
             pinned(&folder.join(from), app, &k.card)?;
         }
         crate::machine::ensure(&self.podman, card)?;
+        // Podman as root since this computer said it can keep is refused
+        // before anything is pulled, stopped or removed, not only at launch.
+        self.ready()?;
         let run = self.run(app)?;
         run.pull()?;
         run.stop()?;
