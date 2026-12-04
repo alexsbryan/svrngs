@@ -1763,12 +1763,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scoreboard.py (73) and, through check.sh, every step's script out of
 # the closure, and cut 5 in verdicts.py; what is left is the note's form,
 # writer and judge, one home the check and the release share. Cap one past.
+# fix/page-wasm-abort, 2026-12-04: the runtime's module kept by whichever
+# load misses it, -2: JavaScript 9,636 -> 9,634, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
     ".": 40081,
 
-    "js": 9637,
+    "js": 9635,
 
     "swift": 1,
 }
