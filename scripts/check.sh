@@ -152,6 +152,10 @@ step "interface"          python3 scripts/interface_check.py
 step "advisories"         python3 scripts/advisories.py
 step "app nouns gate"   python3 scripts/vocab_check.py --self-test
 step "app nouns"        python3 scripts/vocab_check.py
+# Each ignored test run by what its reason says, or ignored for a reason
+# its rule holds, and each crate and package built by a step
+# (scripts/reach.py; docs/CHECKS.md, "What the gate reaches").
+step "reach"            python3 scripts/reach.py
 # Every JavaScript file but what is vendored or recorded, as .oxlintrc.json
 # says, by oxlint as web/package.json pins it: a page that does not parse
 # fails here in a second, not minutes on as a browser's timeout (keys-names:
@@ -168,8 +172,8 @@ step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
-# a whole run's verdict on its commit).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_verdicts
+# what the gate reaches; a whole run's verdict on its commit).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi

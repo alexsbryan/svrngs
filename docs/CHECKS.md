@@ -24,6 +24,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | A new container behind a Mac's Podman forwarder, held | `podman forwarder` in `scripts/check.sh` | A Mac with Podman's machine running, and busybox, which Podman pulls; could-not-judge on Linux and on a Mac with no machine running. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
+| What each ignored test is run by, and every crate built | `python3 scripts/reach.py` (check.sh `reach`) | The tree's files and check.sh's steps alone |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
@@ -92,9 +93,38 @@ instrument changes are held to all their consumers. The whole gate remains the g
 A behaviour watched wrong and not yet fixed keeps its test, asserting what
 is right, run and said, never passed: a Node law as node:test's `todo`
 (its failure fails no run, and node prints it under `todo`), a Rust test
-`#[ignore]`d with "known failure" in its reason and its `docs/seams.tsv`
-row `ignored`, run by name with `--ignored`. The fix's commit drops the
-mark.
+`#[ignore]`d with a reason opening "known failure" and its `docs/seams.tsv`
+row `ignored`, which `reach` says on every run, run by name with
+`--ignored`. The fix's commit drops the mark.
+
+### What the gate reaches
+
+A test nothing runs, and a crate nothing builds, fail unseen: V1.18.0
+shipped with ignored tests no step ran and a crate of its own three
+changes had broken (e1ce2353). The cheap step `reach`
+(`scripts/reach.py`) holds both:
+
+- each `#[ignore]` in a tracked `.rs` file gives a reason opening as a row
+  of its `WHY` does, the one closed set of why a test is ignored, and that
+  row's rule holds. *Run by name by scripts/check.sh*: a step, or a file a
+  step runs, names it, with `--ignored`. *A process of its own*: a test of
+  its crate starts it by its quoted name. *Run by demo/runs/…*: that
+  recorded run's driver exists and names it. *Beside \`test\`*: a long run
+  of what a test the gate runs claims. *An instrument* and *fixture
+  generator*: readings and files, no claim. *Known failure*: above. A
+  reason that says "by hand" is refused: what needs Linux runs by name in
+  a step of the gate image's, and what needs a Mac's Podman in `podman
+  forwarder`.
+- each `Cargo.toml` and `package.json`, but under `vendor/` or
+  `node_modules/`, is a member of the workspace or in a folder a step
+  names, in its command or a file it runs, which builds it: `phone
+  tunnel` and `phone dialer` (`cargo check --locked`, each in a target of
+  its own under `target/`), `canon's page` (`apps/canon/build.sh --check`)
+  and `doc bundle` (`apps/doc/bundle/build.sh --check`, the vendored bytes
+  held to what the pins build).
+
+The touched tier reaches such a step from a file in the folder it builds,
+and the tunnel's from svrngs-node, which it builds on.
 
 ### Times are readings
 

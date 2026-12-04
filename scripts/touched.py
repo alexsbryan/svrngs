@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 QUIET = ("docs/", "ralph/", "demo/runs/", ".githooks/")
 # The catalog owns all Node tiers; the seek instrument is shared across crates.
 EVERYTHING = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "scripts/check.sh", "scripts/schedule.py", "scripts/touched.py", "web/tests/run.mjs", "crates/svrngs-node/tests/browser/load.rs"}
-# A step of check.sh: its name and its command.
+# A step of check.sh: its name and its command (scripts/reach.py reads them so too).
 STEP = r'^(?:.*then )?step "([^"]+)"\s+(.*)$'
 
 
