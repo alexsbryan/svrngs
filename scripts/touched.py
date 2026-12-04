@@ -37,6 +37,8 @@ ROOT = Path(__file__).resolve().parent.parent
 QUIET = ("docs/", "ralph/", "demo/runs/", ".githooks/")
 # The catalog owns all Node tiers; the seek instrument is shared across crates.
 EVERYTHING = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "scripts/check.sh", "scripts/schedule.py", "scripts/touched.py", "web/tests/run.mjs", "crates/svrngs-node/tests/browser/load.rs"}
+# A step of check.sh: its name and its command.
+STEP = r'^(?:.*then )?step "([^"]+)"\s+(.*)$'
 
 
 def run(*cmd):
@@ -71,8 +73,7 @@ def main(base, given=None):
             body = "".join(text(f) for f in [Path(t["src_path"]), *own.glob("**/*"), *shared])
             bins[(p["name"], t["name"])] = (own.relative_to(ROOT).as_posix(), body, t["test"])
     check = (ROOT / "scripts/check.sh").read_text()
-    every = r'^(?:.*then )?step "([^"]+)"\s+(.*)$'
-    steps = dict(re.findall(every, check[check.index('"${1:-}" = --fast'):], re.M))  # the slow ones
+    steps = dict(re.findall(STEP,check[check.index('"${1:-}" = --fast'):], re.M))  # the slow ones
     wasm = {f"web/{p}".replace("web/../", "") for p in re.findall(r'path = "([^"]+)"', text(ROOT / "web/Cargo.toml"))}
     wasm |= {f"web/src/{p}".replace("web/src/../../", "") for f in (ROOT / "web/src").glob("*.rs") for p in re.findall(r'#\[path = "([^"]+)"\]', text(f))}
     # What the pages' types check (scripts/types.mjs): the two jsconfigs' includes.
@@ -152,7 +153,7 @@ def main(base, given=None):
         named = {b for b, (_, body, _) in bins.items() if name in body}
         if any(name in tests[d] for d in catalogs["integration"]):
             named.add("page integration")
-        named |= {s for s, cmd in re.findall(every, check, re.M) if f in cmd or (name == "apps" and s == "app laws")}
+        named |= {s for s, cmd in re.findall(STEP, check, re.M) if f in cmd or (name == "apps" and s == "app laws")}
         if not named and not any(fnmatch.fnmatch(f, g) for g in typed):
             reach([*bins, *steps], f, "nothing places it, so every step")
             break
