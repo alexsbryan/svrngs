@@ -666,8 +666,9 @@ pub fn mine() -> Result<u32, &'static str> {
 
 /// A Mac's share port: this account's `raw` sockets on it by their
 /// generation counts in this boot, each with the processes holding it, and
-/// for a TCP connection the process holding its server end and its parents
-/// ([`mac::scan`], [`mac::up`]); a UDP port as [`datagrams`] reads it.
+/// for a TCP connection the process holding its server end that every other
+/// holding it descends from, and its parents ([`mac::scan`], [`mac::up`],
+/// [`one_program`]); a UDP port as [`datagrams`] reads it.
 #[cfg(target_os = "macos")]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let me = mine().map_err(Unread::Failed)?;
@@ -695,19 +696,40 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
         sockets: scan.on.iter().map(socket).collect(),
         unlisted: false,
     };
-    let up = scan
+    let holders: Vec<_> = scan
         .took
-        .first()
-        .filter(|_| scan.took.len() == 1)
-        .map_or_else(Vec::new, |pid| mac::up(pid.unsigned_abs()));
-    let lineage: Vec<Process> = up.into_iter().map(|(pid, start, _)| (pid, start)).collect();
-    match (conn, lineage) {
+        .iter()
+        .map(|pid| mac::up(pid.unsigned_abs()))
+        .collect();
+    let took =
+        one_program(&holders).map(|up| up.iter().map(|&(pid, start, _)| (pid, start)).collect());
+    tracing::debug!(target: "uid", port, ?holders, ?took, "uid: each process holding the door's connection with its parents, and the one every other descends from, or none");
+    match (conn, took) {
         (None, _) => Ok((read, Took::Datagram)),
-        (Some(_), took) if !took.is_empty() => Ok((read, Took::Lineage(took))),
-        (Some(_), _) => Err(Unread::Failed(
+        (Some(_), Some(took)) => Ok((read, Took::Lineage(took))),
+        (Some(_), None) => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",
         )),
     }
+}
+
+/// Of the processes holding the door's connection, each read with its
+/// parents, holder first (`holders`), the one every other descends from,
+/// with its parents: what took the connection, as a lone holder is. A Mac
+/// has no `accept4`, so a connection is accepted and then made
+/// close-on-exec (mio 1.2.0 `src/sys/unix/tcp.rs:108-116`), and a program
+/// that starts another between the two, from any thread, hands it the
+/// connection for its life; a server that forks a handler holds it beside
+/// the handler until it closes its own. Each second holder is the
+/// program's own, as a process it started that takes a connection alone is
+/// ([`binding::check`] reads the taker's parents), and every holder
+/// descends from the one given, so each would be carried alone. None when
+/// none was read, one's parents can't be read, or none is an ancestor of
+/// every other: a process not of the program, handed it, is never carried.
+#[cfg(any(target_os = "macos", test))]
+fn one_program<P: PartialEq>(holders: &[Vec<P>]) -> Option<&Vec<P>> {
+    let under = |first| holders.iter().all(|h| h.contains(first));
+    holders.iter().find(|up| up.first().is_some_and(under))
 }
 
 /// [`mac::scan`]'s answer, or why the port can't be judged.
@@ -923,7 +945,9 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     let end = |r: &win::Row| r.local.port() == port && r.peer.is_some_and(|p| same(p, conn.local));
     let found = waited(|| Ok(rows(true)?.into_iter().find(end))).map_err(Unread::Failed)?;
     let found = found.ok_or(Unread::Failed("the connection's server end isn't listed"))?;
-    match up(found.pid) {
+    let took = up(found.pid);
+    tracing::debug!(target: "uid", ?found, ?took, "uid: the process holding the door's connection, with its parents, while each is this account's");
+    match took {
         took if !took.is_empty() => Ok((read, Took::Lineage(took))),
         _ => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",

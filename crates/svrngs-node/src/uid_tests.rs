@@ -424,9 +424,12 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
 /// listener and prints `took`; `relisten` a listener that, sent `!` on a
 /// connection it accepts, closes its listener and listens again on the
 /// same port; `prefork` a listener a child accepts on, as a prefork server's
-/// workers do; on the port its second argument names, else
-/// any. It prints its port and its child's pid (0 for none), and keeps each
-/// connection it accepts.
+/// workers do; `forked` a listener that forks a child with each connection
+/// it accepts, both holding it, the child writing `!` on it; `passed` one
+/// that hands each, keeping its own, to a process it started and let go of,
+/// so not its descendant, which writes `!` on it; on the port its second
+/// argument names, else any. It prints its port and its child's pid (0 for
+/// none), and keeps each connection it accepts.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 const SERVE: &str = r#"
 import os, socket, subprocess, sys, time
@@ -506,12 +509,30 @@ elif how == "prefork":
     child = os.fork()
     while child == 0:
         taken = s.accept()
+elif how == "passed":
+    near, far = socket.socketpair()
+    if os.fork() == 0:
+        if os.fork() == 0:
+            s.close()
+            far.send(b"1")
+            while True:
+                _, fds, _, _ = socket.recv_fds(far, 1, 1)
+                os.write(fds[0], b"!")
+        os._exit(0)
+    os.wait()
+    near.recv(1)
 print(bound, child, flush=True)
 kept = []
 while True:
     if udp or how == "prefork":
         time.sleep(60)
     kept.append(s.accept())
+    if how == "forked" and os.fork() == 0:
+        kept[-1][0].send(b"!")
+        time.sleep(60)
+        os._exit(0)
+    if how == "passed":
+        socket.send_fds(near, [b"x"], [kept[-1][0].fileno()])
     if how == "relisten":
         kept[-1][0].settimeout(1)
         try:
@@ -719,6 +740,67 @@ fn a_connection_handed_to_a_process_its_program_started_is_carried() {
     let (read, took) = port(Raw::Tcp, handoff.1, Some(conn)).expect("the port reads");
     let checked = binding::check(Some(&approved), &read, &took);
     assert_eq!(checked, Ok(()), "{took:?}");
+}
+
+/// **What took a connection is the one holder every other descends from**
+/// (uid.rs `one_program`), each read with its parents, holder first: one
+/// alone is itself; one with a process it started holding it too, the one;
+/// with one not its descendant, none, as with siblings neither of which is
+/// the other's, or one whose parents can't be read, or none. Planted, each
+/// watched failing: one holder alone taken (the rule before, "with its
+/// fork" none); the first holder taken (the fork's own lineage).
+#[test]
+fn what_took_a_connection_is_the_holder_every_other_descends_from() {
+    let (server, forked, other) = (vec![2, 1], vec![3, 2, 1], vec![4, 1]);
+    assert_eq!(one_program(&[server.clone()]), Some(&server), "alone");
+    let both = [forked.clone(), server.clone()];
+    assert_eq!(one_program(&both), Some(&server), "with its fork");
+    assert_eq!(one_program(&[server.clone(), other]), None, "another's");
+    assert_eq!(one_program(&[forked, vec![5, 2, 1]]), None, "siblings");
+    assert_eq!(one_program(&[server, vec![]]), None, "one unread");
+    assert_eq!(one_program::<u32>(&[]), None, "none");
+}
+
+/// **A connection the approved program and its fork both hold is carried;
+/// one it hands a process not its descendant is not** (uid.rs
+/// `one_program`): a Mac reads every process of this account holding the
+/// door's connection. A server that forks with each connection holds it
+/// beside the fork; a program that starts another between its accept and
+/// its close-on-exec (mio's on a Mac) hands it that one for its life (the
+/// browser suite's door read two holders and refused, 2026-12-04). The
+/// connection is read once the second holder has written on it, so both
+/// hold it; the fork's is carried as its parent's, the handed one's said
+/// unread, as before. Planted, each watched failing: one holder alone taken
+/// (the fork's read "no single program", as the browser suite's was); the
+/// first holder by pid taken (the handed one's carried).
+#[cfg(target_os = "macos")]
+#[test]
+fn a_connection_the_program_s_fork_holds_too_is_carried_and_another_s_not() {
+    use std::io::Read as _;
+    let read = |how| {
+        let at = Serving::new(how, None);
+        let approved = approved(Raw::Tcp, &at, Some(at.pid())).unwrap();
+        let mut dialled = std::net::TcpStream::connect(("127.0.0.1", at.1)).unwrap();
+        let conn = Conn {
+            local: dialled.local_addr().unwrap(),
+            peer: dialled.peer_addr().unwrap(),
+        };
+        dialled
+            .read_exact(&mut [0; 1])
+            .expect("the second holder has it");
+        let read = port(Raw::Tcp, at.1, Some(conn));
+        (read, approved, at.pid())
+    };
+    let (forked, approved, server) = read("forked");
+    let (now, took) = forked.expect("its fork's holding read");
+    assert!(
+        matches!(&took, Took::Lineage(up) if up[0] == server),
+        "{took:?}"
+    );
+    assert_eq!(binding::check(Some(&approved), &now, &took), Ok(()));
+    let (passed, ..) = read("passed");
+    let unread = "no single program of this account can be read taking the connection";
+    assert_eq!(passed.map(|_| ()), Err(Unread::Failed(unread)));
 }
 
 /// **A listener the approved process makes again on the port is held, and
