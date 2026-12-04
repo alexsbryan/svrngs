@@ -117,9 +117,15 @@ type Held = (Read, BTreeMap<u32, u32>, Vec<(u64, Answer)>, bool);
 /// until its listener accepts it, and Linux's server end is listed once its
 /// handshake ends. A server that accepts at once was found by the first
 /// scan 29 times in 30, and the 30th within 3.7 ms (2026-11-18, `python3 -m
-/// http.server`); this is some 25 times that, short beside the 10 s a
-/// request through the door may take.
-pub const ACCEPT_WITHIN: std::time::Duration = std::time::Duration::from_millis(100);
+/// http.server`). 100 ms was too little for a server busy a moment: on a
+/// Mac loaded by the whole check, a stand-in still answering its last
+/// connection accepted the door's after it, and the door held a lend its
+/// lender had approved (share.rs
+/// `share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with`,
+/// 2026-12-04). Found, it is said at once; only an end no program of this
+/// account takes waits it all, short beside the 10 s a request through the
+/// door may take.
+pub const ACCEPT_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The uid holding the socket at the far end of the TCP connection `conn`,
 /// its `peer`'s, read now and never kept, or why it can't be told
