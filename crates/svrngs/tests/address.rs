@@ -504,7 +504,12 @@ fn not_svrngs_holding(
     answer: &str,
     lock: Option<&Path>,
 ) -> (Child, u16, BufReader<std::process::ChildStdout>) {
-    let script = "import os, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nif held and os.name == 'nt':\n    import msvcrt; msvcrt.locking(held.fileno(), msvcrt.LK_LOCK, 1)\nelif held:\n    import fcntl; fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    c.close()";
+    // Stopped by a plain kill (SIGTERM, as a restart stub stops it), it
+    // says what the connection it is on was sent first: killed while it
+    // waited to say it, the record was lost under load (the plant of
+    // 6af20226, a second's delay before its line, failed
+    // an_older_svrngs_is_restarted_once_then_asked).
+    let script = "import os, signal, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nif held and os.name == 'nt':\n    import msvcrt; msvcrt.locking(held.fileno(), msvcrt.LK_LOCK, 1)\nelif held:\n    import fcntl; fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\ngot = b''\ndef stopped(*_):\n    if got: print(len(got), got, flush=True)\n    os._exit(0)\nsignal.signal(signal.SIGTERM, stopped)\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    got = b''\n    c.close()";
     let (program, rest) = before.split_first().unwrap_or((&"python3", &[]));
     let mut child = Process::new(program)
         .args(rest)
