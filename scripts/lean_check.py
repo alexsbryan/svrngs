@@ -1689,10 +1689,17 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # so a note an earlier run left is never said as this run's verdict. The
 # look before it found nothing in check.sh or schedule.py that the code
 # does not need. Non-JavaScript 32,225 -> 32,226, the cap one past.
+# The operator's raise for the hybrid key exchange (2026-12-03, "Approved
+# the raise"): +100 in all code but JavaScript. A phone's page cannot build
+# aws-lc, so its X25519MLKEM768 group is a crate of our own, svrngs-kx (89
+# lines over ring and RustCrypto's ml-kem), beside the node's provider, the
+# command's and the page's wiring and each end's trace (+20). The pass
+# before it cut 9 (RelayConfig's default, which only two tests asked). The
+# cap one past.
 BUDGET = {
     "crates/svrngs-core": 3526,
 
-    ".": 32227,
+    ".": 32327,
 
     "js": 9244,
 
