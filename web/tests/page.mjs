@@ -177,6 +177,14 @@ export const proxied = () =>
       [a, b].forEach((s) => s.on('error', () => (a.destroy(), b.destroy())))
     );
     const proxy = http.createServer((req, res) => {
+      // A browser asks a proxy in absolute form, http://host/path. Anything
+      // else at this loopback port is another program's stray request: a
+      // `GET /ping` threw here and ended a whole journey's Node, the Mac's
+      // whole check at aee8e764, 2026-12-04. It is answered 400 and said.
+      if (!URL.canParse(req.url)) {
+        console.error(`page.mjs: the proxy was asked ${req.method} ${req.url}, not a URL: 400`);
+        return res.writeHead(400).end();
+      }
       const to = new URL(req.url);
       const sent = http.request(
         {
