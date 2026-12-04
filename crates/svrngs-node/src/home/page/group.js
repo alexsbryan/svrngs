@@ -10,7 +10,7 @@
 import { html } from '../ui/view.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { unasked } from './group-reading.js?v=__VERSION__';
-import { GroupPlaces } from './grouped.js?v=__VERSION__';
+import { GroupPlaces, withTips } from './grouped.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Lend, Named, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
 /** @import { Visitor } from '../ui/visitors.js?v=__VERSION__' */
@@ -205,10 +205,10 @@ export function Group({ g: group, notice, ...props }) {
   const made = group.made && html`<small> (${whose(group.made)})</small>`;
   return html`
     <section id=${`group-${group.id}`} data-colour=${colour(group.id)} hidden=${props.hidden}>
-      <${props.grouped ? 'h1' : 'h2'}>${heading}${made}<//>
+      <${props.grouped ? 'h1' : 'h2'}>${props.grouped && html`<span class="kind">Group</span>`}${heading}${made}<//>
       ${notice}
       ${below(group, name, props)}
-      ${group.fallback && html`<details class="said"><summary>Connection details</summary><p>${BACKUP[group.fallback](name)}</p></details>`}
+      ${group.fallback && html`<details class="said"><summary>Connection details</summary><p>${withTips(BACKUP[group.fallback](name))}</p></details>`}
     </section>
   `;
 }

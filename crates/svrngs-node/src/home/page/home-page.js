@@ -8,7 +8,8 @@ import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
 import { day } from '../question.js?v=__VERSION__';
 import { Group } from './group.js?v=__VERSION__';
 import { Folder } from './group-folder.js?v=__VERSION__';
-import { ArrivalLinks, Choices, Notice, exposes } from './grouped.js?v=__VERSION__';
+import * as direct from './direct.js?v=__VERSION__';
+import { ArrivalLinks, Choices, Notice, exposes, withTips } from './grouped.js?v=__VERSION__';
 /** @import { Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Group as Held } from './group.js?v=__VERSION__' */
 /** @import { Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
@@ -20,6 +21,15 @@ const PLACES = ['acts', 'left', 'borrowed', 'open', 'join', 'make', 'running', '
 // `running` is not a member place: Stop and Start are there before a
 // group (running-here.js `Running`; its group-free test in home.test.mjs).
 const MEMBERS = ['acts', 'open', 'lent'];
+// Outcomes of the connection check button, rendered beside it in #connection.
+const CONNECTION_SAID = new Set([
+  'stayed',
+  'stayed-own',
+  'moved',
+  'moved-public',
+  'backup',
+  'nowhere',
+]);
 
 /** @type {Record<State['at']['said'], (q: Said, u: string, grouped: boolean) => string>} */
 const SAID = {
@@ -117,14 +127,28 @@ function Arrival({ state }) {
   `;
 }
 
-// The page's address, drawn last, once no feature's file `holds` it while it
-// reads: a driver reads the whole page once it is there (web/tests/home.mjs
-// `all`). A names `/` though it is `/?ui=a`.
-/** @param {{ s: State, held: boolean }} props */
-const Foot = ({ s: state, held }) => html`
-  <${Connection} />
+// The page's connection settings and address, drawn last, once no feature's
+// file `holds` it while it reads: a driver reads the whole page once it is
+// there (web/tests/home.mjs `all`). A names `/` though it is `/?ui=a`.
+/** @param {{ s: State, held: boolean, said: string, member: boolean }} props */
+const Foot = ({ s: state, held, said, member }) => html`
+  <section id="connection">
+    ${
+      state.grouped &&
+      html`<h2>Connection</h2><p class="hint">How this computer reaches your groups and handles local WiFi traffic.</p>`
+    }
+    ${member && direct.part()}
+    <${Connection} />
+    ${said !== '' && html`<p class="said" role="status">${withTips(said)}</p>`}
+  </section>
   ${!held && html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`}
 `;
+
+/** @param {State} state */
+const splitSaid = (state) => {
+  const said = saidOnce(state);
+  return CONNECTION_SAID.has(state.at.said) ? ['', said] : [said, ''];
+};
 
 /** @param {HomeProps} props */
 export function Home({ store, flows, places }) {
@@ -148,7 +172,7 @@ export function Home({ store, flows, places }) {
   // section again: its reads, then the section's own, began anew, and its
   // places were gone until read again (web/tests/pages/home.test.mjs,
   // house kept as a group is made).
-  const said = saidOnce(state);
+  const [topSaid, connSaid] = splitSaid(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
   const sections = groups
@@ -182,12 +206,12 @@ export function Home({ store, flows, places }) {
   const held = Object.values(flows).some((flow) => flow.holds?.(state));
   return html`
     ${update}
-    ${said !== '' && html`<p>${said}</p>`}
-    ${share !== '' && html`<p>${share}</p>`}
+    ${topSaid !== '' && html`<p>${topSaid}</p>`}
+    ${share !== '' && html`<p>${withTips(share)}</p>`}
     ${state.at.groups === 'rereading' && html`<p class="said">Reading your groups…</p>`}
     <${Choices} s=${state} />
     ${sections}
     ${after}
-    ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} />`}
+    ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} said=${connSaid} member=${member} />`}
   `;
 }

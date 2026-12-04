@@ -41,7 +41,7 @@ export const holds = (state) => /** @type {Groups} */ (state.groups).length > 0 
 function LendingPlace({ s: state, home }) {
   const groups = /** @type {Choice[]} */ (state.groups);
   return html`
-    <${Lending} round=${state.round} groups=${groups} home=${home} told=${state.lentRead} />
+    <${Lending} round=${state.round} groups=${groups} home=${home} told=${state.lentRead} grouped=${state.grouped} />
   `;
 }
 

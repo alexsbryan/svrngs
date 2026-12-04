@@ -18,10 +18,11 @@ import { Lent } from './lent-row.js?v=__VERSION__';
  * @property {Choice[]} groups
  * @property {HOME.PlaceProps['home']} home
  * @property {boolean | undefined} told
+ * @property {boolean} [grouped]
  */
 
 /** @param {LendingProps} props */
-export function Lending({ round, groups, home, told }) {
+export function Lending({ round, groups, home, told, grouped }) {
   const [state, send] = useMachine(() => machine('LENDING', LENDING, { at: { lent: 'reading' } }));
   useEffect(() => {
     send({ type: 'read' });
@@ -50,6 +51,11 @@ export function Lending({ round, groups, home, told }) {
     state.lent &&
     html`
       ${!state.lent.length && html`<p>You lend nothing yet.</p>`}
+      ${
+        grouped &&
+        !state.lent.length &&
+        html`<p class="hint">To lend an app, start it on this computer, then click “Look for programs running on this computer” under Already running here above.</p>`
+      }
       <ul>${rows}</ul>
     `;
   const body =

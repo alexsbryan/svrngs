@@ -460,7 +460,7 @@ try {
   await page.getByRole('button', { name: 'Check the connection now', exact: true }).click();
   await page.waitForURL(`${origin}/?view=computer`);
   await page
-    .locator('#home > p')
+    .locator('#connection p')
     .getByText(/^The public way (answers|did not answer)/)
     .waitFor();
   await page.locator('#home p.address').waitFor();

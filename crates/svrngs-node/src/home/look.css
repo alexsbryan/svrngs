@@ -4,265 +4,190 @@
    (scripts/build-web.sh, beside question.js). Neither page runs an inline
    style; the home page's policy forbids one.
 
-   Its one rule: nothing imitates anything else. A page brings what a browser
-   does best: the system's own fonts and colours, its own elements, plain
-   rules. Warmth is colour, by the names the browser already knows. It styles
-   the elements the pages already make, so a page needs no class to wear it. */
+   System fonts, native light/dark tokens, plain HTML elements, zero external
+   assets. It styles the elements the pages already make, so a page needs no
+   extra markup to wear it. */
 
 :root {
-  /* The browser's own colours, which follow the person's light or dark setting. */
-  color-scheme: light dark;
-  --paper: Canvas;
-  --ink: CanvasText;
-  --link: LinkText;
-  --visited: VisitedText;
-  /* Warmth: named colours, each read in black, in either setting. */
-  --band: salmon;
-  --lit: yellow;
-  --warn: tomato;
-  --on-colour: black;
-  --rule: 3px solid var(--ink);
-  --hair: 1px solid var(--ink);
-  --face: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark; --paper: light-dark(#f6f7f9, #0d1016); --surface: light-dark(#fff, #151a23); --ink: light-dark(#141923, #eef1f6); --muted: light-dark(#525e73, #98a4b8);
+  --border: light-dark(#d8dfe9, #252e3e); --border-strong: light-dark(#b4bfcf, #39465d); --hover: color-mix(in srgb, var(--ink) 7%, var(--surface)); --subtle: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  --link: light-dark(#1c5ed6, #7aa8ff); --visited: light-dark(#4d47b8, #a59cff); --accent: light-dark(#1c5ed6, #4c82f7); --accent-hover: light-dark(#174eb4, #6495ff);
+  --on: light-dark(#12985d, #34d38b); --on-text: light-dark(#0f5c39, #9be8c1); --warn: light-dark(#b4232c, #f7a6ad); --lit-tone: light-dark(#8a6500, #f5d87d);
+  --lit: yellow; --on-colour: #111318; --rule: 2px solid var(--border-strong); --hair: 1px solid var(--border); --r: 10px; --rs: 7px;
+  --face: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* What a page hides stays hidden, whatever display a rule here gives it. */
 [hidden] { display: none !important; }
+p[role="status"]:empty, p.bad:empty, pre:empty { display: none; }
+*, *::before, *::after { box-sizing: border-box; }
+body { max-width: 62rem; margin: 0 auto; padding: 0 1.25rem 4rem; background: var(--paper); color: var(--ink); font: 0.97rem/1.5 var(--face); }
 
-body { max-width: 64rem; margin: 0 auto; padding: 0 1rem 3rem; background: var(--paper); color: var(--ink); font: 1rem/1.45 var(--face); }
+h1 { margin: 1.5rem 0 1rem; padding: 0.95rem 1.2rem; border: var(--hair); border-left: 4px solid var(--accent); border-radius: var(--r); background: var(--surface); font-size: clamp(1.6rem, 3.5vw, 2.2rem); font-weight: 750; line-height: 1.15; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+h2 { margin: 0 0 0.65rem; font-size: 1.2rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+h3 { margin: 1.1rem 0 0.45rem; font-size: 1rem; font-weight: 650; line-height: 1.3; }
+section { border-top: var(--hair); padding: 1.3rem 0; } p { max-width: 72ch; margin: 0.5rem 0; }
+a { color: var(--link); text-underline-offset: 0.18em; text-decoration-thickness: 1px; } a:visited { color: var(--visited); } a:hover { text-decoration: underline; }
+:focus-visible, div.index > ul > li:has(:target) { outline: 2px solid var(--link); outline-offset: 2px; }
 
-/* The page's name, in a band of colour. */
-h1 { margin: 1.5rem 0; padding: 1.25rem 1.25rem 1rem; border: var(--rule); background: var(--band); color: var(--on-colour); font-size: clamp(2rem, 7vw, 5.5rem); font-weight: 900; line-height: 0.9; letter-spacing: -0.045em; overflow-wrap: anywhere; }
-h2 { margin: 0 0 0.5rem; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
-section { border-top: var(--rule); padding: 1rem 0 1.25rem; }
-p { max-width: 72ch; }
+button { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.45rem 0.9rem; border: 1px solid var(--border-strong); border-radius: var(--rs); background: var(--surface); color: var(--ink); font: 550 0.9rem/1.3 var(--face); cursor: pointer; transition: background-color 0.12s, border-color 0.12s; }
+button:hover:not(:disabled) { background: var(--hover); border-color: var(--muted); } button:disabled, button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+form button:not([type="button"]), .publication > p:last-child button:first-child { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+form button:not([type="button"]):hover:not(:disabled), .publication > p:last-child button:first-child:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
-a { color: var(--link); }
-a:visited { color: var(--visited); }
-/* Yellow means "do this", a form's own button, below, and one thing more:
-   the door's doorbell, a person whose computer is on, lit as a window is
-   when someone is home. So a hover is drawn in the page's ink, never lit. */
-a:hover, button:hover { background: var(--ink); color: var(--paper); }
-/* The focus, and the cell a person's popover sent the page to (`:target`). */
-:focus-visible, div.index > ul > li:has(:target) { outline: 3px solid var(--link); outline-offset: 2px; }
+input:not([type="checkbox"]) { min-width: 14ch; max-width: 100%; margin: 0.2rem 0.5rem 0.25rem 0; padding: 0.45rem 0.7rem; border: 1px solid var(--border-strong); border-radius: var(--rs); background: var(--surface); color: var(--ink); font: inherit; }
+input[type="checkbox"] { accent-color: var(--accent); } fieldset { margin: 0.5rem 0; padding: 0; border: 0; }
+legend { max-width: 72ch; padding: 0; margin-bottom: 0.35rem; color: var(--muted); } label { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-weight: 550; }
 
-button { margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.35rem 0.8rem; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
-/* A form's own button is the one to press. */
-form button:not([type="button"]) { background: var(--lit); color: var(--on-colour); }
-/* A field is a box to type in, said as plainly as a button. A tick box is
-   none: drawn 12ch wide, its tick sat centered a column from its words. */
-input:not([type="checkbox"]) { min-width: 12ch; margin: 0 0.5rem 0.25rem 0.25rem; padding: 0.35rem 0.5rem; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
-/* A group of boxes under the sentence that says what ticking them does (ui/shelf.js): no frame, the sentence as wide as a paragraph. */
-fieldset { margin: 0; padding: 0; border: 0; }
-legend { max-width: 72ch; padding: 0; }
-/* A label wraps as one piece with the field it names. */
-label { display: inline-block; font-weight: 600; }
+/* `list-style-type: ""` preserves Safari VoiceOver list semantics. */
+ul { margin: 0.5rem 0; padding: 0; list-style-type: ""; } ul:not(:empty) { border-top: var(--hair); }
+ul + ul { margin-top: -0.5rem; border-top: 0; } li { padding: 0.55rem 0; border-bottom: var(--hair); }
 
-/* A list is rows between rules; two lists in a row share the rule between them. */
-/* No marker, as `list-style-type: ""`, not `none`: Safari tells VoiceOver
-   that a list styled `none` is no list, and these are lists. */
-ul { margin: 0.5rem 0; padding: 0; list-style-type: ""; }
-ul:not(:empty) { border-top: var(--hair); }
-ul + ul { margin-top: -0.5rem; border-top: 0; }
-li { padding: 0.5rem 0; border-bottom: var(--hair); }
+code, pre, kbd, .said, .folder, .address { font-family: var(--mono); } .said { color: var(--muted); font-size: 0.88rem; }
+code { padding: 0.1em 0.35em; border-radius: 5px; background: var(--subtle); font-size: 0.88em; overflow-wrap: anywhere; }
+pre { padding: 0.85rem 1rem; border: var(--hair); border-radius: var(--rs); background: var(--surface); white-space: pre-wrap; word-break: break-word; font-size: 0.88rem; }
+blockquote { margin: 1rem 0; padding: 0.65rem 1rem; border-left: 3px solid var(--accent); border-radius: 0 var(--rs) var(--rs) 0; background: var(--surface); font-size: 1.05rem; font-style: italic; }
+details > summary { font-weight: 600; cursor: pointer; } summary > h2 { display: inline; font-size: 1.08rem; }
 
-/* svrngs's own words, as a machine says them: where a thing is, what is being read, a line to type. */
-code, pre, kbd, .said, .folder, .address { font-family: var(--mono); }
-code { font-size: 0.92em; overflow-wrap: anywhere; }
-pre { padding: 0.75rem; border: var(--rule); white-space: pre-wrap; word-break: break-word; }
-pre:empty { display: none; }
+/* A group's colour, derived from its id (home.js `section`). */
+section[data-colour="0"] { --group: #e86b5e; } section[data-colour="1"] { --group: #e0b224; } section[data-colour="2"] { --group: #35c47c; } section[data-colour="3"] { --group: #4ea8de; }
+section[data-colour="4"] { --group: #c07ae0; } section[data-colour="5"] { --group: #eb8a3e; } section[data-colour="6"] { --group: #39c6b4; } section[data-colour="7"] { --group: #e474a5; }
+section[data-colour="8"] { --group: #c2b955; } section[data-colour="9"] { --group: #e88463; } section[data-colour="10"] { --group: #6cc97e; } section[data-colour="11"] { --group: #60b5f0; }
+section[data-colour] > h2, body.layout-b section[data-colour] > h1 { padding: 0.85rem 1.15rem; border: var(--hair); border-left: 4px solid var(--group); border-radius: var(--r); background: color-mix(in srgb, var(--group) 12%, var(--surface)); color: var(--ink); }
+:is(h1, h2) small { font-size: 0.9rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 
-/* A person's own words, quoted: the lender's, when an app asks. */
-blockquote { margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.5rem solid var(--ink); font-size: 1.25rem; font-style: italic; }
+/* Shared card surface for door, shared apps, group list, and collapsible sections. */
+ul.door, div.index > ul { display: grid; gap: 0.6rem; border: 0; }
+ul.door > li, div.index > ul > li, .group-list li, .group-place { border: var(--hair); border-radius: var(--r); background: var(--surface); transition: border-color 0.12s, background-color 0.12s; }
+div.index > ul > li:hover, .group-list li:hover, body:not(.screen) #home ul.door > li:has(> button):hover { border-color: var(--border-strong); background: var(--hover); }
 
-details > summary { font-weight: 700; cursor: pointer; }
-/* A heading folded under its own summary ("What acts as you"), on its line. */
-summary > h2 { display: inline; }
+/* The door: each person a card; words always say their status alongside colour. */
+ul.door { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); }
+ul.door > li { padding: 0.6rem 0.8rem; font-weight: 650; overflow-wrap: anywhere; }
+ul.door > li > small { display: block; margin-top: 0.15rem; font-size: 0.8rem; font-weight: 450; color: var(--muted); }
+ul.door > li.on { border-color: color-mix(in srgb, var(--on) 45%, var(--border)); background: color-mix(in srgb, var(--on) 10%, var(--surface)); }
+ul.door > li.on > small { color: var(--on-text); }
+body:not(.screen) ul.door > li.on > small::before { content: ""; display: inline-block; width: 0.48rem; height: 0.48rem; margin-right: 0.4rem; border-radius: 50%; background: var(--on); vertical-align: 0.05em; }
+body:not(.screen) #home ul.door > li.on:has(> button):hover { border-color: var(--on); background: color-mix(in srgb, var(--on) 16%, var(--surface)); }
+ul.door > li.off { border-style: dashed; background: transparent; color: var(--muted); }
+ul.door > li.phone { border-style: dotted; border-color: var(--border-strong); background: var(--subtle); }
 
-/* A group's colour, derived from its id by the page (home.js `section`; the
-   operator, "Derived from the group"): no setting, nothing to choose. Each a
-   name the browser knows, read in black. */
-section[data-colour="0"] { --group: salmon; }
-section[data-colour="1"] { --group: gold; }
-section[data-colour="2"] { --group: lightgreen; }
-section[data-colour="3"] { --group: skyblue; }
-section[data-colour="4"] { --group: plum; }
-section[data-colour="5"] { --group: orange; }
-section[data-colour="6"] { --group: aquamarine; }
-section[data-colour="7"] { --group: pink; }
-section[data-colour="8"] { --group: khaki; }
-section[data-colour="9"] { --group: lightsalmon; }
-section[data-colour="10"] { --group: palegreen; }
-section[data-colour="11"] { --group: lightskyblue; }
-section[data-colour] > h2 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
-:is(h1, h2) small { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+/* Shared apps index cards. */
+div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); margin: 0 0 0.75rem; } div.index > ul + ul { margin-top: 0.6rem; }
+div.index > ul > li { padding: 0.85rem 1rem; font-weight: 600; overflow-wrap: anywhere; }
+div.index > ul > li > a[id^="at-"] { display: inline-block; color: var(--link); font-weight: 650; font-size: 0.98rem; text-decoration: none; }
+div.index > ul > li > a[id^="at-"]:hover { text-decoration: underline; }
+div.index > ul > li > span[id^="said-"] { display: block; margin-top: 0.2rem; color: var(--muted); font-size: 0.82rem; font-weight: 400; }
+div.index > ul > li > span[id^="said-"]:empty { display: none; }
+div.index > ul > li > span:not([id^="said-"]) { display: block; margin-top: 0.5rem; font-size: 0.84rem; font-weight: 400; color: var(--muted); }
+div.index > ul > li > :is(span, form) button { margin: 0; } div.index > ul > li > span button { padding: 0.25rem 0.7rem; font-size: 0.82rem; font-weight: 600; }
+div.index > p { margin: 1rem 0 0.45rem; color: var(--muted); font-size: 0.85rem; } div.index > p:first-child { margin-top: 0.15rem; }
+div.index > ul > li:has(form) { grid-column: 1 / -1; } div.index > ul > li > form { display: inline; font-weight: 400; }
 
-/* The door: each person a cell, a doorbell on a building's panel, lit while
-   their computer answers, drawn off when it did not, a phone's marked; the
-   words say each, not the colour. */
-ul.door, div.index > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; border: 0; }
-ul.door > li, div.index > ul > li { padding: 0.5rem; border: var(--hair); }
-ul.door > li { font-weight: 700; }
-ul.door > li > small { display: block; font-weight: 400; }
-ul.door > li.on { border: var(--rule); background: var(--lit); color: var(--on-colour); }
-ul.door > li.off { border-style: dashed; color: GrayText; }
-ul.door > li.phone { border-style: dotted; }
-/* On the home page's group a person is one line, the name with how they
-   stand beside it in the same small words, and a cell is narrower, so 28
-   people are four rows where they were six of two lines: who is here is
-   read at a glance, above what they share. The words still say each; a
-   long name or standing wraps inside its cell. The screen (`body.screen`)
-   keeps its big cells, and the phone's page, which has no `#home`, its own. */
-body:not(.screen) #home ul.door { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.35rem; }
-body:not(.screen) #home ul.door > li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
-body:not(.screen) #home ul.door > li > small { display: inline; }
-/* "did not answer" in the page's own ink: the system's gray on the page is
-   under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
-   words already say it. */
-body:not(.screen) #home ul.door > li.off { color: inherit; }
-
-/* The home page's index: what a group shares, in the door's cells, each
-   grid under the sentence true of everything in it. A grid fills the width
-   it has, so the same page holds eight things and eighty; a long name
-   breaks inside its cell, never widens the page. Two grids in a row keep
-   the gap between cells. */
-div.index > ul + ul { margin-top: 0; }
-div.index > ul > li { overflow-wrap: anywhere; }
-/* A cell's name is its one way in (lend-name.js), drawn heaviest. */
-div.index > ul > li > a[id^="at-"] { font-weight: 800; }
-div.index > ul > li > :is(span, form) button { margin: 0; }
-/* Forty things are a screen of cells, so a cell is as tight as the door's:
-   a line of words and little around it, its Play no taller than the line. */
-div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }
-div.index > ul > li { padding: 0.2rem 0.4rem; }
-div.index > ul > li > span button { padding: 0 0.6rem; }
-div.index > p { margin: 0.6rem 0 0.4rem; }
-/* The cell that asks a yes says more than a name, and may list what it
-   opens, each with a tick: it takes a row of its own, its button beside its
-   words. It is drawn last in its grid (index.js `place`), so no row before
-   it is left part empty, and cells are read and tabbed in the order drawn. */
-div.index > ul > li:has(form) { grid-column: 1 / -1; }
-div.index > ul > li > form { display: inline; }
-
-/* A table, the phone page's index: a rule under each row. */
-table { width: 100%; margin: 0.5rem 0; border-collapse: collapse; }
-th, td { padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: var(--hair); text-align: left; vertical-align: top; }
-thead th { border-bottom: var(--rule); }
-
-/* What went wrong, and what was just done (running-here.js `Found`, lent). */
-.bad { background: var(--warn); color: var(--on-colour); }
-.lit { border: var(--rule); background: var(--lit); color: var(--on-colour); }
-p.bad, p.lit { padding: 0.25rem 0.5rem; }
-p.bad:empty { display: none; }
-
-/* The group's page (web/index.html): its forms one field under another, and
-   each thing in its index (`tbody#lent`, web/page/lent-index.js) opened by a
-   button as wide as its cell. The home page's "What you lend" is a section
-   `#lent`, whose buttons this is not for. */
-form { display: grid; gap: 0.5rem; justify-items: start; }
+/* Tables, status banners, forms, and phone-page index (`tbody#lent`). */
+table { width: 100%; margin: 0.75rem 0; border-collapse: collapse; } thead th { border-bottom: var(--rule); color: var(--muted); font-size: 0.85rem; }
+th, td { padding: 0.55rem 0.65rem 0.55rem 0; border-bottom: var(--hair); text-align: left; vertical-align: top; }
+.bad { border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--rs); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); color: var(--warn); }
+.lit { border: 1px solid color-mix(in srgb, var(--lit-tone) 45%, var(--border)); border-radius: var(--rs); background: color-mix(in srgb, var(--lit-tone) 12%, var(--surface)); color: var(--lit-tone); }
+p.bad, p.lit { padding: 0.55rem 0.8rem; } form { display: grid; gap: 0.6rem; justify-items: start; }
 tbody#lent button { width: 100%; text-align: left; }
-#line { user-select: all; }
+#line { user-select: all; } #acts form { display: inline; } small.keep { display: block; font-family: var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 
-/* A group on a screen (home.js `screen`), read across a room: the group's
-   band across the top with its count, its door down the left two thirds,
-   what arrived since the screen opened down the last third, the legend
-   under both (the Draft 2 canvas's frames 8-10). Sized by the screen, so a
-   TV, a laptop and a projector each fill theirs. */
+/* A group on a screen (home.js `screen`), read across a room on a TV or projector. */
 body.screen { max-width: none; height: 100vh; margin: 0; padding: 0; overflow: hidden; font-size: 1.4vw; }
-body.screen #intro, body.screen #again { display: none; }
-body.screen main, body.screen section { height: 100%; }
+body.screen #intro, body.screen #again { display: none; } body.screen main, body.screen section { height: 100%; }
 body.screen section { display: grid; grid-template: "name count" auto "door since" minmax(0, 1fr) "foot foot" auto / 2fr 1fr; padding: 0; border: 0; }
-body.screen section > h2 { grid-area: name; margin: 0; padding: 1.4vw 2vw 1vw; border: 0; border-bottom: var(--rule); font-size: 5.5vw; line-height: 0.85; letter-spacing: -0.055em; }
-body.screen section > h2 small { font-size: 1.1vw; }
-body.screen section > p { grid-area: count; display: flex; align-items: flex-end; max-width: none; margin: 0; padding: 1.4vw 2vw 1.2vw; border-bottom: var(--rule); background: var(--group); color: var(--on-colour); font-family: var(--mono); font-size: 1.3vw; }
-body.screen section > div { grid-area: door; overflow: hidden; padding: 1.2vw 1.4vw; border-right: var(--rule); }
+body.screen section > h2 { grid-area: name; margin: 0; padding: 1.4vw 2vw 1vw; border: 0; border-radius: 0; border-bottom: 3px solid var(--ink); background: var(--group); color: var(--on-colour); font-size: 5.5vw; font-weight: 900; line-height: 0.85; letter-spacing: -0.055em; }
+body.screen section > h2 small { font-size: 1.1vw; color: var(--on-colour); }
+body.screen section > p { grid-area: count; display: flex; align-items: flex-end; max-width: none; margin: 0; padding: 1.4vw 2vw 1.2vw; border-bottom: 3px solid var(--ink); background: var(--group); color: var(--on-colour); font-family: var(--mono); font-size: 1.3vw; }
+body.screen section > div { grid-area: door; overflow: hidden; padding: 1.2vw 1.4vw; border-right: 3px solid var(--ink); }
 body.screen ul.door { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 7.4vw; gap: 0.6vw; margin: 0; }
-body.screen ul.door li { position: relative; overflow: hidden; padding: 0.5vw 0.6vw; border-width: 3px; font-size: 1.25vw; line-height: 1.2; }
+body.screen ul.door li { position: relative; overflow: hidden; padding: 0.5vw 0.6vw; border-width: 3px; border-radius: 0; font-size: 1.25vw; line-height: 1.2; }
+body.screen ul.door li.on { border-color: var(--ink); background: var(--lit); color: var(--on-colour); } body.screen ul.door li.on :is(a, small) { color: var(--on-colour); }
 body.screen ul.door li strong { display: block; margin-bottom: 0.3vw; font-size: 1.75vw; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
-body.screen ul.door li a { margin-right: 0.4vw; font-weight: 600; }
-body.screen ul.door li.on a { color: var(--on-colour); }
-body.screen ul.door li small { position: absolute; bottom: 0.5vw; left: 0.6vw; font-family: var(--mono); font-size: 0.85vw; }
-body.screen aside { grid-area: since; overflow: hidden; padding: 1.2vw 1.4vw; }
-body.screen aside h2 { margin: 0 0 0.3vw; font-size: 2.1vw; }
-body.screen aside > p, body.screen footer { font-family: var(--mono); font-size: 0.85vw; }
-body.screen aside ol { margin: 0.4vw 0 0; padding: 0; list-style: none; border-top: var(--rule); }
-body.screen aside li { padding: 0.25vw 0; font-size: 1.3vw; }
-body.screen aside ol + p { font-family: var(--face); font-size: 1.35vw; }
-body.screen aside ol:not(:empty) + p { display: none; }
-body.screen time { display: inline-block; min-width: 4.6em; font-family: var(--mono); font-size: 0.8em; }
+body.screen ul.door li a { margin-right: 0.4vw; font-weight: 600; } body.screen ul.door li small { position: absolute; bottom: 0.5vw; left: 0.6vw; font-family: var(--mono); font-size: 0.85vw; }
+body.screen aside { grid-area: since; overflow: hidden; padding: 1.2vw 1.4vw; } body.screen aside h2 { margin: 0 0 0.3vw; font-size: 2.1vw; }
+body.screen aside > p, body.screen footer { font-family: var(--mono); font-size: 0.85vw; } body.screen aside ol { margin: 0.4vw 0 0; padding: 0; list-style: none; border-top: 3px solid var(--ink); }
+body.screen aside li { padding: 0.25vw 0; font-size: 1.3vw; } body.screen aside ol + p { font-family: var(--face); font-size: 1.35vw; }
+body.screen aside ol:not(:empty) + p { display: none; } body.screen time { display: inline-block; min-width: 4.6em; font-family: var(--mono); font-size: 0.8em; }
 body.screen mark { padding: 0 0.3em; background: hotpink; color: var(--on-colour); font-family: var(--mono); font-size: 0.65em; font-weight: 400; vertical-align: 0.2em; }
-body.screen footer { grid-area: foot; display: flex; justify-content: space-between; gap: 2vw; padding: 0.6vw 2vw; border-top: var(--rule); }
-body.screen footer p { max-width: none; margin: 0; }
+body.screen footer { grid-area: foot; display: flex; justify-content: space-between; gap: 2vw; padding: 0.6vw 2vw; border-top: 3px solid var(--ink); } body.screen footer p { max-width: none; margin: 0; }
 
-/* "What acts as you": a Stop beside its line (home.js `reach`). */
-#acts form { display: inline; }
+/* "Address" pill in the index (wifi.js `Address`), clickable door cells, and native popovers. */
+div.index > ul > li:has(> button[popovertarget]) { position: relative; padding-right: 5.5rem; }
+div.index > ul > li > button[popovertarget] { position: absolute; top: 0.72rem; right: 0.75rem; min-height: 1.65rem; margin: 0; padding: 0.15rem 0.55rem; border: var(--hair); border-radius: 6px; background: var(--subtle); color: var(--muted); font-size: 0.76rem; font-weight: 500; }
+div.index > ul > li > button[popovertarget]:hover { border-color: var(--border-strong); background: var(--surface); color: var(--ink); }
+#home ul.door > li { position: relative; } #home ul.door > li > button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+#home ul.door > li > button:hover { background: none; border: 0; } #home ul.door > li > button::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
+#home ul.door > li > button:focus-visible { outline: 0; } #home ul.door > li:has(> button:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+[popover] { max-width: min(36rem, calc(100vw - 2rem)); padding: 1rem 1.2rem; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); overflow-wrap: anywhere; }
+[popover]::backdrop { background: rgb(0 0 0 / 0.28); } [popover].person { inset: auto 0 1rem; margin: 0 auto; font-weight: 400; }
+[popover] > p:first-child { margin-top: 0; } [popover] > button:last-child { margin: 0.65rem 0 0; }
 
-/* The address to keep (question.js `keeping`): its own line, in the
-   address's face, broken anywhere, as a label is 62 letters long. */
-small.keep { display: block; font-family: var(--mono); overflow-wrap: anywhere; }
+/* B, the home page's layout. */
+body.layout-b h1 { margin-bottom: 0.75rem; padding: 0.9rem 1.15rem; font-size: 1.65rem; }
+body.layout-b #intro > p, body.layout-b #home > h1 + p { margin-top: 0; color: var(--muted); font-size: 0.92rem; }
+body.layout-b .folder, body.layout-b .address { overflow-wrap: anywhere; } body.layout-b section[data-colour] { border-top: 0; padding-top: 0; }
+body.layout-b #home > h1 { margin: 0 0 0.45rem; padding: 0; border: 0; background: none; font-size: 1.55rem; }
+body.layout-b section[data-colour] > h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; margin: 0 0 1.25rem; font-size: 1.55rem; }
+body.layout-b section[data-colour] > h2 { margin: 1.75rem 0 0.75rem; padding: 1.25rem 0 0; border: 0; border-top: var(--hair); border-radius: 0; background: none; font-size: 1.08rem; letter-spacing: -0.015em; }
+body.layout-b section[data-colour] > :is(h1, .grouped-notice) + h2 { margin-top: 0.25rem; padding-top: 0; border-top: 0; }
+body.layout-b section[data-colour] > details:not(.group-place) { margin-top: 0.45rem; color: var(--muted); font-size: 0.88rem; }
+body.layout-b section[data-colour] > details:not(.group-place) > summary { color: var(--muted); font-weight: 550; } body.layout-b section[data-colour] > details:not(.group-place) > summary:hover { color: var(--ink); }
 
-/* "Address" in a cell of the index (wifi.js `Address`): a small button,
-   always there to be seen, pressed and spoken to, at the right of its
-   cell's first line. The cell keeps that room free of words, so no name
-   wraps under it and no cell grows a line for it; it is 24px tall at
-   least, a target a finger or a switch can take. The popover it opens is
-   the browser's own, over the page, closed on Escape or a press outside
-   it: the page's own box, no wider than the window. */
-div.index > ul > li:has(> button[popovertarget]) { position: relative; padding-right: 4.6rem; }
-div.index > ul > li > button[popovertarget] { position: absolute; top: 0.2rem; right: 0.4rem; min-height: 1.5rem; margin: 0; padding: 0 0.3rem; border: var(--hair); font-size: 0.8rem; font-weight: 400; }
-/* A person in the home page's door is pressed (people.js `Person`): the
-   name is a button drawn as the name it was, and the whole cell takes the
-   press. Its focus is drawn round the cell in the page's ink, since the
-   link's blue on a lit cell's yellow is 2.2 to 1 in a dark window. Its
-   popover sits at the window's foot, so the cell one of its links goes to,
-   scrolled to the top, is not under it. */
-#home ul.door > li > button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
-#home ul.door > li > button::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
-#home ul.door > li > button:focus-visible { outline: 0; }
-#home ul.door > li:has(> button:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
-#home ul.door > li { position: relative; }
-[popover].person { inset: auto 0 0.5rem; margin: 0 auto; color: var(--ink); font-weight: 400; }
-[popover] { box-sizing: border-box; max-width: min(36rem, calc(100vw - 2rem)); padding: 0.75rem 1rem; border: var(--rule); background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
+.grouped-nav { margin: 1rem 0 1.4rem; padding-bottom: 0.85rem; border-bottom: var(--hair); } .grouped-nav > p:first-child { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; max-width: none; }
+.grouped-nav > p:first-child a { padding: 0.35rem 0.75rem; border-radius: var(--rs); color: var(--muted); font-size: 0.92rem; font-weight: 550; text-decoration: none; }
+.grouped-nav > p:first-child a:hover { background: var(--subtle); color: var(--ink); } .grouped-nav > p:first-child a[aria-current="page"] { background: var(--surface); border: var(--hair); color: var(--ink); font-weight: 650; }
+.grouped-nav > p:not(:first-child) { margin: 0.85rem 0 0; color: var(--muted); font-size: 0.88rem; } .grouped-nav > p:not(:first-child):has(> a) { display: flex; flex-wrap: wrap; gap: 0.5rem 0.65rem; margin-top: 1rem; max-width: none; }
+.grouped-nav > p:not(:first-child) a { padding: 0.35rem 0.75rem; border: var(--hair); border-radius: var(--rs); background: var(--surface); color: var(--ink); font-size: 0.88rem; font-weight: 550; text-decoration: none; }
+.grouped-nav > p:not(:first-child) a:hover { border-color: var(--border-strong); background: var(--hover); }
 
-/* B, the home page's layout: the overview says what the page is, a group's
-   banner heads its own, and only This computer has the page's foot. */
-body.layout-b h1 { margin-bottom: 0.75rem; padding: 0.75rem; font-size: 2.25rem; line-height: 1; }
-body.layout-b .folder, body.layout-b .address { overflow-wrap: anywhere; }
-/* A group's page is headed by its banner under the navigation's rule: a
-   second rule above the banner would rule off nothing. */
-body.layout-b section[data-colour] { border-top: 0; padding-top: 0; }
-.grouped-nav { margin: 1.5rem 0; border-block: var(--rule); padding: 0.5rem 0; }
-.grouped-nav p { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-.grouped-nav a { display: inline-block; padding: 0.25rem 0; }
-.grouped-nav a[aria-current="page"] { font-weight: 800; text-decoration-thickness: 3px; }
-.group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; border: 0 !important; }
-.group-list li { padding: 0.75rem; border: var(--hair); }
-.group-list a { font-weight: 700; }
-.group-list small { display: block; }
-/* The invitation buttons (group-links.js) are one row that wraps: the
-   paragraph each pair is in runs on with the next, where a paragraph of
-   its own a pair, 72ch wide, stacked four buttons in three rows. What an
-   open invitation says keeps its own lines above them. */
-.publication, .publication > p:last-child, .publication + p { display: inline; }
-/* An invitation's QR code (group-links.js `ways`): dark on light in either
-   setting, as a camera reads one, and wide enough for a phone across a
-   table to read it, a phone's width on a phone. */
-.publication svg.qr { display: block; width: min(100%, 24rem); height: auto; margin: 0.5rem 0; border: var(--rule); background: white; }
-.publication svg.qr path { fill: black; }
-.group-place { margin: 1rem 0; padding: 0.75rem 0; border-top: var(--hair); }
-.group-place > summary { font-size: 1.1rem; }
-/* "Add an app" opens straight to the shelf: its own heading, in other words, is the fold's. */
-.group-place > section > h3:first-child { display: none; }
-.grouped-notice { border-left: 0.3rem solid var(--link); padding-left: 0.75rem; }
-body.layout-b #again { display: none; }
-body.layout-b:has(.grouped-nav[data-view="computer"]) #again { display: block; }
-body.layout-b:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
-/* With `#intro` hidden, a group's page and This computer would have no
-   first heading for a screen reader to land on, so each one's own is an h1
-   (group.js `Group`, grouped.js `Context`) and a group's headings under
-   its banner are h2. Each is drawn as it was while it was an h2 or an h3:
-   the level is for whoever cannot see the size. */
-body.layout-b #home > h1, body.layout-b section[data-colour] > h1 { margin: 0 0 0.5rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
-body.layout-b section[data-colour] > h1 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
-body.layout-b section[data-colour] > h2 { margin: 1.17rem 0; padding: 0; border: 0; background: none; color: inherit; font-size: 1.17rem; font-weight: 700; line-height: inherit; letter-spacing: 0; }
+.group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; margin-top: 0.75rem; border: 0 !important; }
+.group-list li { padding: 0.9rem 1rem; } .group-list a { font-weight: 650; text-decoration: none; }
+.group-list a:hover { text-decoration: underline; } .group-list small { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.84rem; }
+.kind { display: inline-block; padding: 0.12rem 0.45rem; border: var(--hair); border-radius: 5px; background: var(--subtle); color: var(--muted); font: 650 0.7rem/1.3 var(--face); letter-spacing: 0.05em; text-transform: uppercase; vertical-align: middle; }
+.group-list .kind { display: block; width: fit-content; margin-bottom: 0.35rem; }
+section[data-colour] > h1 .kind { border-color: color-mix(in srgb, var(--group) 45%, var(--border)); background: color-mix(in srgb, var(--group) 18%, var(--surface)); color: var(--ink); align-self: center; }
+.hint { margin: 0.25rem 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
+
+/* Guest limit & invitation strip, separated from Shared files above. */
+section[data-colour] > p.slots { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.55rem; max-width: none; margin: 1.75rem 0 0.75rem; padding-top: 1.25rem; border-top: var(--hair); color: var(--muted); font-size: 0.9rem; }
+section[data-colour] > p.slots button { margin: 0; padding: 0.25rem 0.65rem; font-size: 0.82rem; } .publication, .publication > p:last-child, .publication + p { display: inline; }
+.publication > p:not(:last-child) { margin: 0.5rem 0 0.7rem; color: var(--muted); font-size: 0.88rem; }
+.publication svg.qr { display: block; width: min(100%, 20rem); height: auto; margin: 0.75rem 0; padding: 0.5rem; border: var(--hair); border-radius: var(--r); background: #fff; } .publication svg.qr path { fill: #000; }
+
+.group-place { margin: 0.65rem 0; padding: 0.8rem 1rem; } :not(.group-place) + .group-place { margin-top: 1.5rem; }
+.group-place > summary { font-size: 0.98rem; font-weight: 650; } .group-place[open] > summary { margin-bottom: 0.65rem; }
+.group-place > section > h3:first-child { display: none; } .group-place > section { border-top: 0; padding: 0.25rem 0 0; }
+.grouped-notice { margin: 0 0 1rem; padding: 0.7rem 1rem; border: var(--hair); border-left: 3px solid var(--accent); border-radius: var(--rs); background: var(--surface); }
+
+/* This computer: permissions card (#acts) and network section (#connection). */
+body.layout-b #acts { border-top: 0; padding-top: 0.4rem; }
+body.layout-b #acts > details { padding: 0.85rem 1.05rem; border: var(--hair); border-radius: var(--r); background: var(--surface); }
+body.layout-b #acts > details > summary::after { content: "Permissions for apps and devices"; display: block; margin: 0.2rem 0 0 1.15rem; color: var(--muted); font-size: 0.86rem; font-weight: 450; }
+body.layout-b #acts h3 { margin: 1.1rem 0 0.2rem; padding-top: 0.85rem; border-top: var(--hair); }
+body.layout-b #acts h3 + p { margin-top: 0; color: var(--muted); font-size: 0.88rem; }
+body.layout-b #acts h4 { margin: 0.6rem 0 0.25rem; font-size: 0.92rem; font-weight: 650; }
+body.layout-b #acts h4::before { content: "Group · "; color: var(--muted); font-weight: 500; }
+#connection form button { background: var(--surface); border-color: var(--border-strong); color: var(--ink); font-weight: 550; }
+#connection form button:hover:not(:disabled) { background: var(--hover); border-color: var(--muted); }
+#connection p[role="status"] { margin-top: 0.65rem; padding: 0.6rem 0.85rem; border: var(--hair); border-left: 3px solid var(--accent); border-radius: var(--rs); background: var(--surface); color: var(--ink); font-family: var(--face); font-size: 0.9rem; }
+
+footer#again { margin-top: 2rem; padding-top: 1rem; border-top: var(--hair); color: var(--muted); font-size: 0.85rem; }
+body.layout-b #again { display: none; } body.layout-b:has(.grouped-nav[data-view="computer"]) #again { display: block; } body.layout-b:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
+
+/* Inline jargon tooltips (.tip) & pure-CSS action tooltips (display:none when hidden prevents scroll overflow). */
+.tip { position: relative; text-decoration: underline dotted var(--border-strong); text-underline-offset: 0.2em; cursor: help; }
+.tip:hover, .tip:focus-visible { text-decoration-color: var(--ink); }
+body:not(.screen) :is(.grouped-nav > p:first-child a, div.index > ul > li > a[id^="at-"], div.index > ul > li > span:not([id^="said-"]) button, section[data-colour] > h2 ~ h2 ~ h2 + p > button, section[data-colour] > p.slots button, .publication > p:last-child button, .publication + p button, section[data-colour] > details:not(.group-place, [open]) > summary, #connection button, #running > p button) { position: relative; }
+body:not(.screen) :is(.tip, .grouped-nav > p:first-child a, div.index > ul > li > a[id^="at-"], div.index > ul > li > span:not([id^="said-"]) button, div.index > ul > li > button[popovertarget], #home ul.door > li, section[data-colour] > h2 ~ h2 ~ h2 + p > button, section[data-colour] > p.slots button, .publication > p:last-child button, .publication + p button, section[data-colour] > details:not(.group-place, [open]) > summary, #connection button, #running > p button)::before { content: var(--tip); display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40; width: max-content; max-width: min(19rem, 80vw); padding: 0.4rem 0.65rem; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--ink); color: var(--paper); font: 500 0.78rem/1.38 var(--face); white-space: normal; text-align: left; pointer-events: none; box-shadow: 0 6px 18px rgb(0 0 0 / 0.25); }
+body:not(.screen) .tip::before { content: attr(data-tip); }
+body:not(.screen) div.index > ul > li > button[popovertarget]::before { left: auto; right: 0; } body:not(.screen) :is(div.index > ul > li, #home ul.door > li):is(:hover, :focus-within) { z-index: 20; }
+body:not(.screen) :is(.tip, .grouped-nav > p:first-child a, div.index > ul > li > a[id^="at-"], div.index > ul > li > span:not([id^="said-"]) button, div.index > ul > li > button[popovertarget], section[data-colour] > h2 ~ h2 ~ h2 + p > button, section[data-colour] > p.slots button, .publication > p:last-child button, .publication + p button, section[data-colour] > details:not(.group-place, [open]) > summary, #connection button, #running > p button):is(:hover, :focus-visible)::before, body:not(.screen) #home ul.door > li:is(:hover, :has(> button:focus-visible))::before { display: block; }
+.grouped-nav > p:first-child a:first-child { --tip: "View, join, or create groups"; } .grouped-nav > p:first-child a:last-child { --tip: "Permissions, shared apps, and connection settings on this computer"; }
+div.index > ul > li > a[id^="at-"] { --tip: "Open this app in a new tab as you"; } div.index > ul > li > button[popovertarget] { --tip: "Show local address or share to this WiFi"; } div.index > ul > li > span:not([id^="said-"]) button { --tip: "Toggle local port and copy address for programs here"; }
+#home ul.door > li { --tip: "Click for member details"; } #home ul.door > li.on { --tip: "Online now — click for details & shared apps"; } #home ul.door > li.phone { --tip: "In from a phone — click for details"; } #home ul.door > li.off { --tip: "Did not answer — click for details"; }
+section[data-colour] > h2 ~ h2 ~ h2 + p > button { --tip: "Open this group’s synced folder on this computer"; } section[data-colour] > details:not(.group-place, [open]) > summary { --tip: "Show this group’s folder path on disk"; }
+section[data-colour] > p.slots button:nth-of-type(1):not(:only-of-type) { --tip: "Allow one fewer guest per computer"; } section[data-colour] > p.slots button:last-of-type { --tip: "Allow one more guest per computer"; }
+.publication > p:last-child button { --tip: "Create or close a temporary invite link & QR code"; } .publication + p button:first-child { --tip: "One-day link to connect another device as you"; } .publication + p button:last-child { --tip: "Temporary visit link for a guest (not a member)"; }
+#running > p button { --tip: "Scan local ports on this computer for apps you can lend to a group"; } #connection > p button { --tip: "Allow or block direct local WiFi connections from phones to your lent apps"; } #connection form button { --tip: "Test how this computer reaches your groups and switch routes if needed"; }

@@ -48,6 +48,44 @@ function Live({ told }) {
   return html`<small>On now: ${on} of ${all}. Shared apps: ${once(lends.lent).length}.${changed > 0 && ` New versions to review: ${changed}.`}</small>`;
 }
 
+// Plain-English tooltips for connection jargon (issue #25): wraps matched
+// phrases in focusable spans without altering the text content read by tests.
+const TIP_RE =
+  /the place [^.]+? usually meets|anywhere(?: else)? [^.]+? usually meets?|[Ww]here your group usually meets|[Tt]he public way|so nothing changed|the way they usually do|its backup|[Dd]irect connections/g;
+
+/** @param {string} phrase */
+function tipFor(phrase) {
+  const low = phrase.toLowerCase();
+  if (low === 'the public way')
+    return 'The shared connection server svrngs uses to reach your groups across networks.';
+  if (low === 'so nothing changed')
+    return 'Your current connection path is already working, so svrngs stayed on it.';
+  if (low === 'the way they usually do')
+    return 'Over your group’s normal internet connection instead of a direct local WiFi link.';
+  if (low === 'direct connections')
+    return 'Let phones on the same local WiFi connect straight to this computer instead of going over the internet.';
+  if (low === 'its backup')
+    return 'An automatic fallback server used when neither the public server nor your group’s own server answers.';
+  return 'The private meeting server configured for your group.';
+}
+
+/** @param {string} text @returns {Drawn} */
+export function withTips(text) {
+  /** @type {Drawn[]} */
+  const out = [];
+  let at = 0;
+  for (const match of text.matchAll(TIP_RE)) {
+    const start = match.index ?? 0;
+    if (start > at) out.push(text.slice(at, start));
+    const phrase = match[0];
+    out.push(html`<span class="tip" tabindex="0" data-tip=${tipFor(phrase)}>${phrase}</span>`);
+    at = start + phrase.length;
+  }
+  if (at === 0) return text;
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
 // The overview's cards. Who the person is in a group is said once above
 // the cards when it is the same in every one, as it mostly is, and on a
 // card only when it differs or cannot be read there.
@@ -61,7 +99,7 @@ function GroupLinks({ s: state }) {
     const here = group.person
       ? `You are ${group.person} here.`
       : 'This computer cannot say who you are here.';
-    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+    return html`<li><span class="kind">Group</span><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
@@ -92,7 +130,7 @@ function Context({ s: state }) {
   if (!Object.hasOwn(VIEWS, view))
     return html`<p class="bad">This page is not available. Choose a destination above.</p>`;
   if (view === 'computer')
-    return html`<h1>This computer</h1><p>What you share, and what can act as you, across your groups.</p>`;
+    return html`<h1>This computer</h1><p>Permissions, apps you share, and network settings for this computer across your groups.</p>`;
   if (view === 'left' && !groups.some((group) => group.left))
     return html`<p>You have no groups you left on this computer.</p>`;
   return null;

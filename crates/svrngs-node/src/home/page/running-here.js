@@ -237,8 +237,8 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
 // with Start or Stop, and its rules where any can be set. Drawn with
 // `shares`, the look, once in a group; `home` is HOME's `dispatch`, told
 // once a program's rules are saved.
-/** @param {{ shares: Drawn | null, round: HOME.State['round'], home: Home }} props */
-function Runs({ shares, round, home }) {
+/** @param {{ shares: Drawn | null, round: HOME.State['round'], home: Home, grouped?: boolean }} props */
+function Runs({ shares, round, home, grouped }) {
   const [rows, set] = useState(/** @type {RunRow[]} */ ([]));
   const [said, say] = useState('');
   const [busy, wait] = useState(false);
@@ -256,7 +256,11 @@ function Runs({ shares, round, home }) {
       .finally(() => wait(false));
   };
   if (shares === null && rows.length === 0) return null;
-  return html`<section id="running"><h2>Already running here</h2><div id="runs">
+  return html`<section id="running"><h2>Already running here</h2>${
+    grouped &&
+    shares !== null &&
+    html`<p class="hint">Scans local ports on this computer for web apps or services you already have running, so you can share them with a group.</p>`
+  }<div id="runs">
     <p role="status">${said}</p>
     ${rows.map(
       (row) => html`<div key=${row.name}>
@@ -299,7 +303,7 @@ function Running({ s, home }) {
     </p>
     <ul>${found}</ul>
   `;
-  return html`<${Runs} shares=${groups.length > 0 ? look : null} round=${s.round} home=${home} />`;
+  return html`<${Runs} shares=${groups.length > 0 ? look : null} round=${s.round} home=${home} grouped=${s.grouped} />`;
 }
 
 /** @type {{ running: (props: HOME.PlaceProps) => Drawn }} */

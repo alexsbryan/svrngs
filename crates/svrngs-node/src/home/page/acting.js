@@ -18,7 +18,6 @@ import { ACTS } from './acts-read.js?v=__VERSION__';
 import { awaited } from './group-reading.js?v=__VERSION__';
 import { Reach } from './reach.js?v=__VERSION__';
 import * as wifi from './wifi.js?v=__VERSION__';
-import * as direct from './direct.js?v=__VERSION__';
 import * as play from './play.js?v=__VERSION__';
 /** @import { Group, Lends } from './group.js?v=__VERSION__' */
 /** @import { Lend, PeopleRow } from '../question.js?v=__VERSION__' */
@@ -31,6 +30,15 @@ import * as play from './play.js?v=__VERSION__';
 const NOTES = {
   opens: 'Each Stop holds from the app’s next request.',
   play: 'Programs running as you, in containers and sandboxes too, reach these while Play is on.',
+};
+
+const GROUPED_NOTES = {
+  ...NOTES,
+  reads: 'Apps in your groups that can read and write shared data as you.',
+  knows: 'Identity permission: apps only see your display name, not private data.',
+  wifi: 'Apps currently open to other devices on this local WiFi network.',
+  decides:
+    'Devices that hold your membership in each group and can approve or stop app permissions (listed by group).',
 };
 
 /**
@@ -177,13 +185,13 @@ export function Acting({ s: homeState, home }) {
     opens: [...reached, ...uses],
     knows: [html`<p>What you open knows your name.</p>`],
     wifi: wifi.part(),
-    direct: direct.part(),
     play: play.part(),
     decides,
   };
+  const notes = homeState.grouped ? GROUPED_NOTES : NOTES;
   const rereading = !ready && html`<p class="said">Reading your groups…</p>`;
   return html`
-    <${Acts} parts=${parts} notes=${NOTES} open=${state.folds?.acts} send=${send} />
+    <${Acts} parts=${parts} notes=${notes} open=${state.folds?.acts} send=${send} />
     ${rereading}
   `;
 }

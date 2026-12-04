@@ -6,6 +6,7 @@
 // so a refused press says why in its line.
 import { html, useEffect, useState } from '../ui/view.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
+import { withTips } from './grouped.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 
 /**
@@ -27,9 +28,9 @@ function Line() {
   /** @param {Error} why */
   const refusal = (why) => set({ ...setting, said: why.message });
   const turn = () => post('/v1/direct', { on: !setting.on }).then(set, refusal);
-  return html`<p>${`${setting.said} `} <button onClick=${turn}>${words(setting.on)}</button></p>`;
+  return html`<p>${withTips(`${setting.said} `)} <button onClick=${turn}>${words(setting.on)}</button></p>`;
 }
 
-// "Direct connections", for acting.js: one line, drawn once it is read, so
+// "Direct connections", for home-page.js: one line, drawn once it is read, so
 // the setting is never invisible.
 export const part = () => [html`<${Line} />`];
