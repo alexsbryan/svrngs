@@ -159,7 +159,8 @@ holds every computer to that, not only the page. Each Give says in its
 `ready` that it reads the record so; until every computer that can keep
 in a group has said it, an older Give there reads those copies as it
 always did, and so does every other, so all of them agree on who keeps
-each app.
+each app. Once every one has said it, the group's record reads so from
+then on, whatever a later `ready` says.
 
 Any member's computer that runs `give keep` may keep an app (the operator,
 2026-10-26, on `demo/runs/give/2026-10-26-keep/QUESTION.md`: "The first is

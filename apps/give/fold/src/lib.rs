@@ -32,10 +32,11 @@
 //!   state a computer had after another took the app over, kept apart as
 //!   that computer had it (`had`), never merged (GIVE.md §3 scene 5), and
 //!   only from the computer that kept it by `over`, once every computer
-//!   that can keep says its program reads by that rule (`ready`'s `rules`):
-//!   a program from before it folds such a copy as standing, and a
-//!   takeover from it, so until then the fold reads it as it did, and every
-//!   keeper program reads the group's record alike.
+//!   that can keep has said its program reads by that rule (`ready`'s
+//!   `rules`): a program from before it folds such a copy as standing, and
+//!   a takeover from it, so until then the fold reads it as it did, and
+//!   every keeper program reads the group's record alike. From there on
+//!   the record reads by it: no later `ready` turns it off.
 //! - `failed {app, over}`: the computer that keeps it says the copy it
 //!   started from did not start, so the copy before it is offered.
 //! - `offered {app, over, to}`: the person whose computer keeps it offers
@@ -536,6 +537,9 @@ pub struct Kept {
     pub refused: Vec<Refused>,
     /// Every keeping that stood, by its app and act: the computer it named.
     keepers: BTreeMap<(String, String), String>,
+    /// The [`RULES`] the record reads by: the most that every computer
+    /// that can keep said at once, at a `ready`, so far.
+    rules: u64,
 }
 
 /// Give's acts, in the record's order, folded.
@@ -591,6 +595,8 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             (kept.can_keep.entry(writer))
                 .and_modify(|c| (c.stops, c.rules) = (stops, rules))
                 .or_insert(computer);
+            let least = kept.can_keep.values().map(|c| c.rules).min().unwrap_or_default();
+            kept.rules = kept.rules.max(least);
             return Ok(());
         }
         Some("stop_asked") => {
@@ -710,7 +716,7 @@ fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, 
     let text = |field| need(payload, field, kind);
     let (app, over) = (text("app")?, text("over")?);
     // A copy as a computer had it is that computer's, of a keeping of that app it had.
-    let kept_by_writer = kept.keepers.get(&(app.clone(), over.clone())) == Some(&writer) || !kept.read_by(1);
+    let kept_by_writer = kept.keepers.get(&(app.clone(), over.clone())) == Some(&writer) || kept.rules < 1;
     let Some(keeping) = kept.apps.get_mut(&app) else {
         return Err(Refusal::Stale {
             kept: None,
@@ -957,13 +963,6 @@ fn follows<'a>(apps: &'a mut BTreeMap<String, Keeping>, app: &str, over: String)
 }
 
 impl Kept {
-    /// Whether every computer that can keep says its program folds by
-    /// [`RULES`] `rules` or later: only then does a rule from those refuse
-    /// an act, which a program from before would fold as standing.
-    fn read_by(&self, rules: u64) -> bool {
-        self.can_keep.values().all(|c| c.rules >= rules)
-    }
-
     /// The copies of `app` that stand: each computer's newest [`KEEP`] of
     /// its own while it kept it, none that did not start, in the record's
     /// order. Copies as a computer had it are [`Kept::had`]'s.
