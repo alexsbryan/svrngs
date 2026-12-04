@@ -530,6 +530,22 @@ fn not_svrngs_holding(
     (child, port, out)
 }
 
+/// What [`not_svrngs`] was sent on every connection made to it by now,
+/// each said whole. It takes connections in turn and says each one when
+/// it closes, so one more is made here and closed at once, and what it
+/// said before that one's own line is all there was. Read after a kill
+/// instead, its line for the command's connection raced the kill, and in
+/// a packed run lost: nothing read, of a command that had asked.
+fn sent_by_now(port: u16, said: &mut BufReader<std::process::ChildStdout>) -> String {
+    drop(TcpStream::connect(("127.0.0.1", port)).expect("it still listens"));
+    let (mut seen, mut line) = (String::new(), String::new());
+    while said.read_line(&mut line).unwrap() > 0 && line.trim_end() != "0 b''" {
+        seen.push_str(&line);
+        line.clear();
+    }
+    seen
+}
+
 /// What [`not_svrngs`] says it was sent on the one connection it was
 /// asked on, which it says once that connection closes; then it stops.
 fn told(python: &mut Child, said: &mut BufReader<std::process::ChildStdout>) -> String {
@@ -960,9 +976,8 @@ fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
     kept_by_login(dir.path(), dir.path());
     restarting(stubs.path(), "");
     let (out, asked) = restarted(dir.path(), stubs.path());
+    let seen = sent_by_now(port, &mut sent);
     squatter.kill().unwrap();
-    let mut seen = String::new();
-    sent.read_to_string(&mut seen).unwrap();
     sent_none_of_the_token(&seen);
     assert!(seen.contains("POST /v1/proof HTTP/1.1"), "{seen}");
     assert_eq!(asked, Vec::<String>::new(), "nothing restarted");
@@ -1002,9 +1017,8 @@ fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
         kept_by_login(dir.path(), other.path());
         restarting(stubs.path(), "");
         let (out, asked) = restarted(dir.path(), stubs.path());
+        let seen = sent_by_now(port, &mut sent);
         old.kill().unwrap();
-        let mut seen = String::new();
-        sent.read_to_string(&mut seen).unwrap();
         sent_none_of_the_token(&seen);
         assert_eq!(asked, Vec::<String>::new(), "nothing restarted");
         let told = String::from_utf8_lossy(&out.stderr);
@@ -1032,9 +1046,8 @@ fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
     kept_by_login(dir.path(), dir.path());
     restarting(stubs.path(), "");
     let (out, asked) = restarted(dir.path(), stubs.path());
+    let seen = sent_by_now(port, &mut sent);
     old.kill().unwrap();
-    let mut seen = String::new();
-    sent.read_to_string(&mut seen).unwrap();
     sent_none_of_the_token(&seen);
     assert_eq!(asked, Vec::<String>::new(), "nothing restarted");
     let told = String::from_utf8_lossy(&out.stderr);
