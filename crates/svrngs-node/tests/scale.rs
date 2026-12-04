@@ -555,13 +555,24 @@ const FOLDS: [(&str, &str, Says); 7] = [
     ),
 ];
 
-/// The targets those lines and the round's membership line are traced at.
-const TARGETS: [&str; 4] = [
+/// The targets those lines and the round's membership line are traced at,
+/// and the sync route's ([`SYNCED`]).
+const TARGETS: [&str; 5] = [
     "svrngs_runtime::journal",
     "register",
     "svrngs_node::ring_sync",
     "transport",
+    "rails",
 ];
+
+/// The line the sync route traces for each call it answers (ring_routes.rs
+/// `ring_sync`): each call carries the caller's digest and its answer this
+/// copy's, so two digests are encoded for each.
+const SYNCED: &str = "ring sync: exchange";
+
+/// Digests encoded since the last [`take_digests`], two for each line at
+/// [`SYNCED`].
+static DIGESTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The line a request to a computer traces before it goes, on the
 /// connection kept to it or one dialled (iroh.rs `kept`): with every round
@@ -653,6 +664,10 @@ impl<S: tracing::Subscriber> Layer<S> for Counter {
             FAILURES.lock().unwrap().push(detail);
             return;
         }
+        if line.message == SYNCED {
+            DIGESTS.fetch_add(2, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
         if line.message == LISTED {
             if let Some(hold) = HOLD.lock().unwrap().take() {
                 hold.listed.send(()).unwrap();
@@ -721,6 +736,7 @@ async fn warm(nodes: &[Node]) {
     take_folds();
     take_asks();
     take_failures();
+    take_digests();
 }
 
 /// One write reaching everyone, as a running group reacts to it: node 0
@@ -731,7 +747,8 @@ async fn warm(nodes: &[Node]) {
 /// same on every run: a test waits on rounds, never a time.
 ///
 /// Counted over the steps: `steps`, `exchanges` (each round's members
-/// dialled), `posts` (every request, [`ASKED`]), `whole_offers` (offers read
+/// dialled), `posts` (every request, [`ASKED`]), `digests` ([`SYNCED`]),
+/// `whole_offers` (offers read
 /// from the whole journal, [`FOLDS`]), `bytes` and `dials` (every endpoint's
 /// IP bytes sent and connections opened, [`wire`]), `failed` (each failed
 /// exchange's detail), `folds`, `wall_s` and `cpu_s`. Its one claim, the
@@ -740,6 +757,7 @@ async fn a_write(nodes: &[Node]) -> serde_json::Value {
     take_folds();
     take_asks();
     take_failures();
+    take_digests();
     let digests = || -> Vec<Digest> {
         nodes
             .iter()
@@ -771,7 +789,7 @@ async fn a_write(nodes: &[Node]) -> serde_json::Value {
     let (wall_s, cpu_s, after) = (t.elapsed().as_secs_f64(), cpu_secs() - c, wire(nodes));
     let folds = take_folds();
     serde_json::json!({
-        "steps": steps, "exchanges": exchanges, "posts": take_asks(),
+        "steps": steps, "exchanges": exchanges, "posts": take_asks(), "digests": take_digests(),
         "whole_offers": folds.get("offer").map_or(0, |f| f.1),
         "bytes": after.0 - w.0, "dials": after.1 - w.1,
         "failed": take_failures(), "folds": folds,
@@ -785,6 +803,10 @@ fn not_reached(o: &RoundOutcome) -> usize {
     o.peers_asleep + o.peers_late + o.peers_unreached + o.failed_here
 }
 
+fn take_digests() -> usize {
+    DIGESTS.swap(0, std::sync::atomic::Ordering::SeqCst)
+}
+
 /// One round's own account of what it cost.
 struct Cost {
     wall_s: f64,
@@ -793,6 +815,7 @@ struct Cost {
     folds: BTreeMap<&'static str, (usize, usize)>,
     /// Each failed exchange's detail ([`FAILED`]).
     failed: Vec<String>,
+    digests: usize,
 }
 
 impl Cost {
@@ -818,6 +841,9 @@ impl Cost {
             "failed_here": o.failed_here,
             "refused": o.peers_refused,
             "acts_moved": o.ops_pulled + o.ops_pushed,
+            // Encoded for the sync route's calls, on either side
+            // ([`SYNCED`]): none where every member's ask says "same".
+            "digests": self.digests,
             "cpu_s": self.cpu_s,
             "wall_s": self.wall_s,
             // Every fold, its lines counted: a fold that traced no line in
@@ -836,6 +862,7 @@ impl Cost {
 async fn timed_round(node: &Node) -> Cost {
     take_folds();
     take_failures();
+    take_digests();
     let (c, t) = (cpu_secs(), Instant::now());
     let out = tokio::time::timeout(Duration::from_secs(3600), node.round())
         .await
@@ -847,6 +874,7 @@ async fn timed_round(node: &Node) -> Cost {
         out,
         folds: take_folds(),
         failed: take_failures(),
+        digests: take_digests(),
     }
 }
 
@@ -1014,18 +1042,26 @@ const CEILING_CPU_S: f64 = 0.1;
 /// fold answered from its kept fold, none read from the top. Each count
 /// stands in for a cost the ceiling's history paid (the module docs,
 /// ceiling-2 to ceiling-4):
-/// - `digest` kept 97, rebuilt 0: four catch-ups an exchange, and one for
-///   the app databases' layout (carried.rs `Folders::kept`). Rebuilt 48
-///   was ceiling-2's digest read whole on each exchange, 73.1 s at
-///   `15a9de7`.
-/// - `offer` kept 48, rebuilt 0: two an exchange, each answered unread.
-///   Rebuilt 48 was ceiling-2's offers read whole, part of the same 73 s.
-/// - `register` kept 28, rebuilt 0: one a member, and the round's own four
-///   before it dials. Rebuilt 26 was ceiling-4's register read whole,
-///   5.66 s of processor where kept it is 0.0098 s.
-/// - `write_index` kept 152, rebuilt 0: the catch-up under every read
-///   above and the round's other reads of the record. A catch-up that
-///   restarts from the top reads the whole journal again.
+/// - `digests` 0: every exchange is its ask, which each member answers
+///   "same" (ring_sync.rs `same`), so no call of the sync route is made and
+///   no digest is encoded. 48 before the ask, two a call, one call an
+///   exchange.
+/// - `digest` kept 49, rebuilt 0: two catch-ups an exchange, the hash
+///   asked and the hash answered (journal.rs `RingJournal::same`), and one
+///   for the app databases' layout (carried.rs `Folders::kept`). 97 before
+///   the ask, four an exchange. Rebuilt 48 was ceiling-2's digest read
+///   whole on each exchange, 73.1 s at `15a9de7`.
+/// - `offer` kept 0, rebuilt 0: no offer is made. 48 before the ask, two an
+///   exchange, each answered unread. Rebuilt 48 was ceiling-2's offers read
+///   whole, part of the same 73 s.
+/// - `register` kept 28, rebuilt 0: one a member, its ask's standing check
+///   (ring_routes.rs `ring_same`), which the sync route's was before, and
+///   the round's own four before it dials. Rebuilt 26 was ceiling-4's
+///   register read whole, 5.66 s of processor where kept it is 0.0098 s.
+/// - `write_index` kept 104, rebuilt 0: the catch-up under every read
+///   above and the round's other reads of the record, 152 before the ask,
+///   48 fewer digest catch-ups. A catch-up that restarts from the top reads
+///   the whole journal again.
 ///
 /// ceiling-3's signatures checked once is not in it: an idle round checks
 /// none, which its offers answered unread hold. It read the same in five
@@ -1036,11 +1072,12 @@ fn the_idle_account() -> serde_json::Value {
         "dialled": 24, "reached": 24, "asleep": 0, "late": 0, "unreached": 0,
         "failed_here": 0, "refused": 0,
         "acts_moved": 0,
+        "digests": 0,
         "folds": {
-            "digest": {"kept": 97, "rebuilt": 0},
-            "offer": {"kept": 48, "rebuilt": 0},
+            "digest": {"kept": 49, "rebuilt": 0},
+            "offer": {"kept": 0, "rebuilt": 0},
             "register": {"kept": 28, "rebuilt": 0},
-            "write_index": {"kept": 152, "rebuilt": 0},
+            "write_index": {"kept": 104, "rebuilt": 0},
         },
     })
 }
@@ -1247,23 +1284,31 @@ async fn the_account_matches_a_hand_count() {
         cpu_s.as_f64().unwrap() > 0.0 && wall_s.as_f64().unwrap() > 0.0,
         "{account}"
     );
-    // Counted by hand. Each reached member (1 and 2) takes two posts
-    // (ring_sync.rs `exchange`): to the first, empty, it answers with node
-    // 0's six acts it holds, node 0's window travelling whole because node
-    // 0's head is past its mark (svrngs-core sync.rs `ops_missing_from_within`,
-    // "a mismatching window travels as one atomic per-actor unit"), which
-    // node 0 already holds; the second pushes node 0's two new acts, and its
-    // answer, nothing pulled and nothing left to offer, ends the exchange.
-    // Member 3 fails at its first post.
+    // Counted by hand. Each reached member (1 and 2) is asked first whether
+    // it holds the same lines (ring_sync.rs `same`), since node 0's first
+    // post gives nothing, and answers no, node 0 two acts ahead; then takes
+    // two posts (ring_sync.rs `exchange`): to the first, empty, it answers
+    // with node 0's six acts it holds, node 0's window travelling whole
+    // because node 0's head is past its mark (svrngs-core sync.rs
+    // `ops_missing_from_within`, "a mismatching window travels as one atomic
+    // per-actor unit"), which node 0 already holds; the second pushes node
+    // 0's two new acts, and is not asked first, as it gives; its answer,
+    // nothing pulled and nothing left to offer, ends the exchange. Member 3
+    // fails at its ask.
     // Every fold below is kept: each node's journal index was caught up by
     // `stand_up`'s last digests, node 0's again after its two acts, and
     // nothing replaces a file. An empty ingest returns before it folds.
-    // - digest: node 0 asks it before each post, 2 per reached member, 1
-    //   for member 3; each member answers each of its 2 posts with one
-    //   (`answer`); and every offer below catches it up first (journal.rs
-    //   `ops_missing_from_within`): 2 x 2 + 1 + 2 x 2 + 8 = 17; and node
-    //   0's layout of the group, read once before it dials, for the app
-    //   databases it keeps (carried.rs `Folders::kept`), 1: 18.
+    // - digests: each member answers 2 posts, each with a digest asked and
+    //   a digest answered: 2 x 2 x 2 = 8, as before the ask.
+    // - digest: node 0 asks its hash before the first post (journal.rs
+    //   `RingJournal::same`, traced as the digest's catch-up) and its digest
+    //   before each post, 3 per reached member, and its hash for member 3,
+    //   1; each member answers the ask with its hash and each of its 2
+    //   posts with its digest (`answer`), 3; and every offer below catches
+    //   it up first (journal.rs `ops_missing_from_within`): 3 x 2 + 1 +
+    //   3 x 2 + 8 = 21; and node 0's layout of the group, read once before
+    //   it dials, for the app databases it keeps (carried.rs
+    //   `Folders::kept`), 1: 22. 18 before the ask, its two hashes a member.
     // - offer: node 0 once a post and each member once a post, 2 each per
     //   reached member. Unread when the peer's digest is ours: node 0's
     //   after the push's answer, and the member's at post 2, once node 0's
@@ -1271,13 +1316,13 @@ async fn the_account_matches_a_hand_count() {
     //   each member's once and node 0's once: members 1 and 2 present node
     //   0 one digest, and no line enters node 0 between, so its second is
     //   answered from the one it kept (journal.rs `Derived::offer`): kept
-    //   2 x 2 + 1, rebuilt 2 + 1.
-    // - write_index: every digest catch-up above, 17, the ingests that
+    //   2 x 2 + 1, rebuilt 2 + 1. The ask reads no offer.
+    // - write_index: every digest catch-up above, 21, the ingests that
     //   fold: node 0 finds the six acts held, once per reached member
     //   (`ingest_all`); each reached member catches up before and after
-    //   landing the two (`ingest_all`, `Held::after_write`): 17 + 2 + 2 x 2
-    //   = 23; every register read below catches up first
-    //   (journal.rs `RingJournal::folded`), 9; node 0's question of
+    //   landing the two (`ingest_all`, `Held::after_write`): 21 + 2 + 2 x 2
+    //   = 27; every register read below catches up first
+    //   (journal.rs `RingJournal::folded`), 11; node 0's question of
     //   whether the group says where it meets (node.rs `cut_over`), 1; its two
     //   questions of where the group meets (group.rs `meeting`), once for
     //   its endpoint at the round's start and once to dial it (relay
@@ -1289,33 +1334,36 @@ async fn the_account_matches_a_hand_count() {
     //   that layout read, stale since node 0's two acts moved its digest,
     //   reading the admission (folder.rs `layout`), which catches up before
     //   it answers from the kept fold (journal.rs `RingJournal::admission`),
-    //   1, once at the round's start, before any dial: 40.
+    //   1, once at the round's start, before any dial: 46.
+    //   40 before the ask: its two hashes and one standing check a member.
     // - register: node 0 asks whether its group already names its relay
     //   before it dials (ring_sync.rs `run_one_round`, `Host::say_relay`:
     //   it does, so no `RelayAt` is committed), lists its members (node.rs
     //   `standings`), offers the group to them (`run_one_round`) and asks
     //   whether it stands there to keep its app databases (`Folders::kept`);
     //   each member admits node 0's one connection (node.rs `admit_dialer`)
-    //   and checks each of 2 posts (ring_routes.rs `standing_asker`):
-    //   4 + (1 + 2) x 2 = 10. Each member's first read folds (nothing asked
-    //   its register before the round), and node 0's was folded before its
-    //   first by `cut_over`'s read of the whole register, which traces no
-    //   line counted here. A post's check runs before its ingest
-    //   (ring_routes.rs `ring_sync`), so both of a member's see the journal
-    //   before the push, and the refold the two records make falls to the
-    //   member's next reader, outside this round: node 0's 4 kept, each
-    //   member's admit rebuilt and its posts 1 and 2 kept: kept 4 + 2 x 2,
-    //   rebuilt 2.
+    //   and checks the ask (ring_routes.rs `ring_same`) and each of 2 posts
+    //   (ring_routes.rs `standing_asker`): 4 + (1 + 3) x 2 = 12. Each
+    //   member's first read folds (nothing asked its register before the
+    //   round), and node 0's was folded before its first by `cut_over`'s
+    //   read of the whole register, which traces no line counted here. A
+    //   post's check runs before its ingest (ring_routes.rs `ring_sync`), so
+    //   all three of a member's see the journal before the push, and the
+    //   refold the two records make falls to the member's next reader,
+    //   outside this round: node 0's 4 kept, each member's admit rebuilt and
+    //   its ask and posts 1 and 2 kept: kept 4 + 3 x 2, rebuilt 2. 8 and 2
+    //   before the ask.
     let hand = serde_json::json!({
         "dialled": 3, "reached": 2, "asleep": 1, "late": 0, "unreached": 0,
         "failed_here": 0, "refused": 0,
         "acts_moved": 4,
+        "digests": 8,
         "cpu_s": null, "wall_s": null,
         "folds": {
-            "write_index": {"kept": 40, "rebuilt": 0},
-            "digest": {"kept": 18, "rebuilt": 0},
+            "write_index": {"kept": 46, "rebuilt": 0},
+            "digest": {"kept": 22, "rebuilt": 0},
             "offer": {"kept": 5, "rebuilt": 3},
-            "register": {"kept": 8, "rebuilt": 2},
+            "register": {"kept": 10, "rebuilt": 2},
         },
     });
     // Member 3, its endpoint closed, never answers its dial: asleep, the

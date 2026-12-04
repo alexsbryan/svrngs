@@ -1689,6 +1689,24 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # so a note an earlier run left is never said as this run's verdict. The
 # look before it found nothing in check.sh or schedule.py that the code
 # does not need. Non-JavaScript 32,225 -> 32,226, the cap one past.
+# The operator's raise for the hybrid key exchange (2026-12-03, "Approved
+# the raise"): +100 in all code but JavaScript. A phone's page cannot build
+# aws-lc, so its X25519MLKEM768 group is a crate of our own, svrngs-kx (89
+# lines over ring and RustCrypto's ml-kem), beside the node's provider, the
+# command's and the page's wiring and each end's trace (+20). The pass
+# before it cut 9 (RelayConfig's default, which only two tests asked). The
+# cap one past.
+# The operator's raise for the resolver's sealed store (2026-12-03, "Yes" to
+# +52 of JavaScript): the short-address resolver keeps no phrase and no
+# invitation, each sealed under a key from a pepper only its hosting holds,
+# and for one day it still reads what the resolver before it wrote (about 8
+# of the 52, which go with that reading). The pass before it found nothing
+# in the resolver's files to cut. The cap one past.
+# The hash-first idle check, inside the operator's group-scale raises
+# (2026-12-03: +145/+28, +133/+1, +19 "Yes"), its share carried on its own
+# reviewed branch: a hash of the verified lines a copy holds, read from the
+# digest's fold, and a post that gives nothing asking first whether the
+# member holds the same. +28 core, +82 non-JavaScript. Caps one past.
 # The operator's raise, 2026-12-03, of +30 for the gate's scheduler: each
 # slow step's peak cores, measured from its process group's processor time
 # (scoreboard.py `peaks`), and admission by that peak held for the step's
@@ -1697,12 +1715,14 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # alone). The look before it found only joins in check.sh, schedule.py and
 # scoreboard.py, and moved prose out of a docstring (-4). Non-JavaScript
 # 32,226 -> 32,256, the cap one past.
+# Merged with the hybrid key exchange (#21) and the line read by its
+# signature (#20): non-JavaScript 32,423, the cap one past.
 BUDGET = {
-    "crates/svrngs-core": 3526,
+    "crates/svrngs-core": 3554,
 
-    ".": 32257,
+    ".": 32424,
 
-    "js": 9244,
+    "js": 9296,
 
     "swift": 1,
 }

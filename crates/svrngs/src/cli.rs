@@ -777,6 +777,13 @@ pub async fn run(command: Verb, root: PathBuf, relay: &RelayConfig) -> Result<()
 /// ask of svrngs running there answered as `here` answers it: so a test
 /// asks a node's routes in this process (docs/CHECKS.md, unit 7).
 pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result<String, Refusal> {
+    // The provider a dependency gets when it asks the process for one, as
+    // the certificate's acceptor behind `relay <name>` does
+    // (tokio-rustls-acme-0.9.1 src/acceptor.rs:20): ring's, as it was while
+    // rustls was built with ring alone. Built with aws-lc too (svrngs-node's
+    // Cargo.toml), rustls picks neither and panics there
+    // (rustls-0.23.46 src/crypto/mod.rs:243-257). Kept if one is installed.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let root = here.root().to_path_buf();
     let said = match verb {
         Verb::Help => format!("{USAGE}\n"),

@@ -1,6 +1,7 @@
 // Shared original signing vectors and request builders, not a store substitute.
 import assert from 'node:assert/strict';
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { derive } from '../../resolver/handler.mjs';
 
 export const ownerKey = createPrivateKey({
   key: Buffer.from(`302e020100300506032b657004220420${'01'.repeat(32)}`, 'hex'),
@@ -17,6 +18,11 @@ export const otherKey = createPrivateKey({
   type: 'pkcs8',
 });
 export const hash = (text) => createHash('sha256').update(text).digest('hex');
+// A fixture's pepper, given through createResolver's config as the token is.
+export const pepper = Buffer.alloc(32, 7).toString('base64url');
+// The name the store finds a phrase's reservation by, under that pepper.
+export const index = (phrase, under = pepper) =>
+  derive(Buffer.from(under, 'base64url'), 'index', phrase).toString('hex');
 export const fixed = 'acorn-basil-robin-0042';
 // A five-word phrase, the shape issued before, which still resolves.
 export const old = 'acid-acorn-acre-acts-afar';

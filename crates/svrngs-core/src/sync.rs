@@ -58,7 +58,7 @@ use alloc::vec::Vec;
 
 use crate::op::{Op, OpId};
 
-use crate::{Digest, RingVerifier, SignedOp, View};
+use crate::{ContentHash, Digest, RingVerifier, SignedOp, View, DIGEST_V};
 
 /// The ops whose signature verifies under their claimed actor — the ONE
 /// reading of "what this node honestly holds" (ARCH 8). [`DigestFold`] folds
@@ -99,12 +99,35 @@ pub(crate) fn authentic<'a>(
 /// therefore automatic rather than a separate repair path. The tests hold it
 /// to the same fold over a whole journal at once (`tests_support::digest`),
 /// so the two cannot part.
+///
+/// The same fold answers [`DigestFold::same`], a hash of the verified
+/// holdings, so the digest and the hash are two read-outs of one fold
+/// and cannot part (ARCH 8).
 #[derive(Debug, Default)]
 pub struct DigestFold {
     runs: BTreeMap<String, BTreeMap<u64, BTreeSet<OpId>>>,
     stale: BTreeSet<String>,
-    views: BTreeMap<String, View>,
+    actors: BTreeMap<String, Actor>,
 }
+
+/// One actor's entry: its view, when it holds the actor's seq 0,
+/// and its leaf, the hash of that view and of the id of every verified line
+/// above its mark. Both are made in one step from one run and inserted as
+/// one value, so a view and a leaf of different moments have no
+/// representation, and `stale` is the one thing that refolds either.
+#[derive(Debug)]
+struct Actor {
+    view: Option<View>,
+    leaf: ContentHash,
+}
+
+/// A copy's verified holdings, hashed ([`DigestFold::same`]): two copies'
+/// are equal exactly when they hold the same verified lines, by derived id.
+/// Made only by the fold, or read off the wire as 64 hex; compared, never
+/// built by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct Same(ContentHash);
 
 impl DigestFold {
     /// Fold in one act already verified under its claimed actor, beside the
@@ -115,38 +138,74 @@ impl DigestFold {
         self.stale.insert(op.actor.clone());
     }
 
-    /// The digest of everything added: each stale actor's view folded again.
-    pub fn digest(&mut self) -> Digest {
+    /// Each stale actor's view and leaf folded again, together.
+    fn refold(&mut self) {
         for actor in core::mem::take(&mut self.stale) {
             let seqs = &self.runs[&actor];
             // Absent from the digest is the honest answer when the actor's
             // first act is missing: "I have some of their ops but not from
             // where their history starts" is "send me theirs" for the
-            // purpose of asking.
-            let Some(mark) = (0..).take_while(|n| seqs.contains_key(n)).last() else {
-                self.views.remove(&actor);
-                continue;
-            };
-            let ids = seqs
-                .range(0..=mark)
-                .flat_map(|(n, ids)| ids.iter().map(move |id| (*n, id.to_string())));
-            let view = View::fold_pairs(&actor, 0, mark, &ids.collect::<Vec<_>>());
-            self.views.insert(actor, view);
+            // purpose of asking. With no mark, each of its lines is above one.
+            let mark = (0..).take_while(|n| seqs.contains_key(n)).last();
+            let held = seqs
+                .iter()
+                .flat_map(|(n, ids)| ids.iter().map(move |id| (*n, id)));
+            let (run, above): (Vec<_>, Vec<_>) = held.partition(|(n, _)| Some(*n) <= mark);
+            let run: Vec<_> = run.into_iter().map(|(n, id)| (n, id.to_string())).collect();
+            let view = mark.map(|mark| View::fold_pairs(&actor, 0, mark, &run));
+            // Whether there is a view, the view, then each line above it by
+            // `(seq, id)`: fixed widths, so no two holdings write one leaf.
+            let mut leaf = alloc::vec![u8::from(view.is_some())];
+            if let Some(v) = &view {
+                leaf.extend([v.from.to_be_bytes(), v.mark.to_be_bytes()].concat());
+                crate::sig::field(&mut leaf, v.head.as_bytes());
+            }
+            for (n, id) in above {
+                leaf.extend([&n.to_be_bytes()[..], id.as_bytes()].concat());
+            }
+            let leaf = ContentHash::of(&leaf);
+            self.actors.insert(actor, Actor { view, leaf });
         }
-        self.views.clone().into()
     }
 
-    /// Whether [`ops_missing_from_within`] would send `theirs` nothing,
-    /// judged without the journal: `newest` is each actor's highest seq
-    /// among every line held, verified or not.
+    /// The digest of everything added.
+    pub fn digest(&mut self) -> Digest {
+        self.refold();
+        let views = (self.actors.iter()).filter_map(|(k, a)| Some((k.clone(), a.view.clone()?)));
+        views.collect::<BTreeMap<_, _>>().into()
+    }
+
+    /// The hash of everything added, made from the leaves on every ask and
+    /// never kept: each actor with a verified line, as the digest keys it
+    /// (never decoded: a key in either hex case is two actors there), beside
+    /// its leaf. It covers what the digest does not, a line above a hole or
+    /// of an actor with no seq 0, so two copies that agree hold the same
+    /// verified lines, and today's exchange between them would append none.
+    pub fn same(&mut self) -> Same {
+        self.refold();
+        let count = (self.actors.len() as u64).to_be_bytes();
+        let mut all = [crate::sig::SAME_DOMAIN, &DIGEST_V.to_be_bytes(), &count].concat();
+        for (actor, a) in &self.actors {
+            crate::sig::field(&mut all, actor.as_bytes());
+            all.extend(a.leaf.as_bytes());
+        }
+        Same(ContentHash::of(&all))
+    }
+
+    /// Whether [`ops_missing_from_within`] would send `theirs` no verified
+    /// line, judged without the journal: `newest` is each actor's highest
+    /// seq among the verified lines held, as the runtime passes it
+    /// (svrngs-runtime journal.rs `Held::newest`, U7).
     ///
     /// Equal digests are not the whole test (svrn-docs
     /// `rings/current/THE_CEILING.md`, fix 1): with `theirs` ours no window
     /// mismatches, since both heads fold the same authentic set over the
     /// same run, so what is still sent is every line of an actor absent from
-    /// the digest and every line above its actor's mark — a line past a
-    /// hole, a forged one. Those are the slow path's to answer, so this says
-    /// nothing is missing only when no line sits there.
+    /// the digest and every line above its actor's mark. A verified one
+    /// there, a line past a hole, is the slow path's to answer, so this says
+    /// nothing is missing only when none sits there. A forged one there is
+    /// not sent on this path: it moves no fold, so a copy whose verified
+    /// lines are ours lacks nothing that counts.
     pub fn missing_nothing<'a>(
         &mut self,
         theirs: &Digest,

@@ -66,7 +66,7 @@ async fn served(at: SocketAddr, request: &str) -> String {
 /// Whether A closes a connection Sam's visit key dials on `alpn`, having
 /// served it nothing, inside the hang guard.
 async fn closes_to_sam(a: &Node, alpn: Alpn) -> bool {
-    use svrngs_node::guest::ring_crypto_provider;
+    use svrngs_node::guest::crypto_provider;
     if origins::answering() {
         // On a wire (its stubs answered there), the acceptor's refusal of
         // Sam's key is the closed connection (`Wire::ask_as`).
@@ -78,7 +78,7 @@ async fn closes_to_sam(a: &Node, alpn: Alpn) -> bool {
     }
     use svrngs_node::iroh::{EndpointAddr, SecretKey};
     let sam = iroh::endpoint::Builder::empty()
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(SecretKey::from_bytes(&signing(SAM).to_bytes()))
         .bind()
         .await
@@ -613,6 +613,7 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     let mut was_served = Vec::new();
     for request in [
         posted_sync("/internal/ring/sync"),
+        posted_sync("/internal/ring/same"),
         posted_sync("/internal/ring/live"),
         gets("/people/lends"),
         gets("/lends"),

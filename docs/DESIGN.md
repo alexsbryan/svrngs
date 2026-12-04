@@ -1755,9 +1755,14 @@ word, each request still one lookup of one phrase. Native mutations
 verify the existing key's `svrngs-app:onboarding:` signature over exact bytes;
 the hosting edge supplies the trusted ingress IP. The Vercel Node adapter
 (`resolver/api/join.mjs`) reads the platform-overwritten ingress header and
-server-side token; missing configuration refuses service. There is no directory
+server-side token and pepper; missing configuration refuses service. There is no directory
 or client-header fallback. One Upstash Redis EVAL owns generation checking,
-shared quotas, immutable owner/id/phrase reservations and closure. A pending
+shared quotas, immutable owner/id/phrase reservations and closure. The store
+keeps no phrase and no invitation: a reservation is found by an index, and
+its invitation and page sealed under a key, derived from the phrase and a
+pepper only the hosting's environment holds, so the store alone opens
+nothing and a resolver without the pepper refuses service
+(`resolver/README.md`, "What the store holds"). A pending
 reservation fixes the binding before a capacity slot and expiring secret are
 written; only the final open marker exposes the capability. Closure deletes
 the secret before its final closed marker. Interrupted operations are unavailable
@@ -2610,6 +2615,7 @@ behind — is each unit's inventory, PLAN §4. How a piece comes over:
 | `svrngs-runtime` | the only owner of each group's journal on disk, its projections and its writes: the journal and its write index, the open-journal map, the register's standing | the journals |
 | `svrngs-node` | the adapters: sync and its route over iroh; redemption; the loopback record API and its live lane; the member door, its limit and shares, its sign-in with svrngs and each person's choices; the list of what members lend; each lend's origin on this computer; where this computer is, and on which network, by its router's hardware address; the room, each lend on it served on the network it was turned on at; the home page; the lender's sign-in key and its JWKS | each lend's declaration and secret, and each person's choices for it; who is using each lend now; each lender's sign-in key; the lends on for the room, and the network each was turned on at |
 | `svrngs-web` | the page's dial, wasm only, in `web/` with its static shell, drawn as the home page is ("The pages draw one way", below), and a workspace of its own: a browser's endpoint dialling a group's computer by key over a relay, HTTP over the dial, joining, and the worker that serves each lend at its own origin with a pass | none: the page's store holds the key, sealed; a lend's origin's store holds its pass and its cookies |
+| `svrngs-kx` | the page's key exchange: ring's rustls provider with the hybrid group X25519MLKEM768 offered first, in Rust alone, so it builds for a browser; a crate of the workspace, which `web/` takes by path as it takes `svrngs-core`, so its tests meet a computer's group natively | none |
 | `svrngs` | the command and the process: `new`, `join`, `link`, `share`, `unshare`, `room`, `remove`, `handover`, `leave` and `relay`; the bare command runs the node for every group this computer holds and prints where the home page opens | a device's keys; each group's seed |
 
 Every dial the transport makes to a member's computer, and a phone's page's
@@ -2631,6 +2637,21 @@ member apart by how its exchange stopped: reached, refused, asleep (its
 dial not answered within the cap), late (its answer not whole within the
 10 s), unreached otherwise, or stopped here by this computer's own
 journal, which is never a member asleep.
+
+Every connection between two devices is iroh's QUIC, and each end proves its
+Ed25519 key in the handshake. The key they then share comes from a hybrid key
+exchange, X25519MLKEM768, when both ends offer it, and from X25519 when one
+does not, so a device not yet upgraded still connects. A computer offers the
+hybrid first from rustls's aws-lc provider (`guest.rs` `crypto_provider`); a
+phone's page offers it first from `svrngs-kx`, on both of its endpoints
+(`web/src/lib.rs` `bind`, `direct_start`). The group a handshake settled on
+is read in one place (`dial.rs` `kx_group`, which the page compiles too) and
+traced at debug: by the dialing and the answering computer (`kx=`), and by
+the page for its dial through a relay and each dial of its direct path
+(`LAYER tls/kx`). svrngs's HTTP client and `svrngs relay`'s certificate stay
+on ring (`http.rs`, `crates/svrngs/src/relay.rs`), as does the sign-in key,
+and ring is what a dependency gets when it asks the process for a provider
+(`cli.rs` `answer`).
 
 Held to `docs/principles/RUST_ARCH.md`: types encode the domain, ownership
 encodes the architecture, I/O lives at the edge. Parse, don't validate;
@@ -2698,7 +2719,8 @@ number:
 - *The ceiling*, a Rust test (`an_idle_round_is_under_the_ceiling`): at 25
   members and 10,000 acts an idle round's digest, its signatures and the
   register are each folded from the journal's tail, never rebuilt from the
-  whole journal on each exchange, and the round's account of its folds,
+  whole journal on each exchange, no digest is encoded, every member's ask
+  answered "same", and the round's account of its folds and digests,
   which no load moves, holds that exactly. Its processor time is a reading
   against 0.1 s, never a verdict: the median and the cheapest after the
   first are printed, a warning when over the line
@@ -2813,7 +2835,17 @@ Signed acts admitted into one total order by `(ts_unix, actor, seq, id)`:
 (a recovery's acts), `Invite`, `Relay`, `Synced` (a folder's changes),
 `Runs`, `Visit` and `Meets`, where the group meets (`RailAct`,
 `crates/svrngs-core/src/lib.rs`). `Correct` voids without erasing. A
-per-actor digest lets sync send only what is missing. Upstream's `Seal`
+per-actor digest lets sync send only what is missing. Each post of an
+exchange that would give nothing first asks the member, at `/internal/ring/same`, whether it holds
+the same verified lines: a 32-byte hash of the digest and of every verified
+line the digest does not cover, a line above a hole or of a key with no
+first act (`DigestFold::same`). Only its parsed yes ends the exchange;
+any other answer, an older build's 404 or a refusal's 403, runs the digest
+exchange, so a cut computer is still told its cut. So copies that agree
+send no digest, and a line that verifies is one differing round, as any
+write is. Copies whose verified lines agree no longer pass each other a
+line that does not verify, as the digest's own shortcut never did; such a
+line moves no fold. Upstream's `Seal`
 retired everything its signer wrote before it, on every copy it reached;
 here it does nothing. The variant stays so an older journal still parses,
 no command writes one, and an app's is refused (`NotAnAppAct`); so do

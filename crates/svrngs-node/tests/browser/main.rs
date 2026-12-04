@@ -372,6 +372,20 @@ async fn a_page_holding_a_standing_key_dials_the_node_and_gets_its_lends(engine:
         lines.contains(&bound.as_str()),
         "the page's endpoint must be bo's key, the one its store holds:\n{seen:#}"
     );
+    // The page's hybrid key exchange, in Rust alone, meets the node's
+    // through the relay. Planted: a node whose endpoint has ring's provider
+    // (guest.rs as it was), and the line says `Some(X25519)`.
+    let kx: Vec<&&str> = lines
+        .iter()
+        .filter(|line| line.starts_with("LAYER tls/kx: "))
+        .collect();
+    assert!(
+        !kx.is_empty()
+            && kx
+                .iter()
+                .all(|line| line.ends_with("= Some(X25519MLKEM768)")),
+        "every dial of the page's must settle on the hybrid key exchange, and said: {kx:?}"
+    );
     assert!(
         lines.contains(&"HTTP: GET /people/lends answered 200"),
         "the node must answer the page 200; the page saw:\n{seen:#}"

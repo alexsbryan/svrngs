@@ -91,7 +91,7 @@ fn let_in(node: &Node, group: &str, key: &SigningKey, person: &str) {
 /// An endpoint of a page's: relay only, `wire` added when given.
 async fn bind(secret: SecretKey, url: &str, wire: Option<Arc<wire::Wire>>) -> iroh::Endpoint {
     let mut builder = iroh::endpoint::Builder::new(iroh::endpoint::presets::Minimal)
-        .crypto_provider(svrngs_node::guest::ring_crypto_provider())
+        .crypto_provider(svrngs_node::guest::crypto_provider())
         .secret_key(secret)
         .relay_mode(iroh::RelayMode::custom([url.parse().unwrap()]))
         // A browser's endpoint has no IP transports at all (`ip` is

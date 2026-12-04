@@ -269,6 +269,10 @@ impl RingRail {
         self.journal(namespace)?.digest()
     }
 
+    pub fn same(&self, namespace: &str) -> Result<Same, RailError> {
+        self.journal(namespace)?.same()
+    }
+
     pub fn ops_missing_from_within(
         &self,
         namespace: &str,

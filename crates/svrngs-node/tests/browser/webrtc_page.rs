@@ -126,6 +126,21 @@ async fn a_lends_film_rides_the_windows_channel(engine: Engine) {
         webrtc_selected(&goes_direct_paths(trace)),
         "the data connection's selected path must be webrtc:\n{shown:#}"
     );
+    // Each handshake of the data endpoint's settled on the hybrid key
+    // exchange: `dial webrtc`, whose hello had the window's channel alone
+    // to cross, and `dial both`. Planted: a node whose endpoint has ring's
+    // provider (guest.rs as it was), and each line says `Some(X25519)`.
+    let kx: Vec<&str> = trace
+        .lines()
+        .filter(|line| line.contains("LAYER tls/kx: dial "))
+        .collect();
+    for dial in ["dial webrtc", "dial both"] {
+        let hybrid = format!("{dial}: negotiated key exchange = Some(X25519MLKEM768)");
+        assert!(
+            kx.iter().any(|line| line.ends_with(&hybrid)),
+            "the direct path's {dial} must settle on the hybrid key exchange, and its dials said: {kx:?}"
+        );
+    }
     drop(ada);
 }
 

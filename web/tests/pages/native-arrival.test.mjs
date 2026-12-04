@@ -4,6 +4,7 @@ import { register } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createResolver } from '../../../resolver/handler.mjs';
+import { pepper } from '../resolver-fixture.mjs';
 
 register('./layout.mjs', import.meta.url);
 const { compose } = await import('../../page/page.js?v=__VERSION__');
@@ -31,6 +32,7 @@ const secret = { token, page, until: Math.floor(Date.now() / 1000) + 3600 };
 const resolve = (result, status = 200) =>
   createResolver({
     token: 'fixture-only',
+    pepper,
     fetch: async () => Response.json({ result: JSON.stringify(result) }, { status }),
   })(new Request(address, { headers: { accept: 'text/html' } }), '192.0.2.1');
 

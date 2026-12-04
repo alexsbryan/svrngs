@@ -23,7 +23,7 @@
 // The FOLD half's vocabulary, not the journal's: the bodies name no type that
 // reads a disk, though the module now sits in the crate that does.
 use serde::{Deserialize, Serialize};
-use svrngs_core::{Digest, Op, SignedOp};
+use svrngs_core::{Digest, Op, Same, SignedOp};
 
 /// The receiver's request-body cap — the ONE decider for "how big may one
 /// request be". The mesh-store snapshot POST is rejected by the receiver's body
@@ -87,6 +87,23 @@ pub struct RingSyncResponse {
     /// before it stopped declaring its own copy of this struct.
     #[serde(default)]
     pub ingested: usize,
+}
+
+/// The ask at the top of every chunk of an exchange (`ring_sync.rs`
+/// `chunks`): the hash of the verified lines the caller holds. On its own
+/// route, so no build reads it as a sync body: `digest` defaults to "I
+/// hold nothing" there.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RingSameRequest {
+    pub namespace: String,
+    pub same: Same,
+}
+
+/// Its answer: whether this node holds the same. No default: a body
+/// without it does not parse, and only a parsed yes ends an exchange.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RingSameResponse {
+    pub same: bool,
 }
 
 /// What one peer posts to another's `/internal/ring/live`: the payload and

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use axum::{routing::get, Extension, Router};
 use iroh::endpoint::Builder as EndpointBuilder;
-use svrngs_node::guest::ring_crypto_provider;
+use svrngs_node::guest::crypto_provider;
 use svrngs_node::iroh::{
     Admit, Contact, Dialer, Endpoint, IrohAcceptor, IrohTransport, PublicKey, SecretKey, ALPN,
 };
@@ -23,7 +23,7 @@ use svrngs_node::iroh::{
 /// tests' `hermetic_endpoint`.
 async fn hermetic_endpoint(seed: u8, alpns: Vec<Vec<u8>>) -> Endpoint {
     EndpointBuilder::empty()
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(SecretKey::from_bytes(&[seed; 32]))
         .alpns(alpns)
         .bind()

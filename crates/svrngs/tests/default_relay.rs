@@ -10,8 +10,8 @@
 //! reaches each by key at the group's relays. n0's is the emergency behind
 //! ours (n0-emergency), so the build names it and no computer holds it
 //! while ours answers: no trace of any does more than name it. Planted:
-//! `cli::reach` answering the command's old posture,
-//! `RelayConfig::default()`'s n0 relays and lookup.
+//! `cli::reach` answering the command's old posture, n0's relays and
+//! lookup with no relay named.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]

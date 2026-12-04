@@ -97,10 +97,10 @@ pub async fn bridge_as(
     alpn: svrngs_core::alpn::Alpn,
 ) -> Bridge {
     use iroh::endpoint::Builder as EndpointBuilder;
-    use svrngs_node::guest::ring_crypto_provider;
+    use svrngs_node::guest::crypto_provider;
     use svrngs_node::iroh::{EndpointAddr, SecretKey};
     let dialling = EndpointBuilder::empty()
-        .crypto_provider(ring_crypto_provider())
+        .crypto_provider(crypto_provider())
         .secret_key(SecretKey::from_bytes(&key.to_bytes()))
         .bind()
         .await

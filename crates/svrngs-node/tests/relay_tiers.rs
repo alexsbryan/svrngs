@@ -1016,7 +1016,7 @@ fn lent_to_sam(node: &Node, port: u16) -> Label {
 async fn sam_dialer(url: &str, paths: iroh::endpoint::QuicTransportConfig) -> iroh::Endpoint {
     let map = iroh::RelayMap::from(url.parse::<RelayUrl>().unwrap());
     iroh::endpoint::Builder::new(iroh::endpoint::presets::Minimal)
-        .crypto_provider(svrngs_node::guest::ring_crypto_provider())
+        .crypto_provider(svrngs_node::guest::crypto_provider())
         .secret_key(SecretKey::from_bytes(&[9; 32]))
         .relay_mode(iroh::RelayMode::Custom(map))
         .clear_ip_transports()

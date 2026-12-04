@@ -86,7 +86,11 @@ pub async fn node() {
             n0_services: false,
             loopback_only: true,
         },
-        "n0" => RelayConfig::default(),
+        "n0" => RelayConfig {
+            relay_urls: Vec::new(),
+            n0_services: true,
+            loopback_only: false,
+        },
         // A computer of a shaped network's own namespace (demo/runs/swarm):
         // no relay, no lookup, each told the others' PERF_IP sockets.
         "lan" => RelayConfig {

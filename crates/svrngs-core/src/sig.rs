@@ -118,6 +118,10 @@ pub(crate) const SOURCE_GROUP_ID_DOMAIN: &[u8] = b"svrngs/group/sources-v1\0";
 /// stay meaningful.
 pub(crate) const VIEW_DOMAIN: &[u8] = b"cwth/view/1";
 
+/// Domain separation for the hash of a copy's verified holdings
+/// ([`crate::DigestFold::same`]), so it is never a view's head or an act's id.
+pub(crate) const SAME_DOMAIN: &[u8] = b"svrngs/same/v1\0";
+
 /// The hex form of a node's public key, which is how a ring op names its
 /// signer. 64 lowercase hex characters.
 ///
