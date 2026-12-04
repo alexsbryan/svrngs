@@ -3,6 +3,7 @@
 use super::*;
 // Only the tests derive with these.
 use serde::{Deserialize, Serialize};
+use svrngs_core::tests_support::Prefixed;
 
 // The log's test-only methods, out of oplog.rs so the budget counts no test code.
 impl<K: Journaled> Oplog<K> {
@@ -47,8 +48,11 @@ enum Probe {
 
 impl Journaled for Probe {
     const FILE: &'static str = "probe_oplog.jsonl";
-    const ID_PREFIX: &'static str = "probe";
     const LABEL: &'static str = "probe_oplog";
+}
+
+impl Prefixed for Probe {
+    const ID_PREFIX: &'static str = "probe";
 }
 
 fn touch(what: &str) -> Probe {
@@ -100,8 +104,10 @@ fn the_prefix_is_hashed_so_two_tenants_cannot_collide() {
     }
     impl Journaled for Other {
         const FILE: &'static str = "other_oplog.jsonl";
-        const ID_PREFIX: &'static str = "other";
         const LABEL: &'static str = "other_oplog";
+    }
+    impl Prefixed for Other {
+        const ID_PREFIX: &'static str = "other";
     }
     let a = Op::new(touch("x"), 100, "ingest");
     let b = Op::new(Other::Touch { what: "x".to_string() }, 100, "ingest");
@@ -324,7 +330,6 @@ fn a_build_before_the_groups_relays_names_their_act_a_newer_line() {
     }
     impl Journaled for BeforeMeets {
         const FILE: &'static str = SignedOp::FILE;
-        const ID_PREFIX: &'static str = SignedOp::ID_PREFIX;
         const LABEL: &'static str = SignedOp::LABEL;
         const UNDERSTANDS: u32 = APPROVAL_LINE_VERSION;
     }
