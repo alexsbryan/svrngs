@@ -1980,7 +1980,7 @@ async fn a_burst_is_told_its_wait_and_a_write_after_it_is_taken() {
 /// `SVRNGS_WRITE_LOOP_SECS=60 cargo test -p svrngs-node --test carried
 /// a_folder_app_for_sixty_seconds -- --ignored --nocapture`
 #[tokio::test]
-#[ignore = "the 60-second run of §6.1; by hand"]
+#[ignore = "beside `a_folder_app_writing_as_fast_as_it_can_stops_at_its_budget`, which the gate runs: the 60-second run of §6.1"]
 async fn a_folder_app_for_sixty_seconds() {
     let (nodes, _dirs, group, looped, _) = looping(43).await;
     let (ana, ben, cy) = (&nodes[0], &nodes[1], &nodes[2]);
@@ -2235,7 +2235,7 @@ async fn a_folder_app_reading_as_fast_as_it_can_stops_at_the_rate() {
 /// `SVRNGS_WRITE_LOOP_SECS=60 cargo test -p svrngs-node --test carried
 /// a_folder_app_reading_for_sixty_seconds -- --ignored --nocapture`
 #[tokio::test]
-#[ignore = "the 60-second run of §6.2; by hand"]
+#[ignore = "beside `a_folder_app_reading_as_fast_as_it_can_stops_at_the_rate`, which the gate runs: the 60-second run of §6.2"]
 async fn a_folder_app_reading_for_sixty_seconds() {
     use std::sync::atomic::Ordering::Relaxed;
     let (nodes, _dirs, origin, label, asked) = reading(44).await;
@@ -4525,7 +4525,7 @@ fn killed_write(run: usize, n: usize) -> Value {
 /// next; for any other answer it says `refused <n>` and the answer, and
 /// stops. Without `KILLED_DIR`, nothing.
 #[tokio::test]
-#[ignore = "Ana's computer, which the kill loop below starts and kills"]
+#[ignore = "a process of its own: Ana's computer, which the kill loop below starts and kills"]
 async fn writing_until_killed() {
     let Some(dir) = std::env::var_os("KILLED_DIR") else {
         return;

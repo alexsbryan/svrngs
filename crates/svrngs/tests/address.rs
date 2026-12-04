@@ -30,7 +30,7 @@ mod timing;
 /// svrngs itself, as [`Program`] runs it (common/as_main.rs). `open` and a
 /// second bare command, which start no node, are the shipped binary's.
 #[test]
-#[ignore = "run by Program, in a process of its own, as svrngs"]
+#[ignore = "a process of its own: Program runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }

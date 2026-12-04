@@ -901,7 +901,7 @@ fn could_not_judge(line: &str) {
 /// `$RELAY_RATE_OUT`; a measurement, so ignored by `cargo test`:
 ///   RELAY_RATE_OUT=<file> cargo test -p svrngs-node --test browser -- --ignored a_films_peak_through_a_relay
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "relay-verb's measurement, run by demo/runs/relay-rate/"]
+#[ignore = "run by demo/runs/relay-rate/2026-10-12/README.md: relay-verb's measurement"]
 async fn a_films_peak_through_a_relay() {
     let out = std::env::var("RELAY_RATE_OUT").expect("RELAY_RATE_OUT names where it is written");
     let site = site();
@@ -1997,7 +1997,7 @@ async fn the_phone_reaches_whoever_s_awake(engine: Engine) {
 /// [`with_stopped`]'s line on the relay over the second visit, stopping
 /// nobody, for `demo/runs/race/`. An instrument, not a check.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "v1ui-race (a)'s measurement, run by name"]
+#[ignore = "an instrument: v1ui-race (a)'s measurement, run by name"]
 async fn the_dials_cost_with_everyone_awake() {
     for engine in [Engine::Chromium, Engine::Webkit] {
         with_stopped(engine, [false, false]).await;
@@ -2104,7 +2104,7 @@ static JELLYFIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Run's posts is read.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "run in the gate with the isolated user manager"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, with the isolated user manager"]
 async fn run_prefill_waits_for_confirmation_in_webkit() {
     use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -2173,7 +2173,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 /// unbalances the command's quotes, so Start is refused.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "run in the gate with the isolated user manager"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, with the isolated user manager"]
 async fn share_then_keep_it_running_in_webkit() {
     use svrngs_node::{group, lend::Audience};
     use tokio::io::{AsyncBufReadExt, BufReader};

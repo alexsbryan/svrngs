@@ -1326,7 +1326,7 @@ fn another_account_s_listener_is_approved_by_its_cookie() {
 /// they use. Printed, not asserted: run with `--nocapture`.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[test]
-#[ignore = "measures for seconds: run by hand with --nocapture"]
+#[ignore = "an instrument: measures for seconds; run with --nocapture"]
 #[expect(clippy::disallowed_methods, reason = "a measurement's own clock")]
 fn what_the_checks_of_a_datagram_cost() {
     let service = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -1586,7 +1586,7 @@ fn free_port() -> u16 {
 /// granted by its drop-in).
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "writes and starts systemd user units, svrngs-keeper-test-*: run on Linux by hand"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, which writes and starts systemd user units, svrngs-keeper-test-*"]
 fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
     use crate::job::{now, Keep};
     let (port, unit) = (free_port(), "svrngs-keeper-test-renew.service");

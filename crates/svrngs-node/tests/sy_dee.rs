@@ -31,7 +31,7 @@ fn said(ask: &str, answer: serde_json::Value) {
 }
 
 #[tokio::test]
-#[ignore = "the spike's instrument: run by demo/runs/sy/2026-10-09/run.py"]
+#[ignore = "run by demo/runs/sy/2026-10-09/run.py: the spike's instrument"]
 async fn dee_asks_a_member() {
     let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} names what to ask"));
     let dir = PathBuf::from(var("SY_DEE_DIR"));

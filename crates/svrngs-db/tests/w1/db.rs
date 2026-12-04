@@ -954,7 +954,7 @@ fn a_seed_s_run_on_svrngs_db_s_copies_is_the_same_each_time() {
 /// The soak on svrngs-db's copies, out of the gate: `W1_DB_SEEDS`, 0..100,000
 /// by default, run on the Fedora box.
 #[test]
-#[ignore = "the soak on svrngs-db's copies, not the gate's"]
+#[ignore = "beside `svrngs_db_s_sync_is_the_reference_s_on_the_gate_s_seeds`, which the gate runs: its soak on svrngs-db's copies"]
 fn svrngs_db_s_sync_soak() {
     held_on(syncs::range("W1_DB_SEEDS", "0..100000"));
 }

@@ -47,7 +47,7 @@ fn the_gate_s_seeds_catch_clocks_kept_on_resurrect() {
 /// §11 names for the Fedora box, recorded in `demo/runs/`. Run
 /// `cargo test --release -p svrngs-db --test w1 -- --ignored soak --nocapture`.
 #[test]
-#[ignore = "the soak: 100,000 runs, not the gate's"]
+#[ignore = "beside `every_copy_ends_on_the_reference_on_the_gate_s_seeds`, which the gate runs: its soak, 100,000 runs"]
 fn soak() {
     let seeds = std::env::var("W1_SEEDS").unwrap_or_else(|_| "0..100000".into());
     let (first, end) = seeds.split_once("..").expect("W1_SEEDS is <first>..<end>");

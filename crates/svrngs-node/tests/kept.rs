@@ -30,7 +30,7 @@ use svrngs_node::iroh::{EndpointAddr, MemoryLookup, PublicKey, RelayConfig};
 use svrngs_node::node::Node;
 
 #[test]
-#[ignore = "the member process the test below starts"]
+#[ignore = "a process of its own: the member the test below starts"]
 fn kept_member() {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())

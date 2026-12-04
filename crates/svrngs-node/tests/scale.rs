@@ -1093,7 +1093,7 @@ fn the_idle_account() -> serde_json::Value {
 /// (asleep-1-none-held). Only rounds that reached every member are read
 /// ([`idle_rounds`]).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the ceiling's canary: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the ceiling's canary, in release"]
 async fn an_idle_round_is_under_the_ceiling() {
     let _alone = ONE_AT_A_TIME.lock().await;
     count_folds();
@@ -1129,7 +1129,7 @@ async fn an_idle_round_is_under_the_ceiling() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "an instrument, not a check: run by hand, in release (see the module docs)"]
+#[ignore = "an instrument, not a check: run in release (see the module docs)"]
 async fn scale() {
     let _alone = ONE_AT_A_TIME.lock().await;
     count_folds();
@@ -1719,7 +1719,7 @@ async fn close_awake(nodes: &[Node], awake: &[bool]) {
 
 /// Reading 1, a join reaching the group (the module docs, "The ring").
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+#[ignore = "an instrument, not a check (see the module docs)"]
 async fn ring_join() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (n, k) = ring_settings();
@@ -1807,7 +1807,7 @@ async fn join_reading(
 /// Reading 2, the cost of one lends read at N with k asleep, and of a page
 /// asking every `SVRNGS_RING_EVERY_S` (the module docs, "The ring").
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+#[ignore = "an instrument, not a check (see the module docs)"]
 async fn ring_lends() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let n = setting("SVRNGS_RING_MEMBERS", 3);
@@ -1917,7 +1917,7 @@ async fn slept_through_a_join(
 /// Reading 3, a computer that slept through a join coming back (the module
 /// docs, "The ring").
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "an instrument, not a check: run by hand (see the module docs)"]
+#[ignore = "an instrument, not a check (see the module docs)"]
 async fn ring_wake() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (n, k) = ring_settings();
@@ -2024,7 +2024,7 @@ fn person(i: usize) -> Person {
 /// computer's own loop stopped (the section's note). C4: a step of every
 /// awake computer's round after it moves no act.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (mut reading, _dirs, nodes, awake) = join_reading(GROUP_OF, ASLEEP_IN_IT, false).await;
@@ -2068,7 +2068,7 @@ async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
 /// every awake computer: the joiner's read after it names none unheard and
 /// none awake unanswered (`arrived_at_step` is that step, `RING_STEPS` + 1).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (reading, _dirs, nodes, awake) = join_reading(GROUP_OF, ASLEEP_IN_IT, true).await;
@@ -2104,7 +2104,7 @@ async fn a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round
 /// starting, every awake computer, the joiner included, lists it: its read
 /// names it in none of the four lists.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (dirs, mut nodes, mut awake, mut steps, before) =
@@ -2181,7 +2181,7 @@ fn lend_film(dir: &std::path::Path) {
 /// and none an asleep one (the readings, svrn-docs
 /// RING_OF_25_READINGS_2026-11-30.log).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
     let _alone = ONE_AT_A_TIME.lock().await;
     count_folds();
@@ -2288,7 +2288,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
 /// answered member 1 before; after the remover's one round, none does:
 /// member 1's read names every other awake computer unheard or refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
-#[ignore = "the group of 25: run by name, in release, by scripts/check.sh"]
+#[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round() {
     let _alone = ONE_AT_A_TIME.lock().await;
     let (_dirs, nodes) = stand_up(GROUP_OF, 0).await;

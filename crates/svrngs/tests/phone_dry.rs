@@ -38,7 +38,7 @@ fn var(name: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "U4's dry run, run by demo/runs/u4/2026-10-05/dry.sh"]
+#[ignore = "run by demo/runs/u4/2026-10-05/dry.sh: U4's dry run"]
 async fn sam_through_a_relay_on_this_computer() {
     let dir = PathBuf::from(var("DRY_DIR"));
     let origin = Origin::parse(&var("DRY_ORIGIN")).expect("DRY_ORIGIN is a page address");

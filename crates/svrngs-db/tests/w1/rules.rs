@@ -218,7 +218,7 @@ fn the_kept_rule_holds(tallies: Vec<(Rule, Vec<String>)>) {
 /// svrngs-db --test w1 -- --ignored each_rule_on_the_gate --nocapture`,
 /// `W1_RULES` to name rules.
 #[test]
-#[ignore = "each rule on the gate's seeds; the gate runs the rule svrngs keeps on them"]
+#[ignore = "an instrument: each rule on the gate's seeds; the gate runs the rule svrngs keeps on them"]
 fn each_rule_on_the_gate_s_seeds() {
     the_kept_rule_holds(rules().into_iter().map(|r| (r, runs(r, GATE))).collect());
 }
@@ -229,7 +229,7 @@ fn each_rule_on_the_gate_s_seeds() {
 /// --release -p svrngs-db --test w1 -- --ignored each_rule_s_soak
 /// --nocapture`, `W1_RULES` to name rules.
 #[test]
-#[ignore = "the soak: 100,000 runs under each rule, not the gate's"]
+#[ignore = "an instrument: 100,000 runs under each rule"]
 fn each_rule_s_soak() {
     let seeds = std::env::var("W1_SEEDS").unwrap_or_else(|_| "0..100000".into());
     let (first, end) = seeds.split_once("..").expect("W1_SEEDS is <first>..<end>");

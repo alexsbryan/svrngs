@@ -46,7 +46,7 @@ fn traced() {
 }
 
 #[test]
-#[ignore = "relay-n0-off's run, run by demo/runs/n0-off/2026-10-12/run.py"]
+#[ignore = "run by demo/runs/n0-off/2026-10-12/run.py: relay-n0-off's run"]
 fn the_command() {
     traced();
     let args = std::iter::once("svrngs".to_string())
@@ -78,7 +78,7 @@ fn the_command() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "relay-n0-off's run, run by demo/runs/n0-off/2026-10-12/run.py"]
+#[ignore = "run by demo/runs/n0-off/2026-10-12/run.py: relay-n0-off's run"]
 async fn the_relay() {
     traced();
     let mut config = ServerConfig::default();
@@ -93,7 +93,7 @@ async fn the_relay() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "relay-run's run, run by demo/runs/c/no-n0-2026-10-13/run.py"]
+#[ignore = "run by demo/runs/c/no-n0-2026-10-13/run.py: relay-run's run"]
 async fn the_verbs_relay() {
     traced();
     let at = At::Here(var("RELAY_AT").parse().expect("RELAY_AT is an address"));

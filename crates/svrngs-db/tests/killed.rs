@@ -79,7 +79,7 @@ fn synced(from: &Db, to: &Db) {
 /// saying `took <n>` on stdout as call `n` is taken, and `done` once none
 /// is left. Without `KILLED_DIR`, nothing.
 #[test]
-#[ignore = "the copy the kill loop below starts and kills"]
+#[ignore = "a process of its own: the copy the kill loop below starts and kills"]
 fn taking_until_killed() {
     let Some(dir) = std::env::var_os("KILLED_DIR") else {
         return;
