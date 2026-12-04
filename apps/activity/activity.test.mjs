@@ -13,15 +13,26 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { activity, recorded } from './activity.mjs';
 import { parse } from './feed.mjs';
+import { beside, none, read, written } from './names.mjs';
 
 const example = (name) => fileURLToPath(new URL(`examples/${name}`, import.meta.url));
 const said = { waiting: 'Waiting.', during: 'Replaying.', after: 'Replayed.' };
+
+/** The names kept beside a feed, as the program reads them: none where no file of them is. */
+async function named(path) {
+  const text = await readFile(beside(path), 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  return text === null ? none() : read(text);
+}
 
 async function replayed(t, path, options = {}) {
   const running = await activity({
     source: await recorded(path, { instant: true }),
     said,
     port: 0,
+    names: await named(path),
     ...options,
   });
   t.after(running.close);
@@ -61,16 +72,16 @@ async function folder(t) {
   return made;
 }
 
-test('the recorder’s feed: 71 asks of three computers, one refused, none left running', async (t) => {
+test('the recorder’s feed: 75 asks of three computers, one refused, none left running', async (t) => {
   const running = await replayed(t, example('megatron-recorder.jsonl'));
   await running.done;
   const page = await first(running.url);
   assert.equal(page.about, 'Replayed.');
-  assert.equal(page.counts['you-asked'], '71 asks, none running.');
+  assert.equal(page.counts['you-asked'], '75 asks, none running.');
   assert.equal(page.counts['asked-of-you'], 'No one has asked this computer yet.');
   assert.deepEqual(page.notes, []);
   assert.deepEqual(page.people, [
-    { name: 'workshop-camera', tally: '64 asks', running: false },
+    { name: 'workshop-camera', tally: '68 asks', running: false },
     { name: 'render-west', tally: '2 asks', running: false },
     { name: 'render-east', tally: '5 asks', running: false },
   ]);
@@ -81,31 +92,31 @@ test('the recorder’s feed: 71 asks of three computers, one refused, none left 
       "You asked render-west's render-west, lent to Workshop. Refused: render-west's computer, or the program it lends, did not answer.",
     ],
   );
-  // The camera's 58 answers that a clip is not there yet fold into the runs they
-  // came in: 71 asks are 19 rows, and each ask is still under its run.
-  assert.equal(page.rows.length, 19);
+  // The camera's 62 answers that a clip is not there yet fold into the runs they
+  // came in: 75 asks are 18 rows, and each ask is still under its run.
+  assert.equal(page.rows.length, 18);
   const polls = page.rows.filter((row) => row.end.startsWith('Answered with status 404'));
   assert.deepEqual(
     polls.map((row) => row.times),
-    [24, 1, 6, 14, 1, 7, 5],
+    [26, 1, 7, 15, 7, 6],
   );
   assert.equal(
     `${polls[0].lead} ${polls[0].end}`,
-    "You asked workshop-camera's workshop-camera, lent to Workshop, 24 times in 2.8 s. Answered with status 404 each time: a total of 336 bytes in, path not known.",
+    "You asked workshop-camera's workshop-camera, lent to Workshop, 26 times in 3.2 s. Answered with status 404 each time: a total of 364 bytes in, path not known.",
   );
-  assert.equal(polls[0].asks.length, 24);
+  assert.equal(polls[0].asks.length, 26);
   assert.equal(
     `${polls[0].asks[0].lead} ${polls[0].asks[0].end}`,
-    "You asked workshop-camera's workshop-camera, lent to Workshop. Answered with status 404: 14 bytes in, 4 ms, path not known.",
+    "You asked workshop-camera's workshop-camera, lent to Workshop. Answered with status 404: 14 bytes in, 13 ms, path not known.",
   );
   assert.equal(
     page.rows.reduce((asks, row) => asks + row.times, 0),
-    71,
+    75,
   );
   const last = page.rows.at(-1);
   assert.equal(
     `${last.lead} ${last.end}`,
-    "You asked render-east's render-east, lent to Workshop. Answered: 24 KB in, 26 KB out, 284 ms, path not known.",
+    "You asked render-east's render-east, lent to Workshop. Answered: 39 KB in, 31 KB out, 123 ms, path not known.",
   );
 });
 
@@ -118,13 +129,43 @@ test('the east worker’s feed: the recorder asked it five times, each answered'
   assert.deepEqual(
     page.rows.map((row) => `${row.lead} ${row.end}`),
     [
-      'Recorder asked your render-east, lent to Workshop, 5 times in 6.7 s. Answered each time: a total of 132 KB in, 124 KB out, direct.',
+      'Recorder asked your render-east, lent to Workshop, 5 times in 6.2 s. Answered each time: a total of 153 KB in, 195 KB out, direct.',
     ],
   );
   assert.equal(
     `${page.rows[0].asks[0].lead} ${page.rows[0].asks[0].end}`,
-    'Recorder asked your render-east, lent to Workshop. Answered: 27 KB in, 25 KB out, 296 ms, direct.',
+    'Recorder asked your render-east, lent to Workshop. Answered: 30 KB in, 39 KB out, 99 ms, direct.',
   );
+});
+
+test('an example with no names known folds the same, and shows no id, label or key', async (t) => {
+  const path = example('megatron-recorder.jsonl');
+  const [bare, known] = [await replayed(t, path, { names: none() }), await replayed(t, path)];
+  await Promise.all([bare.done, known.done]);
+  const [page, same] = [await first(bare.url), await first(known.url)];
+  // The rows fold by what the feed says, never by what the page calls it.
+  assert.deepEqual(
+    page.rows.map((row) => [row.n, row.times, row.stands]),
+    same.rows.map((row) => [row.n, row.times, row.stands]),
+  );
+  assert.equal(
+    `${page.rows[0].lead} ${page.rows[0].end}`,
+    "You asked one of workshop-camera's lends 26 times in 3.2 s. Answered with status 404 each time: a total of 364 bytes in, path not known.",
+  );
+  // Nothing as long as an id, a label or a key is anywhere on either page.
+  for (const sent of [page, same]) assert.doesNotMatch(JSON.stringify(sent), /[0-9a-z]{40}/);
+});
+
+test('each example’s names file is the names of every group and label in it, as this program writes them', async () => {
+  for (const name of ['megatron-recorder.jsonl', 'megatron-east.jsonl']) {
+    const text = await readFile(beside(example(name)), 'utf8');
+    const names = read(text);
+    assert.equal(written(names), text, name);
+    const lines = (await readFile(example(name), 'utf8')).trimEnd().split('\n').map(parse);
+    assert.deepEqual([...names.groups.keys()], [...new Set(lines.map((ask) => ask.group))], name);
+    const asked = lines.filter((ask) => ask.direction === 'you-asked').map((ask) => ask.lend);
+    assert.deepEqual([...names.lends.keys()], [...new Set(asked)], name);
+  }
 });
 
 test('the examples hold no line this program cannot read', async () => {
@@ -272,7 +313,8 @@ test('what it is run with is read whole, or it says how it is run', async (t) =>
     );
   const usage =
     'node apps/activity/activity.mjs [--port PORT] [--write EVENTS.jsonl]\n' +
-    'node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]\n';
+    'node apps/activity/activity.mjs --replay FEED.jsonl [--instant] [--port PORT] [--write EVENTS.jsonl]\n' +
+    '--write also keeps the names of groups and lends, in EVENTS.jsonl.names.json. --replay reads FEED.jsonl.names.json when it is there.\n';
   for (const args of [
     ['--replay'],
     ['--port', '70000', '--replay', 'x'],
@@ -286,20 +328,21 @@ test('what it is run with is read whole, or it says how it is run', async (t) =>
   assert.match(missing, /no such file or directory, open 'no-such-feed.jsonl'/);
 });
 
+/** What a program has printed once it prints `words`, however long this computer takes to run it. */
+async function printed(stream, words) {
+  let text = '';
+  for await (const chunk of stream.setEncoding('utf8')) {
+    text += chunk;
+    if (text.includes(words)) return text;
+  }
+  return assert.fail(`it ended having printed ${JSON.stringify(text)}`);
+}
+
 test('run with no recording, it reads svrngs’s own feed, and says so when svrngs is not running', async (t) => {
   const program = fileURLToPath(new URL('activity.mjs', import.meta.url));
   const env = { ...process.env, SVRNGS_DIR: await folder(t) };
   const running = spawn(process.execPath, [program], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => running.kill());
-  // Each is waited for as it is printed, however long this computer takes to start a program.
-  const printed = async (stream, words) => {
-    let text = '';
-    for await (const chunk of stream.setEncoding('utf8')) {
-      text += chunk;
-      if (text.includes(words)) return text;
-    }
-    return assert.fail(`it ended having printed ${JSON.stringify(text)}`);
-  };
   const [out, err] = await Promise.all([
     printed(running.stdout, 'Activity is at http://127.0.0.1:'),
     printed(running.stderr, 'Trying again every 2 seconds.\n'),
@@ -311,4 +354,56 @@ test('run with no recording, it reads svrngs’s own feed, and says so when svrn
   // Its page says the same, where a blank page would say nothing.
   const page = await first(out.match(/http:\S+/)[0]);
   assert.equal(page.about, err.trimEnd());
+});
+
+test('a replay reads the names kept beside its feed, keeps them beside what it writes, and is fine with none', async (t) => {
+  const program = fileURLToPath(new URL('activity.mjs', import.meta.url));
+  const dir = await folder(t);
+  const [feed, out] = [join(dir, 'feed.jsonl'), join(dir, 'out.jsonl')];
+  const lines = await readFile(example('megatron-recorder.jsonl'), 'utf8');
+  const names = await readFile(beside(example('megatron-recorder.jsonl')), 'utf8');
+  await writeFile(feed, lines);
+  /** The page and the terminal's troubles once the program has replayed `feed` whole. */
+  const replay = async (...more) => {
+    const args = [program, '--replay', feed, '--instant', ...more];
+    const running = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    t.after(() => running.kill());
+    let troubles = '';
+    running.stderr.setEncoding('utf8').on('data', (text) => (troubles += text));
+    const said = await printed(running.stdout, 'feed.jsonl has ended.');
+    const page = await first(said.match(/http:\S+/)[0]);
+    running.kill();
+    return { lead: page.rows[0].lead, troubles };
+  };
+
+  // No names file: the feed replays, and says no name it was not told.
+  assert.deepEqual(await replay('--write', out), {
+    lead: "You asked one of workshop-camera's lends 26 times in 3.2 s.",
+    troubles: '',
+  });
+  assert.equal(await readFile(out, 'utf8'), lines);
+  await assert.rejects(readFile(beside(out)), { code: 'ENOENT' });
+
+  // With one: its names are said, and kept beside what is written of the replay.
+  await writeFile(beside(feed), names);
+  assert.deepEqual(await replay('--write', out), {
+    lead: "You asked workshop-camera's workshop-camera, lent to Workshop, 26 times in 3.2 s.",
+    troubles: '',
+  });
+  assert.equal(await readFile(beside(out), 'utf8'), names);
+  // What was written replays as the feed did, by the names kept beside it.
+  await rm(beside(feed));
+  await writeFile(feed, lines);
+  await writeFile(beside(feed), await readFile(beside(out), 'utf8'));
+  assert.match(
+    (await replay()).lead,
+    /^You asked workshop-camera's workshop-camera, lent to Workshop, /,
+  );
+
+  // One that is not names is said, and the replay goes on without it.
+  await writeFile(beside(feed), '{"groups":{},"lends":["render-east"]}');
+  assert.deepEqual(await replay(), {
+    lead: "You asked one of workshop-camera's lends 26 times in 3.2 s.",
+    troubles: `activity: ${beside(feed)} could not be read: it has no "lends", each name by its label. Its names are left out.\n`,
+  });
 });

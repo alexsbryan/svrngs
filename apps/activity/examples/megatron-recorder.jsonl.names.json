@@ -1,0 +1,10 @@
+{
+  "groups": {
+    "f15cb92ae0af6d8ce791aece958a434c422e78655edd56955768f9a533606c14": "Workshop"
+  },
+  "lends": {
+    "6mhk2n01ugkxw5959t5n4w8l9jf4ztcamqq2kl1ctsp2qf28wj7t9m7f0djg91": "workshop-camera",
+    "p555h9prv3pkfvczmrm9cwtqwzfu2hg6213f5z09pa52bshj0rbah9hmlm2j4g": "render-west",
+    "wftsfjwpfuxw1vcjdnjsf70t7m0xacamqattmjkvrff9a6bvzs2ah19fhmtajx": "render-east"
+  }
+}

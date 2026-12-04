@@ -3,18 +3,29 @@
 // through svrngs.mjs, from a stand-in svrngs in this process
 // (apps/client/standin.mjs), over connections in memory. The test writes the
 // feed a line at a time and lets each wait before another try through by
-// hand, so nothing here waits on a clock.
+// hand, so nothing here waits on a clock. What svrngs calls its groups and
+// lends is asked of the same stand-in, which answers when the test says.
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { dataDir, standin } from '../client/standin.mjs';
-import { activity, live } from './activity.mjs';
+import { activity, live, named } from './activity.mjs';
+import { beside, none, read } from './names.mjs';
 import { svrngs } from './svrngs.mjs';
 
 const sam = { name: 'sam', key: 'k1sam' };
+// As the feed names them: a group by its id, and a lend this computer asks by its label.
+const HOUSE = 'f15cb92ae0af6d8ce791aece958a434c422e78655edd56955768f9a533606c14';
+const TELLY = '6mhk2n01ugkxw5959t5n4w8l9jf4ztcamqq2kl1ctsp2qf28wj7t9m7f0djg91';
+const RADIO = 'p555h9prv3pkfvczmrm9cwtqwzfu2hg6213f5z09pa52bshj0rbah9hmlm2j4g';
+/** The names the tests of the feed alone are given, where svrngs is asked for none. */
+const names = () => ({
+  groups: new Map([[HOUSE, 'House']]),
+  lends: new Map([[TELLY, 'telly-k7f3']]),
+});
 
 /** A line as svrngs's door writes it, its path last, with the fields a test names changed. */
 function began(fields = {}) {
@@ -23,8 +34,8 @@ function began(fields = {}) {
     at: '2026-12-03T19:04:05.123Z',
     direction: 'you-asked',
     person: sam,
-    group: 'House',
-    lend: 'telly-k7f3',
+    group: HOUSE,
+    lend: TELLY,
     state: 'began',
     path: 'unknown',
     ...fields,
@@ -40,24 +51,50 @@ function ended(fields = {}) {
 /**
  * A stand-in svrngs with a feed the test writes. `feed()` is the answer to
  * the next ask for the feed, open to be written and ended; `answers(status)`
- * has svrngs answer that instead; `client(dir)` is svrngs.mjs for it.
+ * has svrngs answer that instead; `client(dir)` is svrngs.mjs for it. An ask
+ * of any other route waits for the test: `asked(route)` is the next one's
+ * answer to give, and `tells(names)` gives one whole ask for names its answers.
  */
 function door(t) {
-  const asks = [];
-  const waiting = [];
+  const parked = new Map();
+  const next = (route) => {
+    if (!parked.has(route)) parked.set(route, { asks: [], waiting: [] });
+    return parked.get(route);
+  };
   let status = 200;
   const record = standin((req, res) => {
-    if (status !== 200) return void res.writeHead(status).end('{"error":"not here"}');
-    res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-    res.flushHeaders();
+    const route = req.url.split('?')[0];
+    if (route === '/v1/activity') {
+      if (status !== 200) return void res.writeHead(status).end('{"error":"not here"}');
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.flushHeaders();
+    }
+    const { asks, waiting } = next(route);
     if (waiting.length) waiting.shift()(res);
     else asks.push(res);
   });
   t.after(() => record.close());
+  const asked = (route) => {
+    const { asks, waiting } = next(route);
+    return asks.length ? asks.shift() : new Promise((opened) => waiting.push(opened));
+  };
+  const answer = async (route, body, code = 200) =>
+    (await asked(route))
+      .writeHead(code, { 'content-type': 'application/json' })
+      .end(JSON.stringify(body));
   return {
     record,
     answers: (next) => (status = next),
-    feed: () => (asks.length ? asks.shift() : new Promise((opened) => waiting.push(opened))),
+    feed: () => asked('/v1/activity'),
+    asked,
+    answer,
+    /** One ask for names answered: the groups, then, if there are any, what each one's people lend. */
+    async tells({ groups, lends = {} }) {
+      await answer('/v1/groups', { groups });
+      if (groups.length) await answer('/v1/lends/each', lends);
+    },
+    /** How many times `route` was asked, with whatever query. */
+    count: (route) => record.seen.asked.filter((one) => one.url.split('?')[0] === route).length,
     client: (dir = record.dir) => svrngs(dir, { connect: record.connect }),
   };
 }
@@ -278,6 +315,7 @@ async function page(t, url) {
 
 /** The program on the stand-in's feed, its page's stream open, and what it printed. */
 async function program(t, svrngs, { client = svrngs.client(), ...options } = {}) {
+  options.names ??= names();
   const wait = waits();
   const stop = new AbortController();
   const printed = {
@@ -466,4 +504,201 @@ test('the file named holds what svrngs said, and nothing this program made of it
   assert.deepEqual(running.printed().err.slice(0, 1), [
     'activity: line 3 could not be read: it is not JSON',
   ]);
+});
+
+test('svrngs is asked what its groups and lends are called as the feed starts, and both lists say the names once known', async (t) => {
+  const svrngs = door(t);
+  const client = svrngs.client();
+  const running = await program(t, svrngs, {
+    client,
+    names: none(),
+    learn: () => named(client),
+  });
+  const feed = await svrngs.feed();
+  const mine = { id: 1, direction: 'asked-of-you', lend: 'telly', path: 'direct' };
+  feed.write(`${began()}\n${began(mine)}\n`);
+  await running.until((said) => said.counts['asked-of-you'] === '1 ask, 1 running.');
+  // Before svrngs answers, no name is known: the group is left out, and the lend is one of sam's.
+  assert.deepEqual((await page(t, running.url)).rows.map(row), [
+    'sam asked your telly. Running, direct.',
+    "You asked one of sam's lends. Running, path not known.",
+  ]);
+  // Asked once, as the feed started, however many asks have named something since.
+  assert.equal(svrngs.count('/v1/groups'), 1);
+
+  const other = '00'.repeat(32);
+  await svrngs.tells({
+    groups: [
+      { id: HOUSE, name: 'House' },
+      { id: other, name: null },
+    ],
+    lends: {
+      [HOUSE]: {
+        lent: [
+          { name: 'telly', origin: `http://${TELLY}.localhost:4200/`, person: 'sam' },
+          { name: 'unreachable' },
+        ],
+      },
+      [other]: { error: `this computer is not in ${other}`, kind: 'not_in_roster' },
+    },
+  });
+  const known = await running.until((said) => said.rows.some((shown) => /House/.test(shown.lead)));
+  // Every row is said again, each list by the names.
+  assert.deepEqual(known.rows.map(row), [
+    'sam asked your telly, lent to House. Running, direct.',
+    "You asked sam's telly, lent to House. Running, path not known.",
+  ]);
+  assert.deepEqual(
+    svrngs.record.seen.asked.map((asked) => asked.url),
+    ['/v1/activity', '/v1/groups', `/v1/lends/each?namespaces=${HOUSE},${other}`],
+  );
+  // And what comes after is said by them too.
+  feed.write(`${ended()}\n`);
+  const done = await running.until((said) =>
+    said.rows.some((shown) => shown.stands === 'answered'),
+  );
+  assert.deepEqual(done.rows.map(row), [
+    "You asked sam's telly, lent to House. Answered: 2 bytes in, 31 ms, path not known.",
+  ]);
+  assert.equal(svrngs.count('/v1/groups'), 1);
+});
+
+/** `learn` for the program, each ask for names held for the test to answer or fail. */
+function lookups() {
+  const calls = [];
+  return { calls, learn: () => new Promise((answer, fail) => calls.push({ answer, fail })) };
+}
+
+/**
+ * The feed written an ask at a time: `ask(fields)` writes one more, ended,
+ * and answers once the page is told of it. The program asks svrngs for names
+ * in the same turn it tells the page, so by then it has asked, or has not.
+ */
+function asking(feed, running) {
+  let id = 0;
+  return async (fields = {}) => {
+    feed.write(`${ended({ id, ...fields })}\n`);
+    id += 1;
+    await running.until((said) => said.counts['you-asked'].startsWith(`${id} ask`));
+  };
+}
+
+test('svrngs is asked for names once at a time, and not again for what it had no name for', async (t) => {
+  const svrngs = door(t);
+  const { calls, learn } = lookups();
+  const running = await program(t, svrngs, { names: none(), learn });
+  const feed = await svrngs.feed();
+  const ask = asking(feed, running);
+  await running.until((said) => said.about.startsWith('Live'));
+  assert.equal(calls.length, 1);
+
+  // While that ask is out, three asks name a group and a lend not known: none asks again.
+  for (let times = 0; times < 3; times++) await ask();
+  assert.equal(calls.length, 1);
+  // svrngs knows no names. It was asked before any ask named one, so the next that does asks once.
+  calls[0].answer(none());
+  for (let times = 0; times < 3; times++) await ask();
+  assert.equal(calls.length, 2);
+  // It still has no name for them: asks that name the same do not ask again.
+  calls[1].answer(none());
+  for (let times = 0; times < 3; times++) await ask();
+  assert.equal(calls.length, 2);
+
+  // An ask of a lend not yet asked about asks again, and its name is said once known.
+  await ask({ lend: RADIO });
+  assert.equal(calls.length, 3);
+  calls[2].answer({ groups: new Map(), lends: new Map([[RADIO, 'radio']]) });
+  const known = await running.until((said) => said.rows.some((shown) => /radio/.test(shown.lead)));
+  assert.deepEqual(
+    known.rows.map((shown) => shown.lead),
+    ["You asked one of sam's lends 9 times in 31 ms.", "You asked sam's radio."],
+  );
+  await ask({ lend: RADIO });
+  assert.equal(calls.length, 3);
+
+  // A feed that starts again may be of a svrngs in other groups: it is asked anew.
+  svrngs.record.drop();
+  await running.until((said) => said.about.startsWith("svrngs's feed stopped"));
+  await running.wait.through();
+  await svrngs.feed();
+  await running.until((said) => said.about.startsWith('Live'));
+  assert.equal(calls.length, 4);
+});
+
+test('an ask for names that fails is said once in the terminal, and asked again when an ask names one not known', async (t) => {
+  const svrngs = door(t);
+  const { calls, learn } = lookups();
+  const running = await program(t, svrngs, { names: none(), learn });
+  const feed = await svrngs.feed();
+  const ask = asking(feed, running);
+  await running.until((said) => said.about.startsWith('Live'));
+  const refused = () => new Error('svrngs refused /v1/groups: 500 the groups cannot be read');
+  const troubles = () => running.printed().err;
+
+  calls[0].fail(refused());
+  await ask();
+  assert.deepEqual(troubles(), [
+    'activity: svrngs did not say what its groups and lends are called: svrngs refused /v1/groups: 500 the groups cannot be read\nRows leave out the names not known. svrngs is asked again when an ask names one.',
+  ]);
+  // The ask that named a lend not known asked again; failing the same way, it is not said again.
+  assert.equal(calls.length, 2);
+  calls[1].fail(refused());
+  await ask();
+  assert.equal(calls.length, 3);
+  assert.equal(troubles().length, 1);
+  // Another reason is said.
+  calls[2].fail(new Error('socket hang up'));
+  await ask();
+  assert.equal(troubles().length, 2);
+  assert.match(troubles()[1], /called: socket hang up\n/);
+
+  // Once svrngs answers, that is said, and the rows have their names.
+  calls[3].answer(names());
+  const known = await running.until((said) => said.rows.some((shown) => /House/.test(shown.lead)));
+  assert.deepEqual(
+    known.rows.map((shown) => shown.lead),
+    ["You asked sam's telly-k7f3, lent to House, 3 times in 31 ms."],
+  );
+  assert.deepEqual(running.printed().out.slice(1), [
+    'activity: svrngs says what its groups and lends are called again.',
+    'activity: names known for 1 group and 1 lend.',
+  ]);
+  assert.equal(troubles().length, 2);
+});
+
+test('the names learned are kept beside the file written, apart from what svrngs said', async (t) => {
+  const svrngs = door(t);
+  const dir = await mkdtemp(join(tmpdir(), 'activity-names-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const written = join(dir, 'events.jsonl');
+  const client = svrngs.client();
+  const running = await program(t, svrngs, {
+    client,
+    names: none(),
+    write: written,
+    learn: () => named(client),
+  });
+  const feed = await svrngs.feed();
+  feed.write(`${began()}\n`);
+  await running.until((said) => said.rows.length > 0);
+  // Nothing learned yet: no file of names is made.
+  await assert.rejects(readFile(beside(written)), { code: 'ENOENT' });
+
+  await svrngs.tells({
+    groups: [{ id: HOUSE, name: 'House' }],
+    lends: { [HOUSE]: { lent: [{ name: 'telly', origin: `http://${TELLY}.localhost:4200/` }] } },
+  });
+  await running.until((said) => said.rows.some((shown) => /House/.test(shown.lead)));
+  const kept = await readFile(beside(written), 'utf8');
+  assert.equal(
+    kept,
+    `${JSON.stringify({ groups: { [HOUSE]: 'House' }, lends: { [TELLY]: 'telly' } }, null, 2)}\n`,
+  );
+  assert.deepEqual(read(kept), {
+    groups: new Map([[HOUSE, 'House']]),
+    lends: new Map([[TELLY, 'telly']]),
+  });
+  // The feed's file holds svrngs's line and no name; no half-written file is left beside it.
+  assert.equal(await readFile(written, 'utf8'), `${began()}\n`);
+  assert.deepEqual((await readdir(dir)).sort(), ['events.jsonl', 'events.jsonl.names.json']);
 });
