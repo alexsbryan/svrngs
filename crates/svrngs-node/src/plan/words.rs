@@ -157,13 +157,12 @@ impl Plan<'_> {
                 open_it(&self.nature.name, self.nature.port)
             );
         }
-        let after = match self.when {
-            Return::SignIn => "you sign in.",
+        match self.when {
+            Return::SignIn => format!("{audience} can open it again after you sign in."),
             Return::ThisRun | Return::Unknown => {
-                return format!("{audience} can use it while it’s running.")
+                format!("{audience} can use it while it’s running.")
             }
-        };
-        format!("{audience} can open it again after {after}")
+        }
     }
 
     pub fn words(&self) -> Review {
