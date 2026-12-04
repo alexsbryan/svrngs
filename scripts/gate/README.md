@@ -86,6 +86,21 @@ The build takes about 10 minutes, once. Each flag is for a reason:
   older than its sources. Give each run a checkout of its own, or move one
   on with `git fetch` and `git checkout`.
 
+## Its verdict on the commit
+
+A whole run on a commit with no tracked file changed notes its verdict on
+that commit, in the clone at `/work`: a line under `refs/notes/checks`
+with the system, the host, its start, its exit and each step it did not
+pass (`scripts/verdicts.py`). A release's commit is checked here as on a
+Mac, so the note goes to the Mac's checkout, a ref of this clone's own:
+
+    git fetch <this clone> refs/notes/checks:refs/notes/checks-<its name>
+
+`<this clone>` is a path or an ssh address (`host:path/to/clone`), and
+`<its name>` the computer's, such as `fedora`. The Mac's own note is
+`refs/notes/checks`; `python3 scripts/verdicts.py judge <commit>` reads
+every `refs/notes/checks*` and says whether they hold a pass from both.
+
 ## Why a container
 
 Playwright's WebKit is built for Ubuntu. On Fedora it does not start

@@ -22,6 +22,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
+| That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
 | Complete regression gate | `scripts/check.sh` | Every tier, before shipping |
 

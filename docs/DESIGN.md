@@ -3502,6 +3502,15 @@ page gives that line, from the page its group's https links are on, ours
 where the computer keeps none, to a computer that cannot keep yet, with
 the one other install it needs, Podman (`apps/give/page/index.js`).
 
+A release begins as a commit: its RELEASES.md section and Cargo.toml's
+version, pushed. The whole `scripts/check.sh` then runs on that commit on a
+Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
+its verdict on it: a whole run, on a tree with no tracked file changed,
+appends a line to the commit's note under `refs/notes/checks`, with the
+system, the host, the run's start, its exit and each step it did not pass
+(`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
+<its clone> refs/notes/checks:refs/notes/checks-<name>`.
+
 Publishing the binaries with the page is the operator's, in three commands
 typed as they are, each ending with the next, so the page carries its
 release's signature (`scripts/release.sh`):

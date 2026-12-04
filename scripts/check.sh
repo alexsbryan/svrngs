@@ -28,6 +28,10 @@ ulimit -Sn 10240 2>/dev/null || ulimit -Sn "$(ulimit -Hn)"
 [ -n "$one" ] || ! command -v caffeinate >/dev/null || { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
 failed=0
 [ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
+# A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
+# `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
+# as it begins, where no tracked file has changed.
+[ -n "$one" ] || [ -n "${1:-}" ] || ! git diff --quiet HEAD || whole=$(git rev-parse HEAD)
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
@@ -155,8 +159,9 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
+# a whole run's verdict on its commit).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_verdicts
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -331,4 +336,6 @@ wait $running || failed=1
 rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; echo "note       took $SECONDS s in all"
 # This run beside this host's earlier ones; a warning there fails nothing.
 python3 scripts/scoreboard.py
+# The verdict, on the commit a whole run began on (above).
+[ -n "${1:-}" ] || python3 scripts/verdicts.py note "${whole:-}" "$run_began" "$failed"
 exit $failed
