@@ -19,7 +19,8 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a film's bytes arrive over the relay after its WebRTC channel closes | `cargo test --quiet --workspace --test browser -- --skip playback::` (check.sh `browser`) | Chromium and WebKit: selected WebRTC path, observed channel close, lender trace switching to the relay, and exact range and digest. Time is logged, with a hang guard on the fetch. |
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
 | First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
-| Run, Keep it running, Share and Linux renewal | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`); two real WebKit scenes and a real systemd restart/cgroup test. Each exact selection must pass once. |
+| Run, Keep it running, Share and Linux renewal, Keeper's rules | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`), each case in a private systemd user manager with the cgroup's controllers handed on: two real WebKit scenes, a real systemd restart/cgroup test, two listeners in systemd scopes, and `apps/svrngs-keeper/tests/host.sh`, a kept unit restarted after `kill -9`, a start owed made by `refresh`, and its rules read back from systemd and from the kernel's cgroup files. Each exact selection must pass once. |
+| Another account, ::1 off, curl and Node, a real model's embeddings and the club on it | `linux host` in `scripts/check.sh` | `svrngs-gate`: a uid of the gate user's range in /etc/subuid (`unshare --map-auto`), a network namespace of the test's own, curl and Node on `PATH`, llama-server and its model. Each named test must pass once; one whose model is missing is never-ran. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
@@ -32,7 +33,8 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 (`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
 holds, pinned, everything the steps reach past this checkout — Rust and
 cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
-Jellyfin, Redis, podman, a private systemd for `keeper e2e`, and
+Jellyfin, Redis, podman, a private systemd for `keeper e2e`, a range in
+/etc/subuid for `linux host`, and
 llama-server with its model, and OpenSSH's client and GnuPG for the
 release's signatures. An install path is tested with only what each target
 system ships on `PATH` (`install.rs` `stock`). No test names a path on anyone's computer: a
@@ -45,8 +47,12 @@ and never fails.
 
 On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `.nvmrc`'s Node from nvm when the shell's is another, and says so.
-`keeper e2e` judges systemd's units, which are Linux's: on a Mac it is
-said `could-not-judge`, with that reason, and the gate image judges it.
+`keeper e2e` judges systemd's units, and `linux host` another account's
+sockets and a network namespace, which are Linux's: on a Mac each is said
+`could-not-judge`, with that reason, and the gate image judges them. On
+Linux outside the gate image each is never-ran. A test only the gate
+image can run is `#[ignore]`d with the reason "run by name by
+scripts/check.sh: <step>, in the gate image", and that step's line names it.
 The model's tests want llama-server on `PATH` and `SVRNGS_CLUB_MODEL`
 naming the model: set once for a computer in `.cargo/local.toml`, which
 git ignores (`.cargo/config.toml` says how); without them they are

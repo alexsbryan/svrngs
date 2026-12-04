@@ -30,14 +30,37 @@ fn svrngs_starts_without_ipv6_s_loopback_only_where_there_is_no_ipv6() {
 /// takes it once on**: in a network namespace whose ::1 is off, svrngs
 /// binds 127.0.0.1 and ::1 (`IPV6_FREEBIND`); once ::1 is on, another
 /// program's bind there is refused as in use, and a connection to ::1
-/// reaches svrngs's listener. By hand, as root of a namespace of its own:
-/// `unshare --map-root-user --net sh -c 'ip link set lo up && echo 1 >
-/// /proc/sys/net/ipv6/conf/lo/disable_ipv6 && exec <this test binary>
-/// --ignored --exact api::tests::linux_holds_ipv6_s_loopback_while_it_is_off'`.
+/// reaches svrngs's listener. The test runs itself again in that
+/// namespace, as root of a user namespace of its own (`unshare
+/// --map-root-user --net`), its ::1 turned off there and never on this
+/// computer's. Planted, watched failing in the gate image: `listening`
+/// without `IPV6_FREEBIND` (svrngs refused to start, ::1 off).
 #[cfg(target_os = "linux")]
 #[tokio::test]
-#[ignore = "by hand on Linux, in a network namespace whose ::1 is off"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn linux_holds_ipv6_s_loopback_while_it_is_off() {
+    const INSIDE: &str = "SVRNGS_TEST_IPV6_OFF";
+    if std::env::var_os(INSIDE).is_none() {
+        let name = "api::tests::linux_holds_ipv6_s_loopback_while_it_is_off";
+        let off = "ip link set lo up && echo 1 > /proc/sys/net/ipv6/conf/lo/disable_ipv6 \
+                   && exec \"$0\" --ignored --exact \"$1\" --nocapture";
+        let ran = std::process::Command::new("unshare")
+            .args(["--map-root-user", "--net", "sh", "-c", off])
+            .arg(std::env::current_exe().unwrap())
+            .arg(name)
+            .env(INSIDE, "1")
+            .output()
+            .expect("unshare runs");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        let err = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "in its namespace: {said}{err}");
+        assert!(
+            said.contains("test result: ok. 1 passed"),
+            "it ran there: {said}{err}"
+        );
+        eprintln!("{said}");
+        return;
+    }
     let off = std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).unwrap_err();
     assert_eq!(
         off.kind(),

@@ -1089,7 +1089,7 @@ fn scoped(how: &str, port: u16) -> (std::process::Child, std::sync::mpsc::Receiv
 /// `binding::check` (B's connection carried).
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "drives systemd-run --user scopes: run on Linux by hand"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
 fn a_listener_joining_with_reuseport_is_held_and_so_is_its_accept() {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -1224,7 +1224,7 @@ fn cycling(port: u16) -> (impl FnMut(&str) -> String, std::process::Child) {
 /// Fedora box: bound sockets left out of the read (the check carried).
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "drives systemd-run --user scopes: run on Linux by hand"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
 fn a_listener_that_stopped_listening_is_read_since_it_may_listen_again() {
     use std::io::Write as _;
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1285,32 +1285,60 @@ fn a_computer_s_cgroups_and_kernel_are_read_from_their_files() {
 }
 
 /// **On Linux another account's listener is approved by its cookie** (§9,
-/// A3): systemd-resolved's on 5355, where it listens: read with its uid,
-/// shown as its account, approved by cookie and cgroup, and a connection
-/// to it carried; approved with another cookie, held. Planted, watched
-/// failing on the Fedora box: the cookie compare skipped in
+/// A3): Python listening as a uid of this account's subordinate range
+/// (/etc/subuid), as `unshare --map-auto` gives it without root: read with
+/// its uid, shown as its account, approved by cookie and cgroup, and a
+/// connection to it carried; approved with another cookie, held. Planted,
+/// watched failing on the Fedora box, at systemd-resolved's listener on
+/// 5355 that it read before: the cookie compare skipped in
 /// `binding::check` (the other cookie carried).
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "reads systemd-resolved's port, where one listens: run on Linux by hand"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 fn another_account_s_listener_is_approved_by_its_cookie() {
-    let read = answering(Raw::Tcp, 5355, None).expect("5355 reads");
-    assert!(
-        !read.read.sockets.is_empty(),
-        "systemd-resolved listens on 5355 here"
-    );
+    use std::io::BufRead as _;
+    let theirs = [
+        "--map-auto",
+        "--map-root-user",
+        "setpriv",
+        "--reuid=1",
+        "--regid=1",
+        "--clear-groups",
+    ];
+    let listen = "import socket, sys\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nsys.stdin.read()";
+    let mut python = std::process::Command::new("unshare")
+        .args(theirs)
+        .args(["python3", "-I", "-c", listen])
+        .current_dir("/")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("unshare runs");
+    let mut port = String::new();
+    std::io::BufReader::new(python.stdout.take().unwrap())
+        .read_line(&mut port)
+        .unwrap();
+    let port: u16 = port
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("no port: {port:?}"));
+    let read = answering(Raw::Tcp, port, None).expect("its port reads");
+    assert!(!read.read.sockets.is_empty(), "it listens on {port}");
     assert!(
         format!("{:?}", read.shown).contains("Account"),
         "{:?}",
         read.shown
     );
     let mut approved = binding::approve(&read.read, None).unwrap();
-    let dialled = std::net::TcpStream::connect(("127.0.0.1", 5355)).unwrap();
+    let dialled = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     let conn = Conn {
         local: dialled.local_addr().unwrap(),
         peer: dialled.peer_addr().unwrap(),
     };
-    let (now, took) = super::port(Raw::Tcp, 5355, Some(conn)).unwrap();
+    let (now, took) = super::port(Raw::Tcp, port, Some(conn)).unwrap();
+    // Its stdin closed, it ends, read or not.
+    drop(python.stdin.take());
+    let _ = python.wait();
     assert_eq!(binding::check(Some(&approved), &now, &took), Ok(()));
     approved.sockets = approved.sockets.iter().map(|c| c + 1).collect();
     assert_eq!(
@@ -1586,7 +1614,7 @@ fn free_port() -> u16 {
 /// granted by its drop-in).
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "run by name by scripts/check.sh: keeper e2e, which writes and starts systemd user units, svrngs-keeper-test-*"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
 fn a_unit_s_program_is_named_granted_and_renewed_after_it_restarts() {
     use crate::job::{now, Keep};
     let (port, unit) = (free_port(), "svrngs-keeper-test-renew.service");

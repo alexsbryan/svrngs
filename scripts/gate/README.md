@@ -21,9 +21,20 @@ it, set the same two, or the tests say never-ran with what is missing, and
 the check fails on it.
 
 `keeper e2e` starts a private systemd user manager and D-Bus for each case
-inside the container, with a scratch home and a delegated cgroup. Its two
-WebKit cases use the built keeper beside the test binary. The third case
-restarts a test unit and checks the kernel's fresh listener and cgroup IDs.
+inside the container, with a scratch home and a delegated cgroup, every
+controller the container's cgroup has (delegate.sh) handed on to it, as
+logind's `user@.service` is: so a unit's `CPUQuota=` and `MemoryMax=` are
+the kernel's `cpu.max` and `memory.max`. Its two WebKit cases use the built
+keeper beside the test binary. Three node cases restart a test unit and
+check the kernel's fresh listener and cgroup IDs, and run listeners in
+scopes of their own. `apps/svrngs-keeper/tests/host.sh` keeps a program on
+that systemd and reads its rules back from systemd and the kernel.
+
+`linux host` runs the rest by name: a program as another account, a uid
+of `gate`'s range in /etc/subuid (`unshare --map-auto`, by `newuidmap`, as
+podman takes it); svrngs with ::1 off, in a network namespace of the
+test's own; curl and Node at a lend's address; and llama-server, the
+model's embeddings carried for Taste and the club's bars on it.
 
 From a svrngs checkout:
 

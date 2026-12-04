@@ -2104,7 +2104,7 @@ static JELLYFIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Run's posts is read.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "run by name by scripts/check.sh: keeper e2e, with the isolated user manager"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
 async fn run_prefill_waits_for_confirmation_in_webkit() {
     use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -2173,7 +2173,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 /// unbalances the command's quotes, so Start is refused.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "run by name by scripts/check.sh: keeper e2e, with the isolated user manager"]
+#[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
 async fn share_then_keep_it_running_in_webkit() {
     use svrngs_node::{group, lend::Audience};
     use tokio::io::{AsyncBufReadExt, BufReader};

@@ -26,6 +26,11 @@ use on_wire::{bridge_as, http, start, Answer};
 mod keeping;
 #[path = "common/timing.rs"]
 mod timing;
+// Where llama-server and the model are, for the one test that runs them.
+#[path = "common/model.rs"]
+mod model;
+#[path = "common/unjudged.rs"]
+mod unjudged;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -2491,39 +2496,37 @@ async fn a_yes_to_reading_never_covers_a_send() {
 
 /// **A carried Taste sends** (svrn-docs `rings/current/EXTENSION_POINT.md`
 /// §10 row 13): Ben lends a real llama-server with `--embeddings`, its
-/// lend decided from the terms svrngs ships (`share::lend_of`, the row
-/// `POST /v1/embeddings`) and kept, as his yes keeps it; Ana's computer
-/// carries apps/taste as `Taste`, whose sends.txt names
-/// llama-server. Her open shows the send under Ben's llama-server; with
-/// her yes ticking it, a run of 64 films, as Taste's page sends one, goes
-/// through Taste's own origin and comes back as 64 lists of numbers.
-/// Never-ran where llama-server or the model is not on this computer.
+/// lend decided from the terms svrngs ships (`share::lend_of`, its sends
+/// rows) and kept, as his yes keeps it; Ana's computer carries apps/taste
+/// as `Taste`, whose sends.txt names llama-server. Her open shows the
+/// sends under Ben's llama-server; with her yes ticking them, a run of 64
+/// films, as Taste's page sends one, goes through Taste's own origin and
+/// comes back as 64 lists of numbers. The model is the one
+/// `common/model.rs` finds, pooled to one list a film (`--pooling mean`);
+/// never-ran, said with what was missing and how to get it, where
+/// llama-server or the model is not on this computer. Planted, watched
+/// failing in the gate image: the door asking every send as a write
+/// (door.rs `asked`).
 ///
 /// `cargo test -p svrngs-node --test carried a_carried_taste_sends --
 /// --ignored --nocapture`
 #[tokio::test]
-#[ignore = "a real llama-server and its model; by hand"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn a_carried_taste_sends() {
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let gguf = home.join("models/nomic-embed-text-v1.5-gguf/nomic-embed-text-v1.5.Q8_0.gguf");
-    let found = std::process::Command::new("which")
-        .arg("llama-server")
-        .output();
-    if !gguf.is_file() || !found.is_ok_and(|o| o.status.success()) {
-        eprintln!(
-            "RESULT: never-ran: llama-server or {} is not on this computer",
-            gguf.display()
-        );
-        return;
-    }
+    let model = match model::here() {
+        Ok(model) => model,
+        Err(why) => return unjudged::never_ran(&format!("carried a_carried_taste_sends: {why}")),
+    };
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();
     drop(free);
-    let mut llama = tokio::process::Command::new("llama-server")
+    let mut llama = tokio::process::Command::new(&model.server)
         .args([
             "-m",
-            &gguf.to_string_lossy(),
+            &model.gguf.to_string_lossy(),
             "--embeddings",
+            "--pooling",
+            "mean",
             "--host",
             "127.0.0.1",
             "--port",
@@ -2554,6 +2557,9 @@ async fn a_carried_taste_sends() {
     let (nodes, dirs) = computers().await;
     let (ana, ben, cy) = (&nodes[0], &nodes[1], &nodes[2]);
     let group = found_group(ana, ben, cy).await;
+    // Ben's door on this test's wire reaches the real llama-server: each
+    // connection it opens piped to 127.0.0.1:`port` (common/on_wire.rs).
+    on_wire::forward(ben, port);
     let asked = svrngs_node::share::Share {
         port: std::num::NonZeroU16::new(port).unwrap(),
         name: None,
@@ -2570,14 +2576,19 @@ async fn a_carried_taste_sends() {
         pid: None,
         replace: false,
     };
-    let lend = svrngs_node::share::lend_of(&asked, None, "").unwrap();
+    let mut lend = svrngs_node::share::lend_of(&asked, None, "").unwrap();
+    // What answers on its port approved, as `svrngs share` approves it
+    // (da9cf2bb): llama-server, read by this computer's own reader.
+    svrngs_node::node::approve(&mut lend);
+    // The sends svrngs ships for llama-server (programs/llama-server.txt).
+    let sends = ["POST /v1/embeddings", "POST /v1/chat/completions"];
     assert_eq!(
         lend.terms
             .sends
             .iter()
             .map(|s| s.to_string())
             .collect::<Vec<_>>(),
-        ["POST /v1/embeddings"]
+        sends
     );
     svrngs_node::lend::declare(dirs[1].path(), &lend, None).unwrap();
     let root = tempfile::tempdir().unwrap();
@@ -2610,11 +2621,7 @@ async fn a_carried_taste_sends() {
     let open = &taste_lend["reading"][0];
     assert_eq!(
         (&open["kind"], &open["sends"], &open["sending"]),
-        (
-            &json!("llama-server"),
-            &json!(["POST /v1/embeddings"]),
-            &json!(false)
-        ),
+        (&json!("llama-server"), &json!(sends), &json!(false)),
         "the open shows the send, unticked until her yes: {seen:#}"
     );
     let origin = taste_lend["origin"].as_str().unwrap().to_string();

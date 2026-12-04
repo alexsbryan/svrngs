@@ -55,7 +55,11 @@ failed=0
 # `mixed releases`, new on 2026-12-04, builds v1.17.1 from cold as upgrade
 # builds v1.13.3, then plays two scenes, so upgrade's 480 until a gate's
 # runs set it.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
+# `linux host`, new on 2026-12-04: in the gate image on the Fedora box it
+# passed in 48 s, and 88 s with svrngs-node built again; its `-p` builds
+# after the workspace's tests were built took 98 s that day (svrngs 60 s,
+# svrngs-node 25 s, give 9 s, carried 4 s), so 140.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -231,8 +235,18 @@ step "doc bundle" sh apps/doc/bundle/build.sh --check
 # it never skips. A lent film here is its bytes through the lend's worker
 # (main.rs `film_answered`); its playing is the `playback` step's, below.
 step "browser" cargo test --quiet --workspace --test browser -- --skip playback::
-# The ignored keeper cases need WebKit, the built keeper and private user managers.
-step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts
+# What only a real systemd judges, in the gate image, each case by name in a
+# private user manager of its own (crates/svrngs-node/tests/keeper_gate.py):
+# Keeper's WebKit cases with the built keeper; a unit's program renewed, and
+# listeners in scopes of their own (uid_tests.rs); and Keeper on that
+# systemd, restarted, owed a start, and its rules read back from systemd
+# and from the kernel (apps/svrngs-keeper/tests/host.sh).
+step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# What else only the gate image's Linux holds, each test by name: another
+# account (a range in /etc/subuid, `unshare --map-auto`), a network
+# namespace whose ::1 is off, curl and Node on PATH, and llama-server with
+# its model (scripts/gate/Containerfile).
+step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p give --test record another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
 # The pages' types (jsconfig.json, and the service workers' in
 # jsconfig.workers.json, by scripts/types.mjs), checked against the wasm
 # glue's declaration built here, target/web/site/wasm/: the browser step
