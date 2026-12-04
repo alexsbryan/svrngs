@@ -119,21 +119,32 @@ set the new one and deploy. Or change it at once and accept that day.
 The resolver before this one kept the phrase and `{token, page, until}` as
 they were. Those reservations keep resolving until they end, with no step
 taken: a lookup also sends the phrase, which finds one by its old name
-(`store.mjs`, `HMGET`); a secret that is plain JSON is answered as it is
-(`secret:plain`); a reservation's own `phrase` is returned to its owner; and
-one that never opened is given a new phrase and index when its owner next
-publishes. Closing one works as before. They need the pepper set like every
-request, and none of them depends on its value. No invitation lasts longer than a
-day (`store.mjs`, `lifetime`), so one day after this resolver last replaced
-that one at `join.svrnme.sh`, none of them is open. Delete then: `phrase` in
-a lookup's request and the second `HMGET` field, `r.phrase` in `reply` and in
-the `HDEL`, `result.phrase` and the plain-JSON reading in `handler.mjs`, and
-the five-word reading in `read()`. From then a phrase issued before answers
-`missing` where it answered `ended`.
+(`store.mjs`, `HMGET`), and the store answers its secret as `plain`, read as
+the JSON it is (`secret:plain`). Which name found a reservation decides how it
+is read, never what its stored value looks like: found by its index, plain
+text is refused as any secret that does not unseal is. An address found under
+both names, a phrase drawn again, names neither and is refused (`collision`),
+since a publication gives the store no phrase to check the old name with. A
+phrase the store holds plain is never told to an owner: a repeated
+publication of one of those answers `unavailable`, and its link and QR code
+still work. One that never opened is given a new phrase and index when its
+owner next publishes. Closing one works as before. They need the pepper set
+like every request, and none of them depends on its value. No invitation
+lasts longer than a day (`store.mjs`, `lifetime`), so one day after this
+resolver last replaced that one at `join.svrnme.sh`, none of them is open.
+Delete then: `phrase` in a lookup's request, and in `store.mjs` the second
+`HMGET` field, the `collision` it can find, `plain` and `r.phrase` in the
+`HDEL`; the `plain` reading in `handler.mjs`; and the five-word reading in
+`read()`. From then a phrase issued before answers `missing` where it answered
+`ended`.
 
-If that earlier resolver is put back, phrases issued by this one answer
-`missing` and their owners' repeated publications answer `unavailable` until
-this one returns; closing still works, and so do the link and the QR code.
+If that earlier resolver is put back, every short address this one issued
+stops working, since that one finds a reservation by its phrase alone: a
+lookup answers `missing` and a repeated publication `unavailable`. Closing
+still works, and so do the link and the QR code. When this one returns, those
+whose day has not ended work again, and what the earlier one issued meanwhile
+reads as reservations made before. To roll back without that gap, stop
+publishing for a day first, as for changing the pepper.
 
 ## Lifecycle and limits
 

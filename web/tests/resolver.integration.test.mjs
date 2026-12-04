@@ -275,6 +275,13 @@ test('a publication gives the store no phrase, invitation or page, and it holds 
     'REPLACE',
   );
   await refused(await lookup(second.phrase));
+  // Plain text written where a sealed invitation or phrase is kept is never told.
+  const page = 'https://elsewhere.example';
+  cli('SET', `${stateKey}:secret:${id}`, JSON.stringify({ token: 'other', page, until: q.until }));
+  await refused(await arrival(first.phrase));
+  const record = JSON.parse(cli('HGET', stateKey, `i:${id}`));
+  cli('HSET', stateKey, `i:${id}`, JSON.stringify({ ...record, phrase: 'acorn-basil-robin-0043' }));
+  assert.equal((await (await publish(q)).json()).phrase, first.phrase);
 });
 
 test('under another pepper an open address reads missing until the first is back, and close still ends it', async () => {
@@ -315,12 +322,9 @@ test('a reservation from before the store stopped holding phrases resolves until
   const arrived = await arrival(fixed);
   assert.equal(arrived.status, 303);
   assert.equal(arrived.headers.get('location'), `https://svrnme.sh/#${q.token}&native`);
-  // Its owner publishing again, or asking, is told the same phrase.
-  assert.equal((await (await publish(q)).json()).phrase, fixed);
-  assert.equal(
-    (await (await publish({ ...q, action: 'status', token: null })).json()).phrase,
-    fixed,
-  );
+  // Its owner publishing again, or asking, is told no phrase the store holds plain.
+  await refused(await publish(q));
+  await refused(await publish({ ...q, action: 'status', token: null }));
   await refused(await publish({ ...q, token: 'other' }));
   const close = { ...q, action: 'close', token: null };
   assert.equal((await (await publish(close)).json()).closed, true);
@@ -343,6 +347,11 @@ test('a reservation from before the store stopped holding phrases resolves until
   earlier(body({ id: 'aa'.repeat(32) }), old, 'closed');
   for (const name of ['acorn-basil-robin-0044', old])
     assert.equal((await (await lookup(name)).json()).state, 'ended', name);
+  // A phrase drawn again names neither reservation: refused, never the other's.
+  candidate = 'acorn-basil-robin-0045';
+  earlier(body({ id: 'ee'.repeat(32), token: 'earlier-invitation' }), candidate);
+  assert.equal((await (await publish(body({ id: 'ff'.repeat(32) }))).json()).phrase, candidate);
+  await refused(await lookup(candidate));
 });
 
 test('a publication that never opened takes the phrase of the request that opens it', async () => {

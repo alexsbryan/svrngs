@@ -4,7 +4,7 @@ import { register } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createResolver } from '../../../resolver/handler.mjs';
-import { pepper } from '../resolver-fixture.mjs';
+import { pepper, sealed } from '../resolver-fixture.mjs';
 
 register('./layout.mjs', import.meta.url);
 const { compose } = await import('../../page/page.js?v=__VERSION__');
@@ -39,8 +39,7 @@ const resolve = (result, status = 200) =>
 test('a typed short address redirects only to the canonical page in native mode', async () => {
   const answer = await resolve({
     state: 'open',
-    phrase: address.split('/').at(-1),
-    secret: JSON.stringify(secret),
+    secret: sealed(address.split('/').at(-1), secret),
   });
   assert.equal(answer.status, 303);
   assert.equal(answer.headers.get('location'), `${page}#${token}&native`);
