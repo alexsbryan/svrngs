@@ -37,6 +37,11 @@ const UNSENT_MOST = 1 << 20;
 // Asking costs a file read and a connection on this computer, so it is asked
 // often enough that a restart of svrngs is seen at once; the page says the wait.
 const AGAIN_MS = 2000;
+// How long an ask for names may go unanswered before it is given up and
+// said. svrngs answers /v1/lends/each by asking each group's computers at
+// once, each within its 3 s (crates/svrngs-node/src/node.rs `ANSWER_WITHIN`),
+// so five times that never cuts a slow answer that is coming.
+const NAMED_WITHIN_MS = 15_000;
 
 /** Each line of a stream of bytes, as text, as it comes; a last one with no end too. */
 async function* lines(body) {
@@ -119,11 +124,30 @@ export async function* live({
  * then in one ask what each group's people lend, which svrngs answers by
  * asking each of their computers once.
  */
-export async function named(client) {
-  const groups = await client.ask('/v1/groups');
+export async function named(client, signal) {
+  const groups = await asked(client, '/v1/groups', signal);
   const each = ids(groups).map(encodeURIComponent).join(',');
-  const lends = each === '' ? {} : await client.ask(`/v1/lends/each?namespaces=${each}`);
+  const lends = each === '' ? {} : await asked(client, `/v1/lends/each?namespaces=${each}`, signal);
   return learned(groups, lends);
+}
+
+/**
+ * svrngs's answer to `route`, parsed, as the client's `ask` gives it, but
+ * ended with `signal`: `ask` takes none, and a lookup given up must not
+ * leave its connection waiting.
+ */
+async function asked(client, route, signal) {
+  const res = await client.fetch(route, { signal });
+  const text = await res.text();
+  let said = null;
+  try {
+    said = text ? JSON.parse(text) : null;
+  } catch {
+    said = text;
+  }
+  if (res.ok) return said;
+  const why = typeof said?.error === 'string' ? said.error : text;
+  throw new Error(`svrngs refused ${route.split('?')[0]}: ${res.status} ${why}`);
 }
 
 /** The names kept beside `path`, none when no file of them is there. One that cannot be read is said. */
@@ -319,7 +343,17 @@ export async function serve({ port = 0, said = '', names: given = none() } = {})
  * answer has yet been asked about: one ask at a time, so never one for each
  * ask of the feed. The names are kept beside `write` (names.mjs `beside`).
  */
-export async function activity({ source, said, port, write, hold = false, names = none(), learn }) {
+export async function activity({
+  source,
+  said,
+  port,
+  write,
+  hold = false,
+  names = none(),
+  learn,
+  // Resolves once an ask for names has waited as long as it may; ended early by `signal`.
+  within = (signal) => wait(NAMED_WITHIN_MS, undefined, { signal }),
+}) {
   const out = write ? await open(write, 'a') : null;
   let page;
   try {
@@ -347,8 +381,17 @@ export async function activity({ source, said, port, write, hold = false, names 
   let failed = null;
   const look = async (seeking) => {
     asking = true;
+    // One that goes unanswered is ended at its bound, and fails as any other
+    // does: said once, and asked again when an ask names one not known.
+    const ended = new AbortController();
+    const late = new Promise((_, fail) => {
+      const seconds = NAMED_WITHIN_MS / 1000;
+      const given = () => fail(new Error(`svrngs gave no answer within ${seconds} seconds`));
+      within(ended.signal).then(given, () => {});
+    });
     try {
-      const { names: next, changed } = merged(known, await learn());
+      const answer = await Promise.race([learn(ended.signal), late]);
+      const { names: next, changed } = merged(known, answer);
       if (failed !== null)
         console.log('activity: svrngs says what its groups and lends are called again.');
       failed = null;
@@ -369,6 +412,7 @@ export async function activity({ source, said, port, write, hold = false, names 
         );
       failed = error.message;
     } finally {
+      ended.abort();
       asking = false;
     }
   };
@@ -449,7 +493,7 @@ async function watch({ port, write }) {
     write,
     // What an earlier run kept beside the same file still names its lines.
     names: write ? await kept(write) : none(),
-    learn: () => named(client),
+    learn: (signal) => named(client, signal),
   });
   console.log(`Activity is at ${running.url}`);
   await running.done;

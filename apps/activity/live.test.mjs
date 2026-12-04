@@ -566,7 +566,14 @@ test('svrngs is asked what its groups and lends are called as the feed starts, a
 /** `learn` for the program, each ask for names held for the test to answer or fail. */
 function lookups() {
   const calls = [];
-  return { calls, learn: () => new Promise((answer, fail) => calls.push({ answer, fail })) };
+  const learn = (signal) => new Promise((answer, fail) => calls.push({ answer, fail, signal }));
+  return { calls, learn };
+}
+
+/** `within` for the program: each ask's bound held for the test to reach. */
+function bounds() {
+  const held = [];
+  return { held, within: () => new Promise((reach) => held.push(reach)) };
 }
 
 /**
@@ -623,6 +630,45 @@ test('svrngs is asked for names once at a time, and not again for what it had no
   await svrngs.feed();
   await running.until((said) => said.about.startsWith('Live'));
   assert.equal(calls.length, 4);
+});
+
+test('an ask for names svrngs never answers is ended at its bound, said once, and asked again when an ask names one not known', async (t) => {
+  const svrngs = door(t);
+  const { calls, learn } = lookups();
+  const { held, within } = bounds();
+  const running = await program(t, svrngs, { names: none(), learn, within });
+  const feed = await svrngs.feed();
+  const ask = asking(feed, running);
+  await running.until((said) => said.about.startsWith('Live'));
+  const troubles = () => running.printed().err;
+
+  // svrngs never answers the first ask. Until its bound, asks that name one not known wait on it.
+  assert.equal(calls.length, 1);
+  await ask();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(troubles(), []);
+  assert.equal(calls[0].signal.aborted, false);
+
+  // At its bound it is ended, its connection with it, and that is said.
+  held[0]();
+  await ask();
+  assert.equal(calls[0].signal.aborted, true);
+  assert.deepEqual(troubles(), [
+    'activity: svrngs did not say what its groups and lends are called: svrngs gave no answer within 15 seconds\nRows leave out the names not known. svrngs is asked again when an ask names one.',
+  ]);
+  // The ask that named one not known asked again, and its answer names the rows.
+  assert.equal(calls.length, 2);
+  calls[1].answer(names());
+  const known = await running.until((said) => said.rows.some((shown) => /House/.test(shown.lead)));
+  assert.deepEqual(
+    known.rows.map((shown) => shown.lead),
+    ["You asked sam's telly-k7f3, lent to House, 2 times in 31 ms."],
+  );
+  // An answer ends its bound's wait: a bound reached after it says nothing.
+  assert.equal(calls[1].signal.aborted, true);
+  held[1]();
+  await ask();
+  assert.equal(troubles().length, 1);
 });
 
 test('an ask for names that fails is said once in the terminal, and asked again when an ask names one not known', async (t) => {
