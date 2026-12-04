@@ -30,6 +30,25 @@ check the kernel's fresh listener and cgroup IDs, and run listeners in
 scopes of their own. `apps/svrngs-keeper/tests/host.sh` keeps a program on
 that systemd and reads its rules back from systemd and the kernel.
 
+## A computer in the gate
+
+Each private user manager is a computer as the acceptance suite starts it
+(keeper_gate.py `user_manager`): its own home, runtime folder and D-Bus,
+its manager in `<home>.slice/user@1000.service/init.scope` as logind's
+`user@.service` places it, every controller handed on, and its stderr a
+journal stream, as `user@.service`'s is. What the image gives each one:
+
+- **journald.** The entrypoint starts it (delegate.sh), writing to
+  `/var/log/journal`, so a manager's entries, each unit's result among
+  them, read back by `journalctl --user` as on a computer: Keeper's "why
+  it stopped" (apps/svrngs-keeper/src/systemd.rs `results`). Every
+  computer in the gate is the one account, so they share one user journal;
+  `_SYSTEMD_SLICE` says whose an entry is, and a query by unit name alone,
+  as Keeper's is, reads every computer's unit of that name.
+
+`gate image` in check.sh (keeper_gate.py `--image`) holds each of these
+on one such computer.
+
 `linux host` runs the rest by name: a program as another account, a uid
 of `gate`'s range in /etc/subuid (`unshare --map-auto`, by `newuidmap`, as
 podman takes it); svrngs with ::1 off, in a network namespace of the

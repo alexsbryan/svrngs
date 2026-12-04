@@ -20,6 +20,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | That a seek waits behind only bounded lookahead | `cargo test -p svrngs-node --test relay_tiers a_seek_over_the_share` (check.sh `tests`) | Over a rate-limited relay, two unread streams fill the page's QUIC connection credit; the seek stream cannot write until the reader returns credit. Through the real door, both lookaheads start and the seek answers before their gated tails. Both the ordinary page dial and the data endpoint use this check. |
 | First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal, Keeper's rules | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`), each case in a private systemd user manager with the cgroup's controllers handed on: two real WebKit scenes, a real systemd restart/cgroup test, two listeners in systemd scopes, and `apps/svrngs-keeper/tests/host.sh`, a kept unit restarted after `kill -9`, a start owed made by `refresh`, and its rules read back from systemd and from the kernel's cgroup files. Each exact selection must pass once. |
+| What each computer of the acceptance suite stands on | `gate image` in `scripts/check.sh` | `svrngs-gate`, one private systemd user manager as `keeper e2e`'s (scripts/gate/README.md, "A computer in the gate"): a program past its MemoryMax killed, `Result=oom-kill` in the unit and its `UNIT_RESULT` from `journalctl --user`. |
 | Another account, ::1 off, curl and Node, a real model's embeddings and the club on it | `linux host` in `scripts/check.sh` | `svrngs-gate`: a uid of the gate user's range in /etc/subuid (`unshare --map-auto`), a network namespace of the test's own, curl and Node on `PATH`, llama-server and its model. Each named test must pass once; one whose model is missing is never-ran. |
 | A new container behind a Mac's Podman forwarder, held | `podman forwarder` in `scripts/check.sh` | A Mac with Podman's machine running, and busybox, which Podman pulls; could-not-judge on Linux and on a Mac with no machine running. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
@@ -35,7 +36,8 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 (`scripts/gate/Containerfile`, run as `scripts/gate/README.md` says): it
 holds, pinned, everything the steps reach past this checkout — Rust and
 cargo-deny, Node, Playwright's Chromium and WebKit, the wasm tools,
-Jellyfin, Redis, podman, a private systemd for `keeper e2e`, a range in
+Jellyfin, Redis, podman, a private systemd and journald for `keeper e2e`
+and `gate image`, a range in
 /etc/subuid for `linux host`, and
 llama-server with its model, and OpenSSH's client and GnuPG for the
 release's signatures. An install path is tested with only what each target
@@ -49,7 +51,7 @@ and never fails.
 
 On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `.nvmrc`'s Node from nvm when the shell's is another, and says so.
-`keeper e2e` judges systemd's units, and `linux host` another account's
+`keeper e2e` and `gate image` judge systemd's units, and `linux host` another account's
 sockets and a network namespace, which are Linux's: on a Mac each is said
 `could-not-judge`, with that reason, and the gate image judges them. On
 Linux outside the gate image each is never-ran. A test only the gate

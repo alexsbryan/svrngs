@@ -139,10 +139,17 @@ WORKDIR /work
 # CARGO_INCREMENTAL=0 as the loops run, so target/ stays smaller; USER as
 # a login sets it and podman does not (crates/svrngs/tests/name.rs reads it).
 ENV CARGO_INCREMENTAL=0 USER=gate
+USER root
+# A computer's systemd, as each private user manager stands on it
+# (crates/svrngs-node/tests/keeper_gate.py `user_manager`): systemd --user,
+# its D-Bus, and journald, which delegate.sh starts, so a unit's result reads
+# back from `journalctl --user` as on a computer. Named here, not left to
+# what another package happens to bring.
+RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon \
+ && rm -rf /var/lib/apt/lists/*
 # Entered as root, which delegate.sh leaves for `gate` once it has given
 # it the container's cgroup, for podman's pauses.
 COPY delegate.sh /usr/local/bin/delegate
-USER root
 # The keeper test fixture starts a private systemd --user, not systemd as PID 1.
 RUN mkdir -p /run/systemd/system
 ENTRYPOINT ["/usr/local/bin/delegate"]
