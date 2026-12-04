@@ -858,13 +858,17 @@ test('the words outside the index’s cells are the same for 8 things and for 40
 // place of its name, still saying whose, the name and the title each
 // between U+2068 and U+2069, so neither turns the other around (S2 of the
 // small read), the title in a span look.css breaks anywhere and clips
-// (SN1); a lend with none is drawn as before, with neither. Planted, each
-// watched failing: index.js's cell with no `data-tile`; lend-name.js with
-// no TileLine; the line drawn inside the `said-` words its way in is
-// described by; lend-name.js's way in saying question.js `named`, its name
-// over its title; question.js `isolated` giving its words back as they
-// came; ui/tile-line.js `CellName` drawing the title bare, in no span; the
-// span's rule in look.css with no `overflow: hidden`.
+// (SN1); its Address, the other control in its cell, its popover and the
+// popover's Close are named by the title as the cell is, while inside it
+// svrngs names what the lend is (S4); a lend with none is drawn as before,
+// with neither. Planted, each watched failing: index.js's cell with no
+// `data-tile`; lend-name.js with no TileLine; the line drawn inside the
+// `said-` words its way in is described by; lend-name.js's way in saying
+// question.js `named`, its name over its title; question.js `isolated`
+// giving its words back as they came; ui/tile-line.js `CellName` drawing
+// the title bare, in no span; the span's rule in look.css with no
+// `overflow: hidden`; wifi.js `Address` named by question.js `named`, its
+// name over its title.
 test('a lend’s tile is its cell’s stripe, its line and its title, and a lend with none is drawn as before', async () => {
   const people = [row('ada', ADA, 'started'), row('bo', BO)];
   const tile = { color: 'plum', line: 'now playing: Dots and Loops', title: 'record shop' };
@@ -876,7 +880,13 @@ test('a lend’s tile is its cell’s stripe, its line and its title, and a lend
     const byId = (id) => page.all('#home .index *').find((at) => at.id === id);
     const described = way.attributes['aria-describedby'].split(' ').map((id) => words(byId(id)));
     const lines = page.all('#home .index > ul > li > q');
-    return { cell, way, described, lines };
+    const address = [
+      ...page.all('#home .index > ul > li > button'),
+      ...page.all('#home .index > ul > li > div'),
+      ...page.all('#home .index > ul > li > div > button'),
+    ].map((at) => at.attributes['aria-label']);
+    const [said] = page.all('#home .index > ul > li > div > p > strong').map(words);
+    return { cell, way, described, lines, address, said };
   };
   const worn = await drawn({ tile });
   assert.ok(
@@ -889,6 +899,9 @@ test('a lend’s tile is its cell’s stripe, its line and its title, and a lend
     [[tile.line, 'auto']],
   );
   assert.equal(words(worn.way), '\u2068bo\u2069’s \u2068record shop\u2069');
+  const titled = 'Address of \u2068bo\u2069’s \u2068record shop\u2069';
+  assert.deepEqual(worn.address, [titled, titled, `Close: ${titled}`], 'one name in its cell');
+  assert.equal(worn.said, 'bo’s shelf (k)', 'what it is, inside its Address');
   const titles = worn.way.childNodes.filter((at) => at.attributes?.class === 'title');
   assert.deepEqual(
     titles.map(words),
@@ -902,6 +915,8 @@ test('a lend’s tile is its cell’s stripe, its line and its title, and a lend
   assert.equal(none.cell.attributes['data-tile'], undefined);
   assert.deepEqual(none.lines, []);
   assert.equal(words(none.way), 'bo’s shelf (k)');
+  const plain = 'Address of bo’s shelf (k)';
+  assert.deepEqual(none.address, [plain, plain, `Close: ${plain}`]);
   assert.deepEqual(none.described, worn.described);
 });
 

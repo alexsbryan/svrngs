@@ -11,7 +11,7 @@
 // cannot be read is said once, in `part`, never read as none; a press in a
 // line then writes it over.
 import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
-import { day, named } from '../question.js?v=__VERSION__';
+import { cellNamed, day, named } from '../question.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Keep } from '../ui/parts.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
@@ -224,12 +224,16 @@ export function Address({ l: lend, id, round, me }) {
   if (roomState.room === undefined && roomState.at.room !== 'unread') return null;
   // `popover="auto"`: one open at a time, closed by Escape or a press
   // outside it, all the browser's doing.
-  // Named with its lend, "Address of Kim’s navidrome", the popover too: it
-  // takes the focus as it opens, so what it is is said, and Tab goes on to
-  // its first button; the browser gives the focus back to "Address". Last
-  // in it, "Close", the browser's own too (`popovertargetaction="hide"`):
-  // Escape and a press outside close it, and nobody is told so.
-  const name = `Address of ${named(lend)}`;
+  // Named as its cell names its lend, "Address of Kim’s navidrome", or its
+  // tile's title in place of its name (question.js `cellNamed`): it is in
+  // the cell, so the cell's way in and it are heard by one name. The
+  // popover too: it takes the focus as it opens, so what it is is said,
+  // and Tab goes on to its first button; the browser gives the focus back
+  // to "Address". Inside it svrngs says what the lend is, by its name
+  // (`named`), whatever its title. Last in it, "Close", the browser's own
+  // too (`popovertargetaction="hide"`): Escape and a press outside close
+  // it, and nobody is told so.
+  const name = `Address of ${cellNamed(lend)}`;
   return html`
     <button type="button" popovertarget=${id} aria-label=${name}>Address</button>
     <div popover="auto" id=${id} role="dialog" aria-label=${name} tabindex="-1" autofocus>
