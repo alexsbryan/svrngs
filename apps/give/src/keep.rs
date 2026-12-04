@@ -36,8 +36,9 @@
 //!   it or none was there to. What stops, copies or removes waits on
 //!   nothing.
 //!
-//! It says `ready` in each group once, and that it stops apps with a copy,
-//! so the fold counts this computer among those that can keep. What to do
+//! It says `ready` in each group once, that it stops apps with a copy, and
+//! the rules its fold reads by, so the fold counts this computer among
+//! those that can keep. What to do
 //! is [`plan`], pure over the folds
 //! and what runs here; [`Keeper`] does it, and reads the clock.
 
@@ -164,10 +165,11 @@ pub enum Step {
 }
 
 /// Whether this computer, `me`, has to say again in a group what it can't
-/// run, or that it stops apps with a copy: what its latest `ready` among
-/// `acts` said, none being nothing, is not `cannot` and `stops`. The page
-/// and the fold read that latest `ready` (page/index.js `row`, give_fold
-/// `Computer::stops`).
+/// run, that it stops apps with a copy, or the rules its fold reads by:
+/// what its latest `ready` among `acts` said, none being nothing, is not
+/// `cannot`, `stops` and [`give_fold::RULES`]. The page and the fold read
+/// that latest `ready` (page/index.js `row`, give_fold `Computer::stops`,
+/// `Computer::rules`).
 pub fn resay(acts: &[Value], me: &str, cannot: &Value) -> bool {
     let said = (acts.iter().rev())
         .find(|op| op["actor"] == me && op["payload"]["kind"] == "ready")
@@ -177,16 +179,17 @@ pub fn resay(acts: &[Value], me: &str, cannot: &Value) -> bool {
         (
             if p["cannot"].is_null() { &none } else { &p["cannot"] },
             p["stops"] == true,
+            p["rules"].as_u64(),
         )
     });
-    said != Some((cannot, true))
+    said != Some((cannot, true, Some(give_fold::RULES)))
 }
 
-/// What this computer says with its `ready`: what it can't run here, and
-/// that its program stops apps with a copy (docs/APP_ACCESS_AND_STOP.md
-/// §4, the version this contract needs).
+/// What this computer says with its `ready`: what it can't run here, that
+/// its program stops apps with a copy (docs/APP_ACCESS_AND_STOP.md §4, the
+/// version this contract needs), and the rules its fold reads by.
 pub fn readiness(cannot: Value) -> Value {
-    json!({ "kind": "ready", "cannot": cannot, "stops": true })
+    json!({ "kind": "ready", "cannot": cannot, "stops": true, "rules": give_fold::RULES })
 }
 
 /// What this computer does now: `folds` being each group's fold and
