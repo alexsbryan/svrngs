@@ -806,44 +806,6 @@
     }
   },
   {
-    "name": "once every computer reads by rules 1, a copy as had from the computer that kept the app by the act it names stands, and a takeover from it stands",
-    "ops": [
-      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
-      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
-      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
-      { "actor": "a1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "copied", "over": "s1", "sum": "x1" }, "person": "cy", "person_key": "ka", "ts_unix": 1000, "voided": false },
-      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "s1", "sum": "x1" }, "person": "bo", "person_key": "kb", "ts_unix": 2000, "voided": false },
-      { "actor": "a1", "id": "c2", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/had/2001", "kind": "copied", "over": "s1", "sum": "h1" }, "person": "cy", "person_key": "ka", "ts_unix": 2001, "voided": false },
-      { "actor": "b1", "id": "f1", "payload": { "app": "standin", "kind": "failed", "over": "t1" }, "person": "bo", "person_key": "kb", "ts_unix": 2002, "voided": false },
-      { "actor": "a1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "t1", "sum": "x1" }, "person": "cy", "person_key": "ka", "ts_unix": 2003, "voided": false },
-      { "actor": "b1", "id": "c3", "payload": { "app": "standin", "card": "v1", "from": "give/standin/b1/had/2004", "kind": "copied", "over": "t1", "sum": "h2" }, "person": "bo", "person_key": "kb", "ts_unix": 2004, "voided": false },
-      { "actor": "b1", "id": "t3", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/b1/had/2004", "kind": "taken", "over": "t2", "sum": "h2" }, "person": "bo", "person_key": "kb", "ts_unix": 2005, "voided": false }
-    ],
-    "kept": {
-      "apps": { "standin": { "act": "t3", "agreed": true, "answered": 2005, "card": "v1", "failed": null, "from": "give/standin/b1/had/2004", "gone": false, "had": [ { "act": "c2", "card": "v1", "computer": "a1", "from": "give/standin/a1/had/2001", "person": "cy", "person_key": "ka", "since": 2001, "sum": "h1" }, { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/had/2004", "person": "bo", "person_key": "kb", "since": 2004, "sum": "h2" } ], "how": "taken", "keeper": "b1", "next": null, "offer": null, "person": "bo", "person_key": "kb", "since": 2005, "state": "running", "stop": null, "sum": "h2" } },
-      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true } },
-      "refused": []
-    }
-  },
-  {
-    "name": "once every computer that can keep reads by rules 1, a copy as had from a computer that never kept the app by the act it names is refused, and listed nowhere",
-    "ops": [
-      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
-      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
-      { "actor": "d1", "id": "r3", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "dee", "person_key": "kd", "ts_unix": 1, "voided": false },
-      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
-      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1", "kind": "taken", "over": "s1", "sum": "x0" }, "person": "bo", "person_key": "kb", "ts_unix": 1000, "voided": false },
-      { "actor": "d1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/d1/had/1001", "kind": "copied", "over": "s1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1001, "voided": false },
-      { "actor": "b1", "id": "c2", "payload": { "app": "standin", "card": "v1", "from": "give/standin/b1/1002", "kind": "copied", "over": "t1", "sum": "z" }, "person": "bo", "person_key": "kb", "ts_unix": 1002, "voided": false },
-      { "actor": "d1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/d1/had/1001", "kind": "taken", "over": "t1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1003, "voided": false }
-    ],
-    "kept": {
-      "apps": { "standin": { "act": "t2", "agreed": true, "answered": 1003, "card": "v1", "failed": null, "from": "give/standin/d1/had/1001", "gone": false, "had": [], "how": "taken", "keeper": "d1", "next": { "act": "c2", "card": "v1", "computer": "b1", "from": "give/standin/b1/1002", "person": "bo", "person_key": "kb", "since": 1002, "sum": "z" }, "offer": null, "person": "dee", "person_key": "kd", "since": 1003, "state": "running", "stop": null, "sum": "y" } },
-      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
-      "refused": [ { "act": "c1", "app": "standin", "refusal": "never_kept", "why": "c1 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" } ]
-    }
-  },
-  {
     "name": "a copy as had names the act its writer kept that app by: a keeping of another app by the same act's writer is not one, so it is refused, and the computer that kept this app copies it as it had it",
     "ops": [
       { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
@@ -882,6 +844,66 @@
       "apps": { "standin": { "act": "t2", "agreed": true, "answered": 1005, "card": "v1", "failed": null, "from": "give/standin/b1/1004", "gone": false, "had": [ { "act": "c2", "card": "v1", "computer": "d1", "from": "give/standin/d1/had/1002", "person": "dee", "person_key": "kd", "since": 1002, "sum": "x2" } ], "how": "taken", "keeper": "a1", "next": { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/1004", "person": "bo", "person_key": "kb", "since": 1004, "sum": "x3" }, "offer": null, "person": "cy", "person_key": "ka", "since": 1005, "state": "running", "stop": null, "sum": "x3" } },
       "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
       "refused": [ { "act": "c4", "app": "standin", "refusal": "never_kept", "why": "c4 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" } ]
+    }
+  },
+  {
+    "name": "once every computer that can keep reads by rules 1, a takeover starts only from a copy the fold lists for the app: from a copy as had that was refused, or one never said, it is refused; from the keeper's own copy it stands",
+    "ops": [
+      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
+      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
+      { "actor": "d1", "id": "r3", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "dee", "person_key": "kd", "ts_unix": 1, "voided": false },
+      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
+      { "actor": "a1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "copied", "over": "s1", "sum": "x1" }, "person": "cy", "person_key": "ka", "ts_unix": 1000, "voided": false },
+      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "s1", "sum": "x1" }, "person": "bo", "person_key": "kb", "ts_unix": 1001, "voided": false },
+      { "actor": "d1", "id": "c2", "payload": { "app": "standin", "card": "v1", "from": "give/standin/d1/had/1002", "kind": "copied", "over": "s1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1002, "voided": false },
+      { "actor": "d1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/d1/had/1002", "kind": "taken", "over": "t1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1003, "voided": false },
+      { "actor": "d1", "id": "t3", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/d1/1004", "kind": "taken", "over": "t1", "sum": "z" }, "person": "dee", "person_key": "kd", "ts_unix": 1004, "voided": false },
+      { "actor": "b1", "id": "c3", "payload": { "app": "standin", "card": "v1", "from": "give/standin/b1/1005", "kind": "copied", "over": "t1", "sum": "x2" }, "person": "bo", "person_key": "kb", "ts_unix": 1005, "voided": false },
+      { "actor": "d1", "id": "t4", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/b1/1005", "kind": "taken", "over": "t1", "sum": "x2" }, "person": "dee", "person_key": "kd", "ts_unix": 1006, "voided": false }
+    ],
+    "kept": {
+      "apps": { "standin": { "act": "t4", "agreed": true, "answered": 1006, "card": "v1", "failed": null, "from": "give/standin/b1/1005", "gone": false, "had": [], "how": "taken", "keeper": "d1", "next": { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/1005", "person": "bo", "person_key": "kb", "since": 1005, "sum": "x2" }, "offer": null, "person": "dee", "person_key": "kd", "since": 1006, "state": "running", "stop": null, "sum": "x2" } },
+      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
+      "refused": [ { "act": "c2", "app": "standin", "refusal": "never_kept", "why": "c2 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" }, { "act": "t2", "app": "standin", "refusal": "unlisted", "why": "t2 takes standin over from give/standin/d1/had/1002, a copy of it listed nowhere" }, { "act": "t3", "app": "standin", "refusal": "unlisted", "why": "t3 takes standin over from give/standin/d1/1004, a copy of it listed nowhere" } ]
+    }
+  },
+  {
+    "name": "once every computer reads by rules 1, a copy as had from the computer that kept the app by the act it names stands, and a takeover from it stands, over a copy that did not start too",
+    "ops": [
+      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
+      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
+      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
+      { "actor": "a1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "copied", "over": "s1", "sum": "x1" }, "person": "cy", "person_key": "ka", "ts_unix": 1000, "voided": false },
+      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1000", "kind": "taken", "over": "s1", "sum": "x1" }, "person": "bo", "person_key": "kb", "ts_unix": 2000, "voided": false },
+      { "actor": "a1", "id": "c2", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/had/2001", "kind": "copied", "over": "s1", "sum": "h1" }, "person": "cy", "person_key": "ka", "ts_unix": 2001, "voided": false },
+      { "actor": "b1", "id": "f1", "payload": { "app": "standin", "kind": "failed", "over": "t1" }, "person": "bo", "person_key": "kb", "ts_unix": 2002, "voided": false },
+      { "actor": "a1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/had/2001", "kind": "taken", "over": "t1", "sum": "h1" }, "person": "cy", "person_key": "ka", "ts_unix": 2003, "voided": false },
+      { "actor": "b1", "id": "c3", "payload": { "app": "standin", "card": "v1", "from": "give/standin/b1/had/2004", "kind": "copied", "over": "t1", "sum": "h2" }, "person": "bo", "person_key": "kb", "ts_unix": 2004, "voided": false },
+      { "actor": "b1", "id": "t3", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/b1/had/2004", "kind": "taken", "over": "t2", "sum": "h2" }, "person": "bo", "person_key": "kb", "ts_unix": 2005, "voided": false }
+    ],
+    "kept": {
+      "apps": { "standin": { "act": "t3", "agreed": true, "answered": 2005, "card": "v1", "failed": null, "from": "give/standin/b1/had/2004", "gone": false, "had": [ { "act": "c2", "card": "v1", "computer": "a1", "from": "give/standin/a1/had/2001", "person": "cy", "person_key": "ka", "since": 2001, "sum": "h1" }, { "act": "c3", "card": "v1", "computer": "b1", "from": "give/standin/b1/had/2004", "person": "bo", "person_key": "kb", "since": 2004, "sum": "h2" } ], "how": "taken", "keeper": "b1", "next": null, "offer": null, "person": "bo", "person_key": "kb", "since": 2005, "state": "running", "stop": null, "sum": "h2" } },
+      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true } },
+      "refused": []
+    }
+  },
+  {
+    "name": "once every computer that can keep reads by rules 1, a copy as had from a computer that never kept the app by the act it names is refused, and listed nowhere",
+    "ops": [
+      { "actor": "a1", "id": "r1", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "cy", "person_key": "ka", "ts_unix": 1, "voided": false },
+      { "actor": "b1", "id": "r2", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "bo", "person_key": "kb", "ts_unix": 1, "voided": false },
+      { "actor": "d1", "id": "r3", "payload": { "kind": "ready", "rules": 1, "stops": true }, "person": "dee", "person_key": "kd", "ts_unix": 1, "voided": false },
+      { "actor": "a1", "id": "s1", "payload": { "agreed": true, "app": "standin", "card": "v1", "kind": "started" }, "person": "cy", "person_key": "ka", "ts_unix": 2, "voided": false },
+      { "actor": "a1", "id": "c0", "payload": { "app": "standin", "card": "v1", "from": "give/standin/a1/1", "kind": "copied", "over": "s1", "sum": "x0" }, "person": "cy", "person_key": "ka", "ts_unix": 999, "voided": false },
+      { "actor": "b1", "id": "t1", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/a1/1", "kind": "taken", "over": "s1", "sum": "x0" }, "person": "bo", "person_key": "kb", "ts_unix": 1000, "voided": false },
+      { "actor": "d1", "id": "c1", "payload": { "app": "standin", "card": "v1", "from": "give/standin/d1/had/1001", "kind": "copied", "over": "s1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1001, "voided": false },
+      { "actor": "b1", "id": "c2", "payload": { "app": "standin", "card": "v1", "from": "give/standin/b1/1002", "kind": "copied", "over": "t1", "sum": "z" }, "person": "bo", "person_key": "kb", "ts_unix": 1002, "voided": false },
+      { "actor": "d1", "id": "t2", "payload": { "agreed": true, "app": "standin", "card": "v1", "from": "give/standin/d1/had/1001", "kind": "taken", "over": "t1", "sum": "y" }, "person": "dee", "person_key": "kd", "ts_unix": 1003, "voided": false }
+    ],
+    "kept": {
+      "apps": { "standin": { "act": "t1", "agreed": true, "answered": 1002, "card": "v1", "failed": null, "from": "give/standin/a1/1", "gone": false, "had": [], "how": "taken", "keeper": "b1", "next": { "act": "c2", "card": "v1", "computer": "b1", "from": "give/standin/b1/1002", "person": "bo", "person_key": "kb", "since": 1002, "sum": "z" }, "offer": null, "person": "bo", "person_key": "kb", "since": 1000, "state": "running", "stop": null, "sum": "x0" } },
+      "can_keep": { "a1": { "person": "cy", "person_key": "ka", "since": 1, "stops": true }, "b1": { "person": "bo", "person_key": "kb", "since": 1, "stops": true }, "d1": { "person": "dee", "person_key": "kd", "since": 1, "stops": true } },
+      "refused": [ { "act": "c1", "app": "standin", "refusal": "never_kept", "why": "c1 is a copy of standin as d1 had it, and d1 never kept it by s1: only the computer that kept it so copies it as it had it" }, { "act": "t2", "app": "standin", "refusal": "unlisted", "why": "t2 takes standin over from give/standin/d1/had/1001, a copy of it listed nowhere" } ]
     }
   }
 ]

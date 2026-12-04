@@ -154,10 +154,11 @@ start that copy instead, which is the same yes as above. Nothing is
 merged and nothing is thrown away: the state the app had before is
 copied too, and listed the same way.
 
-Only the computer that kept an app lists a copy as it had it: the record
-holds every computer to that, not only the page. Each Give says in its
-`ready` that it reads the record so; until every computer that can keep
-in a group has said it, an older Give there reads those copies as it
+Only the computer that kept an app lists a copy as it had it, and an app
+is kept elsewhere only from a copy listed: the record holds every
+computer to that, not only the page. Each Give says in its `ready` that
+it reads the record so; until every computer that can keep in a group
+has said it, an older Give there reads those copies and takeovers as it
 always did, and so does every other, so all of them agree on who keeps
 each app. Once every one has said it, the group's record reads so from
 then on, whatever a later `ready` says.
