@@ -470,12 +470,10 @@ impl std::fmt::Display for Refused {
                 f,
                 "{act} of {app} was written by {writer}, and {keeper} keeps it: only the computer that keeps an app moves it, copies it, or says it did not start"
             ),
-            Refusal::NotYours { writer, keeper } => {
-                write!(
-                    f,
-                    "{writer} offered {app}, which {keeper}’s computer keeps: only {keeper} offers it"
-                )
-            }
+            Refusal::NotYours { writer, keeper } => write!(
+                f,
+                "{writer} offered {app}, which {keeper}’s computer keeps: only {keeper} offers it"
+            ),
             Refusal::KeptThere { computer } => write!(f, "{act} offers {app} to {computer}, which keeps it"),
             Refusal::Moving { offer } => write!(f, "{app} is moving already: {offer} was said yes to"),
             Refusal::NotOffered { answers, waiting } => {
@@ -620,14 +618,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             return Err(bare(Refusal::NotGives { kind }));
         }
     };
-    let needs = |field: &'static str| {
-        text(&payload[field]).ok_or_else(|| {
-            refuse(Refusal::Missing {
-                field,
-                kind: kind.into(),
-            })
-        })
-    };
+    let needs = |field| need(payload, field, kind).map_err(refuse);
     let app = needs("app")?;
     let card = needs("card")?;
     let over = text(&payload["over"]);
