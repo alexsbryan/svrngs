@@ -250,6 +250,15 @@ step "browser" cargo test --quiet --workspace --test browser -- --skip playback:
 # systemd, restarted, owed a start, and its rules read back from systemd
 # and from the kernel (apps/svrngs-keeper/tests/host.sh).
 step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# What the gate image gives each computer the acceptance suite starts, on
+# one private user manager (keeper_gate.py `--image`; scripts/gate/README.md,
+# "A computer in the gate"), each part held:
+# - a program past its MemoryMax killed, said by the unit and journalctl --user;
+# - a unit's rules the kernel's;
+# - the stand-in kept, ending itself on SIGTERM;
+# - the stand-in contained, from the shared store with no pull;
+# - linger, by the gate's loginctl.
+step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
 # Keep and Give as a person meets them, on real computers: each scenario's
 # computers a systemd user manager, D-Bus, cgroup and home of their own in
 # the gate image, svrngs kept running in each as a login keeps it

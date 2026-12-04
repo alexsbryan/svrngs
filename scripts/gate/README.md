@@ -30,6 +30,48 @@ check the kernel's fresh listener and cgroup IDs, and run listeners in
 scopes of their own. `apps/svrngs-keeper/tests/host.sh` keeps a program on
 that systemd and reads its rules back from systemd and the kernel.
 
+## A computer in the gate
+
+Each private user manager is a computer as the acceptance suite starts it
+(keeper_gate.py `user_manager`): its own home, runtime folder and D-Bus,
+its manager in `<home>.slice/user@1000.service/init.scope` as logind's
+`user@.service` places it, every controller handed on, and its stderr a
+journal stream, as `user@.service`'s is. What the image gives each one:
+
+- **journald.** The entrypoint starts it (delegate.sh), writing to
+  `/var/log/journal`, so a manager's entries, each unit's result among
+  them, read back by `journalctl --user` as on a computer: Keeper's "why
+  it stopped" (apps/svrngs-keeper/src/systemd.rs `results`). Every
+  computer in the gate is the one account, so they share one user journal;
+  `_SYSTEMD_SLICE` says whose an entry is, and a query by unit name alone,
+  as Keeper's is, reads every computer's unit of that name.
+- **Its rules held by the kernel.** cpu, io, memory and pids are handed on,
+  so `CPUWeight=`, `CPUQuota=`, `IOWeight=`, `MemoryMax=` and
+  `OOMScoreAdjust=` are the kernel's, and a program past its `MemoryMax=`
+  is killed, its unit's `Result=oom-kill`.
+- **The stand-in** (standin.sh), `standin` on PATH: Give's stand-in card's
+  program, told what to be. It answers HTTP from its folder (`--dir`, `.`)
+  on `--port` (8080), writes `started`, what it was started with, served
+  at `/started`, adds a line to `starts` at each start, and ends itself
+  with 0 on SIGTERM, writing `saved` first with `--save`. Told so, it
+  crashes on its first starts (`--crash-first N`), exits with a code
+  (`--exit`), listens late or never, holds memory (`--eat MB`), ignores
+  SIGTERM (`--ignore-term`), or ends with 1 on SIGUSR1. Its head comment
+  lists every option.
+- **Its podman's storage.** `CONTAINERS_STORAGE_CONF` names
+  `/usr/lib/svrngs-gate/storage.conf`: its images under its own home,
+  beside one read-only store built into the image, which holds the
+  stand-in as an image, `localhost/svrngs-standin` (its folder `/data`),
+  so no case pulls. Its reference, digest and all, is in
+  `/usr/lib/svrngs-gate/standin.ref`, for a card to pin.
+- **Linger.** The gate has no logind, so `/usr/local/bin/loginctl` stands
+  in: `show-user`, `enable-linger` and `disable-linger` for `gate`, its
+  linger the file `$HOME/.svrngs-gate/linger`, and refused, as a distro's
+  polkit may, where `$HOME/.svrngs-gate/linger-refused` is.
+
+`gate image` in check.sh (keeper_gate.py `--image`) holds each of these
+on one such computer.
+
 `linux host` runs the rest by name: a program as another account, a uid
 of `gate`'s range in /etc/subuid (`unshare --map-auto`, by `newuidmap`, as
 podman takes it); svrngs with ::1 off, in a network namespace of the

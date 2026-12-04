@@ -16,4 +16,17 @@ if mkdir "$cg/init" 2>/dev/null; then
   sed 's/[^ ]*/+&/g' "$cg/cgroup.controllers" >"$cg/cgroup.subtree_control"
   chown -R gate:gate "$cg"
 else echo "note       the gate's cgroup can't be written, so podman in it pauses nothing" >&2; fi
+# journald, as a computer's own, so each private user manager's entries,
+# its units' results among them, read back by `journalctl --user` as on a
+# computer (keeper_gate.py `user_manager`; Keeper's "why it stopped",
+# apps/svrngs-keeper/src/systemd.rs `results`). Written to /var/log/journal
+# from its start: with no systemd-journal-flush.service to move it there it
+# kept to /run, never split by user, and `journalctl --user` read "No
+# journal files were opened due to insufficient permissions" (the gate
+# image, 2026-12-04). It goes on without one, said: the journal's readers
+# then fail naming it.
+mkdir -p /run/systemd/journal && : >/run/systemd/journal/flushed
+/usr/lib/systemd/systemd-journald </dev/null >/dev/null 2>&1 &
+for _ in $(seq 50); do [ -S /run/systemd/journal/socket ] && break; sleep 0.1; done
+[ -S /run/systemd/journal/socket ] || echo "note       journald did not start, so no journal is kept here" >&2
 exec env HOME=/home/gate USER=gate setpriv --reuid=gate --regid=gate --init-groups "$@"
