@@ -643,7 +643,7 @@ pub fn stamp() -> u128 {
 }
 
 /// The port every test's app is said to listen on: nothing listens.
-pub fn port() -> std::io::Result<u16> {
+pub fn port(_: give::card::Transport) -> std::io::Result<u16> {
     Ok(40000)
 }
 

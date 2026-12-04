@@ -398,8 +398,8 @@ pub struct Keeper {
     /// again says one only when it changes.
     said_stop: BTreeMap<String, String>,
     /// Where a started app's door listens: a port free on this computer's
-    /// loopback, or a test's.
-    pub port: fn() -> std::io::Result<u16>,
+    /// loopback for the door's transport, or a test's.
+    pub port: fn(crate::card::Transport) -> std::io::Result<u16>,
     /// What a snapshot is named by: [`crate::runtime::stamp`], or a test's.
     pub stamp: fn() -> u128,
 }
@@ -419,7 +419,7 @@ impl Keeper {
             folders: BTreeMap::new(),
             told: Default::default(),
             said_stop: BTreeMap::new(),
-            port: free_port,
+            port: crate::check::free_port,
             stamp: crate::runtime::stamp,
         }
     }
@@ -582,6 +582,38 @@ impl Keeper {
         self.shelf.get(app).ok_or_else(|| StartError::NoCard(app.into()))
     }
 
+    /// `app` as the runtime runs it here: its card, under its name.
+    fn run(&self, app: &str) -> Result<App<'_>, StartError> {
+        Ok(App::new(&self.podman, self.card(app)?, self.name(app)?))
+    }
+
+    /// Where the copy `dir` is in `group`'s folder, and what it sums to:
+    /// what a move, a stop or a copy said in the record names.
+    fn named(&self, group: &str, dir: &Path) -> Result<(String, String), StartError> {
+        let sum = crate::runtime::sum(dir)?;
+        let folder = self.folder(group)?;
+        Ok((
+            dir.strip_prefix(folder).unwrap_or(dir).to_string_lossy().to_string(),
+            sum,
+        ))
+    }
+
+    /// `app` unlent. svrngs's `unshare` refusing, exit 1, is nothing lent by
+    /// that name (crates/svrngs/src/cli.rs `exit_code`, `NotLent`): unlent
+    /// already. Any other failure is the caller's.
+    fn unlent(&self, app: &str) -> Result<(), crate::lend::LendError> {
+        let unlent = self.svrngs.unshare(app);
+        tracing::debug!(
+            app,
+            ?unlent,
+            "keep: unlent, exit 1 being nothing lent here by that name"
+        );
+        match unlent {
+            Err(crate::lend::LendError::Failed { code: 1, .. }) => Ok(()),
+            unlent => unlent,
+        }
+    }
+
     fn folder(&self, group: &str) -> Result<&PathBuf, StartError> {
         self.folders
             .get(group)
@@ -633,7 +665,7 @@ impl Keeper {
             pinned(&folder.join(from), app, &k.card)?;
         }
         crate::machine::ensure(&self.podman, card)?;
-        let run = App::new(&self.podman, card, self.name(app)?);
+        let run = self.run(app)?;
         run.pull()?;
         run.stop()?;
         if !holds {
@@ -647,7 +679,7 @@ impl Keeper {
             (Some(from), false) => run.restore(&folder.join(from))?,
             (None, false) => run.remove()?,
         }
-        let at = (self.port)().map_err(|e| file(Path::new("127.0.0.1:0"), e))?;
+        let at = (self.port)(card.door.protocol.transport()).map_err(|e| file(Path::new("127.0.0.1:0"), e))?;
         run.start(at, &Agreed::to(&card.asks))?;
         let lent = match run.wait_healthy() {
             Err(why @ (RunError::Exited { .. } | RunError::Unhealthy { .. })) if k.from.is_some() && !holds => {
@@ -696,9 +728,7 @@ impl Keeper {
         let Some(r) = self.running.get(app).cloned() else {
             return;
         };
-        let health = (self.card(app).map_err(|e| e.to_string()))
-            .and_then(|card| Ok(App::new(&self.podman, card, self.name(app).map_err(|e| e.to_string())?)))
-            .and_then(|run| run.health().map_err(|e| e.to_string()));
+        let health = (self.run(app).map_err(|e| e.to_string())).and_then(|run| run.health().map_err(|e| e.to_string()));
         tracing::debug!(
             app,
             act = r.act,
@@ -712,7 +742,7 @@ impl Keeper {
         if let Err(why) = self.svrngs.unshare(app) {
             eprintln!("give: {app} could not be unlent: {why}");
         }
-        let stopped = (self.card(app)).and_then(|card| Ok(App::new(&self.podman, card, self.name(app)?).stop()?));
+        let stopped = self.run(app).and_then(|run| Ok(run.stop()?));
         if let Err(why) = stopped.and_then(|()| remove(&self.held_at(app))) {
             eprintln!("give: {app} could not be stopped: {why}");
         }
@@ -729,17 +759,14 @@ impl Keeper {
     fn snapshot(&self, me: &str, group: &str, app: &str, had: bool) -> Result<PathBuf, StartError> {
         let into = self.folder(group)?.join("give").join(app).join(me);
         let into = if had { into.join("had") } else { into };
-        let card = self.card(app)?;
-        let snapshot = App::new(&self.podman, card, self.name(app)?).snapshot_at(&into, self.stamp)?;
+        let snapshot = self.run(app)?.snapshot_at(&into, self.stamp)?;
         tracing::debug!(app, dir = %snapshot.dir.display(), paused = ?snapshot.paused, had, "keep: copied to the group");
         Ok(snapshot.dir)
     }
 
     /// Say a copy in `group`'s record: `dir`, of `app` as `over` kept it.
     fn said(&self, group: &str, app: &str, over: &str, dir: &Path) -> Result<(), StartError> {
-        let sum = crate::runtime::sum(dir)?;
-        let folder = self.folder(group)?;
-        let from = dir.strip_prefix(folder).unwrap_or(dir).to_string_lossy().to_string();
+        let (from, sum) = self.named(group, dir)?;
         let card = &self.card(app)?.version;
         let copied = json!({ "kind": "copied", "app": app, "card": card, "over": over, "from": from, "sum": sum });
         self.record.write(group, copied)?;
@@ -764,19 +791,11 @@ impl Keeper {
     /// it, said. svrngs keeps a lend across its own restart (its
     /// `lends/<name>`), so a computer back after losing power lends the app
     /// again, at a port nothing listens on, until it is unlent here
-    /// (crates/svrngs/tests/scenes/give_gone.rs). `unshare` refusing, exit
-    /// 1, is nothing lent by that name (crates/svrngs/src/cli.rs
-    /// `exit_code`, `NotLent`); any other failure fails the step.
+    /// (crates/svrngs/tests/scenes/give_gone.rs); a failure to unlend
+    /// fails the step.
     fn had(&self, me: &str, group: &str, app: &str, act: &str) -> Result<(), StartError> {
-        match self.svrngs.unshare(app) {
-            Ok(()) => tracing::debug!(app, "keep: unlent, as another computer keeps it now"),
-            Err(crate::lend::LendError::Failed { code: 1, said, .. }) => {
-                tracing::debug!(app, said, "keep: nothing lent here by that name")
-            }
-            Err(why) => return Err(why.into()),
-        }
-        let card = self.card(app)?;
-        App::new(&self.podman, card, self.name(app)?).stop()?;
+        self.unlent(app)?;
+        self.run(app)?.stop()?;
         let dir = self.snapshot(me, group, app, true)?;
         self.said(group, app, act, &dir)?;
         remove(&self.held_at(app))
@@ -808,11 +827,8 @@ impl Keeper {
             return failed(self, format!("it could not be unlent: {why}"));
         }
         let last = self.snapshot(me, &r.group, app, false).and_then(|dir| {
-            let sum = crate::runtime::sum(&dir)?;
-            let folder = self.folder(&r.group)?;
-            let from = dir.strip_prefix(folder).unwrap_or(&dir).to_string_lossy().to_string();
             prune(dir.parent().unwrap_or(&dir), KEEP);
-            Ok((from, sum))
+            self.named(&r.group, &dir)
         });
         let (from, sum) = match last {
             Ok(last) => last,
@@ -823,9 +839,8 @@ impl Keeper {
             return failed(self, format!("the move was not written: {why}"));
         }
         tracing::debug!(app, to = yes.to, from, sum, "keep: moved, from its last copy");
-        let stopped = self
-            .card(app)
-            .and_then(|card| Ok(App::new(&self.podman, card, self.name(app)?).stop()?))
+        let stopped = (self.run(app))
+            .and_then(|run| Ok(run.stop()?))
             .and_then(|()| remove(&self.held_at(app)));
         match stopped {
             Ok(()) => {
@@ -872,12 +887,8 @@ impl Keeper {
         let step = |keeper: &mut Keeper, step: give_fold::StopStep, why: String| {
             keeper.stop_failed(group, app, k, &stop.act, step, why, now)
         };
-        match self.svrngs.unshare(app) {
-            Ok(()) => tracing::debug!(app, "keep: unlent, to stop it"),
-            Err(crate::lend::LendError::Failed { code: 1, said, .. }) => {
-                tracing::debug!(app, said, "keep: nothing lent here by that name, so unlent already")
-            }
-            Err(why) => return step(self, give_fold::StopStep::Unlend, why.to_string()),
+        if let Err(why) = self.unlent(app) {
+            return step(self, give_fold::StopStep::Unlend, why.to_string());
         }
         let card = match self.card(app) {
             Ok(card) => card.clone(),
@@ -994,8 +1005,7 @@ impl Keeper {
                 return Err(StartError::File { path: dir, why });
             }
         }
-        let sum = crate::runtime::sum(&dir)?;
-        let from = dir.strip_prefix(folder).unwrap_or(&dir).to_string_lossy().to_string();
+        let (from, sum) = self.named(group, &dir)?;
         tracing::debug!(app, from, sum, "keep: the stopped state copied apart, whole");
         Ok((from, sum))
     }
@@ -1011,10 +1021,7 @@ impl Keeper {
         if let Some(Err(why)) = &copied {
             eprintln!("give: {app} was not copied to the group as it stopped: {why}");
         }
-        let stopped = self.card(app).and_then(|card| {
-            let run = App::new(&self.podman, card, self.name(app)?);
-            Ok(run.stop()?)
-        });
+        let stopped = self.run(app).and_then(|run| Ok(run.stop()?));
         if let Err(why) = stopped {
             eprintln!("give: {app} could not be stopped: {why}");
         }
@@ -1128,17 +1135,6 @@ fn prune(dir: &Path, keep: usize) {
     for (_, path) in taken.into_iter().take(old) {
         let removed = std::fs::remove_dir_all(&path);
         tracing::debug!(path = %path.display(), ?removed, "keep: an older copy removed");
-    }
-}
-
-/// A port free on this computer's loopback for TCP and UDP alike, since a
-/// door may be either.
-fn free_port() -> std::io::Result<u16> {
-    loop {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-        if std::net::UdpSocket::bind(("127.0.0.1", port)).is_ok() {
-            return Ok(port);
-        }
     }
 }
 
