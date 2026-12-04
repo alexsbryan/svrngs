@@ -274,6 +274,23 @@ def judge(what, said, wanted):
     print(f'gate image: {what} {said!r}', flush=True)
 
 
+def held_to_rules(pc):
+    """A unit's rules are the kernel's, as Keeper's are on a computer
+    (apps/svrngs-keeper/src/rules.rs): each controller delegate.sh and
+    user_manager hand on is there to hold them."""
+    pc.keep('gate-rules.service', 'ExecStart=/bin/sleep infinity\nCPUWeight=50\nCPUQuota=20%\n'
+            'IOWeight=200\nMemoryMax=100M\nOOMScoreAdjust=500\n')
+    said = pc.show('gate-rules.service', 'ControlGroup', 'MainPID')
+    cg = Path('/sys/fs/cgroup' + said['ControlGroup'])
+    read = lambda name: (cg / name).read_text().strip() if (cg / name).exists() else 'missing'
+    judge("the unit's cpu.weight", read('cpu.weight'), '50')
+    judge("the unit's cpu.max", read('cpu.max'), '20000 100000')
+    judge("the unit's io.weight", read('io.weight'), 'default 200')
+    judge("the unit's memory.max", read('memory.max'), str(100 << 20))
+    judge("its program's oom_score_adj", Path(f"/proc/{said['MainPID']}/oom_score_adj").read_text().strip(), '500')
+    pc.run('systemctl', '--user', 'stop', 'gate-rules.service')
+
+
 def stopped_for_memory(pc):
     """A program past its MemoryMax is killed by the kernel, and systemd
     says why in the unit and in the journal, as Keeper reads it
@@ -299,6 +316,7 @@ def image():
     with user_manager() as (home, env):
         pc = Computer(home, env)
         stopped_for_memory(pc)
+        held_to_rules(pc)
 
 
 def main():

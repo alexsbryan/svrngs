@@ -45,6 +45,10 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   computer in the gate is the one account, so they share one user journal;
   `_SYSTEMD_SLICE` says whose an entry is, and a query by unit name alone,
   as Keeper's is, reads every computer's unit of that name.
+- **Its rules held by the kernel.** cpu, io, memory and pids are handed on,
+  so `CPUWeight=`, `CPUQuota=`, `IOWeight=`, `MemoryMax=` and
+  `OOMScoreAdjust=` are the kernel's, and a program past its `MemoryMax=`
+  is killed, its unit's `Result=oom-kill`.
 
 `gate image` in check.sh (keeper_gate.py `--image`) holds each of these
 on one such computer.

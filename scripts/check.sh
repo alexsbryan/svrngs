@@ -254,6 +254,7 @@ step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test brow
 # one private user manager (keeper_gate.py `--image`; scripts/gate/README.md,
 # "A computer in the gate"), each part held:
 # - a program past its MemoryMax killed, said by the unit and journalctl --user;
+# - a unit's rules the kernel's;
 step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network
