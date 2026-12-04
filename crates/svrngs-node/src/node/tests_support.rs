@@ -1142,10 +1142,17 @@ pub fn approve(lend: &mut crate::lend::Lend) {
 /// What this computer's own reader reads on `port`, when a real socket a
 /// test runs is on it: then the wire reads it too, so a test's stand-in on
 /// a real listener is approved and checked as it is; none for a port only
-/// the wire answers, which reads [`read`]'s socket.
+/// the wire answers, or a system with no reader, which read [`read`]'s
+/// socket. A read that failed is no answer to stand in for: approving
+/// socket 1 in its place had the door hold a real listener as another
+/// program's, said as a wrong page, not as the failed read (join_page.rs
+/// in a whole check, 2026-12-03).
 fn real(raw: crate::lend::Raw, port: u16) -> Option<(binding::Read, binding::Took)> {
-    let read = crate::uid::port(raw, port, None).ok()?;
-    (!read.0.sockets.is_empty()).then_some(read)
+    match crate::uid::port(raw, port, None) {
+        Ok(read) => (!read.0.sockets.is_empty()).then_some(read),
+        Err(crate::uid::Unread::NoReader) => None,
+        Err(failed) => panic!("this computer's reader failed on port {port}, so the share can't be approved as svrngs share would: {failed:?}"),
+    }
 }
 
 /// The line a test writes where a program asks svrngs as its person ("Never
