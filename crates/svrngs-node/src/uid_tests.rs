@@ -795,6 +795,85 @@ fn a_mac_s_tcp_sockets_are_read_in_this_boot() {
     assert_eq!(this, boot(&String::from_utf8_lossy(&said.stdout)));
 }
 
+/// **A process that runs a setuid program while a share's port is read is
+/// passed over, and the share is approved and carried** (SHARE_BINDING
+/// §5.1, §5.2): a Python listener is approved by its pid and a connection
+/// to it carried, while a shell of this account's, listed by the approval's
+/// scan, runs `/usr/bin/top`, setuid root, between that listing and the
+/// reading of its files, so libproc refuses them EPERM, as it refused
+/// `/bin/ps` run by the whole check while a scan read (2026-12-04). The
+/// shell is told to run `top` as the scan's listing is traced, and the scan
+/// held there until libproc refuses the shell, so it is read as root's
+/// every time. Planted on this Mac, watched failing: EPERM not passed over
+/// ("this account's programs can't be read").
+#[cfg(target_os = "macos")]
+#[test]
+fn a_process_that_runs_a_setuid_program_while_read_is_passed_over() {
+    use std::io::Write as _;
+    use std::process::{Child, ChildStdin, Command, Stdio};
+    use std::sync::OnceLock;
+    use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
+
+    /// A shell that runs `top` once it reads a line; killed when dropped.
+    struct Shell(Child);
+
+    impl Drop for Shell {
+        fn drop(&mut self) {
+            let _ = (self.0.kill(), self.0.wait());
+        }
+    }
+
+    /// At the first listing of this account's processes, the shell at the
+    /// pid told on its input to run `top`, and the scan held until libproc
+    /// refuses the shell.
+    struct RunsTop(ChildStdin, i32, OnceLock<()>);
+
+    impl<S: tracing::Subscriber> Layer<S> for RunsTop {
+        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+            let meta = event.metadata();
+            if meta.target() != "uid" || meta.fields().field("processes").is_none() {
+                return;
+            }
+            self.2.get_or_init(|| {
+                (&self.0).write_all(b"go\n").unwrap();
+                let refused = || {
+                    let files = mac::kernel(mac::Ask::Files(self.1));
+                    files.is_err_and(|e| e.raw_os_error() == Some(1))
+                };
+                let began = std::time::Instant::now();
+                while !refused() && began.elapsed() < timing::HANG_GUARD {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                assert!(
+                    refused(),
+                    "the shell runs top, refused, inside the hang guard"
+                );
+            });
+        }
+    }
+
+    let mut shell = Command::new("/bin/sh")
+        .args(["-c", "read go && exec /usr/bin/top -l 0 -s 5"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let tell = shell.stdin.take().unwrap();
+    let shell = Shell(shell);
+    let pid = i32::try_from(shell.0.id()).unwrap();
+    let listed = mac::kernel(mac::Ask::Pids(mine().unwrap())).unwrap();
+    let ours = listed.chunks_exact(4).any(|p| p == pid.to_ne_bytes());
+    assert!(ours, "the shell is listed as this account's");
+    let one = Serving::new("tcp", None);
+    let subscriber = tracing_subscriber::registry().with(RunsTop(tell, pid, OnceLock::new()));
+    tracing::subscriber::with_default(subscriber, || {
+        let approved = approved(Raw::Tcp, &one, Some(one.pid())).unwrap();
+        assert_eq!(carried(&approved, &one), Ok(()));
+    });
+    let now = mac::kernel(mac::Ask::Files(pid)).map_err(|e| e.raw_os_error());
+    assert_eq!(now.err(), Some(Some(1)), "the shell runs top now, refused");
+}
+
 /// **A new container behind Podman's forwarder is held** (SHARE_BINDING_REVIEWS
 /// §9 #1): on a Mac what answers on a container's published port is Podman's
 /// gvproxy, one process for every container; a container lent on
