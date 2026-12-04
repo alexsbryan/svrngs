@@ -200,6 +200,13 @@ pub(crate) fn descends(from: Process, root: Process) -> bool {
 #[cfg(any(target_os = "macos", test))]
 type Ends = (SocketAddr, SocketAddr);
 
+/// The 32-bit word at `at` in `bytes`, in this computer's byte order, as
+/// sock_diag and libproc lay theirs out.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn word(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+}
+
 /// Whether two addresses are one, an IPv4 one written as IPv6 the IPv4 one.
 fn same(a: SocketAddr, b: SocketAddr) -> bool {
     a.port() == b.port() && a.ip().to_canonical() == b.ip().to_canonical()
@@ -633,10 +640,6 @@ mod diag {
             cgroup,
             v6only,
         })
-    }
-
-    fn word(bytes: &[u8], at: usize) -> Option<u32> {
-        Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
     }
 }
 
@@ -1078,11 +1081,6 @@ mod record {
         Some(String::from_utf8_lossy(path).into_owned().into())
     }
 
-    /// The 32-bit word at `at` in `bytes`, in this computer's byte order.
-    pub(super) fn word(bytes: &[u8], at: usize) -> Option<u32> {
-        Some(u32::from_ne_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
-    }
-
     /// The 64-bit word at `at` in `bytes`, in this computer's byte order.
     fn long(bytes: &[u8], at: usize) -> Option<u64> {
         Some(u64::from_ne_bytes(bytes.get(at..at + 8)?.try_into().ok()?))
@@ -1331,9 +1329,7 @@ mod mac {
                 files => files?,
             };
             // Each a `proc_fdinfo`: the fd, then its kind, 2 a socket.
-            let sockets = files
-                .chunks_exact(8)
-                .filter(|f| record::word(f, 4) == Some(2));
+            let sockets = files.chunks_exact(8).filter(|f| word(f, 4) == Some(2));
             let mut holds = false;
             for fd in sockets.filter_map(int) {
                 let socket = match kernel(Ask::Socket(pid, fd)) {
