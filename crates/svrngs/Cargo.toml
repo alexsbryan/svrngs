@@ -118,6 +118,14 @@ name = "pages"
 path = "tests/pages/main.rs"
 test = false
 
+# The acceptance suite of Keep and Give (tests/acceptance/main.rs): real
+# computers, each a systemd user manager of its own, in the gate image;
+# run once, by name, in scripts/check.sh's "acceptance" step.
+[[test]]
+name = "acceptance"
+path = "tests/acceptance/main.rs"
+test = false
+
 # The worlds of svrngs's xenia scenes (demo/xenia/README.md): run one at a
 # time, by its scene's command in demo/xenia/; no step of scripts/check.sh
 # runs them, and its clippy step lints them. No harness, so libtest writes
