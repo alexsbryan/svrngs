@@ -57,6 +57,8 @@ struct Container {
     pod: String,
     run: Run,
     health: Option<String>,
+    /// The volume at its `/data`.
+    data: Option<String>,
 }
 
 #[derive(Debug)]
@@ -78,6 +80,9 @@ struct State {
     unhealthy: bool,
     /// It runs as root.
     rootful: bool,
+    /// A file, and its text, each running stand-in writes to its state as
+    /// it is stopped, as a game saves its world.
+    saves: Option<(String, String)>,
     starts: u32,
     /// What `machine list` and `machine inspect` answer.
     list: String,
@@ -145,6 +150,12 @@ impl Podman {
     /// It runs as root, or rootless, from now.
     pub fn rootful(&self, root: bool) {
         self.state().rootful = root;
+    }
+
+    /// Each running stand-in writes `text` to `path` in its state as it is
+    /// stopped, from now, as a game saves its world on SIGTERM.
+    pub fn saves(&self, path: &str, text: &str) {
+        self.state().saves = Some((path.into(), text.into()));
     }
 
     /// `text` written to `path` in `volume`, as `podman exec` would.
@@ -273,6 +284,10 @@ impl State {
                     .filter(|c| c.pod == *n && c.run == Run::Running)
                 {
                     c.run = Run::Exited(0);
+                    if let (Some((path, text)), Some(v)) = (&self.saves, &c.data) {
+                        let volume = self.volumes.entry(v.clone()).or_default();
+                        volume.files.insert(path.clone(), Some(text.as_bytes().to_vec()));
+                    }
                 }
                 ok(n)
             }
@@ -398,6 +413,7 @@ impl State {
             pod: pod.into(),
             run,
             health,
+            data: data.map(String::from),
         };
         self.containers.insert(name.into(), container);
         ok(name)

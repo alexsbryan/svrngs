@@ -13,9 +13,9 @@
 //! - it unlends and stops an app the fold names another computer for, with
 //!   a last copy of the state it had, kept apart under `had/`, which
 //!   nothing removes (scene 5);
-//! - on a yes to an offer of an app it keeps, it unlends it, takes a last
-//!   snapshot, writes the move naming that snapshot and its sum, and stops
-//!   it (GIVE.md §3 scene 3, §7 "Moving");
+//! - on a yes to an offer of an app it keeps, it unlends it, stops it,
+//!   takes a last snapshot of its stopped state, and writes the move naming
+//!   that snapshot and its sum (GIVE.md §3 scene 3, §7 "Moving");
 //! - it starts an app moved or taken over to it only from the copy the act
 //!   names, once its copy in the group's folder here sums to what it names;
 //! - a copy that does not become healthy, or exits within [`EARLY`], it
@@ -127,8 +127,8 @@ pub enum Step {
     Check {
         app: String,
     },
-    /// Unlend it, snapshot it, write its move to the computer whose person
-    /// said yes, and stop it.
+    /// Unlend it, stop it, snapshot it, and write its move to the computer
+    /// whose person said yes.
     Move {
         app: String,
         keeping: Keeping,
@@ -801,30 +801,39 @@ impl Keeper {
         remove(&self.held_at(app))
     }
 
-    /// Move `app` on the yes to its offer: unlend it, take a last snapshot,
-    /// write the move naming it and its sum, and stop it. A step that fails
-    /// is said, the app lent again where it still runs, and the move tried
-    /// again after [`RETRY`].
+    /// Move `app` on the yes to its offer: unlend it, stop it, take a last
+    /// snapshot of its stopped state, and write the move naming it and its
+    /// sum. Stopped before it is copied, as a stop with a copy is (`halt`),
+    /// so what the app writes up to its stop is in the copy the next keeper
+    /// starts from. A step before the move is written that fails is said,
+    /// the app started again here from its own volumes if it was stopped,
+    /// and lent again, and the move tried again after [`RETRY`].
     fn hand(&mut self, me: &str, app: &str, k: &Keeping, now: u64) {
         let Some((yes, r)) = k.offer.clone().zip(self.running.get(app).cloned()) else {
             return tracing::debug!(app, "keep: no yes, or not kept here, so not moved");
         };
-        let failed = |keeper: &mut Keeper, why: String| {
+        let failed = |keeper: &mut Keeper, stopped: bool, why: String| {
             tracing::debug!(
                 app,
                 offer = yes.act,
+                stopped,
                 why,
                 "keep: the move failed, so it waits to be tried again"
             );
             eprintln!("give: {app} did not move to {}’s computer: {why}", yes.person);
             keeper.failed.insert(app.into(), (yes.act.clone(), now));
-            let lent = (keeper.card(app)).map(|card| keeper.svrngs.share(r.at, app, card.door.protocol, &r.group));
-            if !matches!(lent, Ok(Ok(()))) {
-                eprintln!("give: {app} could not be lent again here");
+            if let Err(why) = keeper.again(app, &r, stopped) {
+                // Not running here, its act still held: the next round
+                // starts it again from its own volumes (`start`, `holds`).
+                eprintln!("give: {app} could not be started and lent again here: {why}");
+                keeper.running.remove(app);
             }
         };
         if let Err(why) = self.svrngs.unshare(app) {
-            return failed(self, format!("it could not be unlent: {why}"));
+            return failed(self, false, format!("it could not be unlent: {why}"));
+        }
+        if let Err(why) = self.run(app).and_then(|run| Ok(run.stop()?)) {
+            return failed(self, true, format!("it could not be stopped: {why}"));
         }
         let last = self.snapshot(me, &r.group, app, false).and_then(|dir| {
             prune(dir.parent().unwrap_or(&dir), KEEP);
@@ -832,25 +841,42 @@ impl Keeper {
         });
         let (from, sum) = match last {
             Ok(last) => last,
-            Err(why) => return failed(self, format!("its last copy was not taken: {why}")),
+            Err(why) => return failed(self, true, format!("its last copy was not taken: {why}")),
         };
         let moved = json!({ "kind": "moved", "app": app, "card": k.card, "over": k.act, "from": from, "sum": sum });
         if let Err(why) = self.record.write(&r.group, moved) {
-            return failed(self, format!("the move was not written: {why}"));
+            return failed(self, true, format!("the move was not written: {why}"));
         }
-        tracing::debug!(app, to = yes.to, from, sum, "keep: moved, from its last copy");
-        let stopped = (self.run(app))
-            .and_then(|run| Ok(run.stop()?))
-            .and_then(|()| remove(&self.held_at(app)));
-        match stopped {
-            Ok(()) => {
-                self.running.remove(app);
-                println!("Moved {app} to {}’s computer, from its last copy.", yes.person);
-            }
-            // Kept as running, so the next round stops it: the record names
-            // another computer now.
-            Err(why) => eprintln!("give: {app} moved, and could not be stopped here: {why}"),
+        tracing::debug!(
+            app,
+            to = yes.to,
+            from,
+            sum,
+            "keep: stopped, and moved from its last copy"
+        );
+        self.running.remove(app);
+        match remove(&self.held_at(app)) {
+            Ok(()) => println!("Moved {app} to {}’s computer, from its last copy.", yes.person),
+            Err(why) => eprintln!("give: {app} moved: {why}"),
         }
+    }
+
+    /// `app`, kept by `r`, lent again after a move that failed: first, if
+    /// the move stopped it, started again from its own volumes on its own
+    /// port, and healthy, since nothing is lent from a start that is not.
+    fn again(&self, app: &str, r: &Running, stopped: bool) -> Result<(), StartError> {
+        let (card, run) = (self.card(app)?, self.run(app)?);
+        if stopped {
+            run.stop()?;
+            run.start(r.at, &Agreed::to(&card.asks))?;
+            run.wait_healthy()?;
+            tracing::debug!(
+                app,
+                at = r.at,
+                "keep: started again from its own volumes, as the move failed"
+            );
+        }
+        Ok(self.svrngs.share(r.at, app, card.door.protocol, &r.group)?)
     }
 
     /// Carry out the stop its person asked of `app`, kept by `k` in `group`
@@ -1010,20 +1036,20 @@ impl Keeper {
         Ok((from, sum))
     }
 
-    /// Unlend `app`, copy it `as` given, stop it: each step said if it
-    /// fails, and the next still taken. A copy as it had it leaves nothing
-    /// held here to copy again.
+    /// Unlend `app`, stop it, copy its stopped state `as` given, so what it
+    /// writes up to its stop is in the copy: each step said if it fails,
+    /// and the next still taken. A copy as it had it leaves nothing held
+    /// here to copy again.
     fn stop(&mut self, me: &str, app: &str, copy: Option<As>) {
         if let Err(why) = self.svrngs.unshare(app) {
             eprintln!("give: {app} could not be unlent: {why}");
         }
+        if let Err(why) = self.run(app).and_then(|run| Ok(run.stop()?)) {
+            eprintln!("give: {app} could not be stopped: {why}");
+        }
         let copied = copy.map(|copy| self.copy(me, app, copy == As::Had));
         if let Some(Err(why)) = &copied {
             eprintln!("give: {app} was not copied to the group as it stopped: {why}");
-        }
-        let stopped = self.run(app).and_then(|run| Ok(run.stop()?));
-        if let Err(why) = stopped {
-            eprintln!("give: {app} could not be stopped: {why}");
         }
         let held = self.held_at(app);
         let wrote = match (copy, &copied, self.running.remove(app)) {
@@ -1043,7 +1069,8 @@ impl Keeper {
         }
     }
 
-    /// Every app this computer keeps, stopped cleanly: a last copy each.
+    /// Every app this computer keeps, stopped cleanly: a last copy each,
+    /// of its stopped state.
     pub fn stop_all(&mut self, me: &str) {
         let apps: Vec<_> = self.running.keys().cloned().collect();
         for app in apps {

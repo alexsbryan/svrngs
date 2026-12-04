@@ -84,9 +84,11 @@ lends the app through svrngs (`svrngs share`) once it is healthy, copies
 its state into the group's folder every 5 minutes and as it stops, and
 keeps this computer's 3 newest copies of each app. Each copy is said in
 the group's record, so everyone can see when the app was last copied.
-When the record names another computer, it stops lending the app, copies
-it one last time and stops it. That last copy is kept apart and never
-removed. Ctrl-C stops everything it keeps, each with a last copy.
+When the record names another computer, it stops lending the app, stops
+it and copies it one last time. That last copy is kept apart and never
+removed. Ctrl-C stops everything it keeps, each with a last copy. Each
+last copy is taken once the app has stopped, so whatever it saves as it
+stops is in it.
 
 **Open.** A card whose door is a page has **Open <its title>** while it
 is kept. It opens the app in a tab of its own on the computer keeping it now, as you,
@@ -100,9 +102,11 @@ keeps its own instructions.
 **Move it to…** on an app your computer keeps offers it to another computer
 that runs `give keep`. That computer's person is asked what the app's makers
 ask of whoever runs it, and nothing moves without their yes. On the yes,
-your computer stops lending the app, copies it to the group one last time,
-writes the move and stops it. The other computer starts it from that copy,
-and only once its own copy of it is whole.
+your computer stops lending the app, stops it, copies it to the group one
+last time and writes the move. The other computer starts it from that
+copy, and only once its own copy of it is whole. If a step fails before
+the move is written, your computer starts the app again where it stopped,
+lends it again, and tries the move again a minute later.
 
 **Stop running and keep a copy.** The person whose computer keeps an app
 has this on its card, from any of their computers, with "Stops this app

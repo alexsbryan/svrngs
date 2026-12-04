@@ -379,8 +379,9 @@ fn a_computer_whose_podman_runs_as_root_does_not_say_it_can_keep() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Asked to stop, the keeper stops cleanly: it unlends what it keeps, copies
-/// its state to the group a last time, and stops it.
+/// Asked to stop, the keeper stops cleanly: it unlends what it keeps, stops
+/// it, and copies its state to the group a last time, with what the app
+/// wrote as it stopped.
 #[test]
 fn a_clean_stop_copies_the_state_and_unlends() {
     let (root, card) = (root("clean"), standin());
@@ -396,11 +397,17 @@ fn a_clean_stop_copies_the_state_and_unlends() {
     cy.rounds(&mut now, 1, EVERY.as_secs());
     let before = cy.snapshots().pop().expect("a copy while it runs");
 
+    cy.podman.saves("saved", "as it stopped\n");
     cy.keeper.stop_all("a1");
     assert_eq!(cy.lends.asked().last().unwrap(), "unshare standin", "unlent");
     let last = cy.snapshots().pop().expect("a last copy as it stopped");
     assert!(last > before, "{last:?} after {before:?}");
     assert_eq!(std::fs::read_to_string(last.join("card")).unwrap(), card.version);
+    assert_eq!(
+        file_in(&last, "saved").as_deref(),
+        Some("as it stopped\n"),
+        "the last copy is of its stopped state"
+    );
     assert_eq!(record.of("copied", "a1").len(), 2, "the last copy said");
     assert!(!cy.runs(), "stopped");
     let _ = std::fs::remove_dir_all(&root);
@@ -446,11 +453,12 @@ fn a_keeper_asked_to_stop_exits_0() {
 /// Moving it to another computer (give-app-move; GIVE.md §3 scene 3): Cy
 /// offers the stand-in to Bo's computer. Bo's no leaves everything as it
 /// was: Cy's computer still keeps and lends it, Bo's starts nothing. On
-/// Bo's yes, Cy's computer unlends it, takes a last snapshot, stops it and
-/// writes the move naming that snapshot and its sum; Bo's computer starts
-/// only from exactly that snapshot, waiting while its copy is still torn,
-/// and the stand-in's state there is its state before the move, with the
-/// one start Bo's computer gave it.
+/// Bo's yes, Cy's computer unlends it, stops it, takes a last snapshot of
+/// its stopped state, with what it wrote as it stopped, and writes the
+/// move naming that snapshot and its sum; Bo's computer starts only from
+/// exactly that snapshot, waiting while its copy is still torn, and the
+/// stand-in's state there is its state before the move, with the one start
+/// Bo's computer gave it.
 #[test]
 fn a_move_starts_the_computer_offered_from_the_last_copy() {
     let (root, card) = (root("move"), standin());
@@ -494,7 +502,8 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
     assert!(record.of("moved", "a1").is_empty(), "a no: nothing moves");
     assert!(cy.runs() && cy.starts() == before, "a no: the app runs on, untouched");
 
-    // Bo says yes.
+    // Bo says yes. The stand-in writes as it stops, as a game saves.
+    cy.podman.saves("saved", "as it stopped\n");
     let o2 = offer();
     record.act(
         BO,
@@ -511,6 +520,11 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
     let from = moved["payload"]["from"].as_str().unwrap().to_string();
     let last = cy.snapshots().pop().unwrap();
     assert_eq!(cy.folder.join(&from), last, "the move names the last copy");
+    assert_eq!(
+        file_in(&last, "saved").as_deref(),
+        Some("as it stopped\n"),
+        "the last copy is of its stopped state"
+    );
     assert_eq!(moved["payload"]["sum"], json!(give::runtime::sum(&last).unwrap()));
     assert_eq!(moved["payload"]["over"], json!(started));
     assert_eq!(moved["payload"]["card"], json!(card.version));
@@ -538,6 +552,11 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
         Some("later\n"),
         "every file of it"
     );
+    assert_eq!(
+        bo.podman.file(&bo.volume(), "saved").as_deref(),
+        Some("as it stopped\n"),
+        "what it wrote as it stopped too"
+    );
     cy.rounds(&mut now, 2, ROUND.as_secs());
     assert_eq!(
         cy.lends.shares().len(),
@@ -545,6 +564,63 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
         "cy's computer lends it no more: {:?}",
         cy.lends.asked()
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A move that fails before it is written leaves the app as it was: Cy's
+/// computer stopped it for its last copy, so it starts it again from its
+/// own volumes, on its own port, and lends it again. Bo's computer starts
+/// nothing. The move is tried again after RETRY, and goes.
+#[test]
+fn a_move_that_fails_starts_the_app_again_where_it_was() {
+    let (root, card) = (root("move-fails"), standin());
+    let record = Arc::new(fake::Record::default());
+    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
+    let mut now = T0;
+    cy.round(now);
+    bo.round(now);
+    let started = record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let port = cy.lent();
+    cy.podman.write(&cy.volume(), "later", "later\n");
+    cy.podman.saves("saved", "as it stopped\n");
+    let offer = record.act(
+        CY,
+        json!({ "kind": "offered", "app": "standin", "over": started, "to": "b1" }),
+    );
+    record.act(
+        BO,
+        json!({ "kind": "accepted", "app": "standin", "offer": offer, "agreed": true }),
+    );
+    record.refuse(&["give/moved"]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(record.of("moved", "a1").is_empty(), "the move was not written");
+    assert!(cy.runs(), "started again here");
+    assert_eq!(cy.lent(), port, "lent again on its own port");
+    assert_eq!(cy.lends.shares().len(), 2, "{:?}", cy.lends.asked());
+    assert_eq!(cy.starts().lines().count(), 2, "one start more: {}", cy.starts());
+    assert_eq!(
+        cy.podman.file(&cy.volume(), "later").as_deref(),
+        Some("later\n"),
+        "from its own volumes"
+    );
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(
+        !bo.runs() && bo.lends.asked().is_empty(),
+        "bo's computer starts nothing"
+    );
+
+    record.refuse(&[]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(record.of("moved", "a1").is_empty(), "not tried again before RETRY");
+    cy.rounds(&mut now, 1, give::keep::RETRY.as_secs());
+    let moved = record.of("moved", "a1").pop().expect("tried again, it moves");
+    let last = cy.folder.join(moved["payload"]["from"].as_str().unwrap());
+    assert_eq!(starts_in(&last).lines().count(), 2, "{}", starts_in(&last));
+    assert!(!cy.runs(), "stopped, once moved");
     let _ = std::fs::remove_dir_all(&root);
 }
 
