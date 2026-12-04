@@ -147,6 +147,12 @@ USER root
 # what another package happens to bring.
 RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon \
  && rm -rf /var/lib/apt/lists/*
+# The stand-in program a case keeps (standin.sh; README.md, "A computer in
+# the gate"), on PATH as `standin`, with busybox, Ubuntu's from the snapshot
+# above, for its HTTP.
+RUN apt-get update && apt-get install -y --no-install-recommends busybox-static \
+ && rm -rf /var/lib/apt/lists/*
+COPY standin.sh /usr/local/bin/standin
 # Entered as root, which delegate.sh leaves for `gate` once it has given
 # it the container's cgroup, for podman's pauses.
 COPY delegate.sh /usr/local/bin/delegate

@@ -30,6 +30,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+import urllib.request
 
 # How long the gate waits for what it claims before it says it did not: the
 # tests' hang guard (crates/svrngs-node/tests/common/timing.rs `HANG_GUARD`),
@@ -311,12 +312,56 @@ def stopped_for_memory(pc):
           ['oom-kill'])
 
 
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def get(port, path):
+    began = time.monotonic()
+    while True:
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}{path}', timeout=HANG_GUARD_S) as answer:
+                return answer.read().decode()
+        except OSError as e:
+            if time.monotonic() - began > HANG_GUARD_S:
+                raise SystemExit(f'gate image: nothing answered {path} on {port} within the hang guard: {e}')
+            time.sleep(.05)
+
+
+def standin_kept(pc):
+    """The stand-in kept as a unit (standin.sh): it says what it started
+    with, ends itself on SIGTERM, saving first when told, and what it eats
+    is held to MemoryMax."""
+    port, folder = free_port(), pc.home / 'standin'
+    # How its program ended, as systemd tells ExecStopPost: read after the
+    # stop, the stopped unit was unloaded and showed ExecMainCode=0.
+    ended = pc.home / 'standin-ended'
+    pc.keep('gate-standin.service', f'ExecStart=/usr/local/bin/standin --port {port} --dir {folder} --save\n'
+            f'ExecStopPost=/bin/sh -c \'echo "$EXIT_CODE $EXIT_STATUS" >{ended}\'\n')
+    judge("the kept stand-in's /started, its arguments",
+          get(port, '/started').splitlines()[0], f'args: /usr/local/bin/standin --port {port} --dir {folder} --save')
+    pc.run('systemctl', '--user', 'stop', 'gate-standin.service')
+    judge('the stand-in stopped by SIGTERM: how it ended, its own exit or the signal',
+          ended.read_text().strip(), 'exited 0')
+    judge('it saved as it stopped', (folder / 'saved').exists(), True)
+    pc.keep('gate-standin-eats.service',
+            f'ExecStart=/usr/local/bin/standin --never-listen --eat 128 --dir {folder}\nMemoryMax=64M\nMemorySwapMax=0\n')
+    pc.until('gate-standin-eats.service', 'ActiveState', ('failed',))
+    judge('the stand-in eating 128 MB under a MemoryMax of 64M: its Result',
+          pc.show('gate-standin-eats.service', 'Result')['Result'], 'oom-kill')
+    crashed = pc.run('standin', '--dir', str(pc.home / 'crashes'), '--crash-first', '1', check=False)
+    judge('the stand-in told to crash at its first start: its exit', crashed.returncode, 1)
+
+
 def image():
     require_gate("systemd's units and the journal are Linux's")
     with user_manager() as (home, env):
         pc = Computer(home, env)
         stopped_for_memory(pc)
         held_to_rules(pc)
+        standin_kept(pc)
 
 
 def main():

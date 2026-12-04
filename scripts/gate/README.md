@@ -49,6 +49,15 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   so `CPUWeight=`, `CPUQuota=`, `IOWeight=`, `MemoryMax=` and
   `OOMScoreAdjust=` are the kernel's, and a program past its `MemoryMax=`
   is killed, its unit's `Result=oom-kill`.
+- **The stand-in** (standin.sh), `standin` on PATH: Give's stand-in card's
+  program, told what to be. It answers HTTP from its folder (`--dir`, `.`)
+  on `--port` (8080), writes `started`, what it was started with, served
+  at `/started`, adds a line to `starts` at each start, and ends itself
+  with 0 on SIGTERM, writing `saved` first with `--save`. Told so, it
+  crashes on its first starts (`--crash-first N`), exits with a code
+  (`--exit`), listens late or never, holds memory (`--eat MB`), ignores
+  SIGTERM (`--ignore-term`), or ends with 1 on SIGUSR1. Its head comment
+  lists every option.
 
 `gate image` in check.sh (keeper_gate.py `--image`) holds each of these
 on one such computer.
