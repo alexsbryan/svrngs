@@ -4,6 +4,8 @@
 # in its folder's `starts` and the folder served over HTTP by busybox's
 # httpd, made something a test can tell what to be. It runs as a kept
 # program, `standin …`, by the gate's sh.
+# The image localhost/svrngs-standin runs this same file (Containerfile), so
+# a native case and a container case hold it to the same behavior.
 #
 #   --port P         serve on P (8080); --bind A serves on A:P, [::1] too
 #   --dir D          its folder (.): starts, started, saved

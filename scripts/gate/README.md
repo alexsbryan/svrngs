@@ -58,6 +58,12 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   (`--exit`), listens late or never, holds memory (`--eat MB`), ignores
   SIGTERM (`--ignore-term`), or ends with 1 on SIGUSR1. Its head comment
   lists every option.
+- **Its podman's storage.** `CONTAINERS_STORAGE_CONF` names
+  `/usr/lib/svrngs-gate/storage.conf`: its images under its own home,
+  beside one read-only store built into the image, which holds the
+  stand-in as an image, `localhost/svrngs-standin` (its folder `/data`),
+  so no case pulls. Its reference, digest and all, is in
+  `/usr/lib/svrngs-gate/standin.ref`, for a card to pin.
 
 `gate image` in check.sh (keeper_gate.py `--image`) holds each of these
 on one such computer.

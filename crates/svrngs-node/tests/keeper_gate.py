@@ -69,6 +69,10 @@ def require_gate(why):
 
 # journald's stream socket, which the gate's entrypoint starts (delegate.sh).
 JOURNAL = '/run/systemd/journal/stdout'
+# What the gate image builds for a computer's podman (scripts/gate/Containerfile):
+# its storage, beside the one shared store, and the stand-in's image there.
+STORAGE = '/usr/lib/svrngs-gate/storage.conf'
+STANDIN = '/usr/lib/svrngs-gate/standin.ref'
 
 
 @contextmanager
@@ -99,7 +103,8 @@ def user_manager():
         bus_address = f'unix:path={runtime}/bus'
         env = dict(os.environ, HOME=scratch, XDG_CONFIG_HOME=str(home / '.config'),
                    XDG_RUNTIME_DIR=str(runtime), SVRNGS_DIR=str(home / 'node'),
-                   DBUS_SESSION_BUS_ADDRESS=bus_address, TOKIO_WORKER_THREADS='4')
+                   DBUS_SESSION_BUS_ADDRESS=bus_address, TOKIO_WORKER_THREADS='4',
+                   CONTAINERS_STORAGE_CONF=STORAGE)
         # Name the subtree as a real login manager's, as job::unit_of reads it,
         # and hand it every controller the gate's cgroup has (delegate.sh), as
         # logind's user@.service is delegated them. With none handed on,
@@ -355,13 +360,41 @@ def standin_kept(pc):
     judge('the stand-in told to crash at its first start: its exit', crashed.returncode, 1)
 
 
+def standin_contained(pc):
+    """The stand-in's image, in the store every computer's podman reads
+    (scripts/gate/storage.conf), runs with no pull; it says what it started
+    with, ends itself on podman's stop, and saves first when told."""
+    ref = Path(STANDIN).read_text().strip()
+    judge("the stand-in's image, in this computer's podman", pc.run('podman', 'image', 'exists', ref,
+                                                                    check=False).returncode, 0)
+    # The gate's network, so the claim is the image and the store, not
+    # slirp4netns, which give's tests and the scenes hold.
+    port, name = free_port(), 'gate-standin'
+    pc.run('podman', 'run', '-d', '--pull=never', '--name', name, '--network', 'host',
+           '-v', f'{name}:/data', ref, '--port', str(port), '--save')
+    judge("the contained stand-in's /started, its arguments", get(port, '/started').splitlines()[0],
+          f'args: /usr/local/bin/standin --port {port} --save')
+    try:
+        pc.run('podman', 'stop', '-t', str(HANG_GUARD_S), name)
+        judge("the stand-in stopped by podman: its exit, its own", pc.run(
+            'podman', 'inspect', '--format', '{{.State.ExitCode}}', name).stdout.strip(), '0')
+        judge('it saved as it stopped', pc.run('podman', 'run', '--rm', '--pull=never', '-v', f'{name}:/data',
+                                              '--entrypoint', 'cat', ref, '/data/saved', check=False).returncode, 0)
+    finally:
+        pc.run('podman', 'rm', '-f', name, check=False)
+        pc.run('podman', 'volume', 'rm', '-f', name, check=False)
+
+
 def image():
     require_gate("systemd's units and the journal are Linux's")
+    if not Path(STANDIN).exists():
+        raise SystemExit('never-ran: rebuild svrngs-gate for its stand-in and shared image store')
     with user_manager() as (home, env):
         pc = Computer(home, env)
         stopped_for_memory(pc)
         held_to_rules(pc)
         standin_kept(pc)
+        standin_contained(pc)
 
 
 def main():

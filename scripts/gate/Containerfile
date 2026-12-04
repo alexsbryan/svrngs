@@ -153,6 +153,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-da
 RUN apt-get update && apt-get install -y --no-install-recommends busybox-static \
  && rm -rf /var/lib/apt/lists/*
 COPY standin.sh /usr/local/bin/standin
+# The stand-in as an image, localhost/svrngs-standin, built byte for byte
+# (standin-image.py), in one read-only store every computer's podman reads
+# beside its own (storage.conf), so no case pulls; its reference, digest and
+# all, in /usr/lib/svrngs-gate/standin.ref for a card to pin. Its podman as
+# root: podman reads the account from $USER, `gate` here, and asked for
+# gate's subordinate ids, which newuidmap refused ("uid range [1-1000) ->
+# [1-1000) not allowed"). The store's files then made uid 1000's, `gate`'s,
+# as a rootless podman keeps its own: its root is `gate`, so the image's
+# files are its root's there.
+COPY standin-image.py storage.conf /usr/lib/svrngs-gate/
+RUN set -e; cd /tmp; lib=/usr/lib/svrngs-gate; export USER=root HOME=/root; \
+    store() { podman --root $lib/images --runroot /tmp/standin.run --storage-driver vfs "$@"; }; \
+    digest=$(python3 $lib/standin-image.py /bin/busybox /usr/local/bin/standin standin.oci); \
+    store tag "$(store pull -q oci:standin.oci)" localhost/svrngs-standin:1; \
+    store image inspect --format '{{.Digest}}' localhost/svrngs-standin:1 | grep -qx "$digest"; \
+    echo "localhost/svrngs-standin@$digest" >$lib/standin.ref; \
+    chown -R 1000:1000 $lib/images; rm -rf /tmp/standin.*
 # Entered as root, which delegate.sh leaves for `gate` once it has given
 # it the container's cgroup, for podman's pauses.
 COPY delegate.sh /usr/local/bin/delegate
