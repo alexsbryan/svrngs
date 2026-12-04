@@ -517,9 +517,10 @@ impl give::lend::Runs for Lends {
 }
 
 /// The record of the one group, `g1`, as svrngs's API on each member's
-/// computer gives it: one log, written by any of them.
+/// computer gives it: one log, written by any of them, each act stamped at
+/// the clock the test set, or, none set, at its place in the log.
 #[derive(Debug, Default)]
-pub struct Record(Mutex<(Vec<Value>, Vec<String>)>);
+pub struct Record(Mutex<(Vec<Value>, Vec<String>)>, Mutex<Option<i64>>);
 
 /// A computer by its key, its person and their key.
 pub type Who = (&'static str, &'static str, &'static str);
@@ -541,10 +542,20 @@ impl Record {
         payload["kind"] = format!("give/{}", payload["kind"].as_str().unwrap()).into();
         let mut log = self.0.lock().unwrap();
         let id = format!("op{}", log.0.len() + 1);
-        let ts = log.0.len() as i64 + 1;
+        let ts = self.stamp(log.0.len());
         let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": payload });
         log.0.push(op);
         id
+    }
+
+    /// Every act written from now is stamped `now`, in seconds.
+    pub fn clock(&self, now: u64) {
+        *self.1.lock().unwrap() = Some(now as i64);
+    }
+
+    /// The stamp of an act written after `held` others.
+    fn stamp(&self, held: usize) -> i64 {
+        self.1.lock().unwrap().unwrap_or(held as i64 + 1)
     }
 
     /// A write of each of `kinds` answered 500 from now, as a record that
@@ -617,7 +628,7 @@ impl give::record::Answers for Computer {
                     return Ok((500, json!({ "error": "the record could not be written" }).to_string()));
                 }
                 let id = format!("op{}", log.0.len() + 1);
-                let ts = log.0.len() as i64 + 1;
+                let ts = self.record.stamp(log.0.len());
                 let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": body["payload"] });
                 log.0.push(op);
                 json!({ "id": id })

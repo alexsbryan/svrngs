@@ -149,6 +149,14 @@ start that copy instead, which is the same yes as above. Nothing is
 merged and nothing is thrown away: the state the app had before is
 copied too, and listed the same way.
 
+The record holds every computer to these offers, not only the page: a
+computer that still answers, whose copy started, is taken over only by
+Start instead, and only the computer that kept an app lists a copy as it
+had it. Each Give says in its `ready` that it reads the record so; until
+every computer that can keep in a group has said it, an older Give there
+reads takeovers and those copies as it always did, and so does every
+other, so all of them agree on who keeps each app.
+
 Any member's computer that runs `give keep` may keep an app (the operator,
 2026-10-26, on `demo/runs/give/2026-10-26-keep/QUESTION.md`: "The first is
 fine"). A successor the house names waits for a group that asks.
