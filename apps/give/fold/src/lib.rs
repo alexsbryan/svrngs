@@ -534,8 +534,8 @@ pub struct Kept {
     /// Each app's copies, in the record's order.
     pub copies: BTreeMap<String, Vec<Copy>>,
     pub refused: Vec<Refused>,
-    /// Every keeping that stood, by its act: the computer it named.
-    keepers: BTreeMap<String, String>,
+    /// Every keeping that stood, by its app and act: the computer it named.
+    keepers: BTreeMap<(String, String), String>,
 }
 
 /// Give's acts, in the record's order, folded.
@@ -698,7 +698,8 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         failed: None,
         state: State::Running,
     };
-    kept.keepers.insert(keeping.act.clone(), keeping.keeper.clone());
+    kept.keepers
+        .insert((app.clone(), keeping.act.clone()), keeping.keeper.clone());
     kept.apps.insert(app, keeping);
     Ok(())
 }
@@ -708,8 +709,8 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
 fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, writer: String) -> Result<(), Refusal> {
     let text = |field| need(payload, field, kind);
     let (app, over) = (text("app")?, text("over")?);
-    // A copy as a computer had it is that computer's, of a keeping it had.
-    let kept_by_writer = kept.keepers.get(&over) == Some(&writer) || !kept.read_by(1);
+    // A copy as a computer had it is that computer's, of a keeping of that app it had.
+    let kept_by_writer = kept.keepers.get(&(app.clone(), over.clone())) == Some(&writer) || !kept.read_by(1);
     let Some(keeping) = kept.apps.get_mut(&app) else {
         return Err(Refusal::Stale {
             kept: None,
