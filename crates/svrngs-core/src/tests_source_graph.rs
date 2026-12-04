@@ -427,12 +427,14 @@ fn source_assessment_does_not_treat_every_signed_member_control_as_established()
             payload: Payload::new(serde_json::json!({"kind":"notes/item"})).unwrap(),
         },
     );
+    // The version a line states is outside its id and signature: the same
+    // signed act, stating a version above this build's, is assessed as it is.
     let mut future = data.clone();
     future.v = SignedOp::UNDERSTANDS + 1;
     let held = ActSet::of([&future]);
     assert!(NativeAuthority::new(&roots, &held, &Ed25519Verifier)
         .assess(&future.id)
-        .is_err());
+        .is_ok());
     let mut forged = data.kind;
     forged.on_behalf_of = Some("somebody-else".into());
     let mut forged = unsigned_act(actor(1), GROUP, 20, forged);

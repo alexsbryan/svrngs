@@ -148,15 +148,11 @@ fn a_missing_log_reads_as_empty_not_as_an_error() {
 fn the_skipped_lines_are_returned_not_only_logged() {
     let dir = tempfile::tempdir().unwrap();
     let log: Oplog<Probe> = Oplog::new(dir.path());
-    let mut future = Op::new(touch("x"), 7, "ingest");
-    future.v = Probe::VERSION + 1;
-    log.append(&future).unwrap();
     log.append(&Op::new(touch("y"), 8, "ingest")).unwrap();
-    fs::write(
-        log.path(),
-        format!("{}\nnot json at all\n", fs::read_to_string(log.path()).unwrap().trim()),
-    )
-    .unwrap();
+    let newer = r#"{"id":"probe-0000000000000000","v":2,"ts_unix":7,"actor":"ingest","kind":{"op":"never_seen"}}"#;
+    assert_eq!(Probe::VERSION + 1, 2, "that line's `v` is one past this build's");
+    let held = fs::read_to_string(log.path()).unwrap();
+    fs::write(log.path(), format!("{newer}\n{}\nnot json at all\n", held.trim())).unwrap();
 
     let (ops, skipped) = log.read_all_with_skips().unwrap();
     assert_eq!(ops.len(), 1);
@@ -189,13 +185,13 @@ fn a_logical_line_including_its_newline_is_written_once() {
 }
 
 /// Leg 5 of `ra-membership-is-order-free`, at the envelope level: a line
-/// declaring a version this build does not understand is skipped BEFORE
-/// its body is parsed — never as `MalformedLine`, never as an admitted
-/// op. A parse-first gate gets this exactly backwards for the lines that
-/// matter most: an act whose KIND a build has never seen fails serde and
-/// reads as Malformed, when the version bump exists to name it.
+/// this build cannot parse, declaring a version it does not understand, is
+/// skipped as `NewerVersion` — never as `MalformedLine`, never as an
+/// admitted op. These are the lines that matter most: an act whose KIND a
+/// build has never seen fails serde, and the version bump exists to name
+/// it.
 #[test]
-fn a_newer_version_line_is_skipped_before_its_body_is_parsed() {
+fn a_newer_version_line_this_build_cannot_parse_is_named_newer() {
     let dir = tempfile::tempdir().unwrap();
     let log: Oplog<Probe> = Oplog::new(dir.path());
     fs::write(
@@ -215,17 +211,21 @@ fn a_newer_version_line_is_skipped_before_its_body_is_parsed() {
     );
 }
 
+/// A line this build parses is read whatever version it states: `v` names
+/// an absence for a line that does not parse, and decides nothing else. What
+/// a tenant's lines sign judges them afterwards.
 #[test]
-fn a_line_from_a_newer_format_is_skipped_not_misread() {
+fn a_line_this_build_parses_is_read_whatever_version_it_states() {
     let dir = tempfile::tempdir().unwrap();
     let log: Oplog<Probe> = Oplog::new(dir.path());
     let mut future = Op::new(touch("x"), 7, "ingest");
     future.v = Probe::VERSION + 1;
     log.append(&future).unwrap();
     log.append(&Op::new(touch("y"), 8, "ingest")).unwrap();
-    let back = log.read_all().unwrap();
-    assert_eq!(back.len(), 1, "the future-version line must not be read");
-    assert_eq!(back[0].ts_unix, 8);
+    let (back, skipped) = log.read_all_with_skips().unwrap();
+    assert_eq!(back.len(), 2, "both lines parse, so both are read");
+    assert_eq!((back[0].ts_unix, back[0].v), (7, Probe::VERSION + 1));
+    assert!(skipped.is_empty(), "{skipped:?}");
 }
 
 #[test]
@@ -296,12 +296,28 @@ fn read_since_reads_the_tail_and_restarts_on_a_replace() {
 /// `Meets` a newer line and reads every other act as it did, so it keeps
 /// meeting its group at the relay its group's file keeps. Planted: `Meets`
 /// shipped at `APPROVAL_LINE_VERSION`, and V1.4 read it as Malformed.
+/// `BeforeMeets` stands in for that build's reader: it has no `Meets`, so
+/// the line does not parse there, and its `v` names why.
 #[test]
 fn a_build_before_the_groups_relays_names_their_act_a_newer_line() {
     use svrngs_core::{sign_act, RailAct, SignedOp, APPROVAL_LINE_VERSION};
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-    #[serde(transparent)]
+    #[serde(into = "SignedOp", try_from = "SignedOp")]
     struct BeforeMeets(SignedOp);
+    impl From<BeforeMeets> for SignedOp {
+        fn from(op: BeforeMeets) -> Self {
+            op.0
+        }
+    }
+    impl TryFrom<SignedOp> for BeforeMeets {
+        type Error = &'static str;
+        fn try_from(op: SignedOp) -> std::result::Result<Self, Self::Error> {
+            match op.act {
+                RailAct::Meets { .. } => Err("unknown variant `meets`"),
+                _ => Ok(Self(op)),
+            }
+        }
+    }
     impl Journaled for BeforeMeets {
         const FILE: &'static str = SignedOp::FILE;
         const ID_PREFIX: &'static str = SignedOp::ID_PREFIX;

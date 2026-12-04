@@ -9,7 +9,7 @@ use super::{AuthorityRef, Judged, Lines};
 use super::{SourceFailure, SourceFault, SourceMember};
 use crate::membership::{in_rail_order, invites, voids};
 use crate::{Cut, Device, Guest, Membership, Office, OpId, Person, RailAct};
-use crate::{Journaled, Op, Roster, SignedOp};
+use crate::{Op, Roster, SignedOp};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     string::String,
@@ -154,7 +154,10 @@ fn statement(namespace: &str, op: &Op<SignedOp>) -> Statement<Native> {
         stands_as: op.stands_as().into(),
         prev: op.kind.prev.clone(),
         at: op.ts_unix,
-        readable: (op.kind.line_version()..=SignedOp::UNDERSTANDS).contains(&op.v),
+        // A line parsed here is one this build reads: its version is the one
+        // its content derives (`line_version`). The `v` it states is outside
+        // its id and its signature, so it decides nothing.
+        readable: true,
         delegated: op.kind.on_behalf_of.is_some(),
         act,
     }

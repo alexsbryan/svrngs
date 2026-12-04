@@ -21,17 +21,9 @@ fn originals<'a>(
             invalid.insert(id);
             continue;
         }
-        // Version is unsigned envelope metadata. Preserve a supported encoding
-        // of this signed body when a peer also sends an unsupported alias.
-        let rank = |op: &Op<SignedOp>| {
-            (
-                !(op.kind.line_version()..=SignedOp::UNDERSTANDS).contains(&op.v),
-                op.v,
-            )
-        };
-        if originals.get(&id).is_none_or(|old| rank(op) < rank(old)) {
-            originals.insert(id, op);
-        }
+        // Version is unsigned envelope metadata: every verified line of an
+        // id is that act, whatever `v` it states, so the first held stands.
+        originals.entry(id).or_insert(op);
     }
     (originals, invalid)
 }

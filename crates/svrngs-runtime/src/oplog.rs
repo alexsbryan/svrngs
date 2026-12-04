@@ -243,22 +243,16 @@ impl<K: Journaled> Oplog<K> {
         torn.then_some(SkippedLine::Malformed { line, error })
     }
 
-    /// Each line of `text` that is not blank, judged by [`Self::parse_line`]
-    /// and numbered after the file's first `before`: the ops, and the lines
-    /// this build could not use. The one reading of lines both
-    /// [`Self::read_all_with_skips`] and [`Self::read_since`] make.
+    /// Each line of `text`, judged by [`read_lines`] and numbered after the
+    /// file's first `before`: the ops, and the lines this build could not
+    /// use, each said at warn with the file it is in. The one reading of
+    /// lines both [`Self::read_all_with_skips`] and [`Self::read_since`] make.
     fn judged(&self, text: &str, before: u64) -> (Vec<Op<K>>, Vec<SkippedLine>) {
-        let (mut ops, mut skipped) = (Vec::new(), Vec::new());
-        for (lineno, line) in text.lines().enumerate() {
-            if line.trim().is_empty() {
-                continue;
-            }
-            match self.parse_line(line, before + lineno as u64 + 1) {
-                Ok(op) => ops.push(op),
-                Err(skip) => skipped.push(skip),
-            }
+        let read = read_lines(text.lines(), before);
+        for skip in &read.1 {
+            tracing::warn!(log = K::LABEL, path = %self.path.display(), ?skip, "oplog: a line this build cannot use, skipped");
         }
-        (ops, skipped)
+        read
     }
 
     /// The ops appended since `cursor`, and the cursor after them.
@@ -324,46 +318,44 @@ impl<K: Journaled> Oplog<K> {
             restarted,
         })
     }
+}
 
-    /// One line, judged: an op, or the reason it is not one. The one place
-    /// both readers decide which lines count.
-    fn parse_line(&self, line: &str, line_no: u64) -> std::result::Result<Op<K>, SkippedLine> {
-        // The version gate runs BEFORE the body parse (leg 5 of
-        // `ra-membership-is-order-free`): an act whose KIND this build
-        // has never seen fails serde, and a parse-first gate would name
-        // that Malformed exactly when NewerVersion is the honest answer.
-        #[derive(serde::Deserialize)]
-        struct LinePeek {
-            v: u32,
-        }
-        if let Ok(peek) = serde_json::from_str::<LinePeek>(line) {
-            if peek.v > K::UNDERSTANDS {
-                tracing::warn!(
-                    log = K::LABEL,
-                    path = %self.path.display(),
-                    line = line_no,
-                    v = peek.v,
-                    "oplog: skipping op from a newer format version"
-                );
-                return Err(SkippedLine::NewerVersion {
-                    line: line_no,
-                    v: peek.v,
-                });
-            }
-        }
-        serde_json::from_str::<Op<K>>(line).map_err(|err| {
-            tracing::warn!(
-                log = K::LABEL,
-                path = %self.path.display(),
-                line = line_no,
-                "oplog: malformed line skipped ({err})"
-            );
-            SkippedLine::Malformed {
-                line: line_no,
-                error: err.to_string(),
-            }
-        })
+/// Each of `lines` that is not blank, judged, and numbered after the first
+/// `before`: the ops, and each line that is not one, with the reason. The
+/// one place a line's text is decided to be an act or an absence, whoever
+/// reads it; it reads no file and says nothing, so each reader says its own
+/// skips.
+pub(crate) fn read_lines<'a, K: Journaled>(
+    lines: impl Iterator<Item = &'a str>,
+    before: u64,
+) -> (Vec<Op<K>>, Vec<SkippedLine>) {
+    #[derive(serde::Deserialize)]
+    struct LinePeek {
+        v: u32,
     }
+    let (mut ops, mut skipped) = (Vec::new(), Vec::new());
+    for (n, text) in lines.enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let line = before + n as u64 + 1;
+        // The body is read first, and a line that parses is an op whatever
+        // `v` it states: a tenant's `v` may be outside what its lines sign
+        // (the ring's is outside the id and the signature), so it decides
+        // nothing about a line this build reads; the tenant's own checks
+        // judge the op afterwards. `v` speaks only for a line that does not
+        // parse: an act whose KIND this build has never seen fails serde,
+        // and above `UNDERSTANDS` that is NewerVersion, the honest answer,
+        // never Malformed (leg 5 of `ra-membership-is-order-free`).
+        match serde_json::from_str(text) {
+            Ok(op) => ops.push(op),
+            Err(e) => skipped.push(match serde_json::from_str::<LinePeek>(text) {
+                Ok(LinePeek { v }) if v > K::UNDERSTANDS => SkippedLine::NewerVersion { line, v },
+                _ => SkippedLine::Malformed {
+                    line,
+                    error: e.to_string(),
+                },
+            }),
+        }
+    }
+    (ops, skipped)
 }
 
 /// Where a [`Oplog::read_since`] stopped: which file it read, the byte
