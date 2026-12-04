@@ -150,6 +150,11 @@ try {
           if (mode === 'lends-unread') return new Response('fixture unavailable', { status: 503 });
           return json(lends(url.searchParams.get('namespace')));
         }
+        if (path === '/v1/lends/each') {
+          if (mode === 'lends-unread') return new Response('fixture unavailable', { status: 503 });
+          const ids = url.searchParams.get('namespaces').split(',');
+          return json(Object.fromEntries(ids.map((id) => [id, lends(id)])));
+        }
         if (path === '/v1/room' || path === '/v1/play') return json([]);
         if (path === '/reaching') return json({ library: { said: 'yes', at: 1793404800 } });
         if (path === '/choices') return json({ choices: [] });

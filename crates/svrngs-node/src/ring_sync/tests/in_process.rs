@@ -311,7 +311,7 @@ async fn a_peer_that_answers_403_or_413_is_refused_rather_than_unreachable() {
     let dead = crate::iroh::tests::bare(crate::iroh::SecretKey::from_bytes(&[8; 32]).public());
     let out = exchange((&nobody, &dead), rail.as_ref(), NS).await;
     assert!(
-        matches!(out.stop, Some(ExchangeStop::Failed(_))),
+        matches!(out.stop, Some(ExchangeStop::Unreached(_))),
         "an unreachable member is not a refusal: {:?}",
         out.stop
     );
@@ -344,5 +344,231 @@ async fn a_peer_whose_digest_never_moves_stops_the_loop_instead_of_spinning() {
         calls <= 4,
         "the stall check must stop after the second chunk, not run all \
          {MAX_CHUNKS_PER_EXCHANGE} — {calls} calls"
+    );
+}
+
+/// `router`, its posts counted in `posts`, and `between` run before each
+/// one with how many came before it: a write on the peer between two posts.
+fn counted(
+    router: axum::Router,
+    posts: Arc<std::sync::atomic::AtomicUsize>,
+    between: impl Fn(usize) + Clone + Send + Sync + 'static,
+) -> axum::Router {
+    router.layer(axum::middleware::from_fn(
+        move |req: axum::extract::Request, next: axum::middleware::Next| {
+            between(posts.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+            next.run(req)
+        },
+    ))
+}
+
+/// **A peer in step is asked once, and a write reaches it in two posts**
+/// (svrn-docs group-scale/RECHECK_TIER1.md §3): the empty post, then the
+/// push, whose answer settles it. Before, a third post asked again what the
+/// push's answer had said.
+#[tokio::test]
+async fn a_write_reaches_a_peer_in_step_in_two_posts() {
+    let key = SigningKey::from_bytes(&[1u8; 32]);
+    let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (rail, journal) = node(mine.path(), &key, 3);
+    let (peer_rail, _) = node(theirs.path(), &key, 3);
+    let posts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let served = Member::of(counted(ring_router(peer_rail), posts.clone(), |_| {}), &key);
+    let take = || posts.swap(0, std::sync::atomic::Ordering::SeqCst);
+
+    let out = exchange(served.to(), rail.as_ref(), NS).await;
+    assert_eq!(
+        (out.pulled, out.pushed, take()),
+        (0, 0, 1),
+        "in step: {out:?}"
+    );
+    let written = next_in(
+        &journal,
+        &key,
+        RailAct::Record {
+            payload: body_of_size(64),
+        },
+    );
+    assert!(journal.ingest(&written).unwrap());
+    let out = exchange(served.to(), rail.as_ref(), NS).await;
+    assert!(out.stop.is_none(), "{out:?}");
+    assert_eq!(
+        (out.pulled, out.pushed, take()),
+        (0, 1, 2),
+        "one write pushed: {out:?}"
+    );
+}
+
+/// **No answer's acts are dropped** (RECHECK_TIER1.md §3; ADVERSARIAL_TIER1
+/// 4.1): a peer answering the push as `ring_routes.rs` `told_cut` does, with
+/// the asker's own digest and an act it lacks, leaves the writer holding
+/// that act; judged on the answer's digest alone, the exchange would end
+/// there without it.
+#[tokio::test]
+async fn an_act_the_push_s_answer_carries_is_taken() {
+    let gift = ops_in(NS, &SigningKey::from_bytes(&[9u8; 32]), 1).remove(0);
+    let given = gift.clone();
+    let stood = stand_in(move |req| {
+        let (digest, ops) = match req.ops.is_empty() {
+            true => (Digest::default(), Vec::new()),
+            false => (req.digest, vec![given.clone()]),
+        };
+        let namespace = req.namespace;
+        axum::Json(RingSyncResponse {
+            namespace,
+            digest,
+            ops,
+            ingested: 0,
+        })
+        .into_response()
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let (rail, journal) = node(dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+
+    let out = exchange(stood.to(), rail.as_ref(), NS).await;
+    assert!(out.stop.is_none(), "{out:?}");
+    assert_eq!(out.pulled, 1, "{out:?}");
+    assert!(
+        journal.read().unwrap().0.contains(&gift),
+        "the act the push's answer carried was dropped"
+    );
+}
+
+/// **Every answer is ingested before the end is judged** (RECHECK_TIER1.md
+/// §3): over pairs of journals, small and past one budget either way, each
+/// side holding acts the other lacks, and the peer writing one more before
+/// the second post, one exchange leaves both holding every line either held.
+#[tokio::test]
+async fn one_exchange_leaves_both_holding_every_line_with_a_write_between_posts() {
+    let (ana, bo) = (
+        SigningKey::from_bytes(&[1u8; 32]),
+        SigningKey::from_bytes(&[2u8; 32]),
+    );
+    let mut seed = solo_roster(&ana);
+    seed.members
+        .insert(Person::parse("bo").unwrap(), vec![actor_of(&bo)]);
+    for (mine, theirs) in [(0, 1), (3, 0), (2, 5), (0, 6_000), (6_000, 2)] {
+        let copy = |dir: &std::path::Path, key: &SigningKey, n: usize| {
+            let rail = Arc::new(RingRail::new(dir, Arc::new(key.clone())));
+            rail.set_seed(NS, &seed).unwrap();
+            assert_eq!(rail.ingest_all(NS, &ops_in(NS, key, n)).unwrap(), n);
+            rail
+        };
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (rail, peer_rail) = (copy(a.path(), &ana, mine), copy(b.path(), &bo, theirs));
+        let bos = ops_in(NS, &bo, theirs + 1);
+        let late = bos.last().unwrap().clone();
+        let writer = peer_rail.clone();
+        let write_before_the_second = move |before: usize| {
+            if before == 1 {
+                assert_eq!(
+                    writer.ingest_all(NS, std::slice::from_ref(&late)).unwrap(),
+                    1
+                );
+            }
+        };
+        let posts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let router = counted(
+            ring_router(peer_rail.clone()),
+            posts,
+            write_before_the_second,
+        );
+        let served = Member::of(router, &ana);
+
+        let out = exchange(served.to(), rail.as_ref(), NS).await;
+        assert!(out.stop.is_none(), "{mine} and {theirs}: {out:?}");
+        let held = Journal(rail.clone()).read().unwrap().0.len();
+        assert_eq!(held, mine + theirs + 1, "{mine} and {theirs}: {out:?}");
+        assert_eq!(
+            rail.digest(NS).unwrap(),
+            peer_rail.digest(NS).unwrap(),
+            "{mine} and {theirs}: two copies, one claim"
+        );
+    }
+}
+
+/// A member that stops every ask one way: its answer's body never ending,
+/// read through [`crate::iroh::whole`] as every answer is, or its dial not
+/// answered within the cap.
+enum Stops {
+    Late,
+    Asleep,
+}
+
+impl Fetch for Stops {
+    fn fetch<'a>(
+        &'a self,
+        _: &'a Contact,
+        _: crate::iroh::WholeRequest,
+    ) -> crate::iroh::Fetched<'a> {
+        Box::pin(async move {
+            match self {
+                Stops::Late => {
+                    let never =
+                        n0_future::stream::pending::<Result<axum::body::Bytes, std::io::Error>>();
+                    let endless = crate::iroh::Streamed::new(axum::body::Body::from_stream(never));
+                    crate::iroh::whole(async { Ok(endless) }).await
+                }
+                Stops::Asleep => Err(Unsent::Asleep(crate::dial::DIAL_WITHIN)),
+            }
+        })
+    }
+}
+
+/// The journal file under `dir`, wherever the rail keeps it.
+fn oplog_under(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let found = |p: std::path::PathBuf| match p.is_dir() {
+        true => oplog_under(&p),
+        false => (p.file_name()? == "ring_oplog.jsonl").then_some(p),
+    };
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find_map(|e| found(e.path()))
+}
+
+/// **An exchange says how it stopped, each way apart** (svrn-docs
+/// group-scale/RECHECK_TIER1.md §5): a member whose whole answer does not
+/// come within the bound is late, at the bound on tokio's paused clock; one
+/// whose dial is not answered is asleep; a member reached while this
+/// computer's own journal cannot be read is stopped here, never asleep or
+/// unreached.
+#[tokio::test(start_paused = true)]
+async fn late_asleep_and_stopped_here_are_said_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rail, _journal) = node(dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+    let member = crate::iroh::tests::bare(crate::iroh::SecretKey::from_bytes(&[8; 32]).public());
+    let t0 = tokio::time::Instant::now();
+    let late = exchange((&Stops::Late, &member), rail.as_ref(), NS).await;
+    assert!(
+        matches!(late.stop, Some(ExchangeStop::Late(_))),
+        "{:?}",
+        late.stop
+    );
+    assert_eq!(
+        t0.elapsed(),
+        crate::iroh::ANSWERED_WITHIN,
+        "said at the bound"
+    );
+    let asleep = exchange((&Stops::Asleep, &member), rail.as_ref(), NS).await;
+    assert!(
+        matches!(asleep.stop, Some(ExchangeStop::Asleep(_))),
+        "{:?}",
+        asleep.stop
+    );
+
+    let peer_dir = tempfile::tempdir().unwrap();
+    let (peer, _) = node(peer_dir.path(), &SigningKey::from_bytes(&[1u8; 32]), 3);
+    let reached = serve(peer, &SigningKey::from_bytes(&[1u8; 32]));
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(oplog_under(dir.path()).unwrap())
+        .unwrap();
+    std::io::Write::write_all(&mut f, b"\xff\xfe not text\n").unwrap();
+    let here = exchange(reached.to(), rail.as_ref(), NS).await;
+    assert!(
+        matches!(here.stop, Some(ExchangeStop::Here(_))),
+        "{:?}",
+        here.stop
     );
 }

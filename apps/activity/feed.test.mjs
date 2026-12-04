@@ -108,7 +108,7 @@ test('a line that does not fit the shape is unreadable, with its reason', () => 
     ],
     [
       ended({ outcome: 'unreached', why: 'weather' }),
-      '"why" is "weather", not one of: no-path, not-admitted, asleep, failed',
+      '"why" is "weather", not one of: no-path, not-admitted, asleep, late, failed',
     ],
     ['{"missed":0}', '"missed" is 0, which misses nothing'],
     ['{"missed":"14"}', '"missed" is "14", not a whole number'],

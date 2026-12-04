@@ -82,27 +82,98 @@ struct Writer {
 /// round tells. A line entering voids the fold and the register; a seed
 /// unlike the one they were folded from folds them again.
 ///
-/// And every line it read is kept, parsed (`acts`): the fold and the commit
-/// decide over it, not over the file read and parsed whole again, which was
-/// about half of each refold (svrn-docs `rings/current/INCREMENTAL_FOLD.md`
-/// Stage 1). The same lines, judged by the same rules ([`Oplog::read_since`]),
-/// so the same fold; what restarts the fold empties it with the rest.
+/// And every line it read is kept, parsed, with the lines it could not use
+/// ([`Lines`]): the fold, the commit and the admission decide over them,
+/// not over the file read and parsed whole again, which was about half of
+/// each refold (svrn-docs `rings/current/INCREMENTAL_FOLD.md` Stage 1) and
+/// all of each admission (group-scale/RECHECK_TIER1.md §4). The same lines,
+/// judged and numbered by the same rules ([`Oplog::read_since`]), so the
+/// same fold; what restarts the fold empties it with the rest.
+///
+/// What is folded from those lines and kept until the next line enters is
+/// one value, [`Derived`], replaced whole by the one statement that sees a
+/// line enter ([`Held::catch_up`]): a cache added to it is cleared by
+/// construction, never by remembering a second statement.
 #[derive(Default)]
 struct Held {
     cursor: crate::oplog::Cursor,
     newest: std::collections::HashMap<String, Newest>,
     ids: std::collections::HashSet<OpId>,
-    acts: ActSet,
+    lines: Lines,
     forged: std::collections::HashSet<(OpId, String)>,
     digest: DigestFold,
     passed: Passed,
     /// Every `Remove` held, in the log's order.
     removes: Vec<Op<SignedOp>>,
+    derived: Derived,
+}
+
+/// What is derived from the lines [`Held`] holds; replaced whole when a
+/// line enters.
+#[derive(Default)]
+struct Derived {
+    /// The register last read, and the seed it was read under.
     standing: Option<(Roster, crate::register::Register)>,
     /// The group's fold of every line held, and the seed it was folded
     /// under: what the next commit decides over, and what the register
     /// reads, until a line enters (P8: one fold per change).
     kept: Option<(Roster, svrngs_core::Admission)>,
+    /// The last offer read from the whole log, with the digest and the
+    /// budget it answered: every peer in step presents one digest, so one
+    /// slot answers them all (svrn-docs group-scale/RECHECK_TIER1.md §2).
+    offer: Option<(Digest, Bounded, Offer)>,
+}
+
+impl Derived {
+    /// The fold kept under `seed`, else one made now from `lines` and kept;
+    /// and whether it was kept.
+    fn fold(&mut self, lines: &Lines, passed: &Passed, seed: &Roster, ns: &str) -> (&Admission, bool) {
+        let kept = self.kept.as_ref().is_some_and(|(from, _)| from == seed);
+        if !kept {
+            self.kept = None;
+        }
+        let fold = || (seed.clone(), lines.fold(seed, ns, &Checked(passed)));
+        (&self.kept.get_or_insert_with(fold).1, kept)
+    }
+}
+
+/// An offer: the acts a peer lacks, and whether more remain past the budget.
+type Offer = (Vec<Op<SignedOp>>, bool);
+
+/// Every line held: the acts, parsed, and the lines this build could not
+/// use, numbered as the file numbers them, with a last line not ended. The
+/// one value a fold here is made from ([`Lines::fold`]), and the commit is
+/// handed its gaps with its acts, so no fold reads the acts without them.
+#[derive(Default)]
+struct Lines {
+    acts: ActSet,
+    skipped: Vec<SkippedLine>,
+    torn: Option<SkippedLine>,
+}
+
+impl Lines {
+    /// What the lines could not give: each skipped, and the last not ended.
+    fn gaps(&self) -> Vec<SkippedLine> {
+        self.skipped.iter().chain(&self.torn).cloned().collect()
+    }
+
+    /// The group's fold of these lines under `seed`, their gaps carried.
+    fn fold(&self, seed: &Roster, ns: &str, verifier: &dyn RingVerifier) -> Admission {
+        admit(&self.acts, &self.gaps(), seed, ns, verifier)
+    }
+}
+
+/// A budget that is a number of bytes: an offer with no budget
+/// ([`svrngs_core::NO_BUDGET`]) has none, so it is never kept, and a
+/// computer that does not stand, which is asked unbudgeted
+/// (`ring_routes.rs` `told_cut`), cannot park a whole journal here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bounded(usize);
+
+impl Bounded {
+    fn of(budget_bytes: usize) -> Option<Self> {
+        (budget_bytes != svrngs_core::NO_BUDGET).then_some(Self(budget_bytes))
+    }
 }
 
 /// Each line whose signature [`Ed25519Verifier`] passed as the tail brought
@@ -183,12 +254,15 @@ impl Held {
             if matches!(op.kind.act, RailAct::Remove { .. }) {
                 self.removes.push(op.clone());
             }
-            self.acts.insert(op.clone());
+            self.lines.acts.insert(op.clone());
         }
-        // The fold reads every act (G2), so any act moves it.
-        if !tail.ops.is_empty() {
-            (self.kept, self.standing) = (None, None);
+        // The fold reads every act (G2) and every gap, so either moves all
+        // of it: a line skipped, or a last line torn, ended or torn anew.
+        if !tail.ops.is_empty() || !tail.skipped.is_empty() || tail.torn != self.lines.torn {
+            self.derived = Derived::default();
         }
+        self.lines.skipped.extend(tail.skipped);
+        self.lines.torn = tail.torn;
         tracing::debug!(
             namespace,
             folded = tail.ops.len(),
@@ -267,22 +341,20 @@ impl RingJournal {
         Ok((guard, restarted))
     }
 
-    /// Every op on disk, plus the lines that could not be read.
-    pub fn read(&self) -> Result<(Vec<Op<SignedOp>>, Vec<SkippedLine>), RailError> {
-        self.log().oplog.read_all_with_skips().map_err(io)
-    }
-
-    /// The acts in the order every node applies them, and what could not be
-    /// accounted for.
-    ///
-    /// `verifier` is passed rather than held, so the journal on disk has no
-    /// opinion about which scheme judged the signatures on it — the caller
-    /// that reads an answer is the one that says what it trusted.
-    /// [`Ed25519Verifier`] is the shipped one.
-    pub fn admit(&self, roster: &Roster, verifier: &dyn RingVerifier) -> Result<Admission, RailError> {
-        let (ops, skipped) = self.read()?;
-        let acts = crate::ActSet::of(&ops);
-        Ok(admit(&acts, &skipped, roster, &self.namespace, verifier))
+    /// The acts in the order every node applies them under `seed`, and what
+    /// could not be accounted for, gaps and their line numbers included:
+    /// the kept fold of every line held ([`Lines`]), caught up first, so it
+    /// is never older than the file, else one made now and kept. Signatures
+    /// are judged by [`Checked`], as [`Ed25519Verifier`] judges them.
+    pub fn admission(&self, seed: &Roster) -> Result<Admission, RailError> {
+        let (mut guard, _) = self.caught_up()?;
+        let held = &mut guard.held;
+        let (fold, kept) = held.derived.fold(&held.lines, &held.passed, seed, &self.namespace);
+        match kept {
+            true => tracing::debug!(namespace = %self.namespace, "ring rail: admission answered from the kept fold"),
+            false => tracing::debug!(namespace = %self.namespace, "ring rail: admission folded from the lines held"),
+        }
+        Ok(fold.clone())
     }
 
     /// What this node can honestly claim to need nothing below, per actor —
@@ -305,18 +377,15 @@ impl RingJournal {
     /// when it was answered from the register kept since the last call,
     /// false when read now.
     pub(crate) fn folded(&self, seed: &Roster) -> Result<(crate::register::Register, bool), RailError> {
-        let (mut log, _) = self.caught_up()?;
-        if let Some((_, register)) = log.held.standing.as_ref().filter(|(from, _)| from == seed) {
+        let (mut guard, _) = self.caught_up()?;
+        let held = &mut guard.held;
+        if let Some((_, register)) = held.derived.standing.as_ref().filter(|(from, _)| from == seed) {
             return Ok((register.clone(), true));
         }
         // The interpreter reads every line held (G2), as `Held` kept them.
-        if log.held.kept.as_ref().is_none_or(|(from, _)| from != seed) {
-            let a = admit(&log.held.acts, &[], seed, &self.namespace, &Checked(&log.held.passed));
-            log.held.kept = Some((seed.clone(), a));
-        }
-        let m = log.held.kept.as_ref().map(|(_, a)| a.membership()).expect("kept above");
-        let register = crate::register::register_of(m, &log.held.removes, &self.namespace);
-        log.held.standing = Some((seed.clone(), register.clone()));
+        let (fold, _) = held.derived.fold(&held.lines, &held.passed, seed, &self.namespace);
+        let register = crate::register::register_of(fold.membership(), &held.removes, &self.namespace);
+        held.derived.standing = Some((seed.clone(), register.clone()));
         Ok((register, false))
     }
 
@@ -343,9 +412,11 @@ impl RingJournal {
     ///
     /// A peer whose digest is ours is answered from the kept fold, unread,
     /// when [`DigestFold::missing_nothing`] says the slow path would send it
-    /// nothing; every other peer is answered from the whole log, every
-    /// signature judged by [`Checked`]: the ones passed as their lines entered
-    /// are not checked again.
+    /// nothing; a peer presenting the digest and budget the last whole read
+    /// answered, from that answer ([`Derived::offer`]), as no line has
+    /// entered since; every other peer from the whole log, every signature
+    /// judged by [`Checked`]: the ones passed as their lines entered are not
+    /// checked again.
     pub fn ops_missing_from_within(
         &self,
         theirs: &Digest,
@@ -359,15 +430,20 @@ impl RingJournal {
             tracing::debug!(namespace = %self.namespace, "ring rail: offer answered unread, the peer's digest is ours");
             return Ok((Vec::new(), false));
         }
+        let bounded = Bounded::of(budget_bytes);
+        let kept = log.held.derived.offer.as_ref();
+        if let Some((_, _, answer)) = kept.filter(|(d, b, _)| d == theirs && Some(*b) == bounded) {
+            tracing::debug!(namespace = %self.namespace, "ring rail: offer answered from the one kept for this digest");
+            return Ok(answer.clone());
+        }
         let (ops, _) = log.oplog.read_all_with_skips().map_err(io)?;
         tracing::debug!(namespace = %self.namespace, lines = ops.len(), "ring rail: offer folded from the whole log");
-        Ok(ops_missing_from_within(
-            &ops,
-            &self.namespace,
-            &Checked(&log.held.passed),
-            theirs,
-            budget_bytes,
-        ))
+        let verifier = Checked(&log.held.passed);
+        let answer = ops_missing_from_within(&ops, &self.namespace, &verifier, theirs, budget_bytes);
+        if let Some(bounded) = bounded {
+            log.held.derived.offer = Some((theirs.clone(), bounded, answer.clone()));
+        }
+        Ok(answer)
     }
 
     /// Append a batch of peer ops, skipping the ones already held. Returns
@@ -473,9 +549,11 @@ impl svrngs_core::Store for RingJournal {
             seq: n.seq,
             lines: n.lines.clone(),
         });
-        let kept = log.held.kept.as_ref().map(|(seed, a)| (seed, a));
+        let kept = log.held.derived.kept.as_ref().map(|(seed, a)| (seed, a));
+        let (gaps, before) = (log.held.lines.gaps(), log.held.lines.acts.len());
         let (authored, answer) = f(svrngs_core::Held {
-            acts: &log.held.acts,
+            acts: &log.held.lines.acts,
+            skipped: &gaps,
             tip,
             verifier: &Checked(&log.held.passed),
             kept,
@@ -489,8 +567,12 @@ impl svrngs_core::Store for RingJournal {
             tracing::debug!(namespace = %self.namespace, id = %op.id, actor = %op.actor,
                 seq = op.kind.seq, "ring rail: appended by commit");
         }
-        // The commit's own fold with its lines in it: the one kept next.
-        log.held.kept = authored.after();
+        // The commit's own fold with its lines in it: the one kept next, when
+        // they alone entered. A torn line their append ended is read anew.
+        let lines = &log.held.lines;
+        if (lines.acts.len(), lines.gaps()) == (before + authored.lines().len(), gaps) {
+            log.held.derived.kept = authored.after();
+        }
         Ok(answer)
     }
 }

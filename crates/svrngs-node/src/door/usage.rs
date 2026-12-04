@@ -2,6 +2,8 @@
 //! HTTP body bytes and requests observed at this computer's lend door.
 //! One thread owns the local SQLite file; a failed write makes reads unreadable,
 //! never a success-shaped zero. The service still answers when counting fails.
+//! The thread ends with its node ([`Ended`]): it touches the data directory
+//! no more once the node's drop returns.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,6 +23,25 @@ enum Ask {
     Began(String, i64),
     Ended(String, u64, u64, bool),
     Read(oneshot::Sender<Result<Snapshot, String>>),
+    /// Its owner's end ([`Ended`]): what was asked before it is written,
+    /// then the file is closed and the thread ends.
+    Stop,
+}
+
+/// The end of a count's thread, held by its node and dropped after the
+/// node's store is shut (node.rs `Node`): the thread told to stop and
+/// waited for, so nothing of it writes in the data directory after the
+/// node is gone. A handle kept longer, by a task not yet dropped, asks a
+/// thread that is gone, and its count is not kept, as one asked of a
+/// stopped node is not.
+pub(crate) struct Ended(mpsc::Sender<Ask>, Option<std::thread::JoinHandle<()>>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.0.send(Ask::Stop);
+        let joined = self.1.take().map(std::thread::JoinHandle::join);
+        tracing::debug!(target: "usage", panicked = joined.is_some_and(|j| j.is_err()), "usage: the node stopped, so its count wrote what it was asked and closed its file");
+    }
 }
 
 #[derive(Serialize)]
@@ -39,9 +60,11 @@ pub(crate) struct Totals {
 }
 
 impl Usage {
-    pub(super) fn spawn(path: Option<PathBuf>) -> Self {
+    /// A count kept at `path`, or nowhere for a test's, and its thread's
+    /// end ([`Ended`]), which its owner holds while it counts.
+    pub(super) fn spawn(path: Option<PathBuf>) -> (Self, Ended) {
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
+        let thread = std::thread::spawn(move || {
             let opened = path.map_or_else(Connection::open_in_memory, Connection::open);
             let mut db = opened.and_then(|db| {
                 db.execute_batch("CREATE TABLE IF NOT EXISTS usage_meta (since INTEGER NOT NULL);
@@ -52,14 +75,16 @@ impl Usage {
                     );")?;
                 Ok(db)
             }).map_err(|e| e.to_string());
-            while let Ok(ask) = rx.recv() {
+            // Its file closed as the closure ends, before its owner's wait does.
+            for ask in rx.iter().take_while(|ask| !matches!(ask, Ask::Stop)) {
                 if let Ask::Fault(why) = ask {
                     tracing::warn!(target: "usage", why, "usage: the local count cannot be trusted");
                     db = Err(why.into());
                     continue;
                 }
                 if let Ask::Read(reply) = ask {
-                    let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(snapshot));
+                    let read = |db| snapshot(db).map_err(|e| e.to_string());
+                    let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(read));
                     continue;
                 }
                 let Ok(conn) = &mut db else { continue };
@@ -73,7 +98,7 @@ impl Usage {
                         "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
                         params![lend, received, out, error],
                     ),
-                    Ask::Read(_) | Ask::Fault(_) => unreachable!(),
+                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop => unreachable!(),
                 };
                 if let Err(e) = write {
                     tracing::warn!(target: "usage", error = %e, "usage: the local count failed; usage is unreadable until this computer restarts");
@@ -81,7 +106,7 @@ impl Usage {
                 }
             }
         });
-        Self(tx)
+        (Self(tx.clone()), Ended(tx, Some(thread)))
     }
 
     /// The totals' one feed, an ask's [`Event`]: a request counted at its
@@ -114,25 +139,24 @@ impl Usage {
     }
 }
 
-fn snapshot(db: &Connection) -> Result<Snapshot, String> {
-    let read = || {
-        let since = db.query_row("SELECT since FROM usage_meta", [], |r| r.get(0))?;
-        let mut statement =
-            db.prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")?;
-        let rows = statement.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                Totals {
-                    requests: r.get(1)?,
-                    errors: r.get(2)?,
-                    in_bytes: r.get(3)?,
-                    out_bytes: r.get(4)?,
-                    last_at: r.get(5)?,
-                },
-            ))
-        })?;
-        let lends = rows.collect::<Result<_, _>>()?;
-        Ok(Snapshot { since, lends })
-    };
-    read().map_err(|e: rusqlite::Error| e.to_string())
+/// What `db` holds, or SQLite's why it cannot be read, said in words once
+/// at the read ([`Usage::read`]).
+fn snapshot(db: &Connection) -> rusqlite::Result<Snapshot> {
+    let since = db.query_row("SELECT since FROM usage_meta", [], |r| r.get(0))?;
+    let mut statement =
+        db.prepare("SELECT lend, requests, errors, in_bytes, out_bytes, last_at FROM usage")?;
+    let rows = statement.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            Totals {
+                requests: r.get(1)?,
+                errors: r.get(2)?,
+                in_bytes: r.get(3)?,
+                out_bytes: r.get(4)?,
+                last_at: r.get(5)?,
+            },
+        ))
+    })?;
+    let lends = rows.collect::<Result<_, _>>()?;
+    Ok(Snapshot { since, lends })
 }

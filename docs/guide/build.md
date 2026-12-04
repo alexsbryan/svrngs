@@ -429,8 +429,8 @@ doesn't end.
 lend's address. `outcome` is `answered` with `status`, `refused` with
 `refusal` (a kind from the table above, svrngs's own or the one the
 lender's svrngs answered you with), `cut` when the asker left before
-an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`
-or `failed`). `in` and `out` are the body bytes this computer received
+an answer, or `unreached` with `why` (`no-path`, `not-admitted`, `asleep`,
+`late` or `failed`). `in` and `out` are the body bytes this computer received
 and sent, and `ms` how long the ask took. `person` is `null` when svrngs
 can't say who asked, and `group` is left out with it. `path` is `direct`,
 `relayed` or `unknown`. A refusal svrngs gave before passing an ask on is

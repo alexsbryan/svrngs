@@ -61,6 +61,7 @@ const UNREACHED = Object.freeze({
   'no-path': (other) => `no way to ${other.their} computer was found`,
   'not-admitted': (other) => `${other.their} computer did not let this one in`,
   asleep: (other) => `${other.their} computer is asleep`,
+  late: (other) => `${other.their} computer is on, but its answer took too long`,
   failed: (other) => `the ask did not get through to ${other.their} computer`,
 });
 

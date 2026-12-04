@@ -201,7 +201,8 @@ fn a_newer_version_line_is_skipped_before_its_body_is_parsed() {
     fs::write(
         log.path(),
         format!(
-            r#"{{"id":"probe-0000000000000000","v":{},"ts_unix":7,"actor":"ingest","kind":{{"op":"an_act_this_build_has_never_seen"}}}}"#,
+            r#"{{"id":"probe-0000000000000000","v":{},"ts_unix":7,"actor":"ingest","kind":{{"op":"an_act_this_build_has_never_seen"}}}}
+"#,
             Probe::VERSION + 1
         ),
     )
@@ -332,4 +333,33 @@ fn a_build_before_the_groups_relays_names_their_act_a_newer_line() {
         matches!(skipped.as_slice(), [SkippedLine::NewerVersion { v: 14, .. }]),
         "the group's relays named a newer line, never Malformed: {skipped:?}"
     );
+}
+
+/// **A torn last line is a gap, not ended, whatever its text, until the next
+/// append ends it** (svrn-docs group-scale/RECHECK_TIER1.md §4): a line
+/// whose newline was lost, which parses, and a fragment, which does not,
+/// both read as line 2 not ended, as the tail leaves them; once an append
+/// ends the line it reads as what it is.
+#[test]
+fn a_torn_last_line_is_not_ended_until_the_next_append_ends_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let log: Oplog<Probe> = Oplog::new(dir.path());
+    log.append(&Op::new(touch("x"), 1, "ingest")).unwrap();
+    log.append(&Op::new(touch("y"), 2, "ingest")).unwrap();
+    let whole = fs::read_to_string(log.path()).unwrap();
+    let not_ended = |skipped: &[SkippedLine]| matches!(skipped, [SkippedLine::Malformed { line: 2, error }] if error.starts_with("not ended"));
+    let torn = [
+        (whole.trim_end(), "a line whose newline was lost"),
+        (&whole[..whole.len() - 9], "a fragment"),
+    ];
+    for (torn, what) in torn {
+        fs::write(log.path(), torn).unwrap();
+        let (ops, skipped) = log.read_all_with_skips().unwrap();
+        assert_eq!(ops.len(), 1, "{what}: read as an act");
+        assert!(not_ended(&skipped), "{what}: {skipped:?}");
+    }
+    fs::write(log.path(), whole.trim_end()).unwrap();
+    log.append(&Op::new(touch("z"), 3, "ingest")).unwrap();
+    let (ops, skipped) = log.read_all_with_skips().unwrap();
+    assert_eq!((ops.len(), skipped), (3, Vec::new()), "the append ended the line");
 }

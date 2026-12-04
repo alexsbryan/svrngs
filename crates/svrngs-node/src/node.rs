@@ -283,6 +283,10 @@ pub struct Node {
     _tasks: [n0_future::task::AbortOnDropHandle<()>; 5],
     /// Its folders' tasks and store, ended with it.
     _folders: Stop,
+    /// The door's kept count's thread, ended and waited for after the store
+    /// is shut, so nothing of the node writes in its data dir once its drop
+    /// returns.
+    _usage: crate::door::usage::Ended,
 }
 
 /// A node's folders' end, dropped with it: each task under
@@ -526,12 +530,13 @@ impl Node {
         // One provider, its key and its code store, shared by the door that
         // mints a code and the API that redeems it.
         let oidc = crate::oidc::Provider::new(data_dir.clone(), host.api_port, rail.clone())?;
+        let (using, usage) = crate::door::Using::spawn_at(&data_dir);
         let door = crate::door::Door {
             ring: AskRound::new(nudge.clone(), &rounds),
             rail: rail.clone(),
             key: transport.id().as_bytes().to_owned(),
             data_dir: data_dir.clone(),
-            using: crate::door::Using::spawn_at(&data_dir),
+            using,
             choices: crate::door::choices::Choices::spawn(),
             folders: folders.clone(),
             oidc: oidc.clone(),
@@ -633,6 +638,7 @@ impl Node {
         let round = spawn_ring_sync_loop(round_folders, every, nudge, rounds);
         Ok(Self {
             _folders: Stop(store, host.clone()),
+            _usage: usage,
             host,
             #[cfg(any(test, feature = "test-support"))]
             asking,
@@ -917,14 +923,28 @@ impl Host {
     /// once, each for at most [`ANSWER_WITHIN`], and where this computer
     /// reaches each lend. Nothing is kept between asks.
     pub(crate) async fn lends_in(&self, groups: &[Group], asker: Option<&str>) -> Lends {
+        let answers = self.asked_lends(groups, asker).await;
+        self.lends_from(groups, asker, &answers)
+    }
+
+    /// How each other computer standing in `groups` but `asker`'s answered
+    /// what it lends, by its actor: each asked once, however many of
+    /// `groups` it stands in, now and all at once, each for at most
+    /// [`ANSWER_WITHIN`]. A computer answers by the asker's standing alone,
+    /// never by a group (door.rs `lends`), so its one answer is each group's.
+    pub(crate) async fn asked_lends(
+        &self,
+        groups: &[Group],
+        asker: Option<&str>,
+    ) -> BTreeMap<String, Answered> {
         let mut peers = self.standing_peers(groups);
         peers.retain(|(actor, _, _)| Some(actor.as_str()) != asker);
         let mut asks = Vec::with_capacity(peers.len());
         // Whose each ask is stays beside its task, never only in what the
         // task returns, so the join knows whose ask ended however it ends.
-        for (actor, person, contact) in peers {
+        for (actor, _, contact) in peers {
             let transport = self.transport.clone();
-            asks.push((person, actor.clone(), tokio::spawn(async move {
+            asks.push((actor.clone(), tokio::spawn(async move {
                 let asked = tokio::time::timeout(ANSWER_WITHIN, ask_lends(&*transport, &actor, contact));
                 asked.await.unwrap_or_else(|_| {
                     tracing::debug!(target: "node", actor, within_ms = ANSWER_WITHIN.as_millis() as u64,
@@ -933,12 +953,37 @@ impl Host {
                 })
             })));
         }
-        let mut lends = Lends::default();
-        for (named, key, ask) in asks {
+        let mut answers = BTreeMap::new();
+        for (key, ask) in asks {
             // A task that ended without its answer (panicked, cancelled) is
             // could-not-judge as a dial that failed is, never left out.
             let answer = ask.await.unwrap_or_else(|e| {
                 tracing::warn!(target: "node", actor = key, error = %e, "node: lends — the ask ended without the computer's answer, so it is named unanswered");
+                Answered::Unanswered
+            });
+            answers.insert(key, answer);
+        }
+        answers
+    }
+
+    /// What the other computers' keys standing in `groups` lend, but
+    /// `asker`'s, from how each answered ([`Host::asked_lends`], of these
+    /// groups or more), and where this computer reaches each lend: only the
+    /// computers standing in `groups`, each named as `groups` name it.
+    pub(crate) fn lends_from(
+        &self,
+        groups: &[Group],
+        asker: Option<&str>,
+        answers: &BTreeMap<String, Answered>,
+    ) -> Lends {
+        let mut lends = Lends::default();
+        for (key, named, _) in self.standing_peers(groups) {
+            if Some(key.as_str()) == asker {
+                continue;
+            }
+            // Asked of fewer groups than these, a computer is could-not-judge.
+            let answer = answers.get(&key).cloned().unwrap_or_else(|| {
+                tracing::warn!(target: "node", actor = key, "node: lends — the computer was not asked, so it is named unanswered");
                 Answered::Unanswered
             });
             match answer {
@@ -1019,6 +1064,7 @@ pub(crate) fn dialled<'a, 'r>(
 
 /// How a computer asked what it lends answered: a closed set (AGENTS 9),
 /// one for each of [`Unlisted`]'s lists and the list itself.
+#[derive(Clone)]
 pub(crate) enum Answered {
     /// What it lends, and the version its answer carries.
     Lends(Vec<Offered>, u32),
@@ -1237,6 +1283,18 @@ impl Asking {
         let others = async { Ok(self.host.lends_in(groups, asker).await) };
         let (offered, others) =
             tokio::try_join!(biased; crate::door::offered(&self.door, lender), others)?;
+        Ok(self.lent_from(groups, own, offered, others))
+    }
+
+    /// What the people of `groups` lend, as [`Asking::lent`] lists it, from
+    /// this computer's own lends, `offered`, and the others', `others`.
+    pub(crate) fn lent_from(
+        &self,
+        groups: &[Group],
+        own: &Person,
+        offered: Vec<Offered>,
+        others: Lends,
+    ) -> (Vec<Lending>, Unlisted) {
         let me = &self.host.actor;
         let mine = (offered.into_iter()).map(|o| (own.clone(), me.clone(), o, VERSION));
         let theirs = (others.lent.into_iter()).map(|l| (l.person, l.key, l.offered, l.version));
@@ -1260,7 +1318,7 @@ impl Asking {
         // person (capability-signed).
         lent.sort_by_key(|l| l.offered.group.is_some() && l.key != self.host.actor);
         self.lenders.heard(&lent);
-        Ok((lent, others.unlisted))
+        (lent, others.unlisted)
     }
 }
 

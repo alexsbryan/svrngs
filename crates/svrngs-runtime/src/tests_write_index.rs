@@ -40,7 +40,7 @@ fn a_batch_append_continues_the_counter_contiguously() {
         4
     );
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(f.is_complete(), "{:?}", f.gaps());
     assert_eq!(wire_ops(&f).len(), 5);
 }
@@ -194,7 +194,7 @@ fn a_tampered_or_replayed_act_is_still_refused_once_signatures_are_kept() {
         (vec![lacked], false),
         "the act the peer lacks, and no window of alex's"
     );
-    let gaps = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let gaps = journal.admission(&r).unwrap();
     let refused = gaps.gaps().iter().filter(|g| matches!(g, RailGap::BadSignature { .. }));
     assert_eq!(refused.count(), 2, "{:?}", gaps.gaps());
 }

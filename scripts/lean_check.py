@@ -1603,6 +1603,24 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # (2026-12-03) The pass before a phone's page says "Reaching…" over what
 # its tab kept: people.js `judged` one expression (-3), the heading's
 # `reached` +1. JavaScript 9,244 -> 9,242, the cap lowered to one past.
+# The operator's second raise for the same work, +133 non-JavaScript and +1
+# core (2026-12-03, "Approved"), after its accounting: admission from the
+# kept fold +50 and late apart from asleep +51 against +15 to +25 each, and
+# the one lends read a page round needing a route, +79.
+# Landed without hash-first, which goes on its own reviewed branch and
+# carries its share of these raises there: caps one past where this landed.
+# The operator's third raise, +19 non-JavaScript and no core (2026-12-03,
+# "Yes"): hash-first over its share by about 10, after its adaptation to the
+# push's end (+8) and the capped dial's timeout read as asleep (89aea2eb,
+# +8), and +9 for the usage count's thread ending with its node, a fault
+# from before this work that fails the leave verbs under load. The pass
+# cut 4 from the usage ledger's reads (beeeb55a); the rest is new
+# behaviour with no duplicate in the code there is to fold it into. The
+# usage fix landed at 31,646, cap one past; hash-first carries its +10.
+# The operator's raise for the keeper's rules, +93 non-JavaScript and no
+# core (2026-12-03, "Yes"): those commits grew 31,432 -> 31,525 inside the
+# room held for the group-scale work (13f87c57, "of 31,577"), so the two
+# together read 31,739. Cap one past.
 # (2026-12-03) An economizing pass before the check's parallel scheduler:
 # `pub` demoted to `pub(crate)` in svrngs-node, svrngs and svrngs-runtime and
 # each needed one put back found nothing dead the product reaches; by hand,
@@ -1633,10 +1651,20 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # inside the feed each gave something up a person sees (an ask counted only
 # at its end, a refusal as a bare word, an upgraded connection said ended as
 # it opens). Non-JavaScript 31,671 -> 31,658 -> 31,889, the cap one past.
+# The merge of 2026-12-03's two lines, with no raise of its own: the
+# group-scale work as it was pushed (31,525 -> 31,739, +214) and, beside it,
+# the check's scheduler, the door's feed and their passes (31,525 -> 31,889,
+# +364). The nets sum to 32,103 and the merged tree reads 32,105: the
+# feed's pass and the usage fix each made a usage snapshot's reads convert
+# their error once (e68f7ebe, -2; 20790d2c), and the one form that stands
+# is counted once. One line is the merge's own: `Unsent::kind` says `late`,
+# the outcome the group-scale work added, where the feed spells each kind
+# (iroh.rs), 32,106. The core and JavaScript are as each side left them.
+# Non-JavaScript 32,106, the cap one past.
 BUDGET = {
-    "crates/svrngs-core": 3553,
+    "crates/svrngs-core": 3526,
 
-    ".": 31890,
+    ".": 32107,
 
     "js": 9244,
 

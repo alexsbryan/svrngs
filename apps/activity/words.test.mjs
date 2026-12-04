@@ -171,6 +171,7 @@ test('every way of not reaching a computer is a sentence about that computer', (
       "No way to Cy's computer was found. Waited 1.5 s.",
       "Cy's computer did not let this one in. Waited 1.5 s.",
       "Cy's computer is asleep. Waited 1.5 s.",
+      "Cy's computer is on, but its answer took too long. Waited 1.5 s.",
       "The ask did not get through to Cy's computer. Waited 1.5 s.",
     ],
   );

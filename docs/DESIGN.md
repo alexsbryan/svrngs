@@ -1141,7 +1141,12 @@ absent for a carried app, a UDP port, or an svrngs from before; the pages
 say "Not running now."), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
-(`crates/svrngs-node/src/surface.rs`). Both are asked each time, nothing
+(`crates/svrngs-node/src/surface.rs`). `GET
+/v1/lends/each?namespaces=<id>,<id>` answers each of those groups by its id
+as `/v1/lends` answers it, or with that route's refusal, each computer
+asked once however many of the groups it stands in: the home page asks it
+once a round for every group it draws, and starts no round on coming back
+to the page while one is read. Both are asked each time, nothing
 kept. Each lender is asked for at most 3 s (`node::ANSWER_WITHIN`), and one
 that has not answered by then is named as not answering, never dropped: the
 same bound, in one function, on `/v1/lends`, a lent page's reads and a
@@ -2596,7 +2601,11 @@ dialled again. A dial a request or a socket failed on is let go, so the
 next one dials the computer afresh once it answers again (V1.1.3,
 `demo/runs/doc/2026-10-20/found/`). Every request to a member's computer is a stream of the one
 connection kept to it, read whole within 10 s, and no port on this
-computer's loopback reaches another computer's door.
+computer's loopback reaches another computer's door. A round counts each
+member apart by how its exchange stopped: reached, refused, asleep (its
+dial not answered within the cap), late (its answer not whole within the
+10 s), unreached otherwise, or stopped here by this computer's own
+journal, which is never a member asleep.
 
 Held to `docs/principles/RUST_ARCH.md`: types encode the domain, ownership
 encodes the architecture, I/O lives at the edge. Parse, don't validate;

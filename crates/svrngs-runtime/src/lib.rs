@@ -172,10 +172,11 @@ pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
 /// }
 /// ```
 impl RingRail {
-    /// The group's admitted acts, from one read of its journal.
+    /// The group's admitted acts, from the fold its journal keeps of every
+    /// line it holds, gaps carried.
     pub fn admission(&self, namespace: &str) -> Result<Admission, RailError> {
         let journal = self.journal(namespace)?;
-        journal.admit(&journal.roster_file()?, &Ed25519Verifier)
+        journal.admission(&journal.roster_file()?)
     }
 
     /// Decides `command` under the group's write lock and writes what it asks

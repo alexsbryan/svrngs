@@ -280,6 +280,7 @@ impl crate::Store for Memory {
         let verifier = &crate::Ed25519Verifier;
         let (authored, answer) = f(crate::Held {
             acts: &held,
+            skipped: &[],
             tip,
             verifier,
             kept: None,

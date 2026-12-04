@@ -1615,7 +1615,18 @@ async fn a_leave_stops_the_group_reaching_them_and_keeps_what_they_hold() {
     );
     let dialled = group.ben.round().await;
     assert_eq!(
-        dialled.peers_reached + dialled.peers_unreachable + dialled.peers_refused,
+        [
+            dialled.peers_reached,
+            dialled.peers_refused,
+            dialled.peers_asleep
+        ]
+        .into_iter()
+        .chain([
+            dialled.peers_late,
+            dialled.peers_unreached,
+            dialled.failed_here
+        ])
+        .sum::<usize>(),
         0,
         "Ben's round dials nobody for the group: {dialled:?}"
     );

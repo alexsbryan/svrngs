@@ -133,7 +133,7 @@ fn appending_assigns_contiguous_sequence_numbers_per_actor() {
     let op = journal.append(record("y"), &key(2), &r, &Ed25519Verifier).unwrap();
     assert_eq!(op.kind.seq, 0);
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(f.is_complete(), "{:?}", f.gaps());
     assert_eq!(wire_ops(&f).len(), 4);
 }
@@ -214,7 +214,7 @@ fn a_payload_with_no_canonical_form_is_a_malformed_line() {
     ));
     let r = ring();
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert_eq!(applied(&f), vec!["whole"]);
     assert!(
         f.gaps()
@@ -276,7 +276,7 @@ fn an_admit_naming_no_person_is_a_gap_on_every_copy() {
             let dir = tempfile::tempdir().unwrap();
             let journal = open(dir.path());
             write_lines(&journal, &admit_line(&key(1), &joining, bad));
-            let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+            let f = journal.admission(&r).unwrap();
             assert!(
                 f.gaps().iter().any(|g| matches!(g,
                     RailGap::MalformedLine { line: 1, error } if error.contains(why))),
@@ -303,7 +303,7 @@ fn an_admit_naming_no_person_is_a_gap_on_every_copy() {
     let zoe = svrngs_core::tests_support::after(&key(1), &link, 2, zoe);
     let lines = [link, zoe].map(|l| serde_json::to_string(&l).unwrap());
     write_lines(&journal, &lines.join("\n"));
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(f.gaps().is_empty(), "{:?}", f.gaps());
     let m = f.membership();
     assert!(m.standing.contains(&actor_of(&joining)));
@@ -340,7 +340,7 @@ fn a_line_claiming_a_held_id_is_not_held_and_the_act_it_named_still_lands() {
         "the act a line claimed lands when it arrives"
     );
 
-    let f = journal.admit(&ring(), &Ed25519Verifier).unwrap();
+    let f = journal.admission(&ring()).unwrap();
     let mut whats = applied(&f);
     whats.sort();
     assert_eq!(whats, vec!["decoy", "held", "named", "other"]);
@@ -367,7 +367,7 @@ fn ingesting_a_peers_op_preserves_it_and_is_idempotent() {
     assert!(!journal.ingest(&peer).unwrap(), "second delivery is a no-op");
     let (back, _) = journal.read().unwrap();
     assert_eq!(back, vec![peer]);
-    assert_eq!(wire_ops(&journal.admit(&ring(), &Ed25519Verifier).unwrap()).len(), 1);
+    assert_eq!(wire_ops(&journal.admission(&ring()).unwrap()).len(), 1);
 }
 
 #[test]
@@ -395,8 +395,8 @@ fn two_partitioned_nodes_converge_on_an_identical_admission() {
     a.append(record("groceries"), &key(1), &r, &Ed25519Verifier).unwrap();
     b.append(record("beer"), &key(2), &r, &Ed25519Verifier).unwrap();
     assert_ne!(
-        a.admit(&r, &Ed25519Verifier).unwrap(),
-        b.admit(&r, &Ed25519Verifier).unwrap(),
+        a.admission(&r).unwrap(),
+        b.admission(&r).unwrap(),
         "the fixture must actually be partitioned"
     );
 
@@ -406,10 +406,7 @@ fn two_partitioned_nodes_converge_on_an_identical_admission() {
     assert_eq!(a.ingest_all(&for_a).unwrap(), 1);
     assert_eq!(b.ingest_all(&for_b).unwrap(), 1);
 
-    let (fa, fb) = (
-        a.admit(&r, &Ed25519Verifier).unwrap(),
-        b.admit(&r, &Ed25519Verifier).unwrap(),
-    );
+    let (fa, fb) = (a.admission(&r).unwrap(), b.admission(&r).unwrap());
     assert_eq!(fa, fb, "two nodes, one answer");
     assert!(fa.is_complete(), "{:?}", fa.gaps());
     // Both acts survive, and the ORDER is content-derived rather than the
@@ -425,7 +422,7 @@ fn two_partitioned_nodes_converge_on_an_identical_admission() {
     let again = b.ops_missing_from(&a.digest().unwrap()).unwrap();
     assert!(again.is_empty());
     assert_eq!(a.ingest_all(&for_a).unwrap(), 0);
-    assert_eq!(a.admit(&r, &Ed25519Verifier).unwrap(), fa);
+    assert_eq!(a.admission(&r).unwrap(), fa);
 }
 
 /// **A fork must meet.** One actor signs two different acts at one seq — the
@@ -463,10 +460,7 @@ fn two_forked_nodes_exchange_until_both_hold_the_fork() {
     assert_eq!(a.read().unwrap().0.len(), 4, "A holds both branches");
     assert_eq!(b.read().unwrap().0.len(), 4, "B holds both branches");
 
-    let (fa, fb) = (
-        a.admit(&r, &Ed25519Verifier).unwrap(),
-        b.admit(&r, &Ed25519Verifier).unwrap(),
-    );
+    let (fa, fb) = (a.admission(&r).unwrap(), b.admission(&r).unwrap());
     assert!(
         fa.gaps().iter().any(|g| matches!(g, RailGap::SequenceFork { .. })),
         "the fork is named, not silently merged: {:?}",
@@ -507,10 +501,7 @@ fn a_forked_window_with_a_tiny_budget_still_converges() {
         a.ingest_all(&for_a).unwrap();
         b.ingest_all(&for_b).unwrap();
     }
-    let (fa, fb) = (
-        a.admit(&r, &Ed25519Verifier).unwrap(),
-        b.admit(&r, &Ed25519Verifier).unwrap(),
-    );
+    let (fa, fb) = (a.admission(&r).unwrap(), b.admission(&r).unwrap());
     assert_eq!(a.read().unwrap().0.len(), 22, "A holds both branches");
     assert_eq!(b.read().unwrap().0.len(), 22, "B holds both branches");
     assert!(
@@ -561,10 +552,7 @@ fn two_nodes_that_receive_the_cuts_in_opposite_orders_agree() {
     a.ingest_all(&[alex_cut.clone(), bo_cut.clone()]).unwrap();
     b.ingest_all(&[bo_cut.clone(), alex_cut.clone()]).unwrap();
 
-    let (fa, fb) = (
-        a.admit(&r, &Ed25519Verifier).unwrap(),
-        b.admit(&r, &Ed25519Verifier).unwrap(),
-    );
+    let (fa, fb) = (a.admission(&r).unwrap(), b.admission(&r).unwrap());
     assert_eq!(fa, fb, "the rail's order picks one — the same one on both nodes");
     let removed = fa
         .gaps()
@@ -634,7 +622,7 @@ fn a_half_delivered_peer_is_a_named_hole_not_a_clean_answer() {
     let second = all.iter().find(|o| o.kind.seq == 1).unwrap().clone();
     a.ingest_all(&[second]).unwrap();
 
-    let fa = a.admit(&r, &Ed25519Verifier).unwrap();
+    let fa = a.admission(&r).unwrap();
     assert!(!fa.is_complete(), "A must not claim a complete answer");
     assert_eq!(
         fa.gaps(),
@@ -653,9 +641,9 @@ fn a_half_delivered_peer_is_a_named_hole_not_a_clean_answer() {
     let repair = b.ops_missing_from(&a.digest().unwrap()).unwrap();
     assert_eq!(repair.len(), 2, "the hole and everything above it come back");
     a.ingest_all(&repair).unwrap();
-    let healed = a.admit(&r, &Ed25519Verifier).unwrap();
+    let healed = a.admission(&r).unwrap();
     assert!(healed.is_complete(), "{:?}", healed.gaps());
-    assert_eq!(healed, b.admit(&r, &Ed25519Verifier).unwrap());
+    assert_eq!(healed, b.admission(&r).unwrap());
 }
 
 /// A torn last line — the daemon died between the write and the sync — is a
@@ -665,7 +653,7 @@ fn a_torn_last_line_is_reported_rather_than_quietly_dropped() {
     let (_dir, journal) = whole_then("{\"id\":\"ring-abc\",\"v\":1,\"ts_un");
     let r = ring();
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert_eq!(applied(&f), vec!["whole"], "the whole line still counts");
     assert!(
         f.gaps()
@@ -710,7 +698,7 @@ fn deleting_a_prefix_makes_holes() {
     }
     truncate_by_hand(&journal, 3);
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(!f.is_complete());
     let hole = RailGap::SequenceHole {
         actor: actor_of(&key(1)),
@@ -742,7 +730,7 @@ fn the_door_names_its_own_act_and_not_a_forgery_beside_it() {
     let three = journal.append(record("three"), &key(1), &r, &Ed25519Verifier).unwrap();
     assert_eq!(three.kind.seq, 2);
     assert_eq!(three.kind.prev.as_ref(), Some(&two.id), "not the forgery");
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(matches!(f.gaps(), [RailGap::BadSignature { .. }]), "{:?}", f.gaps());
     assert_eq!(applied(&f), vec!["one", "two", "three"]);
 }
@@ -763,7 +751,7 @@ fn a_forged_line_above_a_members_newest_never_moves_their_next_seq() {
     let two = journal.append(record("two"), &key(1), &r, &Ed25519Verifier).unwrap();
     assert_eq!(two.kind.seq, 1, "the forgery moved nothing");
     assert_eq!(two.kind.prev.as_ref(), Some(&one.id));
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert!(matches!(f.gaps(), [RailGap::BadSignature { .. }]), "{:?}", f.gaps());
     assert_eq!(applied(&f), vec!["one", "two"]);
 }
@@ -830,7 +818,7 @@ fn a_peers_act_naming_a_key_arrives_readable_and_changes_no_roster_row() {
     assert!(on_disk.members.values().flatten().all(|k| *k != stranger));
 
     // ── and the act is there to read ──
-    let admission = a.admit(&r, &Ed25519Verifier).unwrap();
+    let admission = a.admission(&r).unwrap();
     assert!(admission.is_complete(), "{:?}", admission.gaps());
     let ops = wire_ops(&admission);
     let op = ops
@@ -866,7 +854,7 @@ fn a_forged_copy_first_does_not_shadow_the_act() {
         for batch in batches {
             journal.ingest_all(batch).unwrap();
         }
-        let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+        let f = journal.admission(&r).unwrap();
         assert_eq!(applied(&f), vec!["x"], "{:?}", f.gaps());
     }
 }
@@ -882,7 +870,7 @@ fn an_act_after_a_torn_line_is_whole() {
     let r = ring();
     journal.append(record("after"), &key(1), &r, &Ed25519Verifier).unwrap();
 
-    let f = journal.admit(&r, &Ed25519Verifier).unwrap();
+    let f = journal.admission(&r).unwrap();
     assert_eq!(applied(&f), vec!["whole", "after"], "{:?}", f.gaps());
     assert!(f
         .gaps()

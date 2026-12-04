@@ -47,11 +47,13 @@ pub struct Author<'a> {
 }
 
 /// What a store hands a commit under its write lock: the lines it holds,
-/// the signer's [`Tip`], the verifier that judges them (a store may vouch
+/// those it could not use (so a fold of the acts carries their gaps), the
+/// signer's [`Tip`], the verifier that judges them (a store may vouch
 /// for each line it checked as it entered), and the fold it keeps of
 /// exactly those lines with the seed it was folded under, if it keeps one.
 pub struct Held<'a> {
     pub acts: &'a ActSet,
+    pub skipped: &'a [crate::SkippedLine],
     pub tip: Option<Tip>,
     pub verifier: &'a dyn RingVerifier,
     pub kept: Option<(&'a Roster, &'a Admission)>,
@@ -165,7 +167,7 @@ fn authored<C: Command>(
             "commit refused — an older svrngs made the group, so nothing in it changes");
         return Err(Refused::Older);
     }
-    let fold = |acts: &ActSet| admit(acts, &[], a.roster, a.namespace, held.verifier);
+    let fold = |acts: &ActSet| admit(acts, held.skipped, a.roster, a.namespace, held.verifier);
     // The interpreter reads every line, so the store's kept fold of what it
     // holds is this decision's, and the write folds once (P8).
     let kept = held.kept.filter(|(seed, _)| *seed == a.roster);

@@ -123,7 +123,7 @@ pub mod limit;
 pub(crate) mod mine;
 pub mod tcp;
 pub mod udp;
-mod usage;
+pub(crate) mod usage;
 
 /// svrngs's own header prefix: every header under it on a request through
 /// the door is the door's. A client's is stripped whole.
@@ -536,14 +536,16 @@ fn now() -> Instant {
 }
 
 impl Using {
-    /// The product's live count and kept HTTP activity, owned by this computer.
-    pub fn spawn_at(data_dir: &std::path::Path) -> Self {
+    /// The product's live count and kept HTTP activity, owned by this
+    /// computer, and the end of the thread that keeps the activity, which
+    /// the node holds until it stops ([`usage::Ended`]).
+    pub(crate) fn spawn_at(data_dir: &std::path::Path) -> (Self, usage::Ended) {
         Self::spawn_with(Some(data_dir.join("usage.sqlite")))
     }
 
     /// The task that keeps the count, ending when the last handle drops; its
     /// HTTP activity kept at `path`, or nowhere for a test's count.
-    fn spawn_with(path: Option<PathBuf>) -> Self {
+    fn spawn_with(path: Option<PathBuf>) -> (Self, usage::Ended) {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
@@ -600,7 +602,8 @@ impl Using {
                 }
             }
         });
-        Self(tx, feed::Feed::new(usage::Usage::spawn(path)))
+        let (usage, ended) = usage::Usage::spawn(path);
+        (Self(tx, feed::Feed::new(usage)), ended)
     }
 
     pub(crate) async fn activity(&self) -> Result<usage::Snapshot, String> {

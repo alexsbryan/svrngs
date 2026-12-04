@@ -213,24 +213,47 @@ impl<K: Journaled> Oplog<K> {
     /// returned the identical value. Returning the skips is the difference
     /// between "here is the total" and "here is the total, and I could not
     /// read two lines."
+    ///
+    /// A last line the file does not end is skipped too ([`Self::torn`]),
+    /// as [`Self::read_since`] leaves it, so no reader holds an act another
+    /// does not.
     pub fn read_all_with_skips(&self) -> Result<(Vec<Op<K>>, Vec<SkippedLine>)> {
         if !self.path.exists() {
             return Ok((Vec::new(), Vec::new()));
         }
         let text = fs::read_to_string(&self.path).map_err(OplogError::Io)?;
-        Ok(self.judged(&text))
+        let whole = text.rfind('\n').map_or(0, |i| i + 1);
+        let (ops, mut skipped) = self.judged(&text[..whole], 0);
+        let lines = text[..whole].matches('\n').count() as u64;
+        skipped.extend(self.torn(&text[whole..], lines));
+        Ok((ops, skipped))
     }
 
-    /// Each line of `text` that is not blank, judged by [`Self::parse_line`]:
-    /// the ops, and the lines this build could not use. The one reading of
-    /// lines both [`Self::read_all_with_skips`] and [`Self::read_since`] make.
-    fn judged(&self, text: &str) -> (Vec<Op<K>>, Vec<SkippedLine>) {
+    /// `rest`, what follows the file's last newline, when it is a line
+    /// (power lost mid-append, a full disk): a gap, line `lines + 1` "not
+    /// ended", whatever its text reads as, until the next append ends it
+    /// ([`Self::append_all`]) and it is read as the line it then is. A
+    /// fragment that parses is an act only its writer may have meant whole,
+    /// and a copy says complete over no damaged file.
+    fn torn(&self, rest: &str, lines: u64) -> Option<SkippedLine> {
+        let line = lines + 1;
+        let torn = !rest.trim().is_empty();
+        tracing::debug!(log = K::LABEL, path = %self.path.display(), line, torn, "oplog: the last line read as not ended when the file does not end it");
+        let error = "not ended: the file stops partway through it".to_string();
+        torn.then_some(SkippedLine::Malformed { line, error })
+    }
+
+    /// Each line of `text` that is not blank, judged by [`Self::parse_line`]
+    /// and numbered after the file's first `before`: the ops, and the lines
+    /// this build could not use. The one reading of lines both
+    /// [`Self::read_all_with_skips`] and [`Self::read_since`] make.
+    fn judged(&self, text: &str, before: u64) -> (Vec<Op<K>>, Vec<SkippedLine>) {
         let (mut ops, mut skipped) = (Vec::new(), Vec::new());
         for (lineno, line) in text.lines().enumerate() {
             if line.trim().is_empty() {
                 continue;
             }
-            match self.parse_line(line, lineno as u64 + 1) {
+            match self.parse_line(line, before + lineno as u64 + 1) {
                 Ok(op) => ops.push(op),
                 Err(skip) => skipped.push(skip),
             }
@@ -248,14 +271,17 @@ impl<K: Journaled> Oplog<K> {
     /// renamed over it, as a restore would) or is shorter than the
     /// offset, the read starts again from the top and the returned
     /// [`Tail::restarted`] says the caller's fold is void. Lines are judged by
-    /// the same rules as [`Self::read_all_with_skips`]; skipped ones are warned
-    /// and counted in its trace, with line numbers counted from where this read began.
+    /// the same rules as [`Self::read_all_with_skips`] and numbered as it
+    /// numbers them, the cursor counting the lines before it; skipped ones
+    /// are returned, and a last line not ended ([`Self::torn`]).
     pub fn read_since(&self, cursor: Cursor) -> Result<Tail<K>> {
         let mut file = match fs::File::open(&self.path) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Tail {
                     ops: Vec::new(),
+                    skipped: Vec::new(),
+                    torn: None,
                     cursor: Cursor::default(),
                     restarted: cursor != Cursor::default(),
                 });
@@ -272,7 +298,10 @@ impl<K: Journaled> Oplog<K> {
         let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
         let text = std::str::from_utf8(&bytes[..whole])
             .map_err(|e| OplogError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
-        let (ops, skipped) = self.judged(text);
+        let before = if restarted { 0 } else { cursor.lines };
+        let (ops, skipped) = self.judged(text, before);
+        let lines = before + text.matches('\n').count() as u64;
+        let torn = self.torn(&String::from_utf8_lossy(&bytes[whole..]), lines);
         tracing::debug!(
             log = K::LABEL,
             path = %self.path.display(),
@@ -285,9 +314,12 @@ impl<K: Journaled> Oplog<K> {
         );
         Ok(Tail {
             ops,
+            skipped,
+            torn,
             cursor: Cursor {
                 file: file_id,
                 end: start + whole as u64,
+                lines,
             },
             restarted,
         })
@@ -334,12 +366,15 @@ impl<K: Journaled> Oplog<K> {
     }
 }
 
-/// Where a [`Oplog::read_since`] stopped: which file it read, and the byte
-/// after the last whole line. The default is "nothing read yet".
+/// Where a [`Oplog::read_since`] stopped: which file it read, the byte
+/// after the last whole line, and how many lines came before it, blank ones
+/// included, so a line past it is numbered as the whole read numbers it.
+/// The default is "nothing read yet".
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cursor {
     file: Option<(u64, u64)>,
     end: u64,
+    lines: u64,
 }
 
 /// What [`Oplog::read_since`] found.
@@ -347,6 +382,10 @@ pub struct Cursor {
 pub struct Tail<K> {
     /// The ops past the cursor, in append order.
     pub ops: Vec<Op<K>>,
+    /// The whole lines past the cursor this build could not use.
+    pub skipped: Vec<SkippedLine>,
+    /// The last line, when the file does not end it.
+    pub torn: Option<SkippedLine>,
     /// Where the next read starts.
     pub cursor: Cursor,
     /// The read began at the top of the file, not at the cursor: whatever the

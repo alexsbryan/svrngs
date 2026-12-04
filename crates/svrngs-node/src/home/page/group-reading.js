@@ -5,9 +5,12 @@
 // each a region of its own, counted, so an older answer is refused by
 // name. Both are asked at once, and the people, answered first, are drawn
 // without waiting for the lends, so a group shows before its slowest
-// computer answers. Each of HOME's rounds reads both again, and the lends are read
-// again by themselves (`later`) while a computer has not heard of this one.
-import { ask, go, late, no } from '../ui/machine.js?v=__VERSION__';
+// computer answers. The people are read group by group, and the lends of
+// every group in HOME's round at once (`io.get`): one computer in many of
+// the person's groups is asked once. Each of HOME's rounds reads both again,
+// and the lends are read again by themselves (HOME's `later`) while a
+// computer has not heard of this one.
+import { ask, go } from '../ui/machine.js?v=__VERSION__';
 import { get } from './routes.js?v=__VERSION__';
 /** @import { Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Group, Lends, People } from './group.js?v=__VERSION__' */
@@ -40,22 +43,32 @@ import { get } from './routes.js?v=__VERSION__';
  */
 
 /**
- * A read of the group `id` answered: the people, or what they lend; unread
- * with why; or the wait after lends read `n` over.
- * @typedef {{ type: 'answered', id: string, kind: 'people', n: number, body: People, why: string }
- *   | { type: 'answered', id: string, kind: 'lends', n: number, body: Lends, why: string }
- *   | { type: 'unanswered', id: string, kind: Kind, n: number, why: string }
- *   | { type: 'later', id: string, kind: 'lends', n: number }} Message
+ * What one read answered a group: the people, or what they lend; or why it
+ * could not.
+ * @typedef {{ type: 'answered', kind: 'people', body: People, why: string }
+ *   | { type: 'answered', kind: 'lends', body: Lends, why: string }
+ *   | { type: 'unanswered', kind: Kind, why: string }} One
  */
 
 /**
- * The effect its step answers: a read of `kind` for the group `id`, or the
- * wait after lends read `n` before the next.
- * @typedef {{ run: 'get', kind: Kind, n: number, id: string, failed: 'unanswered' }
- *   | { run: 'later', n: number, id: string }} Effect
+ * A read of `kind` for the groups `ids` answered, read `n`: the people of
+ * the one group, or what the people of each lend, by its id, as
+ * /v1/lends?namespace= answers that group or refuses it (surface.rs
+ * `lends_each`); unread, with why; or the wait after lends read `n` over.
+ * @typedef {{ type: 'answered', ids: string[], kind: 'people', n: number, body: People, why: string }
+ *   | { type: 'answered', ids: string[], kind: 'lends', n: number, body: Record<string, Lends | { error: string }>, why: string }
+ *   | { type: 'unanswered', ids: string[], kind: Kind, n: number, why: string }
+ *   | { type: 'later', n: number }} Message
  */
 
-const ROUTES = { people: '/v1/rail/people', lends: '/v1/lends' };
+/**
+ * The effect its step answers: a read of `kind` for the groups `ids`, the
+ * people of one group or the lends of each of a round's (HOME's `begin`),
+ * or the wait after lends read `n` before the next.
+ * @typedef {{ run: 'get', kind: Kind, n: number, ids: string[] } | { run: 'later', n: number }} Effect
+ */
+
+const ROUTES = { people: '/v1/rail/people?namespace=', lends: '/v1/lends/each?namespaces=' };
 
 // The groups whose section is drawn as read (group.js `below`), so whose
 // reads HOME keeps: those this computer is in and was not removed from,
@@ -76,50 +89,46 @@ export const waits = (state) => state.at.lends === 'read' && (state.lends?.unhea
 /** @param {string} id @returns {State} */
 export const unasked = (id) => ({ at: { people: 'reading', lends: 'reading' }, id });
 
-// A round: both read, each counted (ui/machine.js `ask`).
+// A round: both read, each counted (ui/machine.js `ask`), the people here,
+// the lends as HOME's read `lends` of every group in the round.
 /**
  * @param {State} state
+ * @param {number} lends
  * @returns {Step<State, Effect>}
  */
-export function reading(state) {
-  const [peopleAsked, people] = ask(state, 'people');
-  const [asked, lends] = ask({ asked: peopleAsked }, 'lends');
-  /** @type {[Kind, number][]} */
-  const reads = [
-    ['people', people],
-    ['lends', lends],
-  ];
-  const effects = reads.map(
-    ([kind, serial]) =>
-      /** @type {Effect} */ ({ run: 'get', kind, n: serial, id: state.id, failed: 'unanswered' }),
-  );
-  return go(state, { people: 'reading', lends: 'reading' }, { asked }, ...effects);
+export function reading(state, lends) {
+  const [asked, people] = ask(state, 'people');
+  /** @type {Effect} */
+  const effect = { run: 'get', kind: 'people', n: people, ids: [state.id] };
+  return go(state, { people: 'reading', lends: 'reading' }, { asked: { ...asked, lends } }, effect);
 }
 
-// A read answered, or unread, or its wait over.
+// The group `id`'s own answer in `message`: the people it read, or, of a
+// read of many groups' lends, what its people lend, or its refusal's words.
+/**
+ * @param {Exclude<Message, { type: 'later' }>} message
+ * @param {string} id
+ * @returns {One}
+ */
+export const one = (message, id) => {
+  if (message.kind === 'people' || message.type === 'unanswered') return message;
+  const body = message.body[id];
+  if (body && !('error' in body)) return { ...message, body };
+  return { type: 'unanswered', kind: 'lends', why: body?.error ?? message.why };
+};
+
+// A read answered, or unread, as HOME takes it for this group (HOME's
+// `answering`, which refuses one older than the last asked).
 /**
  * @param {State} state
- * @param {Message} message
- * @returns {Step<State, Effect>}
+ * @param {One} message
+ * @returns {State}
  */
 export function answered(state, message) {
-  const old = late(state, message.kind, message.n);
-  if (old) return no(state, old);
-  // No read was asked since the wait began: a newer one has its own wait.
-  if (message.type === 'later') return reading(state);
   const read = message.type === 'answered';
-  const next = told(
-    go(
-      state,
-      /** @type {Partial<State['at']>} */ ({ [message.kind]: read ? 'read' : 'unread' }),
-      /** @type {Partial<State>} */ (
-        read ? { [message.kind]: message.body } : { why: message.why }
-      ),
-    ).state,
-  );
-  /** @type {Effect[]} */
-  const later = [{ run: 'later', n: message.n, id: state.id }];
-  return go(next, {}, {}, ...(message.kind === 'lends' && waits(next) ? later : []));
+  /** @type {Partial<State>} */
+  const said = read ? { [message.kind]: message.body } : { why: message.why };
+  return told({ ...state, ...said, at: { ...state.at, [message.kind]: read ? 'read' : 'unread' } });
 }
 
 // What was read told (`Told`) once neither read is under way.
@@ -136,16 +145,14 @@ function told(state) {
 
 /** @type {{ [Run in Effect['run']]: (effect: Extract<Effect, { run: Run }>) => Promise<Message> }} */
 export const io = {
-  get: ({ kind, n: serial, id }) =>
-    get(`${ROUTES[kind]}?namespace=${encodeURIComponent(id)}`).then(
-      (body) => ({ type: 'answered', id, kind, n: serial, body, why: `${kind} ${serial}` }),
-      (error) => ({ type: 'unanswered', id, kind, n: serial, why: error.message }),
+  get: ({ kind, n, ids }) =>
+    get(ROUTES[kind] + ids.map(encodeURIComponent).join(',')).then(
+      (body) => ({ type: 'answered', ids, kind, n, body, why: `${kind} ${n}` }),
+      (error) => ({ type: 'unanswered', ids, kind, n, why: error.message }),
     ),
   // 5 s after each of a page's first three reads, since the record most
   // often arrives within one round; a minute after, since each read asks
   // every computer in the group and the one carrying the record may be off.
-  later: ({ n, id }) =>
-    new Promise((resolve) =>
-      setTimeout(resolve, n < 4 ? 5000 : 60000, { type: 'later', id, kind: 'lends', n }),
-    ),
+  later: ({ n }) =>
+    new Promise((resolve) => setTimeout(resolve, n < 4 ? 5000 : 60000, { type: 'later', n })),
 };

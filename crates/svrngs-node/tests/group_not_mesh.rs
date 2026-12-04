@@ -217,7 +217,10 @@ async fn a_round_dials_a_computer_and_never_a_browser() {
 
     let round_a = round(&a).await;
     assert_eq!(
-        (round_a.peers_reached, round_a.peers_unreachable),
+        (
+            round_a.peers_reached,
+            round_a.peers_asleep + round_a.peers_unreached
+        ),
         (1, 0),
         "A dials B and not P: {round_a:?}"
     );

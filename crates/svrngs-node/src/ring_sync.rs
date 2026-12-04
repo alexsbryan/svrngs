@@ -38,13 +38,16 @@
 //!
 //! # The exchange
 //!
-//! Two calls per chunk per peer per namespace, both idempotent:
-//!
-//! 1. **`{digest_mine, ops: []}`** → the peer ingests nothing, answers with
-//!    its own digest and one budget's worth of the ops our digest says we
-//!    lack. We ingest those.
-//! 2. **`{digest_mine', ops: one budget of what_they_lack}`** → computed from
-//!    the digest they just gave us. They ingest; we read the count back.
+//! One step per post, per peer per namespace, each idempotent: post
+//! **`{digest_mine, ops: one budget of what_they_lack}`**, empty on the
+//! first post; the peer ingests them and answers with its own digest and
+//! one budget of the ops our digest says we lack. We ingest those, every
+//! answer's, and compute what they lack against the digest they just gave
+//! us, which rides the next post. Converged once an answer brought nothing
+//! and they lack nothing: a write reaching a peer in step is two posts, the
+//! empty one and the push, whose answer settles it (svrn-docs
+//! group-scale/RECHECK_TIER1.md §3; before, a third post asked again what
+//! the push's answer had already said, and its acts were dropped).
 //!
 //! A dropped call costs one round of convergence and never a duplicate entry,
 //! because ingest is keyed on the content-addressed op id.
@@ -53,9 +56,9 @@
 //!
 //! Both `ops` arrays are stopped at
 //! `RING_SYNC_OPS_BUDGET_BYTES`,
-//! and [`exchange`] repeats the pair until neither side moves. Nothing on the
+//! and [`exchange`] repeats the step until neither side moves. Nothing on the
 //! wire changed shape for that: the exchange was always idempotent, so a
-//! partial one is safe and the second half is just the next call.
+//! partial one is safe and the rest is just the next post.
 //!
 //! Before the budget, one exchange carried the whole selection and the
 //! receiver's `DefaultBodyLimit` refused it at ~9,599 ops of the measured
@@ -76,7 +79,7 @@
 //!
 //! # Everyone republishes everything they hold
 //!
-//! Call 2 sends what the PEER lacks out of everything WE hold, with no filter
+//! A post sends what the PEER lacks out of everything WE hold, with no filter
 //! on who authored it. Three failure modes die at once: the author's node
 //! dying before anyone else came online, a peer restart wiping in-memory
 //! buffers, and a housemate leaving the ring with half the journal. It is also
@@ -95,7 +98,7 @@ use n0_future::task::AbortOnDropHandle;
 use tokio::sync::{watch, Notify};
 use tracing::{debug, info, warn};
 
-use crate::iroh::{key_actor, Contact};
+use crate::iroh::{key_actor, Contact, Unsent};
 use crate::node::Host;
 use axum::http::StatusCode;
 
@@ -112,8 +115,9 @@ pub(crate) struct OnlinePeer {
 /// the module docs says it must not have it.
 pub const DEFAULT_RING_SYNC_INTERVAL: Duration = Duration::from_secs(60);
 
-/// How many chunked round-trips one [`exchange`] makes before it hands the
-/// round back.
+/// How many chunks one [`exchange`] makes before it hands the round back: a
+/// chunk was a pair of posts, so an exchange makes twice this many posts,
+/// the same bound in bytes.
 ///
 /// A **safety valve, not a throughput knob.** The termination argument in the
 /// module docs is the real reason the loop stops; this is what makes the loop
@@ -135,10 +139,19 @@ pub const MAX_CHUNKS_PER_EXCHANGE: usize = 16;
 pub struct RoundOutcome {
     pub namespaces: usize,
     pub peers_reached: usize,
-    pub peers_unreachable: usize,
+    /// Peers whose dial was not answered within its cap.
+    pub peers_asleep: usize,
+    /// Peers asked, whose whole answer did not come within the bound.
+    pub peers_late: usize,
+    /// Peers not reached otherwise: no path, a failed connection, an answer
+    /// this build could not read.
+    pub peers_unreached: usize,
+    /// Exchanges this computer stopped itself, its own journal failing: no
+    /// peer's fault, so never counted as one asleep.
+    pub failed_here: usize,
     /// Peers that ANSWERED and refused our body as too large.
     ///
-    /// Counted apart from `peers_unreachable` because they are different
+    /// Counted apart from the unreached because they are different
     /// facts, and collapsing them is what kept the convergence ceiling
     /// invisible: a peer saying "that body is over my limit" is a peer that
     /// received the request, and filing it as one that could not be dialled
@@ -241,7 +254,10 @@ pub fn spawn_ring_sync_loop(
                 debug!(
                     namespaces = outcome.namespaces,
                     peers_reached = outcome.peers_reached,
-                    peers_unreachable = outcome.peers_unreachable,
+                    peers_asleep = outcome.peers_asleep,
+                    peers_late = outcome.peers_late,
+                    peers_unreached = outcome.peers_unreached,
+                    failed_here = outcome.failed_here,
                     peers_refused = outcome.peers_refused,
                     ops_pulled = outcome.ops_pulled,
                     ops_pushed = outcome.ops_pushed,
@@ -389,7 +405,10 @@ pub async fn run_one_round(
         match ex.stop {
             None => outcome.peers_reached += 1,
             Some(ExchangeStop::Refused { .. }) => outcome.peers_refused += 1,
-            Some(ExchangeStop::Failed(_)) => outcome.peers_unreachable += 1,
+            Some(ExchangeStop::Asleep(_)) => outcome.peers_asleep += 1,
+            Some(ExchangeStop::Late(_)) => outcome.peers_late += 1,
+            Some(ExchangeStop::Unreached(_)) => outcome.peers_unreached += 1,
+            Some(ExchangeStop::Here(_)) => outcome.failed_here += 1,
         }
     }
     outcome
@@ -458,8 +477,13 @@ async fn exchange_with(to: To<'_>, rail: &RingRail, namespace: &str) -> Exchange
                  in its register there, or it holds no such ring"
             );
         }
-        Some(ExchangeStop::Failed(detail)) => {
-            debug!(peer = %to.1.key, detail, "ring sync: exchange failed, so the member is unreachable this round");
+        Some(ExchangeStop::Here(detail)) => {
+            warn!(peer = %to.1.key, detail, "ring sync: this computer stopped the exchange, its own journal failing; the member is not counted unreachable");
+        }
+        Some(
+            stop @ (ExchangeStop::Asleep(_) | ExchangeStop::Late(_) | ExchangeStop::Unreached(_)),
+        ) => {
+            debug!(peer = %to.1.key, detail = %stop, kind = stop.kind(), "ring sync: exchange failed, so the member is unreachable this round");
         }
     }
     ex
@@ -469,8 +493,10 @@ async fn exchange_with(to: To<'_>, rail: &RingRail, namespace: &str) -> Exchange
 /// transport that dials it.
 pub type To<'a> = (&'a dyn crate::iroh::Fetch, &'a crate::iroh::Contact);
 
-/// Why an exchange with one peer address stopped.
-#[derive(Debug)]
+/// Why an exchange with one peer address stopped: each way apart, so a
+/// late member, an asleep one and this computer's own failure are never
+/// one count (svrn-docs group-scale/RECHECK_TIER1.md §5).
+#[derive(Debug, thiserror::Error)]
 pub enum ExchangeStop {
     /// The peer **answered**, and refused. Two statuses arrive here and both
     /// are answers rather than reachability: `413`, our body was too large,
@@ -488,22 +514,53 @@ pub enum ExchangeStop {
     /// names a body limit below this build's budget, a 403 names a refusal to
     /// serve. `sent_bytes` is honest for both — it is what THIS side put on
     /// the wire, measured before the send.
+    #[error("it refused: HTTP {status} for {sent_bytes} bytes")]
     Refused { sent_bytes: usize, status: u16 },
-    /// Everything else this address could stop on: no route, a timeout, a
-    /// 5xx, an answer this build could not read, or **this node's own journal
-    /// refusing to read**. They are one variant because the round does the
-    /// same thing with all of them — try the next address, then count the
-    /// peer unreachable — and the local case is spelled `local journal: …` in
-    /// the detail so the log still says whose fault it was.
-    Failed(String),
+    /// Its dial not answered within the cap ([`Unsent::Asleep`]).
+    #[error("{0}")]
+    Asleep(String),
+    /// Asked, and its whole answer late ([`Unsent::Late`]).
+    #[error("{0}")]
+    Late(String),
+    /// Not reached otherwise: no path, not admitted, a failed connection,
+    /// a status not 2xx, an answer this build could not read.
+    #[error("{0}")]
+    Unreached(String),
+    /// This computer's own journal, or its encoding of the body, failed.
+    #[error("{0}")]
+    Here(String),
+}
+
+impl ExchangeStop {
+    /// Its name in a trace.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Refused { .. } => "refused",
+            Self::Asleep(_) => "asleep",
+            Self::Late(_) => "late",
+            Self::Unreached(_) => "unreached",
+            Self::Here(_) => "here",
+        }
+    }
+}
+
+impl From<Unsent> for ExchangeStop {
+    fn from(unsent: Unsent) -> Self {
+        let detail = unsent.to_string();
+        match unsent {
+            Unsent::Asleep(_) => Self::Asleep(detail),
+            Unsent::Late(_) => Self::Late(detail),
+            Unsent::NoPath | Unsent::NotAdmitted | Unsent::Failed(_) => Self::Unreached(detail),
+        }
+    }
 }
 
 /// What one exchange moved, and why it stopped.
 ///
 /// **Progress and failure are reported together, and that is the point.**
-/// `ingest_all` writes to the journal, so ops pulled in call 1 are durably
-/// held whether or not a later call fails. The old signature was
-/// `Result<(usize, usize), String>`, so a failing call 2 returned `Err` and
+/// `ingest_all` writes to the journal, so ops pulled by one post are durably
+/// held whether or not a later post fails. The old signature was
+/// `Result<(usize, usize), String>`, so a failing second call returned `Err` and
 /// threw the pulled count away — `ops_pulled` undercounted exactly in the
 /// failure case, which is the case anyone reading the metric is looking for.
 #[derive(Debug, Default)]
@@ -513,8 +570,8 @@ pub struct ExchangeOutcome {
     pub stop: Option<ExchangeStop>,
 }
 
-/// The chunked exchange with one member: two calls per chunk, repeated
-/// until neither side moves or [`MAX_CHUNKS_PER_EXCHANGE`] is spent.
+/// The exchange with one member: one step per post, repeated until neither
+/// side moves or twice [`MAX_CHUNKS_PER_EXCHANGE`] posts are spent.
 ///
 /// See the module docs for why repeating terminates. The two stopping
 /// conditions below are the honest ones and neither is silent: *converged*
@@ -523,22 +580,23 @@ pub struct ExchangeOutcome {
 /// would repeat verbatim.
 pub async fn exchange(to: To<'_>, rail: &RingRail, namespace: &str) -> ExchangeOutcome {
     let mut out = ExchangeOutcome::default();
-    if let Err(stop) = chunks(to, rail, namespace, &mut out).await {
+    if let Err(stop) = posts(to, rail, namespace, &mut out).await {
         out.stop = Some(stop);
     }
     out
 }
 
-/// [`exchange`]'s chunks, each call's move kept in `out` as it lands; why a
-/// call stopped them, if one did.
-async fn chunks(
+/// [`exchange`]'s posts, each one's move kept in `out` as it lands; why a
+/// post stopped them, if one did. No answer's acts are dropped: each is
+/// ingested, and then the one test of the end runs, after every post.
+async fn posts(
     to: To<'_>,
     rail: &RingRail,
     namespace: &str,
     out: &mut ExchangeOutcome,
 ) -> Result<(), ExchangeStop> {
     let peer = to.1.key;
-    let local = |e: RailError| ExchangeStop::Failed(format!("local journal: {e}"));
+    let local = |e: RailError| ExchangeStop::Here(format!("local journal: {e}"));
     let call = |digest, ops| async move {
         let body = RingSyncRequest {
             namespace: namespace.to_string(),
@@ -547,45 +605,41 @@ async fn chunks(
         };
         post(to, &body).await
     };
-    let mut last_peer_digest: Option<crate::Digest> = None;
+    let (mut for_peer, mut last_peer_digest) = (Vec::new(), None::<crate::Digest>);
 
-    for chunk in 1..=MAX_CHUNKS_PER_EXCHANGE {
-        // ── Call 1 — learn what they have, take one chunk of what we lack.
+    for post in 1..=2 * MAX_CHUNKS_PER_EXCHANGE {
+        // Give them one budget of what they lack, none on the first post;
+        // learn what they hold, and take one budget of what we lack.
         let mine = rail.digest(namespace).map_err(local)?;
-        let first = call(mine, Vec::new()).await?;
-        let pulled = rail.ingest_all(namespace, &first.ops).map_err(local)?;
-        out.pulled += pulled;
+        let sent = for_peer.len();
+        // Stopped here, `out` is KEPT: what earlier posts moved is on disk.
+        let answer = call(mine, std::mem::take(&mut for_peer)).await?;
+        let pulled = rail.ingest_all(namespace, &answer.ops).map_err(local)?;
+        let pushed = answer.ingested;
+        (out.pulled, out.pushed) = (out.pulled + pulled, out.pushed + pushed);
 
         // The peer's OWN report of what it holds — the one progress signal
         // that cannot be faked by a count an older build did not send.
-        let peer_digest_moved = last_peer_digest.as_ref() != Some(&first.digest);
-        last_peer_digest = Some(first.digest.clone());
-
-        // ── Call 2 — give them one chunk of what they lack, out of
-        // everything we now hold.
-        let (for_peer, more_for_peer) = rail
-            .ops_missing_from_within(namespace, &first.digest, RING_SYNC_OPS_BUDGET_BYTES)
+        let peer_digest_moved = last_peer_digest.as_ref() != Some(&answer.digest);
+        // What they lack, out of everything we now hold: the next post's.
+        let more_for_peer;
+        (for_peer, more_for_peer) = rail
+            .ops_missing_from_within(namespace, &answer.digest, RING_SYNC_OPS_BUDGET_BYTES)
             .map_err(local)?;
+        last_peer_digest = Some(answer.digest);
         let offered = for_peer.len();
-        let pushed = if for_peer.is_empty() {
-            0
-        } else {
-            let refreshed = rail.digest(namespace).map_err(local)?;
-            // Stopped here, `out.pulled` is KEPT: call 1's ops are on disk already.
-            call(refreshed, for_peer).await?.ingested
-        };
-        out.pushed += pushed;
 
         debug!(
             namespace,
             %peer,
-            chunk,
+            post,
+            sent,
             pulled,
             pushed,
-            peer_sent = first.ops.len(),
+            peer_sent = answer.ops.len(),
             offered,
             more_for_peer,
-            "ring sync: chunk"
+            "ring sync: a post of the exchange"
         );
 
         if pulled == 0 && offered == 0 {
@@ -595,7 +649,7 @@ async fn chunks(
             warn!(
                 namespace,
                 %peer,
-                chunk,
+                post,
                 offered,
                 "ring sync: exchange stalled — the peer's digest did not move \
                  and nothing was ingested, so repeating would repeat verbatim; \
@@ -607,10 +661,10 @@ async fn chunks(
     warn!(
         namespace,
         %peer,
-        chunks = MAX_CHUNKS_PER_EXCHANGE,
+        posts = 2 * MAX_CHUNKS_PER_EXCHANGE,
         pulled = out.pulled,
         pushed = out.pushed,
-        "ring sync: exchange hit its chunk bound with work outstanding — every \
+        "ring sync: exchange hit its post bound with work outstanding — every \
          op moved is already on disk, so the next round resumes here"
     );
     Ok(())
@@ -623,11 +677,11 @@ pub(crate) async fn post(
     // Serialised here rather than handed to `.json(body)` so the byte count
     // the receiver's limit judges is a number THIS side can name in a log.
     let payload =
-        serde_json::to_vec(body).map_err(|e| ExchangeStop::Failed(format!("local encode: {e}")))?;
+        serde_json::to_vec(body).map_err(|e| ExchangeStop::Here(format!("local encode: {e}")))?;
     let sent_bytes = payload.len();
     let request = crate::iroh::posted(SYNC_ROUTE, payload);
     let resp = to.0.fetch(to.1, request).await;
-    let resp = resp.map_err(|e| ExchangeStop::Failed(e.to_string()))?;
+    let resp = resp?;
     let status = resp.status();
     if status == StatusCode::PAYLOAD_TOO_LARGE || status == StatusCode::FORBIDDEN {
         return Err(ExchangeStop::Refused {
@@ -636,9 +690,9 @@ pub(crate) async fn post(
         });
     }
     if !status.is_success() {
-        return Err(ExchangeStop::Failed(format!("HTTP {status}")));
+        return Err(ExchangeStop::Unreached(format!("HTTP {status}")));
     }
-    serde_json::from_slice(resp.body()).map_err(|e| ExchangeStop::Failed(e.to_string()))
+    serde_json::from_slice(resp.body()).map_err(|e| ExchangeStop::Unreached(e.to_string()))
 }
 
 /// Where a member's exchange is asked, and served (`ring_routes.rs`).
