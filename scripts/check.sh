@@ -257,6 +257,7 @@ step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test brow
 # - a unit's rules the kernel's;
 # - the stand-in kept, ending itself on SIGTERM;
 # - the stand-in contained, from the shared store with no pull;
+# - linger, by the gate's loginctl.
 step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network

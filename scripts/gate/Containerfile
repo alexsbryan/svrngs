@@ -170,6 +170,9 @@ RUN set -e; cd /tmp; lib=/usr/lib/svrngs-gate; export USER=root HOME=/root; \
     store image inspect --format '{{.Digest}}' localhost/svrngs-standin:1 | grep -qx "$digest"; \
     echo "localhost/svrngs-standin@$digest" >$lib/standin.ref; \
     chown -R 1000:1000 $lib/images; rm -rf /tmp/standin.*
+# The gate has no logind, so a loginctl of its own answers for linger
+# (loginctl).
+COPY loginctl /usr/local/bin/loginctl
 # Entered as root, which delegate.sh leaves for `gate` once it has given
 # it the container's cgroup, for podman's pauses.
 COPY delegate.sh /usr/local/bin/delegate

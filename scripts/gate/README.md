@@ -64,6 +64,10 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   stand-in as an image, `localhost/svrngs-standin` (its folder `/data`),
   so no case pulls. Its reference, digest and all, is in
   `/usr/lib/svrngs-gate/standin.ref`, for a card to pin.
+- **Linger.** The gate has no logind, so `/usr/local/bin/loginctl` stands
+  in: `show-user`, `enable-linger` and `disable-linger` for `gate`, its
+  linger the file `$HOME/.svrngs-gate/linger`, and refused, as a distro's
+  polkit may, where `$HOME/.svrngs-gate/linger-refused` is.
 
 `gate image` in check.sh (keeper_gate.py `--image`) holds each of these
 on one such computer.

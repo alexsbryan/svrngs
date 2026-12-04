@@ -385,6 +385,21 @@ def standin_contained(pc):
         pc.run('podman', 'volume', 'rm', '-f', name, check=False)
 
 
+def lingers(pc):
+    """The gate's loginctl (scripts/gate/loginctl), the one Keeper finds on
+    PATH, holds this computer's linger as logind would."""
+    judge('the loginctl on PATH', shutil.which('loginctl', path=pc.env['PATH']), '/usr/local/bin/loginctl')
+    user = os.environ['USER']
+    linger = lambda: pc.run('loginctl', 'show-user', user, '--property=Linger').stdout.strip()
+    judge('its linger before any is asked', linger(), 'Linger=no')
+    pc.run('loginctl', 'enable-linger', user)
+    judge('its linger once enabled', linger(), 'Linger=yes')
+    pc.run('loginctl', 'disable-linger', user)
+    (pc.home / '.svrngs-gate/linger-refused').touch()
+    refused = pc.run('loginctl', 'enable-linger', user, check=False)
+    judge('enable-linger where it is refused: its exit, and the linger', (refused.returncode, linger()), (1, 'Linger=no'))
+
+
 def image():
     require_gate("systemd's units and the journal are Linux's")
     if not Path(STANDIN).exists():
@@ -395,6 +410,7 @@ def image():
         held_to_rules(pc)
         standin_kept(pc)
         standin_contained(pc)
+        lingers(pc)
 
 
 def main():
