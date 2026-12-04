@@ -375,13 +375,12 @@ async fn update_apply(State(at): State<Asking>) -> Response {
         Ok(crate::update::Outcome::Current) => update_state("current"),
         Ok(crate::update::Outcome::Packaged(_)) => update_state("packaged"),
         Ok(crate::update::Outcome::Updated) => {
-            let answer = update_state("updated");
             tokio::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 tracing::info!(target: "home", "home: the new svrngs is in place, so this one stops for it to start");
                 std::process::exit(crate::update::REPLACED);
             });
-            answer
+            update_state("updated")
         }
         Err(e) => {
             tracing::debug!(target: "home", error = %e, judged = e.judged(), "home: an update was refused");
@@ -461,10 +460,8 @@ enum LendChange {
 /// lends that sign people in with svrngs: their secret is never in this
 /// answer (SIGN_IN_WITH_SVRNGS §5, "Turning it on").
 async fn lent(State(at): State<Asking>) -> Response {
-    let (lent, all) = match (
-        crate::door::offered(&at.door, true).await,
-        lend::all(&at.door.data_dir),
-    ) {
+    let lent = crate::door::offered(&at.door, true).await;
+    let (lent, all) = match (lent, lend::all(&at.door.data_dir)) {
         (Ok(lent), Ok(all)) => (lent, all),
         (Err(refused), _) => return refused,
         (_, Err(e)) => return unread("it cannot read what you lend already", &e),
