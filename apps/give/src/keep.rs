@@ -52,7 +52,7 @@ use crate::card::Card;
 use crate::lend::Svrngs;
 use crate::podman::Podman;
 use crate::record::{Group, Heard, Record};
-use crate::runtime::{Agreed, App, CARD, Name, RunError};
+use crate::runtime::{Agreed, App, CARD, Name, RunError, file};
 use crate::shelf::Shelf;
 
 /// How often a kept app's state is snapshotted into the group's folder:
@@ -1144,7 +1144,7 @@ fn pinned(copy: &Path, app: &str, card: &str) -> Result<(), StartError> {
 
 fn remove(path: &Path) -> Result<(), StartError> {
     match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(file(path, e)),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(file(path, e).into()),
         _ => Ok(()),
     }
 }
@@ -1165,16 +1165,9 @@ fn prune(dir: &Path, keep: usize) {
     }
 }
 
-fn file(path: &Path, e: std::io::Error) -> StartError {
-    StartError::File {
-        path: path.to_path_buf(),
-        why: e.to_string(),
-    }
-}
-
 fn write(path: &Path, text: &str) -> Result<(), StartError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| file(dir, e))?;
     }
-    std::fs::write(path, text).map_err(|e| file(path, e))
+    Ok(std::fs::write(path, text).map_err(|e| file(path, e))?)
 }

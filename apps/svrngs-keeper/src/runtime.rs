@@ -958,7 +958,8 @@ fn contents(tar: &Path) -> Result<BTreeMap<String, String>, RunError> {
     Ok(out)
 }
 
-fn file(path: &Path, e: std::io::Error) -> RunError {
+/// A file's failure, named by its path: `{path}: {why}`.
+pub fn file(path: &Path, e: std::io::Error) -> RunError {
     RunError::File {
         path: path.to_path_buf(),
         why: e.to_string(),
