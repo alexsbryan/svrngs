@@ -988,8 +988,9 @@ Every move and every takeover is a person's yes, and a keeper that
 comes back after another took over keeps its later state as a copy anyone
 may start instead, never merged. The fold lists such a copy only from
 the computer that kept it, once every computer that can keep in the group
-says in its `ready` that its Give reads by that rule, so every keeper
-reads the record alike. Any member whose computer has Podman and
+has said in its `ready` that its Give reads by that rule, so every keeper
+reads the record alike, and from then on, whatever a later `ready` says.
+Any member whose computer has Podman and
 Give's program may keep (the operator, 2026-10-26).
 
 **What runs as you is what your group brought, and each new version is your
