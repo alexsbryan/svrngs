@@ -263,16 +263,15 @@ async fn one_stalled_connection_holds_back_neither_the_other_nor_the_record() {
     let (carried, local) = open(alex, &sam, &lend).await;
     let _carried = carried.expect("Alex's computer opens Sam's echo");
 
-    // One program writes far more than any window holds and reads none of
-    // what comes back, so its connection stalls end to end.
+    // One program writes without end and reads none of what comes back, so
+    // its connection stalls end to end, whatever the buffers on the way
+    // hold: it ends only if a write fails. A flood of 32 MiB was no more
+    // than one socket's receive buffer where tcp_rmem's most is 32 MiB (the
+    // Fedora box, 2026-12-04, lane-3f82e847: "the flood stalls" failed).
     let mut stalled = TcpStream::connect(local).await.unwrap();
     let flood = tokio::spawn(async move {
         let chunk = vec![7u8; 64 * 1024];
-        for _ in 0..512 {
-            if stalled.write_all(&chunk).await.is_err() {
-                break;
-            }
-        }
+        while stalled.write_all(&chunk).await.is_ok() {}
         stalled
     });
     tokio::time::sleep(Duration::from_secs(1)).await;
