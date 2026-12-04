@@ -660,7 +660,8 @@ pub fn mine() -> Result<u32, &'static str> {
     let read = i32::try_from(std::process::id()).map_err(std::io::Error::other);
     let bsd = read.and_then(|pid| mac::kernel(mac::Ask::Bsd(pid)));
     let bsd = bsd.inspect_err(|e| tracing::debug!(target: "uid", error = %e, "uid: this process's own record can't be read"));
-    (bsd.ok().and_then(|b| record::uid(&b))).ok_or("this process's own account can't be read")
+    let uid = bsd.ok().and_then(|b| record::bsd(&b)).map(|(uid, _)| uid);
+    uid.ok_or("this process's own account can't be read")
 }
 
 /// A Mac's share port: this account's `raw` sockets on it by their
@@ -1050,26 +1051,15 @@ mod record {
     }
     const OPTIONS: usize = 188;
 
-    /// A `proc_bsdinfo`'s uid: none for a record of another length.
-    pub(super) fn uid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, UID)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s parent: none for a record of another length.
-    pub(super) fn ppid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, PPID)).flatten()
-    }
-
-    /// The process's unique id: none for a record of another length.
-    pub(super) fn unique(bsd: &[u8]) -> Option<u64> {
-        (bsd.len() == BSD_LEN).then(|| long(bsd, UNIQUE)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s start, its `pbi_start_tvsec` and `pbi_start_tvusec`
-    /// as microseconds: none for a record of another length.
-    pub(super) fn start(bsd: &[u8]) -> Option<u64> {
-        let micros = |secs: u64, us: u64| secs.wrapping_mul(1_000_000).wrapping_add(us);
-        (bsd.len() == BSD_LEN).then(|| Some(micros(long(bsd, START)?, long(bsd, START + 8)?)))?
+    /// A `proc_bsdinfowithuniqid`'s uid, then the process's parent, its
+    /// start (its `pbi_start_tvsec` and `pbi_start_tvusec` as microseconds)
+    /// and its unique id: none for a record of another length.
+    pub(super) fn bsd(bsd: &[u8]) -> Option<(u32, (u32, u64, u64))> {
+        let bsd = Some(bsd).filter(|b| b.len() == BSD_LEN)?;
+        let (secs, us) = (long(bsd, START)?, long(bsd, START + 8)?);
+        let start = secs.wrapping_mul(1_000_000).wrapping_add(us);
+        let process = (word(bsd, PPID)?, start, long(bsd, UNIQUE)?);
+        Some((word(bsd, UID)?, process))
     }
     const START: usize = 120;
 
@@ -1353,12 +1343,7 @@ mod mac {
     /// Process `pid`'s parent, start and unique id, which no other process
     /// has while this computer runs, by its `proc_bsdinfowithuniqid`.
     pub(super) fn bsd(pid: i32) -> Option<(u32, u64, u64)> {
-        let bsd = kernel(Ask::Bsd(pid)).ok()?;
-        Some((
-            record::ppid(&bsd)?,
-            record::start(&bsd)?,
-            record::unique(&bsd)?,
-        ))
+        record::bsd(&kernel(Ask::Bsd(pid)).ok()?).map(|(_, process)| process)
     }
 }
 

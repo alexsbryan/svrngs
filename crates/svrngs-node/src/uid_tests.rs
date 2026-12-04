@@ -310,15 +310,12 @@ fn libproc_s_records_are_read_where_they_hold_it() {
     // UUID, then its unique id.
     let mut bsd = hex::decode(include_str!("fixtures/proc_bsdinfo.hex").trim()).unwrap();
     bsd.extend([[0; 16].as_slice(), &2_853_096u64.to_ne_bytes(), &[0; 32]].concat());
-    assert_eq!(record::unique(&bsd), Some(2_853_096));
-    assert_eq!(record::unique(&bsd[..136]), None);
-    assert_eq!(record::uid(&bsd), Some(502));
-    assert_eq!(record::uid(&bsd[..128]), None);
-    assert_eq!(record::ppid(&bsd), Some(75476));
+    let (uid, (ppid, start, unique)) = record::bsd(&bsd).expect("the capture reads");
+    assert_eq!((uid, ppid, unique), (502, 75476, 2_853_096));
     let year = 1_767_225_600..1_798_761_600;
-    let start = record::start(&bsd).map(|us| us / 1_000_000);
-    assert!(start.is_some_and(|s| year.contains(&s)), "{start:?}");
-    assert_eq!(record::start(&bsd[..128]), None);
+    assert!(year.contains(&(start / 1_000_000)), "{start}");
+    assert_eq!(record::bsd(&bsd[..136]), None);
+    assert_eq!(record::bsd(&bsd[..128]), None);
     let mut vnode = vec![0u8; record::VNODE_LEN];
     vnode[152..166].copy_from_slice(b"/Users/a/dev/g");
     assert_eq!(record::cwd(&vnode), Some("/Users/a/dev/g".into()));
