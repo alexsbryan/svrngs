@@ -687,9 +687,13 @@ async fn once_the_hold_ends_a_new_flow_is_let_in() {
 
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
-    let past = unix_now().expect("a clock") - 1;
-    // Kept from two seconds ago, when its end was still to come.
-    hold(&sam, &lend, Some(Back::At(past)), 2);
+    // Kept from two seconds ago, when its end a second ago was still to
+    // come. One reading of the clock sets both, so a second turning
+    // between two readings can't put the end at or before the start.
+    let now = unix_now().expect("a clock");
+    hold(&sam, &lend, None, 0);
+    let back = Some(Back::At(now - 1));
+    assert!(svrngs_node::lend::keep_mine(sam.dir.path(), &lend.name, back, now - 2).unwrap());
     let heard = asks(&program().await, local, b"back", timing::HANG_GUARD).await;
     assert_eq!(
         heard.as_deref(),
