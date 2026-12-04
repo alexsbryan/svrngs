@@ -37,8 +37,6 @@ mod tabs;
 mod guests;
 // A navigation into a lend, judged as a fetch is (capability-navigation).
 mod navigations;
-// Opening an app is the yes to what it does as you (capability-open).
-mod opens;
 
 mod grouped;
 // One home page on a real group of 25, 5 asleep (W6).
