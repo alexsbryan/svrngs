@@ -12,7 +12,11 @@
 //!   person in it, and whether its keeper removed this computer (U7),
 //!   `null` when its register cannot be read here; and every removal and
 //!   ask to remove in it, who of whom and when (v1-keeper-office (b)),
-//!   `null` likewise; and beside them this computer's key.
+//!   `null` likewise; and beside them this computer's key, and `answered`:
+//!   `null` until svrngs's first round over its groups' records has ended
+//!   since it came up, then how many exchanges a member has answered since.
+//!   An app that acts on the record at its own start waits for a number:
+//!   until then the record here may be from before this computer was away.
 //! - `GET /v1/lends?namespace=<id>` — what the group's people lend now,
 //!   this computer's own lends among them, each with its lender's person
 //!   and key, its name, kind, limit, how many use it and its declared
@@ -410,7 +414,12 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
     // (share-refusal; RELAY_COMMONS design 3, "The words").
     let share = at.host.share.borrow();
     let share = share.limited.then_some(share.refused).flatten();
-    Ok(Json(serde_json::json!({ "groups": held, "key": me, "share": share })).into_response())
+    // Whether svrngs has heard from its groups since it came up: `null`
+    // until its first round over them has ended (ring_sync.rs `Progress`).
+    let round = *at.door.ring.rounds.borrow();
+    let heard = (round.ended > 0).then_some(round.answered);
+    let said = serde_json::json!({ "groups": held, "key": me, "share": share, "answered": heard });
+    Ok(Json(said).into_response())
 }
 
 /// `POST /v1/sign?app=<app>`'s query: an app's name, refused unless it is

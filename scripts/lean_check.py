@@ -1717,10 +1717,18 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 32,226 -> 32,256, the cap one past.
 # Merged with the hybrid key exchange (#21) and the line read by its
 # signature (#20): non-JavaScript 32,423, the cap one past.
+# The operator's raise, 2026-12-03, of +3 for `/v1/groups` saying
+# `answered` (surface.rs `groups`): null until svrngs's first round over its
+# groups' records has ended since it came up, read from the round counter
+# the door already waits on (ring_sync.rs `Progress`), so an app that acts
+# on the record at its own start can wait until the record has heard from
+# its group. No route said it before. The look through the route found
+# nothing to cut but joins. Non-JavaScript 32,423 -> 32,426, the cap one
+# past.
 BUDGET = {
     "crates/svrngs-core": 3554,
 
-    ".": 32424,
+    ".": 32427,
 
     "js": 9296,
 

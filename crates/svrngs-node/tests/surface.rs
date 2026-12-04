@@ -545,19 +545,33 @@ async fn the_api_answers_on_both_loopbacks_at_its_one_port() {
 /// Alex as this computer's person, not removed and nobody removed or asked
 /// to be, not left, keeping the order of removals, nobody visiting, two
 /// slots, no folder, nothing waiting, no fallback, offered Move; beside
-/// the groups this computer's key, and no share of the public way spent
-/// (share-refusal). The api file naming the listener stays
-/// that test's. Planted: `keeps` never true (Alex's computer said not to
-/// keep the order, nor offered Move); the key beside the groups left out.
+/// the groups this computer's key, no share of the public way spent
+/// (share-refusal), and, once its first round has ended, no exchange
+/// answered, Alex's computer being alone. The api file naming the listener
+/// stays that test's. Planted: `keeps` never true (Alex's computer said not
+/// to keep the order, nor offered Move); the key beside the groups left
+/// out; `answered` left out.
 #[tokio::test]
 async fn an_app_asks_the_groups_this_computer_holds_on_the_wire() {
     let house = House::new().await;
-    let (status, body) = house.ask(svrngs_node::surface::GROUPS_ROUTE).await;
-    assert_eq!(status, 200, "{body:#}");
+    // Asked again until svrngs's first round since it came up has ended,
+    // which says `answered`: none, Alex's computer being alone in it.
+    let body = tokio::time::timeout(timing::HANG_GUARD, async {
+        loop {
+            let (status, body) = house.ask(svrngs_node::surface::GROUPS_ROUTE).await;
+            assert_eq!(status, 200, "{body:#}");
+            if !body["answered"].is_null() {
+                return body;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("a round ended within the hang guard");
     let made = made_by_alex(&body);
     assert_eq!(
         body,
-        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null }),
+        serde_json::json!({ "groups": [{ "id": house.id, "name": "house", "made": made, "person": "alex", "removed": false, "removals": [], "left": false, "keeps": true, "visiting": [], "slots": 2, "folders": [], "waiting": [], "fallback": null, "vacates": true }], "key": actor_of(&signing(1)), "share": null, "answered": 0 }),
     );
     house.close().await;
 }
