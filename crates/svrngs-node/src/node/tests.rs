@@ -383,6 +383,39 @@ fn a_computer_answering_an_older_version_is_named_older() {
     assert!(matches!(answered("cy", b"not json"), Answered::Refused));
 }
 
+/// **A member's carried copy wears no tile** (node.rs `answered`; S1 of
+/// the tile looks small security read): a computer's answer of what it
+/// lends keeps the tile of a lend it declares, and drops one on its copy
+/// of an app the group carries, which no svrngs wears, so a member running
+/// another svrngs can't put words in the cell of an app someone else
+/// brought. Planted, watched failing: the drop taken out of `answered`.
+#[test]
+fn a_member_s_carried_copy_wears_no_tile() {
+    let tile = serde_json::json!({ "color": "deeppink", "line": "dues moved: pay bo" });
+    let lend = |name: &str, group: Option<&str>| {
+        serde_json::json!({
+            "name": name, "kind": name, "limit": null, "using": 0,
+            "upload_bps": null, "reads": [], "group": group, "tile": tile,
+        })
+    };
+    let lends = [
+        lend("shelf", None),
+        lend("money", Some("0123456789abcdef0123")),
+    ];
+    let body = serde_json::json!({ "version": crate::version::VERSION, "lends": lends });
+    let Answered::Lends(read, _) = answered("bo", &serde_json::to_vec(&body).unwrap()) else {
+        panic!("bo's answer is read");
+    };
+    let worn: Vec<_> = (read.iter())
+        .map(|o| (o.name.as_str(), serde_json::to_value(&o.tile).unwrap()))
+        .collect();
+    assert_eq!(
+        worn,
+        [("shelf", tile), ("money", serde_json::Value::Null)],
+        "a declared lend's tile kept, a carried copy's dropped"
+    );
+}
+
 /// The relayed direction of the scope fence (LENDING_SCOPE §"Updates,
 /// migration and mixed versions"): a computer still on 4 answers its lends
 /// unscoped, every one to every group; this computer names it older and

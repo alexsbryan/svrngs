@@ -210,7 +210,7 @@ pub async fn here(dir: &Path, lend: &Lend) -> Result<Bound, Unsent> {
 /// Where `lend`'s TCP service is dialled: its port, at the address its
 /// approval names. One of another kind, or approved for nothing, is
 /// refused, and nothing dialled.
-fn reached(lend: &Lend) -> Result<SocketAddr, Unsent> {
+pub(super) fn reached(lend: &Lend) -> Result<SocketAddr, Unsent> {
     let port = lend.port().filter(|_| lend.raw() == Raw::Tcp);
     let approved = lend.terms.approved.as_ref();
     let at = match (port, approved) {

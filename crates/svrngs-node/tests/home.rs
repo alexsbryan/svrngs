@@ -57,6 +57,8 @@ mod opens;
 mod publication;
 #[path = "home/shelf.rs"]
 mod shelf;
+#[path = "home/tile.rs"]
+mod tile;
 
 fn declare(
     dir: &std::path::Path,

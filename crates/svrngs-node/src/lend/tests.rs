@@ -151,7 +151,9 @@ fn lend(name: &str, port: u16) -> Lend {
 
 /// What `declare` writes, `read` and `all` read back, what its lender
 /// approved on its port with it; `withdraw` takes it
-/// back, its secret with it, and says when there was nothing to take.
+/// back, its secret and its tile's file with it, and says when there was
+/// nothing to take. Planted, watched failing: `withdraw` leaving its tile's
+/// file (SN7 of the tile looks small security read).
 #[test]
 fn a_lend_declared_is_read_back_and_withdrawn_whole() {
     let root = tempfile::tempdir().unwrap();
@@ -192,9 +194,13 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
         crate::declared::read_declared_in(&secrets).is_empty(),
         "declared again with no secret, it keeps none"
     );
+    let look = tile_path(root.path(), &shelf.name);
+    std::fs::create_dir_all(look.parent().unwrap()).unwrap();
+    std::fs::write(&look, "title record shop\n").unwrap();
     assert!(withdraw(root.path(), &shelf.name).unwrap());
     assert!(read(root.path(), &shelf.name).unwrap().is_none());
     assert!(!secrets.exists());
+    assert!(!look.exists(), "its tile's file goes with it");
     assert!(
         !withdraw(root.path(), &shelf.name).unwrap(),
         "nothing left to take"
@@ -501,6 +507,7 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         trusts: Vec::new(),
         mine: None,
         holds: None,
+        tile: None,
         since: None,
         for_programs: false,
         name: LendName::parse("jellyfin").unwrap(),

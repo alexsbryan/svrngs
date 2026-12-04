@@ -397,6 +397,12 @@ pub const LEND_ROUTE: &str = "/lend/";
 /// Where a member asks what this computer lends.
 pub const LENDS_ROUTE: &str = "/lends";
 
+/// [`LENDS_ROUTE`] asked for a list that is drawn, so each lend it answers
+/// wears its tile (door/tile.rs `wear`); a list only read, as an app's
+/// reads and an open ask it, asks no program its look (the tile looks
+/// security read, L5).
+pub const DRAWN_ROUTE: &str = "/lends?drawn";
+
 /// Whether a discovery request carries [`crate::version::SCOPE_HEADER`] at
 /// this build's version: the compatibility fence that lets a new lender
 /// refuse an old consumer, which [`crate::version::older`] alone cannot
@@ -693,6 +699,7 @@ impl Drop for InFlight {
 async fn lends(
     State(door): State<Door>,
     dialer: Option<Extension<Dialer>>,
+    asked: axum::http::Uri,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
     if !scope_aware(&headers) {
@@ -719,7 +726,11 @@ async fn lends(
     // computer has left lists nothing it would refuse to open.
     let stands = |g: &str| door.rail.standing(g).is_ok_and(|s| s.names(&actor));
     offered.retain_mut(|o| o.listed(|g| stands(g) && stands_here(&door.rail, g)));
-    tracing::debug!(target: "door", actor, lends = offered.len(), "door: lends — answered what this computer lends, each carried app only to its own group and each declared lend only through a group it is lent to");
+    let drawn = asked == DRAWN_ROUTE;
+    if drawn {
+        tile::wear(&door, &mut offered).await;
+    }
+    tracing::debug!(target: "door", actor, lends = offered.len(), drawn, "door: lends — answered what this computer lends, each carried app only to its own group and each declared lend only through a group it is lent to");
     let version = crate::version::VERSION;
     Ok(Json(serde_json::json!({ "lends": offered, "version": version })).into_response())
 }
@@ -811,6 +822,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             trusts: lend.terms.keys.iter().filter(|_| lender).map(|k| k.name.clone()).collect(),
             mine: held_by_lender,
             holds,
+            tile: None,
         })
     });
     let offered = n0_future::join_all(each).await;

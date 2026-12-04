@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "../../../tests/common/timing.rs"]
+mod timing;
+
 /// Each color look.css draws a tile in, by name and sRGB, in the order of
 /// their hue: the set the rule ([`offered`]) takes, one spelling each.
 const COLORS: [(&str, u32); 71] = [
@@ -368,4 +371,108 @@ fn a_text_says_a_key_it_cannot_draw_as_none_and_leaves_one_unsaid() {
     let plum = Some(Some("plum".to_owned()));
     assert_eq!(says("colour Plum\nline   "), (plum, none, None));
     assert_eq!(says(""), (None, None, None));
+}
+
+/// **A tile on the wire keeps only what parses** (tile.rs `lenient`): read
+/// on the asker's side as this computer reads its own, a color look.css
+/// draws no rule for, one that would read as a rule of its own, a line
+/// that isn't one, a value of another type and a key it doesn't know are
+/// each left out, the rest kept; a tile that is no object, or none, is
+/// none; and none of them refuses the answer it came in. Planted, each
+/// watched failing: `lenient` reading the tile as an object or failing;
+/// `color` taking any name of letters, look.css unread.
+#[test]
+fn a_tile_on_the_wire_keeps_only_what_parses() {
+    #[derive(serde::Deserialize)]
+    struct Listed {
+        #[serde(default, deserialize_with = "lenient")]
+        tile: Option<Tile>,
+        name: String,
+    }
+    let read = |json: serde_json::Value| {
+        let listed: Listed = serde_json::from_value(json).unwrap();
+        (serde_json::to_value(listed.tile).unwrap(), listed.name)
+    };
+    let films = |tile: serde_json::Value| serde_json::json!({ "tile": tile, "name": "films" });
+    // Two of look.css's rules, side by side there: a value that holds
+    // both names a rule whole, but is no name.
+    let rule = "pink\"] { --tile: pink; }\n[data-tile=\"lightpink";
+    let said = serde_json::json!({ "color": "aqua", "line": "hi", "title": 7, "font": "comic" });
+    assert_eq!(
+        read(films(said)),
+        (serde_json::json!({ "line": "hi" }), "films".into())
+    );
+    let said = serde_json::json!({ "color": rule, "line": "a\u{202e}b", "title": "shop" });
+    assert_eq!(read(films(said)).0, serde_json::json!({ "title": "shop" }));
+    for none in [
+        serde_json::json!("plum"),
+        serde_json::json!(null),
+        serde_json::json!({ "color": "teal" }),
+    ] {
+        assert_eq!(read(films(none)), (serde_json::Value::Null, "films".into()));
+    }
+    let (absent, _) = read(serde_json::json!({ "name": "films" }));
+    assert_eq!(absent, serde_json::Value::Null);
+}
+
+/// **Only a plain file is read for a tile** (tile.rs `kept`; the security
+/// read, L3): a FIFO at `tile/<lend>` with no writer, whose open would hold
+/// the listing until one came, is none at once, never opened; so is a
+/// folder; a plain file is read. Planted, watched failing: `kept` opening
+/// whatever is there, past the hang guard.
+#[cfg(unix)]
+#[test]
+fn only_a_plain_file_is_read_for_a_tile() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = LendName::parse("music").unwrap();
+    let at = lend::tile_path(dir.path(), &name);
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&at).status();
+    assert!(made.unwrap().success(), "a FIFO made");
+    let (read, heard) = std::sync::mpsc::channel();
+    let (root, asked) = (dir.path().to_path_buf(), name.clone());
+    let reading = std::thread::spawn(move || read.send(kept(&root, &asked)));
+    let heard = heard.recv_timeout(timing::HANG_GUARD);
+    if heard.is_err() {
+        // A writer, so an open that waited for one returns.
+        drop(std::fs::OpenOptions::new().write(true).open(&at));
+    }
+    drop(reading.join());
+    assert_eq!(heard.ok(), Some(None), "a FIFO, none at once");
+    std::fs::remove_file(&at).unwrap();
+    std::fs::create_dir(&at).unwrap();
+    assert_eq!(kept(dir.path(), &name), None, "a folder");
+    std::fs::remove_dir(&at).unwrap();
+    std::fs::write(&at, "color plum\n").unwrap();
+    assert_eq!(
+        kept(dir.path(), &name),
+        Some(b"color plum\n".to_vec()),
+        "a plain file"
+    );
+}
+
+/// **A lender's file speaks for every key it says** (tile.rs `worn`; the
+/// operator's call on SN9 of the tile looks small security read): a key
+/// the file says is the file's, none where it says it empty or with a value
+/// svrngs can't draw, never its program's then; a key it doesn't say is its
+/// program's. Planted, each watched failing: `worn` wearing the program's
+/// key where the file says none; `worn` wearing the program's key over the
+/// file's.
+#[test]
+fn a_lender_s_file_speaks_for_every_key_it_says() {
+    let program = read(b"color plum\nline from the program\ntitle record shop");
+    let worn = |file: &str| {
+        let file = super::text(file.as_bytes());
+        serde_json::to_value(super::worn(file, program.clone())).unwrap()
+    };
+    assert_eq!(
+        worn("line\ncolor teal"),
+        serde_json::json!({ "title": "record shop" })
+    );
+    assert_eq!(
+        worn("# its program's look, but its own color\ncolor pink"),
+        serde_json::json!({ "color": "pink", "line": "from the program", "title": "record shop" })
+    );
+    assert_eq!(worn("line\ncolor\ntitle   "), serde_json::Value::Null);
+    assert_eq!(worn(""), serde_json::to_value(&program).unwrap());
 }

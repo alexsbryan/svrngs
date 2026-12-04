@@ -392,7 +392,7 @@ pub(crate) const SEND_MAX: usize = 1 << 20;
 
 /// A `Content-Type`'s essence, as [`inert`] and [`routed`] match one: before
 /// any `;`, trimmed, lowercase.
-fn essence(given: &HeaderValue) -> String {
+pub(crate) fn essence(given: &HeaderValue) -> String {
     let essence = given.as_bytes().split(|b| *b == b';').next();
     String::from_utf8_lossy(essence.unwrap_or_default())
         .trim()
@@ -730,7 +730,7 @@ async fn declared(at: &Asking, label: &Label, serving: &Serving) -> Option<Offer
     let net = &*at.host.transport;
     let (lends, version) = match contact {
         None => (door::offered(&at.door, false).await.ok()?, VERSION),
-        Some(c) => match crate::node::ask_lends(net, label.as_str(), c.clone()).await {
+        Some(c) => match crate::node::ask_lends(net, label.as_str(), c.clone(), false).await {
             crate::node::Answered::Lends(lends, version) => (lends, version),
             _ => return None,
         },
@@ -775,7 +775,7 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
             if at.lenders.of(label).is_none() {
                 let (groups, own) = at.host.shared_with(&at.host.actor)?;
                 if let Some(own) = own {
-                    at.lent(&groups, &own, None, false).await?;
+                    at.lent(&groups, &own, None, false, false).await?;
                 }
             }
             lender_of(at, label, at.lenders.of(label).unwrap_or_default())?

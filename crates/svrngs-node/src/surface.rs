@@ -478,7 +478,11 @@ pub(crate) fn seed_of(at: &Asking, id: &str) -> Option<Seed> {
 /// computer does not stand in, since no lender's computer would answer it.
 async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<Response, Response> {
     let (groups, own) = held_in(&at, &namespace_of(&q)?)?;
-    let (lent, unlisted) = at.lent(&groups, &own, None, true).await?;
+    let (mut lent, unlisted) = at.lent(&groups, &own, None, true, true).await?;
+    // This computer's own lends wear their tiles here, once listed in the
+    // group; another's wore theirs on its own computer (door.rs `lends`).
+    let mine = lent.iter_mut().filter(|l| l.key == at.host.actor);
+    crate::door::tile::wear(&at.door, mine.map(|l| &mut l.offered)).await;
     Ok(Json(told(&at, &groups, lent, unlisted).await).into_response())
 }
 
@@ -510,9 +514,15 @@ async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<R
         }
     }
     let all: Groups = held.iter().flat_map(|(groups, _)| groups.clone()).collect();
-    let answers = async { Ok(at.host.asked_lends(&all, None).await) };
-    let (offered, answers) =
+    let answers = async { Ok(at.host.asked_lends(&all, None, true).await) };
+    let (mut offered, answers) =
         tokio::try_join!(biased; crate::door::offered(&at.door, true), answers)?;
+    // This computer's own lends that a group asked lists wear their tiles
+    // once for the whole ask, never once per group (SN3 of the tile looks
+    // small security read); another's wore theirs on its own computer.
+    let asked = |id: &str| all.iter().any(|(namespace, _)| namespace == id);
+    let listed = offered.iter_mut().filter(|o| (**o).clone().listed(asked));
+    crate::door::tile::wear(&at.door, listed).await;
     tracing::debug!(target: "surface", groups = held.len(), refused = each.len(), asked = answers.len(),
         "surface: lends of each group — each computer asked once, each group answered from its own");
     for (groups, own) in held {
@@ -617,7 +627,7 @@ async fn read_by(
         tracing::debug!(target: "surface", %app, "surface: reads refused — its lender and this computer share no group");
         return Err(LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"));
     };
-    let (lent, unlisted) = at.lent(&groups, &own, None, false).await?;
+    let (lent, unlisted) = at.lent(&groups, &own, None, false, false).await?;
     let silent: Vec<String> = (groups.iter().flat_map(|(_, s)| s.iter()))
         .filter(|(_, m)| unlisted.names(&m.person_key))
         .map(|(actor, _)| actor.clone())
@@ -868,7 +878,7 @@ pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
     let own = own.ok_or_else(unlent)?;
     standing.retain(|key, _| *key == to.lender);
     let groups = [(group.clone(), standing)];
-    let (lent, unlisted) = at.lent(&groups, &own, None, false).await?;
+    let (lent, unlisted) = at.lent(&groups, &own, None, false, false).await?;
     let found = (lent.iter())
         .filter(|l| l.offered.group.is_none() && l.offered.raw.is_none())
         .find(|l| l.key == to.lender && l.offered.name.as_str() == to.lend);

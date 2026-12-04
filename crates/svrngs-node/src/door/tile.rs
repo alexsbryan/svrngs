@@ -18,6 +18,23 @@
 //!   line now playing: Stereolab, Dots and Loops
 //!   title record shop
 //! ```
+//!
+//! A lend wears what its lender's file (`<data dir>/tile/<lend>`) says of
+//! each key it says, none among them, and what its program answers at
+//! `/.well-known/svrngs-tile` of the rest ([`worn`]), and only where a list
+//! of lends is drawn ([`wear`]).
+
+use std::io::Read;
+use std::path::Path;
+
+use axum::body::{Body, Bytes};
+use axum::http::{header, Request, StatusCode};
+use http_body_util::{BodyExt, Limited};
+use serde::Deserialize;
+
+use super::{bound, send_to, Door, ANSWER_WAIT};
+use crate::lend::{self, LendName, Offered};
+use crate::origin::essence;
 
 /// The most bytes a tile's text may be; past it, none of it is read.
 const TEXT_MOST: usize = 1024;
@@ -43,8 +60,7 @@ pub struct Tile {
 /// for a key it doesn't say; for one it says, what svrngs takes of it,
 /// which is `Some(None)` for a key said twice or with a value it can't
 /// draw, an empty one among them. So a lender's file can say a key is none
-/// (the next commit's `worn`); a tile itself is only what is kept
-/// ([`Says::tile`]).
+/// ([`worn`]); a tile itself is only what is kept ([`Says::tile`]).
 #[derive(Debug, Default)]
 struct Says {
     color: Option<Option<String>>,
@@ -124,6 +140,93 @@ fn text(bytes: &[u8]) -> Option<Says> {
 /// The tile a text makes ([`text`], [`Says::tile`]).
 pub fn read(bytes: &[u8]) -> Option<Tile> {
     text(bytes)?.tile()
+}
+
+/// A tile as another computer's answer carries it, read `from` it as this
+/// computer reads its own ([`of`]), whatever that computer is or says: a
+/// key that isn't one is left out and the rest kept, and a tile that is no
+/// object is none, never a refusal of the answer it came in.
+pub(crate) fn lenient<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Tile>, D::Error> {
+    let said = serde_json::Value::deserialize(from)?;
+    let said = said.as_object().into_iter().flatten();
+    let said = said.filter_map(|(key, value)| Some((key.as_str(), value.as_str()?)));
+    Ok(of(said).tile())
+}
+
+/// The tile a lend wears, key by key, its lender's word first (the
+/// operator's call on SN9 of svrn-docs
+/// rings/current/TILE_LOOKS_SMALL_SECURITY_REVIEW.md): each key its
+/// lender's `file` says is the file's, none where the file says one svrngs
+/// can't draw, never its program's then; each key the file doesn't say is
+/// its `program`'s. Each key's branch traced.
+fn worn(file: Option<Says>, program: Option<Tile>) -> Option<Tile> {
+    let (file, program) = (file.unwrap_or_default(), program.unwrap_or_default());
+    let key = |key: &str, file: Option<Option<String>>, program: Option<String>| {
+        let by = file.as_ref().map_or("its program", |_| "its lender's file");
+        tracing::debug!(target: "lend", key, by, "tile: a key its lender's file says is the file's, none among them; one it doesn't say, its program's");
+        file.unwrap_or(program)
+    };
+    let color = key("color", file.color, program.color);
+    let line = key("line", file.line, program.line);
+    let title = key("title", file.title, program.title);
+    Some(Tile { color, line, title }).filter(|tile| *tile != Tile::default())
+}
+
+/// What the lender of the lend `name` says in its file
+/// ([`lend::tile_path`]): read only when it is a plain file, so a FIFO or a
+/// device there never holds a listing (the security read, L3), and never
+/// past one byte more than [`TEXT_MOST`], so [`text`] still knows one too
+/// long.
+fn kept(dir: &Path, name: &LendName) -> Option<Vec<u8>> {
+    let (path, mut bytes) = (lend::tile_path(dir, name), Vec::new());
+    let plain = std::fs::metadata(&path).is_ok_and(|kept| kept.is_file());
+    let opened = plain.then(|| std::fs::File::open(&path));
+    let read = opened.map(|file| file?.take(TEXT_MOST as u64 + 1).read_to_end(&mut bytes));
+    tracing::debug!(target: "lend", lend = %name, plain, ?read, "tile: its lender's file, or why none: none there, not a plain file, or unreadable");
+    read?.ok().map(|_| bytes)
+}
+
+/// Each declared lend of `offered` wears its tile ([`worn`]): its lender's
+/// file over what its program says, each program asked at once, for at
+/// most [`ANSWER_WAIT`]. Called only by a route that draws tiles, on the
+/// lends it lists, after its own filter of what its asker may see (the
+/// security read, L5), so a program is never asked for an asker who
+/// can't see it, nor for a list that draws none.
+pub(crate) async fn wear(door: &Door, offered: impl IntoIterator<Item = &mut Offered>) {
+    let each = offered.into_iter().filter(|o| o.group.is_none()).map(|o| async move {
+        let asked = tokio::time::timeout(ANSWER_WAIT, said(door, o)).await;
+        let program = asked.unwrap_or(Err("it didn't answer in time"));
+        tracing::debug!(target: "lend", lend = %o.name, why = program.as_ref().err(), "tile: what its program says, or why none");
+        let file = kept(&door.data_dir, &o.name).and_then(|bytes| text(&bytes));
+        o.tile = worn(file, program.ok().and_then(|bytes| read(&bytes)));
+    });
+    n0_future::join_all(each).await;
+}
+
+/// What the program answering for `offered` says of its look, asked as
+/// nobody: a `GET /.well-known/svrngs-tile` with a `Host` alone, naming
+/// the address its approval names (the security read, N5), and no
+/// `x-svrngs-` header, so it learns nothing of who is looking. Its
+/// connection is checked as any use of the lend is ([`send_to`],
+/// [`bound::bound`]), so a held lend's program is never asked; a redirect
+/// isn't followed; only a 200 `text/plain` answer is read, and never past
+/// [`TEXT_MOST`]. A raw port's program, and one not running, isn't asked.
+async fn said(door: &Door, offered: &Offered) -> Result<Bytes, &'static str> {
+    let lend = lend::read(&door.data_dir, &offered.name).ok().flatten();
+    let lend = lend.filter(|_| offered.raw.is_none() && offered.answering == Some(true));
+    let lend = lend.ok_or("not asked: none declared, a raw port's, or not running")?;
+    let at = bound::reached(&lend).map_err(|_| "no address approved")?;
+    let asked = Request::get("/.well-known/svrngs-tile").header(header::HOST, at.to_string());
+    let asked = asked.body(Body::empty()).map_err(|_| "unasked")?;
+    let answer = send_to((door, &lend), asked).await;
+    let answer = answer.map_err(|_| "held, or it didn't answer")?;
+    let kind = answer.headers().get(header::CONTENT_TYPE).map(essence);
+    tracing::debug!(target: "lend", lend = %lend.name, status = %answer.status(), ?kind, "tile: its program answered");
+    if answer.status() != StatusCode::OK || kind.as_deref() != Some("text/plain") {
+        return Err("not a 200 text/plain answer");
+    }
+    let body = Limited::new(answer.into_body(), TEXT_MOST).collect().await;
+    Ok(body.map_err(|_| "past 1 KiB, or cut short")?.to_bytes())
 }
 
 #[cfg(test)]
