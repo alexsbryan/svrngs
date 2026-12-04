@@ -986,12 +986,10 @@ svrngs's, and a stop is asked only of a computer whose latest `ready`
 says its Give stops apps (Give 0.2.0; docs/APP_ACCESS_AND_STOP.md B).
 Every move and every takeover is a person's yes, and a keeper that
 comes back after another took over keeps its later state as a copy anyone
-may start instead, never merged. The fold, not only the page, holds a
-takeover of a keeper that runs to a keeper gone 15 minutes by the act's
-own time, a copy that did not start, or a copy as a computer had it, and
-lists such a copy only from the computer that kept it; once every computer
-that can keep in the group says in its `ready` that its Give reads by
-those rules, so every keeper reads the record alike. Any member whose computer has Podman and
+may start instead, never merged. The fold lists such a copy only from
+the computer that kept it, once every computer that can keep in the group
+says in its `ready` that its Give reads by that rule, so every keeper
+reads the record alike. Any member whose computer has Podman and
 Give's program may keep (the operator, 2026-10-26).
 
 **What runs as you is what your group brought, and each new version is your
