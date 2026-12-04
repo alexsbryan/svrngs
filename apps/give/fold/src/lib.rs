@@ -313,7 +313,7 @@ pub enum Refusal {
     },
     Missing {
         field: &'static str,
-        kind: &'static str,
+        kind: String,
     },
     /// The writer, or the computer a move names, never said it can keep.
     CannotKeep {
@@ -528,31 +528,35 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
     let act = text(&op["id"]).unwrap_or_default();
     let payload = &op["payload"];
     let app = text(&payload["app"]);
-    let refuse = |refusal| Refused {
+    let bare = |refusal| Refused {
         act: act.clone(),
-        app: app.clone(),
+        app: None,
         refusal,
     };
+    let refuse = |refusal| Refused {
+        app: app.clone(),
+        ..bare(refusal)
+    };
     if op["voided"] == true {
-        return Err(Refused {
-            app: None,
-            ..refuse(Refusal::Voided)
-        });
+        return Err(bare(Refusal::Voided));
     }
     if let Some(corrects) = text(&op["corrects"]) {
-        return Err(Refused {
-            app: None,
-            ..refuse(Refusal::Correction { corrects })
-        });
+        return Err(bare(Refusal::Correction { corrects }));
     }
     let (writer, kind) = (text(&op["actor"]).unwrap_or_default(), payload["kind"].as_str());
+    let at = op["ts_unix"].as_i64().unwrap_or_default();
+    let person = (
+        text(&op["person"]).unwrap_or_default(),
+        text(&op["person_key"]).unwrap_or_default(),
+    );
     let (how, kind) = match kind {
         Some("ready") => {
             let stops = payload["stops"] == true;
+            let (person, person_key) = person;
             let computer = Computer {
-                person: text(&op["person"]).unwrap_or_default(),
-                person_key: text(&op["person_key"]).unwrap_or_default(),
-                since: op["ts_unix"].as_i64().unwrap_or_default(),
+                person,
+                person_key,
+                since: at,
                 stops,
             };
             // The first says since when; the latest, what its program does.
@@ -562,32 +566,16 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             return Ok(());
         }
         Some("stop_asked") => {
-            let person = (
-                text(&op["person"]).unwrap_or_default(),
-                text(&op["person_key"]).unwrap_or_default(),
-            );
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return stop_asked(kept, (&act, at), payload, person).map_err(refuse);
         }
         Some(kind @ ("stop_begun" | "stop_failed" | "stopped")) => {
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return stop_said(kept, (&act, kind, at), payload, writer).map_err(refuse);
         }
         Some(kind @ ("offered" | "accepted" | "declined")) => {
-            let missing = Refusal::Missing {
-                field: "app",
-                kind: own(kind),
-            };
-            let app = text(&payload["app"]).ok_or_else(|| refuse(missing))?;
-            let person = (
-                text(&op["person"]).unwrap_or_default(),
-                text(&op["person_key"]).unwrap_or_default(),
-            );
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
+            let app = need(payload, "app", kind).map_err(refuse)?;
             return offer(kept, (&act, kind, at), (&app, payload), person).map_err(refuse);
         }
         Some(kind @ ("copied" | "failed")) => {
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return copied(kept, (&act, kind, at), payload, writer).map_err(refuse);
         }
         Some("started") => (How::Started, "started"),
@@ -595,23 +583,23 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         Some("taken") => (How::Taken, "taken"),
         other => {
             let kind = other.unwrap_or_default().to_string();
-            return Err(Refused {
-                app: None,
-                ..refuse(Refusal::NotGives { kind })
-            });
+            return Err(bare(Refusal::NotGives { kind }));
         }
     };
-    let needs = |field: &'static str| text(&payload[field]).ok_or_else(|| refuse(Refusal::Missing { field, kind }));
+    let needs = |field: &'static str| {
+        text(&payload[field]).ok_or_else(|| {
+            refuse(Refusal::Missing {
+                field,
+                kind: kind.into(),
+            })
+        })
+    };
     let app = needs("app")?;
     let card = needs("card")?;
     let over = text(&payload["over"]);
-    let from = match how {
-        How::Started => None,
-        How::Moved | How::Taken => Some(needs("from")?),
-    };
-    let sum = match how {
-        How::Moved | How::Taken => Some(needs("sum")?),
-        How::Started => None,
+    let (from, sum) = match how {
+        How::Started => (None, None),
+        How::Moved | How::Taken => (Some(needs("from")?), Some(needs("sum")?)),
     };
     let now = kept.apps.get(&app);
     if now.map(|k| &k.act) != over.as_ref() {
@@ -650,7 +638,6 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         (to, agreed) = (yes.to.clone(), yes.agreed);
     }
     let computer = (kept.can_keep.get(&to)).ok_or_else(|| refuse(Refusal::CannotKeep { computer: to.clone() }))?;
-    let since = op["ts_unix"].as_i64().unwrap_or_default();
     if let (How::Moved, Some(now)) = (how, now) {
         // The keeper's last copy, which the next keeper starts from.
         let copy = Copy {
@@ -661,7 +648,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             from: from.clone().unwrap_or_default(),
             sum: sum.clone().unwrap_or_default(),
             card: card.clone(),
-            since,
+            since: at,
             had: false,
             failed: false,
         };
@@ -677,9 +664,9 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         sum,
         card,
         agreed,
-        since,
+        since: at,
         offer: None,
-        answered: since,
+        answered: at,
         failed: None,
         state: State::Running,
     };
@@ -690,11 +677,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
 /// A `copied` or a `failed` of an app, folded: `act` being the act's id,
 /// kind and time, and `writer` the computer that wrote it.
 fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, writer: String) -> Result<(), Refusal> {
-    let kind: &'static str = if kind == "copied" { "copied" } else { "failed" };
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let (app, over) = (text("app")?, text("over")?);
     let Some(keeping) = kept.apps.get_mut(&app) else {
         return Err(Refusal::Stale {
@@ -749,13 +732,12 @@ fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, 
     Ok(())
 }
 
-/// An offer's kind, as a refusal names it.
-fn own(kind: &str) -> &'static str {
-    match kind {
-        "offered" => "offered",
-        "accepted" => "accepted",
-        _ => "declined",
-    }
+/// `field` of `payload`, which an act of `kind` needs.
+fn need(payload: &Value, field: &'static str, kind: &str) -> Result<String, Refusal> {
+    payload[field].as_str().map(String::from).ok_or(Refusal::Missing {
+        field,
+        kind: kind.into(),
+    })
 }
 
 /// An offer of `app`, or an answer to one, folded into its keeping: `act`
@@ -769,10 +751,7 @@ fn offer(
     (app, payload): (&str, &Value),
     (writer, writer_key): (String, String),
 ) -> Result<(), Refusal> {
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind: own(kind) };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let Some(keeping) = kept.apps.get_mut(app) else {
         let over = text(if kind == "offered" { "over" } else { "offer" }).ok();
         return Err(Refusal::Stale { kept: None, over });
@@ -838,25 +817,9 @@ fn stop_asked(
     payload: &Value,
     (writer, writer_key): (String, String),
 ) -> Result<(), Refusal> {
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing {
-            field,
-            kind: "stop_asked",
-        };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, "stop_asked");
     let (app, over) = (text("app")?, text("over")?);
-    let Kept { apps, can_keep, .. } = kept;
-    let Some(keeping) = apps.get_mut(&app) else {
-        return Err(Refusal::Stale {
-            kept: None,
-            over: Some(over),
-        });
-    };
-    if over != keeping.act {
-        let kept = Some(keeping.act.clone());
-        return Err(Refusal::Stale { kept, over: Some(over) });
-    }
+    let keeping = follows(&mut kept.apps, &app, over)?;
     if writer_key != keeping.person_key {
         let keeper = keeping.person.clone();
         return Err(Refusal::NotYoursToStop { writer, keeper });
@@ -867,7 +830,7 @@ fn stop_asked(
     if let Some(yes) = keeping.offer.as_ref().filter(|o| o.answer == Answer::Yes) {
         return Err(Refusal::Moving { offer: yes.act.clone() });
     }
-    if !can_keep.get(&keeping.keeper).is_some_and(|c| c.stops) {
+    if !kept.can_keep.get(&keeping.keeper).is_some_and(|c| c.stops) {
         let computer = keeping.keeper.clone();
         return Err(Refusal::OldProgram { computer });
     }
@@ -894,27 +857,10 @@ fn stop_said(
     payload: &Value,
     writer: String,
 ) -> Result<(), Refusal> {
-    let kind: &'static str = match kind {
-        "stop_begun" => "stop_begun",
-        "stop_failed" => "stop_failed",
-        _ => "stopped",
-    };
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let (app, over, names) = (text("app")?, text("over")?, text("stop")?);
     let Kept { apps, copies, .. } = kept;
-    let Some(keeping) = apps.get_mut(&app) else {
-        return Err(Refusal::Stale {
-            kept: None,
-            over: Some(over),
-        });
-    };
-    if over != keeping.act {
-        let kept = Some(keeping.act.clone());
-        return Err(Refusal::Stale { kept, over: Some(over) });
-    }
+    let keeping = follows(apps, &app, over)?;
     if writer != keeping.keeper {
         let keeper = keeping.keeper.clone();
         return Err(Refusal::NotTheKeeper { writer, keeper });
@@ -962,6 +908,17 @@ fn stop_said(
         }
     }
     Ok(())
+}
+
+/// The keeping of `app` that an act following `over` follows, or why it is stale.
+fn follows<'a>(apps: &'a mut BTreeMap<String, Keeping>, app: &str, over: String) -> Result<&'a mut Keeping, Refusal> {
+    match apps.get_mut(app) {
+        Some(keeping) if keeping.act == over => Ok(keeping),
+        keeping => Err(Refusal::Stale {
+            kept: keeping.map(|k| k.act.clone()),
+            over: Some(over),
+        }),
+    }
 }
 
 impl Kept {
