@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 # The binaries that build the phone's site (harness.rs `site`).
 SITE = {"browser", "conformance", "join_page", "pages", "scenes"}
-EVERY = {"app laws", "clippy", "page integration", "tests", "typed lint", "types", "upgrade", "web rustfmt and clippy"}
+EVERY = {"app laws", "canon's page", "clippy", "doc bundle", "page integration", "phone dialer", "phone tunnel", "tests", "typed lint", "types", "upgrade",
+         "web rustfmt and clippy"}
 
 
 def plan(*files):
@@ -46,7 +47,7 @@ class Plans(unittest.TestCase):
 
     def test_core_reaches_its_dependents_and_the_wasm(self):
         steps, tests = plan("crates/svrngs-core/src/pass.rs")
-        self.assertEqual(steps, {"web rustfmt and clippy", "clippy", "tests", "upgrade"})
+        self.assertEqual(steps, {"web rustfmt and clippy", "clippy", "tests", "upgrade", "phone tunnel"})
         self.assertTrue(tests.startswith("-p svrngs -p svrngs-core -p svrngs-db -p svrngs-node -p svrngs-runtime --lib --bins --test"))
         self.assertLessEqual(SITE | {"canaries", "scale", "carried"}, binaries(tests))
 
@@ -70,6 +71,17 @@ class Plans(unittest.TestCase):
         self.assertEqual(plan("crates/svrngs/tests/scenes/main.rs"), ({"tests", "clippy"}, "-p svrngs --test scenes"))
         self.assertEqual(plan("crates/svrngs-node/tests/carried.rs"), ({"tests", "clippy"}, "-p svrngs-node --test carried"))
         self.assertEqual(plan("crates/svrngs-node/tests/seek_judgment.rs"), ({"tests", "clippy"}, "-p svrngs-node --test seek_judgment"))
+
+    # A crate or a package of its own reaches the step that builds it, by its
+    # folder, and the tunnel's by svrngs-node, which it builds on. Planted,
+    # watched failing: the folder left to demo/runs/'s cheap steps.
+    def test_a_crate_of_its_own_reaches_the_step_that_builds_it(self):
+        self.assertEqual(plan("demo/runs/phone-tunnel/2026-10-26/tunnel/src/lib.rs")[0], {"phone tunnel", "clippy"})
+        self.assertEqual(plan("demo/runs/phone-replica/2026-10-27/dialer/Cargo.lock")[0], {"phone dialer"})
+        self.assertIn("doc bundle", plan("apps/doc/bundle/entry.js")[0])
+        self.assertIn("canon's page", plan("apps/canon/build/src/lib.rs")[0])
+        self.assertIn("phone tunnel", plan("crates/svrngs-node/src/node.rs")[0])
+        self.assertNotIn("phone tunnel", plan("crates/svrngs/src/main.rs")[0])
 
     def test_what_the_cheap_steps_alone_read_reaches_no_slow_one(self):
         self.assertEqual(plan("docs/DESIGN.md", "scripts/lean_check.py"), (set(), ""))

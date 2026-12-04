@@ -15,6 +15,8 @@ HEAD left its upstream) and every untracked one. A file reaches:
 - a driver in web/tests: each binary naming it, or naming a driver that
   imports it, statically or by a literal `import()`; a driver with any other
   `import()` is taken to import everything;
+- a file in the folder of a script a step runs by `sh`, or of a manifest it
+  names: that step; a crate such a manifest names by its path: that step;
 - any other file: each binary whose sources, and each step whose command,
   name it; docs/, ralph/ and demo/runs/ and *.md the cheap steps alone read.
 
@@ -73,7 +75,10 @@ def main(base, given=None):
             body = "".join(text(f) for f in [Path(t["src_path"]), *own.glob("**/*"), *shared])
             bins[(p["name"], t["name"])] = (own.relative_to(ROOT).as_posix(), body, t["test"])
     check = (ROOT / "scripts/check.sh").read_text()
-    steps = dict(re.findall(STEP,check[check.index('"${1:-}" = --fast'):], re.M))  # the slow ones
+    steps = dict(re.findall(STEP, check[check.index('"${1:-}" = --fast'):], re.M))  # the slow ones
+    # The folder of each script a step runs by `sh` and each manifest it names
+    # (`--manifest-path`): a crate or a package built there, of its own.
+    homes = [(s, d) for s, cmd in steps.items() for d in re.findall(r"(?:\b(?:ba)?sh |--manifest-path )([\w.-]+(?:/[\w.-]+)*)/[\w.-]+", cmd)]
     wasm = {f"web/{p}".replace("web/../", "") for p in re.findall(r'path = "([^"]+)"', text(ROOT / "web/Cargo.toml"))}
     wasm |= {f"web/src/{p}".replace("web/src/../../", "") for f in (ROOT / "web/src").glob("*.rs") for p in re.findall(r'#\[path = "([^"]+)"\]', text(f))}
     # What the pages' types check (scripts/types.mjs): the two jsconfigs' includes.
@@ -124,6 +129,7 @@ def main(base, given=None):
         if f in EVERYTHING or f.startswith(".cargo/"):
             reach([*bins, *steps], f, "reaches every step")
             break
+        reach({s for s, d in homes if f.startswith(d + "/")}, f, "in the folder it builds")
         if f in catalogs["unit"] or f.startswith(QUIET) or (f.endswith(".md") and not f.startswith("apps/")):
             continue
         if crate and f.startswith(home[crate] + "/tests/"):
@@ -162,6 +168,9 @@ def main(base, given=None):
         crates |= more
     for c in sorted(crates):
         reach([b for b in bins if b[0] == c], home[c], "its crate, or one it depends on")
+    for s, d in homes:  # a crate its manifest names by path
+        on = {(ROOT / d / p).resolve() for p in re.findall(r'path = "([^"]+)"', text(ROOT / d / "Cargo.toml"))}
+        reach([s] if any(ROOT / home[c] in on for c in crates) else [], d, "a crate it builds on")
     for f in (f for f in sorted(files) if any(fnmatch.fnmatch(f, g) for g in typed)):
         reach(["types", "typed lint"], f, "the pages' types")
     if any(f.endswith(".rs") or f.endswith("Cargo.toml") for f in files):

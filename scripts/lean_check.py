@@ -21,7 +21,7 @@
    (any node_modules/), demo/runs/ and the pictures' generators
    (docs/diagrams/src/, docs/brand/src/) apart. A recorded run's driver is what ran,
    kept byte for byte so its data reads against it (ralph/REVIEW_FINDINGS.md
-   #61); code elsewhere under demo/ counts.
+   #61; the phone tunnel's apart, DESIGN §5); code elsewhere under demo/ counts.
 """
 import ast
 import json

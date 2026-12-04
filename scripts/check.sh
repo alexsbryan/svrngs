@@ -209,6 +209,18 @@ step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- -
 ! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 5 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not five RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
+# The other crates and the package that are workspaces of their own, which
+# nothing else builds, each in a target of its own under target/: a target
+# two checkouts share runs the first one's binaries. The phone spikes'
+# crates, the tunnel's built against svrngs-node as it is (e1ce2353); House
+# rules' wrapper of canon-core, held to rustfmt and clippy for its wasm
+# against canon at its pin (apps/canon/build.sh, its target/canon/); and
+# Doc's bundle, built apart from its pins and held to the bytes vendored
+# (apps/doc/bundle/build.sh).
+step "phone tunnel" env CARGO_TARGET_DIR=target/phone-tunnel cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-tunnel/2026-10-26/tunnel/Cargo.toml
+step "phone dialer" env CARGO_TARGET_DIR=target/phone-dialer cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-replica/2026-10-27/dialer/Cargo.toml
+step "canon's page" bash apps/canon/build.sh --check
+step "doc bundle" sh apps/doc/bundle/build.sh --check
 # The page in a browser, by name: it builds the page, runs a relay
 # and a node on 127.0.0.1 and drives Playwright, each test in the engine
 # its page stands for, a computer's page in Chromium and a phone's in

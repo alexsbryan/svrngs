@@ -2830,7 +2830,12 @@ held where it could slip: no product code names `scripts/`, a release script
 finds others only from the root, and `scripts/release.sh build` takes every
 file of `scripts/` and `apps/` that neither ships nor makes the release out
 of the tree it builds, so a build that reaches one fails. A recorded run's
-driver is what ran, kept byte for byte so its data reads against it; a
+driver is what ran, kept byte for byte so its data reads against it, with
+one exception: the phone tunnel's crate
+(`demo/runs/phone-tunnel/2026-10-26/tunnel/`) builds on svrngs-node as it
+is, so it changes with it, held to build by the check's `phone tunnel`
+step. The phone dialer's crate beside it has no path into this tree and is
+kept as it ran, held to build by `phone dialer`. A
 helper a check runs lives outside `demo/runs/` (`web/tests/serve.mjs`,
 `web/tests/control.mjs`), and code elsewhere under `demo/` counts.
 `ARCHITECTURE.md` maps what exists and changes in the commit that changes
