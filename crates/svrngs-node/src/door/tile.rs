@@ -3,7 +3,9 @@
 //! index"; canon can-914cfff6861b), as data and never code. A color, by a
 //! name of the set look.css draws, as a stripe on the cell's edge; a line
 //! of at most 40 characters, quoted under its name; and a title of at most
-//! 32, said in place of the lend's name, svrngs still saying whose. No
+//! 32, said in its cell in place of the lend's name, svrngs still saying
+//! whose; everywhere svrngs speaks for itself it names the lend by its name
+//! and kind (home/question.js `named` and `cellNamed`). No
 //! time, history, sort or notification; a person has none, only a lend's
 //! cell does. No markup, style, script, address, image or font from anyone
 //! reaches a page: a color is a name the set holds, a line and a title

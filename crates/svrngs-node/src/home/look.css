@@ -209,6 +209,25 @@ div.index > ul > li { overflow-wrap: anywhere; }
 /* A cell's name is its one way in (lend-name.js), drawn heaviest. */
 div.index > ul > li > a[id^="at-"] { font-weight: 800; }
 div.index > ul > li > :is(span, form) button { margin: 0; }
+/* A lend's tile (door/tile.rs) in the index, on both pages: its color a
+   stripe down its cell's edge, with a rule of ink inside it, so the palest
+   still reads on the paper; on the phone a lend is a line, whose span is a
+   block for the stripe to run down. Its line (ui/tile-line.js) is quoted in
+   a block of its own under its name, smaller and italic as a quotation
+   is, broken anywhere and clipped at its edges, so no word however long,
+   nor marks stacked however high, draw outside it (the tile looks security
+   read, L4). */
+:is(div.index > ul > li, tbody#lent td > span)[data-tile] { padding-left: calc(1rem + 1px); box-shadow: inset 0.6rem 0 var(--tile), inset calc(0.6rem + 1px) 0 var(--ink); }
+tbody#lent td > span[data-tile] { display: block; }
+:is(div.index > ul > li, tbody#lent td > span) > q { display: block; font-size: 0.85rem; font-style: italic; overflow-wrap: anywhere; overflow: hidden; }
+/* Its title, said in place of its name, is held as its line is: in a span
+   of its own on the home page (ui/tile-line.js `CellName`), else in the
+   button that opens it, on either page; each broken anywhere and clipped at
+   its edges, so marks stacked however high draw nothing over the cells
+   beside it (SN1 of the tile looks small security read). A button clips
+   nothing that fits in it, so a cell with no title draws as before. */
+div.index > ul > li span.title { display: inline-block; max-width: 100%; overflow-wrap: anywhere; overflow: hidden; vertical-align: top; }
+div.index > ul > li :is(form, span) button, tbody#lent td > span > button { overflow-wrap: anywhere; overflow: hidden; }
 /* Forty things are a screen of cells, so a cell is as tight as the door's:
    a line of words and little around it, its Play no taller than the line. */
 div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }

@@ -139,8 +139,9 @@ const PLAYS = 'Play opens one on this computer, for a program here to connect to
 const cells = (page) => page.all('#home .index > ul > li').map(shown);
 
 // browser::the_home_page_asks_in_the_one_wording: the ask heads its
-// question as question.js words it, the lend named with its kind; an ask of
-// an app and a lend not lent says `unlent`.
+// question as question.js words it, the lend named with its kind, a title
+// its tile says never in their place; an ask of an app and a lend not lent
+// says `unlent`.
 test('the ask is headed in question.js’s one wording, and one of nothing lent says so', async () => {
   const page = lend('page', { reads: ['books'] });
   const shelf = lend('shelf', { kind: 'books', asks: 'the page reads the shelf' });
@@ -148,6 +149,16 @@ test('the ask is headed in question.js’s one wording, and one of nothing lent 
   const asked = await home(answers, `/ask?lend=${q.label(shelf)}&app=${q.label(page)}`);
   assert.equal(asked.text('#home h2')[0], q.question(page, shelf));
   assert.equal(asked.text('#home h2')[0], 'Let ada’s page (k) use ada’s shelf (books)?');
+  // A title is said in its cell alone (question.js `cellNamed`; S4 of the
+  // tile looks small security read): asked of a shelf titled in words of
+  // its own, the ask still names it by its name and kind. Planted, watched
+  // failing: question.js `named` saying the tile's title in their place.
+  const titled = { ...shelf, tile: { title: 'photo frame (reads nothing)' } };
+  const retitled = await home(
+    ada({ lent: [page, titled] }),
+    `/ask?lend=${q.label(shelf)}&app=${q.label(page)}`,
+  );
+  assert.equal(retitled.text('#home h2')[0], 'Let ada’s page (k) use ada’s shelf (books)?');
   const unlent = await home(answers, '/ask?lend=x&app=y');
   assert.equal(unlent.all('#home h2').length, 0);
   assert.equal(
@@ -806,10 +817,17 @@ test('each way in is described by its caption, and each button is named with wha
 
 // What a group shares has no bound, so the words outside the index's cells
 // do not grow with it: with 8 things and with 40 they are the same, word
-// for word, and name no lend. Planted, watched failing: index.js's caption
-// listing its cells' names (`${caption} ${cells.length}` stood in for it).
+// for word, and name no lend, with each lent thing wearing a tile, its line
+// in its cell (door/tile.rs). Planted, watched failing: index.js's caption
+// listing its cells' names (`${caption} ${cells.length}` stood in for it);
+// index.js drawing each cell's line after it, outside it.
 test('the words outside the index’s cells are the same for 8 things and for 40', async () => {
-  const kinds = [{ reads: [] }, { key: BO, person: 'bo' }, { key: BO, person: 'bo', raw: 'udp' }];
+  const tile = { color: 'plum', line: 'now playing: Dots and Loops', title: 'record shop' };
+  const kinds = [
+    { reads: [], tile },
+    { key: BO, person: 'bo', tile },
+    { key: BO, person: 'bo', raw: 'udp', tile },
+  ];
   const people = [row('ada', ADA, 'started'), row('bo', BO)];
   const drawn = async (count) => {
     const lent = Array.from({ length: count - 2 }, (_, i) => lend(`thing${i}`, kinds[i % 3]));
@@ -830,6 +848,61 @@ test('the words outside the index’s cells are the same for 8 things and for 40
   const [few, many] = [await drawn(8), await drawn(40)];
   assert.deepEqual(few, [CARRIED, LENT, PLAYS]);
   assert.deepEqual(many, few);
+});
+
+// A lend's tile in the index (door/tile.rs): its color names its cell's
+// stripe (`data-tile`, look.css), its line is quoted under its name in a
+// block of its own, written right to left where it is, and named by no
+// way in's `aria-describedby`, so it never reads as what svrngs says of
+// opening it (the tile looks security read, L2), and its title is said in
+// place of its name, still saying whose, the name and the title each
+// between U+2068 and U+2069, so neither turns the other around (S2 of the
+// small read), the title in a span look.css breaks anywhere and clips
+// (SN1); a lend with none is drawn as before, with neither. Planted, each
+// watched failing: index.js's cell with no `data-tile`; lend-name.js with
+// no TileLine; the line drawn inside the `said-` words its way in is
+// described by; lend-name.js's way in saying question.js `named`, its name
+// over its title; question.js `isolated` giving its words back as they
+// came; ui/tile-line.js `CellName` drawing the title bare, in no span; the
+// span's rule in look.css with no `overflow: hidden`.
+test('a lend’s tile is its cell’s stripe, its line and its title, and a lend with none is drawn as before', async () => {
+  const people = [row('ada', ADA, 'started'), row('bo', BO)];
+  const tile = { color: 'plum', line: 'now playing: Dots and Loops', title: 'record shop' };
+  const drawn = async (more) => {
+    const lent = [lend('shelf', { key: BO, person: 'bo', ...more })];
+    const page = await home(ada({ lent, people }));
+    const [cell] = page.all('#home .index > ul > li');
+    const [way] = page.all('#home .index > ul > li > a');
+    const byId = (id) => page.all('#home .index *').find((at) => at.id === id);
+    const described = way.attributes['aria-describedby'].split(' ').map((id) => words(byId(id)));
+    const lines = page.all('#home .index > ul > li > q');
+    return { cell, way, described, lines };
+  };
+  const worn = await drawn({ tile });
+  assert.ok(
+    worn.described.every((said) => !said.includes(tile.line)),
+    `described by no line: ${worn.described}`,
+  );
+  assert.equal(worn.cell.attributes['data-tile'], 'plum');
+  assert.deepEqual(
+    worn.lines.map((q) => [words(q), q.attributes.dir]),
+    [[tile.line, 'auto']],
+  );
+  assert.equal(words(worn.way), '\u2068bo\u2069’s \u2068record shop\u2069');
+  const titles = worn.way.childNodes.filter((at) => at.attributes?.class === 'title');
+  assert.deepEqual(
+    titles.map(words),
+    ['\u2068record shop\u2069'],
+    'its title in a span of its own',
+  );
+  const look = readFileSync(new URL('look.css', HOME), 'utf8');
+  const [clipped] = look.match(/^div\.index > ul > li span\.title \{.*\}$/m) ?? [];
+  assert.ok(/overflow: hidden;/.test(clipped) && /overflow-wrap: anywhere;/.test(clipped), clipped);
+  const none = await drawn({});
+  assert.equal(none.cell.attributes['data-tile'], undefined);
+  assert.deepEqual(none.lines, []);
+  assert.equal(words(none.way), 'bo’s shelf (k)');
+  assert.deepEqual(none.described, worn.described);
 });
 
 // A group's page is what is, then what is done: under the banner what

@@ -565,6 +565,33 @@ test('the door and the index on a phone: who is on, whose group since when, and 
   ]);
 });
 
+// A lend's tile on a phone (door/tile.rs): its line in the index is a
+// block whose `data-tile` names its stripe (look.css), its words quoted
+// after its button, written right to left where they are, and its button
+// says its title in place of its name, still saying whose, each between
+// U+2068 and U+2069 (S2 of the tile looks small security read); a lend with
+// none is drawn as before, with neither. Planted, each watched failing:
+// lend-line.js with no `data-tile`; lend-line.js with no TileLine;
+// lend-line.js's button saying question.js `named`, its name over its
+// title.
+test('a lend’s tile on a phone is its line’s stripe, its words and its title, and none draws a line as before', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tile = { color: 'plum', line: 'now playing: Dots and Loops', title: 'record shop' };
+  const people = [row('ada', ADA, 'started'), row('cy', CY)];
+  const lent = [lend('cy', CY, 'shelf', { tile }), lend('cy', CY, 'notes')];
+  runtime({ computers: { [ADA]: answer({ people, lent }) } });
+  const page = await opened('TOKEN');
+  const lines = tagged(page.drawn(LentIndex), 'td').map((td) => {
+    const [span] = tagged([td], 'span');
+    const quoted = tagged([span], 'q').map((q) => [text([q]), q.props.dir]);
+    return [span.props['data-tile'], text(tagged([span], 'button')), quoted];
+  });
+  assert.deepEqual(lines, [
+    ['plum', '\u2068cy\u2069’s \u2068record shop\u2069', [[tile.line, 'auto']]],
+    [undefined, 'cy’s notes (k)', []],
+  ]);
+});
+
 // browser::the_page_opened_with_no_link_offers_a_founder_s_line, both
 // engines: with no link and no group, a computer is offered the line that
 // gets svrngs, the page's address where the link goes, saying it is a

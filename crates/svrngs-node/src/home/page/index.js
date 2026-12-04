@@ -91,7 +91,8 @@ const says = (lend, group, me) => {
 function Grid({ caption, lent, by, ...props }) {
   const id = caption ? by : undefined;
   const cells = lent.map(
-    (lend) => html`<li key=${lend.origin}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
+    (lend) =>
+      html`<li key=${lend.origin} data-tile=${lend.tile?.color}><${LendName} l=${lend} by=${id} ...${props} /></li>`,
   );
   return html`${caption && html`<p id=${by}>${caption}</p>`}<ul role="list" aria-labelledby=${id}>${cells}</ul>`;
 }
