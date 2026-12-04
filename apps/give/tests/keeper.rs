@@ -357,6 +357,28 @@ fn a_keeper_keeps_only_what_the_record_names_it_for() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Podman as root keeps nothing for a group: the keeper does not say this
+/// computer can keep, so nothing is started there, and says why with how
+/// to make it rootless. Rootless again, it says it can keep.
+#[test]
+fn a_computer_whose_podman_runs_as_root_does_not_say_it_can_keep() {
+    let root = root("rootful");
+    let record = Arc::new(fake::Record::default());
+    let mut cy = Computer::new(&record, CY, &root);
+    cy.podman.rootful(true);
+    let ((), traced) = fake::traced(|| cy.round(T0));
+    assert!(record.of("ready", "a1").is_empty(), "no ready from Podman as root");
+    assert!(traced.contains("keep: not ready, so not said"), "{traced}");
+    assert!(
+        traced.contains("Run it as your own user, not as root or with sudo."),
+        "{traced}"
+    );
+    cy.podman.rootful(false);
+    cy.round(T0 + ROUND.as_secs());
+    assert_eq!(record.of("ready", "a1").len(), 1, "rootless, it says it can keep");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Asked to stop, the keeper stops cleanly: it unlends what it keeps, copies
 /// its state to the group a last time, and stops it.
 #[test]

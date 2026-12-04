@@ -33,8 +33,17 @@ pub enum RunError {
     Name(String),
     #[error("{0} runs a program installed on this computer: svrngs-keeper keeps it here, and give cannot run it")]
     Native(String),
-    #[error("Podman here runs as root; give keeps apps only in rootless Podman")]
+    /// Podman runs as root on this computer, or in its machine on a Mac
+    /// (`RootfulMachine`): nothing is started, copied or restored there
+    /// ([`rootless`]).
+    #[error(
+        "Podman runs as root here, and apps are kept only in rootless Podman. Run it as your own user, not as root or with sudo."
+    )]
     Rootful,
+    #[error(
+        "Podman's machine runs as root, and apps are kept only in rootless Podman. Make it rootless: podman machine stop, then podman machine set --rootful=false, then podman machine start."
+    )]
+    RootfulMachine,
     #[error("the pod named {0} does not belong to this setup; it was left alone")]
     ForeignPod(String),
     #[error("Podman did not return an object ID: {0}")]
@@ -359,8 +368,10 @@ impl<'a> App<'a> {
             return Err(RunError::Native(self.card.title.clone()));
         }
         let (name, door) = (self.name.as_str(), self.card.door);
-        // Before anything is made: rules that cannot be read start nothing.
+        // Before anything is made: rules that cannot be read start nothing,
+        // and neither does Podman as root.
         let rules = self.rules()?;
+        rootless(self.podman)?;
         for v in &self.card.volumes {
             let v = self.volume(v);
             if !self.podman.answers(&["volume", "exists", &v])? {
@@ -589,7 +600,7 @@ impl<'a> App<'a> {
     /// volumes, so they are copied with no pause.
     #[expect(clippy::disallowed_methods, reason = "a snapshot times its pause")]
     pub fn snapshot_at(&self, into: &Path, stamp: fn() -> u128) -> Result<Snapshot, RunError> {
-        let shell = self.storage_shell()?;
+        let shell = rootless(self.podman)?;
         let stamp = stamp();
         let partial = into.join(format!(".{stamp}.partial"));
         std::fs::create_dir_all(&partial).map_err(|e| file(&partial, e))?;
@@ -635,24 +646,6 @@ impl<'a> App<'a> {
         std::fs::rename(&partial, &dir).map_err(|e| file(&dir, e))?;
         tracing::debug!(app = name, dir = %dir.display(), "snapshot written");
         Ok(Snapshot { dir, copies, paused })
-    }
-
-    /// How a command runs as podman does in its storage, where the volumes
-    /// are: `podman unshare` here, or inside podman's machine on a Mac.
-    fn storage_shell(&self) -> Result<Vec<&'static str>, RunError> {
-        let info = self.podman.run(&[
-            "info",
-            "--format",
-            "{{.Host.ServiceIsRemote}} {{.Host.Security.Rootless}}",
-        ])?;
-        match info.as_str() {
-            "false true" => Ok(vec!["unshare"]),
-            "true true" => Ok(vec!["machine", "ssh", "--", "podman", "unshare"]),
-            _ => {
-                tracing::debug!(info, "refused: podman runs as root");
-                Err(RunError::Rootful)
-            }
-        }
     }
 
     fn mountpoint(&self, volume: &str) -> Result<String, RunError> {
@@ -781,7 +774,7 @@ impl<'a> App<'a> {
                 runs: self.card.version.clone(),
             });
         }
-        let shell = self.storage_shell()?;
+        let shell = rootless(self.podman)?;
         for v in &self.card.state {
             let (tar, root) = (snapshot.join(format!("{v}.tar")), snapshot.join(format!("{v}.root")));
             let owner = std::fs::read_to_string(&root).map_err(|e| file(&root, e))?;
@@ -820,7 +813,7 @@ impl<'a> App<'a> {
     /// Where the state volumes differ from a snapshot, file by file: what
     /// each holds, its owner, mode and bytes. Empty when they match.
     pub fn differs(&self, snapshot: &Path, scratch: &Path) -> Result<Vec<String>, RunError> {
-        let (shell, mut out) = (self.storage_shell()?, Vec::new());
+        let (shell, mut out) = (rootless(self.podman)?, Vec::new());
         for v in &self.card.state {
             let at = snapshot.join(format!("{v}.root"));
             let was = std::fs::read_to_string(&at).map_err(|e| file(&at, e))?;
@@ -865,6 +858,30 @@ impl<'a> App<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// How a command runs as podman does in its storage, where the volumes
+/// are: `podman unshare` here, or inside podman's machine on a Mac. Podman
+/// as root is refused: the one judge of it, for a start, a snapshot, a
+/// restore, Give's `ready` and Keeper's service alike.
+pub fn rootless(podman: &Podman) -> Result<Vec<&'static str>, RunError> {
+    let info = podman.run(&[
+        "info",
+        "--format",
+        "{{.Host.ServiceIsRemote}} {{.Host.Security.Rootless}}",
+    ])?;
+    match info.as_str() {
+        "false true" => Ok(vec!["unshare"]),
+        "true true" => Ok(vec!["machine", "ssh", "--", "podman", "unshare"]),
+        _ => {
+            tracing::debug!(info, "refused: podman runs as root");
+            Err(if info.starts_with("true") {
+                RunError::RootfulMachine
+            } else {
+                RunError::Rootful
+            })
+        }
     }
 }
 

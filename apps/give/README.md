@@ -53,8 +53,9 @@ start it and say to turn it on.
 
 ## Keeping an app
 
-A computer keeps apps for its groups when it has Podman and runs Give's
-program beside svrngs. svrngs's own line gets the program with `--give`,
+A computer keeps apps for its groups when it has rootless Podman and runs
+Give's program beside svrngs. Where Podman runs as root, `give keep` says
+so and how to make it rootless, and starts nothing. svrngs's own line gets the program with `--give`,
 and it is the line Give's page gives a computer that can't keep yet, from
 the page your group's links are on, ours where it keeps none:
 

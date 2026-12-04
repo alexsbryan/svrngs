@@ -466,7 +466,12 @@ impl Keeper {
                     Ok(()) => println!("This computer can keep apps for {group} now."),
                     Err(why) => eprintln!("give: could not say so in {group}: {why}"),
                 },
-                Err(why) => tracing::debug!(group, %why, "keep: not ready, so not said"),
+                Err(why) => {
+                    tracing::debug!(group, %why, "keep: not ready, so not said");
+                    if self.told.insert(format!("ready {why}")) {
+                        eprintln!("give: this computer can't keep apps yet. {why}");
+                    }
+                }
             },
             Step::Refuse { group, app, why } => tracing::debug!(group, app, why, "keep: refused"),
             Step::Wait { group, app, act } => {
@@ -563,11 +568,10 @@ impl Keeper {
         }
     }
 
-    /// Whether this computer can keep: podman answers, rootless.
-    fn ready(&self) -> Result<(), crate::podman::PodmanError> {
-        self.podman
-            .run(&["info", "--format", "{{.Host.Security.Rootless}}"])
-            .map(drop)
+    /// Whether this computer can keep: podman answers, rootless
+    /// ([`crate::runtime::rootless`], whose refusal says how to make it so).
+    fn ready(&self) -> Result<(), RunError> {
+        crate::runtime::rootless(&self.podman).map(drop)
     }
 
     fn name(&self, app: &str) -> Result<Name, RunError> {
