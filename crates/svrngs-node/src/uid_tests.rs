@@ -803,7 +803,7 @@ fn a_mac_s_tcp_sockets_are_read_in_this_boot() {
 /// busybox; the containers it runs are removed.
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "runs Podman containers: run on a Mac by hand"]
+#[ignore = "run by name by scripts/check.sh: podman forwarder, on a Mac with Podman's machine running"]
 fn a_new_container_behind_podman_s_forwarder_is_held() {
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();

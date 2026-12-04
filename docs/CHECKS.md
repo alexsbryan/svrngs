@@ -21,6 +21,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | First group, first lend, update and keep using both | `sh crates/svrngs/tests/upgrade/gate.sh` (check.sh `upgrade`) | Fresh profiles on this build; then the previous tagged release updates to this build while a friend stays on the old one. Real home pages, each journey in Chromium and in WebKit as Desktop Safari (journey.rs `in_both_engines!`), two computers at a local relay, signed download, simulated login service; also retains the V1.13.3 CLI-to-Keeper migration |
 | Run, Keep it running, Share and Linux renewal, Keeper's rules | `keeper e2e` in `scripts/check.sh` | `svrngs-gate` (rebuild from `scripts/gate/Containerfile`), each case in a private systemd user manager with the cgroup's controllers handed on: two real WebKit scenes, a real systemd restart/cgroup test, two listeners in systemd scopes, and `apps/svrngs-keeper/tests/host.sh`, a kept unit restarted after `kill -9`, a start owed made by `refresh`, and its rules read back from systemd and from the kernel's cgroup files. Each exact selection must pass once. |
 | Another account, ::1 off, curl and Node, a real model's embeddings and the club on it | `linux host` in `scripts/check.sh` | `svrngs-gate`: a uid of the gate user's range in /etc/subuid (`unshare --map-auto`), a network namespace of the test's own, curl and Node on `PATH`, llama-server and its model. Each named test must pass once; one whose model is missing is never-ran. |
+| A new container behind a Mac's Podman forwarder, held | `podman forwarder` in `scripts/check.sh` | A Mac with Podman's machine running, and busybox, which Podman pulls; could-not-judge on Linux and on a Mac with no machine running. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
@@ -53,6 +54,12 @@ sockets and a network namespace, which are Linux's: on a Mac each is said
 Linux outside the gate image each is never-ran. A test only the gate
 image can run is `#[ignore]`d with the reason "run by name by
 scripts/check.sh: <step>, in the gate image", and that step's line names it.
+`podman forwarder` judges gvproxy, which only a Mac's Podman puts in front
+of a container: on Linux, the gate image's included, it is
+`could-not-judge`, and a Mac with Podman's machine running judges it; on a
+Mac with none running it is `could-not-judge` with the fix, `podman
+machine start`. Since a release needs every step judged on one system or
+the other (`verdicts.py judge`), its Mac's run is one with the machine up.
 The model's tests want llama-server on `PATH` and `SVRNGS_CLUB_MODEL`
 naming the model: set once for a computer in `.cargo/local.toml`, which
 git ignores (`.cargo/config.toml` says how); without them they are
@@ -201,6 +208,9 @@ passed. A step that runs a script in a test binary's own folder (`upgrade`,
 never folded, since `tests` would run the binary without what its script
 sets up. All of the upgrade tests need those seams, so its script reports
 them could-not-judge in the touched tier without launching the browser.
+`podman forwarder` runs its one test by name with no `--test`, so it is
+never folded either, and says it could-not-judge there before asking
+Podman anything.
 Not nextest (no dependency here), nor a binary per kind (moves tests).
 It shares `target/` with the gate, so either warms the other; its own would
 start cold and double the disk.

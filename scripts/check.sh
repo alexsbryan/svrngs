@@ -59,7 +59,11 @@ failed=0
 # passed in 48 s, and 88 s with svrngs-node built again; its `-p` builds
 # after the workspace's tests were built took 98 s that day (svrngs 60 s,
 # svrngs-node 25 s, give 9 s, carried 4 s), so 140.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+# `podman forwarder`, new on 2026-12-04, is a guess until a gate's runs set
+# it: svrngs-node's lib tests built after the workspace's, about 25 s as
+# linux host's were, then busybox pulled the first time and two containers
+# each waited on up to 10 s, about 60 s; twice that for a colder build, 120.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -247,6 +251,14 @@ step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test brow
 # namespace whose ::1 is off, curl and Node on PATH, and llama-server with
 # its model (scripts/gate/Containerfile).
 step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p give --test record give_sends_another_account_s_program_at_svrngs_s_address_none_of_the_token -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
+# What only a Mac's Podman holds, by name: a new container behind gvproxy,
+# the one forwarder a Mac's Podman puts in front of every published port, is
+# held (uid_tests.rs). Its containers are busybox's, on a free port, removed
+# as it ends. On Linux no gvproxy stands in front of a container, and on a
+# Mac with no Podman machine running nothing does: each is could-not-judge,
+# with why and the fix, and so is the touched tier's, which runs no fragile
+# test (SVRNGS_RUN). A name that runs no test is never-ran.
+step "podman forwarder" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "Podman'\''s gvproxy forwarder is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no container is behind gvproxy: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture uid::tests::a_new_container_behind_podman_s_forwarder_is_held 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be uid_tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
 # The pages' types (jsconfig.json, and the service workers' in
 # jsconfig.workers.json, by scripts/types.mjs), checked against the wasm
 # glue's declaration built here, target/web/site/wasm/: the browser step
