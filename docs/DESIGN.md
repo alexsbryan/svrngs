@@ -987,7 +987,8 @@ says its Give stops apps (Give 0.2.0; docs/APP_ACCESS_AND_STOP.md B).
 Every move and every takeover is a person's yes, and a keeper that
 comes back after another took over keeps its later state as a copy anyone
 may start instead, never merged. The fold lists such a copy only from
-the computer that kept it, once every computer that can keep in the group
+the computer that kept it, and stands a takeover only from a copy it
+lists, once every computer that can keep in the group
 has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
 Any member whose computer has Podman and

@@ -24,7 +24,10 @@
 //! - `taken {app, card, over, from, sum, agreed?}`: the writer's computer
 //!   keeps it from the copy `from`, once its copy there sums to `sum`: the
 //!   keeper gone, a copy that did not start, or a copy as a computer had it
-//!   started instead. It is a person's yes, as every takeover is.
+//!   started instead. It is a person's yes, as every takeover is. Once
+//!   the record reads by [`RULES`] 1 (below), `from` is a copy the fold
+//!   lists for the app: standing, as a computer had it, or its last as it
+//!   stopped.
 //! - `copied {app, card, over, from, sum}`: the writer's computer took a
 //!   copy of the app's state, kept by the act `over`, into the group's
 //!   folder at `from`. Over the keeping that stands, it is the keeper's own
@@ -98,7 +101,8 @@ pub const GONE: u64 = 3 * EVERY;
 
 /// The rules this fold reads by, which a keeper program says in its
 /// `ready`: 1, a copy as a computer had it only from the computer that
-/// kept it so (`copied`, above).
+/// kept it so, and a takeover only from a copy listed (`copied`, `taken`,
+/// above).
 pub const RULES: u64 = 1;
 
 /// How an app came to its keeper.
@@ -407,6 +411,11 @@ pub enum Refusal {
         writer: String,
         over: String,
     },
+    /// A takeover from a copy the fold lists nowhere for the app: none
+    /// standing, none as a computer had it.
+    Unlisted {
+        from: String,
+    },
 }
 
 /// An act the fold refused, and why.
@@ -443,6 +452,7 @@ impl Refused {
             Refusal::NotThatStop { .. } => "not_that_stop",
             Refusal::UnknownStep { .. } => "unknown_step",
             Refusal::NeverKept { .. } => "never_kept",
+            Refusal::Unlisted { .. } => "unlisted",
         }
     }
 }
@@ -520,6 +530,7 @@ impl std::fmt::Display for Refused {
                 f,
                 "{act} is a copy of {app} as {writer} had it, and {writer} never kept it by {over}: only the computer that kept it so copies it as it had it"
             ),
+            Refusal::Unlisted { from } => write!(f, "{act} takes {app} over from {from}, a copy of it listed nowhere"),
         }
     }
 }
@@ -634,10 +645,10 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
     // A stopped app starts again only by a take from its last copy, on a
     // computer whose program says it stops apps; nothing follows a stop
     // pending but its computer's word on it.
+    let named = |c: &&Copy| (from.as_ref(), sum.as_ref(), &card) == (Some(&c.from), Some(&c.sum), &c.card);
     match now.map(|k| &k.state) {
         Some(State::Stopped(_, copy)) if how == How::Taken => {
-            let same = (from.as_ref(), sum.as_ref(), &card) == (Some(&copy.from), Some(&copy.sum), &copy.card);
-            if !same {
+            if !named(&copy) {
                 return Err(refuse(Refusal::NotTheCopy { copy: copy.act.clone() }));
             }
             if kept.can_keep.get(&writer).is_some_and(|c| !c.stops) {
@@ -650,6 +661,12 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             }
         }
         None => {}
+    }
+    // Once the record reads by RULES 1, a takeover starts from a copy the fold lists.
+    if how == How::Taken && kept.rules >= 1 && !kept.standing(&app).iter().chain(&kept.had(&app)).any(named) {
+        return Err(refuse(Refusal::Unlisted {
+            from: from.clone().unwrap_or_default(),
+        }));
     }
     let (mut to, mut agreed) = (writer.clone(), payload["agreed"] == true);
     if let (How::Moved, Some(now)) = (how, now) {
