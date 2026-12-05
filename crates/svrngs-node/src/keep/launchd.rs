@@ -139,6 +139,10 @@ impl Launchd {
 }
 
 impl Os for Launchd {
+    fn podman(&self) -> Result<Podman, String> {
+        Launchd::podman(self)
+    }
+
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
         let images = intent
             .values()

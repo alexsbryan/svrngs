@@ -29,6 +29,13 @@ pub trait Os: Send + Sync {
         Err("this computer can't say which program answers".into())
     }
 
+    /// The Podman a program of images runs by here, as this executor runs
+    /// it; or why there is none. A layer that reads or copies what such a
+    /// program holds (custody) asks this, never finds a Podman of its own.
+    fn podman(&self) -> Result<svrngs_keeper::podman::Podman, String> {
+        Err("this computer runs no program of images".into())
+    }
+
     /// Keeper's own unit for `name`, a program of images an older release
     /// ran through Keeper's program: stopped, its pod with it, and its file
     /// gone, so this controller writes its own (adopt.rs). Its volumes

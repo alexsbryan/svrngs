@@ -100,6 +100,10 @@ impl Systemd {
 }
 
 impl Os for Systemd {
+    fn podman(&self) -> Result<Podman, String> {
+        Ok(self.podman.clone())
+    }
+
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
         let units: Vec<String> = names.iter().map(Systemd::unit).collect();
         let mut asked = vec!["show", "-p", ASKED, "--", SLICE];

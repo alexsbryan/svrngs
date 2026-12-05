@@ -116,7 +116,9 @@ struct Here<'a> {
     control: &'a Control,
     report: Report,
     me: String,
-    podman: Podman,
+    /// The Podman the controller runs programs of images by here
+    /// (keep/os.rs `Os::podman`), or why there is none.
+    podman: Result<Podman, String>,
     now: u64,
 }
 
@@ -136,7 +138,7 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
         control: keep.control(),
         report,
         me: at.host.actor.to_string(),
-        podman: Podman::local(),
+        podman: keep.podman(),
         now: now.unwrap_or_default(),
     };
     if !lends {
@@ -399,7 +401,7 @@ impl Here<'_> {
         let off = if needs.is_empty() {
             Ok(false)
         } else {
-            rosetta_off(&self.podman)
+            (self.podman()).and_then(|p| rosetta_off(p).map_err(|e| e.to_string()))
         };
         match off {
             Ok(true) => Value::Object(needs),
@@ -413,8 +415,18 @@ impl Here<'_> {
 
     /// Whether this computer can keep: Podman answers here.
     fn ready(&self) -> Result<(), String> {
-        let info = (self.podman).run(&["info", "--format", "{{.Host.Security.Rootless}}"]);
+        let info = (self.podman()?).run(&["info", "--format", "{{.Host.Security.Rootless}}"]);
         info.map(drop).map_err(|e| e.to_string())
+    }
+
+    fn podman(&self) -> Result<&Podman, String> {
+        self.podman.as_ref().map_err(Clone::clone)
+    }
+
+    /// How `name`, running `card`, stands as Podman says it.
+    fn health(&self, card: &Card, name: Name) -> Result<Health, String> {
+        let app = App::new(self.podman()?, card, name);
+        app.health().map_err(|e| e.to_string())
     }
 
     fn folder(&self, group: &str, memo: &Memo) -> Result<PathBuf, String> {
@@ -507,7 +519,7 @@ impl Here<'_> {
             return Err(Unstarted::Waits(format!("{}#busy", k.act), words));
         }
         if !holds && from.is_none() {
-            let wiped = App::new(&self.podman, &card, name.clone()).remove();
+            let wiped = App::new(self.podman()?, &card, name.clone()).remove();
             wiped.map_err(|why| format!("its old state could not be removed: {why}"))?;
         }
         // A program here keeps its port across starts, as its lend does.
@@ -596,7 +608,7 @@ impl Here<'_> {
         let Some(card) = images_of(program).map(Images::card) else {
             return;
         };
-        let health = App::new(&self.podman, card, name.clone()).health();
+        let health = self.health(card, name.clone());
         let since = self
             .now
             .saturating_sub(memo.began.get(app).copied().unwrap_or(self.now));
@@ -637,7 +649,7 @@ impl Here<'_> {
         };
         let copied = self.folder(&h.group, memo).and_then(|folder| {
             let into = folder.join("give").join(app).join(&self.me);
-            let made = App::new(&self.podman, card, name).snapshot_at(&into, runtime::stamp);
+            let made = App::new(self.podman()?, card, name).snapshot_at(&into, runtime::stamp);
             let dir = made.map_err(|e| e.to_string())?.dir;
             self.say_copy(&h.group, app, &h.act, &card.version, last(&folder, &dir)?)?;
             prune(&into, KEEP);
@@ -851,7 +863,7 @@ impl Here<'_> {
                 tracing::debug!(target: "custody", app, stopping = stopping.exists(), "custody: not lent: stopped, stopping, or lent already");
                 continue;
             }
-            let health = App::new(&self.podman, card, name).health();
+            let health = self.health(card, name);
             tracing::debug!(target: "custody", app, ?health, "custody: an app kept here not lent yet, lent once healthy");
             if !matches!(health, Ok(Health::Healthy)) {
                 continue;
@@ -1032,7 +1044,7 @@ impl Here<'_> {
         // written was said a failed copy (G-STOP-03's first run on the node).
         let running = self.program(app).is_some_and(|(name, program)| {
             let card = images_of(program).map(Images::card);
-            let health = card.map(|card| App::new(&self.podman, card, name).health());
+            let health = card.map(|card| self.health(card, name));
             tracing::debug!(target: "custody", app, ?health, "custody: whether it still runs, as the stop's failed step is named by");
             matches!(health, Some(Ok(Health::Healthy | Health::Starting { .. })))
         });

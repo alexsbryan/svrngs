@@ -87,6 +87,11 @@ impl Keep {
         &self.control
     }
 
+    /// The Podman its programs of images run by ([`Os::podman`]).
+    pub fn podman(&self) -> Result<svrngs_keeper::podman::Podman, String> {
+        self.os.podman()
+    }
+
     fn report(&self) -> Result<Report, String> {
         self.control
             .report()
