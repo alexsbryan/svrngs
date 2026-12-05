@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use serde_json::json;
+use std::path::Path;
 
-use super::{card, Missing};
+use serde_json::{json, Value};
+
+use super::{card, entry, Missing};
 use crate::keep::Card;
 
 const TEXT: &str = include_str!("../../../../../apps/give/cards/minecraft/compose.yaml");
@@ -55,4 +57,38 @@ fn an_entry_whose_text_is_not_its_version_is_refused() {
     let runs = shelf(&[("minecraft", "claimed", TEXT)]);
     let got = card(Some(&runs), None, "minecraft", "claimed");
     assert!(matches!(got, Err(Missing::Unread(why)) if why.contains("not the claimed")));
+}
+
+/// Give's own cards as the shelf brings them (apps/give/page/cards.json,
+/// crates/svrngs-node/src/shelf.txt): each entry as [`entry`] makes it from
+/// its card's compose file under apps/give/cards/, every card there and
+/// only those, so the page a group is brought and the card a computer
+/// keeps an app by never part.
+#[test]
+fn the_shelf_brings_gives_own_cards_as_their_files_are() {
+    let give = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/give");
+    let mut kinds: Vec<_> = std::fs::read_dir(give.join("cards"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    kinds.sort();
+    let text =
+        |kind: &str| std::fs::read_to_string(give.join("cards").join(kind).join("compose.yaml"));
+    let want: Vec<Value> = (kinds.iter())
+        .map(|kind| entry(kind, &text(kind).unwrap()).unwrap())
+        .collect();
+    let at = give.join("page/cards.json");
+    let has: Value =
+        serde_json::from_str(&std::fs::read_to_string(&at).unwrap_or_default()).unwrap_or_default();
+    if has == Value::from(want.clone()) {
+        return;
+    }
+    if std::env::var_os("GIVE_CARDS_WRITE").is_some() {
+        let text = serde_json::to_string_pretty(&want).unwrap() + "\n";
+        return std::fs::write(&at, text).unwrap();
+    }
+    panic!(
+        "apps/give/page/cards.json is not Give's cards as their compose files are: \
+         GIVE_CARDS_WRITE=1 cargo test -p svrngs-node --lib custody::cards writes it"
+    );
 }

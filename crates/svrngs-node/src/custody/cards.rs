@@ -9,7 +9,8 @@
 //! (can-e71d529ac3eb). The yes pins the file's bytes, every image digest
 //! and version in it, so a new version asks again.
 
-use serde_json::Value;
+use serde_json::{json, Value};
+use svrngs_keeper::card::Protocol;
 
 use crate::keep::Card;
 
@@ -27,6 +28,31 @@ pub enum Missing {
     Other { here: Option<String> },
     /// The shelf's entry is not a card: why, by its own parser.
     Unread(String),
+}
+
+/// The shelf's entry for the card of `kind` whose compose file is `text`:
+/// what Give's page shows of it, as `give page` wrote it (apps/give/src/
+/// shelf.rs `to_json`), and the text itself, which a computer keeps it by.
+pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
+    let card = Card::parse(text).map_err(|e| e.to_string())?;
+    let asks = card
+        .asks
+        .iter()
+        .map(|a| json!({ "say": a.say, "link": a.link }));
+    let door = match card.door.protocol {
+        Protocol::Http => "http",
+        Protocol::Tcp => "tcp",
+        Protocol::Udp => "udp",
+    };
+    Ok(json!({
+        "kind": kind,
+        "title": card.title,
+        "about": card.about,
+        "door": door,
+        "asks": asks.collect::<Vec<_>>(),
+        "version": card.version,
+        "text": text,
+    }))
 }
 
 /// Each card on the shelf `bytes` whose text reads as one, by its kind.

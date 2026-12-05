@@ -14,3 +14,4 @@ Events	events	events.js
 House-rules	canon	house.js vendor/canon.js vendor/call.mjs vendor/LICENSE
 Movie-Night	movie-night	match.js plant.js style.css reads.txt
 Magnets	magnets	board.js style.css pack.json schema.sql
+Give	give/page	style.css vendor/call.mjs vendor/fold.js cards.json

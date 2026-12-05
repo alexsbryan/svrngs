@@ -25,7 +25,7 @@ fn the_page_and_its_shelf_go_into_the_groups_folder_once() {
         [
             "apps/give/index.html",
             "apps/give/index.js",
-            "apps/give/look.css",
+            "apps/give/style.css",
             "apps/give/vendor/call.mjs",
             "apps/give/vendor/fold.js",
             "apps/give/cards.json"

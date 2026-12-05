@@ -14,7 +14,7 @@ use crate::shelf::Shelf;
 const FILES: [(&str, &str); 5] = [
     ("index.html", include_str!("../page/index.html")),
     ("index.js", include_str!("../page/index.js")),
-    ("look.css", include_str!("../page/look.css")),
+    ("style.css", include_str!("../page/style.css")),
     ("vendor/call.mjs", include_str!("../page/vendor/call.mjs")),
     ("vendor/fold.js", include_str!("../page/vendor/fold.js")),
 ];

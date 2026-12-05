@@ -1802,11 +1802,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # moved beside its fold (fold/src/plan.rs), for the keeper program and the
 # node alike: 40,198 -> 40,205, cap one past, the same raise. Then the
 # node's custody layer (custody/run.rs), not yet switched on: 40,205 ->
-# 41,275, cap one past, the same raise.
+# 41,275, cap one past, the same raise. Then Give on svrngs's shelf, its
+# cards' entries made by the node (custody/cards.rs `entry`): 41,275 ->
+# 41,297, cap one past, the same raise.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41276,
+    ".": 41298,
 
     "js": 9637,
 
