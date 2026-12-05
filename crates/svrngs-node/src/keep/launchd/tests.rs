@@ -65,9 +65,12 @@ fn until(what: &str, done: impl Fn() -> bool) {
 /// **A program of images on a Mac is kept by its agent, in Podman's
 /// machine** (keep.rs `kind`): written, its image pulled, started; it alone
 /// answers on its port, through gvproxy ([`Launchd::answers`]); stopped,
-/// its port is free; removed, its agent and its container are gone. For
-/// the seat to plant and watch failing: `--rm` dropped from the agent's
-/// run (render.rs `images_agent`), which leaves the container behind.
+/// no container of it is left in the machine, so none holds its volumes,
+/// and its port is free; removed, its agent and its container are gone.
+/// Planted, watched failing: `out` booting the agent out alone (its
+/// container still up once stopped). For the seat to plant and watch
+/// failing: `--rm` dropped from the agent's run (render.rs
+/// `images_agent`), which leaves the container behind.
 #[test]
 #[ignore = "run by name by scripts/check.sh: mac images, on a Mac with Podman's machine running; it makes a launch agent"]
 fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
@@ -104,22 +107,26 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
         os.answers(&name, port) == Ok(true)
     });
 
+    let label = format!("label={}={}", crate::keep::render::LABEL, name.as_str());
+    let left = || {
+        let podman = os.podman().unwrap();
+        podman
+            .run(&["ps", "--all", "--quiet", "--filter", &label])
+            .unwrap()
+    };
     settle(
         &os,
         &Intent::from([(name.clone(), program(Want::Stopped))]),
         &mut applied,
     );
+    assert_eq!(left().trim(), "", "stopped, no container of it is left");
     until("web's port is free", || {
         svrngs_keeper::host::listeners(port).is_ok_and(|l| l.is_empty())
     });
 
     settle(&os, &Intent::new(), &mut applied);
     assert!(!os.plist(&name).exists(), "its agent's file is gone");
-    let label = format!("label={}={}", crate::keep::render::LABEL, name.as_str());
-    let left = (os.podman().unwrap())
-        .run(&["ps", "--all", "--quiet", "--filter", &label])
-        .unwrap();
-    assert_eq!(left.trim(), "", "its container is gone");
+    assert_eq!(left().trim(), "", "its container is gone");
 }
 
 /// **Podman's machine as root runs no program of images**: a stand-in

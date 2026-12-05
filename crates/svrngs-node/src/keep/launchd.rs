@@ -116,12 +116,32 @@ impl Launchd {
         format!("{}/{}", self.domain, self.label(name))
     }
 
-    /// Out of launchd now; one it does not hold has nothing to stop.
+    /// Out of launchd now, one it does not hold having nothing to stop;
+    /// and, an agent of images (its file names its container's label,
+    /// render.rs `images_agent`), its container gone from Podman's machine
+    /// too, stopped as its card gives it time to (`--stop-timeout`). Its
+    /// `podman run` is a client of the machine's: booted out, it ends and
+    /// leaves the container running there, holding the app's volumes and
+    /// port (keep/launchd/tests.rs, "stopped, no container of it is left").
     fn out(&self, name: &Name) -> Result<(), String> {
-        match self.launchctl(&["print", &self.target(name)]) {
-            Ok(_) => self.launchctl(&["bootout", &self.target(name)]).map(drop),
-            Err(_) => Ok(()),
+        if self.launchctl(&["print", &self.target(name)]).is_ok() {
+            self.launchctl(&["bootout", &self.target(name)])?;
         }
+        let label = format!("{}={}", super::render::LABEL, name.as_str());
+        let file = read(&self.plist(name))?;
+        let images = file.is_some_and(|f| f.contains(&format!("--label={label}")));
+        tracing::debug!(target: "keep", name = name.as_str(), images, "keep: out of launchd, and an agent of images's container removed");
+        if images {
+            let rm = [
+                "rm",
+                "--force",
+                "--ignore",
+                "--filter",
+                &format!("label={label}"),
+            ];
+            (self.podman()?).run(&rm).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// Running in launchd, enabled first, as launchd refuses a disabled
