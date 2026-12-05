@@ -162,7 +162,7 @@ const on = (state, lend) => (state.at.room === 'unread' ? undefined : state.room
 export function Line({ l: lend, words }) {
   const state = useStore(room);
   const open = on(state, lend);
-  const served = open && typeof open.served === 'object';
+  const served = typeof open?.served === 'object';
   const closed = !open && state.closed.some(same(lend));
   const badge = (served || closed) && html`<${Badge}>${served ? 'Exposed' : 'Not exposed'}<//> `;
   const doing = { state: state.at.room === 'turning' ? 'busy' : 'idle' };

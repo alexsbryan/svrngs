@@ -489,10 +489,11 @@ export const reading = (lend, said) => {
   return `${app(lend)} → ${opened(lend, said)} · ${since}`;
 };
 
-// The Remove access button's name, for a screen reader, beside `reading`.
+// The Remove access button's name, for a screen reader, beside `reading`:
+// given what `reading` is given, a choice whether or not it named lends.
 /**
  * @param {(Lend & { reads: string[] }) | undefined} lend
- * @param {{ lends?: string[] }} said
+ * @param {{ said: string, at: number, lends?: string[] }} said
  */
 export const removing = (lend, said) => `Remove ${app(lend)}’s access to ${opened(lend, said)}`;
 
