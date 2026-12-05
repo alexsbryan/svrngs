@@ -133,6 +133,39 @@ test('a first install leaves the page the person is opening alone, and a later u
   assert.equal(opening.location.loads, 1);
 });
 
+// The runtime's module (store.js `runtime`), which web/sw.js never keeps:
+// a page its worker serves, whose first load was cut before the module was
+// kept (a browser test's first page, its next navigation aborting the
+// module's body), or which an update reloaded on a new build, keeps what it
+// missed, so the page opens later with its site gone. Planted, watched
+// failing: the page a worker serves fetching the module without keeping it,
+// as before.
+test('a page its worker serves keeps the runtime it missed, and reads it kept after', async () => {
+  const kept = new Map();
+  const fetched = [];
+  scope.navigator = { serviceWorker: { controller: { scriptURL: 'sw.js' } } };
+  scope.caches = {
+    open: async (name) => ({
+      match: async (url) => kept.get(`${name} ${url}`),
+      put: async (url, response) => kept.set(`${name} ${url}`, response),
+    }),
+  };
+  globalThis.fetch = async (url) => {
+    fetched.push(String(url));
+    return { ok: true, from: 'network', clone: () => ({ from: 'kept' }) };
+  };
+  try {
+    assert.equal((await store.runtime()).from, 'network');
+    await new Promise((done) => setTimeout(done));
+    assert.equal((await store.runtime()).from, 'kept');
+    assert.equal(fetched.length, 1, `fetched once: ${fetched}`);
+    assert.match([...kept.keys()].join(), /^svrngs-web-__VERSION__ .*svrngs_web_bg\.wasm\?v=/);
+  } finally {
+    delete scope.navigator;
+    delete scope.caches;
+  }
+});
+
 // A lend's worker's saved pieces (KEEP_GOING_AT_HOME 10; web/lend.js), its
 // functions cut from its text, as lend.js is a worker a law cannot import.
 const LEND = readFileSync(new URL('../lend.js', import.meta.url), 'utf8');

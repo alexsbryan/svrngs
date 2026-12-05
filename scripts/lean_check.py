@@ -1766,12 +1766,24 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
 # `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
 # to one past.
+# fix/page-wasm-abort, 2026-12-04: the runtime's module kept by whichever
+# load misses it, -2: JavaScript 9,636 -> 9,634, the cap one past. And a
+# Mac's connection held by its program and a process it started carried
+# as the program's, paid by reading a Mac's process record in one place:
+# all code but JavaScript 40,080 -> 40,078, the cap one past. Merged with
+# the scan's pass-over above, the holder read named: 40,077, the cap one past.
+# The operator, 2026-12-04 ("Raise by 11"): the home page reaches its
+# recovery when WebKit fetched its own files around the session worker,
+# which it refuses: every file imported once home.js runs, its words with
+# none other, one reload an svrngs run. JavaScript 9,634 -> 9,645, +11; the
+# pass before asking found no dead locals or unused exports, and routes.js's
+# `back` can't serve a recovery that runs when files failed. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40080,
+    ".": 40078,
 
-    "js": 9637,
+    "js": 9646,
 
     "swift": 1,
 }

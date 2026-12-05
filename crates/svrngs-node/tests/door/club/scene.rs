@@ -572,7 +572,23 @@ async fn c1(s: &mut Scene) {
     assert_eq!(spent(&lines, WALLER_KEY), Some(15), "{lines:#?}");
     eprintln!("C1: Mei under Film Club's pass, Waller Block's key forged in a header: charged to Film Club, 35 spent");
 
-    // None of these starts a job or reaches the allocator at all.
+    // None of these starts a job or reaches the allocator at all. The
+    // allocator says Mei's slot is free once her answer's end reaches it,
+    // which can be after her last byte reached her (a Linux gate run,
+    // 2026-12-04: that line came in among the refusals), so the count is
+    // taken once it has said so for each job run.
+    let freed = |l: &str| l.contains(" free, the answer ended");
+    let lines = s.club.lines();
+    let ended = lines.iter().filter(|l| freed(l)).count();
+    if u64::try_from(ended).unwrap_or(u64::MAX) < ran {
+        let at = lines.len();
+        let heard = s.club.saw(at, freed, Duration::from_secs(30)).await;
+        assert!(
+            heard.is_some(),
+            "Mei's slot never freed: {:#?}",
+            s.club.lines()
+        );
+    }
     let (said, starts) = (s.club.lines().len(), s.starts().await);
     let mut kim = s.dial(KIM).await;
     // A listed key's pass refused is told apart from an unlisted signer's.
