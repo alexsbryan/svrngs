@@ -245,11 +245,10 @@ step "doc bundle" sh apps/doc/bundle/build.sh --check
 step "browser" cargo test --quiet --workspace --test browser -- --skip playback::
 # What only a real systemd judges, in the gate image, each case by name in a
 # private user manager of its own (crates/svrngs-node/tests/keeper_gate.py):
-# Keeper's WebKit cases with the built keeper; a unit's program renewed, and
-# listeners in scopes of their own (uid_tests.rs); and Keeper on that
-# systemd, restarted, owed a start, and its rules read back from systemd
-# and from the kernel (apps/svrngs-keeper/tests/host.sh).
-step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# Keep it running's WebKit cases, kept by the node's own controller; and a
+# unit's program renewed, and listeners in scopes of their own
+# (uid_tests.rs).
+step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again
 # What the gate image gives each computer the acceptance suite starts, on
 # one private user manager (keeper_gate.py `--image`; scripts/gate/README.md,
 # "A computer in the gate"), each part held:

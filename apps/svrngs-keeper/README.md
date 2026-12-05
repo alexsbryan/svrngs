@@ -71,8 +71,14 @@ svrngs crate and no Give (`tests/surface.rs`).
   agent and card removed, and why is said, with its exit status and what
   it last printed. On Linux linger is asked (or `--at-boot` taken, the
   page's yes) before the start and turned on only once it is verified.
-- `src/kept.rs` and `src/main.rs`: the `svrngs-keeper` command;
-  `src/rules_verb.rs` is its `rules`.
+- `src/kept.rs`: where an earlier Keeper kept a card, its rules and its
+  unit's seal, which svrngs reads when it takes over what Keeper kept.
+
+There is no `svrngs-keeper` command now: svrngs keeps a person's programs
+itself (`svrngs run`, `svrngs keep`, `svrngs rules`, and the home page's
+Already running here), by the node's one controller
+(`crates/svrngs-node/src/keep.rs`). What follows of the command is how it
+behaved, which the controller keeps to.
 
 ## The command
 

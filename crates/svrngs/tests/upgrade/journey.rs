@@ -2,7 +2,7 @@
 //! Each journey runs in both engines (harness.rs `in_both_engines!`): a
 //! computer's home page is Chromium's or, on a Mac, Safari's, so WebKit's
 //! is opened as Desktop Safari (web/tests/page.mjs `launch`'s `device`).
-use super::{as_main, host, keeper, repo, sha256, site, tarball, ORIGIN_FILE, RELEASE_FILE};
+use super::{as_main, host, repo, sha256, site, tarball, ORIGIN_FILE, RELEASE_FILE};
 use crate::harness::Engine;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -22,7 +22,7 @@ async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
 async fn journey(previous: PathBuf, update: bool, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
     let page = if update {
-        site(world.path(), &keeper())
+        site(world.path())
     } else {
         let page = world.path().join("site");
         std::fs::create_dir_all(page.join("get")).unwrap();
@@ -38,9 +38,6 @@ async fn journey(previous: PathBuf, update: bool, engine: Engine) {
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(&data).unwrap();
         std::fs::copy(&previous, bin.join("svrngs")).unwrap();
-        if !update {
-            std::fs::copy(keeper(), bin.join("svrngs-keeper")).unwrap();
-        }
         let launcher = home.join("launcher");
         std::fs::create_dir(&launcher).unwrap();
         as_main::installed_from(&launcher, &bin.join("svrngs"), relay);
@@ -159,7 +156,7 @@ async fn joined(
 ) -> tempfile::TempDir {
     let world = tempfile::tempdir().unwrap();
     let page = match order {
-        "update" => site(world.path(), &keeper()),
+        "update" => site(world.path()),
         _ => world.path().join("site"),
     };
     std::fs::create_dir_all(page.join("get")).unwrap();

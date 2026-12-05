@@ -132,7 +132,7 @@ async fn host(site: PathBuf) -> u16 {
 }
 
 /// The site: install.sh at its root, and under get/ this build's svrngs
-/// with a stand-in for its keeper, plus a stand-in for Give, beside
+/// alone in its tarball, plus a stand-in for Give, beside
 /// `sums`, or their true SHA256SUMS. The stand-in is a script that says it
 /// ran: install.sh only fetches, checks, places and keeps it, and Give's
 /// own tests run the program itself (apps/give/tests/).
@@ -177,16 +177,12 @@ fn site_from(svrngs: impl FnOnce(&Path) -> PathBuf, sums: Option<&str>) -> tempf
         std::fs::write(get.join(name), "fixture").unwrap();
     }
     let bin = svrngs(site.path());
-    std::fs::write(site.path().join("svrngs-keeper"), "#!/bin/sh\nexit 0\n").unwrap();
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(get.join(tarball()))
         .arg("-C")
         .arg(bin.parent().unwrap())
         .arg("svrngs")
-        .arg("-C")
-        .arg(site.path())
-        .arg("svrngs-keeper")
         .status()
         .unwrap();
     assert!(made.success());
@@ -1231,10 +1227,9 @@ fn default_install_takes_the_installer_and_archive_from_the_publisher_manifest()
             assert!(String::from_utf8_lossy(&out.stderr)
                 .contains("not signed by the svrngs release key"));
         }
-        assert_eq!(
-            home.path().join(".local/bin/svrngs-keeper").is_file(),
-            accepted
-        );
+        let bin = home.path().join(".local/bin");
+        assert_eq!(bin.join("svrngs").is_file(), accepted);
+        assert!(!bin.join("svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(
             fetched
@@ -1364,8 +1359,10 @@ fn the_line_checks_a_release_with_the_system_s_ssh_keygen_and_no_gpg() {
             refused.is_none(),
             "{pin} {over:?}: {out:?}"
         );
-        let installed = home.path().join(".local/bin/svrngs-keeper").is_file();
+        let installed = home.path().join(".local/bin/svrngs").is_file();
         assert_eq!(installed, refused.is_none(), "{pin} {over:?}");
+        let keeper = home.path().join(".local/bin/svrngs-keeper");
+        assert!(!keeper.exists(), "{pin} {over:?}");
         if let Some(why) = refused {
             assert!(said.contains(why), "{pin} {over:?}: {said}");
         }
@@ -1406,7 +1403,8 @@ fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neithe
         );
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.success(), gpg, "{out:?}");
-        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        assert_eq!(home.path().join(".local/bin/svrngs").is_file(), gpg);
+        assert!(!home.path().join(".local/bin/svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(!fetched.contains("sshsig"), "{fetched}");
         assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
@@ -1452,7 +1450,8 @@ fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
         );
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.success(), gpg, "{out:?}");
-        assert_eq!(home.path().join(".local/bin/svrngs-keeper").is_file(), gpg);
+        assert_eq!(home.path().join(".local/bin/svrngs").is_file(), gpg);
+        assert!(!home.path().join(".local/bin/svrngs-keeper").exists());
         let fetched = std::fs::read_to_string(home.path().join("stubs/fetched")).unwrap();
         assert!(!fetched.contains("sshsig"), "{fetched}");
         assert_eq!(fetched.contains("SHA256SUMS.sig"), gpg, "{fetched}");
@@ -1478,12 +1477,7 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
     let site = site_of(Some(&format!("{STAND_IN}# the page's\n")), None);
     let given = tempfile::tempdir().unwrap();
     let ours = format!("{STAND_IN}# the release you checked\n");
-    let keeper = "#!/bin/sh\necho 'keeper from checked archive'\n";
-    let archive = checked(
-        given.path(),
-        "svrngs",
-        &[("svrngs", &ours), ("svrngs-keeper", keeper)],
-    );
+    let archive = checked(given.path(), "svrngs", &[("svrngs", &ours)]);
     let give = "#!/bin/sh\necho \"checked give $*\"\n";
     let give_archive = checked(given.path(), "give", &[("give", give)]);
     let (a, g) = (archive.display(), give_archive.display());
@@ -1499,10 +1493,7 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
         assert!(out.status.success(), "{more}: {said}{err}");
         let bin = home.path().join(".local/bin");
         assert_eq!(std::fs::read_to_string(bin.join("svrngs")).unwrap(), ours);
-        assert_eq!(
-            std::fs::read_to_string(bin.join("svrngs-keeper")).unwrap(),
-            keeper
-        );
+        assert!(!bin.join("svrngs-keeper").exists(), "{more}: {said}");
         let used = format!("Using svrngs from {a}, the file you gave, in place of the page's.");
         assert!(said.contains(&used), "not said: {used}\n{said}");
         if gave {
@@ -1558,13 +1549,14 @@ fn install_sh_refuses_an_archive_it_cannot_use_and_installs_nothing() {
     let junk = given.path().join("junk.tar.gz");
     std::fs::write(&junk, "not a tarball").unwrap();
     let give = checked(given.path(), "give", &[("give", "#!/bin/sh\n")]);
-    let missing_keeper = checked(given.path(), "svrngs", &[("svrngs", STAND_IN)]);
+    // A tarball holding another program and no svrngs.
+    let missing_svrngs = checked(given.path(), "svrngs", &[("svrngs-keeper", STAND_IN)]);
     let gone = given.path().join("gone.tar.gz");
     let refusals = [
         (format!(" --archive '{}'", gone.display()), format!("{} is not a file you can read, so nothing was installed: give --archive the release you checked.", gone.display())),
         (" --archive".into(), "--archive wants the file of the release you checked, as svrngs-linux-x86_64.tar.gz is.".into()),
-        (format!(" --archive '{}'", junk.display()), format!("{} must hold each of these programs: svrngs svrngs-keeper. Nothing was installed.", junk.display())),
-        (format!(" --archive '{}'", missing_keeper.display()), format!("{} must hold each of these programs: svrngs svrngs-keeper. Nothing was installed.", missing_keeper.display())),
+        (format!(" --archive '{}'", junk.display()), format!("{} must hold each of these programs: svrngs. Nothing was installed.", junk.display())),
+        (format!(" --archive '{}'", missing_svrngs.display()), format!("{} must hold each of these programs: svrngs. Nothing was installed.", missing_svrngs.display())),
         (format!(" --give-archive '{}'", give.display()), "--give-archive is the file of Give's program, which only --give installs: add --give after the link.".into()),
     ];
     for (more, words) in refusals {
@@ -1753,7 +1745,8 @@ fn install_sh_installs_and_keeps_give_beside_svrngs_only_when_asked() {
         let without = line(site.path(), PAGE, "", home.path(), uname, None);
         let said = String::from_utf8_lossy(&without.stdout);
         assert!(without.status.success(), "{uname:?}: {said}");
-        assert!(bin.join("svrngs-keeper").is_file(), "{uname:?}: {said}");
+        assert!(bin.join("svrngs").is_file(), "{uname:?}: {said}");
+        assert!(!bin.join("svrngs-keeper").exists(), "{uname:?}: {said}");
         assert!(
             !bin.join("give").exists(),
             "{uname:?}: Give's program, unasked"
@@ -1876,10 +1869,18 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
             ],
             Some(_) => vec![agents.join("svrngs.service"), agents.join("give.service")],
         };
+        // svrngs-keeper, which the line no longer puts here, as an install
+        // by an earlier release left it: --uninstall still takes it away.
+        let old_keeper = bin.join("svrngs-keeper");
+        assert!(
+            !old_keeper.exists(),
+            "{uname:?}: the line put svrngs-keeper"
+        );
+        std::fs::write(&old_keeper, "#!/bin/sh\nexit 0\n").unwrap();
         let placed: Vec<PathBuf> = (kept.into_iter())
             .chain([
                 bin.join("svrngs"),
-                bin.join("svrngs-keeper"),
+                old_keeper,
                 bin.join("give"),
                 opener.clone(),
             ])

@@ -49,16 +49,18 @@ PLAN_IO = re.compile(
     r"|\b(?:include_bytes|include_str|env|option_env|print|println|eprint|eprintln)\s*!"
     r"|\bjob\s*::\s*(?!Keep\b)\w+"
 )
-# O3: app jobs are read here; only the executor may start the keeper. The
-# command's own restart is outside the node and acts on svrngs itself.
+# O3: app jobs are read here; only the controller's executors write them.
+# The command's own restart is outside the node and acts on svrngs itself.
 NODE_COMMAND = {
-    "plan/run.rs": 'Command::new(at.with_file_name(KEEPER))',
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
     "job/mac.rs": ('Command::new("/bin/launchctl").args(["print",&target])',
                    'Command::new("/bin/launchctl").args(["print-disabled",&domain])'),
     # What this computer keeps, through its own service manager: the
     # controller's two executors, each by one absolute path (keep.rs).
-    "keep/systemd.rs": 'Command::new("/usr/bin/systemctl").arg("--user")',
+    # And the journal, read for why a program a person asked for was not
+    # kept: its last words, by journalctl's one absolute path.
+    "keep/systemd.rs": ('Command::new("/usr/bin/systemctl").arg("--user")',
+                        'Command::new("/usr/bin/journalctl")'),
     "keep/launchd.rs": 'Command::new("/bin/launchctl").args(args)',
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
@@ -1785,11 +1787,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # the slice that deletes Keeper's program side and Give's daemon loop, so
 # this branch carries 40,086 -> 41,515, +1,429, the cap one past. The
 # branch merges to main only once its count is at or under main's cap
-# then; this raise never reaches main.
+# then; this raise never reaches main. Then Keep moved onto the
+# controller (keep/mine.rs, home/keeping.rs) and Keeper's program went
+# (its main.rs, native_run.rs, container_run.rs, rules_verb.rs and
+# launchd.rs, kept.rs's verbs, plan/run.rs's spawn and words, update.rs's
+# Keeper completion): 41,515 -> 40,002, under main's 40,080. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41516,
+    ".": 40003,
 
     "js": 9637,
 
@@ -2042,8 +2048,6 @@ def main():
         if rel in KEEP_PURE and (site := PLAN_IO.search(text.replace(KEEP_PURE[rel], "", 1) if KEEP_PURE[rel] else text)):
             broken.append(f"{rel} uses {site[0]}: the keep plan is pure; put effects in keep/systemd.rs or keep/launchd.rs")
         if not TEST_FILE.search(rel) and '/tests/' not in rel:
-            if '"svrngs-keeper"' in text and rel != "crates/svrngs-node/src/plan/run.rs":
-                broken.append(f"{rel}: only plan/run.rs may run the keeper (KEEP_IT_RUNNING_RELEASE O3)")
             if (node := rel.removeprefix("crates/svrngs-node/src/")) != rel:
                 code = re.sub(r"\s+", "", text)
                 allowed = NODE_COMMAND.get(node, ())
@@ -2057,7 +2061,7 @@ def main():
     if core_lib.exists() and "#![cfg_attr(not(test), no_std)]" not in core_lib.read_text():
         broken.append("crates/svrngs-core/src/lib.rs lost #![cfg_attr(not(test), no_std)]: the core is no_std")
     roots = [*(ROOT / "crates").glob("*/src/lib.rs"), *(ROOT / "crates").glob("*/src/main.rs"),
-             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs", ROOT / "apps/svrngs-keeper/src/main.rs"]
+             ROOT / "web" / "src" / "lib.rs", ROOT / "apps/svrngs-keeper/src/lib.rs"]
     for root in sorted(roots):
         if root.exists() and "#![deny(unsafe_code)]" not in root.read_text():
             broken.append(f"{root.relative_to(ROOT).as_posix()} lost #![deny(unsafe_code)]: every product crate root denies it (DESIGN §5)")

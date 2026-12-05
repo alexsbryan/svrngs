@@ -4796,6 +4796,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "shlex",
  "svrngs-core",
  "svrngs-db",
  "svrngs-node",
@@ -4851,7 +4852,6 @@ dependencies = [
 name = "svrngs-keeper"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "blake3",
  "serde",
  "serde_json",
@@ -4861,7 +4861,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

@@ -99,7 +99,6 @@ async fn k_life_03_start_twice_and_stop_twice_are_one_change_each() {
 /// K-LIFE-04 — a kept program can be removed from svrngs's own surface:
 /// Remove on its row leaves no job of it, nothing on its port, and no row.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: no remove on svrngs's surface, its Action is Start or Stop alone (crates/svrngs-node/src/plan/words.rs:139-142)"]
 async fn k_life_04_a_kept_program_can_be_removed() {
     let world = World::new("k_life_04");
     let Some(ana) = world.computer("ana").await else {
@@ -147,7 +146,6 @@ async fn k_life_06_world() {
 /// K-LIFE-06 — a name svrngs doesn't keep is refused in words that name it,
 /// never "couldn't verify".
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: Keeper's refusal of a Start or Stop is dropped, and the page says svrngs couldn't verify it (crates/svrngs-node/src/home.rs:868-873, crates/svrngs-node/src/plan/run.rs:145)"]
 async fn k_life_06_words() {
     let world = World::new("k_life_06_words");
     let Some(ana) = world.computer("ana").await else {

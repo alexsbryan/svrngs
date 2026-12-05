@@ -7,6 +7,10 @@
 //! another. A round comes on a new intent, on every outcome, and on a slow
 //! tick; an effect that failed is tried again at the next tick or intent,
 //! never in a burst. What it is waiting on is always said ([`Report`]).
+//!
+//! The intent is its too: a layer edits one program at a time through it
+//! ([`Control::change`]), and the edit is saved ([`super::intent`]) before
+//! the loop acts on it, so a program is never run from what was not kept.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -16,19 +20,38 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::os::{read, write_whole, Os};
-use super::{plan, record, status, Applied, Effect, Intent, Name, Record, Status};
+use super::{
+    intent, plan, record, status, Applied, Effect, Intent, Name, Observed, Program, Record, Status,
+};
+
+/// A layer's edit of one program's intent: what it is to be, given what it
+/// is (none for none), or why the edit is refused, the intent left as it was.
+pub type Edit = Box<dyn FnOnce(Option<&Program>) -> Result<Option<Program>, String> + Send>;
 
 /// How each program stands, and the last effect of each that failed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
+    /// What its people decided, as the loop holds it now.
+    pub intent: Intent,
     pub programs: BTreeMap<Name, Status>,
     pub failed: BTreeMap<Name, String>,
     /// Why the OS could not be read at the last round, where it could not.
     pub unread: Option<String>,
+    /// What the OS says now, where it could be read.
+    pub observed: Option<Observed>,
+    /// Programs with effects still to do, or being done: a layer waits for
+    /// one to leave this before it says what became of it.
+    pub changing: BTreeSet<Name>,
+    /// What the loop last did to each program.
+    pub applied: BTreeMap<Name, Applied>,
 }
 
 enum Message {
-    Intent(Intent),
+    Change {
+        name: Name,
+        edit: Edit,
+        reply: Sender<Result<(), String>>,
+    },
     Done {
         name: Name,
         effect: Box<Effect>,
@@ -46,18 +69,29 @@ pub struct Control {
 }
 
 impl Control {
-    /// The loop over `os`, its record of what it applied in `record` (a
-    /// folder its own), a round at least every `tick`.
-    pub fn start(os: Arc<dyn Os>, record: PathBuf, tick: Duration) -> Result<Control, String> {
-        let applied = load(&record)?;
+    /// The loop over `os`, in `dir`, a folder its own: the intent saved
+    /// there in `intent`, its record of what it applied in `applied`; a
+    /// round at least every `tick`. A program whose intent could not be
+    /// read is held as it stands, said failed, and never removed.
+    pub fn start(os: Arc<dyn Os>, dir: &Path, tick: Duration) -> Result<Control, String> {
+        let record = dir.join("applied");
+        let mut applied = load(&record)?;
+        let (intent, unread) = intent::load(&dir.join("intent"))?;
+        applied.retain(|name, _| !unread.contains_key(name));
+        let held: BTreeMap<Name, String> = unread
+            .into_iter()
+            .map(|(name, why)| (name, format!("its intent could not be read: {why}")))
+            .collect();
         let (to, inbox) = channel();
         let owner = Owner {
             os,
             record,
+            wants: dir.join("intent"),
             applied,
-            intent: Intent::new(),
+            intent,
+            failed: held.clone(),
+            held,
             busy: BTreeSet::new(),
-            failed: BTreeMap::new(),
             unread: None,
             to: to.clone(),
         };
@@ -71,9 +105,15 @@ impl Control {
         })
     }
 
-    /// What its people decide this computer runs, whole.
-    pub fn intend(&self, intent: Intent) {
-        let _ = self.to.send(Message::Intent(intent));
+    /// `name`'s intent edited by `edit`, saved, and acted on; or why not,
+    /// the intent as it was.
+    pub fn change(&self, name: &Name, edit: Edit) -> Result<(), String> {
+        let stopped = || "svrngs's keep loop has stopped".to_string();
+        let (reply, answer) = channel();
+        let name = name.clone();
+        let sent = self.to.send(Message::Change { name, edit, reply });
+        sent.map_err(|_| stopped())?;
+        answer.recv().map_err(|_| stopped())?
     }
 
     /// How each program stands now.
@@ -96,6 +136,11 @@ impl Drop for Control {
 struct Owner {
     os: Arc<dyn Os>,
     record: PathBuf,
+    /// Where the intent is saved, a file a program.
+    wants: PathBuf,
+    /// Programs whose intent could not be read at start: failed, and left
+    /// as they stand, until a layer gives them one again.
+    held: BTreeMap<Name, String>,
     applied: BTreeMap<Name, Applied>,
     intent: Intent,
     /// Programs whose worker is still doing their effects.
@@ -112,14 +157,18 @@ impl Owner {
             let round = match inbox.recv_timeout(tick) {
                 Err(RecvTimeoutError::Timeout) => {
                     tracing::debug!(target: "keep", busy = self.busy.len(), failed = self.failed.len(), "keep: a tick");
-                    self.failed.clear();
+                    self.failed.clone_from(&self.held);
                     true
                 }
                 Err(RecvTimeoutError::Disconnected) | Ok(Message::Stop) => return,
-                Ok(Message::Intent(intent)) => {
-                    self.intent = intent;
-                    self.failed.clear();
-                    true
+                Ok(Message::Change { name, edit, reply }) => {
+                    let changed = self.change(&name, edit);
+                    let round = changed.is_ok();
+                    let _ = reply.send(changed);
+                    if round {
+                        self.failed.clone_from(&self.held);
+                    }
+                    round
                 }
                 // A worker's outcomes are recorded as they come, and its
                 // program planned again once it is done.
@@ -145,6 +194,22 @@ impl Owner {
                 self.round();
             }
         }
+    }
+
+    /// `name`'s intent edited and saved, or why not.
+    fn change(&mut self, name: &Name, edit: Edit) -> Result<(), String> {
+        let now = edit(self.intent.get(name))?;
+        match &now {
+            Some(program) => intent::save(&self.wants, name, program)?,
+            None => intent::forget(&self.wants, name)?,
+        }
+        tracing::debug!(target: "keep", name = name.as_str(), kept = now.is_some(), "keep: an intent changed and saved");
+        self.held.remove(name);
+        match now {
+            Some(program) => self.intent.insert(name.clone(), program),
+            None => self.intent.remove(name),
+        };
+        Ok(())
     }
 
     fn names(&self) -> BTreeSet<Name> {
@@ -263,14 +328,26 @@ impl Owner {
     }
 
     fn report(&self) -> Report {
-        let programs = match self.os.observe(&self.intent, &self.names()) {
-            Ok(observed) => status(&self.intent, &observed, &self.applied),
-            Err(_) => BTreeMap::new(),
+        let observed = self.os.observe(&self.intent, &self.names()).ok();
+        let (programs, mut changing) = match &observed {
+            Some(observed) => {
+                let effects = plan(&self.intent, observed, &self.applied);
+                let named = effects.iter().filter_map(Effect::name).cloned().collect();
+                (status(&self.intent, observed, &self.applied), named)
+            }
+            None => (BTreeMap::new(), BTreeSet::new()),
         };
+        // What failed waits for the next tick: not changing until then.
+        changing.retain(|name| !self.failed.contains_key(name));
+        changing.extend(self.busy.iter().cloned());
         Report {
+            intent: self.intent.clone(),
             programs,
             failed: self.failed.clone(),
             unread: self.unread.clone(),
+            observed,
+            changing,
+            applied: self.applied.clone(),
         }
     }
 }

@@ -2,9 +2,9 @@
 
 `keeper e2e`: each case in a private systemd user manager of its own, with
 a scratch home and the gate's delegated cgroup, its cpu, io, memory and pids
-controllers handed on to it: the WebKit cases with the built keeper beside
-them (`--test browser`), the node's own cases each in a unit (`--lib`), and
-Keeper on that real systemd, apps/svrngs-keeper/tests/host.sh (`--host`).
+controllers handed on to it: the WebKit cases, kept by the node's own
+controller (`--test browser`), and the node's own cases each in a unit
+(`--lib`).
 
 `gate image` (`--image`): what the image gives each computer the acceptance
 suite starts, held on one private user manager (scripts/gate/README.md, "A
@@ -191,17 +191,6 @@ def exact(home, env, binary, name):
         raise SystemExit(out.returncode)
     if not passed(text, [name]):
         raise SystemExit(f'never-ran: expected exactly one passing test: {name}')
-
-
-def host(script, keeper):
-    # Keeper on the private manager, as a person's own runs it.
-    print(f'keeper e2e: {script}', flush=True)
-    with user_manager() as (home, private):
-        shutil.copy2(keeper, home)
-        out = sp.run(['sh', script, str(home / 'svrngs-keeper')],
-                     env=dict(private, HANG_GUARD_S=str(HANG_GUARD_S)))
-    if out.returncode:
-        raise SystemExit(out.returncode)
 
 
 def groups(args):
@@ -423,7 +412,6 @@ def main():
     parser.add_argument('--test', choices=['browser'], required=True)
     parser.add_argument('browser', nargs='+')
     parser.add_argument('--lib', nargs='+', required=True)
-    parser.add_argument('--host', required=True)
     cases = parser.parse_args()
     env = dict(os.environ, TOKIO_WORKER_THREADS='4')
     require_gate("systemd's units are Linux's")
@@ -431,15 +419,11 @@ def main():
     for name in cases.lib:
         with user_manager() as (home, private):
             exact(home, private, renewal, name)
-    sp.run(['cargo', 'build', '--quiet', '--locked', '-p', 'svrngs-keeper'], env=env, check=True)
-    keeper = Path(env.get('CARGO_TARGET_DIR', 'target')) / 'debug/svrngs-keeper'
-    host(cases.host, keeper)
     browser = built_test(env, '--test', cases.test)
     for name in cases.browser:
         # Each WebKit case runs and keeps the same named card; never share that home.
         with user_manager() as (home, private):
             shutil.copy2(browser, home / 'browser')
-            shutil.copy2(keeper, home)
             exact(home, private, home / 'browser', name)
 
 

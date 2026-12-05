@@ -492,18 +492,11 @@ the six never takes the place of a line its person wrote above it. A grant the l
 `~/.config` whole (a Quadlet container's source without its generated
 unit), stands while they are as they were (`job::Now::grants`), once: the
 renewal it lets through writes the grant made now in its place, so a lend
-approved before an update is renewed after it with nothing asked. A program
-kept by an older build is brought under those rules when svrngs starts:
-once each start, waiting on nothing, it asks svrngs-keeper to write every
-kept unit again with the lines its rules ask for (`plan/run.rs` `refresh`;
-Keeper's `refresh`), which takes each unit as it was sealed and never
-reads its card, so it changes only those lines, and starts again only a
-program that was running, so its lends are renewed with nothing asked.
-Before Keeper writes a running program a unit only a start takes, by a
-refresh, a rule or a new card, it notes the run systemd says it is
-(`InvocationID`); while that run still runs, the program is not current
-and the rule not already set, so a pass that stopped before the start,
-or a start that failed, is finished by the next (Keeper's `owed`).
+approved before an update is renewed after it with nothing asked. What
+svrngs keeps is written by the node's one controller, which writes a
+program's unit again whenever its rules or its card change and starts it
+again only while it runs (`keep.rs` `plan`), so its lends are renewed with
+nothing asked.
 Where a kept TCP lend's request is held as another's,
 the door reads the unit now (`/usr/bin/systemctl`, never `PATH`) and
 approves afresh from that same read with `Chosen::Cgroups`, its subtree's

@@ -31,9 +31,8 @@ apps in. Then run `systemctl --user enable --now svrngs give`.
 
 ## What pacman owns
 
-The `svrngs-bin` package owns `/usr/bin/svrngs` and, starting with the
-release that includes **Run it with svrngs**, `/usr/bin/svrngs-keeper`. It
-also owns its service
+The `svrngs-bin` package owns `/usr/bin/svrngs`, its one program: svrngs
+itself keeps running the apps you run with it. It also owns its service
 `/usr/lib/systemd/user/svrngs.service`, its entry in your applications
 menu `/usr/share/applications/svrngs.desktop` with its icon
 `/usr/share/icons/hicolor/scalable/apps/svrngs.svg`, and
@@ -77,10 +76,8 @@ runs in its place, at the same home page address:
     mv ~/.config/systemd/user/svrngs.service ~/.config/systemd/user/svrngs.service.before-package
      mv ~/.local/share/applications/svrngs.desktop ~/.local/share/applications/svrngs.desktop.before-package
 
-Managed containers set up with the install line refer to
-`~/.local/bin/svrngs-keeper`. Keep that file for those jobs: the package's
-copy in `/usr/bin` does not change their setup or volumes. If you don't
-have such jobs, you can move the file aside too.
+An earlier install line also put `~/.local/bin/svrngs-keeper` there.
+svrngs no longer uses it, so you can remove it.
 
 If you added Give with `--give`, also run
 `systemctl --user disable --now give`, then move `~/.local/bin/give` and

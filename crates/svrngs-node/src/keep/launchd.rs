@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use super::os::{read, write_whole, Os};
+use super::os::{read, tail, write_whole, Os};
 use super::{Agents, Effect, Host, Intent, Invocation, Name, Observed, Seen, State, Unit};
 
 pub struct Launchd {
@@ -152,6 +152,41 @@ impl Os for Launchd {
             }
         }
     }
+
+    /// Keeper's witness on a Mac (host/mac.rs `owns`): every process
+    /// holding `port` descends from the agent's own.
+    fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
+        let shown = self.launchctl(&["print", &self.target(name)])?;
+        let pid = match state(&shown) {
+            State::Running { invocation, .. } => invocation.0.split('/').next().map(str::to_owned),
+            _ => None,
+        };
+        let pid = pid.and_then(|p| p.parse().ok());
+        let owned = match pid {
+            Some(pid) => svrngs_keeper::host::owns(port, pid)?,
+            None => false,
+        };
+        tracing::debug!(target: "keep", name = name.as_str(), port, ?pid, owned, "keep: whether its agent alone answers on its port");
+        Ok(owned)
+    }
+
+    /// Its last exit code, as launchd says it, and the last of its output.
+    fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
+        let shown = self
+            .launchctl(&["print", &self.target(name)])
+            .unwrap_or_default();
+        let ended = match state(&shown) {
+            State::Failed(code) => {
+                Some(format!("its last {code}").replace("exit", "exit code was"))
+            }
+            _ => None,
+        };
+        let log = PathBuf::from(&self.agents.logs)
+            .join(name.as_str())
+            .join("program.log");
+        let said = std::fs::read_to_string(log).ok().and_then(|t| tail(&t));
+        (ended, said)
+    }
 }
 
 /// What `launchctl print` says of a loaded agent: running, with its process
@@ -167,6 +202,7 @@ fn state(shown: &str) -> State {
         (Some("running"), Some(pid), _) => State::Running {
             invocation: Invocation(format!("{pid}/{}", field("runs").unwrap_or("0"))),
             memory: None,
+            since: None,
         },
         (Some("running" | "spawn scheduled"), ..) => State::Starting,
         (_, _, Some("0") | None) => State::Stopped,

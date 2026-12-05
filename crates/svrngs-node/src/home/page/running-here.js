@@ -153,9 +153,11 @@ function Found({ r: shown, groups, home }) {
  * @typedef {'first' | 'cores' | 'memory'} Rule
  */
 /**
- * A row of GET /run: a program svrngs runs, its rules set, each in the
- * keeper's word, and those its person can set here.
- * @typedef {{ name: string, text: string, port?: number, action?: 'start' | 'stop', button?: string, rules?: Partial<Record<Rule, string>>, can?: Rule[] }} RunRow
+ * A row of GET /run: a program svrngs runs, its presses, Start or Stop and
+ * then Remove, each with its button's words; its rules set, each in its
+ * word, and those its person can set here.
+ * @typedef {'start' | 'stop' | 'remove'} Press
+ * @typedef {{ name: string, text: string, port?: number, presses: [Press, string][], rules?: Partial<Record<Rule, string>>, can?: Rule[] }} RunRow
  */
 
 /**
@@ -165,14 +167,14 @@ function Found({ r: shown, groups, home }) {
  */
 /**
  * The messages RULES takes: a box changed; Save rules pressed; and what
- * saving answered, the keeper's line or its refusal, as `why`.
+ * saving answered, the line after the rules or the refusal, as `why`.
  * @typedef {{ type: 'typed', field: Rule, value: string } | { type: 'save' } | { type: 'said', why: string }} Ruled
  */
 /** @typedef {{ run: 'save', rules: Record<string, string>, failed: 'said' }} Save */
 
 // The rules of the program `name`, of which its person can set `can` here.
 // Save sends each of those as typed, an empty box as `none` (POST
-// /run/rules, where the keeper alone reads a count or a size), then has
+// /run/rules, where the rules' one parser reads a count or a size), then has
 // HOME read again: a round, on which `Runs` reads the rows, whose words
 // say the rules now, and each lend's row says how it stands.
 /**
@@ -246,7 +248,7 @@ function Runs({ shares, round, home }) {
   /** @param {Error} error */
   const refused = (error) => say(error.message);
   useEffect(() => void refresh().catch(refused), [round]);
-  /** @param {RunRow['name']} name @param {RunRow['action']} action */
+  /** @param {RunRow['name']} name @param {Press} action */
   const act = (name, action) => {
     wait(true);
     say('');
@@ -261,7 +263,7 @@ function Runs({ shares, round, home }) {
     ${rows.map(
       (row) => html`<div key=${row.name}>
       <p>${row.name} ${row.port} · ${row.text}
-      ${row.action !== undefined && html`<button disabled=${busy} onClick=${() => act(row.name, row.action)}>${row.button}</button>`}</p>
+      ${row.presses.map(([action, words]) => html`<button disabled=${busy} onClick=${() => act(row.name, action)}>${words}</button>`)}</p>
       ${(row.can ?? []).length > 0 && html`<${Rules} row=${row} home=${home} />`}
     </div>`,
     )}

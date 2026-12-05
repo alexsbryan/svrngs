@@ -25,8 +25,10 @@
 //! agent or container this controller never wrote is read, never touched.
 
 pub mod control;
+pub mod intent;
 #[cfg(target_os = "macos")]
 pub mod launchd;
+pub mod mine;
 pub mod os;
 mod render;
 pub mod systemd;
@@ -125,7 +127,8 @@ impl Images {
 }
 
 /// When a kept program comes back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Boot {
     /// With its person's login, as every kept program does.
     AtLogin,
@@ -135,7 +138,8 @@ pub enum Boot {
 }
 
 /// Whether its person wants it running here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Want {
     /// Running. `starts` counts its person's starts: a program that ended
     /// or failed after this controller started it is said so ([`Status`])
@@ -148,12 +152,13 @@ pub enum Want {
 
 /// Who this program is kept for, as the layer that asked said it: carried,
 /// never read here.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Origin(pub String);
 
 /// A copy of a program's state: the layer's own name for it, and its path,
 /// the folder a new copy is made in, or the copy one starts from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Copy {
     pub id: String,
     pub path: PathBuf,
@@ -245,6 +250,8 @@ pub enum State {
         invocation: Invocation,
         /// What it holds now, where the manager says.
         memory: Option<u64>,
+        /// When it started, `HH:MM` as the manager says it, where it does.
+        since: Option<String>,
     },
     Starting,
     Stopped,

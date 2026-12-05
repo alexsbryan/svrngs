@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use super::words::{self, RUN_NOT_HERE, RUN_UNREAD};
 use super::{
-    plan, step, Availability, Done, Event, Method, Nature, Plan, Return, RunView, Runs, State,
-    Terms,
+    plan, step, Availability, Done, Event, Method, Nature, Plan, Return, Runs, State, Terms,
 };
 use crate::{
     door::bound,
@@ -11,174 +9,8 @@ use crate::{
     share::{self, Granted, Pid, ShareRefusal},
     uid::{Answering, Unread},
 };
-use std::path::{Path, PathBuf};
-use std::{collections::BTreeSet, process::Stdio, sync::LazyLock};
-
-pub(crate) const KEEPER: &str = "svrngs-keeper";
-
-/// The file a packaged svrngs runs from, by device and inode, as the disk
-/// had it when svrngs started (update.rs `complete` reads it then); none
-/// for a svrngs no package installed.
-pub(crate) static RAN_FROM: LazyLock<Option<(PathBuf, (u64, u64))>> =
-    LazyLock::new(|| ran_from(&std::env::current_exe().ok()?));
-
-/// [`RAN_FROM`], of the program at `exe`.
-pub fn ran_from(exe: &Path) -> Option<(PathBuf, (u64, u64))> {
-    crate::update::packaged(exe)?;
-    on_disk(exe).map(|file| (exe.to_path_buf(), file))
-}
-
-/// Whether another file is where the packaged svrngs of `ran` ran from, or
-/// none: the running program holds its own file, so another at its path is
-/// another svrngs, which the package put there. The svrngs started in its
-/// place runs from the file there is, so it is never replaced by this.
-/// None there is another svrngs's doing only on Linux, where a program runs
-/// from its version's own file, which the package removes last; on macOS
-/// it runs from the PATH's name, which is gone only for the moment an
-/// upgrade moves it, or for good, and neither has a svrngs to start.
-pub fn replaced(ran: &Option<(PathBuf, (u64, u64))>) -> bool {
-    let now = ran.as_ref().map(|(exe, _)| on_disk(exe));
-    tracing::debug!(target: "plan", ?ran, ?now, "plan: the file a packaged svrngs ran from, against the one there now");
-    ran.as_ref().zip(now).is_some_and(|((_, was), now)| {
-        now != Some(*was) && (now.is_some() || cfg!(target_os = "linux"))
-    })
-}
-
-/// The file at `exe`, by device and inode; none on Windows, where no
-/// package installs svrngs (update.rs `packaged`), so none is asked.
-#[cfg(unix)]
-fn on_disk(exe: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt as _;
-    let file = std::fs::metadata(exe).ok()?;
-    Some((file.dev(), file.ino()))
-}
-#[cfg(not(unix))]
-fn on_disk(_: &Path) -> Option<(u64, u64)> {
-    None
-}
-
-/// Run is local only; it takes no share witness or access terms. It keeps
-/// nothing in a folder `data_dir` syncs; the keeper confirms a command a
-/// terminal gave (after `--`) there before it keeps it.
-pub async fn native<'a>(
-    data_dir: &Path,
-    name: &'a str,
-    view: RunView,
-    args: impl IntoIterator<Item = &'a str>,
-) -> Result<String, String> {
-    let synced = crate::folder::synced(data_dir)?;
-    let mut words = vec!["run", name, "--json"];
-    words.extend(synced.iter().flat_map(|dir| ["--synced", dir]));
-    words.extend(args.into_iter().map(|a| a as &str));
-    let out = keeper(&view, words).await?;
-    let started = serde_json::from_slice(&out).map_err(|_| RUN_UNREAD)?;
-    words::started(name, view, started)
-}
-
-pub(crate) async fn keeper<'a>(
-    view: &RunView,
-    args: impl IntoIterator<Item = &'a str>,
-) -> Result<Vec<u8>, String> {
-    keeper_beside(std::env::current_exe(), view, args).await
-}
-
-/// At start, once: every program Keeper keeps here rendered again under
-/// its rules (its `refresh`), so one an older build kept follows them with
-/// no step for its person. `svrngs` is this program's own file, beside
-/// which Keeper is. Nothing waits on the answer and nothing asks twice:
-/// what Keeper said, or why it could not be asked (missing, another
-/// build's, no answer in time), is traced, and the next start asks again.
-pub async fn refresh(svrngs: std::io::Result<PathBuf>) -> Result<String, String> {
-    let said = keeper_beside(svrngs, &RunView::Page, ["refresh", "--json"]).await;
-    let said = said.map(|out| String::from_utf8_lossy(&out).trim().to_string());
-    tracing::debug!(target: "plan", ?said, "plan: at start, Keeper asked to render what it keeps again under its rules");
-    said
-}
-
-/// [`keeper`], for the Keeper beside the svrngs at `svrngs`.
-async fn keeper_beside<'a>(
-    svrngs: std::io::Result<PathBuf>,
-    view: &RunView,
-    args: impl IntoIterator<Item = &'a str>,
-) -> Result<Vec<u8>, String> {
-    if cfg!(windows) {
-        tracing::debug!(target: "plan", ?view, "plan: no Keeper runs on Windows yet, so none is asked");
-        return Err(RUN_NOT_HERE.into());
-    }
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
-        return Err(RUN_UNREAD.into());
-    }
-    let at = svrngs.map_err(|_| RUN_UNREAD)?;
-    let mut child = tokio::process::Command::new(at.with_file_name(KEEPER));
-    let (stdin, stderr) = match view {
-        RunView::Terminal => (Stdio::inherit(), Stdio::inherit()),
-        RunView::Page => (Stdio::null(), Stdio::piped()),
-    };
-    child.stdin(stdin).stdout(Stdio::piped()).stderr(stderr);
-    child
-        .args([
-            "--for-svrngs",
-            option_env!("SVRNGS_COMMIT").unwrap_or("dev"),
-        ])
-        .args(args)
-        .kill_on_drop(true);
-    let answer = tokio::time::timeout(std::time::Duration::from_secs(90), async {
-        child.spawn()?.wait_with_output().await
-    })
-    .await;
-    tracing::debug!(target: "plan", ?view, status = ?answer.as_ref().map(|out| out.as_ref().map(|o| o.status)), "plan: keeper answered");
-    // A package's own words for how it is installed again, else the line's.
-    let line = "Run the verified svrngs installer again to install both programs.";
-    let again = crate::update::packaged(&at).unwrap_or_else(|| line.into());
-    let said = |what: &str| Err(format!("Keeper is {what}. {again}"));
-    match answer {
-        Ok(Ok(out)) if out.status.success() => Ok(out.stdout),
-        // A package put a newer svrngs where this one ran from, its keeper
-        // with it: this one stops, and what keeps svrngs at login starts
-        // that one.
-        _ if replaced(&RAN_FROM) => {
-            tracing::info!(target: "plan", "plan: a package put another svrngs in place of this one, so this one stops for its login entry to start that one");
-            std::process::exit(crate::update::REPLACED)
-        }
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => said("missing"),
-        Ok(Ok(out)) if out.status.code() == Some(78) => said("from a different build"),
-        _ => Err(RUN_UNREAD.into()),
-    }
-}
-
-/// The keeper's `rules <name>` with `flags`, each word as its person gave
-/// it, which the keeper alone reads: what it answers, in its own words
-/// (words.rs `ruled`). It is asked for JSON, so its refusal is its why;
-/// where the flags ask for JSON themselves, a terminal is given that.
-pub async fn rules(view: RunView, name: &str, flags: &[String]) -> Result<String, String> {
-    let json = flags.iter().any(|flag| flag == "--json");
-    let typed = flags.iter().map(String::as_str);
-    let args = ["rules", name].into_iter().chain(typed);
-    let out = keeper(&view, args.chain((!json).then_some("--json"))).await?;
-    words::ruled(name, view, json, &out)
-}
-
-#[derive(serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Row {
-    Kept(super::words::Kept),
-    Unread { name: String },
-    Removed,
-}
-
-pub(crate) async fn rows() -> Result<serde_json::Value, String> {
-    let out = keeper(&RunView::Page, ["list", "--json"]).await?;
-    let rows: Vec<Row> = serde_json::from_slice(&out).map_err(|_| RUN_UNREAD)?;
-    let rows: Vec<_> = rows
-        .into_iter()
-        .filter_map(|row| match row {
-            Row::Kept(kept) => Some(words::owned(kept)),
-            Row::Unread { name } => Some(serde_json::json!({ "name": name, "text": RUN_UNREAD })),
-            Row::Removed => None,
-        })
-        .collect();
-    Ok(serde_json::json!({ "rows": rows }))
-}
+use std::collections::BTreeSet;
+use std::path::Path;
 
 /// Replay first; only a current review may publish access.
 pub fn confirm(
@@ -379,6 +211,3 @@ pub fn publish(
         Err(e) => Done::NotPublished { why: e.to_string() },
     }
 }
-
-#[cfg(test)]
-mod tests;

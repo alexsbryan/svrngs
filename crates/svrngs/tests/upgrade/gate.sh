@@ -1,7 +1,7 @@
 #!/bin/sh
 # The upgrade gate (upgrade/main.rs), as scripts/check.sh's "upgrade" step
 # runs it: the legacy migration and the previous release's test binaries
-# made with the tests' key (scenes/last-release.sh); then this build and its Keeper built
+# made with the tests' key (scenes/last-release.sh); then this build built
 # trusting that key alone, as a fork pins its own (SVRNGS_RELEASE_KEY,
 # update/signed.rs `RELEASE_KEYS`), under target/upgrade/, so no other
 # step's build trusts it; then the test, by name. A few minutes cold.
@@ -33,5 +33,4 @@ RUST_TEST_THREADS=${RUST_TEST_THREADS:-1}
 export SVRNGS_RELEASE_KEY CARGO_TARGET_DIR CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG
 export CARGO_PROFILE_DEV_STRIP CARGO_PROFILE_TEST_STRIP
 export RUST_TEST_THREADS
-cargo build --quiet -p svrngs-keeper
 exec cargo test --quiet -p svrngs --test upgrade -- "$@"

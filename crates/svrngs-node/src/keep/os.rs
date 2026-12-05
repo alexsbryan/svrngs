@@ -20,6 +20,21 @@ pub trait Os: Send + Sync {
 
     /// `effect` done, or why not.
     fn apply(&self, effect: &Effect) -> Result<(), String>;
+
+    /// Whether `name`'s run alone answers on `port`: every listener there
+    /// is in what its manager runs it as, the witness a program is kept
+    /// by, never an approval to share it.
+    fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
+        let _ = (name, port);
+        Err("this computer can't say which program answers".into())
+    }
+
+    /// How `name`'s last run ended and the last it printed, where the OS
+    /// says: for a person told why it was not kept.
+    fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
+        let _ = name;
+        (None, None)
+    }
 }
 
 /// `text` as the file at `path`, written whole: a temporary file of its
@@ -57,6 +72,18 @@ pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
     std::fs::File::open(dir)
         .and_then(|d| d.sync_all())
         .map_err(failed)
+}
+
+/// The last five lines a program printed, each cut short and shown as
+/// plain text, or none (Keeper's, native_run.rs `tail`).
+pub fn tail(text: &str) -> Option<String> {
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| l.chars().filter(|c| !c.is_control()).take(300).collect())
+        .filter(|l: &String| !l.trim().is_empty() && !l.starts_with("-- "))
+        .collect();
+    let last = lines[lines.len().saturating_sub(5)..].join("\n");
+    (!last.is_empty()).then_some(last)
 }
 
 /// The text of the file at `path`; none where there is none, and why where

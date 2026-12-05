@@ -10,6 +10,7 @@ fn running(memory: Option<u64>) -> State {
     State::Running {
         invocation: Invocation("1".into()),
         memory,
+        since: None,
     }
 }
 

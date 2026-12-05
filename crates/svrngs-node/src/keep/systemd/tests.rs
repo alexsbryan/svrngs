@@ -12,6 +12,7 @@ fn systemctl_show_reads_into_what_the_manager_knows() {
     let running = State::Running {
         invocation: Invocation("abc".into()),
         memory: Some(4096),
+        since: None,
     };
     assert_eq!(
         known(shown.get("svrngs-keeper-a.service")),

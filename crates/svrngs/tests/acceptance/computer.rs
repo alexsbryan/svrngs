@@ -1,7 +1,7 @@
 //! A scenario's computers ([`World`], [`Computer`]): each a real computer's
 //! operating system of its own ([`Os`]), svrngs of this build kept running
-//! in it as a person's login keeps it, with `svrngs-keeper` beside it as an
-//! install puts it, and a person at it, who runs `svrngs` in a terminal,
+//! in it as a person's login keeps it, as an install puts it, and a person
+//! at it, who runs `svrngs` in a terminal,
 //! presses what the home page offers, and reads what their own tools say.
 //!
 //! [`Os`] is the one boundary between the scenarios and an operating
@@ -227,23 +227,14 @@ pub const GIVE_EVERY: u64 = 6;
 impl Computer {
     async fn start(scenario: &str, home: &Path, name: &str) -> Result<Computer, Unready> {
         std::fs::create_dir_all(home).unwrap();
-        // svrngs, and Keeper beside it as an install puts it (plan/run.rs
-        // `keeper`): this binary's own build, linked into the computer's own
-        // folder, and the program named `svrngs` there (as_main.rs).
+        // svrngs, as an install puts it: this binary's own build, linked
+        // into the computer's own folder, and the program named `svrngs`
+        // there (as_main.rs).
         let exe = std::env::current_exe().unwrap();
-        let built = exe.parent().and_then(Path::parent).unwrap();
-        let keeper = built.join("svrngs-keeper");
-        if !keeper.is_file() {
-            return Err(Unready::NeverRan(format!(
-                "no svrngs-keeper beside this build at {}: cargo build -p svrngs-keeper first",
-                keeper.display()
-            )));
-        }
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let here = bin.join("svrngs-acceptance");
         linked(&exe, &here);
-        linked(&keeper, &bin.join("svrngs-keeper"));
         let program = crate::as_main::installed_from(&bin, &here, crate::as_main::build_relay());
         let os = boot(scenario, home, &bin)?;
         let root = home.join(".svrngs");

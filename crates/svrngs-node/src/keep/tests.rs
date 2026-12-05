@@ -39,7 +39,7 @@ pub(super) fn native(want: Want) -> Program {
     }
 }
 
-fn images(want: Want) -> Program {
+pub(super) fn images(want: Want) -> Program {
     let images = Images::of(images_card(), 9000, false).unwrap();
     Program {
         source: Source::Images {
@@ -127,6 +127,7 @@ impl Model {
                             (Some(run), _) => State::Running {
                                 invocation: Invocation(run.to_string()),
                                 memory: Some(0),
+                                since: None,
                             },
                             (None, true) => State::Failed("exit-code".into()),
                             (None, false) => State::Stopped,

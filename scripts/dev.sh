@@ -16,12 +16,10 @@ label=sh.svrnme.svrngs
 plist="$HOME/Library/LaunchAgents/$label.plist"
 bin="$HOME/.local/bin/svrngs"
 if [[ ${1:-} != off ]]; then
-  cargo build -p svrngs -p svrngs-keeper
+  cargo build -p svrngs
   mkdir -p target/dev
   # A new file each time: macOS kills a signed binary rewritten in place.
-  for b in svrngs svrngs-keeper; do
-    cp "target/debug/$b" "target/dev/.$b" && mv -f "target/dev/.$b" "target/dev/$b"
-  done
+  cp target/debug/svrngs target/dev/.svrngs && mv -f target/dev/.svrngs target/dev/svrngs
   bin="$PWD/target/dev/svrngs"
 fi
 # The program is the entry's last argument: its only one as install.sh wrote

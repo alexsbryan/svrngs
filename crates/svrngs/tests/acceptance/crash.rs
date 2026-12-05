@@ -86,7 +86,6 @@ async fn k_crash_02_world() {
 /// K-CRASH-02 — a program left stopped for crashing says so on its row,
 /// and offers Start.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: the row says pad keeps stopping only where systemd's Result is start-limit-hit, and systemd 255 leaves a crash loop failed with Result exit-code, so it says svrngs couldn't verify it (crates/svrngs-node/src/plan/words.rs:95, :122)"]
 async fn k_crash_02_words() {
     let world = World::new("k_crash_02_words");
     let Some(ana) = world.computer("ana").await else {

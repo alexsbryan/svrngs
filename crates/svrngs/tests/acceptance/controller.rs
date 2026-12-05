@@ -36,8 +36,16 @@ fn standin(name: &Name, port: u16, want: Want) -> Intent {
 /// The loop's report once a round has followed `intent`: the loop takes
 /// its messages in order, so the report is read after that round.
 fn after(control: &Control, intent: &Intent) -> Report {
-    control.intend(intent.clone());
+    intend(control, intent);
     control.report().expect("the loop answers")
+}
+
+/// Each program of `intent` asked of the loop as a layer asks it.
+fn intend(control: &Control, intent: &Intent) {
+    for (name, program) in intent.clone() {
+        let edit = Box::new(move |_: Option<&_>| Ok(Some(program)));
+        control.change(&name, edit).expect("the intent is saved");
+    }
 }
 
 /// Kept by the loop, a program runs in its own unit in the slice its
@@ -70,13 +78,13 @@ async fn the_loop_keeps_a_program_and_never_undoes_its_person_s_stop() {
         .collect();
     let os = Arc::new(Systemd::at(&home.join(".config"), env));
     // A tick past any wait here: every round below is one a message made.
-    let control = Control::start(os, home.join("record"), Duration::from_secs(3600)).unwrap();
+    let control = Control::start(os, &home.join("keep"), Duration::from_secs(3600)).unwrap();
     let name = Name::new("standin").unwrap();
     // Below the blocks the scenarios' computers take (computer.rs `PORTS`).
     let port = 20990;
 
     let running = standin(&name, port, Want::Running { starts: 1 });
-    control.intend(running.clone());
+    intend(&control, &running);
     let job = until("the stand-in answers from a unit of its own", || {
         let listeners = linux.listeners(port);
         async move {
@@ -105,7 +113,7 @@ async fn the_loop_keeps_a_program_and_never_undoes_its_person_s_stop() {
     );
 
     let stopped = standin(&name, port, Want::Stopped);
-    control.intend(stopped.clone());
+    intend(&control, &stopped);
     until("the stand-in stops", || {
         let job = linux.job(&job);
         async move { (!job.running && !job.at_login && fetch(port).await.is_none()).then_some(()) }

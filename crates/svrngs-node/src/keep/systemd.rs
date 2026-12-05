@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::App;
 
-use super::os::{read, write_whole, Os};
+use super::os::{read, tail, write_whole, Os};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
 
 /// The slice every kept program runs in (Keeper's unit.rs `SLICE`).
 const SLICE: &str = svrngs_keeper::unit::SLICE;
 
 /// What `systemctl show` is asked of each unit, and of the slice.
-const ASKED: &str = "Id,LoadState,ActiveState,Result,InvocationID,MemoryCurrent,NeedDaemonReload,UnitFileState,CPUWeight";
+const ASKED: &str = "Id,LoadState,ActiveState,Result,InvocationID,MemoryCurrent,NeedDaemonReload,UnitFileState,CPUWeight,ActiveEnterTimestamp";
 
 pub struct Systemd {
     /// What reaches the person's own manager: their `HOME`, `PATH`,
@@ -214,6 +214,79 @@ impl Os for Systemd {
                 .map_err(|e| e.to_string()),
         }
     }
+
+    /// Keeper's witness (native_run.rs `install`): the unit active, and
+    /// every socket listening on `port` in its cgroup, as the kernel says
+    /// it to `ss`.
+    fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
+        let unit = Systemd::unit(name);
+        let shown = self.systemctl(&["show", "-p", "ActiveState,ControlGroup", "--", &unit])?;
+        let field = |key: &str| {
+            shown
+                .lines()
+                .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+        };
+        let group = (field("ControlGroup").map(Path::new))
+            .filter(|g| g.is_absolute() && *g != Path::new("/"));
+        let listeners = listeners(port)?;
+        let within = |cgroup: &Option<String>| {
+            (cgroup.as_deref())
+                .is_some_and(|at| group.is_some_and(|g| Path::new(at).starts_with(g)))
+        };
+        let owned = field("ActiveState") == Some("active")
+            && !listeners.is_empty()
+            && listeners.iter().all(within);
+        tracing::debug!(target: "keep", name = name.as_str(), port, ?group, ?listeners, owned, "keep: whether its unit alone answers on its port");
+        Ok(owned)
+    }
+
+    /// Its main process's end, from systemd, and the last five lines its
+    /// journal holds.
+    fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {
+        let unit = Systemd::unit(name);
+        let shown = self.systemctl(&["show", "-p", "ExecMainCode,ExecMainStatus", "--", &unit]);
+        let shown = shown.unwrap_or_default();
+        let field = |key: &str| {
+            shown
+                .lines()
+                .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+        };
+        let ended = match (field("ExecMainCode"), field("ExecMainStatus")) {
+            (Some("1"), Some(status)) => Some(format!("it stopped with exit status {status}")),
+            (Some("2" | "3"), Some(signal)) => Some(format!("it was stopped by signal {signal}")),
+            _ => None,
+        };
+        let journal = std::process::Command::new("/usr/bin/journalctl")
+            .args([
+                "--user",
+                "--unit",
+                &unit,
+                "--lines",
+                "5",
+                "--output",
+                "cat",
+                "--no-pager",
+            ])
+            .env_clear()
+            .envs(self.env.iter().cloned())
+            .stdin(std::process::Stdio::null())
+            .output();
+        let said = (journal.ok().filter(|out| out.status.success()))
+            .and_then(|out| tail(&String::from_utf8_lossy(&out.stdout)));
+        tracing::debug!(target: "keep", name = name.as_str(), ?ended, said = said.is_some(), "keep: how its last run ended");
+        (ended, said)
+    }
+}
+
+/// The cgroup of each socket listening on `port`, as `ss` says it.
+#[cfg(target_os = "linux")]
+fn listeners(port: u16) -> Result<Vec<Option<String>>, String> {
+    let listening = svrngs_keeper::host::ss(port)?;
+    Ok(listening.into_iter().map(|l| l.cgroup).collect())
+}
+#[cfg(not(target_os = "linux"))]
+fn listeners(_: u16) -> Result<Vec<Option<String>>, String> {
+    Err("which cgroup a socket is in is read only on Linux".into())
 }
 
 /// Whether this account's Podman is rootless, as Podman says it: a program
@@ -257,6 +330,10 @@ fn known(props: Option<&BTreeMap<String, String>>) -> Unit {
             id => State::Running {
                 invocation: Invocation(id.into()),
                 memory: field("MemoryCurrent").parse().ok(),
+                // `Sun 2026-11-22 09:14:03 PST`: its time, to the minute.
+                since: (field("ActiveEnterTimestamp").split_whitespace().nth(2))
+                    .and_then(|t| t.get(..5))
+                    .map(str::to_string),
             },
         },
         "activating" | "deactivating" => State::Starting,

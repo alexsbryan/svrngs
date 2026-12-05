@@ -1128,30 +1128,22 @@ and drives a user unit, and asks for linger: commonwealth-ai host-kit's
 `service.rs` and its tests at `8ed8d99b0`, forked with only its tests' path
 changed, under upstream's stock rustfmt and one clippy allowance
 (`src/lib.rs`). A native card (`x-svrngs.native`, refused by the runtime)
-renders to `svrngs-keeper-<name>.service` in `src/unit.rs`; `src/kept.rs` and
-`src/main.rs` are the `svrngs-keeper` command, which keeps, lists, stops,
-starts, restarts and removes one, and supervises nothing. `tests/host.sh` proves it
-under a real user manager. `src/host.rs` reads which program holds a
-port, which `src/promote.rs` parses; Keeper never reads how a program was
-started, so the person gives the command and folder.
-The keeper installs an explicitly supplied command with `run --port … -- <command>`
-(`src/native_run.rs`), using the same card renderer. It refuses a port
-with a listener on any address, and waits up to 30 s for a local HTTP
-answer (llama-server must finish loading). `run --port … --card …` takes
-one volume-only HTTP container on Linux. `container_run.rs` installs a
-unit that waits for a container exit, independently of readiness. A pod
-is labelled at creation and reclaimed by ID only after the label matches;
-its named volumes stay. The unit takes down the owned pod before signaling
-a live wrapper (`ExecStop`), and also cleans up after an exit (`ExecStopPost`)
-so canceling the pending restart cannot strand a serving pod. The keeper manages
-its services through the OS; `scripts/lean_check.py` guards against direct
-process signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md` N1).
-On macOS, `src/launchd.rs` installs a native command as a login agent; Stop
-boots it out and parks its plist under a non-login suffix. `src/host/mac.rs`
-uses a system-wide TCP listener read for the busy check and `lsof` and `ps`
-for holder, working folder and lineage observations. The readiness witness
-in the keeper does not grant renewal; the node verifies its own and the app's
-login registrations in `job/mac.rs` and reads sockets via libproc.
+renders to `svrngs-keeper-<name>.service` in `src/unit.rs`. There is no
+`svrngs-keeper` command now: svrngs keeps a person's programs itself, by
+the node's one controller (`crates/svrngs-node/src/keep.rs`, its plan;
+`keep/control.rs`, its loop; `keep/systemd.rs` and `keep/launchd.rs`, the
+service managers at its edge; `keep/mine.rs`, Run, Start, Stop, Remove and
+rules as its person's intent). `src/kept.rs` reads where an earlier Keeper
+kept a card, its rules and its unit's seal, and the slice what is kept
+runs in. `src/given.rs` checks the command a person gives before anything
+is written; `src/host.rs` reads which program holds a port, which
+`src/promote.rs` parses; nothing reads how a program was started, so the
+person gives the command and folder. `scripts/lean_check.py` guards
+against direct process signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md`
+N1). On macOS, `src/host/mac.rs` uses a system-wide TCP listener read for
+the busy check and `lsof` and `ps` for holder, working folder and lineage
+observations; the node verifies its own and the app's login registrations
+in `job/mac.rs` and reads sockets via libproc.
 
 **`demo/`**: how a demo is recorded. **`ralph/`**: the work loop. A queue is a
 directory `ralph/next/<queue>/` holding `queue.toml` (models, timeouts, the

@@ -263,6 +263,9 @@ pub(crate) type Serve =
 /// folders, their store shut ([`Stop`]).
 pub struct Node {
     host: Arc<Host>,
+    /// Where its routes find this computer's Keep ([`Node::keeps`]).
+    #[cfg(unix)]
+    keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
     /// The state its routers ask, kept for what only a test asks
     /// (node/tests_support.rs): each router holds its own.
     #[cfg(any(test, feature = "test-support"))]
@@ -364,6 +367,13 @@ pub struct Host {
 }
 
 impl Node {
+    /// This computer's Keep, its controller started by the command, which
+    /// the home page and `svrngs run`, `keep` and `rules` change through.
+    #[cfg(unix)]
+    pub fn keeps(&self, keep: crate::keep::mine::Keep) {
+        let _ = self.keep.set(keep);
+    }
+
     /// Start a node over `data_dir` (its journals under `rings/`), signing and
     /// dialling with `key`, reaching the network as `relay` says, answering a
     /// link's ask with the seed `seeds` reads, and serving the record to this
@@ -552,6 +562,8 @@ impl Node {
             played: Default::default(),
             sessions: crate::session::Sessions::new(token.clone(), host.api_port),
             lenders: crate::origin::Lenders::default(),
+            #[cfg(unix)]
+            keep: Default::default(),
         };
         let room = crate::room::owner::spawn(asking.clone(), owner);
         let play = crate::play::spawn(asking.clone(), player);
@@ -573,7 +585,8 @@ impl Node {
                 .merge(crate::webrtc::direct::router(direct.clone()))
                 .merge(crate::play::router(asking.clone()))
                 .merge(crate::session::router(asking.sessions.clone()))
-                .merge(crate::door::feed::router(asking.door.using.1.clone())),
+                .merge(crate::door::feed::router(asking.door.using.1.clone()))
+                .merge(keeping(false, &asking)),
             asking.door.oidc.clone().router(),
             crate::home::router(asking.clone(), rail_api, direct.clone()),
             token,
@@ -637,6 +650,8 @@ impl Node {
         ));
         let round = spawn_ring_sync_loop(round_folders, every, nudge, rounds);
         Ok(Self {
+            #[cfg(unix)]
+            keep: asking.keep.clone(),
             _folders: Stop(store, host.clone()),
             _usage: usage,
             host,
@@ -1173,6 +1188,22 @@ pub(crate) struct Asking {
     pub(crate) sessions: crate::session::Sessions,
     /// Which computers carry each carried app ([`crate::origin::Lenders`]).
     pub(crate) lenders: crate::origin::Lenders,
+    /// What this computer keeps running, once the command started it
+    /// ([`Node::keeps`]); none in a test's node, which keeps nothing.
+    #[cfg(unix)]
+    pub(crate) keep: Arc<std::sync::OnceLock<crate::keep::mine::Keep>>,
+}
+
+/// Keep's routes, the page's or the command's, where Keep builds.
+pub(crate) fn keeping(page: bool, at: &Asking) -> axum::Router {
+    #[cfg(unix)]
+    let routes = crate::home::keeping::router(page).with_state(at.clone());
+    #[cfg(not(unix))]
+    let routes = {
+        let _ = (page, at);
+        axum::Router::new()
+    };
+    routes
 }
 
 fn people_router(asking: Asking) -> axum::Router {

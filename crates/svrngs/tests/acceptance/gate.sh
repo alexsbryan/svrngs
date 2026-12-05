@@ -18,5 +18,5 @@ if [ "$(uname)" != Linux ]; then
   echo "each computer here is a systemd user manager, Linux's, and a Mac's launchd tier is not built yet: the gate image judges these" >"target/could-not-judge/${SVRNGS_STEP:-acceptance}.step"
   exit 0
 fi
-cargo build --quiet --locked -p svrngs-keeper -p give || exit 1
+cargo build --quiet --locked -p give || exit 1
 exec cargo test --locked --quiet -p svrngs --test acceptance -- --test-threads=8

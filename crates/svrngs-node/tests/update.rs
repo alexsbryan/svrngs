@@ -23,8 +23,8 @@ use svrngs_node::update::signed::{verify, Refusal, RELEASE_KEYS};
 mod signing;
 use signing::{framed, point, test_key, Packet};
 use svrngs_node::update::{
-    apply_at, check_by, fetch, packaged as packaged_words, Check, Get, Outcome, Scope, UpdateError,
-    BUILT, PROGRAMS, RELEASE_FILE,
+    apply_at, check_by, fetch, packaged as packaged_words, Check, Get, Outcome, UpdateError, BUILT,
+    PROGRAM, RELEASE_FILE,
 };
 
 /// The tarball’s name, as `install.sh` and `scripts/build-release.sh`
@@ -37,21 +37,18 @@ fn tarball_name() -> String {
     format!("svrngs-{os}-{}.tar.gz", std::env::consts::ARCH)
 }
 
-/// `bytes` in a tarball named `name`, as the release’s is: svrngs and each
-/// program beside it, as this computer's release holds them (`PROGRAMS`).
+/// `bytes` in a tarball named `name`, as the release’s is: svrngs, as
+/// this computer's release names it (`PROGRAM`).
 fn tarball(dir: &Path, name: &str, bytes: &[u8]) -> Vec<u8> {
     let src = tempfile::tempdir().unwrap();
-    std::fs::write(src.path().join(PROGRAMS[0]), bytes).unwrap();
-    for k in &PROGRAMS[1..] {
-        std::fs::write(src.path().join(k), b"the new keeper").unwrap();
-    }
+    std::fs::write(src.path().join(PROGRAM), bytes).unwrap();
     let at = dir.join(name);
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(&at)
         .arg("-C")
         .arg(src.path())
-        .args(PROGRAMS)
+        .arg(PROGRAM)
         .status()
         .unwrap();
     assert!(made.success());
@@ -63,14 +60,13 @@ fn tarball(dir: &Path, name: &str, bytes: &[u8]) -> Vec<u8> {
 fn symlink_tarball(dir: &Path, name: &str) -> Vec<u8> {
     let src = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink("/etc/passwd", src.path().join("svrngs")).unwrap();
-    std::fs::write(src.path().join("svrngs-keeper"), b"the new keeper").unwrap();
     let at = dir.join(name);
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(&at)
         .arg("-C")
         .arg(src.path())
-        .args(["svrngs", "svrngs-keeper"])
+        .arg("svrngs")
         .status()
         .unwrap();
     assert!(made.success());
@@ -83,7 +79,7 @@ fn sums(name: &str, tarball: &[u8]) -> Vec<u8> {
 }
 
 fn exe(dir: &Path) -> std::path::PathBuf {
-    dir.join(PROGRAMS[0])
+    dir.join(PROGRAM)
 }
 
 /// When the tests' releases are signed, unless one says otherwise: after
@@ -127,7 +123,7 @@ async fn an_update_already_running_is_refused() {
     std::fs::write(exe(dir.path()), b"the old svrngs").unwrap();
 
     assert!(matches!(
-        apply_at(dir.path(), &exe(dir.path()), fetch, &keys(), Scope::Release).await,
+        apply_at(dir.path(), &exe(dir.path()), fetch, &keys()).await,
         Err(UpdateError::Busy)
     ));
 }
@@ -150,9 +146,6 @@ fn page(files: &HashMap<String, Vec<u8>>) -> impl Get + '_ {
 fn installed(dir: &Path) {
     std::fs::write(dir.join(ORIGIN_FILE), PAGE).unwrap();
     std::fs::write(exe(dir), b"the old svrngs").unwrap();
-    for k in &PROGRAMS[1..] {
-        std::fs::write(dir.join(k), b"the old keeper").unwrap();
-    }
 }
 
 /// **A page's release is checked and its verified bytes replace the
@@ -174,22 +167,9 @@ async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
         check_by(dir.path(), page(&files), &keys()).await.unwrap(),
         Check::Available
     );
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&files),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&files), &keys()).await;
     assert_eq!(applied.unwrap(), Outcome::Updated);
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the new svrngs");
-    for k in &PROGRAMS[1..] {
-        assert_eq!(
-            std::fs::read(dir.path().join(k)).unwrap(),
-            b"the new keeper"
-        );
-    }
     assert_eq!(
         std::fs::read_to_string(dir.path().join(RELEASE_FILE)).unwrap(),
         format!("{}\n{SIGNED_AT}\n", hex::encode(Sha256::digest(&tarball)))
@@ -198,78 +178,6 @@ async fn a_page_s_release_replaces_the_binary_read_with_no_socket() {
         check_by(dir.path(), page(&files), &keys()).await.unwrap(),
         Check::Current
     );
-}
-
-/// **The release running, its Keeper missing, gets its Keeper alone and is
-/// never put over itself**, as V1.13.3's updater leaves a computer (update.rs
-/// `apply_at`): `release` the page's hash, no Keeper beside svrngs; `apply`,
-/// as the person asks it and as svrngs asks it at start, puts the Keeper
-/// there and says Current, svrngs's own bytes untouched, so nothing
-/// restarts, and the release file kept. `check` still says Available while
-/// the Keeper is missing (update.rs `check`), so Update stays the person's
-/// way to finish it. Planted, watched failing: V1.14.0 as prepared
-/// (689a4985), whose `apply_at` said Updated and put the tarball's svrngs
-/// over the one running. Windows runs no Keeper (issue #6).
-#[cfg(not(windows))]
-#[tokio::test]
-async fn the_release_running_gets_its_missing_keeper_and_is_never_put_over_itself() {
-    let dir = tempfile::tempdir().unwrap();
-    let name = tarball_name();
-    let tarball = tarball(dir.path(), &name, b"the new svrngs");
-    let files = release(&name, tarball.clone(), SIGNED_AT);
-    installed(dir.path());
-    let kept = format!("{}\n{SIGNED_AT}\n", hex::encode(Sha256::digest(&tarball)));
-    std::fs::write(dir.path().join(RELEASE_FILE), &kept).unwrap();
-    std::fs::write(exe(dir.path()), b"the svrngs running").unwrap();
-    let keeper = dir.path().join("svrngs-keeper");
-
-    for scope in [Scope::Release, Scope::Keeper] {
-        std::fs::remove_file(&keeper).unwrap();
-        let applied = apply_at(dir.path(), &exe(dir.path()), page(&files), &keys(), scope).await;
-        assert_eq!(applied.unwrap(), Outcome::Current, "{scope:?}");
-        assert_eq!(std::fs::read(&keeper).unwrap(), b"the new keeper");
-        assert_eq!(
-            std::fs::read(exe(dir.path())).unwrap(),
-            b"the svrngs running"
-        );
-        let release = std::fs::read_to_string(dir.path().join(RELEASE_FILE)).unwrap();
-        assert_eq!(release, kept);
-    }
-}
-
-/// **At start, a Keeper missing beside a svrngs the page has moved past is
-/// not taken, nor the newer svrngs** (update.rs `apply_at`, `Scope::Keeper`):
-/// `release` not the page's hash; Refused, saying Update puts the newer one
-/// in place with its Keeper; nothing put in place, since a Keeper of another
-/// build is refused by the svrngs running (plan::run `keeper`, 78), and the
-/// person did not ask for the newer svrngs. Planted: the scope not read
-/// (Updated, the newer svrngs put over the running one at start). Windows
-/// runs no Keeper (issue #6).
-#[cfg(not(windows))]
-#[tokio::test]
-async fn at_start_a_newer_release_is_never_put_in_place() {
-    let dir = tempfile::tempdir().unwrap();
-    let name = tarball_name();
-    let tarball = tarball(dir.path(), &name, b"the new svrngs");
-    let files = release(&name, tarball, SIGNED_AT);
-    updated_at(dir.path(), SIGNED_AT - 1);
-    let keeper = dir.path().join("svrngs-keeper");
-    std::fs::remove_file(&keeper).unwrap();
-
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&files),
-        &keys(),
-        Scope::Keeper,
-    )
-    .await;
-    assert!(
-        matches!(&applied, Err(UpdateError::Refused(why)) if why.contains("Update on the home page")),
-        "{applied:?}"
-    );
-    assert!(!keeper.exists());
-    assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the old svrngs");
 }
 
 /// **A tarball that is not the page's is refused, with no socket**: the
@@ -287,14 +195,7 @@ async fn a_tarball_not_the_page_s_is_refused_read_with_no_socket() {
     files.insert(format!("get/{name}"), tarball);
     installed(dir.path());
 
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&files),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&files), &keys()).await;
     assert!(matches!(applied, Err(UpdateError::Mismatch)), "{applied:?}");
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the old svrngs");
     assert!(!dir.path().join(RELEASE_FILE).exists());
@@ -313,23 +214,12 @@ async fn a_tarball_whose_svrngs_is_a_symlink_is_refused_read_with_no_socket() {
     let files = release(&name, tarball, SIGNED_AT);
     installed(dir.path());
 
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&files),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&files), &keys()).await;
     assert!(
         matches!(applied, Err(UpdateError::Refused(_))),
         "{applied:?}"
     );
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the old svrngs");
-    assert_eq!(
-        std::fs::read(dir.path().join("svrngs-keeper")).unwrap(),
-        b"the old keeper"
-    );
 }
 
 /// **A page with no line for this computer is not judged current, with no
@@ -372,52 +262,6 @@ async fn a_page_that_does_not_answer_is_not_current_with_no_socket() {
     );
 }
 
-/// **A packaged svrngs knows when its package put another in its place**
-/// (plan/run.rs `ran_from`, `replaced`): the file it ran from, kept as it
-/// starts, is no longer the file at its path once a package renames a new
-/// one over it, as pacman does, or removes its version's folder, as
-/// Homebrew does; then svrngs, finding its keeper another build's, stops
-/// for what keeps it at login to start the new one. The file it runs from
-/// still there, it is not replaced, so the svrngs started in its place
-/// never stops for this, whatever its keeper; and a svrngs no package
-/// installed keeps no file, and never does. Planted, watched failing:
-/// `replaced` true whenever a file was kept, which stops a svrngs whose
-/// package changed nothing, each time it starts.
-// No package installs svrngs on Windows, so none keeps its file there
-// (plan/run.rs `on_disk`).
-#[cfg(unix)]
-#[test]
-fn a_packaged_svrngs_is_replaced_only_when_another_file_is_at_its_path() {
-    use svrngs_node::plan::run::{ran_from, replaced};
-    let (dir, by_hand) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let exe = packaged(dir.path(), "Updated with its package.\n");
-    let ran = ran_from(&exe);
-    assert!(
-        ran.is_some(),
-        "a packaged svrngs keeps the file it ran from"
-    );
-    assert!(!replaced(&ran), "its own file is at its path");
-    let new = dir.path().join("bin/svrngs.new");
-    std::fs::write(&new, b"the new svrngs").unwrap();
-    std::fs::rename(&new, &exe).unwrap();
-    assert!(replaced(&ran), "another file renamed over it");
-    assert!(
-        !replaced(&ran_from(&exe)),
-        "the new one, started, runs from it"
-    );
-    std::fs::remove_file(&exe).unwrap();
-    // Gone: on Linux its version's folder was removed, the last step of an
-    // upgrade; on macOS its PATH name is down, mid-upgrade or for good.
-    assert_eq!(replaced(&ran), cfg!(target_os = "linux"), "its file gone");
-
-    let exe = by_hand.path().join("svrngs");
-    std::fs::write(&exe, b"a build run by hand").unwrap();
-    let ran = ran_from(&exe);
-    assert_eq!(ran, None, "no package installed it");
-    std::fs::remove_file(&exe).unwrap();
-    assert!(!replaced(&ran), "never stopped for a rebuild");
-}
-
 /// `dir/bin/svrngs`, `the old svrngs`, beside a package's `updated-by`
 /// saying `said` (update.rs `UPDATED_BY`), installed from [`PAGE`].
 fn packaged(dir: &Path, said: &str) -> std::path::PathBuf {
@@ -445,7 +289,7 @@ async fn a_svrngs_a_package_updates_never_replaces_itself() {
     let files = release(&name, tarball, SIGNED_AT);
     let exe = packaged(dir.path(), "\n  Updated with pacman.  \nignored\n");
 
-    let applied = apply_at(dir.path(), &exe, page(&files), &keys(), Scope::Release).await;
+    let applied = apply_at(dir.path(), &exe, page(&files), &keys()).await;
     assert_eq!(
         applied.unwrap(),
         Outcome::Packaged("Updated with pacman.".into())
@@ -484,7 +328,7 @@ async fn a_svrngs_that_cannot_write_beside_itself_is_refused_before_the_download
         asked.lock().unwrap().push(url.to_string());
         page(&files)(url, max).await
     };
-    let applied = apply_at(dir.path(), &exe, watched, &keys(), Scope::Release).await;
+    let applied = apply_at(dir.path(), &exe, watched, &keys()).await;
     std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     assert!(
@@ -542,7 +386,6 @@ async fn an_unsigned_page_offers_nothing_and_says_why() {
         &exe(dir.path()),
         asked_of(&files, &asked),
         &keys(),
-        Scope::Release,
     )
     .await;
     assert!(
@@ -569,14 +412,7 @@ async fn a_release_signed_by_another_key_offers_nothing() {
     files.insert("get/SHA256SUMS.sig".to_string(), theirs);
     installed(dir.path());
 
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&files),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&files), &keys()).await;
     let Err(refused) = applied else {
         panic!("{applied:?}")
     };
@@ -623,14 +459,7 @@ async fn a_signed_release_older_than_the_last_accepted_is_refused() {
         matches!(&checked, Err(UpdateError::Older(at)) if at == "page.invalid"),
         "{checked:?}"
     );
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&older),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&older), &keys()).await;
     let Err(refused) = applied else {
         panic!("{applied:?}")
     };
@@ -660,14 +489,7 @@ async fn a_newer_signed_release_installs_and_keeps_its_time() {
     let newer = release(&name, tarball.clone(), SIGNED_AT + 1);
     updated_at(dir.path(), SIGNED_AT);
 
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&newer),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&newer), &keys()).await;
     assert_eq!(applied.unwrap(), Outcome::Updated);
     assert_eq!(std::fs::read(exe(dir.path())).unwrap(), b"the new svrngs");
     let hash = hex::encode(Sha256::digest(&tarball));
@@ -700,14 +522,7 @@ async fn a_fresh_install_takes_no_release_signed_before_its_own() {
         matches!(&checked, Err(UpdateError::Older(at)) if at == "page.invalid"),
         "{checked:?}"
     );
-    let applied = apply_at(
-        dir.path(),
-        &exe(dir.path()),
-        page(&older),
-        &keys(),
-        Scope::Release,
-    )
-    .await;
+    let applied = apply_at(dir.path(), &exe(dir.path()), page(&older), &keys()).await;
     let Err(refused) = applied else {
         panic!("{applied:?}")
     };

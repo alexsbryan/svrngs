@@ -32,8 +32,8 @@
 # The publisher's HTTPS bootstrap checks the signed release manifest before
 # it runs that release's installer or supplies either archive. It takes
 # --archive's file as given, without downloads: a
-# release checked by its signature supplies both svrngs and its keeper; the
-# page then only joins and is kept for links, so it cannot choose them. It puts
+# release checked by its signature supplies svrngs; the page then only
+# joins and is kept for links, so it cannot choose it. It puts
 # it in ~/.local/bin with no sudo, and on the PATH of the person's login
 # shell when it is zsh or bash, joins the link as `svrngs join` does
 # when there is one, keeps the page it came from in the data dir (where a
@@ -161,6 +161,8 @@ if [ -n "$uninstall" ]; then
   done
   [ "$os" = darwin ] || systemctl --user daemon-reload 2>/dev/null || :
   by_hand ""
+  # svrngs-keeper: the program earlier releases put beside svrngs, which
+  # svrngs no longer runs; taken away unsaid, as a leftover.
   for program in svrngs svrngs-keeper give; do
     [ ! -e "$bin/$program" ] || { rm -f "$bin/$program" && { [ "$program" = svrngs-keeper ] || say "Removed $program from $bin."; }; }
   done
@@ -250,7 +252,7 @@ get() {
     no "${file:-$tarball} must hold each of these programs: $*. Nothing was installed."
 }
 # Every archive is checked before anything is installed.
-get "$archive" "" svrngs svrngs-keeper
+get "$archive" "" svrngs
 svrngs_sum="$want"
 [ -z "$give" ] || get "$give_archive" give- give
 
@@ -267,10 +269,9 @@ mkdir -p "$bin" "$dir"
 printf '%s' "$from" >"$dir/origin"
 put() {
   if [ -e "$bin/$1" ]; then done="Updated"; else done="Installed"; fi
-  [ ! -d "$bin/$1" ] && mv -f "$tmp/$1" "$bin/$1" || no "Could not install $1 in $bin. Run the verified installer again to repair the pair."
-  [ "$1" = svrngs-keeper ] || say "$done $1 in $bin."
+  [ ! -d "$bin/$1" ] && mv -f "$tmp/$1" "$bin/$1" || no "Could not install $1 in $bin. Run the verified installer again to repair it."
+  say "$done $1 in $bin."
 }
-put svrngs-keeper
 put svrngs
 # What this computer installed, for the home page's update (svrngs-node
 # update.rs `RELEASE_FILE`; tests/install.rs reads it by that constant).

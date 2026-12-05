@@ -209,9 +209,7 @@ test('a Stop under Already running here is held while answered, and a refusal is
   const at = await page(
     alone({
       'GET /run': {
-        rows: [
-          { name: 'coder', port: 8080, text: 'running', action: 'stop', button: 'Stop coder' },
-        ],
+        rows: [{ name: 'coder', port: 8080, text: 'running', presses: [['stop', 'Stop coder']] }],
       },
       'POST /run/action': (body) => (posted.push(body), new Promise((give) => (answer = give))),
     }),
@@ -238,7 +236,7 @@ test('a Stop under Already running here is held while answered, and a refusal is
 test('a program’s rules are set under its row, and a refusal is said', async () => {
   const run = (name, text, rules, can) => {
     const button = `Stop ${name}`;
-    return { name, port: 8080, text, action: 'stop', button, rules, can };
+    return { name, port: 8080, text, presses: [['stop', button]], rules, can };
   };
   const any = ['first', 'cores', 'memory'];
   const rows = [

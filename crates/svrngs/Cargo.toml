@@ -12,6 +12,8 @@ svrngs-node = { workspace = true }
 # `svrngs check` holds an app's schema.sql to the rule its database is made by.
 svrngs-db = { workspace = true }
 base64 = "0.22"
+# `svrngs run` shows the command it will keep as a shell would read it.
+shlex = "2"
 blake3 = { workspace = true }
 # `--joined` and the refusal that names it say a time on this computer's
 # clock (bash-same-name): the chrono, with its clock, iroh-blobs and
