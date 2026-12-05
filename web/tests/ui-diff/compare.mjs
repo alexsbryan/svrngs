@@ -1,103 +1,146 @@
 // The home page before and after, on the same synthetic fixture (harness.mjs):
 // each view of one commit beside the same view of another tree, with its counts.
 //
-//   [SCALE=large] node web/tests/ui-diff/compare.mjs [before ref] [after ref | "worktree"] [out dir]
+//   SCALE=house|large node web/tests/ui-diff/compare.mjs <before ref> <after ref | worktree> [out dir]
 //
-// Defaults: b44e504f (the page as studied), the working tree, and
-// svrngs's target/home-compare (ignored by git). It reads svrngs and writes only the out dir.
-// Ported from svrn-docs rings/current/home-density/compare.mjs, where it was
-// run by hand; here the checkout is the one this file is in.
+// The out dir is target/ui-diff/<scale> unless given (target/ is ignored by
+// git). It reads this checkout and writes only the out dir: index.html, the
+// pictures side by side; summary.md and summary.json, for CI; and before/ and
+// after/, each side's pictures, counts.json, measured.txt and a11y text.
+// It exits 0 whatever the counts say, and nonzero only when a side could not
+// be drawn: whether a regression in summary.json fails a run is CI's to decide.
+// Ported from svrn-docs rings/current/home-density/compare.mjs.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { A11Y, summarize, VIEWS } from './summary.mjs';
+
 const svrngs = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
-const scale = process.env.SCALE ?? 'house';
-const [
-  before = 'b44e504f',
-  after = 'worktree',
-  out = `${svrngs}/target/home-compare${scale === 'house' ? '' : `-${scale}`}`,
-] = process.argv.slice(2);
-const harness = fileURLToPath(new URL('./harness.mjs', import.meta.url));
+const USAGE =
+  'usage: SCALE=house|large node web/tests/ui-diff/compare.mjs <before ref> <after ref | worktree> [out dir]';
+const refuse = (why) => {
+  console.error(`${why}\n${USAGE}`);
+  process.exit(2);
+};
+
+// No scale is assumed: the two draw different fixtures, and a count is only
+// comparable to one at the same scale.
+const scale = process.env.SCALE;
+if (scale !== 'house' && scale !== 'large')
+  refuse(`SCALE is ${JSON.stringify(scale ?? null)}: say house or large`);
+const [before, after, given] = process.argv.slice(2);
+if (!before || !after) refuse('name both trees: a ref to draw before, and a ref or worktree after');
+const out = resolve(given ?? `${svrngs}/target/ui-diff/${scale}`);
+
+// The out dir is emptied before each run, so it must be one this tool made
+// (it leaves .ui-diff in it) or an empty one: a mistyped path is never emptied.
+const MARK = '.ui-diff';
+if (existsSync(out) && readdirSync(out).length && !existsSync(`${out}/${MARK}`))
+  refuse(`${out} holds files compare.mjs did not write: name an empty or new directory`);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+writeFileSync(`${out}/${MARK}`, 'written by web/tests/ui-diff/compare.mjs; emptied each run\n');
+
+const git = (...args) => execFileSync('git', ['-C', svrngs, ...args], { maxBuffer: 1 << 28 });
+const commit = (ref) => {
+  try {
+    return git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).toString().trim();
+  } catch {
+    console.error(`${ref} names no commit here`);
+    process.exit(1);
+  }
+};
+
+// What the home page is served from (harness.mjs's static server), and the
+// two files its route words are read from. Only the page's own directory is
+// needed: an older commit without one of the rest is drawn without it, and
+// said so; harness.mjs judges the route files' absence itself.
+const HOME = 'crates/svrngs-node/src/home';
+const SERVED = [
+  HOME,
+  'crates/svrngs-node/src/webrtc/direct.rs',
+  'crates/svrngs-node/src/room.rs',
+  'web/vendor',
+  'docs/brand/favicon.svg',
+];
 
 // A ref's tree, unpacked: only what the home page is served from.
-function tree(ref, side) {
-  if (ref === 'worktree') return svrngs;
-  const dir = `${out}/tree-${side}`;
-  mkdirSync(dir);
-  const tar = execFileSync(
-    'git',
-    [
-      '-C',
-      svrngs,
-      'archive',
-      ref,
-      'crates/svrngs-node/src/home',
-      'crates/svrngs-node/src/webrtc/direct.rs',
-      'crates/svrngs-node/src/room.rs',
-      'web/vendor',
-      'docs/brand/favicon.svg',
-    ],
-    { maxBuffer: 1 << 28 },
-  );
-  execFileSync('tar', ['-x', '-C', dir], { input: tar });
+function tree(sha, ref, side) {
+  const present = SERVED.filter((path) => {
+    try {
+      git('cat-file', '-e', `${sha}:${path}`);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!present.includes(HOME)) {
+    console.error(`${side} (${ref}): ${HOME} is not in that commit; there is no home page to draw`);
+    process.exit(1);
+  }
+  for (const path of SERVED.filter((p) => !present.includes(p)))
+    console.error(`${side} (${ref}): ${path} is not in that commit; drawn without it`);
+  const dir = `${out}/trees/${side}`;
+  mkdirSync(dir, { recursive: true });
+  execFileSync('tar', ['-x', '-C', dir], { input: git('archive', sha, ...present) });
   return dir;
 }
-const named = (ref) =>
+
+const named = (ref, sha) =>
   ref === 'worktree'
-    ? `working tree (${execFileSync('git', ['-C', svrngs, 'rev-parse', '--short', 'HEAD']).toString().trim()}${execFileSync('git', ['-C', svrngs, 'status', '--porcelain']).length ? ' + uncommitted' : ''})`
-    : execFileSync('git', ['-C', svrngs, 'log', '-1', '--format=%h %s', ref]).toString().trim();
+    ? `working tree (${git('rev-parse', '--short', 'HEAD').toString().trim()}${git('status', '--porcelain').length ? ' + uncommitted' : ''})`
+    : git('log', '-1', '--format=%h %s', sha).toString().trim();
+
+const harness = fileURLToPath(new URL('./harness.mjs', import.meta.url));
 const sides = [
   ['before', before],
   ['after', after],
 ].map(([side, ref]) => {
-  const run = spawnSync('node', [harness, `${out}/${side}`], {
-    env: { ...process.env, SVRNGS_ROOT: tree(ref, side) },
+  const sha = ref === 'worktree' ? null : commit(ref);
+  const root = sha ? tree(sha, ref, side) : svrngs;
+  // harness.mjs's output is each view's full text, past spawnSync's 1 MiB
+  // default at the large scale; its notes and errors pass straight through.
+  const run = spawnSync(process.execPath, [harness, `${out}/${side}`], {
+    env: { ...process.env, SVRNGS_ROOT: root, UI_DIFF_SIDE: side, UI_DIFF_REF: ref },
     encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
-  if (run.status !== 0) {
-    console.error(run.stdout, run.stderr);
-    process.exit(1);
+  if (run.error || run.status !== 0) {
+    const why = run.error?.message ?? `harness.mjs exited ${run.status ?? run.signal}`;
+    console.error(`${side} (${ref}) could not be drawn: ${why}`);
+    process.exit(run.status || 1);
   }
   writeFileSync(`${out}/${side}/measured.txt`, run.stdout);
   return {
     side,
-    name: named(ref),
+    ref,
+    name: named(ref, sha),
     counts: JSON.parse(readFileSync(`${out}/${side}/counts.json`, 'utf8')),
   };
 });
+rmSync(`${out}/trees`, { recursive: true, force: true });
 
-const VIEWS = {
-  '1-overview': 'All your groups',
-  '2-group1-closed': 'The largest group, folds closed',
-  '2-group1-open': 'The same group, every fold open',
-  '2-group2-closed': 'A second group, folds closed',
-  '3-computer-closed': 'This computer, folds closed',
-  '3-computer-open': 'This computer, every fold open',
-  '4-join': 'Join a group',
-  '4-make': 'Make a group',
-};
-const FIELDS = [
+const [b, a] = sides;
+const { markdown, json } = summarize({ scale, before: b, after: a });
+writeFileSync(`${out}/summary.md`, markdown);
+writeFileSync(`${out}/summary.json`, `${JSON.stringify(json, null, 1)}\n`);
+
+// index.html's columns: summary.md's, and buttons, as the study read them.
+const COLUMNS = [
   ['screens', 'screens'],
   ['words', 'words'],
   ['wordsFirstScreen', 'words on the first screen'],
   ['controls', 'controls'],
   ['buttons', 'buttons'],
 ];
-const A11Y = [
-  ['sameName', 'controls sharing a name'],
-  ['unnamed', 'controls with no name'],
-  ['described', 'controls with a description'],
-  ['under24px', 'controls under 24 px'],
-];
 const esc = (s) =>
   String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const [b, a] = sides;
 const rows = Object.entries(VIEWS)
   .map(([view, title]) => {
-    const cells = FIELDS.map(([f]) => {
+    const cells = COLUMNS.map(([f]) => {
       const x = b.counts[view]?.[f],
         y = a.counts[view]?.[f];
       const d = +(y - x).toFixed(1);
@@ -128,8 +171,8 @@ writeFileSync(
 <style>body{font:16px/1.45 system-ui;margin:1rem 2rem;color:CanvasText;background:Canvas;color-scheme:light dark}table{border-collapse:collapse}th,td{padding:.3rem .8rem .3rem 0;border-bottom:1px solid;text-align:left}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}figure{margin:0}img{width:100%;border:1px solid}figcaption{font-family:ui-monospace,monospace;padding:.25rem 0}section{border-top:3px solid;margin-top:2rem}small{opacity:.7}</style>
 <h1>Home page, before and after</h1>
 <p>Before: <code>${esc(b.name)}</code><br>After: <code>${esc(a.name)}</code></p>
-<p>One synthetic fixture, nothing real, at scale <b>${scale}</b> (house: 3 groups, 8 people and 8 apps in the largest; large: 9 groups, 28 people and 40 apps in the largest, 12 things lent from here), 1280×800. A screen is 800 px. Each picture opens full size; each side's full text is in <a href="before/measured.txt">before/measured.txt</a> and <a href="after/measured.txt">after/measured.txt</a>.</p>
-<table><thead><tr><th>View</th>${FIELDS.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>
+<p>One synthetic fixture, nothing real, at scale <b>${scale}</b> (house: 3 groups, 8 people and 8 apps in the largest; large: 9 groups, 28 people and 40 apps in the largest, 12 things lent from here), 1280×800. A screen is 800 px. Each picture opens full size; each side's full text is in <a href="before/measured.txt">before/measured.txt</a> and <a href="after/measured.txt">after/measured.txt</a>, and the counts, for CI, in <a href="summary.md">summary.md</a> and <a href="summary.json">summary.json</a>.</p>
+<table><thead><tr><th>View</th>${COLUMNS.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead><tbody>
 ${rows}
 </tbody></table>
 <h2>What assistive technology is given</h2>
@@ -140,4 +183,4 @@ ${access}
 ${shots}
 `,
 );
-console.log(`${out}/index.html`);
+console.log(`${out}/index.html\n${out}/summary.md`);
