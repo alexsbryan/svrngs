@@ -182,8 +182,14 @@ pub fn repo() -> PathBuf {
 impl World {
     pub fn new(name: &str) -> World {
         let dir = repo().join("target/acceptance").join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        writable(&dir);
+        match std::fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => panic!(
+                "{}, left by an earlier run, could not be removed: {e}",
+                dir.display()
+            ),
+            _ => std::fs::create_dir_all(&dir).unwrap(),
+        }
         World {
             name: name.into(),
             dir,
@@ -1277,10 +1283,35 @@ fn clock_written(file: &Path, offset: i64) {
 }
 
 /// `from` at `to`, linked where both are on one disk, else copied: each
-/// computer's own program files, as an install puts them.
+/// computer's own program files, as an install puts them. Never over a
+/// file already at `to`: a copy onto a link of `from` truncates `from`
+/// itself, as one left by an earlier run emptied the build's
+/// svrngs-keeper for every computer after it.
 fn linked(from: &Path, to: &Path) {
-    if std::fs::hard_link(from, to).is_err() {
-        std::fs::copy(from, to).unwrap();
+    match std::fs::hard_link(from, to) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            std::fs::copy(from, to).unwrap();
+        }
+        Err(e) => panic!("{} at {}: {e}", from.display(), to.display()),
+    }
+}
+
+/// Every folder below `dir` writable by its owner, so an earlier run's
+/// can be removed: a computer's podman (vfs) keeps an image's root at
+/// 0555, which no one may empty (`.local/share/containers/storage/vfs/dir/
+/// <layer>`, after one run of G-STOP-01 on the arm64 runner).
+fn writable(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let path = entry.path();
+            if let Ok(meta) = entry.metadata() {
+                let mode = meta.permissions().mode() | 0o700;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode));
+            }
+            writable(&path);
+        }
     }
 }
 
