@@ -68,7 +68,9 @@ jobs:
           esac
           [ "$base" != "$head" ] || base=$(git rev-parse "$head~1")
           tiers='["fast","touched"]'
-          if { [ "$EVENT" = pull_request ] && [ "$DRAFT" != true ]; } || [ "$WHOLE" = true ]; then tiers='["fast","touched","whole"]'; fi
+          # The whole check: a pull request ready for review, and main as it
+          # moves, whose board (below) every pull request then reads.
+          if { [ "$EVENT" = pull_request ] && [ "$DRAFT" != true ]; } || [ "$GITHUB_REF" = refs/heads/main ] || [ "$WHOLE" = true ]; then tiers='["fast","touched","whole"]'; fi
           # The home page's files, and what its fixture reads (ui-diff/harness.mjs).
           ui=false
           git diff --name-only "$base" "$head" | grep -qE '^(crates/svrngs-node/src/home/|crates/svrngs-node/src/(webrtc/direct|room)\.rs$|web/vendor/|web/tests/ui-diff/|docs/brand/favicon\.svg$)' && ui=true
@@ -103,7 +105,8 @@ jobs:
     needs: [plan, image]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.image.result != 'failure' }}
     runs-on: ubuntu-24.04
-    # The whole check took N min on a runner (docs/CHECKS.md, "Pull requests").
+    # The whole check took 105 min on the trial runner, each step alone
+    # (docs/CHECKS.md, "Pull requests"); this ends a hang, not a slow run.
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -119,11 +122,27 @@ jobs:
       - uses: ./.github/actions/gate
         with:
           image: ${{ needs.plan.outputs.image }}
+      # The board's earlier rows on this kind of runner, so schedule.py packs
+      # the slow steps by their cost and scoreboard.py has percentiles: a
+      # fresh runner has none, and ran each step alone (trial 47566441068).
+      # A branch reads its own and main's (GitHub's cache scope).
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: target/scoreboard/runs.tsv
+          key: board-${{ matrix.tier }}-${{ github.run_id }}
+          restore-keys: |
+            board-${{ matrix.tier }}-
+            board-
       - name: check.sh, the ${{ matrix.tier }} tier
         env:
           BASE: ${{ needs.plan.outputs.base }}
           HEAD_SHA: ${{ needs.plan.outputs.head }}
         run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ${{ matrix.tier }} 2>&1 | tee target/check.log
+      - if: always()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: target/scoreboard/runs.tsv
+          key: board-${{ matrix.tier }}-${{ github.run_id }}
       - if: always()
         run: |
           mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
