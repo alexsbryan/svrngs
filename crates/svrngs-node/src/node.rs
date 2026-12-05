@@ -284,6 +284,9 @@ pub struct Node {
     /// ([`Host::watch_share`]); and play's one owner
     /// ([`crate::play::spawn`]).
     _tasks: [n0_future::task::AbortOnDropHandle<()>; 5],
+    /// The rounds that keep its groups' apps here ([`crate::custody::run`]).
+    #[cfg(unix)]
+    _custody: n0_future::task::AbortOnDropHandle<()>,
     /// Its folders' tasks and store, ended with it.
     _folders: Stop,
     /// The door's kept count's thread, ended and waited for after the store
@@ -567,6 +570,8 @@ impl Node {
         };
         let room = crate::room::owner::spawn(asking.clone(), owner);
         let play = crate::play::spawn(asking.clone(), player);
+        #[cfg(unix)]
+        let custody = crate::custody::run::spawn(asking.clone());
         // The record, and beside it what an app asks of this computer (u5-1).
         let rail_api = RailApi {
             rail: rail.clone(),
@@ -663,6 +668,8 @@ impl Node {
             _acceptor: acceptor,
             _round: round,
             _tasks: [room, homes, tiers, share, play],
+            #[cfg(unix)]
+            _custody: custody,
         })
     }
 

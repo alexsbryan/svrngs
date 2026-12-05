@@ -135,6 +135,10 @@ qrcodegen = "=1.8.0"
 [target.'cfg(unix)'.dependencies]
 svrngs-keeper = { path = "../../apps/svrngs-keeper" }
 blake3 = { workspace = true }
+# Give's one fold (apps/give/fold): who keeps each of a group's apps, read
+# from the group's record by the custody layer (custody.rs), the same bytes
+# Give's page folds by, so a computer and a page never decide apart.
+give-fold = { path = "../../apps/give/fold" }
 
 # libproc's read of this account's sockets (uid.rs `kernel`), svrngs's one
 # `unsafe` function, through the libc the lock already holds.

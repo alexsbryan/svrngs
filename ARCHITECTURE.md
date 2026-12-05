@@ -1141,6 +1141,14 @@ kept a card, its rules and its unit's seal, and the slice what is kept
 runs in; `keep/adopt.rs` takes each such card into the controller's intent
 as svrngs starts, a native unit as it runs, a program of images moved off
 Keeper's own unit once, and then removes Keeper's files of it.
+`crates/svrngs-node/src/custody.rs` keeps a group's apps on this computer
+as its Give fold names it for them, by Give's one plan
+(`apps/give/fold/src/plan.rs`); `custody/run.rs` does each step, each
+app a program of the controller (`give-<app>`), its acts said in the
+record, its door lent in process once healthy; `custody/cards.rs` reads
+the card a start names from the group's folder, as this computer's
+person said yes to it. Nothing runs until its person lends from this
+computer (`custody/lending` in the data dir).
 `src/given.rs` checks the command a person gives before anything is
 written; `src/host.rs` reads which program holds a port, which
 `src/promote.rs` parses; nothing reads how a program was started, so the

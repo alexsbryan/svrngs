@@ -1800,11 +1800,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # rules from fix/give-restart-share (the fold's own commits, cherry-picked
 # whole): 40,219 -> 40,198, the cap lowered to one past. Then Give's plan
 # moved beside its fold (fold/src/plan.rs), for the keeper program and the
-# node alike: 40,198 -> 40,205, cap one past, the same raise.
+# node alike: 40,198 -> 40,205, cap one past, the same raise. Then the
+# node's custody layer (custody/run.rs), not yet switched on: 40,205 ->
+# 41,275, cap one past, the same raise.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40206,
+    ".": 41276,
 
     "js": 9637,
 

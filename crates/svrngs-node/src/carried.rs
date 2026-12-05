@@ -643,6 +643,39 @@ impl Folders {
         let files = runs_as(&read, asker, app.as_str());
         let at = (SyncPath::parse(path).ok()).and_then(|p| files?.get(&p).copied());
         let Some(at) = at else { return Ok(None) };
+        self.bytes(group, path, at).await.map(Some)
+    }
+
+    /// The bytes at `path` of the app `app` carried in `group` as the
+    /// person whose key `key` is here said yes to them, or as a device of
+    /// theirs placed them; none where neither. Unlike a page's, a file
+    /// brought by someone else runs nothing here until its yes
+    /// (can-e71d529ac3eb), so a kept app's card is read this way.
+    pub(crate) async fn yes_at(&self, group: &str, app: &str, path: &str, key: &str) -> Held {
+        let read = self.layout(group).map_err(|e| traced(group, UNREAD, &e))?;
+        let standings = self.host.rail.standings().unwrap_or_default();
+        let people = standings.iter().find(|(g, _)| g == group).map(|(_, p)| p);
+        let first = |k: &str| Some(people?.get(k)?.person_key.as_str());
+        let me = first(key).ok_or(NOT_IN)?;
+        let at = SyncPath::parse(path).map_err(|_| NOT_HERE)?;
+        let said = (read.runs.said.get(&(app.into(), me.into()))).and_then(|f| f.get(&at));
+        let mine = |p: &&Placed| p.path == at && !p.beside && first(&p.entry.key) == Some(me);
+        let placed = read.placed.iter().find(mine).map(|p| &p.hash);
+        tracing::debug!(target: "folder", group, app, path, said = said.is_some(), placed = placed.is_some(), "carried: the file as its person said yes to it or placed it, or none");
+        let Some(at) = said.or(placed) else {
+            return Ok(None);
+        };
+        self.bytes(group, path, *at).await.map(Some)
+    }
+
+    /// The bytes `at` names, a file at `path` in `group`, from this
+    /// computer's store, else fetched from a computer that stands in it.
+    async fn bytes(
+        &self,
+        group: &str,
+        path: &str,
+        at: svrngs_core::ContentHash,
+    ) -> Result<axum::body::Bytes, Withheld> {
         let hash = Hash::from(*at.as_bytes());
         let holders: Vec<_> = self.holders(group).into_iter().flatten().collect();
         let fetched = self.hold(hash, &holders).await;
@@ -650,8 +683,7 @@ impl Folders {
         // Not held yet only when the store says it lacks the file; else it failed to read it.
         let lacks = held.is_err() && matches!(self.store.has(hash).await, Ok(false));
         tracing::debug!(target: "folder", path, %hash, lacks, ?fetched, why = ?held.as_ref().err(), "carried: the file as the app runs as the person, from the store, or why not");
-        held.map(Some)
-            .map_err(|_| if lacks { NOT_YET } else { UNSTORED })
+        held.map_err(|_| if lacks { NOT_YET } else { UNSTORED })
     }
 
     /// The app `kind`'s route in `group`, for the key `key` of `people`:
@@ -659,26 +691,13 @@ impl Folders {
     /// docs).
     async fn acts(&self, app: (&AppName, &str), asker: (&People, &str), req: Request) -> Given {
         let ((app, group), (people, key)) = (app, asker);
-        let (prefix, rail, person) = (format!("{app}/"), &self.host.rail, &people[key].person);
+        let (rail, person) = (&self.host.rail, &people[key].person);
         let admission = rail.admission(group).ok();
         let read = admission.as_ref().and_then(crate::rail::ops_json);
         let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
-        let own =
-            |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
         if req.method() == Method::GET {
-            let mine: BTreeSet<_> = (ops.iter().filter(|o| own(o).is_some()))
-                .filter_map(|o| o["id"].as_str())
-                .collect();
-            let voids_mine = |o: &Value| o["corrects"].as_str().is_some_and(|id| mine.contains(id));
-            let ops = (ops.iter().filter(|o| own(o).is_some() || voids_mine(o))).map(|o| {
-                let mut o = o.clone();
-                if let Some(kind) = own(&o) {
-                    o["payload"]["kind"] = kind.into();
-                }
-                o
-            });
-            let (all, ops): (BTreeSet<_>, Vec<_>) =
-                (people.values().map(|m| &m.person).collect(), ops.collect());
+            let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();
+            let ops = own_acts(ops, app.as_str());
             let spans = admission.as_ref().map(|a| a.membership().spans());
             tracing::debug!(target: "folder", group, %app, spans = ?spans.as_ref().map(Vec::len), "carried: each person's time in the group, or none when its record is unread");
             // The page the group's https links print on, as `link` prints
@@ -1066,6 +1085,27 @@ async fn subscribed(
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];
     (kind, Body::from_stream(rows)).into_response()
+}
+
+/// The acts of the app `app`'s own part among `ops`, a group's acts as
+/// the wire spells them, each kind without its `<app>/`, and each
+/// correction that voids one: what its carried page reads, and what
+/// custody folds as Give's ([`crate::custody`]).
+pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
+    let prefix = format!("{app}/");
+    let own = |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
+    let mine: BTreeSet<_> = (ops.iter().filter(|o| own(o).is_some()))
+        .filter_map(|o| o["id"].as_str())
+        .collect();
+    let voids_mine = |o: &Value| o["corrects"].as_str().is_some_and(|id| mine.contains(id));
+    let ops = (ops.iter().filter(|o| own(o).is_some() || voids_mine(o))).map(|o| {
+        let mut o = o.clone();
+        if let Some(kind) = own(&o) {
+            o["payload"]["kind"] = kind.into();
+        }
+        o
+    });
+    ops.collect()
 }
 
 /// Whether the act `id` among `ops`, a group's acts as the wire spells

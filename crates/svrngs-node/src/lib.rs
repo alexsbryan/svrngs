@@ -95,6 +95,10 @@ pub mod job;
 // the service managers at its edge (keep.rs); where Keeper's library builds.
 #[cfg(unix)]
 pub mod keep;
+// Which of a group's apps this computer keeps for it, read from the
+// group's record by Give's fold, beside the controller it keeps them by.
+#[cfg(unix)]
+pub mod custody;
 // Which program may receive a share's traffic: the lender's decisions,
 // Eudoxia's, over what `uid` read. Named here because `iroh::PortRead` and
 // `lend::Approved` carry its types to the crates that use this one.
