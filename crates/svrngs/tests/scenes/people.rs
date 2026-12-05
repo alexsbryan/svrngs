@@ -143,6 +143,12 @@ impl Scene {
         let dir = repo().join(format!("target/scenes/{name}-{}", engine.as_str()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // Its people's homes with no `..` in them, as acceptance's are
+        // (computer.rs `repo`): under the repo's `crates/svrngs/../..`, a
+        // Linux person's user manager refused `systemctl --user enable` of
+        // svrngs.service in their home, "Unit file …/default.target.wants/
+        // svrngs.service does not exist" (the gate container, 2026-12-05).
+        let dir = dir.canonicalize().unwrap();
         Scene {
             relay: relay().await,
             dir,
