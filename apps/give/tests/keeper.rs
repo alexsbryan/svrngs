@@ -1049,6 +1049,44 @@ fn give_moves_only_its_own_lend_of_each_kind() {
     }
 }
 
+/// An app Bo's computer took over from Cy's copy, started again over its
+/// own state after Give's program restarted, that exits within a minute
+/// of that restart is stopped and tried again here: it ran from its own
+/// volumes, not the copy, so the group is never told the copy did not
+/// start. Planted, watched failing: keep.rs `start` naming the keeping's
+/// copy for a restart too (`from: k.from.clone()`), "the copy is not
+/// blamed".
+#[test]
+fn an_app_restarted_over_its_own_state_never_blames_the_copy() {
+    let (root, record, mut cy) = lent_standin("restart-copy");
+    let mut bo = Computer::new(&record, BO, &root);
+    let mut now = T0 + ROUND.as_secs();
+    bo.round(now);
+    cy.rounds(&mut now, 1, EVERY.as_secs());
+    let copy = cy.snapshots().pop().expect("a copy of Cy's");
+    let (from, sum) = (rel(&cy, &copy), give::runtime::sum(&copy).unwrap());
+    let over = record.kept().apps["standin"].act.clone();
+    record.act(
+        BO,
+        json!({ "kind": "taken", "app": "standin", "card": standin().version, "over": over, "from": from, "sum": sum, "agreed": true }),
+    );
+    carry(&cy, &bo, &from, true);
+    bo.rounds(&mut now, 2, ROUND.as_secs());
+    assert!(
+        bo.runs() && record.of("failed", "b1").is_empty(),
+        "bo keeps it from the copy"
+    );
+    bo.restarted();
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(bo.runs(), "started again over its own state");
+    bo.podman.exit(&format!("{}-web", bo.pod()), 137);
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(!bo.keeper.running.contains_key("standin"), "stopped here");
+    assert!(record.of("failed", "b1").is_empty(), "the copy is not blamed");
+    assert!(record.kept().apps["standin"].failed.is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The port a door was lent from is used again while nothing holds it,
 /// and another while something does.
 #[test]

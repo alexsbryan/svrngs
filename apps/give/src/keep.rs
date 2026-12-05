@@ -92,7 +92,9 @@ pub struct Running {
     pub snapshot: u64,
     /// When it started, in seconds.
     pub began: u64,
-    /// The copy it started from, if any.
+    /// The copy this start restored, if any: what [`EARLY`] judges, so
+    /// what an exit within it tells the group did not start. A start over
+    /// the state held here, a restart, runs from its own volumes: none.
     pub from: Option<String>,
 }
 
@@ -714,7 +716,7 @@ impl Keeper {
             at,
             snapshot: now,
             began: now,
-            from: k.from.clone(),
+            from: k.from.clone().filter(|_| !holds),
         })
     }
 
