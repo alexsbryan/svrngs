@@ -172,8 +172,9 @@ step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
-# what the gate reaches; a whole run's verdict on its commit).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts
+# what the gate reaches; a whole run's verdict on its commit; what a release
+# leaves out of the tree it builds).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts scripts.tests.test_lean_check
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
