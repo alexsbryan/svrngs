@@ -6,8 +6,8 @@
 // beside it; the node's half, what the route does on disk or on the wire,
 // is held under crates/svrngs-node/tests, named beside it too. The
 // recorded-answer builders are home.test.mjs's, copied, not imported:
-// importing a test file runs its tests again here. Layout A (`/?ui=a`), as
-// those tests' driver opened it (web/tests/page.mjs `longPage`).
+// importing a test file runs its tests again here. The page as a person
+// has it, at `/`.
 //
 // Plants, each watched failing in the page's own module, then put back:
 // named in the commit that brought these laws.
@@ -99,7 +99,7 @@ const ada = ({
   ...more,
 });
 
-const home = (answers, path = '/?ui=a') => open(`${AT}${path}`, answers);
+const home = (answers, path = '/') => open(`${AT}${path}`, answers);
 
 // browser::the_home_page_changes_a_lend_s_limit_in_place, the page's half:
 // ada's shelf lets one in at once; her row says so, and four, then

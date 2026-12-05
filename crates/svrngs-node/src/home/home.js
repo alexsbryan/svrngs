@@ -36,9 +36,6 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
       first(location),
       /** @type {Effect[]} */ ([{ run: 'groups', n: 1, failed: 'unread' }]),
     );
-    const { grouped } = store.get();
-    document.body.classList.toggle('layout-b', grouped);
-    trace(`HOME: layout ${grouped ? 'b' : 'a'}`);
     // The address is the page drawn, less what was done here, which is
     // said once: a reload, or the page opened again, says it no more.
     // Replaced, never pushed: a write here is no place the person went,
@@ -47,7 +44,7 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
     // made on, such as the group they left.
     let shown = store.get().q;
     const kept = () => {
-      const to = grouped ? address(shown.view, shown.group) : `${location.pathname}?ui=a`;
+      const to = address(shown.view, shown.group);
       trace(`HOME: ${store.get().at.said} said, once, so the address is ${to}`);
       history.replaceState(null, '', to);
     };

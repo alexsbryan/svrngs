@@ -136,7 +136,6 @@ async function copiedBy(page, button) {
 
 const { context, close } = await launch(engine, {
   unopened: true,
-  b: true,
   device: DESKTOP[engine],
 });
 try {

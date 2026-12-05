@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// B is the home page's layout. It changes presentation only. Hidden groups and
-// home places stay mounted: their reads still supply the computer-wide access
-// and lending controls.
+// The home page's one layout (the operator, 2026-12-04: the frozen `/?ui=a`
+// went): a destination at a time. Hidden groups and home places stay
+// mounted: their reads still supply the computer-wide access and lending
+// controls.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { once, whose } from '../question.js?v=__VERSION__';
 import { counted } from '../ui/door.js?v=__VERSION__';
@@ -29,7 +30,6 @@ export function address(view = 'groups', group = '') {
 /** @param {State} state @param {string} place */
 export function exposes(state, place) {
   const view = state.q.view ?? 'groups';
-  if (!state.grouped) return true;
   return !state.q.group && Object.hasOwn(VIEWS, view) && VIEWS[view]?.includes(place) === true;
 }
 
@@ -119,16 +119,15 @@ export function Navigation({ s: state }) {
 
 /** @param {{ s: State }} props */
 export function Choices({ s: state }) {
-  const where = state.grouped ? 'above' : 'below';
   return html`
-    ${state.grouped && html`<${Navigation} s=${state} />`}
-    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet. Join one ${where} from the link someone sent you, or make your own.</p>`}
+    <${Navigation} s=${state} />
+    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet. Join one above from the link someone sent you, or make your own.</p>`}
   `;
 }
 
-/** @param {{ s: State, g?: Group }} props */
-export function ArrivalLinks({ s: state, g: group }) {
-  return html`<p>${state.grouped && group && html`<a href=${address('groups', group.id)}>Continue to ${group.name ?? 'your group'}</a> `}<a href="/">All your groups</a></p>`;
+/** @param {{ g?: Group }} props */
+export function ArrivalLinks({ g: group }) {
+  return html`<p>${group && html`<a href=${address('groups', group.id)}>Continue to ${group.name ?? 'your group'}</a> `}<a href="/">All your groups</a></p>`;
 }
 
 // A group's page, what is before what is done: what they share, which is

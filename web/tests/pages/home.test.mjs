@@ -4,9 +4,9 @@
 // names each writer), and each law reads what the page drew and did. Each
 // holds a claim the browser step's home-page tests held in Chromium
 // (crates/svrngs-node/tests/browser/main.rs), named beside it; what is
-// the browser's own, a first look's layout, stays there. Layout A
-// (`/?ui=a`), as those tests' driver opened it (web/tests/page.mjs
-// `longPage`).
+// the browser's own, a first look's layout, stays there. The page as a
+// person has it, at `/`: A, the one long page these laws were first
+// written on, went 2026-12-04, each law kept on what is left.
 //
 // Plants, each watched failing in the page's own module, then put back:
 // named in the commit that brought these laws.
@@ -98,7 +98,7 @@ const ada = ({
   ...more,
 });
 
-const home = (answers, path = '/?ui=a') => open(`${AT}${path}`, answers);
+const home = (answers, path = '/') => open(`${AT}${path}`, answers);
 
 // What a person reads of the page: its words less what B hides (`hidden`,
 // grouped.js), each run of space one.
@@ -119,9 +119,9 @@ const reloaded = async (page, opened, answers) => {
   assert.equal(read(again), was, `reloaded at ${to}`);
   return again;
 };
-// Where layout A keeps the address after a write there: `/?ui=a`, the
-// whole page (home.js `kept`).
-const KEPT_A = ['replace', '/?ui=a'];
+// Where the page keeps the address after a write on All your groups: `/`
+// (home.js `kept`).
+const KEPT = ['replace', '/'];
 
 // Where a thing runs, so when it opens, said before what opening it lets it
 // do, as you: of an app the group carries, and of what a person lends; and
@@ -186,7 +186,7 @@ test('an update refused for its signature says the why as one sentence', async (
 // own address last, as home.rs `address(port)` writes it
 // (session_tests.rs pins that to this origin and `/`).
 test('the page says its own address at its foot, the origin it was opened at', async () => {
-  const page = await home(ada());
+  const page = await home(ada(), '/?view=computer');
   assert.deepEqual(page.text('#home > p.address'), [
     `Your home page, the same address each time svrngs starts: ${AT}/`,
   ]);
@@ -611,7 +611,7 @@ test('the page says what it is for, and in no group offers joining, then making,
   ]);
   const page = await home(ada({ groups: [] }));
   assert.deepEqual(page.text('#home > p.none'), [
-    'You’re in no group yet. Join one below from the link someone sent you, or make your own.',
+    'You’re in no group yet. Join one above from the link someone sent you, or make your own.',
   ]);
   assert.deepEqual(page.text('#home h2'), ['Join a group from a link', 'Make a group']);
   // Each field is labelled as the guide names it (docs/guide/start.md,
@@ -1284,7 +1284,7 @@ test('two groups of one name are headed by who made each and since when', async 
   const since = 1_791_000_000;
   const trip = (id, maker) => group({ id, name: 'Trip', made: { name: 'Trip', maker, since } });
   const page = await home(ada({ groups: [trip('t1', null), trip('t2', 'sam')] }));
-  const heads = page.text('#home section[data-colour] > h2').sort();
+  const heads = page.text('#home section[data-colour] > h1').sort();
   assert.deepEqual(heads, [
     `Trip (sam’s, since ${q.day(since)})`,
     `Trip (yours, since ${q.day(since)})`,
@@ -1452,7 +1452,7 @@ test('a group made or joined says it is being read until it is, and house keeps 
   assert.ok(!page.text('#home section[data-colour]').join().includes('Reading '));
   assert.ok(section('Lab (yours').includes('Lab’s folder is on this computer'), section('Lab'));
   assert.ok(section('Trip (Sam’s').includes('Trip’s folder is on this computer'), section('Trip'));
-  assert.deepEqual([page.went, page.unanswered], [[KEPT_A, KEPT_A], []]);
+  assert.deepEqual([page.went, page.unanswered], [[KEPT, KEPT], []]);
 });
 
 // home_group::the_home_page_makes_a_group_another_computer_joins_with_no_restart,
@@ -1518,7 +1518,7 @@ test('a group made says where its folder is and links on the page svrngs came fr
     ),
     said(),
   );
-  assert.deepEqual([page.went, page.unanswered], [[KEPT_A, KEPT_A], []]);
+  assert.deepEqual([page.went, page.unanswered], [[KEPT, KEPT], []]);
 });
 
 // home_group::the_home_page_joins_another_group_from_its_link_while_svrngs_runs,
@@ -1537,7 +1537,7 @@ test('a group joined beside one held is headed by whose, its shelf alone folded'
   await page.press('#join button', 'Join Trip as Dee');
   const said = page.text('#home > p').join('\n');
   assert.ok(said.includes('You’re in Trip, as Dee.'), said);
-  const heads = page.text('#home section[data-colour] > h2');
+  const heads = page.text('#home section[data-colour] > h1');
   for (const whose of ['Trip (Sam’s', 'Lab (yours'])
     assert.ok(
       heads.some((h) => h.startsWith(whose)),
@@ -1547,7 +1547,7 @@ test('a group joined beside one held is headed by whose, its shelf alone folded'
   assert.deepEqual(folded, ['Bring more to Trip']);
   const section = page.text('#home section[data-colour]').find((w) => w.startsWith('Trip (Sam’s'));
   assert.ok(section.includes('Trip’s folder is on this computer at /h/Trip'), section);
-  assert.deepEqual([page.went, page.unanswered], [[KEPT_A], []]);
+  assert.deepEqual([page.went, page.unanswered], [[KEPT], []]);
 });
 
 // leave_page::leaving_on_the_home_page_is_said_as_a_leave_everywhere, the
@@ -1617,7 +1617,7 @@ test('a leave is said as a leave on both pages, and a link to it again is refuse
   const again = [...anas.text('#join p'), ...anas.text('#join button')].join('\n');
   assert.ok(again.includes(refusal), again);
   assert.ok(!again.includes('Join Trip'), again);
-  assert.deepEqual([anas.went, anas.unanswered], [[KEPT_A], []]);
+  assert.deepEqual([anas.went, anas.unanswered], [[KEPT], []]);
 });
 
 // Leaving from the group's own page in layout B, the one people get

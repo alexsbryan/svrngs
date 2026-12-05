@@ -63,7 +63,7 @@ const house = (more) =>
     'GET /publication?group=house': { published: false },
     ...more,
   });
-const page = (answers) => open(`${AT}/?ui=a`, answers);
+const page = (answers) => open(`${AT}/`, answers);
 const text = (at) => at.text().join('\n');
 
 // A read refused for a lapsed session is said as how to open the page

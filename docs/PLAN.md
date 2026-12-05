@@ -582,9 +582,9 @@ next is: loopback, canon, then guest"; "Yes, floor and pin first"):
   The browser layout B is the home page's: a group overview,
   selected-group workspace and computer destination, keeping every existing
   control (the operator, 2026-11-06, "way too overwhelming"; `DESIGN.md` §3,
-  `home/page/grouped.js`). A is frozen at `/?ui=a` and removed within a couple
-  of weeks of that day, with `web/tests/page.mjs` `longPage`. Its inventory and
-  navigation proof precede the dedicated multi-group Xenia comparison. The
+  `home/page/grouped.js`). A, frozen at `/?ui=a`, went on 2026-12-04 with
+  `web/tests/page.mjs` `longPage` (the operator). Its navigation proof
+  precedes the dedicated multi-group Xenia comparison. The
   separate +98 JavaScript cap
   increase is recorded in the grouped-home economy pass:
   `../demo/runs/economize/2026-11-04-grouped-home/BUDGET.md`;

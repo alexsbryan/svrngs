@@ -21,11 +21,11 @@ const PLACES = ['acts', 'left', 'borrowed', 'open', 'join', 'make', 'running', '
 // group (running-here.js `Running`; its group-free test in home.test.mjs).
 const MEMBERS = ['acts', 'open', 'lent'];
 
-/** @type {Record<State['at']['said'], (q: Said, u: string, grouped: boolean) => string>} */
+/** @type {Record<State['at']['said'], (q: Said, u: string) => string>} */
 const SAID = {
   none: () => '',
-  made: (query, invite, grouped) =>
-    `You made ${query.made}. ${query.also ? `${query.also} ` : ''}${invite}${grouped ? 'Open its group to invite someone.' : 'Invite someone to it below.'}`,
+  made: (query, invite) =>
+    `You made ${query.made}. ${query.also ? `${query.also} ` : ''}${invite}Open its group to invite someone.`,
   joined: (query, invite) =>
     `You’re in ${query.joined}${query.person ? `, as ${query.person}.` : ' already.'} ${invite}`,
   left: (query) =>
@@ -47,7 +47,7 @@ const SAID = {
 /** @param {State} state */
 export const saidOnce = (state) => {
   const unplaced = state.q.unplaced ? `Its folder could not be made: ${state.q.unplaced}. ` : '';
-  return SAID[state.at.said](state.q, unplaced, state.grouped);
+  return SAID[state.at.said](state.q, unplaced);
 };
 
 // What the lender is told while this computer's share of the public way
@@ -96,7 +96,7 @@ function Arrival({ state }) {
         `HOME: welcome ${target}: ${state.at.groups}, ${welcome ? 'found' : 'unavailable'}`,
       );
   }, [target, state.at.groups, welcome]);
-  const back = html`<${ArrivalLinks} s=${state} g=${welcome} />`;
+  const back = html`<${ArrivalLinks} g=${welcome} />`;
   if (state.at.groups === 'reading') return html`<p class="said">Reading your groups…</p>${back}`;
   if (state.at.groups === 'unread')
     return html`<p>This computer cannot read your groups: ${state.why}. Try refreshing this page.</p>${back}`;
@@ -119,7 +119,7 @@ function Arrival({ state }) {
 
 // The page's address, drawn last, once no feature's file `holds` it while it
 // reads: a driver reads the whole page once it is there (web/tests/home.mjs
-// `all`). A names `/` though it is `/?ui=a`.
+// `all`).
 /** @param {{ s: State, held: boolean }} props */
 const Foot = ({ s: state, held }) => html`
   <${Connection} />
@@ -130,7 +130,6 @@ const Foot = ({ s: state, held }) => html`
 export function Home({ store, flows, places }) {
   const state = useStore(store);
   const query = state.q;
-  const { grouped } = state;
   const home = store.dispatch;
   /** @param {string} place */
   const Place = (place) => places[place] && html`<${places[place]} s=${state} home=${home} />`;
@@ -163,9 +162,8 @@ export function Home({ store, flows, places }) {
           s=${state.reads[group.id]}
           places=${places}
           home=${home}
-          grouped=${grouped}
-          hidden=${grouped && query.group !== group.id}
-          notice=${grouped && query.group === group.id && html`<${Notice} s=${state} g=${group} />`}
+          hidden=${query.group !== group.id}
+          notice=${query.group === group.id && html`<${Notice} s=${state} g=${group} />`}
         />
       `,
     );
@@ -175,9 +173,7 @@ export function Home({ store, flows, places }) {
   const after = PLACES.map((place) => {
     const waiting = place === 'lent' && flows.acts.holds(state);
     const drawn = !waiting && (member || !MEMBERS.includes(place)) && Place(place);
-    return grouped
-      ? html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`
-      : drawn;
+    return html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`;
   });
   const held = Object.values(flows).some((flow) => flow.holds?.(state));
   return html`

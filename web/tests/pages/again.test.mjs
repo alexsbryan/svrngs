@@ -1,8 +1,7 @@
 // What the pages step (crates/svrngs/tests/pages/) held of each page read
 // again, with no browser. The home page over its twin (twin.mjs, harness
 // 5), each route answered from a recording in the shape its writer makes,
-// named beside it; layout A (`/?ui=a`), as those tests' drivers opened it
-// (web/tests/page.mjs `longPage`). The phone's page composed from its flows
+// named beside it; the home page as a person has it, at `/`. The phone's page composed from its flows
 // and drawn by them (`phone` below), each effect that leaves the page
 // answered by the law. Each law names the pages test whose claim it holds.
 // "No reload" is the twin's `went`, a reload, a form or a link followed
@@ -104,7 +103,7 @@ const ada = ({
   ...more,
 });
 
-const home = (answers, path = '/?ui=a') => open(`${AT}${path}`, answers);
+const home = (answers, path = '/') => open(`${AT}${path}`, answers);
 // The trace lines that start with `start`, and where the first does.
 const traced = (page, start) => page.lines().filter((line) => line.startsWith(start)).length;
 const first = (page, start) => page.lines().findIndex((line) => line.startsWith(start));
@@ -863,7 +862,7 @@ test('a group joined by the running svrngs is on the page when it is shown again
   const answers = ada({ groups: [group(), trip] });
   answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
   const at = await home(answers);
-  const heads = () => at.text('#home section h2');
+  const heads = () => at.text('#home section[data-colour] > h1');
   assert.ok(
     heads().some((h) => h.includes('house')),
     heads().join('\n'),
@@ -895,7 +894,7 @@ test('a group joined from the line is on the page when its window is in front ag
   const answers = ada({ groups: [group(), trip] });
   answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
   const at = await home(answers);
-  const heads = () => at.text('#home section h2');
+  const heads = () => at.text('#home section[data-colour] > h1');
   assert.ok(!heads().some((h) => h.includes('Trip')), heads().join('\n'));
   held.groups = [group(), trip];
   await at.focused();

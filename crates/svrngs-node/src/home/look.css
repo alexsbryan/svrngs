@@ -225,8 +225,10 @@ div.index > ul > li > button[popovertarget] { position: absolute; top: 0.2rem; r
 [popover].person { inset: auto 0 0.5rem; margin: 0 auto; color: var(--ink); font-weight: 400; }
 [popover] { box-sizing: border-box; max-width: min(36rem, calc(100vw - 2rem)); padding: 0.75rem 1rem; border: var(--rule); background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
 
-/* B, the home page's layout: the overview says what the page is, a group's
-   banner heads its own, and only This computer has the page's foot. */
+/* The home page's layout: the overview says what the page is, a group's
+   banner heads its own, and only This computer has the page's foot. Its
+   `layout-b` is index.html's body's still, the one layout left (A went
+   2026-12-04), so these rules keep their weight over those above. */
 body.layout-b h1 { margin-bottom: 0.75rem; padding: 0.75rem; font-size: 2.25rem; line-height: 1; }
 body.layout-b .folder, body.layout-b .address { overflow-wrap: anywhere; }
 /* A group's page is headed by its banner under the navigation's rule: a

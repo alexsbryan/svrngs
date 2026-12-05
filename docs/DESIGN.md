@@ -1419,7 +1419,7 @@ that door marked its answer with, read back from the one spelling a kind
 is said in; a mark that is no kind this svrngs knows stays `answered`
 with its status, never a guessed kind.
 
-The home page's layout, **B**, at `/`, gives the capabilities three places:
+The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
@@ -1435,12 +1435,12 @@ hidden section last read, one line: how many are on now, how many apps are share
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
 navigation is only **All your groups** and **This computer**, and a group's own
-banner is its page's heading. The first layout, **A**, the groups on one page,
-is frozen at `/?ui=a`, linked from nowhere, and goes within a couple of weeks
-of 2026-11-06 (the operator). An old `/?ui=b` bookmark opens B
-(`home/page/home-reading.js` `first`, `home/page/grouped.js`).
+banner is its page's heading. The first layout, **A**, the groups on one
+page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
+bookmark opens this one (`home/page/home-reading.js` `first`,
+`home/page/grouped.js`).
 
-B's workspace is what is, then what is done. Under the banner, first what
+A group's workspace is what is, then what is done. Under the banner, first what
 needs the person: a new version to review (`home/page/grouped.js`
 `Notice`). Then what a person opens the page for: **Shared apps**, the app
 index. Then **People**, the door and any removals, drawn whole at any
@@ -1472,10 +1472,9 @@ with **Check the connection now**, whose answer lands on that page, and
 the page's address. Joining, making a group, opening a link and groups left
 each have a destination from the overview. How this computer reaches a
 group the public way is said after the group's controls, under
-**Connection details**, closed at first, on both layouts (`home/page/group.js`);
+**Connection details**, closed at first (`home/page/group.js`);
 a group that cannot be read is said under its heading, where it stops the
-person. App-opening consent and every command remain the
-same components and routes as A. Hidden groups and home places stay mounted,
+person. Hidden groups and home places stay mounted,
 so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
@@ -1484,12 +1483,10 @@ opens **This computer** with the access and changes disclosures expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
-The control-inventory and navigation proof is
-`web/tests/grouped.mjs`, run by `browser/grouped.rs`, A its live baseline. A
-driver written for one long page is held on A by `web/tests/page.mjs`
-`longPage`; those are what A's removal still has to move.
+The navigation proof is `web/tests/grouped.mjs`, run by
+`browser/grouped.rs`.
 
-On either layout a person can:
+On the home page a person can:
 - open each thing lent ("Sam’s llama-server"), in a tab of its own, or
   copy its address for a program, such as a chat program pointed at a
   friend's model;

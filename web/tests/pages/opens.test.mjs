@@ -126,7 +126,7 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
     });
   const cells = (page) => page.text('#home .index li').join('\n');
 
-  const page = await open(`${AT}/?ui=a`, answers([]));
+  const page = await open(`${AT}/`, answers([]));
   assert.ok(cells(page).includes('Play'), cells(page));
   assert.ok(!cells(page).includes('Copy its address for a program'), cells(page));
   assert.ok(!cells(page).includes('Connect to'), cells(page));
@@ -138,7 +138,7 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
   assert.ok(cells(page).includes(`Connect to 127.0.0.1:${port}`), cells(page));
   assert.deepEqual(page.copied, [`127.0.0.1:${port}`]);
 
-  const again = await open(`${AT}/?ui=a`, answers(on));
+  const again = await open(`${AT}/`, answers(on));
   assert.ok(cells(again).includes(`Connect to 127.0.0.1:${port}`), cells(again));
   const line = 'Open on this computer: played (cy’s), while Play is on. Stop';
   assert.ok(again.text('#acts p').includes(line), again.text('#acts p').join('\n'));
@@ -182,7 +182,7 @@ test('Play on a lend at an address says its address, copies it, and is listed wi
     });
   const cells = (page) => page.text('#home .index li').join('\n');
 
-  const page = await open(`${AT}/?ui=a`, answers([]));
+  const page = await open(`${AT}/`, answers([]));
   const plays = /^(Play|Stop)$/;
   const buttons = () => page.text('#home .index li button').filter((b) => plays.test(b));
   assert.deepEqual(buttons(), ['Play'], cells(page));
@@ -238,7 +238,7 @@ const holding = (page, secret) =>
 // the password kept nowhere: tests/home.rs
 // the_apps_account_is_given_on_the_home_page.
 test('the apps’ account is made on the home page, and its password sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/?ui=a`, reading('jellyfin', 'jellyfin', false));
+  const page = await open(`${AT}/`, reading('jellyfin', 'jellyfin', false));
   const before = page.text('#lent li').join('\n');
   assert.ok(
     before.includes(
@@ -273,7 +273,7 @@ test('the apps’ account is made on the home page, and its password sent once, 
 // secrets/lends/immich/readers/x-api-key and never told:
 // tests/home.rs a_readers_key_is_pasted_on_the_home_page_and_never_told.
 test('a readers’ key is pasted on the home page, and sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/?ui=a`, reading('immich', 'immich', true));
+  const page = await open(`${AT}/`, reading('immich', 'immich', true));
   const before = page.text('#lent li').join('\n');
   assert.ok(
     before.includes(
@@ -307,7 +307,7 @@ test('a header the door adds is given in a lend’s row, and its value sent once
   const lent = lend('coder', { kind: 'llama-server', limit: null });
   const kept = { now: [] };
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/`,
     ada({
       lent: [lent],
       'GET /lent': () => ({ lent: [lent], signing: [], readers: {}, headers: { coder: kept.now } }),
@@ -556,7 +556,7 @@ test('what acts as you is said part by part, and its Stop is posted and said', a
     });
     return all;
   };
-  const page = await open(`${AT}/?ui=a`, answers('yes'));
+  const page = await open(`${AT}/`, answers('yes'));
   const [details] = page.all('#acts details');
   assert.ok(details && !('open' in details.attributes), 'folded under its heading');
   const section = page.text('#acts')[0];
@@ -586,7 +586,7 @@ test('what acts as you is said part by part, and its Stop is posted and said', a
   );
   assert.deepEqual([form.attributes.action, form.attributes.method], ['/reaching', 'post']);
   assert.deepEqual([posted.app, posted.said], [q.label(notes), 'stop']);
-  const again = await open(`${AT}/?ui=a`, answers('stop'));
+  const again = await open(`${AT}/`, answers('stop'));
   const stopped = again.text('#acts')[0];
   assert.ok(
     stopped.includes(`cy’s notes stopped opening your friends’ films as you on ${today}.`),
@@ -622,7 +622,7 @@ const visited = (me, visiting, more = {}) => {
 const listed = (page) => [...page.text('#home .yours li'), ...page.text('#home .visiting li')];
 test('every home page lists Sam visiting, and Kim’s Stop posts it and lists nobody', async () => {
   const [bos, day] = sams(false);
-  const bo = await open(`${AT}/?ui=a`, visited(ADA, [bos]));
+  const bo = await open(`${AT}/`, visited(ADA, [bos]));
   const onBos = listed(bo);
   assert.equal(onBos.length, 1, onBos.join('\n'));
   assert.ok(onBos[0].startsWith(`Sam, Kim’s guest, until ${day}`), onBos[0]);
@@ -635,7 +635,7 @@ test('every home page lists Sam visiting, and Kim’s Stop posts it and lists no
   });
   const g = answers['GET /v1/groups'].groups[0];
   answers['GET /v1/groups'] = () => ({ groups: [{ ...g, visiting: listing.now }], key: KIM });
-  const kim = await open(`${AT}/?ui=a`, answers);
+  const kim = await open(`${AT}/`, answers);
   const onKims = listed(kim);
   // Her own guest is said once, with its Stop, not again as visiting.
   assert.equal(onKims.length, 1, onKims.join('\n'));
@@ -645,9 +645,9 @@ test('every home page lists Sam visiting, and Kim’s Stop posts it and lists no
   assert.deepEqual(stopped, [['house', 'v1']]);
   assert.deepEqual(listed(kim), [], 'read again, with no reload');
   assert.deepEqual(kim.went, []);
-  const again = await open(`${AT}/?ui=a`, answers);
+  const again = await open(`${AT}/`, answers);
   assert.deepEqual(listed(again), []);
-  const boAgain = await open(`${AT}/?ui=a`, visited(ADA, []));
+  const boAgain = await open(`${AT}/`, visited(ADA, []));
   assert.deepEqual(listed(boAgain), []);
 });
 

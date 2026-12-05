@@ -22,8 +22,7 @@ import { arrived, firstLook, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
-// A new scene can exercise today's grouped layout; legacy halves retain A.
-const { context, close } = await launch(args.engine, { b: args.b });
+const { context, close } = await launch(args.engine);
 // Chromium reads its clipboard only when granted it (start-home: a lend's
 // address copied for a program).
 if (args.engine === 'chromium')

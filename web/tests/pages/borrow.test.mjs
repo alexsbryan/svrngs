@@ -89,7 +89,7 @@ const ada = (held, { lent = [lend('model')], people = [person('ada', ADA)], ...m
   'GET /update': { state: 'current' },
   ...more,
 });
-const home = (answers) => open(`${AT}/?ui=a`, answers);
+const home = (answers) => open(`${AT}/`, answers);
 // The model's row, and its groups' lines.
 const row = (page) =>
   page

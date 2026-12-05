@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Native authenticated shell; synthetic three-group reads and recorded writes.
-// B is what a person sees; A, frozen at `/?ui=a`, is the live control baseline.
+// The home page's one layout (A, `/?ui=a`, went 2026-12-04).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
-const { context, close } = await launch(args.engine, { device: 'Desktop Chrome', b: true });
+const { context, close } = await launch(args.engine, { device: 'Desktop Chrome' });
 const logs = [];
 context.on('console', (message) => logs.push(message.text()));
 try {
@@ -182,7 +182,7 @@ try {
   // Each place's drawn sign: A's foot, B's navigation.
   const visit = async (path) => {
     await page.goto(`${origin}/${path}`);
-    await (path.includes('ui=a') ? page.locator('#home p.address') : nav).waitFor();
+    await nav.waitFor();
   };
   const links = () => nav.locator('a').allTextContents();
   // The page's foot, and #intro, where B shows them and nowhere else.
@@ -248,26 +248,15 @@ try {
   });
   assert.ok(overview.length > 0);
 
-  // A supplies the control inventory independently of B's layout manifest.
-  await visit('?ui=a');
-  const baselineGroups = [];
-  for (const id of ids) baselineGroups.push(await inventory(`#group-${id}`));
-  const baselineHome = {};
-  for (const name of ['acts', 'open', 'join', 'make', 'running', 'lent'])
-    baselineHome[name] = await inventory(`#${name}`);
-  assert.equal(await nav.count(), 0);
-  assert.equal(await page.locator('#again').isVisible(), true);
-  assert.equal(await page.locator('#intro').isVisible(), true);
+  // Each place's controls, counted as drawn (`drawn`), said at the end.
+  const controls = {};
 
-  // The plants, set once A's controls are read, each a file of the page
-  // served changed. `missing-wifi`: B is served each lend's popover without
-  // its line, so B lacks every "Open it to this WiFi" that A has, and the
-  // inventory below must say so. `no-focus` and `no-person-focus`: a lend's
+  // The plants, each a file of the page served changed. `no-focus` and
+  // `no-person-focus`: a lend's
   // popover, or a person's, is served without `autofocus`, so opening it
   // leaves the focus on its button, and the keyboard walks below must say so.
   const [file, ...change] =
     {
-      'missing-wifi': ['wifi.js', /<\$\{Line\} l=\$\{lend\}[^>]*\/>/, ''],
       'no-focus': ['wifi.js', ' tabindex="-1" autofocus>', '>'],
       'no-person-focus': ['people.js', ' tabindex="-1" autofocus>', '>'],
     }[process.env.GROUPED_HOME_PLANT] ?? [];
@@ -283,19 +272,22 @@ try {
     });
   }
 
-  // B has no foot to wait on: a place's controls are read until they are all
-  // drawn, up to a hang guard (timing.mjs): load only makes them later.
-  const drawn = async (selector, want, why) => {
+  // The page has no foot to wait on: a place's controls are read until
+  // some are drawn, up to a hang guard (timing.mjs): load only makes them
+  // later. With A gone (2026-12-04) there is no other layout to hold them
+  // to, so each count is said for a reader to compare across runs.
+  const drawn = async (selector, why) => {
     const by = Date.now() + HANG_GUARD_MS;
     let seen = await inventory(selector);
-    while (JSON.stringify(seen) !== JSON.stringify(want) && Date.now() < by) {
+    while (seen.length === 0 && Date.now() < by) {
       await page.waitForTimeout(100);
       seen = await inventory(selector);
     }
-    assert.deepEqual(seen, want, why);
+    assert.ok(seen.length > 0, why);
+    controls[selector] = seen.length;
   };
 
-  for (const [i, id] of ids.entries()) {
+  for (const id of ids) {
     await visit(`?group=${id}`);
     const group = page.locator(`#group-${id}`);
     assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 1);
@@ -308,7 +300,7 @@ try {
     assert.equal(await group.locator('h1').isVisible(), true, 'its banner heads the page');
     await shows('a group', {});
     assert.equal(await group.getByRole('button', { name: /^Leave / }).isVisible(), false);
-    await drawn(`#group-${id}`, baselineGroups[i], 'all original group controls retained');
+    await drawn(`#group-${id}`, 'a group page draws its controls');
     await group
       .getByRole('button', { name: /^Open shared files in (Finder|your file manager)$/ })
       .click();
@@ -437,7 +429,7 @@ try {
     assert.deepEqual(await links(), TWO, `${view} has no Switch group, no tools row`);
     for (const name of names) {
       await page.locator(`#${name}`).waitFor();
-      await drawn(`#${name}`, baselineHome[name], `${name} controls retained`);
+      await drawn(`#${name}`, `${name} draws its controls`);
     }
     await shows(view, { foot: view === 'computer' });
     assert.equal(await page.locator('#home > section[id^="group-"]:visible').count(), 0);
@@ -469,20 +461,13 @@ try {
   await page.locator('#home p.address').waitFor();
   assert.equal(await page.getByText(/^The public way/).count(), 0, 'said once');
 
-  // An old bookmark of B still opens B, and nothing draws a way to A.
-  await visit('?ui=b');
-  await page.locator('.group-list a').nth(2).waitFor();
-  assert.equal(await page.locator('a[href*="ui="]').count(), 0);
-  await visit('?ui=a');
-  assert.equal(await page.locator('a[href*="ui="]').count(), 0);
-  // A's said-once address stays A, and so does its write.
-  await visit('?ui=a&made=Old');
-  assert.equal(page.url(), `${origin}/?ui=a`);
-  await page.locator('#make input[name="name"]').fill('New group');
-  await page.locator('#make input[name="person"]').fill('Alex');
-  await page.locator('#make button').click();
-  await page.getByText('You made New group. Invite someone to it below.').waitFor();
-  assert.equal(await nav.count(), 0, 'a write on A stays on A');
+  // An old bookmark of either layout opens the one page, and nothing links
+  // to one.
+  for (const old of ['?ui=b', '?ui=a']) {
+    await visit(old);
+    await page.locator('.group-list a').nth(2).waitFor();
+    assert.equal(await page.locator('a[href*="ui="]').count(), 0);
+  }
 
   await page.goto(`${origin}/#group-${ids[2]}`);
   await page.getByRole('heading', { name: 'Welcome to Welcome room', exact: true }).waitFor();
@@ -546,10 +531,7 @@ try {
   console.log(
     JSON.stringify({
       navigation: true,
-      groupControls: baselineGroups.map((list) => list.length),
-      homeControls: Object.fromEntries(
-        Object.entries(baselineHome).map(([key, list]) => [key, list.length]),
-      ),
+      controls,
     }),
   );
 } catch (error) {

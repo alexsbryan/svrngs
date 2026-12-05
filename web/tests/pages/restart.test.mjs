@@ -52,7 +52,7 @@ test('a page whose files a restart cut off reloads by itself once svrngs is back
   try {
     const epochs = ['e1', { status: 503, body: undefined }, 'e2'];
     const answers = alone({ 'GET /svrngs-session-epoch': () => epochs.shift() ?? 'e2' });
-    const at = await open(`${AT}/?ui=a`, answers, 'play');
+    const at = await open(`${AT}/`, answers, 'play');
     assert.ok(text(at).startsWith(CUT), text(at));
     for (let turn = 0; turn < 2 && !at.went.length; turn++) {
       clock.run();
@@ -71,7 +71,7 @@ test('a page whose files fail with svrngs still running keeps its words, never r
   const clock = held();
   try {
     const answers = alone({ 'GET /svrngs-session-epoch': 'e1' });
-    const at = await open(`${AT}/?ui=a`, answers, 'play');
+    const at = await open(`${AT}/`, answers, 'play');
     for (let turn = 0; turn < 120; turn++) {
       clock.run();
       await at.settle();
@@ -97,7 +97,7 @@ test('an update reloads under the new svrngs, never on the old one’s last answ
       'POST /update': { state: 'updated' },
       'GET /svrngs-session-epoch': () => epoch,
     });
-    const at = await open(`${AT}/?ui=a`, answers);
+    const at = await open(`${AT}/`, answers);
     await at.press('#update button', 'Update and restart');
     for (let turn = 0; turn < 3; turn++) {
       clock.run();

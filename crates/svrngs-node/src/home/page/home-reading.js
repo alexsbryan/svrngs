@@ -41,7 +41,6 @@ import * as group from './group-reading.js?v=__VERSION__';
  * @property {Record<string, number>} [asked]
  * @property {boolean} ask whether the address is /ask
  * @property {Said} q
- * @property {boolean} grouped layout B, `first` decides
  * @property {string} origin
  * @property {Held[]} [groups]
  * @property {string} [key]
@@ -148,8 +147,8 @@ const done = (query) => DONE.find((said) => said in query) ?? 'none';
 // until they are: "You made Trip." over the groups as they were looked
 // done before the new one was there. A write that says what it did gives
 // the address that says it (`q`, `?left=Trip`), and the page is as that
-// address opens it (`first`), with no reload: in B, All your groups, not
-// the group just left (`?group=`).
+// address opens it (`first`), with no reload: All your groups, not the
+// group just left (`?group=`).
 /**
  * @param {State} state
  * @param {{ type: 'again', q?: Said } | { type: 'visible' }} message
@@ -185,9 +184,6 @@ export const first = ({ pathname, search, origin, hash }) => {
     reads: {},
     ask: pathname === '/ask',
     q: query,
-    // The layout's one decider: `/` is B. A, `/?ui=a`, is frozen, nothing links
-    // to it, and it goes within a couple of weeks of 2026-11-06.
-    grouped: query.ui !== 'a',
     origin,
   };
 };

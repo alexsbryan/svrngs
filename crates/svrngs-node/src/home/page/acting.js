@@ -76,7 +76,7 @@ export function Acting({ s: homeState, home }) {
       at: { reaching: 'reading', doing: 'idle' },
       acted: {},
       said: {},
-      folds: homeState.grouped && homeState.q.review ? { acts: true, changes: true } : {},
+      folds: homeState.q.review ? { acts: true, changes: true } : {},
     }),
   );
   // HOME draws the section once the groups are read (home-page.js `Home`).
@@ -131,7 +131,7 @@ export function Acting({ s: homeState, home }) {
       open: state.folds?.changes,
       send: yes(group),
     });
-    const heading = homeState.grouped && html`<h4>${group.name ?? 'Your group'}</h4>`;
+    const heading = html`<h4>${group.name ?? 'Your group'}</h4>`;
     // A group with nothing under its heading draws no heading.
     return carried.length + changes.length > 0 ? [heading, ...carried, ...changes] : [];
   };

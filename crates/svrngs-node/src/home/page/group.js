@@ -114,7 +114,6 @@ const BACKUP = {
  * @property {Home} home
  * @property {string} me
  * @property {string} [joined]
- * @property {boolean} [grouped]
  * @property {boolean} [hidden]
  * @property {Drawn} [notice] what needs the person, said under the heading (grouped.js `Notice`)
  */
@@ -151,7 +150,7 @@ export const PLACES = /** @type {const} */ ([
 // should show as loading until they're loaded"; demo/runs/webkit-wall/
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
-function GroupRead({ g: group, s: state, places, home, me, joined, grouped }) {
+function GroupRead({ g: group, s: state, places, home, me, joined }) {
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';
@@ -166,7 +165,7 @@ function GroupRead({ g: group, s: state, places, home, me, joined, grouped }) {
     });
   return html`
     ${first && html`<p class="said">Reading ${name}…</p>`}
-    ${grouped ? html`<${GroupPlaces} draw=${drawn} />` : drawn(PLACES)}
+    <${GroupPlaces} draw=${drawn} />
     ${unread && html`<p>This computer cannot read what ${name} lends: ${state.why}</p>`}
   `;
 }
@@ -189,8 +188,8 @@ function below(group, name, props) {
 }
 
 // The section, in its group's colour (look.css `data-colour`), headed by
-// its name and whose it is, with what needs the person under it. On layout
-// B a group's page shows no other heading above it (`#intro` is hidden
+// its name and whose it is, with what needs the person under it. A
+// group's page shows no other heading above it (`#intro` is hidden
 // there), so its banner is the page's first heading, an h1, and the
 // headings under it step from h2 (grouped.js `GroupPlaces`); look.css
 // draws each as it was drawn. When this computer meets the group at its
@@ -205,7 +204,7 @@ export function Group({ g: group, notice, ...props }) {
   const made = group.made && html`<small> (${whose(group.made)})</small>`;
   return html`
     <section id=${`group-${group.id}`} data-colour=${colour(group.id)} hidden=${props.hidden}>
-      <${props.grouped ? 'h1' : 'h2'}>${heading}${made}<//>
+      <h1>${heading}${made}</h1>
       ${notice}
       ${below(group, name, props)}
       ${group.fallback && html`<details class="said"><summary>Connection details</summary><p>${BACKUP[group.fallback](name)}</p></details>`}

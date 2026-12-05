@@ -335,17 +335,6 @@ async function opened(context) {
   return context;
 }
 
-// Layout A's seam, gone with A (home-reading.js `first`): each load of the
-// home page, a redirect or a reload too, at `/?ui=a` before its scripts read
-// the address, so a driver written for one long page stays on it.
-function longPage() {
-  const query = new URLSearchParams(location.search);
-  if (location.hostname !== 'svrngs.localhost' || location.pathname !== '/' || query.has('ui'))
-    return;
-  query.set('ui', 'a');
-  history.replaceState(null, '', `/?${query}${location.hash}`);
-}
-
 // A browser of `engine` and a context in it, as a phone or a desktop
 // opens the page, and how to close it. With `profile`, a directory, the
 // context keeps what the page stores there, so a browser closed and
@@ -355,9 +344,7 @@ function longPage() {
 // (Demo B's Android phones: Chromium as a Pixel 7). With `args`, the
 // browser's own flags (arch-peer (a): Chromium told a page is public).
 // `unopened`: a context svrngs opened no host in, as a browser no open
-// reached (give-session). With `b`, the home page as a person now has it; without
-// it, a driver that reads one long page: `longPage`, the sunset's worklist.
-// With `own`, a browser of its own, never the run's shared one: for a
+// reached (give-session). With `own`, a browser of its own, never the run's shared one: for a
 // driver whose run can crash Playwright's server, so the crash ends this
 // driver alone (harness.rs `browsers`; navigate.mjs).
 // A context in `browser`.
@@ -386,7 +373,7 @@ async function reach(type, at, options, waited = 0) {
   }
 }
 
-export async function launch(engine, { profile, device: as, args, unopened, b, own } = {}) {
+export async function launch(engine, { profile, device: as, args, unopened, own } = {}) {
   if (!(engine in ENGINES)) {
     console.error(`no engine ${JSON.stringify(engine)}: one of ${Object.keys(ENGINES).join(', ')}`);
     process.exit(1);
@@ -447,7 +434,6 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
   made.context.setDefaultNavigationTimeout(HANG_GUARD_MS);
   made.context.pages().forEach(landing);
   made.context.on('page', landing);
-  if (!b) await made.context.addInitScript(longPage);
   if (!unopened) await opened(made.context);
   return made;
 }
