@@ -1815,7 +1815,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # -> 41,397, cap one past, the same raise. Then custody lends nothing a
 # step of its round started or stopped, nor a stop written down (give_fold
 # `Step::changes`, custody/run.rs `round`, `lend_kept`): -> 41,426, cap
-# one past, the same raise.
+# one past, the same raise. Then a card this computer can't run told to
+# the group, with what to do (custody/run.rs `card`): -> 41,433, cap one
+# past, the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1826,7 +1828,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41427,
+    ".": 41434,
 
     "js": 9633,
 

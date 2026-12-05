@@ -225,8 +225,10 @@ fn acts(at: &Asking, group: &str) -> Option<Vec<Value>> {
 enum Unstarted {
     /// It waits on something, said once by its key.
     Waits(String, String),
-    /// It failed, and why; and whether it was to start from a copy, which
-    /// the group is told of, so it can try the one before.
+    /// It failed, and why; and whether the group is told, so its people
+    /// can choose again: a copy that can't start, so they can try the one
+    /// before, or a card this computer can't run, so they can start it
+    /// with one it can, or on another computer.
     Failed(String, bool),
 }
 
@@ -430,11 +432,15 @@ impl Here<'_> {
                     tracing::info!(target: "custody", "{words}");
                 }
             }
-            Err(Unstarted::Failed(why, copy)) => {
-                let from = if copy { " from its copy" } else { "" };
+            Err(Unstarted::Failed(why, tell)) => {
+                let from = if k.from.is_some() {
+                    " from its copy"
+                } else {
+                    ""
+                };
                 tracing::warn!(target: "custody", "{app} did not start here{from}: {why}");
                 memo.failed.insert(app.into(), (k.act.clone(), self.now));
-                if copy {
+                if tell {
                     self.say_failed(group, app, &k.act);
                 }
             }
@@ -532,29 +538,35 @@ impl Here<'_> {
             None
         });
         let wanted = &k.card;
+        // A card new here waits for its person's yes (can-e71d529ac3eb);
+        // one this computer can't run is told to the group (G-START-06),
+        // never left reading as starting on every page.
+        let told = |why: String| Unstarted::Failed(why, true);
         cards::card(runs.as_deref(), now.as_deref(), app, wanted).map_err(|missing| match missing {
             cards::Missing::Unsaid => Unstarted::Waits(
                 format!("{}#yes", k.act),
                 format!("{app} waits for you to say yes to Give's cards in {group}, on your home page."),
             ),
-            cards::Missing::Other { here: Some(here) } => {
-                format!("{app} was started with version {wanted} of its card, and this computer has version {here}").into()
-            }
-            cards::Missing::Other { here: None } => {
-                format!("the group's shelf has no card for {app} at version {wanted}").into()
-            }
-            cards::Missing::Unread(why) => format!("{app}'s card on the group's shelf can't be read: {why}").into(),
+            cards::Missing::Other { here: Some(here) } => told(format!(
+                "it was started with version {wanted} of its card, and this computer has version {here}. Start it with the card this computer has, or on another computer"
+            )),
+            cards::Missing::Other { here: None } => told(format!(
+                "the group's shelf has no card for {app} at version {wanted}. Start it again from Give's page once the shelf has it"
+            )),
+            cards::Missing::Unread(why) => told(format!(
+                "its card on the group's shelf can't be read ({why}). Put a card that reads on the shelf, then start it again"
+            )),
         })
     }
 
-    /// Say in `group` that the copy `app` started from by `act` did not start.
+    /// Say in `group` that `app`, started by `act`, did not start here.
     fn say_failed(&self, group: &str, app: &str, act: &str) {
         match self.said(group, json!({ "kind": "failed", "app": app, "over": act })) {
             Ok(()) => {
-                tracing::info!(target: "custody", "Told the group {app}'s copy didn't start here, so it can try the one before.")
+                tracing::info!(target: "custody", "Told the group {app} didn't start here, so its people can choose again.")
             }
             Err(why) => {
-                tracing::warn!(target: "custody", "Could not tell the group {app}'s copy didn't start: {why}")
+                tracing::warn!(target: "custody", "Could not tell the group {app} didn't start here: {why}")
             }
         }
     }
