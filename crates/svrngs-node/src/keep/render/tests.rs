@@ -83,6 +83,26 @@ fn a_container_is_one_quadlet_unit_with_its_rules_and_quoted_words() {
     }
 }
 
+/// A card's health command reaches Podman as the card wrote it: a list as
+/// a list, never a quoted line Podman runs in a shell. Planted, watched
+/// failing: HealthCmd written through `quoted`.
+#[test]
+fn a_container_s_health_command_is_its_words_unquoted() {
+    let card = Card::parse(
+        "services:\n  web:\n    image: docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776\n    ports: [80:80/tcp]\n    healthcheck:\n      test: [CMD, wget, -q, 'http://127.0.0.1:80/']\n      interval: 1s\n      retries: 3\nx-svrngs:\n  title: a\n  about: A page\n  door: { port: 80, protocol: http }\n  state: []\n",
+    )
+    .unwrap();
+    let images = Images::of(card, 9000, false).unwrap();
+    let text = container(
+        &Name::new("a").unwrap(),
+        &images,
+        &Rules::default(),
+        Want::Running { starts: 1 },
+    );
+    let line = r#"HealthCmd=["wget","-q","http://127.0.0.1:80/"]"#;
+    assert!(text.lines().any(|l| l == line), "{line} in\n{text}");
+}
+
 #[test]
 fn a_mac_agent_is_keeper_s_plist_with_its_home_written_out() {
     let card = Card::parse(

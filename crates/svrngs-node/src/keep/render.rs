@@ -309,7 +309,11 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want) -> String 
             }
             HealthTest::Shell(line) => line.clone(),
         };
-        lines.push(format!("HealthCmd={}", quoted(&test)));
+        // As its one argument: Quadlet hands HealthCmd's value to
+        // `--health-cmd` whole, quotes and all, so a quoted list reached
+        // Podman as a shell line, `/bin/sh: ["wget",…]: not found`, and no
+        // card's health ever passed (G-START-01's first run on the node).
+        lines.push(format!("HealthCmd={}", escape_specifiers(&test)));
         lines.push(format!("HealthInterval={}ms", h.interval.as_millis()));
         lines.push(format!("HealthTimeout={}ms", h.timeout.as_millis()));
         lines.push(format!(
