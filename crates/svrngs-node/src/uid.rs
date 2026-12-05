@@ -5,10 +5,11 @@
 //! §2): the account holding the socket at one end of a TCP connection.
 //! - Linux: sock_diag (`NETLINK_SOCK_DIAG`) lists each socket with its uid,
 //!   any account's, read exactly.
-//! - macOS: this account's processes alone, by libproc (this uid's pids,
-//!   each one's files, each socket's addresses): found, it is this
-//!   account's; not found, [`Owner::NotMine`]. A Mac shows a program signed
-//!   as svrngs no other account's sockets.
+//! - macOS: this account's processes alone, those it can read, by libproc
+//!   (this uid's pids, each one's files, each socket's addresses): found, it
+//!   is this account's; not found, [`Owner::NotMine`]. A Mac shows a program
+//!   signed as svrngs no other account's sockets, nor those of a process
+//!   that runs a setuid program (`mac::scan`).
 //! - Windows: IP Helper's tables list every account's sockets with the pid
 //!   holding each, but Windows opens another account's process to none but
 //!   it (error 5), so only this account's is proven: the pid's token is this
@@ -25,10 +26,10 @@
 //!   which lists each of this account's UDP sockets from the kernel's own
 //!   record of it, made with the socket, and the process that last used it,
 //!   by pid and unique id. A new client each read: about 8 µs.
-//! - macOS TCP: one scan of this account's processes' files by libproc, each
-//!   socket on the port by its generation count (`insi_gencnt`), which lasts
-//!   for the socket's life, with the processes holding it, in this boot
-//!   (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
+//! - macOS TCP: one scan by libproc of the files of this account's processes
+//!   it can read (`mac::scan`), each socket on the port by its generation
+//!   count (`insi_gencnt`), which lasts for the socket's life, with the
+//!   processes holding it, in this boot (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
 //!   own sockets unless Apple entitles it (`netstat` holds
 //!   `com.apple.private.network.statistics`; seen 2026-11-19, macOS 27.2.1).
 //! - Windows: `GetExtendedTcpTable` and `GetExtendedUdpTable`, each socket
@@ -696,11 +697,8 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
         sockets: scan.on.iter().map(socket).collect(),
         unlisted: false,
     };
-    let holders: Vec<_> = scan
-        .took
-        .iter()
-        .map(|pid| mac::up(pid.unsigned_abs()))
-        .collect();
+    let up = |pid: &i32| mac::up(pid.unsigned_abs());
+    let holders: Vec<_> = scan.took.iter().map(up).collect();
     let took =
         one_program(&holders).map(|up| up.iter().map(|&(pid, start, _)| (pid, start)).collect());
     tracing::debug!(target: "uid", port, ?holders, ?took, "uid: each process holding the door's connection with its parents, and the one every other descends from, or none");
@@ -1283,8 +1281,34 @@ mod mac {
     /// none and UDP's any; and, for `end`, the TCP end at its first address
     /// connected to its second, the process holding it, looked for until
     /// [`ACCEPT_WITHIN`] has passed, since a connection is in no process's
-    /// files until it is accepted. An error when libproc fails, but for a
-    /// process that exited or a file it closed while asked.
+    /// files until it is accepted. The processes read are `me`'s that this
+    /// account can read. libproc lists a process by its effective uid, and
+    /// refuses EPERM to read one whose effective uid isn't the caller's (xnu
+    /// main, bsd/kern/proc_info.c: `proc_listpids`'s `PROC_UID_ONLY`,
+    /// `proc_security_policy`). So one listed as `me`'s that runs a setuid
+    /// program before it is read is root's by then, and refused. Seen
+    /// 2026-12-04 on this Mac: `/bin/ps`, setuid root, run over and over
+    /// beside a scan, was listed and then refused `PROC_PIDLISTFDS` and
+    /// `PROC_PIDTBSDINFO` in 66 of 2,849 scans; a running `top -l 0` reads as
+    /// effective uid 0, real uid 502 (`ps -o uid,ruid,svuid`), is never
+    /// listed, and is refused `PROC_PIDLISTFDS` all its life. Such a process
+    /// is passed over, as one that exited or a file it closed while asked
+    /// is; any other failure of libproc is an error.
+    ///
+    /// Passing it over leaves a share judged as before:
+    /// - A Mac's TCP read finds sockets only through processes' files, so
+    ///   another account's sockets on the port are unseen already, and an
+    ///   unreadable process is the same to it.
+    /// - A setuid program is a system binary (`ps`, `top`, `sudo`, `login`):
+    ///   this account can't make one listen on its share's port, short of
+    ///   root, and a socket one inherits is judged by the readable processes
+    ///   holding it too.
+    /// - A connection such a process accepted is in no readable process's
+    ///   files, so `took` holds none for it, and the door's connection is
+    ///   refused as one no program of this account takes ([`super::port`]).
+    /// - A port only it answers on reads as no socket of this account's while
+    ///   something answers, and its approval is refused as not this account's
+    ///   (`Read::unlisted`, `binding::Refused::NotYours`).
     pub(super) fn scan(
         me: u32,
         raw: Raw,
@@ -1300,21 +1324,25 @@ mod mac {
 
     /// [`scan`]'s one look.
     fn once(me: u32, raw: Raw, port: Option<u16>, end: Option<Ends>) -> std::io::Result<Scan> {
-        // Gone since it was listed: ESRCH, the process exited; EBADF, the
-        // file was closed; ENOTSOCK, the file was closed and its number
+        // Passed over since it was listed: ESRCH, the process exited; EBADF,
+        // the file was closed; ENOTSOCK, the file was closed and its number
         // reused for one that isn't a socket (seen 2026-11-18, the night
-        // scene's Jellyfin, while it streamed).
-        let gone = |e: &std::io::Error| matches!(e.raw_os_error(), Some(3 | 9 | 38));
+        // scene's Jellyfin, while it streamed); EPERM, it runs a setuid
+        // program now, so this account can't read it ([`scan`]). Each
+        // failure is traced with what was asked of which process.
+        let passed = |ask: Ask, e: &std::io::Error| {
+            let over = matches!(e.raw_os_error(), Some(1 | 3 | 9 | 38));
+            tracing::debug!(target: "uid", ?ask, error = %e, passed = over, "uid: libproc failed for one of this account's processes: passed over where it exited, closed the file or runs a setuid program now (ESRCH, EBADF, ENOTSOCK, EPERM), else the scan fails");
+            over
+        };
         let int = |b: &[u8]| Some(i32::from_ne_bytes(b.get(..4)?.try_into().ok()?));
         let mut scan = Scan::default();
-        for pid in kernel(Ask::Pids(me))?.chunks_exact(4).filter_map(int) {
-            let failed = |ask: Ask, e: std::io::Error| {
-                tracing::debug!(target: "uid", ?ask, error = %e, "uid: libproc failed for one of this account's processes");
-                e
-            };
+        let listed = kernel(Ask::Pids(me))?;
+        tracing::debug!(target: "uid", processes = listed.len() / 4, "uid: this account's processes listed, each to be read");
+        for pid in listed.chunks_exact(4).filter_map(int) {
             let files = match kernel(Ask::Files(pid)) {
-                Err(e) if gone(&e) => continue,
-                files => files.map_err(|e| failed(Ask::Files(pid), e))?,
+                Err(e) if passed(Ask::Files(pid), &e) => continue,
+                files => files?,
             };
             // Each a `proc_fdinfo`: the fd, then its kind, 2 a socket.
             let sockets = files
@@ -1323,8 +1351,8 @@ mod mac {
             let mut holds = false;
             for fd in sockets.filter_map(int) {
                 let socket = match kernel(Ask::Socket(pid, fd)) {
-                    Err(e) if gone(&e) => continue,
-                    socket => socket.map_err(|e| failed(Ask::Socket(pid, fd), e))?,
+                    Err(e) if passed(Ask::Socket(pid, fd), &e) => continue,
+                    socket => socket?,
                 };
                 if socket.len() != record::SOCKET_LEN {
                     let len = socket.len();

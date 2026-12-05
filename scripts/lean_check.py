@@ -1763,15 +1763,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # scoreboard.py (73) and, through check.sh, every step's script out of
 # the closure, and cut 5 in verdicts.py; what is left is the note's form,
 # writer and judge, one home the check and the release share. Cap one past.
+# A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
+# `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
+# to one past.
 # fix/page-wasm-abort, 2026-12-04: the runtime's module kept by whichever
 # load misses it, -2: JavaScript 9,636 -> 9,634, the cap one past. And a
 # Mac's connection held by its program and a process it started carried
 # as the program's, paid by reading a Mac's process record in one place:
-# all code but JavaScript 40,080 -> 40,078, the cap one past.
+# all code but JavaScript 40,080 -> 40,078, the cap one past. Merged with
+# the scan's pass-over above, the holder read named: 40,077, the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40079,
+    ".": 40078,
 
     "js": 9635,
 
