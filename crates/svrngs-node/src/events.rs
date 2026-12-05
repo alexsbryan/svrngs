@@ -5,10 +5,11 @@
 //! it and which svrngs, each lend taken back, each change in what
 //! the door decides for a lend of its own, and each change in what a
 //! friend's lend answered it. One line of JSON
-//! each, with its Unix time, in [`FILE`] in the data directory, read back
-//! at `GET /v1/events` ([`router`]). Kept on a best effort: a line that
-//! can't be written is said at warn, and never fails the write or the
-//! request it tells of.
+//! each, with its Unix time, in [`FILE`] in the data directory, each line
+//! whole in itself, naming its lend or label, so it is read as it is
+//! (`~/.svrngs/events.jsonl`). Kept on a best effort: a line that can't be
+//! written is said at warn, and never fails the write or the request it
+//! tells of.
 //!
 //! ```text
 //!   <data dir>/events.jsonl     the newest, up to MOST bytes
@@ -20,8 +21,6 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
 
-use axum::extract::{Query, State};
-use axum::Json;
 use serde::Serialize;
 
 use crate::door::LendRefusal;
@@ -205,7 +204,7 @@ pub(crate) struct Last(BTreeMap<String, (serde_json::Value, Option<i64>)>);
 impl Last {
     pub(crate) fn read(dir: &Path) -> Self {
         let mut last = Self::default();
-        for kept in read(dir).0 {
+        for kept in read(dir) {
             last.changed(&kept);
         }
         last
@@ -256,9 +255,9 @@ fn whose(event: &serde_json::Value) -> Option<String> {
     Some(format!("{} {} {lend}", event["event"], event["key"]))
 }
 
-/// What is kept in `dir`, oldest first, and how many lines could not be
-/// read as an event: a file not there holds none.
-pub(crate) fn read(dir: &Path) -> (Vec<serde_json::Value>, usize) {
+/// What is kept in `dir`, oldest first, a line that is no event passed
+/// over and counted at debug: a file not there holds none.
+pub(crate) fn read(dir: &Path) -> Vec<serde_json::Value> {
     let (mut kept, mut unread) = (Vec::new(), 0);
     for file in [OLD, FILE] {
         let text = std::fs::read_to_string(dir.join(file)).unwrap_or_default();
@@ -269,39 +268,8 @@ pub(crate) fn read(dir: &Path) -> (Vec<serde_json::Value>, usize) {
             }
         }
     }
-    tracing::debug!(target: "events", kept = kept.len(), unread, "events: read back");
-    (kept, unread)
-}
-
-#[derive(serde::Deserialize)]
-struct Asked {
-    lend: Option<String>,
-}
-
-/// `GET /v1/events[?lend=<name>]`: what is kept, oldest first, of `lend`
-/// alone when named, a friend's by its name or label, with every start,
-/// which dates the releases that ran;
-/// and how many lines could not be read, never left out unsaid. Asked as
-/// every route it is merged beside is ([`crate::api::router`]).
-async fn events(
-    State(dir): State<std::path::PathBuf>,
-    Query(asked): Query<Asked>,
-) -> Json<serde_json::Value> {
-    let (kept, unread) = read(&dir);
-    let of = |e: &serde_json::Value| {
-        asked
-            .lend
-            .as_ref()
-            .is_none_or(|l| e["lend"] == **l || e["label"] == **l || e["event"] == "start")
-    };
-    let events: Vec<_> = kept.into_iter().filter(of).collect();
-    Json(serde_json::json!({ "events": events, "unread": unread }))
-}
-
-pub(crate) fn router(dir: std::path::PathBuf) -> axum::Router {
-    axum::Router::new()
-        .route("/v1/events", axum::routing::get(events))
-        .with_state(dir)
+    tracing::debug!(target: "events", kept = kept.len(), unread, "events: read back, any line that is no event passed over");
+    kept
 }
 
 #[cfg(test)]

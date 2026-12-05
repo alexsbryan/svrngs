@@ -1693,8 +1693,8 @@ fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {
 /// as it changes on the lender's** (events.rs): Alex lists the group's
 /// lends, as the home page does, and opens Sam's pad twice; Sam's approval
 /// taken away, Alex is refused twice. Alex's computer keeps one opening
-/// and one refusal, its kind, naming Sam and the pad, by which
-/// `GET /v1/events?lend=pad` finds them there; Sam's keeps pad open, then
+/// and one refusal, its kind, naming Sam and the pad in its
+/// events.jsonl; Sam's keeps pad open, then
 /// held, unapproved, each once, after what its door judged as Alex listed
 /// it, and the write (kept as it is made, so beside the door's, kept by
 /// its own thread, in either order).
@@ -1733,8 +1733,8 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
     let refused = serde_json::json!({ "refused": "away" });
     assert_eq!(alexs, [borrowed("opened".into()), borrowed(refused)]);
     // Read from the file once Alex's node is gone, its count's thread
-    // joined: asked over HTTP while it runs, the thread may not have kept
-    // the refusal yet. `?lend=`'s filter is events/tests.rs's.
+    // joined: read while it runs, the thread may not have kept the
+    // refusal yet.
     let text = std::fs::read_to_string(alex_dir.path().join(svrngs_node::events::FILE)).unwrap();
     let lines = text
         .lines()

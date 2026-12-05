@@ -14,7 +14,7 @@ fn svrngs(version: &str) -> Svrngs {
 
 /// What is kept in `dir`, each event's name, and its lend's state.
 fn said(dir: &Path) -> Vec<(String, serde_json::Value)> {
-    let kept = read(dir).0.into_iter();
+    let kept = read(dir).into_iter();
     kept.map(|e| (e["event"].as_str().unwrap().to_string(), e["state"].clone()))
         .collect()
 }
@@ -75,7 +75,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
     }
     using.1.kept(got("k2", refused()));
     drop((using, ended));
-    let kept = read(root.path()).0;
+    let kept = read(root.path());
     let states: Vec<_> = (kept.iter())
         .map(|e| (e["key"].as_str(), e["state"].clone()))
         .collect();
@@ -121,8 +121,7 @@ fn what_is_kept_holds_to_its_bound_and_drops_the_oldest() {
         size(FILE),
         size(OLD)
     );
-    let (kept, unread) = read(root.path());
-    assert_eq!(unread, 0);
+    let kept = read(root.path());
     assert!(kept.len() < written, "the oldest dropped");
     let last = kept.last().unwrap()["version"]
         .as_str()
@@ -167,103 +166,7 @@ fn writers_at_once_lose_no_line_as_the_file_becomes_the_one_before() {
             });
         }
     });
-    let (kept, unread) = read(dir);
-    assert_eq!((kept.len(), unread), (before + 400, 0));
+    assert_eq!(read(dir).len(), before + 400);
     let old = std::fs::read_to_string(dir.join(OLD)).unwrap();
     assert!(old.starts_with(&line(0)) && old.lines().count() >= before);
-}
-
-/// **`GET /v1/events?lend=` is what is kept of that lend, oldest first,
-/// with every start**, which dates the releases that ran: a friend's lend
-/// by its name too, and one kept with no name by its label; with no
-/// `lend`, all of it; and a line that is no event is counted, never
-/// passed over unsaid. Planted, each watched failing: the filter left off
-/// (the other lend's verdict answered too); the label left out of it (the
-/// nameless friend's lend not found).
-#[tokio::test]
-async fn the_events_of_one_lend_are_asked_by_its_name() {
-    use tower::ServiceExt;
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
-    keep(
-        dir,
-        &Event::Start {
-            svrngs: svrngs("1.18.0 (fa31ef2d)"),
-            dir: "d".into(),
-        },
-    );
-    let held = Opens::Held(Hold::Unapproved);
-    keep(
-        dir,
-        &Event::Verdict {
-            lend: shelf(),
-            state: held,
-        },
-    );
-    let other = LendName::parse("model").unwrap();
-    keep(
-        dir,
-        &Event::Verdict {
-            lend: other,
-            state: Opens::Open,
-        },
-    );
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(dir.join(FILE))
-        .unwrap();
-    file.write_all(b"{\"at\":1,\"event\":\"verd\n").unwrap();
-    keep(
-        dir,
-        &Event::Verdict {
-            lend: shelf(),
-            state: Opens::Open,
-        },
-    );
-    let borrowed = |lend, label: &str| Event::Borrowed {
-        lender: None,
-        key: "k1".into(),
-        lend,
-        label: label.into(),
-        state: Got::Opened,
-    };
-    keep(dir, &borrowed(Some(shelf()), "l1abc"));
-    keep(dir, &borrowed(None, "l1xyz"));
-    let ask = |uri: &str| {
-        let req = axum::http::Request::get(uri)
-            .body(axum::body::Body::empty())
-            .unwrap();
-        router(dir.to_path_buf()).oneshot(req)
-    };
-    let answer = ask("/v1/events?lend=jellyfin").await.unwrap();
-    let body = axum::body::to_bytes(answer.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let told: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    println!("{}", serde_json::to_string_pretty(&told).unwrap());
-    let events = told["events"].as_array().unwrap();
-    let named: Vec<_> = (events.iter())
-        .map(|e| (e["event"].as_str(), e["lend"].as_str()))
-        .collect();
-    let jellyfin = (Some("verdict"), Some("jellyfin"));
-    let friend_s = (Some("borrowed"), Some("jellyfin"));
-    assert_eq!(named, [(Some("start"), None), jellyfin, jellyfin, friend_s]);
-    assert_eq!(
-        events[1]["state"],
-        serde_json::json!({ "held": "unapproved" })
-    );
-    assert_eq!(told["unread"], 1);
-    let all = ask("/v1/events").await.unwrap();
-    let body = axum::body::to_bytes(all.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let all: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(all["events"].as_array().unwrap().len(), 6);
-    let nameless = ask("/v1/events?lend=l1xyz").await.unwrap();
-    let body = axum::body::to_bytes(nameless.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let nameless: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let nameless = &nameless["events"].as_array().unwrap()[1];
-    assert_eq!(nameless["label"], "l1xyz", "{nameless}");
 }

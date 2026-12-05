@@ -1494,11 +1494,11 @@ changes: the usage thread (`door/usage.rs`) holds the last of each, read
 back from the file as it starts, so a lend judged a thousand times the
 same is kept once. A friend's lend is kept by its label and, where a
 listing or a borrow link here said them, its name and its lender's. A
-line that can't be written is said at warn and fails nothing.
-`GET /v1/events`, asked as the other `/v1` routes are (`svrngs ask
-"/v1/events?lend=jellyfin"`), answers it oldest first, `lend` keeping
-the lines of that lend, a friend's of that name or label too, and every
-start, and how many lines could not be read.
+line that can't be written is said at warn and fails nothing. The file
+is read as it is, oldest first, `~/.svrngs/events.jsonl` by default:
+each line is whole in itself, naming its event and its lend or label,
+so `grep jellyfin ~/.svrngs/events.jsonl` finds a lend's story, a
+friend's by its name or label too.
 
 The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each

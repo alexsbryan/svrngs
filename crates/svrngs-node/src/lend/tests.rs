@@ -1269,7 +1269,7 @@ fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
     stamp(dir, &["g".to_string()]);
     assert!(withdraw(dir, &name).unwrap());
     assert!(!withdraw(dir, &name).unwrap());
-    let kept = crate::events::read(dir).0;
+    let kept = crate::events::read(dir);
     // The code's file, by its folder and name: `.../src/lend/tests.rs:9:5`.
     let file = |e: &serde_json::Value| {
         let path = e["code"].as_str()?.rsplitn(3, ':').last()?;

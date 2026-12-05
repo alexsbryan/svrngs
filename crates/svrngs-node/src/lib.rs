@@ -113,7 +113,7 @@ pub mod declared;
 // The one HTTP client the command's page check and the update share.
 pub mod door;
 // What this computer keeps of its lends' story: starts, writes, the door's
-// verdicts and a friend's lend's answers, at GET /v1/events.
+// verdicts and a friend's lend's answers, in events.jsonl.
 pub mod events;
 pub mod http;
 pub mod lend;
