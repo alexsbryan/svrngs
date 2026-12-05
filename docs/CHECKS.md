@@ -409,6 +409,61 @@ What steps running at once could share, and how each is held:
   target/upgrade/, and the old releases are kept by tag (last-release.sh).
 - Playwright starts browsers per test process, each with its own profile.
 
+## Pull requests
+
+A pull request's reviewer reads where it stands before pulling it: every
+push to one runs check.sh on GitHub's runners (`.github/workflows/check.yml`),
+and one comment on it, kept up to date, says what came of it
+(`pr-report.yml`). CI calls check.sh and the scripts beside it, and never
+does a step's work itself, so a contributor runs the same with the same
+commands.
+
+| When | What runs | On the trial runner |
+|---|---|---|
+| Every push | `--fast`, and `lean_check.py` on the base tree too, for the change in each count | 4 min |
+| Every push | `--touched <the fork point>`; a fragile test is could-not-judge, never passed | 20 min, 10 of them the build |
+| Ready for review, and each push to main | The whole check | 105 min, every step alone |
+| A change to the home page or what its fixture reads | `web/tests/ui-diff/compare.mjs`, house and large, base against head | under 1 min |
+
+The trial (run 47566441068, 2026-12-05) ran on a standard runner: 4
+cores, 16 GB, 145 GB of disk; the whole check's target/ took 51 GB of it.
+Each tier runs in the gate image, as `scripts/gate/README.md` runs it
+(`scripts/ci/gate-run.sh`, its volumes and flags; `scripts/ci/tier.sh`,
+what each tier runs and keeps), on a runner with a user manager whose
+cgroup holds every controller (`.github/actions/gate`). The image is
+published to ghcr.io under the hash of `scripts/gate/`, built once from a
+branch of this repository; a fork's change to `scripts/gate/` builds its
+own in each job. The container's hostname is the runner's kind
+(`github-4-core`), and each tier's board is cached between runs, a
+branch reading its own and main's, so `schedule.py` packs the slow steps
+by their cost there and `scoreboard.py` warns against that runner's
+percentiles. The trial's whole check had no history and ran each step
+alone.
+
+The report (`scripts/pr_report.py`) says, in this order: one line of
+what stands; each tier's verdict and each step not passed; the line
+budget on both trees, and any count past its cap, which only the
+operator raises; what needs the operator's yes (the trust floor or a
+page's served policy or a listener's binds, a cap raised, `docs/DESIGN.md`,
+`.canon/`, a package new to a lockfile); and the home page before and
+after, with the pictures of each view that changed. Words, screens and
+controls are readings for the reviewer and fail nothing; a view where
+controls with no name, or under 24 px, grew fails the ui-diff job, as
+an accessibility fault is one whatever the design.
+
+A pull request's code runs only on GitHub's runners, with a read-only
+token and no secrets, never on a maintainer's computer: the repository
+is public. `pr-report.yml` is the one workflow that writes, and runs
+nothing of a pull request's: it reads the report as text and the
+pictures as PNG bytes at checked paths, takes the pull request's number
+from GitHub's record of the run, and keeps the pictures on the
+`ui-renders` branch, one commit with no parent holding open pull
+requests' latest, a folder removed when its pull request closes.
+
+CI's whole check is Linux's. A release still needs a whole check from a
+Mac too (`verdicts.py judge`): `podman forwarder` and launchd are a
+Mac's, and CI's verdict notes stay on its runner.
+
 ## The release tier
 
 ### First use and ordinary updates
