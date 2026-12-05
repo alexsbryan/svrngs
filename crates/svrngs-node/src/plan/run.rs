@@ -33,6 +33,12 @@ pub struct Share<'a> {
     pub pid: Option<Pid>,
     pub replace: bool,
     pub door: Return,
+    /// When its app comes back where svrngs's own controller brings it
+    /// back, not its manager at sign-in (keep.rs `Boot::WhenAsked`, a
+    /// group's app custody keeps): read from the node's intent by the
+    /// layer that decided it, and taken only for the unit witnessed as the
+    /// port's own service. None reads its manager ([`service_return`]).
+    pub app: Option<Return>,
     pub contract: &'a str,
     /// Its lender's yes to a limit that pauses sharing while they use it.
     pub pauses: bool,
@@ -68,6 +74,11 @@ impl Share<'_> {
         } else {
             (Runs::Transient, Return::Unknown, None, None)
         };
+        let app = match (&runs, self.app) {
+            (Runs::OwnService(_), Some(back)) => back,
+            _ => app,
+        };
+        tracing::debug!(target: "plan", ?app, intent = ?self.app, "plan: when the app comes back, its manager's word or the node's own");
         #[cfg(target_os = "macos")]
         let (runs, app, keep) = match job::mac::kept(job::now, lend, &approved, select) {
             Some(grant) => (Runs::Kept(grant.clone()), Return::SignIn, Some(grant)),

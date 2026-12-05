@@ -176,13 +176,20 @@ impl Os for Systemd {
                 name, kind, text, ..
             } => write_whole(&self.file(name, *kind), text),
             Effect::Reload => self.systemctl(&["daemon-reload"]).map(drop),
-            Effect::Start { name, kind, .. } => {
+            Effect::Start {
+                name,
+                kind,
+                at_login,
+                ..
+            } => {
                 // A failure of the manager's is cleared first, or a start
                 // after its start limit is refused (Keeper's `start`).
                 let _ = self.systemctl(&["reset-failed", &unit(name)]);
-                match kind {
-                    Kind::Container => self.systemctl(&["start", &unit(name)]),
-                    _ => self.systemctl(&["enable", "--now", &unit(name)]),
+                match (kind, at_login) {
+                    (Kind::Container, _) => self.systemctl(&["start", &unit(name)]),
+                    (_, true) => self.systemctl(&["enable", "--now", &unit(name)]),
+                    (_, false) => (self.systemctl(&["disable", &unit(name)]))
+                        .and_then(|_| self.systemctl(&["start", &unit(name)])),
                 }
                 .map(drop)
             }

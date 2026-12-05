@@ -137,6 +137,18 @@ pub enum Boot {
     /// Before anyone logs in, where this account lingers: account-wide, so
     /// only its person turns it on, asked, and never this loop ([`Waits`]).
     AtBoot,
+    /// Only when the layer that keeps it asks again, never with a login on
+    /// its own: a group's app this computer keeps (custody) starts once
+    /// svrngs has heard from the group, so a computer back from a power cut
+    /// runs no copy another computer may have taken over since (G-HAD-02).
+    WhenAsked,
+}
+
+impl Boot {
+    /// Whether its manager starts it at login on its own.
+    pub fn at_login(self) -> bool {
+        self != Boot::WhenAsked
+    }
 }
 
 /// Whether its person wants it running here.
@@ -327,15 +339,26 @@ pub enum Effect {
     },
     /// The manager reads its files again: once, after every file is written.
     Reload,
-    /// Started now and at login, a failure of the manager's cleared first;
-    /// recorded as started for the person's `starts`.
-    Start { name: Name, kind: Kind, starts: u32 },
+    /// Started now, and at login too where `at_login` ([`Boot::at_login`]),
+    /// a failure of the manager's cleared first; recorded as started for
+    /// the person's `starts`.
+    Start {
+        name: Name,
+        kind: Kind,
+        starts: u32,
+        at_login: bool,
+    },
     /// Stopped now and at login.
     Stop { name: Name, kind: Kind },
     /// Started again, to take a text only a start takes; recorded as a
     /// start for the person's `starts`, so one that fails is not started
-    /// again by the loop.
-    Restart { name: Name, kind: Kind, starts: u32 },
+    /// again by the loop; at login after as `at_login` says.
+    Restart {
+        name: Name,
+        kind: Kind,
+        starts: u32,
+        at_login: bool,
+    },
     /// Stopped, its file removed, and its record with it.
     Remove { name: Name, kind: Kind },
     /// Its image fetched, by the digest its card pins.
@@ -652,6 +675,7 @@ fn one(
     };
     let held = held && program.rules.first == svrngs_keeper::rules::First::On;
     let at_login = matches!(seen.unit, Unit::Known { at_login: true, .. });
+    let returns = program.boot.at_login();
     match program.want {
         Want::Stopped => {
             if live.is_some() || state == State::Starting || (at_login && kind != Kind::Container) {
@@ -715,6 +739,7 @@ fn one(
                         name: name.clone(),
                         kind,
                         starts,
+                        at_login: returns,
                     });
                     "started from the copy it was asked to start from"
                 }
@@ -723,16 +748,19 @@ fn one(
                         name: name.clone(),
                         kind,
                         starts,
+                        at_login: returns,
                     });
                     "running a text only a start takes: started again"
                 }
-                (State::Running { .. }, ..) if !at_login && kind != Kind::Container => {
+                // A container's [Install], in its text, says it instead.
+                (State::Running { .. }, ..) if at_login != returns && kind != Kind::Container => {
                     acts.push(Effect::Start {
                         name: name.clone(),
                         kind,
                         starts,
+                        at_login: returns,
                     });
-                    "running, and set to start at login again"
+                    "running, and set to start at login, or not, as its boot says"
                 }
                 (State::Running { .. } | State::Starting, ..) => "running as written",
                 (State::Stopped | State::Failed(_), ..) if fresh => {
@@ -740,6 +768,7 @@ fn one(
                         name: name.clone(),
                         kind,
                         starts,
+                        at_login: returns,
                     });
                     "started for its person's start"
                 }

@@ -943,6 +943,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 replace: asked.replace,
                 contract: theirs,
                 pauses: pause,
+                app: None,
                 door: if availability == Availability::Keep
                     && login::entry(&home().unwrap_or_default(), &root) == Entry::Here
                 {

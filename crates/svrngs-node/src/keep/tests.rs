@@ -187,12 +187,22 @@ impl Model {
             Effect::Render { name, text, .. } => {
                 self.programs.entry(name.clone()).or_default().file = Some(text.clone())
             }
-            Effect::Start { name, kind, .. } => {
+            Effect::Start {
+                name,
+                kind,
+                at_login,
+                ..
+            }
+            | Effect::Restart {
+                name,
+                kind,
+                at_login,
+                ..
+            } => {
                 let held = self.programs.entry(name.clone()).or_default();
-                held.enabled = *kind != Kind::Container;
+                held.enabled = *kind != Kind::Container && *at_login;
                 start(held);
             }
-            Effect::Restart { name, .. } => start(self.programs.entry(name.clone()).or_default()),
             Effect::Stop { name, .. } => {
                 let held = self.programs.entry(name.clone()).or_default();
                 (held.run, held.enabled) = (None, false);
@@ -204,6 +214,24 @@ impl Model {
                 self.programs.entry(name.clone()).or_default().image = true
             }
             Effect::Snapshot { .. } | Effect::Restore { .. } => {}
+        }
+    }
+
+    /// The computer down and its person logged in again: what runs is what
+    /// its manager starts at login, an enabled unit or agent, or a
+    /// container its generator wants by its `[Install]`.
+    fn logs_in(&mut self) {
+        for held in self.programs.values_mut() {
+            held.run = None;
+            // A unit's [Install] is read by `enable`; a container's by the
+            // generator, at every login.
+            let generated =
+                |f: &str| f.contains("[Container]") && f.contains("WantedBy=default.target");
+            let wanted = held.file.as_deref().is_some_and(generated);
+            if held.enabled || wanted {
+                self.runs += 1;
+                held.run = Some(self.runs);
+            }
         }
     }
 
@@ -575,6 +603,53 @@ fn a_container_starts_at_login_only_while_its_person_wants_it() {
         "{:?}",
         os.done
     );
+}
+
+/// A program its layer starts (custody's, Boot::WhenAsked) runs after a
+/// power cut only once asked again, under either manager, while one its
+/// person keeps comes back at login; and it settles, its manager's word
+/// that it doesn't start at login taken as written. Planted, watched
+/// failing: `[Install]` written whatever the boot (a container came back
+/// at login), and the at-login branch back to `!at_login` (a Mac's agent
+/// started again every round).
+#[test]
+fn a_program_its_layer_starts_comes_back_only_when_asked() {
+    let asked = |p: Program| Program {
+        boot: Boot::WhenAsked,
+        ..p
+    };
+    let host = Model::systemd()
+        .observe(&Intent::new(), &BTreeMap::new())
+        .host;
+    assert!(!render::text(&name("a"), &asked(images(RUN)), &host).contains("[Install]"));
+    for (mut os, program) in [
+        (Model::systemd(), images(RUN)),
+        (Model::systemd(), native(RUN)),
+        (Model::mac(), images(RUN)),
+        (Model::mac(), native(RUN)),
+    ] {
+        let intent = BTreeMap::from([(name("a"), asked(program.clone())), (name("b"), program)]);
+        let mut applied = BTreeMap::new();
+        os.settle(&intent, &mut applied, 4);
+        let starts = (os.done.iter()).filter(|e| matches!(e, Effect::Start { .. }));
+        assert_eq!(starts.count(), 2, "{:?}", os.done);
+        os.logs_in();
+        os.done.clear();
+        os.settle(&intent, &mut applied, 4);
+        let observed = os.observe(&intent, &applied);
+        let is = status(&intent, &observed, &applied);
+        assert_eq!(is[&name("a")], Status::Ended(None), "{:?}", os.done);
+        assert_eq!(is[&name("b")], Status::Running, "{:?}", os.done);
+        // Its layer asks again: a start more.
+        let mut again = intent.clone();
+        again.get_mut(&name("a")).unwrap().want = Want::Running { starts: 2 };
+        os.settle(&again, &mut applied, 4);
+        let observed = os.observe(&again, &applied);
+        assert_eq!(
+            status(&again, &observed, &applied)[&name("a")],
+            Status::Running
+        );
+    }
 }
 
 #[test]

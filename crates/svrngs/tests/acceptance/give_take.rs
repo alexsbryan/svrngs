@@ -141,7 +141,6 @@ async fn g_had_01_the_old_keeper_back_starts_nothing() {
 /// the taker's apart: Bo takes it from Cy's had copy, runs Cy's lines and
 /// its own one start, and Bo's state since the takeover is listed as had.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: on the node, a kept program's unit starts it at login before custody hears from the group, so Cy back from its power cut runs the stand-in once more and its had copy holds that start (keep/render.rs `[Install]`, give_fold plan.rs `Heard::NotYet`)"]
 async fn g_had_02_start_instead_runs_the_state_the_old_keeper_had() {
     let world = World::new("g_had_02");
     let Some(mut elm) = elm(&world).await else {

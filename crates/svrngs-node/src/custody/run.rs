@@ -306,6 +306,16 @@ impl Here<'_> {
             if program.want == Want::Stopped && when_stopped.is_none() {
                 continue;
             }
+            // Ended with no failure, and not started by this svrngs: it ran
+            // until the computer went down, and nothing starts it but a
+            // round (Boot::WhenAsked). Not kept now, so one that heard from
+            // its group starts it again, or copies it as had.
+            let name = name(app);
+            let status = name.as_ref().and_then(|n| self.report.programs.get(n));
+            if matches!(status, Some(Status::Ended(None))) && !memo.began.contains_key(app) {
+                tracing::debug!(target: "custody", app, "custody: ended before this svrngs came up, so not kept now until a round starts it");
+                continue;
+            }
             let r = Running {
                 group: h.group.clone(),
                 act: h.act.clone(),
@@ -512,7 +522,9 @@ impl Here<'_> {
                 when_stopped: None,
             },
             rules: Rules::default(),
-            boot: Boot::AtLogin,
+            // Never at login on its own: a round starts it once svrngs has
+            // heard from the group (G-HAD-02).
+            boot: Boot::WhenAsked,
             want: Want::Running {
                 starts: started + 1,
             },
@@ -772,6 +784,7 @@ impl Here<'_> {
             .find(|s| s.id() == group)
             .map(|s| s.name().to_string());
         let named = named.unwrap_or_else(|| group.into());
+        let door = run::door_return(Some(std::process::id()));
         let intent = run::Share {
             dir: &self.at.door.data_dir,
             lend: &lend,
@@ -787,7 +800,12 @@ impl Here<'_> {
             },
             pid: None,
             replace: false,
-            door: run::door_return(Some(std::process::id())),
+            door,
+            // Back when svrngs is, as a round starts it then; read from
+            // the controller's intent, which says so (`started`).
+            app: (self.program(app))
+                .filter(|(_, p)| p.boot == Boot::WhenAsked)
+                .map(|_| door),
             contract: &theirs,
             pauses: false,
         };

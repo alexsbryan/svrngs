@@ -68,6 +68,7 @@ fn a_container_is_one_quadlet_unit_with_its_rules_and_quoted_words() {
         &images,
         &rules,
         Want::Running { starts: 1 },
+        Boot::AtLogin,
     );
     for line in [
         "[Container]",
@@ -98,6 +99,7 @@ fn a_container_s_health_command_is_its_words_unquoted() {
         &images,
         &Rules::default(),
         Want::Running { starts: 1 },
+        Boot::AtLogin,
     );
     let line = r#"HealthCmd=["wget","-q","http://127.0.0.1:80/"]"#;
     assert!(text.lines().any(|l| l == line), "{line} in\n{text}");

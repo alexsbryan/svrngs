@@ -115,6 +115,22 @@ impl Launchd {
         }
     }
 
+    /// Running in launchd, enabled first, as launchd refuses a disabled
+    /// agent its bootstrap; then disabled again where it is not to start at
+    /// login ([`super::Boot::at_login`]): launchd loads every enabled
+    /// agent's plist at login, and runs it, its `KeepAlive` being true.
+    fn up(&self, name: &Name, at_login: bool) -> Result<(), String> {
+        self.launchctl(&["enable", &self.target(name)])?;
+        match self.launchctl(&["print", &self.target(name)]) {
+            Ok(_) => self.launchctl(&["kickstart", &self.target(name)]).map(drop),
+            Err(_) => self.bootstrap(name),
+        }?;
+        match at_login {
+            true => Ok(()),
+            false => self.launchctl(&["disable", &self.target(name)]).map(drop),
+        }
+    }
+
     fn bootstrap(&self, name: &Name) -> Result<(), String> {
         let plist = self.plist(name);
         self.launchctl(&["bootstrap", &self.domain, &plist.to_string_lossy()])
@@ -197,19 +213,15 @@ impl Os for Launchd {
         tracing::info!(target: "keep", ?effect, "keep: doing");
         match effect {
             Effect::Render { name, text, .. } => write_whole(&self.plist(name), text),
-            Effect::Start { name, .. } => {
-                self.launchctl(&["enable", &self.target(name)])?;
-                match self.launchctl(&["print", &self.target(name)]) {
-                    Ok(_) => self.launchctl(&["kickstart", &self.target(name)]).map(drop),
-                    Err(_) => self.bootstrap(name),
-                }
-            }
+            Effect::Start { name, at_login, .. } => self.up(name, *at_login),
             Effect::Stop { name, .. } => {
                 self.out(name)?;
                 self.launchctl(&["disable", &self.target(name)]).map(drop)
             }
             // launchd reads a plist only when it is bootstrapped.
-            Effect::Restart { name, .. } => self.out(name).and_then(|_| self.bootstrap(name)),
+            Effect::Restart { name, at_login, .. } => {
+                self.out(name).and_then(|_| self.up(name, *at_login))
+            }
             Effect::Remove { name, .. } => {
                 self.out(name)?;
                 match std::fs::remove_file(self.plist(name)) {

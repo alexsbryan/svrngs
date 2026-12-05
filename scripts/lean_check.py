@@ -1838,7 +1838,10 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # vendor/fold.js is built from the fold, GENERATED), each cap one past
 # and following the count from here. Then the controller's loop marked as
 # its edge for clippy's clock rule (keep/control.rs `run`): -> 39,983, cap
-# one past, the same raise.
+# one past, the same raise. Then a group's app started only when custody
+# asks, its lend's return read from the node's intent (keep.rs
+# `Boot::WhenAsked`, plan/run.rs `Share::app`): -> 40,036, cap one past,
+# the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1849,7 +1852,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 39984,
+    ".": 40037,
 
     "js": 9611,
 

@@ -11,7 +11,7 @@ use svrngs_keeper::rules::Rules;
 use svrngs_keeper::systemd::escape_specifiers;
 use svrngs_keeper::unit;
 
-use super::{Agents, Host, Images, Kind, Name, Program, Source, State, Want};
+use super::{Agents, Boot, Host, Images, Kind, Name, Program, Source, State, Want};
 
 /// The slice's file (Keeper's, unit.rs `SLICE_FILE`): its person's own work
 /// comes first on the processor and the disk.
@@ -25,7 +25,7 @@ pub fn text(name: &Name, program: &Program, host: &Host) -> String {
         }
         (Source::Native(native), Host::Launchd(agents)) => agent(name, native.native(), agents),
         (Source::Images { images, .. }, Host::Systemd { .. }) => {
-            container(name, images, &program.rules, program.want)
+            container(name, images, &program.rules, program.want, program.boot)
         }
         (Source::Images { images, .. }, Host::Launchd(agents)) => {
             images_agent(name, images, &program.rules, agents)
@@ -242,9 +242,10 @@ fn xml_escape(s: &str) -> String {
 /// Podman 4.4 and later): Podman's generator makes the unit, runs the
 /// container in its cgroup (`--cgroups=split`), so the six lines of its
 /// rules hold the container itself, and removes it when the unit stops.
-/// Set to start at login only while its person wants it running: the
-/// generator, not `systemctl enable`, reads `[Install]`.
-fn container(name: &Name, images: &Images, rules: &Rules, want: Want) -> String {
+/// Set to start at login only while its person wants it running, and its
+/// boot is a login's ([`Boot::at_login`]): the generator, not `systemctl
+/// enable`, reads `[Install]`.
+fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot) -> String {
     let card = images.card();
     let service = &card.services[0];
     let (n, door) = (name.as_str(), card.door);
@@ -323,8 +324,8 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want) -> String 
         lines.push(format!("HealthRetries={}", h.retries));
     }
     let install = match want {
-        Want::Running { .. } => "\n[Install]\nWantedBy=default.target\n",
-        Want::Stopped => "",
+        Want::Running { .. } if boot.at_login() => "\n[Install]\nWantedBy=default.target\n",
+        Want::Running { .. } | Want::Stopped => "",
     };
     let text = format!(
         "# svrngs keeps {n} from its card, version {version}.\n\

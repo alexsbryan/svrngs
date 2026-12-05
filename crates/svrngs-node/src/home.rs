@@ -997,6 +997,7 @@ async fn lend_one(
             availability: Availability::Keep,
         },
         door: run::door_return(Some(std::process::id())),
+        app: None,
         pauses: false,
     };
     let (observed, witness) = intent.observe(|_| wire).map_err(said)?;
