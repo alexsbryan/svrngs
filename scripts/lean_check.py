@@ -1761,10 +1761,15 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # fold's takeover and had rules, `svrngs keep` approving by the grant)
 # paid for by that review's measured cuts in the files they touch: all
 # code but JavaScript 40,039 -> 40,010, the cap one past.
+# The operator, 2026-12-04 ("Raise by 3"): Give's app back on its own port
+# after a restart or a boot, a Give from before that heals only a lend
+# nothing answers, and a copy blamed only by the start that restored it:
+# 40,010 -> 40,013, +3, after the pass that merged plan's two Stop arms
+# (-4); a share's arguments stay one per line. Cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40011,
+    ".": 40014,
 
     "js": 9637,
 
