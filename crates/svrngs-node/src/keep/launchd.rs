@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
 use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::App;
+use svrngs_keeper::runtime::{rootless, App};
 
 use super::os::{podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA};
 use super::{
@@ -81,6 +81,8 @@ impl Launchd {
                 .map_err(said)
         };
         podman_runs(answered.map(drop).map_err(said), listed)?;
+        // Its machine as root runs nothing (svrngs-keeper's `rootless`).
+        rootless(&podman).map_err(|e| e.to_string())?;
         Ok(self.podman.clone().unwrap_or_default())
     }
 
@@ -250,7 +252,7 @@ impl Os for Launchd {
             Effect::Snapshot { name, card, into } => {
                 let podman = self.podman()?;
                 let app = App::new(&podman, card, name.clone());
-                app.snapshot(&into.path)
+                app.snapshot_at(&into.path, svrngs_keeper::runtime::stamp)
                     .map(drop)
                     .map_err(|e| e.to_string())
             }

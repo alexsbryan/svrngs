@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::App;
+use svrngs_keeper::runtime::{rootless, App};
 
 use super::os::{read, tail, write_whole, Os};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
@@ -113,7 +113,7 @@ impl Os for Systemd {
             .values()
             .any(|p| matches!(p.source, Source::Images { .. }));
         let containers = match images {
-            true => rootless(&self.podman),
+            true => rootless(&self.podman).map(drop).map_err(|e| e.to_string()),
             false => Err("no program of images is asked for here, so Podman was not asked".into()),
         };
         let slice = shown.get(SLICE);
@@ -231,7 +231,7 @@ impl Os for Systemd {
                 .map_err(|e| e.to_string()),
             Effect::Snapshot { name, card, into } => self
                 .app(name, card)
-                .snapshot(&into.path)
+                .snapshot_at(&into.path, svrngs_keeper::runtime::stamp)
                 .map(drop)
                 .map_err(|e| e.to_string()),
             Effect::Restore { name, card, from } => self
@@ -328,18 +328,6 @@ fn listeners(port: u16) -> Result<Vec<Option<String>>, String> {
 #[cfg(not(target_os = "linux"))]
 fn listeners(_: u16) -> Result<Vec<Option<String>>, String> {
     Err("which cgroup a socket is in is read only on Linux".into())
-}
-
-/// Whether this account's Podman is rootless, as Podman says it: a program
-/// of images runs only so (Keeper's `RunError::Rootful`).
-fn rootless(podman: &Podman) -> Result<(), String> {
-    let said = podman
-        .run(&["info", "--format", "{{.Host.Security.Rootless}}"])
-        .map_err(|e| e.to_string())?;
-    match said.trim() {
-        "true" => Ok(()),
-        other => Err(format!("Podman here is not rootless ({other}), and svrngs keeps containers only in rootless Podman")),
-    }
 }
 
 /// `systemctl show`'s blocks, each unit's properties by its `Id`.

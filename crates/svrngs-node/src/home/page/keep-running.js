@@ -16,7 +16,7 @@
 // approved; `carry` asks to approve it at once, by the token /lent lists it
 // with, only as the job svrngs keeps it to through restarts (`keep`): the
 // approve route takes it only where svrngs verifies it is that job's
-// (share.rs `kept`: on Linux its unit, on a Mac the launch agent the keeper
+// (share.rs `granted`: on Linux its unit, on a Mac the launch agent the keeper
 // runs it under), and else approves nothing, so the page never approves by
 // itself what the person didn't see.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';

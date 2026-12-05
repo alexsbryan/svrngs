@@ -1571,13 +1571,18 @@ scope.addEventListener('fetch', (event) => {
   if (where) event.respondWith(answered(event, url, where));
 });
 
-// Whether `url`, at this origin, is one of the page's files, any version
-// of them (`SAVED`).
+// Whether `url`, at this origin, is one of the page's files: one this
+// worker saves (`SAVED`), any version of it, or any file stamped with this
+// build's version, the content hash scripts/build-web.sh stamps the page's
+// files with, which no lend's address carries. The group's page, loaded
+// here from its host when the browser took a navigation past this worker,
+// asks its app.js and look.css so: they come from the page's host, and its
+// app.js sends the tab on to the lend (page/among.js `cold`).
 /** @param {URL} url */
 const shellAt = (url) =>
-  url.searchParams.has('v') &&
   url.pathname.startsWith(SITE) &&
-  store.SAVED.includes(url.pathname.slice(SITE.length));
+  (url.searchParams.get('v') === '__VERSION__' ||
+    (url.searchParams.has('v') && store.SAVED.includes(url.pathname.slice(SITE.length))));
 
 // One of the page's files: this build's from what is saved, its version
 // matched and the rest of its address not, as the shim's carries its lend

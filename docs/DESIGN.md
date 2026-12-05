@@ -282,7 +282,9 @@ the same way on every computer: the person gives it. First, the line to
 put in front of their own command in the terminal they started it in,
 `svrngs keep <port> --`, whose shell does the quoting, `~`, `$VAR` and the
 folder; `svrngs keep` finds the lend on that port and runs it as the page
-does, then approves what answers as that job. Then, for anyone who didn't
+does, then approves what answers only as the job svrngs keeps it as
+(`job::kept_as`), with that job's grant, and otherwise approves nothing and
+says why. Then, for anyone who didn't
 start it in a terminal, Keep it running asks the command and folder, which
 the person types, and off a Mac when it comes back. Start posts
 `/run` with the lend's own name and port; the keeper parses quoting
@@ -295,7 +297,13 @@ with that grant (`share::kept`: on Linux one unit's job; on macOS the
 keeper's launch agent for the lend's name, every process approved that
 agent's, as Share keeps it). Else it approves nothing and says why, and the
 row leaves Keep sharing it to press beside what answers: the page never
-approves by itself what the person didn't see.
+approves by itself what the person didn't see. One rule holds every
+approval, with one decider (`share::granted`, its `Keeping` the closed
+set of what an approval asks): one its person was shown — Keep sharing
+it, `svrngs approve` on a y or by a list's token — makes the grant where
+what answers has one; one nobody was shown — Keep it running's, `svrngs
+keep`'s — is taken only with the grant, and for `svrngs keep` only of
+the job it kept the lend as.
 The page's Start and Stop controls use only the keeper's observed jobs
 and leave sharing alone.
 A program svrngs keeps running takes what its person isn't using, up to
@@ -992,8 +1000,8 @@ the computer that kept it, and stands a takeover only from a copy it
 lists, once every computer that can keep in the group
 has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
-Any member whose computer has Podman and
-lends from it may keep (the operator, 2026-10-26).
+Any member whose computer has rootless Podman
+and lends from it may keep (the operator, 2026-10-26).
 
 **What runs as you is what your group brought, and each new version is your
 own yes.** Bringing an app pins it: the folder acts that place its files
@@ -2094,7 +2102,12 @@ Seven calls:
    keeps every file it needs (`SAVED`, the away page among them), whole or
    its install fails and an older worker goes on, under this build's cache,
    and answers a file only when its `?v=` is this build's, so no worker
-   answers a newer build's request. The script's address is one whatever
+   answers a newer build's request. Any request at its origin stamped with
+   this build's `?v=` is the page's own file, answered from that cache or
+   the page's host, never the lend: no lend's address carries the stamp,
+   and the group's page, loaded there from its host when the browser takes
+   a navigation past the worker, then runs and sends the tab on to the
+   lend (`among.js` `cold`). The script's address is one whatever
    the build, so the browser finds a new worker itself. Activation drops
    older builds' caches by their name alone, since an app keeps its own on
    this origin, and reloads no page, since that page is someone's app at

@@ -148,7 +148,7 @@ use crate::group::{self, Name, Seed};
 use crate::identity;
 use crate::login::{self, Entry, Installed, Step};
 use crate::relay::{self, Relay};
-use crate::share::{self, Share, Terms};
+use crate::share::{self, Keeping, Share, Terms};
 use svrngs_node::link::{client_link, https_link, Link, Origin};
 use svrngs_node::plan::{self, run, Availability, Done, KeepAsk, KeepRuns};
 
@@ -255,7 +255,7 @@ pub enum Verb {
     /// `approve`: what answers on the lend's port approved, with `--pid`
     /// the process its lender chose (svrn-docs SHARE_BINDING §5.4), and
     /// `--token` what a lend's list showed of it (`Offered::token`), and
-    /// `--ask-after-restart` ([`share::kept`]).
+    /// `--ask-after-restart` ([`share::Keeping::Shown`]).
     Approve(LendName, Option<share::Pid>, Option<String>, bool),
     /// `share --folder --group`, asked of svrngs running here: the
     /// directory, absolute, and the group as typed.
@@ -814,7 +814,9 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
             let stopped = link.stopped(&root).then(|| link.said_stopped() + "\n");
             stopped.unwrap_or_else(|| Said::Borrowed(link, new).to_string())
         }
-        Verb::Approve(name, pid, token, ask) => approve(here, &name, (pid, token), ask)?,
+        Verb::Approve(name, pid, token, ask) => {
+            approve(here, &name, (pid, token), Keeping::Shown { ask })?
+        }
         Verb::Open(at, print) => open(here, at.as_deref(), print).await?,
         #[cfg(windows)]
         Verb::Setup(setup) => setup.install(&root).await?,
@@ -1031,14 +1033,8 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                     issued(sharing, api).to_string()
                 }
                 claimed => {
-                    return start(
-                        Verb::Run,
-                        root,
-                        relay,
-                        claimed?.expect("the share is not a preview"),
-                        Some(sharing),
-                    )
-                    .await
+                    let claimed = claimed?.expect("the share is not a preview");
+                    return start(Verb::Run, root, relay, claimed, Some(sharing)).await;
                 }
             }
         }
@@ -1796,14 +1792,11 @@ pub async fn checked_page(page: Option<Origin>) -> Result<Option<Origin>, Refusa
     // Every name under localhost is this computer (RFC 6761), which
     // Windows's resolver answers for no name but localhost: so one is asked
     // of localhost by its Host, as a browser asks it.
-    let port = authority
-        .split_once(':')
-        .map_or(String::new(), |(_, p)| format!(":{p}"));
-    let theirs = match authority
-        .split(':')
-        .next()
-        .is_some_and(|h| h == "localhost" || h.ends_with(".localhost"))
-    {
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, format!(":{port}")),
+        None => (authority, String::new()),
+    };
+    let theirs = match host == "localhost" || host.ends_with(".localhost") {
         true => get(format!("{scheme}://localhost{port}/"), Some(nobody)).await,
         false => get(format!("{scheme}://{nobody}/"), None).await,
     };
@@ -2370,12 +2363,12 @@ type Read = (Terms, String);
 /// `token`, what a lend's list showed; else at a terminal, what answers now
 /// said first, approved on a y by that read's token, so what changed before
 /// the y is refused; else refused, nothing approved unseen; with the grant
-/// it makes, unless `ask` ([`share::kept`]). What it approved, said.
+/// `keeping` asks of it ([`share::granted`]). What it approved, said.
 pub fn approve(
     here: &impl Here,
     name: &LendName,
     (pid, token): (Option<share::Pid>, Option<String>),
-    ask: bool,
+    keeping: Keeping,
 ) -> Result<String, Refusal> {
     let (lend, port) = share::shared(here.root(), name)?;
     let read = || here.answering(lend.raw(), port, pid.map(|p| p.pid));
@@ -2394,7 +2387,7 @@ pub fn approve(
         }
     };
     let (approved, answers) = share::approve((port, lend.raw()), read(), pid, Some(&token))?;
-    let keep = share::kept(&lend, (&approved, &answers), ask);
+    let keep = share::granted(&lend, (&approved, &answers), keeping)?;
     let again = keep
         .as_ref()
         .map_or("", |_| ", and each time it starts again");
@@ -2405,8 +2398,11 @@ pub fn approve(
 
 /// `svrngs keep <port> -- <command>`: the lend on `port` kept running from
 /// the command, in this folder, as the page's Keep it running keeps it (Run,
-/// which shows it here and waits for Enter), then approved as that job. The
-/// `--` is the person's: what follows it is the command, as typed.
+/// which shows it here and waits for Enter), then approved as that job: what
+/// answers, which its person wasn't shown, only with the grant of the job
+/// svrngs keeps it as ([`svrngs_node::job::kept_as`], [`Keeping::Kept`]), else
+/// nothing approved.
+/// The `--` is the person's: what follows it is the command, as typed.
 async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, Refusal> {
     let unlent = || Refused::Said(format!("Nothing is lent on port {port} here. {UNLENT}"));
     let lent = lend::all(here.root()).map_err(|e| Refused::Said(e.to_string()))?;
@@ -2424,10 +2420,12 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
         argv0: None,
     };
     let said = kept(here, lend.name.to_string(), at, runs, false).await?;
+    let named = svrngs_node::keep::Name::new(lend.name.as_str());
+    let unit = svrngs_node::job::kept_as(&named.map_err(|e| Refused::Said(e.to_string()))?);
     let read = here.answering(lend.raw(), at, None);
     let (seen, _) = share::approve((at, lend.raw()), read, None, None)?;
-    let token = Some(share::token(&seen));
-    let approved = approve(here, &lend.name, (None, token), false)?;
+    let token = (None, Some(share::token(&seen)));
+    let approved = approve(here, &lend.name, token, Keeping::Kept(Some(&unit)))?;
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
@@ -2946,7 +2944,6 @@ async fn join_running(
         Refused::Older
     };
     let said: JoinOutcome = serde_json::from_str(&text).map_err(|e| older(e.to_string()))?;
-    let held = |text: String| Seed::from_text(&text).map_err(&older);
     let (seed, person, dir, placed) = match said {
         JoinOutcome::In {
             seed,
@@ -2957,7 +2954,7 @@ async fn join_running(
         JoinOutcome::AlreadyIn { seed, dir, placed } => (seed, None, dir, placed),
         JoinOutcome::Not(why) => return Err(why.into()),
     };
-    let seed = held(seed)?;
+    let seed = Seed::from_text(&seed).map_err(&older)?;
     let first = match person {
         Some(person) => Said::Joined {
             seed: seed.clone(),

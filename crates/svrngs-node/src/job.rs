@@ -303,6 +303,16 @@ pub fn label(base: &str) -> String {
     std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
 }
 
+/// The job svrngs keeps the program `name` as here, as its grant names it
+/// ([`Keep::unit`]): its unit under systemd (svrngs-keeper's
+/// `unit::unit_name`), its launch agent's label on a Mac (mac.rs `now`).
+pub fn kept_as(name: &crate::keep::Name) -> String {
+    #[cfg(target_os = "macos")]
+    return format!("{}{}", mac::PREFIX, name.as_str());
+    #[cfg(not(target_os = "macos"))]
+    svrngs_keeper::unit::unit_name(name)
+}
+
 /// The unit of the user manager of `uid` whose cgroup `path` (a `0::`
 /// line of `/proc/<pid>/cgroup`) lies in: the first that isn't a slice
 /// below `user@<uid>.service`, when it is a service; none for a scope (a

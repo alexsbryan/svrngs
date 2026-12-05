@@ -413,10 +413,11 @@ impl Here<'_> {
         }
     }
 
-    /// Whether this computer can keep: Podman answers here.
+    /// Whether this computer can keep: Podman answers here, rootless
+    /// (svrngs-keeper's `runtime::rootless`, the one judge of it).
     fn ready(&self) -> Result<(), String> {
-        let info = (self.podman()?).run(&["info", "--format", "{{.Host.Security.Rootless}}"]);
-        info.map(drop).map_err(|e| e.to_string())
+        let rootless = runtime::rootless(self.podman()?);
+        rootless.map(drop).map_err(|e| e.to_string())
     }
 
     fn podman(&self) -> Result<&Podman, String> {
@@ -518,6 +519,8 @@ impl Here<'_> {
             let words = format!("{app} waits for what ran before it here to stop.");
             return Err(Unstarted::Waits(format!("{}#busy", k.act), words));
         }
+        // Podman as root starts nothing, and touches no pod or volume.
+        self.ready()?;
         if !holds && from.is_none() {
             let wiped = App::new(self.podman()?, &card, name.clone()).remove();
             wiped.map_err(|why| format!("its old state could not be removed: {why}"))?;

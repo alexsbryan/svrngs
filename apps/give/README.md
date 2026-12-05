@@ -51,9 +51,11 @@ the page says to turn it on and nothing starts.
 
 ## Keeping an app
 
-A computer keeps apps for its groups when it has Podman and its person
-switches on **Lend from this computer** on their home page. Give's page
-says so, with a link to Podman, to a computer that can't keep yet.
+A computer keeps apps for its groups when it has rootless Podman and its
+person switches on **Lend from this computer** on their home page. Give's
+page says so, with a link to Podman, to a computer that can't keep yet.
+Where Podman runs as root, it keeps nothing and says how to make it
+rootless.
 
 Anyone brings Give to a group once, from the home page's shelf, **Bring
 the ticked ones to <group>**, so every member can open it from their home
@@ -68,10 +70,11 @@ lends the app once it is healthy, copies
 its state into the group's folder every 5 minutes and as it stops, and
 keeps this computer's 3 newest copies of each app. Each copy is said in
 the group's record, so everyone can see when the app was last copied.
-When the record names another computer, it stops lending the app, copies
-it one last time and stops it. That last copy is kept apart and never
+When the record names another computer, it stops lending the app, stops
+it and copies it one last time. That last copy is kept apart and never
 removed. Switching lending off stops everything it keeps, each with a
-last copy.
+last copy. Each last copy is taken once the app has stopped, so whatever
+it saves as it stops is in it.
 
 **Open.** A card whose door is a page has **Open <its title>** while it
 is kept. It opens the app in a tab of its own on the computer keeping it now, as you,
@@ -85,9 +88,11 @@ keeps its own instructions.
 **Move it to…** on an app your computer keeps offers it to another computer
 that can keep. That computer's person is asked what the app's makers
 ask of whoever runs it, and nothing moves without their yes. On the yes,
-your computer stops lending the app, copies it to the group one last time,
-writes the move and stops it. The other computer starts it from that copy,
-and only once its own copy of it is whole.
+your computer stops lending the app, stops it, copies it to the group one
+last time and writes the move. The other computer starts it from that
+copy, and only once its own copy of it is whole. If a step fails before
+the move is written, your computer starts the app again where it stopped,
+lends it again, and tries the move again a minute later.
 
 **Stop running and keep a copy.** The person whose computer keeps an app
 has this on its card, from any of their computers, with "Stops this app
@@ -125,6 +130,11 @@ from that copy once the copy has fully arrived. If the copy doesn't
 become healthy, or stops within a minute, their computer stops it and
 says so. The page then offers the copy before it. A copy that didn't
 start is never tried again unless a person chooses it.
+
+**Back after a restart.** When svrngs starts again, or the computer
+comes back after losing power, and the record still names it for an app,
+it starts the app from its own data on the port it ran on before, so the
+lend stands as it was.
 
 **Start instead.** When a computer that kept an app comes back after
 another took it over, it starts nothing and lends nothing: svrngs keeps a

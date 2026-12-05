@@ -28,9 +28,10 @@ x-svrngs:
 /// What Podman says its cgroup manager is, or its refusal to say.
 type Manager = Result<&'static str, &'static str>;
 
-/// Sends each call's words on, and answers its cgroup manager as told and
-/// an object's id for what is made. A pod's words end with whether the
-/// slice's file was as Keeper writes it when the pod was made.
+/// Sends each call's words on, and answers its cgroup manager as told,
+/// that Podman runs rootless here, and an object's id for what is made. A
+/// pod's words end with whether the slice's file was as Keeper writes it
+/// when the pod was made.
 #[derive(Debug)]
 struct Recorded(mpsc::Sender<String>, Manager, PathBuf);
 
@@ -42,6 +43,7 @@ impl Runs for Recorded {
         }
         self.0.send(said).map_err(|e| e.to_string())?;
         Ok(match (args[0], self.1) {
+            _ if args.join(" ") == ROOTLESS => (0, "false true\n".into(), String::new()),
             ("info", Ok(said)) => (0, format!("{said}\n"), String::new()),
             ("info", Err(why)) => (125, String::new(), why.into()),
             _ => (0, "ab".repeat(32), String::new()),
@@ -50,6 +52,7 @@ impl Runs for Recorded {
 }
 
 const ASKED: &str = "info --format {{.Host.CgroupManager}}";
+const ROOTLESS: &str = "info --format {{.Host.ServiceIsRemote}} {{.Host.Security.Rootless}}";
 const POD: &str = "pod create --name recipes --publish 127.0.0.1:8101:80/tcp --add-host web:127.0.0.1";
 const IN_SLICE: &str = " --cgroup-parent kept.slice";
 const WRITTEN: &str = ", its slice's file written";
@@ -97,7 +100,7 @@ fn all<T>(manager: Manager, home: &Path, card: &str, start: impl FnOnce(&App) ->
 /// the computer in `home`, then what it asked of the user manager.
 fn started(manager: Manager, home: &Path, start: impl FnOnce(&App)) -> (Vec<String>, Vec<String>) {
     let (podman, systemd, ()) = all(manager, home, RECIPES, start);
-    let about = |c: &String| c.starts_with("info ") || c.starts_with("pod create ");
+    let about = |c: &String| c == ASKED || c.starts_with("pod create ");
     (podman.into_iter().filter(about).collect(), systemd)
 }
 
@@ -333,5 +336,32 @@ fn a_pod_outside_the_slice_is_said_with_why() {
         ),
     ] {
         assert_eq!(outside.said("recipes"), format!("recipes: {why}{after}"));
+    }
+}
+
+/// Podman as root, here or in its machine on a Mac, starts nothing: it is
+/// asked whether it runs rootless, and is told nothing more, and the
+/// refusal says how to make it so.
+#[test]
+fn podman_as_root_starts_nothing() {
+    #[derive(Debug)]
+    struct Root(mpsc::Sender<String>, &'static str);
+    impl Runs for Root {
+        fn run(&self, args: &[&str], _: &[(OsString, OsString)]) -> Result<(i32, String, String), String> {
+            self.0.send(args.join(" ")).map_err(|e| e.to_string())?;
+            Ok((0, format!("{}\n", self.1), String::new()))
+        }
+    }
+    let card = Card::parse(RECIPES).unwrap();
+    for (info, words) in [
+        ("false false", "Run it as your own user, not as root or with sudo."),
+        ("true false", "podman machine set --rootful=false"),
+    ] {
+        let (calls, called) = mpsc::channel();
+        let podman = Podman::by(Arc::new(Root(calls, info)));
+        let app = App::new(&podman, &card, Name::new("recipes").unwrap());
+        let refused = app.start(8101, &Agreed::to(&[])).unwrap_err();
+        assert!(refused.to_string().contains(words), "{info}: {refused}");
+        assert_eq!(called.try_iter().collect::<Vec<_>>(), [ROOTLESS], "{info}");
     }
 }
