@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::computer::{Job, Listener, Os, Tell, Unready};
+use crate::computer::{Clocked, Job, Listener, Os, Tell, Unready};
 use crate::timing::HANG_GUARD;
 
 /// What every computer's processes trace, at debug where svrngs decides
@@ -487,7 +487,13 @@ impl Os for Linux {
         })
     }
 
-    fn clock_from(&self, file: &Path, program: &str) -> Result<Vec<(String, String)>, Unready> {
+    fn clock_from(&self, file: &Path, program: &Path) -> Result<Clocked, Unready> {
+        let loader = interpreter(program).ok_or_else(|| {
+            Unready::NeverRan(format!(
+                "{} is built static, so it loads no libfaketime and reads the wall's clock: build it for the system's own C library",
+                program.display()
+            ))
+        })?;
         // libfaketime's thread-safe build, the gate image's (Containerfile),
         // wherever the system's multiarch folder puts it.
         let lib = std::fs::read_dir("/usr/lib")
@@ -501,22 +507,33 @@ impl Os for Linux {
                     "no libfaketime here to move Give's realtime clock, whose RETRY and EARLY have no setting: rebuild svrngs-gate from scripts/gate/Containerfile".into(),
                 )
             })?;
-        // Its offset read from `file` at each look, no cache; the monotonic
-        // clock left alone, as a suspend leaves it; and only `program`
-        // faked, so the svrngs and podman it runs keep the wall's: under
-        // these, noble's 0.9.10 moved a `give`'s time() by the file's +90
-        // and left Python's time.monotonic() and a program of another
-        // name at the wall's (a probe in the arm64 gate image, 2026-12-04).
-        Ok([
-            ("LD_PRELOAD", lib.display().to_string()),
+        // Preloaded by `program`'s own loader, run as the kernel runs it,
+        // so the library is in its process and in nothing it runs: no
+        // LD_PRELOAD for the svrngs and podman it starts to inherit. In
+        // them libfaketime v0.9.10 broke the wall's clock it was asked to
+        // leave alone (FAKETIME_ONLY_CMDS): it sets FT_NOOP and turns
+        // faking off only on the thread that loaded it (`dont_fake` is
+        // __thread, src/libfaketime.c:166, 2787-2791, 2929), so on another
+        // thread fake_clock_gettime passes its check at :3033 and falls to
+        // `default: ret = -1` (:3254-3256), and Rust's SystemTime::now
+        // panicked (std time.rs:101) in every glibc svrngs Give ran on the
+        // x86_64 gate; the arm64 runs had a static musl svrngs, which
+        // loads no preload.
+        // Its offset read from `file` at each look, no cache; the
+        // monotonic clock left alone, as a suspend leaves it.
+        let env = [
             ("FAKETIME_TIMESTAMP_FILE", file.display().to_string()),
             ("FAKETIME_NO_CACHE", "1".into()),
             ("FAKETIME_DONT_FAKE_MONOTONIC", "1".into()),
-            ("FAKETIME_ONLY_CMDS", program.into()),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect())
+        ];
+        Ok(Clocked {
+            before: vec![
+                loader.display().to_string(),
+                "--preload".into(),
+                lib.display().to_string(),
+            ],
+            env: env.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        })
     }
 
     fn tell(&self, name: &str, what: Tell) -> Result<(), String> {
@@ -534,9 +551,25 @@ impl Os for Linux {
         }
     }
 
-    fn clock_moves(&self, pid: u32) -> bool {
+    fn clock_moves(&self, pid: u32) -> Result<(), String> {
         let maps = std::fs::read_to_string(format!("/proc/{pid}/maps")).unwrap_or_default();
-        maps.contains("libfaketime")
+        if !maps.contains("libfaketime") {
+            return Err("no libfaketime in its process, so it reads the wall's clock".into());
+        }
+        // Judged here, not by the svrngs it runs: a static svrngs loads no
+        // preload, and the arm64 runs' musl one passed with LD_PRELOAD
+        // handed on (clock_from).
+        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+        match environ
+            .split(|b| *b == 0)
+            .any(|v| v.starts_with(b"LD_PRELOAD="))
+        {
+            true => Err(
+                "LD_PRELOAD in its environment, so every program it runs loads libfaketime too"
+                    .into(),
+            ),
+            false => Ok(()),
+        }
     }
 
     fn stop_for_good(&self, name: &str) {
@@ -569,4 +602,34 @@ fn job_of(cgroup: &str, uid: u32) -> Option<String> {
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
+}
+
+/// The loader `program` names to run it, as the kernel reads it (its ELF
+/// PT_INTERP, from the headers at its start); none for a program built
+/// static, whose own code reads the clock.
+fn interpreter(program: &Path) -> Option<PathBuf> {
+    use std::io::Read;
+    use std::os::unix::ffi::OsStrExt;
+    let mut head = Vec::new();
+    let file = std::fs::File::open(program).ok()?;
+    file.take(1 << 16).read_to_end(&mut head).ok()?;
+    let at = |from: u64, n: u64| head.get(from as usize..(from + n) as usize);
+    let int = |from, n| {
+        Some(
+            at(from, n)?
+                .iter()
+                .rev()
+                .fold(0u64, |a, b| a << 8 | u64::from(*b)),
+        )
+    };
+    // 64-bit, little-endian: where its program headers are, their size and count.
+    (at(0, 6)? == b"\x7fELF\x02\x01").then_some(())?;
+    let (headers, size, count) = (int(0x20, 8)?, int(0x36, 2)?, int(0x38, 2)?);
+    (0..count).find_map(|i| {
+        let header = headers + i * size;
+        (int(header, 4)? == 3).then_some(())?; // PT_INTERP
+        let path = at(int(header + 8, 8)?, int(header + 32, 8)?)?;
+        let path = path.strip_suffix(b"\0").unwrap_or(path);
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path)))
+    })
 }
