@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""svrngs stays standalone and lean (docs/DESIGN.md §4, §5). Exit 0 holds, 1 broken.
+"""svrngs stays standalone and lean (docs/DESIGN.md §4, §5). Exit 0 holds, 1 broken or unjudged.
 
 1. Cargo.lock names no commonwealth-ai or sovereign crate.
 2. svrngs-core declares no I/O dependency, and is no_std: the compiler refuses
@@ -24,6 +24,7 @@
    #61; the phone tunnel's apart, DESIGN §5); code elsewhere under demo/ counts.
 """
 import ast
+import functools
 import json
 import re
 import subprocess
@@ -1786,10 +1787,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 40,077 -> 40,227, +150: the pages' markup and styles +140, and `shelf`
 # reading the list +10. Canon's wasm2js bundle, canon-core's and not ours,
 # ships uncounted (GENERATED). Each cap one past.
+# The operator, 2026-12-05 ("no cheating"): which files a shipped package
+# bundles is the compiler's own record of what it read (`compiled`, rustc's
+# dep-info from cargo's check of what the release builds), in place of
+# `shipped`'s literal include_str! paths and `shelf`'s copy of build.rs's
+# rule; release.sh fetches cr-sqlite's crates before it, as that check builds
+# them. No file's count moved but these two's: lean_check.py +23 (the
+# record read and refused when missing or stale, less the scan and `shelf`)
+# and release.sh +2. All code but JavaScript 40,227 -> 40,252, the cap one
+# past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40228,
+    ".": 40253,
 
     "js": 11885,
 
@@ -1803,9 +1813,11 @@ CODE = {".rs", ".ts", ".py", ".sh"}
 # - each package the release builds (build-release.sh's `-p` names) and every
 #   path dependency it is built with, so Keeper and Give count though they
 #   sit in apps/;
-# - each file a shipped package bundles into its binary (`include_str!`,
-#   `include_bytes!`), whatever its folder, the shelf's among them: the
-#   files svrngs-node's build.rs reads in through src/shelf.txt (`shelf`);
+# - each file the compiler read to build those packages' libraries and
+#   programs, whatever its folder, as cargo records it (`compiled`): what
+#   include_str! and include_bytes! read in among them, a build script's
+#   output's too, so the shelf's files count, which svrngs-node's build.rs
+#   names through src/shelf.txt. Nothing here reads a source for them;
 # - the page, the installers and the packages' files, in SHIPPED_KINDS too;
 # - MAKES_RELEASE and every file under scripts/ they name or import, followed
 #   to the end.
@@ -1832,8 +1844,15 @@ SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
 GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)",
              "apps/canon/vendor/canon.js": "canon-core at canon 0.5.0, by wasm2js (apps/canon/canon.test.mjs)"}
-# The shelf's list, whose files svrngs-node's build.rs embeds.
-SHELF = "crates/svrngs-node/src/shelf.txt"
+# Where cargo checks what the release builds, for `compiled`: a target dir
+# of this check's own, so no other build waits on it or leaves units in it.
+# Cargo rebuilds there what changed, so its record is this tree's.
+RECORD = "target/lean-check"
+
+
+class Unjudged(Exception):
+    """What ships could not be read, so no line is counted against it."""
+
 # Each rung as a person reads it; the keys above stay paths, as this file's
 # history names them (the operator, 2026-11-09: "can we do better than
 # whatever `.` means?").
@@ -1879,10 +1898,10 @@ def release_scripts():
     return found
 
 
+@functools.cache
 def shipped():
     """The release's packages and the path dependencies they build with, as
-    their directories, and the files their sources bundle; None when what the
-    release builds can't be read."""
+    their directories, and the files the compiler read to build them."""
     manifest = (ROOT / "Cargo.toml").read_text()
     names = {n for line in code((ROOT / "scripts/build-release.sh").read_text())
              for n in re.findall(r"(?:^|\s)-p\s+([\w-]+)", line)}
@@ -1892,7 +1911,7 @@ def shipped():
         if (m := re.search(r'^name\s*=\s*"([\w-]+)"', (ROOT / d / "Cargo.toml").read_text(), re.M)):
             named[m[1]] = ROOT / d
     if not names or names - named.keys():
-        return None
+        raise Unjudged("what the release builds can't be read (build-release.sh's -p names, each a workspace member): fix them, so what ships is counted")
     workspace = dict(re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=\s*"([^"]+)"', manifest, re.M))
     dirs, todo = set(), [named[n] for n in names]
     while todo:
@@ -1906,33 +1925,52 @@ def shipped():
             todo += [ROOT / workspace[w] for w in re.findall(r'^([\w-]+)\s*=\s*\{[^}\n]*\bworkspace\s*=\s*true', part, re.M)
                      if w in workspace]
     places = tuple(sorted(f"{d.relative_to(ROOT).as_posix()}/" for d in dirs))
-    bundled = set()
-    for f in files(ROOT):
-        rel = f.relative_to(ROOT).as_posix()
-        if f.suffix == ".rs" and rel.startswith(places) and not TEST_FILE.search(rel) and "/tests/" not in rel:
-            for m in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', f.read_text(errors="replace")):
-                target = (f.parent / m).resolve()
-                if target.is_relative_to(ROOT):
-                    bundled.add(target.relative_to(ROOT).as_posix())
-    if SHELF.removesuffix("src/shelf.txt") in places:
-        bundled.update(shelf())
-    return places, bundled
+    return places, compiled(sorted(names), places)
 
 
-def shelf():
-    """The files build.rs bundles through SHELF, by its rule there."""
-    # Each line's index.html, index.js and the files beside them, in its
-    # app's folder under apps/.
-    for line in (ROOT / SHELF).read_text().splitlines():
-        if line.strip() and not line.startswith("#"):
-            _, app, beside = line.split("\t")
-            yield from (f"apps/{app}/{f}" for f in ("index.html", "index.js", *beside.split(" ")))
+def compiled(names, places):
+    """Each file of this tree the compiler read to build a shipped package's
+    library or program, by rustc's dep-info beside each unit cargo checks."""
+    # A build script's output is compiled like any source, so what it reads
+    # in with include_str! is in the record too.
+    ask = ["cargo", "check", "--release", "--locked", "--target-dir", RECORD, *(a for n in names for a in ("-p", n))]
+    run = subprocess.run([*ask, "--message-format=json"], cwd=ROOT, capture_output=True, text=True)
+    if run.returncode:
+        said = run.stderr.strip().splitlines()[-1:]
+        raise Unjudged(f"`{' '.join(ask)}` failed ({''.join(said)}), so what the compiler reads is unknown; run it here to see why")
+    read, root = set(), ROOT.resolve()
+    for unit in map(json.loads, run.stdout.splitlines()):
+        place = Path(unit.get("manifest_path", "/")).parent
+        if (unit["reason"] != "compiler-artifact" or unit["target"]["kind"] == ["custom-build"]
+                or not place.is_relative_to(root) or f"{place.relative_to(root).as_posix()}/" not in places):
+            continue
+        made = [Path(f) for f in unit["filenames"] if Path(f).parent.name == "deps"]
+        if len(made) != 1:
+            raise Unjudged(f"cargo named {len(made)} files for {unit['target']['name']} where its dep-info would sit beside one: {unit['filenames']}")
+        read |= depinfo(made[0].with_name(made[0].stem.removeprefix("lib") + ".d"), root)
+    if not read:
+        raise Unjudged(f"`{' '.join(ask)}` built nothing of {', '.join(places)}")
+    return {p.relative_to(root).as_posix() for p in read if not p.is_relative_to(root / RECORD)}
+
+
+def depinfo(record, root):
+    """The files of this tree a rustc dep-info names. One missing, or older
+    than a file it names, is not this tree's record, so it is refused: cargo
+    takes the unit for fresh by its own record, so only a check anew makes it."""
+    anew = f"remove {RECORD}, then run lean_check again, which checks anew"
+    if not record.is_file():
+        raise Unjudged(f"{record}, the compiler's record of what it read, is missing: {anew}")
+    _, _, deps = record.read_text().partition("\n")[0].partition(": ")
+    named = [(root / p.replace("\\ ", " ")).resolve() for p in re.split(r"(?<!\\) ", deps.strip()) if p]
+    if (stale := [p for p in named if not p.exists() or p.stat().st_mtime > record.stat().st_mtime]):
+        raise Unjudged(f"{record} is older than {stale[0]}, which it names: {anew}")
+    return {p for p in named if p.is_relative_to(root)}
 
 
 def counted(base, kinds=CODE):
     """Each counted file under base, as (its path, its lines of code)."""
     scripts = release_scripts()
-    places, bundled = shipped() or ((), set())
+    places, bundled = shipped()
     apps = tuple(p for p in places if p.startswith("apps/"))
     for f in files(base):
         rel = f.relative_to(ROOT).as_posix()
@@ -1965,16 +2003,13 @@ def unshipped():
 
 def tooling():
     """The lines of the check's tooling: scripts/ that doesn't make the release."""
-    return sum(len(code((ROOT / r).read_text(errors="replace"))) for r in (unshipped() if shipped() else ())
+    return sum(len(code((ROOT / r).read_text(errors="replace"))) for r in unshipped()
                if r.startswith("scripts/") and Path(r).suffix in CODE | RUNG_KINDS["js"] and "/tests/" not in r)
 
 
 def backdoors():
     """Product code drawing on scripts/ outside the count, and a release
     script finding another by its own place."""
-    if shipped() is None:
-        yield "what the release builds can't be read (build-release.sh's -p names, each a workspace member): fix them, so what ships is counted"
-        return
     apps = tuple(p for p in shipped()[0] if p.startswith("apps/"))
     product = [*counted(ROOT, CODE | RUNG_KINDS["js"])]
     # A package.json's description is words; every other field npm may run.
@@ -2085,22 +2120,28 @@ def main():
         found = len(EXEMPT.findall(f.read_text(errors="replace")))
         if found > (rel in UNSAFE_HOMES):
             broken.append(f"{rel} exempts code from `unsafe_code`: svrngs's `unsafe` is one function in each of {sorted(UNSAFE_HOMES)} (DESIGN §5); write this safe")
-    broken.extend(backdoors())
-    print("Lines of code that ship or make the release, and the most each may have:")
-    for rung, cap in BUDGET.items():
-        n = code_lines(ROOT, RUNG_KINDS[rung]) if rung in RUNG_KINDS else code_lines(ROOT / rung)
-        print(f"  {LABEL[rung]:<24} {n:>7,}   most {cap - 1:>7,}")
-        if n >= cap:
-            broken.append(f"{LABEL[rung]} has {n:,} lines of code, over the {cap - 1:,} it may have: raised only by the operator, with the reason in the commit")
-    print(f"  {"the check's tooling":<24} {tooling():>7,}   not counted (scripts/, apart from what makes the release)")
+    unread = None
+    try:
+        broken.extend(backdoors())
+        print("Lines of code that ship or make the release, and the most each may have:")
+        for rung, cap in BUDGET.items():
+            n = code_lines(ROOT, RUNG_KINDS[rung]) if rung in RUNG_KINDS else code_lines(ROOT / rung)
+            print(f"  {LABEL[rung]:<24} {n:>7,}   most {cap - 1:>7,}")
+            if n >= cap:
+                broken.append(f"{LABEL[rung]} has {n:,} lines of code, over the {cap - 1:,} it may have: raised only by the operator, with the reason in the commit")
+        print(f"  {"the check's tooling":<24} {tooling():>7,}   not counted (scripts/, apart from what makes the release)")
+    except Unjudged as e:
+        unread = e
     for b in broken: print(f"BROKEN  {b}")
-    return 1 if broken else 0
+    if unread: print(f"COULD-NOT-JUDGE  what ships, so no line was counted: {unread}")
+    return 1 if broken or unread else 0
 
 
 if __name__ == "__main__":
     if "--unshipped" in sys.argv:
-        if shipped() is None:
-            sys.exit("lean_check: what the release builds can't be read (build-release.sh's -p names)")
-        print("\n".join(unshipped()))
+        try:
+            print("\n".join(unshipped()))
+        except Unjudged as unread:
+            sys.exit(f"lean_check: could not judge what ships, so nothing is listed: {unread}")
         sys.exit(0)
     sys.exit(main())

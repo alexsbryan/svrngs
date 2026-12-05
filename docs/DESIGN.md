@@ -2822,8 +2822,11 @@ never spent but by the operator's choice. The budget counts the source we
 maintain that ships, or that builds and releases what ships, wherever it
 lives and whatever it is written in: each package the release builds and the
 path dependencies it is built with (Keeper and Give among them, though they
-sit in `apps/`), each file a binary bundles, the page, the installers, the
-packages' files, and the scripts that make the release. `apps/`'s example
+sit in `apps/`), each file a binary bundles (as the compiler records what
+it read to build them, never as their source is read), the page, the
+installers, the packages' files, and the scripts that make the release.
+A record missing or older than what it names counts nothing: the check
+says it could not judge. `apps/`'s example
 apps never ship, and the community may take them on: they are not counted,
 nor the check's tooling in `scripts/`, tests or `demo/runs/`. The line is
 held where it could slip: no product code names `scripts/`, a release script
