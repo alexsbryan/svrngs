@@ -42,25 +42,19 @@ pub(crate) const MOST: u64 = 1 << 20;
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "event", rename_all = "kebab-case")]
 pub enum Event {
-    /// The node started: which svrngs, and the data directory it holds,
-    /// so two running on one computer are told apart.
-    Start {
-        #[serde(flatten)]
-        svrngs: Svrngs,
-        dir: String,
-    },
+    /// The node started, and which svrngs, so two on one computer are told
+    /// apart; the data directory is the one this file is in.
+    Start(Svrngs),
     /// A lend's declaration written: by which code, as `file:line:col` of
     /// the call that asked for it (`lend::write`, through `#[track_caller]`),
     /// and which svrngs, a command's own process or the node's, what became
-    /// of its approval, and the groups it is lent to after (`null` for one
-    /// from before groups).
+    /// of its approval.
     LendWritten {
         lend: LendName,
         code: String,
         #[serde(flatten)]
         svrngs: Svrngs,
         approved: Change,
-        groups: Option<Vec<String>>,
     },
     /// A lend taken back, its declaration removed, and which svrngs: taken
     /// back through an async fn, which `#[track_caller]` does not carry

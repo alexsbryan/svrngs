@@ -34,14 +34,14 @@ async fn a_lend_s_verdict_is_kept_once_each_time_it_changes() {
     let judged = [held, held, held, Opens::Open, Opens::Open, held, held];
     let (using, ended) = Using::spawn_at(root.path());
     for state in judged {
-        using.1.kept(Event::Verdict {
+        using.1.usage.changed(Event::Verdict {
             lend: shelf(),
             state,
         });
     }
     drop((using, ended));
     let (using, ended) = Using::spawn_at(root.path());
-    using.1.kept(Event::Verdict {
+    using.1.usage.changed(Event::Verdict {
         lend: shelf(),
         state: held,
     });
@@ -71,9 +71,9 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
     let refused = || Got::Refused(LendRefusal::Away);
     let (using, ended) = Using::spawn_at(root.path());
     for state in [Got::Opened, Got::Opened, refused(), refused(), refused()] {
-        using.1.kept(got("k1", state));
+        using.1.usage.changed(got("k1", state));
     }
-    using.1.kept(got("k2", refused()));
+    using.1.usage.changed(got("k2", refused()));
     drop((using, ended));
     let kept = read(root.path());
     let states: Vec<_> = (kept.iter())
@@ -99,10 +99,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
 #[test]
 fn what_is_kept_holds_to_its_bound_and_drops_the_oldest() {
     let root = tempfile::tempdir().unwrap();
-    let start = |n: usize| Event::Start {
-        svrngs: svrngs(&format!("{n:0>80}")),
-        dir: "d".into(),
-    };
+    let start = |n: usize| Event::Start(svrngs(&format!("{n:0>80}")));
     let line = serde_json::to_string(&Kept {
         at: Some(1),
         event: &start(0),
@@ -141,10 +138,7 @@ fn what_is_kept_holds_to_its_bound_and_drops_the_oldest() {
 fn writers_at_once_lose_no_line_as_the_file_becomes_the_one_before() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
-    let start = |n: usize| Event::Start {
-        svrngs: svrngs(&n.to_string()),
-        dir: "d".repeat(100),
-    };
+    let start = |n: usize| Event::Start(svrngs(&format!("{n:0>100}")));
     let line = |n| {
         serde_json::to_string(&Kept {
             at: Some(1),

@@ -821,47 +821,48 @@ fn lender_of(at: &Asking, label: &Label, keys: Vec<String>) -> Result<String, Re
 /// A lend's name and its lender's, where they are known here.
 type Named<'a> = (Option<&'a LendName>, Option<&'a str>);
 
-/// Which computers carry each carried app, as the last listing of lends
+/// Each lend's name by its label, which a label alone never says, and
+/// which computers carry each carried app, as the last listing of lends
 /// here said ([`Asking::lent`]): this computer's own copy first, then each
-/// other's; one that did not answer goes last ([`Self::away`]). And every
-/// lend's name by its label, which a label alone never says.
+/// other's; one that did not answer goes last ([`Self::away`]). A port's
+/// lend is carried by none.
 #[derive(Clone, Default)]
-pub(crate) struct Lenders(
-    tokio::sync::watch::Sender<BTreeMap<Label, Vec<String>>>,
-    tokio::sync::watch::Sender<BTreeMap<Label, LendName>>,
-);
+pub(crate) struct Lenders(tokio::sync::watch::Sender<BTreeMap<Label, (LendName, Vec<String>)>>);
 
 impl Lenders {
-    /// What a listing of lends said, each carried app's computers in its
-    /// order, and each lend's name.
+    /// What a listing of lends said: each lend's name, and each carried
+    /// app's computers in its order.
     pub(crate) fn heard(&self, lent: &[crate::node::Lending]) {
-        let (mut heard, mut named) = (BTreeMap::<Label, Vec<String>>::new(), BTreeMap::new());
+        let mut heard = BTreeMap::<Label, (LendName, Vec<String>)>::new();
         for l in lent {
             let Some(label) = l.offered.label(&l.key, l.version) else {
                 continue;
             };
+            let (_, keys) = heard
+                .entry(label)
+                .or_insert((l.offered.name.clone(), Vec::new()));
             if l.offered.group.is_some() {
-                heard.entry(label.clone()).or_default().push(l.key.clone());
+                keys.push(l.key.clone());
             }
-            named.insert(label, l.offered.name.clone());
         }
         self.0.send_modify(|all| all.extend(heard));
-        self.1.send_modify(|all| all.extend(named));
     }
 
     /// The name of the lend `label`, where a listing here said it.
     fn named(&self, label: &Label) -> Option<LendName> {
-        self.1.borrow().get(label).cloned()
+        self.0.borrow().get(label).map(|(name, _)| name.clone())
     }
 
+    /// The computers that carry the carried app `label`, none for a port's.
     fn of(&self, label: &Label) -> Option<Vec<String>> {
-        self.0.borrow().get(label).cloned()
+        let keys = self.0.borrow().get(label).map(|(_, keys)| keys.clone());
+        keys.filter(|keys| !keys.is_empty())
     }
 
     /// `lender` did not answer for `label`: the next request tries it last.
     fn away(&self, label: &Label, lender: &str) {
         self.0.send_if_modified(|all| {
-            let Some(keys) = all.get_mut(label) else {
+            let Some((_, keys)) = all.get_mut(label) else {
                 return false;
             };
             keys.retain(|k| k != lender);
@@ -943,7 +944,7 @@ async fn carried(
     let lender = lender.map(str::to_string);
     tracing::debug!(target: "origin", label, lend = ?named.0, ?lender, "origin: what the lend answers kept by its name and its lender's, where a list, a link or a group here says them");
     let got = |state| {
-        at.door.using.1.kept(Event::Borrowed {
+        at.door.using.1.usage.changed(Event::Borrowed {
             lender: lender.clone(),
             key: key.clone(),
             lend: named.0.cloned(),

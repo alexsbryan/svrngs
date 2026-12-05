@@ -1439,7 +1439,6 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     };
     write.map_err(|(path, source)| LendError::Unwritable { path, source })?;
     let approved = Change::of(had.flatten().as_ref(), lend.terms.approved.as_ref());
-    let groups = lend.terms.audience.ids().map(<[String]>::to_vec);
     let lend = lend.name.clone();
     tracing::debug!(target: "lend", %lend, code, ?approved, "lend: written, kept with the code that asked for it");
     let svrngs = Svrngs::here();
@@ -1448,7 +1447,6 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
         code,
         svrngs,
         approved,
-        groups,
     };
     crate::events::keep(data_dir, &written);
     Ok(())

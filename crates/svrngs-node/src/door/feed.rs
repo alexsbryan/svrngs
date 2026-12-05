@@ -120,7 +120,7 @@ fn rfc3339<S: serde::Serializer>(at: &SystemTime, to: S) -> Result<S::Ok, S::Err
 /// listens now.
 #[derive(Clone)]
 pub(crate) struct Feed {
-    pub(super) usage: Usage,
+    pub(crate) usage: Usage,
     live: broadcast::Sender<Event>,
     next: Arc<AtomicU64>,
 }
@@ -171,16 +171,6 @@ impl Feed {
             asked: Arc::default(),
             answered: Arc::default(),
         }
-    }
-
-    /// When the door first judged `lend`, its own, held as it is, as kept.
-    pub(crate) async fn first_judged_held(&self, lend: crate::lend::LendName) -> Option<i64> {
-        self.usage.first_judged_held(lend).await
-    }
-
-    /// `event`, a lend's state, kept where it changed ([`crate::events`]).
-    pub(crate) fn kept(&self, event: crate::events::Event) {
-        self.usage.changed(event);
     }
 
     /// `event` to the totals, if this computer's door carried another's

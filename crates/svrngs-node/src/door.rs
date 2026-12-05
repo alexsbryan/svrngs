@@ -786,7 +786,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             _ => (None, None, None),
         };
         let first_judged = match held {
-            Some(_) => door.using.1.first_judged_held(lend.name.clone()).await,
+            Some(_) => door.using.1.usage.first_judged_held(lend.name.clone()).await,
             None => None,
         };
         let closed = held.map(|held| lend::Closed { held, first_judged });
@@ -881,7 +881,7 @@ pub(crate) fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) {
         Err(Unsent::Held(held)) => Opens::Held(held),
     };
     let lend = lend.name.clone();
-    door.using.1.kept(Event::Verdict { lend, state });
+    door.using.1.usage.changed(Event::Verdict { lend, state });
 }
 
 /// A name as upstream's `rewrite_head` compared it (`compare_name`,

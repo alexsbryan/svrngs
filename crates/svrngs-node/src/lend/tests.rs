@@ -1230,8 +1230,7 @@ fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
 }
 
 /// **Each write of a lend's declaration keeps the code that asked for it,
-/// which svrngs, what became of its approval and the groups it is lent to
-/// after; and a lend taken back is kept so too** (crate::events): every
+/// which svrngs and what became of its approval; and a lend taken back is kept so too** (crate::events): every
 /// way into the one writer, `changed`, a test's `declare`, and
 /// `withdraw`, each kept once, in order, with this process's release, pid
 /// and program file; a lend not there to take back keeps nothing. Each
@@ -1280,45 +1279,31 @@ fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
     let said: Vec<_> = (kept.iter())
         .map(|e| {
             let (event, lend) = (e["event"].as_str(), e["lend"].as_str());
-            (
-                event,
-                lend,
-                file(e),
-                e["approved"].clone(),
-                e["groups"].clone(),
-            )
+            (event, lend, file(e), e["approved"].clone())
         })
         .collect();
-    let at = |lend, file: &str, approved: Change, groups: &[&str]| {
-        use serde_json::json;
-        let file = Some(file.to_string());
-        (
-            Some("lend-written"),
-            Some(lend),
-            file,
-            json!(approved),
-            json!(groups),
-        )
+    let at = |lend, file: &str, approved: Change| {
+        let (file, approved) = (Some(file.to_string()), serde_json::json!(approved));
+        (Some("lend-written"), Some(lend), file, approved)
     };
-    let (house, g, here) = (&["house"][..], &["g"][..], "lend/tests.rs");
+    let here = "lend/tests.rs";
     assert_eq!(
         said,
         [
-            at("shelf", "lend/tests_support.rs", Change::Absent, house),
-            at("shelf", here, Change::Added, house),
-            at("shelf", here, Change::Changed, house),
-            at("shelf", here, Change::Kept, g),
-            at("shelf", here, Change::Kept, g),
-            at("shelf", here, Change::Kept, g),
-            at("shelf", here, Change::Dropped, g),
-            at("shelf", here, Change::Absent, g),
-            at("old", "src/lend.rs", Change::Absent, g),
+            at("shelf", "lend/tests_support.rs", Change::Absent),
+            at("shelf", here, Change::Added),
+            at("shelf", here, Change::Changed),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Dropped),
+            at("shelf", here, Change::Absent),
+            at("old", "src/lend.rs", Change::Absent),
             (
                 Some("lend-withdrawn"),
                 Some("shelf"),
                 None,
-                serde_json::Value::Null,
-                serde_json::Value::Null,
+                serde_json::Value::Null
             ),
         ]
     );

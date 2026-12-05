@@ -19,7 +19,7 @@ use super::feed::{Event, Outcome, State};
 use crate::events::{self, Last};
 
 #[derive(Clone)]
-pub(super) struct Usage(mpsc::Sender<Ask>);
+pub(crate) struct Usage(mpsc::Sender<Ask>);
 
 enum Ask {
     Fault(&'static str),
@@ -151,14 +151,14 @@ impl Usage {
         let _ = self.0.send(ask);
     }
 
-    /// `event`, a lend's state, kept where it changed.
-    pub(super) fn changed(&self, event: events::Event) {
+    /// `event`, a lend's state, kept where it changed ([`crate::events`]).
+    pub(crate) fn changed(&self, event: events::Event) {
         let _ = self.0.send(Ask::Changed(event));
     }
 
     /// When the door first judged `lend`, its own, held as it is
     /// ([`Last::first_judged_held`]).
-    pub(super) async fn first_judged_held(&self, lend: crate::lend::LendName) -> Option<i64> {
+    pub(crate) async fn first_judged_held(&self, lend: crate::lend::LendName) -> Option<i64> {
         let (reply, read) = oneshot::channel();
         self.0.send(Ask::FirstJudgedHeld(lend, reply)).ok()?;
         read.await.ok().flatten()

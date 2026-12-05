@@ -1475,8 +1475,8 @@ opening can be told after the fact, where no debug trace was kept: one
 line of JSON each, with its Unix time, in `events.jsonl` in the data
 directory, which becomes `events.1.jsonl` past 1 MiB, the one before it
 dropped; every writer, in any process, holds `events.lock` as it does, so
-none writes to a file another turned over. Each start, with its data
-directory and which svrngs: its release as `svrngs version` says it, its
+none writes to a file another turned over. Each start, with which
+svrngs (the data directory is the file's own): its release as `svrngs version` says it, its
 pid and its program file (the start's own line on stdout says the
 release too). Each write of a lend's declaration, made only by
 `lend::write`, and each lend taken back (`lend::withdraw`): which svrngs,
@@ -1485,8 +1485,8 @@ so a command's own process (`svrngs share`, `approve`, `unshare`,
 a write, the code that asked for it, `file:line:col` of the call outside
 the writer (`code`, carried through every function between by
 `#[track_caller]`, which no async fn carries, so a lend taken back names
-none), what became of its approval (`added`, `kept`, `changed`, `dropped`
-or `absent`) and the groups it is lent to after.
+none) and what became of its approval (`added`, `kept`, `changed`,
+`dropped` or `absent`).
 What the door decides for a lend of its own (`open`, `held` and why, or
 `away`, nothing there) and what a friend's lend answered this computer
 (`opened`, `refused` with its kind, or `unreached`), each kept only as it
