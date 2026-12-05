@@ -1296,10 +1296,7 @@ function phone(state, answers = {}) {
     undrawn?.();
     undrawn = null;
     return tree(
-      parts.places.map(
-        (Place) =>
-          html`<${Place} s=${page.get()} send=${page.dispatch} acts=${parts.acts(page.get())} />`,
-      ),
+      parts.places.map((Place) => html`<${Place} s=${page.get()} send=${page.dispatch} />`),
       hooked,
     );
   };
