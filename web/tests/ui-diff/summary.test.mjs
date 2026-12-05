@@ -73,6 +73,7 @@ test('summary.md tables each view before and after, and names each regression', 
   assert.match(markdown, /given less in 9 places/);
   assert.match(markdown, /- Make a group: controls under 24 px, 3 → 4/);
   assert.equal(json.regressions.length, Object.keys(VIEWS).length);
+  assert.equal(json.a11y.under24px, 'controls under 24 px');
   assert.deepEqual(json.unjudged, []);
   assert.equal(json.before.counts, before.counts);
   assert.equal(json.after.ref, 'worktree');
