@@ -1,13 +1,80 @@
 // Serves the home page's own files statically; every read is a synthetic fixture, every write is swallowed.
-// Ported from svrn-docs rings/current/home-density/harness.mjs.
+//
+//   SCALE=house|large node web/tests/ui-diff/harness.mjs <out dir> [width] [height]
+//
+// compare.mjs runs it once for each side. Ported from svrn-docs
+// rings/current/home-density/harness.mjs.
 import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+
+// As web/tests/page.mjs `launch`: Playwright or its browser absent exits 3
+// with the command that installs it, so a CI step fails, never skips.
+const INSTALL = 'npm ci --prefix web && npx --prefix web playwright install chromium';
+let chromium;
+try {
+  ({ chromium } = await import('playwright'));
+} catch (e) {
+  console.error(`Playwright is not installed: ${INSTALL}\n${e}`);
+  process.exit(3);
+}
 // SVRNGS_ROOT: a tree to draw in place of the working one (compare.mjs gives a commit's).
 const repo =
   process.env.SVRNGS_ROOT ??
   fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
+// Which side of compare.mjs this draws, and from which ref. Drawn alone, it
+// is held to the after side's rule (route words, below).
+const SIDE = process.env.UI_DIFF_SIDE ?? 'after';
+const REF = process.env.UI_DIFF_REF ?? repo;
+const SCALE = process.env.SCALE;
+if (
+  !['before', 'after'].includes(SIDE) ||
+  !['house', 'large'].includes(SCALE) ||
+  !process.argv[2]
+) {
+  console.error(
+    `SCALE=house|large [UI_DIFF_SIDE=before|after] node web/tests/ui-diff/harness.mjs <out dir> [width] [height]\n(SCALE ${SCALE}, UI_DIFF_SIDE ${SIDE})`,
+  );
+  process.exit(2);
+}
+// What a route says, in the tree's own words, so each side shows the line
+// its own node would send. A before side whose file lacks `anchor` predates
+// those words: it is drawn with the line the study drew then, and says so.
+// Any other miss is `pattern` gone stale, and nothing is drawn: a page
+// beside words its node never sends would be a picture of nothing real.
+async function words({ file, anchor, pattern, older }) {
+  const text = await readFile(`${repo}/${file}`, 'utf8').catch(() => null);
+  const found = text?.match(pattern)?.[1];
+  if (found) return found;
+  if (SIDE === 'before' && !anchor.test(text ?? '')) {
+    const why = text === null ? 'is not in that tree' : `has no ${anchor}`;
+    console.error(
+      `before (${REF}): ${file} ${why}, so it predates these words: drawn with "${older}"`,
+    );
+    return older;
+  }
+  console.error(
+    `${SIDE} (${REF}): ${file} does not match ${pattern}; harness.mjs reads the route's words with it, so it must follow the file`,
+  );
+  process.exit(1);
+}
+// What /v1/direct says of the setting (webrtc/direct.rs: OFF on main, NAMED
+// on #25's branch).
+const DIRECT = await words({
+  file: 'crates/svrngs-node/src/webrtc/direct.rs',
+  anchor: /const (?:NAMED|OFF): &str/,
+  pattern: /const (?:NAMED|OFF): &str =\s*"([^"]+)"/,
+  older: 'Phones on your WiFi connect directly',
+});
+// And what /v1/room says of a lend exposed at an address, in room.rs `Served::said`'s words.
+const ROOM = (
+  await words({
+    file: 'crates/svrngs-node/src/room.rs',
+    anchor: /Served::At\b/,
+    pattern: /Served::At\(at\) => format!\("([^"]+)"\)/,
+    older: 'Type http://{at}/ on a device on this WiFi.',
+  })
+).replace('{at}', '192.168.1.4:48719');
 const home = `${repo}/crates/svrngs-node/src/home`;
 const out = process.argv[2];
 const width = +(process.argv[3] ?? 1280);
@@ -37,24 +104,13 @@ const server = http
   .listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
 const base = `http://localhost:${server.address().port}/`;
-const browser = await chromium.launch();
+const browser = await chromium.launch().catch((e) => {
+  console.error(`Chromium could not start: ${INSTALL}\n${e.message}`);
+  process.exit(3);
+});
 const ctx = await browser.newContext({ viewport: { width, height } });
 const logs = [];
 const counts = {};
-// What /v1/direct says of the setting, in the tree's own words (webrtc/direct.rs: NAMED since #25,
-// OFF before it), so each side shows the line its own node would send.
-const direct = await readFile(`${repo}/crates/svrngs-node/src/webrtc/direct.rs`, 'utf8').catch(
-  () => '',
-);
-const DIRECT =
-  (direct.match(/const (?:NAMED|OFF): &str =\s*"([^"]+)"/) ?? [])[1] ??
-  'Phones on your WiFi connect directly';
-// And what /v1/room says of a lend exposed at an address, in room.rs `Served::said`'s words.
-const room = await readFile(`${repo}/crates/svrngs-node/src/room.rs`, 'utf8').catch(() => '');
-const ROOM = (
-  (room.match(/Served::At\(at\) => format!\("([^"]+)"\)/) ?? [])[1] ??
-  'Type http://{at}/ on a device on this WiFi.'
-).replace('{at}', '192.168.1.4:48719');
 await ctx.addInitScript(
   ({ SCALE, DIRECT, ROOM }) => {
     // SCALE: 'house' is the study's fixture (3 groups; 8 people and 8 apps in the largest). 'large' is the
@@ -372,7 +428,7 @@ await ctx.addInitScript(
       return json({});
     };
   },
-  { SCALE: process.env.SCALE ?? 'house', DIRECT, ROOM },
+  { SCALE, DIRECT, ROOM },
 );
 const page = await ctx.newPage();
 page.on('pageerror', (e) => logs.push(`pageerror: ${e}`));
