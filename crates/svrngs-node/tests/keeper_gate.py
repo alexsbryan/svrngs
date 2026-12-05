@@ -19,7 +19,7 @@ to judge (check.sh's could-not-judge); on Linux outside the gate image it is
 never-ran.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import chdir, contextmanager
 from functools import partial
 import json
 import os
@@ -123,7 +123,13 @@ def user_manager():
         (cg / 'init.scope').mkdir(parents=True)
         given = (top / 'cgroup.controllers').read_text().split()
         (top / 'cgroup.subtree_control').write_text(' '.join(f'+{c}' for c in given))
-        with sp.Popen(['dbus-daemon', '--session', '--nofork', '--address=' + bus_address], env=env) as bus, \
+        # Every program the computer runs, its manager, bus and every tool
+        # asked of it, starts in its home, as a login's would: one started
+        # in the checkout (/work) left an empty `oom` there, owned by gate,
+        # 1 s into `--image` (Fedora gate, 2026-12-05), and nothing of a
+        # computer's belongs in the checkout.
+        with chdir(scratch), \
+                sp.Popen(['dbus-daemon', '--session', '--nofork', '--address=' + bus_address], env=env) as bus, \
                 journal_stream('systemd') as (stream, journal):
             try:
                 with sp.Popen(['systemd', '--user'], env=dict(env, JOURNAL_STREAM=journal), stderr=stream,

@@ -126,7 +126,12 @@ impl Linux {
                 .open(self.home.join("manager.log"))
                 .unwrap()
         };
+        // Each of the computer's own programs starts in its home, as a
+        // login's would, so nothing it writes by a relative name lands in
+        // the checkout: one did, an empty `oom` there (keeper_gate.py,
+        // Fedora gate, 2026-12-05).
         let bus = Command::new("dbus-daemon")
+            .current_dir(&self.home)
             .args(["--session", "--nofork"])
             .arg(format!(
                 "--address=unix:path={}/bus",
@@ -145,6 +150,7 @@ impl Linux {
             .top
             .join(format!("user@{}.service/cgroup.procs", self.uid));
         let manager = Command::new("sh")
+            .current_dir(&self.home)
             .args(["-c", r#"echo $$ >"$0" && exec systemd --user"#])
             .arg(&procs)
             .env_clear()
@@ -215,6 +221,7 @@ impl Linux {
     /// no pod ever started (the first whole run of give_start, give_crash).
     fn pods_down(&self) {
         let _ = Command::new("podman")
+            .current_dir(&self.home)
             .args(["kill", "--all"])
             .env_clear()
             .envs(self.env.iter().cloned())
@@ -254,6 +261,7 @@ impl Linux {
 
     fn systemctl(&self, args: &[&str]) -> std::process::Output {
         Command::new("systemctl")
+            .current_dir(&self.home)
             .arg("--user")
             .args(args)
             .env_clear()
