@@ -1,0 +1,138 @@
+# scripts/check.sh on GitHub's runners, in the gate image (scripts/gate/),
+# so a pull request's reviewer reads its verdicts before pulling it.
+# A trial first: each tier's time, disk and verdicts on a standard runner
+# (4 cores, 16 GB), read from its log and target/scoreboard/runs.tsv.
+name: check
+
+on:
+  push:
+    branches: ["ci/**"]
+  workflow_dispatch:
+    inputs:
+      tiers:
+        description: "Tiers to run, as JSON: any of fast, touched, whole"
+        default: '["fast","touched","whole"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One image per content of scripts/gate/: a change there builds its own.
+  IMAGE: ghcr.io/${{ github.repository_owner }}/svrngs-gate
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - id: tag
+        run: echo "ref=$IMAGE:${{ hashFiles('scripts/gate/**') }}" >>"$GITHUB_OUTPUT"
+      - name: Build and push the gate image, unless it is there
+        env:
+          REF: ${{ steps.tag.outputs.ref }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if podman manifest inspect "$REF" >/dev/null 2>&1; then echo "$REF is there"; exit 0; fi
+          df -h / /mnt
+          podman build -t "$REF" -f scripts/gate/Containerfile scripts/gate
+          podman push "$REF"
+
+  check:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: ${{ fromJSON(github.event.inputs.tiers || '["fast","touched","whole"]') }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 0
+      - name: The runner as it is
+        run: |
+          nproc; free -g; df -h / /mnt; podman --version
+          cat /sys/fs/cgroup/user.slice/cgroup.controllers 2>/dev/null || true
+          sysctl kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || true
+      # Rootless podman as README.md runs it, with a user manager of its own
+      # so the container's cgroup holds every controller (delegate.sh;
+      # keeper e2e's CPUQuota= and MemoryMax= are the kernel's cpu and memory).
+      - name: A user manager, its cgroup delegated, and user namespaces
+        run: |
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+          sudo systemctl daemon-reload
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo loginctl enable-linger "$USER"
+          for _ in $(seq 30); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
+          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
+      # The root disk is small; /mnt is a disk of its own. Podman's storage
+      # and target/ go there.
+      - name: Storage on /mnt
+        run: |
+          sudo mkdir -p /mnt/containers /mnt/target && sudo chown "$USER" /mnt/containers /mnt/target
+          mkdir -p ~/.config/containers
+          printf '[storage]\ndriver = "overlay"\ngraphroot = "/mnt/containers"\n' >~/.config/containers/storage.conf
+          mkdir -p target && sudo mount --bind /mnt/target target
+          podman info --format '{{.Store.GraphRoot}} {{.Host.CgroupManager}} {{.Host.CgroupsVersion}}'
+      - name: Pull the gate image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          time podman pull -q "${{ needs.image.outputs.ref }}"
+          df -h / /mnt
+      - name: check.sh ${{ matrix.tier }}
+        env:
+          REF: ${{ needs.image.outputs.ref }}
+          TIER: ${{ matrix.tier }}
+        run: |
+          case $TIER in
+            fast) args=--fast ;;
+            # A trial: the one-line change docs/CHECKS.md times the tier on.
+            touched) args="--touched --files crates/svrngs-node/src/node.rs" ;;
+            whole) args= ;;
+          esac
+          ( while sleep 300; do echo "disk       $(df -h --output=used,avail /mnt | tail -1) on /mnt; load $(cut -d' ' -f1-3 /proc/loadavg)"; done ) &
+          podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
+            --security-opt label=disable --shm-size=2g --pids-limit=-1 \
+            --security-opt unmask=ALL --security-opt seccomp=unconfined \
+            --device /dev/net/tun \
+            --sysctl net.ipv4.ip_local_port_range="49152 65535" \
+            -v "$PWD:/work" \
+            "$REF" bash -c "npm ci --prefix web --no-audit --no-fund || echo 'note       npm ci --prefix web failed'; git submodule update --init && cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml || echo 'note       the cr-sqlite source or its crates did not fetch'; exec scripts/check.sh $args" 2>&1 | tee check.log
+          exit "${PIPESTATUS[0]}"
+      - name: What it took
+        if: always()
+        run: |
+          df -h / /mnt; du -sh /mnt/target /mnt/containers 2>/dev/null || true
+          { echo "## check.sh ${{ matrix.tier }}"; echo '```'; python3 scripts/scoreboard.py 2>&1 | tail -60; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          cp target/scoreboard/runs.tsv runs.tsv 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: check-${{ matrix.tier }}
+          path: |
+            check.log
+            runs.tsv
+          if-no-files-found: warn
