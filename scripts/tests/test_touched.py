@@ -84,7 +84,7 @@ class Plans(unittest.TestCase):
         self.assertNotIn("phone tunnel", plan("crates/svrngs/src/main.rs")[0])
 
     def test_what_the_cheap_steps_alone_read_reaches_no_slow_one(self):
-        self.assertEqual(plan("docs/DESIGN.md", "scripts/lean_check.py"), (set(), ""))
+        self.assertEqual(plan("docs/DESIGN.md", "scripts/lean_check.py", ".github/workflows/check.yml"), (set(), ""))
 
     def test_node_resource_suites_and_their_helper_reach_node_integration(self):
         for path in ["web/tests/resolver.integration.test.mjs", "web/tests/page-server.integration.test.mjs", "web/tests/resolver-fixture.mjs"]:
