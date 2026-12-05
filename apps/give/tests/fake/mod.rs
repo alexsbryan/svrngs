@@ -727,27 +727,38 @@ pub fn port(_: give::card::Transport, held: Option<u16>) -> std::io::Result<u16>
     Ok(held.unwrap_or(40000))
 }
 
-/// What give traced at debug while `f` ran, on this thread.
+/// What give traced at debug while `f` ran, on this thread. One global
+/// subscriber writes into this thread's capture: a scoped subscriber per
+/// test raced tracing's callsite interest cache with the tests running
+/// beside it, so a line could go unwritten (keeper.rs's
+/// `a_keeper_from_before_ports_were_written_never_takes_a_lend_that_answers`,
+/// its "svrngs: refused" line missing, 1 of 3 runs of `cargo test -p give
+/// --test keeper` at 7cb18a333 in the gate image on Fedora).
 pub fn traced<T>(f: impl FnOnce() -> T) -> (T, String) {
-    #[derive(Clone)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for Sink {
+    thread_local! {
+        static INTO: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
+    }
+    struct Here;
+    impl std::io::Write for Here {
         fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
+            INTO.with_borrow_mut(|into| into.as_mut().map(|v| v.extend_from_slice(b)));
             Ok(b.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
     }
-    let into = Sink(Arc::default());
-    let to = into.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_ansi(false)
-        .with_writer(move || to.clone())
-        .finish();
-    let out = tracing::subscriber::with_default(subscriber, f);
-    let text = String::from_utf8_lossy(&into.0.lock().unwrap()).into_owned();
-    (out, text)
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .with_writer(|| Here)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("one subscriber for give's tests");
+    });
+    INTO.with_borrow_mut(|into| *into = Some(Vec::new()));
+    let out = f();
+    let text = INTO.with_borrow_mut(Option::take).unwrap_or_default();
+    (out, String::from_utf8_lossy(&text).into_owned())
 }
