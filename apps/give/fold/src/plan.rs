@@ -259,18 +259,19 @@ pub fn plan(
             }),
             Some((g, k)) if *g == r.group && k.act == r.act => {
                 let yes = (k.offer.as_ref()).filter(|o| o.answer == crate::Answer::Yes);
-                if now.saturating_sub(r.began) < EARLY.as_secs() {
+                // A move stops the app, and a program stopping is no start
+                // that failed: it is watched only while it is not moving.
+                let moving = yes.is_some_and(|yes| !waits(app, &yes.act));
+                if !moving && now.saturating_sub(r.began) < EARLY.as_secs() {
                     steps.push(Step::Check { app: app.clone() });
                 }
-                if let Some(yes) = yes {
-                    if !waits(app, &yes.act) {
-                        let keeping = (*k).clone();
-                        steps.push(Step::Move {
-                            app: app.clone(),
-                            keeping,
-                        });
-                    }
-                } else if now.saturating_sub(r.snapshot) >= every.as_secs() {
+                if moving {
+                    let keeping = (*k).clone();
+                    steps.push(Step::Move {
+                        app: app.clone(),
+                        keeping,
+                    });
+                } else if yes.is_none() && now.saturating_sub(r.snapshot) >= every.as_secs() {
                     steps.push(Step::Snapshot { app: app.clone() });
                 }
             }

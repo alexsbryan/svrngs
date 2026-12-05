@@ -636,6 +636,7 @@ plan::a_start_that_failed_waits_before_the_same_act_is_tried_again	-	determinist
 plan::a_stop_pending_is_carried_out_and_nothing_starts_it_again	-	deterministic	decision	pending stop plans Halt; failed stop waits RETRY; no Start/Had (plan.rs:456)	stays (core-pure give_fold::plan::plan)	none
 plan::a_stopped_app_stays_stopped_until_a_person_starts_it_again	-	deterministic	decision	stopped keeping plans nothing after restart until a new start (plan.rs:502)	stays (core-pure give_fold::plan::plan)	none
 plan::an_app_is_watched_for_a_minute_after_its_start	-	deterministic	decision	Check step each round for EARLY after start (plan.rs:292)	stays (core-pure give_fold::plan::plan)	none
+plan::an_app_moving_within_a_minute_of_its_start_is_not_watched_while_it_moves	-	deterministic	decision	a yes within EARLY plans Move alone, no Check; a failed move waiting RETRY plans Check (plan.rs:251)	stays (core-pure give_fold::plan::plan)	none
 plan::an_offer_waiting_or_said_no_to_moves_nothing	-	deterministic	decision	pending or declined offer plans nothing, copies continue (plan.rs:202)	stays (core-pure give_fold::plan::plan)	none
 plan::back_after_a_takeover_it_copies_the_state_it_had	-	deterministic	decision	returning computer plans Had copy once, not after a clean stop (plan.rs:312)	stays (core-pure give_fold::plan::plan)	none
 plan::it_copies_what_it_keeps_each_interval_and_not_before	-	deterministic	decision	Snapshot step at now=snapshot+every, not at 399 (plan.rs:79)	stays (core-pure give_fold::plan::plan)	none

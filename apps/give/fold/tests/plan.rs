@@ -239,6 +239,40 @@ fn on_a_yes_it_moves_what_it_keeps_to_the_computer_offered() {
     );
 }
 
+/// An app moved within a minute of its start is not watched for its start
+/// while it moves: the move stops it, and a program stopping is no start
+/// that failed, so the move goes on to its copy (give_move on a Mac,
+/// 2026-12-05: the watch read the stopping app as never healthy, took it
+/// as a start that failed and dropped the move). Once a move failed and
+/// waits RETRY, the app started again is watched as any start. Planted,
+/// watched failing: `Check` planned whatever a move does (a Check before
+/// the Move).
+#[test]
+fn an_app_moving_within_a_minute_of_its_start_is_not_watched_while_it_moves() {
+    let kept = fold(&[
+        ready("r1", "a1"),
+        ready("r2", "b1"),
+        started("s1", "a1", "mine"),
+        offered("o1", "a1", "mine", "s1", "b1"),
+        answered("y1", "b1", "accepted", "mine", "o1"),
+    ]);
+    let mut just = running("g1", "s1", 100);
+    just.began = 96;
+    let here = BTreeMap::from([("mine".to_string(), just)]);
+    let folds = [("g1".into(), HEARD, kept.clone())];
+    let moving = Step::Move {
+        app: "mine".into(),
+        keeping: kept.apps["mine"].clone(),
+    };
+    assert_eq!(plan("a1", &folds, &here, &HELD, &NONE, 101, EVERY), [moving]);
+    let failed = BTreeMap::from([("mine".to_string(), ("o1".to_string(), 100))]);
+    assert_eq!(
+        plan("a1", &folds, &here, &HELD, &failed, 101, EVERY),
+        [Step::Check { app: "mine".into() }],
+        "a move that failed waits, and the app started again is watched"
+    );
+}
+
 /// An offer waiting, or said no to, moves nothing: the app stays kept
 /// where it is, and is copied each interval as before.
 #[test]
