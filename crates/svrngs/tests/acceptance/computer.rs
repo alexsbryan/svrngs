@@ -82,6 +82,18 @@ pub trait Os: Send + Sync {
     /// Why this computer can't bound a job's cores and memory, if it can't:
     /// on Linux, no cpu or memory controller handed to its manager.
     fn cannot_bound(&self) -> Option<String>;
+
+    /// What a job's environment adds so that the program named `program`,
+    /// and no other, reads its realtime clock moved by the offset `file`
+    /// holds (`+61`, `-3600`, in seconds), its monotonic clock untouched,
+    /// as a laptop's suspend moves only the first: on Linux, libfaketime.
+    /// Or why this computer can't.
+    fn clock_from(&self, file: &Path, program: &str) -> Result<Vec<(String, String)>, Unready>;
+
+    /// Whether the process `pid` reads its clock as [`Os::clock_from`]
+    /// moves it: a program built static loads no preload, and would read
+    /// the wall's.
+    fn clock_moves(&self, pid: u32) -> bool;
 }
 
 /// Why a scenario can't run here: on another system, could-not-judge
@@ -216,7 +228,23 @@ pub struct Computer {
     token: String,
     session: Vec<u8>,
     ports: std::sync::Mutex<std::ops::Range<u16>>,
+    /// What [`Computer::give_on`] keeps Give with beyond what an install
+    /// gives it: a scenario's seams, [`Computer::give_clock`] and
+    /// [`Computer::give_faults`].
+    seams: std::sync::Mutex<Seams>,
 }
+
+/// A scenario's seams into the Give a computer keeps: its realtime clock's
+/// offset from the wall's, in seconds, and the environment that moves it;
+/// the folder of the programs it runs through, faults planted there.
+#[derive(Default)]
+struct Seams {
+    clock: Option<(i64, Vec<(String, String)>)>,
+    faults: Option<PathBuf>,
+}
+
+/// Where a computer's seams keep their files, in its home.
+const SEAMS: &str = ".svrngs-gate";
 
 /// How often today's Give copies what it keeps into the group's folder, in
 /// seconds: its own `GIVE_TEST_EVERY` (apps/give/src/main.rs `run_keep`),
@@ -259,6 +287,7 @@ impl Computer {
             token: String::new(),
             session: Vec::new(),
             ports: std::sync::Mutex::new(first..first + BLOCK),
+            seams: Default::default(),
         };
         computer.answering().await;
         Ok(computer)
@@ -580,6 +609,22 @@ impl Computer {
         serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default()
     }
 
+    /// `podman <args>`, as this computer's person runs it: what it said.
+    pub fn podman(&self, args: &[&str]) -> Said {
+        let out = std::process::Command::new("podman")
+            .args(args)
+            .env_clear()
+            .envs(self.os.env())
+            .current_dir(&self.home)
+            .output()
+            .expect("podman runs");
+        Said {
+            code: out.status.code().unwrap_or(-1),
+            out: String::from_utf8_lossy(&out.stdout).into_owned(),
+            err: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }
+    }
+
     /// Those of [`Computer::containers`] running now.
     pub fn running(&self, image: &str) -> Vec<Value> {
         let all = self.containers(image);
@@ -728,18 +773,138 @@ impl Computer {
         // and without it could not run svrngs at all ("No such file or
         // directory", the second run of g_start_01).
         let path = self.os.env().into_iter().find(|(k, _)| k == "PATH");
-        let env = [
+        let mut path = path.map(|(_, v)| v).unwrap_or_default();
+        let seams = self.seams.lock().unwrap();
+        // The scenario's seams, where it asked for them: the folder of the
+        // programs Give runs through first on its PATH, and its clock.
+        if let Some(faults) = &seams.faults {
+            path = format!("{}:{path}", faults.join("bin").display());
+        }
+        let mut env = vec![
             (
                 "SVRNGS_DIR",
                 self.home.join(".svrngs").display().to_string(),
             ),
-            ("PATH", path.map(|(_, v)| v).unwrap_or_default()),
+            ("PATH", path),
             ("GIVE_TEST_EVERY", GIVE_EVERY.to_string()),
             ("RUST_LOG", "give=debug".to_string()),
         ];
+        let clock = seams.clock.iter().flat_map(|(_, env)| env);
+        env.extend(clock.map(|(k, v)| (k.as_str(), v.clone())));
         self.os
             .keeps("give", &run, &env, &self.home.join("give.log"))
             .unwrap_or_else(|why| panic!("Give on {}: {why}", self.name));
+    }
+
+    /// Give's realtime clock here read `offset` seconds from the wall's,
+    /// then moved only as the scenario moves it ([`Computer::give_clock_moved`]),
+    /// by an event and never a wait (can-831cdf60283f): Give's own minute,
+    /// its RETRY and EARLY, has no setting (apps/give/src/keep.rs). Only
+    /// Give's process, only its realtime clock, as a laptop's suspend
+    /// moves it; svrngs, podman and the app keep the wall's. Asked before
+    /// [`Computer::give_on`]; or why it can't be here, the scenario then
+    /// never-ran.
+    pub fn give_clock(&self, offset: i64) -> Result<(), Unready> {
+        let file = self.home.join(SEAMS).join("give-clock");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let env = self.os.clock_from(&file, "give")?;
+        clock_written(&file, offset);
+        self.seams.lock().unwrap().clock = Some((offset, env));
+        Ok(())
+    }
+
+    /// Give's realtime clock here moved on by `by` seconds, at once, as a
+    /// laptop's clock jumps when it wakes; Give reads it at its next look.
+    pub fn give_clock_moved(&self, by: i64) {
+        let mut seams = self.seams.lock().unwrap();
+        let (offset, _) = (seams.clock.as_mut())
+            .unwrap_or_else(|| panic!("{}'s Give clock was not asked for first", self.name));
+        *offset += by;
+        clock_written(&self.home.join(SEAMS).join("give-clock"), *offset);
+    }
+
+    /// Once Give runs here reading its clock as [`Computer::give_clock`]
+    /// sets it; else why not: a Give built static loads no preload, and
+    /// would read the wall's, so a scenario moving it would judge nothing.
+    pub async fn give_clock_taken(&self) -> Result<(), String> {
+        let what = format!("Give runs on {}", self.name);
+        let pid = until(&what, || async { self.os.job("give.service").pid }).await;
+        match self.os.clock_moves(pid) {
+            true => Ok(()),
+            false => Err(format!(
+                "Give on {} (pid {pid}) does not read the clock the scenario moves: built static, it loads no libfaketime; build it for the system's own C library",
+                self.name
+            )),
+        }
+    }
+
+    /// `podman` and `svrngs`, as Give runs them here, each a program in
+    /// the folder put first on Give's PATH that runs the real one, but for
+    /// a fault the scenario plants ([`Computer::fault`]): the smallest
+    /// seam at the OS's own boundary, since Give runs both by name
+    /// (svrngs-keeper's podman.rs `Podman::default`, give's lend.rs
+    /// `Svrngs::default`). Only Give's: the person's own tools, svrngs
+    /// included, run the real ones. Asked before [`Computer::give_on`].
+    pub fn give_faults(&self) {
+        let faults = self.home.join(SEAMS).join("faults");
+        std::fs::create_dir_all(faults.join("bin")).unwrap();
+        let podman = (self.os.env().into_iter())
+            .find(|(k, _)| k == "PATH")
+            .and_then(|(_, path)| {
+                std::env::split_paths(&path)
+                    .map(|dir| dir.join("podman"))
+                    .find(|p| p.is_file())
+            })
+            .expect("podman on this computer's PATH");
+        // As each fails: podman's own exit for its errors; svrngs's for a
+        // command it could not judge (refusal.rs `exit_code`), never 1,
+        // which Give reads as nothing lent by that name (keep.rs `halt`).
+        for (name, real, code) in [
+            ("podman", podman.as_path(), 125),
+            ("svrngs", &self.program, 3),
+        ] {
+            let fault = faults.join(name);
+            let script = format!(
+                "#!/bin/sh\n# {name} as Give runs it here, failing a command a scenario plants (acceptance computer.rs `fault`):\n# while {fault} names its leading words, it fails, saying so, and runs not.\nif [ -s '{fault}' ]; then\n  words=$(head -n 1 '{fault}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) echo \"Error: $words: a fault the scenario planted\" >&2; exit {code} ;;\n  esac\nfi\nexec '{real}' \"$@\"\n",
+                fault = fault.display(),
+                real = real.display(),
+            );
+            let at = faults.join("bin").join(name);
+            std::fs::write(&at, script).unwrap();
+            set_mode(&at, 0o755);
+        }
+        self.seams.lock().unwrap().faults = Some(faults);
+    }
+
+    /// `program` (`podman`, `svrngs`), as Give runs it here, failing each
+    /// command that begins with `words` from now on; with none, the fault
+    /// cleared. Seen by Give's next call.
+    pub fn fault(&self, program: &str, words: Option<&str>) {
+        let faults = self.faults();
+        let at = faults.join(program);
+        match words {
+            Some(words) => {
+                let next = faults.join(format!(".{program}"));
+                std::fs::write(&next, format!("{words}\n")).unwrap();
+                std::fs::rename(&next, &at).unwrap();
+            }
+            None => {
+                let _ = std::fs::remove_file(&at);
+            }
+        }
+    }
+
+    fn faults(&self) -> PathBuf {
+        let seams = self.seams.lock().unwrap();
+        (seams.faults.clone())
+            .unwrap_or_else(|| panic!("{}'s Give faults were not asked for first", self.name))
+    }
+
+    /// The lines of what Give said here (its words to its person, and its
+    /// traces) holding `text`: a person reads them in their journal.
+    pub fn give_said(&self, text: &str) -> usize {
+        let log = std::fs::read_to_string(self.home.join("give.log")).unwrap_or_default();
+        log.lines().filter(|l| l.contains(text)).count()
     }
 
     /// Give brought to the group `name` from here, with `card` on its
@@ -935,6 +1100,14 @@ fn past_header(out: &[u8]) -> String {
         .map(|l| format!("{l}\n"))
         .collect();
     said.strip_prefix(&first).unwrap_or(&said).to_string()
+}
+
+/// The offset `offset`, in seconds, as libfaketime reads one (`+61`,
+/// `-3600`), written whole, so a read never meets half of it.
+fn clock_written(file: &Path, offset: i64) {
+    let next = file.with_extension("next");
+    std::fs::write(&next, format!("{offset:+}\n")).unwrap();
+    std::fs::rename(&next, file).unwrap();
 }
 
 /// `from` at `to`, linked where both are on one disk, else copied: each

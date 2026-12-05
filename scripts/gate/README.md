@@ -66,6 +66,12 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   `/usr/lib/svrngs-gate/standin.ref`, for a card to pin. Its pods start:
   catatonit is there, the pause program podman builds a pod's infra
   image from.
+- **Give's clock, moved.** libfaketime is there, so a scenario moves the
+  realtime clock of Give's process alone, as a suspend moves a laptop's,
+  by writing an offset to a file in the computer's home
+  (`.svrngs-gate/give-clock`): Give's minute, its RETRY and EARLY, has no
+  setting, and no scenario waits one out. A Give built static loads no
+  preload, and such a scenario says never-ran.
 - **Linger.** The gate has no logind, so `/usr/local/bin/loginctl` stands
   in: `show-user`, `enable-linger` and `disable-linger` for `gate`, its
   linger the file `$HOME/.svrngs-gate/linger`, and refused, as a distro's

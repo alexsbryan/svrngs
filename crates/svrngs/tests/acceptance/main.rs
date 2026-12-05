@@ -65,7 +65,7 @@ mod give_take;
 mod give_stop;
 // Give: crash, reboot, shutdown (§2.14).
 mod give_crash;
-// Give: what turns on its own minute, and its upgrade: never-ran (§2.6-2.14).
+// Give: what turns on its own minute, its faults, and its upgrade (§2.6-2.14).
 mod give_clock;
 
 /// svrngs itself, as each computer's login runs it ([`as_main::main`]).

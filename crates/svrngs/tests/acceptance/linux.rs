@@ -400,13 +400,21 @@ impl Os for Linux {
     ) -> Result<(), String> {
         // As web/install.sh `keep` writes Give's (its run, hold and
         // Restart=on-failure), with its words where a scenario's reader
-        // finds them.
+        // finds them. KillMode=process stands in for podman's own scopes:
+        // on a computer, podman's systemd cgroup manager puts each
+        // container's conmon in a scope of its own, outside the unit that
+        // ran podman; here (cgroupfs, [`Linux::pods_down`]) conmon stays in
+        // give.service, so the unit's end killed it, and with it the pod
+        // Give keeps: a killed Give, started again, found its stand-in
+        // exited 0 a second before (conmon's cgroup
+        // `.../app.slice/give.service`, the stand-in's its own, in the
+        // first runs of g_stop_03).
         let env: String = env
             .iter()
             .map(|(k, v)| format!("Environment={k}={v}\n"))
             .collect();
         let unit = format!(
-            "[Unit]\nDescription={name}\n[Service]\nExecStart={}\n{env}Restart=on-failure\nTimeoutStopSec=infinity\nStandardOutput=append:{}\nStandardError=inherit\n[Install]\nWantedBy=default.target\n",
+            "[Unit]\nDescription={name}\n[Service]\nExecStart={}\n{env}Restart=on-failure\nKillMode=process\nTimeoutStopSec=infinity\nStandardOutput=append:{}\nStandardError=inherit\n[Install]\nWantedBy=default.target\n",
             run.join(" "),
             log.display()
         );
@@ -477,6 +485,43 @@ impl Os for Linux {
                 missing.join(" or ")
             )
         })
+    }
+
+    fn clock_from(&self, file: &Path, program: &str) -> Result<Vec<(String, String)>, Unready> {
+        // libfaketime's thread-safe build, the gate image's (Containerfile),
+        // wherever the system's multiarch folder puts it.
+        let lib = std::fs::read_dir("/usr/lib")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path().join("faketime/libfaketimeMT.so.1"))
+            .find(|p| p.is_file())
+            .ok_or_else(|| {
+                Unready::NeverRan(
+                    "no libfaketime here to move Give's realtime clock, whose RETRY and EARLY have no setting: rebuild svrngs-gate from scripts/gate/Containerfile".into(),
+                )
+            })?;
+        // Its offset read from `file` at each look, no cache; the monotonic
+        // clock left alone, as a suspend leaves it; and only `program`
+        // faked, so the svrngs and podman it runs keep the wall's: under
+        // these, noble's 0.9.10 moved a `give`'s time() by the file's +90
+        // and left Python's time.monotonic() and a program of another
+        // name at the wall's (a probe in the arm64 gate image, 2026-12-04).
+        Ok([
+            ("LD_PRELOAD", lib.display().to_string()),
+            ("FAKETIME_TIMESTAMP_FILE", file.display().to_string()),
+            ("FAKETIME_NO_CACHE", "1".into()),
+            ("FAKETIME_DONT_FAKE_MONOTONIC", "1".into()),
+            ("FAKETIME_ONLY_CMDS", program.into()),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect())
+    }
+
+    fn clock_moves(&self, pid: u32) -> bool {
+        let maps = std::fs::read_to_string(format!("/proc/{pid}/maps")).unwrap_or_default();
+        maps.contains("libfaketime")
     }
 
     fn stop_for_good(&self, name: &str) {
