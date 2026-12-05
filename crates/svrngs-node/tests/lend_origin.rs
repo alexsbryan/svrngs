@@ -1693,8 +1693,8 @@ fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {
 /// as it changes on the lender's** (events.rs): Alex lists the group's
 /// lends, as the home page does, and opens Sam's pad twice; Sam's approval
 /// taken away, Alex is refused twice. Alex's computer keeps one opening
-/// and one refusal, its kind, naming Sam and the pad, which
-/// `GET /v1/events?lend=pad` answers there; Sam's keeps pad open, then
+/// and one refusal, its kind, naming Sam and the pad, by which
+/// `GET /v1/events?lend=pad` finds them there; Sam's keeps pad open, then
 /// held, unapproved, each once, after what its door judged as Alex listed
 /// it, and the write (kept as it is made, so beside the door's, kept by
 /// its own thread, in either order).
@@ -1728,22 +1728,21 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
         let (head, _) = asked_on(on, &host, get).await;
         assert!(head.starts_with("HTTP/1.1 502"), "{head}");
     }
-    let (_, asked) = ask_on(api, &at, &as_you("/v1/events?lend=pad")).await;
     drop((alex, sam));
     let alexs = kept(alex_dir.path());
     let borrowed = |state| ("borrowed".to_string(), "pad".to_string(), state);
     let refused = serde_json::json!({ "refused": "away" });
     assert_eq!(alexs, [borrowed("opened".into()), borrowed(refused)]);
-    let asked: serde_json::Value = serde_json::from_str(&asked).unwrap();
-    let found = asked["events"].as_array().unwrap().iter();
-    let found: Vec<_> = found.filter(|e| e["event"] != "start").collect();
-    assert_eq!(found.len(), 2, "{asked:#}");
-    assert!(
-        found
-            .iter()
-            .all(|e| e["lender"] == "sam" && e["label"] == label.as_str()),
-        "{asked:#}"
-    );
+    // Read from the file once Alex's node is gone, its count's thread
+    // joined: asked over HTTP while it runs, the thread may not have kept
+    // the refusal yet. `?lend=`'s filter is events/tests.rs's.
+    let text = std::fs::read_to_string(alex_dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let lines = text
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
+    let found: Vec<_> = lines.filter(|e| e["event"] == "borrowed").collect();
+    let whose = |e: &serde_json::Value| e["lender"] == "sam" && e["label"] == label.as_str();
+    assert!(found.len() == 2 && found.iter().all(whose), "{found:#?}");
     let held = serde_json::json!({ "held": "unapproved" });
     let verdict = |state| ("verdict".to_string(), "pad".to_string(), state);
     let (verdicts, written): (Vec<_>, Vec<_>) =
