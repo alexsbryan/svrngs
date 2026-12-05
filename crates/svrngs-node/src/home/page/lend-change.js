@@ -172,8 +172,9 @@ export const CHANGE = (lend, home) => ({
         if (typeof answer?.confirm === 'string') return { type: 'ask', words: answer.confirm, to };
         if (to !== 'stop') return again(home, changed('the groups read again'))(answer);
         // Stopped, its page has nothing left to show: HOME opens This
-        // computer, which says so once (home-page.js `SAID`, `?stopped=`).
-        home({ type: 'again', q: { view: 'computer', stopped: lend } });
+        // computer, which says so once (home-page.js `SAID`, `?unlent=`;
+        // `?stopped` is Remove access's answer, home.rs `reaching`).
+        home({ type: 'again', q: { view: 'computer', unlent: lend } });
         return changed('stopped, This computer opened')(answer);
       }),
     // Keep sharing it: what answers now approved only as it was listed, by
