@@ -735,9 +735,12 @@ async fn lends(
 /// so a port that drops [`answering`]'s dial holds the list one
 /// [`ANSWER_WAIT`], not one per lend (surface.rs
 /// `a_lent_page_is_not_held_by_a_computer_that_never_answers`). Its
-/// `lender`'s own list says why one is held and what answers on its port,
-/// to approve; any other asker's, a member's or a page's, says neither: it
-/// is told whether it answers, and refused at the door while it is held.
+/// `lender`'s own list says what answers on a held one's port, to approve;
+/// every asker's, a member's or a page's too, says whether it answers, why
+/// it is held and when the door first judged it so ([`Offered::closed`]),
+/// and the release this computer runs, so a friend can tell closed from
+/// not running.
+/// What names this computer's programs, keys and holds is its lender's alone.
 pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, Response> {
     let declared = lend::all(&door.data_dir).map_err(|e| {
         tracing::warn!(target: "door", error = %e, "door: lends — the declarations cannot be read");
@@ -782,6 +785,11 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             }
             _ => (None, None, None),
         };
+        let first_judged = match held {
+            Some(_) => door.using.1.first_judged_held(lend.name.clone()).await,
+            None => None,
+        };
+        let closed = held.map(|held| lend::Closed { held, first_judged });
         let held_by_lender = mine::listed(door, &lend);
         let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
         let (group, groups, raw) = match lend.source {
@@ -805,6 +813,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             for_programs: lend.terms.for_programs,
             answering,
             held: held.filter(|_| lender),
+            closed,
+            version: Some(crate::api::build()),
             answers,
             unread,
             token,

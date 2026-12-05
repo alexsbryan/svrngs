@@ -27,6 +27,7 @@ enum Ask {
     Ended(String, u64, u64, bool),
     Read(oneshot::Sender<Result<Snapshot, String>>),
     Changed(events::Event),
+    FirstJudgedHeld(crate::lend::LendName, oneshot::Sender<Option<i64>>),
     /// Its owner's end ([`Ended`]): what was asked before it is written,
     /// then the file is closed and the thread ends.
     Stop,
@@ -94,6 +95,10 @@ impl Usage {
                     }
                     continue;
                 }
+                if let Ask::FirstJudgedHeld(lend, reply) = ask {
+                    let _ = reply.send(last.first_judged_held(&lend));
+                    continue;
+                }
                 if let Ask::Read(reply) = ask {
                     let read = |db| snapshot(db).map_err(|e| e.to_string());
                     let _ = reply.send(db.as_ref().map_err(Clone::clone).and_then(read));
@@ -110,7 +115,9 @@ impl Usage {
                         "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
                         params![lend, received, out, error],
                     ),
-                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) => unreachable!(),
+                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) | Ask::FirstJudgedHeld(..) => {
+                        unreachable!()
+                    }
                 };
                 if let Err(e) = write {
                     tracing::warn!(target: "usage", error = %e, "usage: the local count failed; usage is unreadable until this computer restarts");
@@ -147,6 +154,14 @@ impl Usage {
     /// `event`, a lend's state, kept where it changed.
     pub(super) fn changed(&self, event: events::Event) {
         let _ = self.0.send(Ask::Changed(event));
+    }
+
+    /// When the door first judged `lend`, its own, held as it is
+    /// ([`Last::first_judged_held`]).
+    pub(super) async fn first_judged_held(&self, lend: crate::lend::LendName) -> Option<i64> {
+        let (reply, read) = oneshot::channel();
+        self.0.send(Ask::FirstJudgedHeld(lend, reply)).ok()?;
+        read.await.ok().flatten()
     }
 
     pub(super) async fn read(&self) -> Result<Snapshot, String> {

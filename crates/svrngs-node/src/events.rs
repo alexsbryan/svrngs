@@ -204,7 +204,12 @@ struct Kept<'a> {
 /// measures, a file another made [`OLD`] meanwhile.
 pub fn keep(dir: &Path, event: &Event) {
     let at = crate::door::unix_now();
-    let line = serde_json::to_string(&Kept { at, event }).expect("an event is plain data") + "\n";
+    written(dir, &Kept { at, event });
+}
+
+fn written(dir: &Path, kept: &Kept) {
+    let event = kept.event;
+    let line = serde_json::to_string(kept).expect("an event is plain data") + "\n";
     let opened = |name| {
         std::fs::OpenOptions::new()
             .create(true)
@@ -229,9 +234,9 @@ pub fn keep(dir: &Path, event: &Event) {
 
 /// The last state kept of each lend, read from what is kept as it starts,
 /// so a [`Event::Verdict`] or [`Event::Borrowed`] is kept once, as it
-/// changes, never for each request.
+/// changes, never for each request; each with the time it became so.
 #[derive(Default)]
-pub(crate) struct Last(BTreeMap<String, serde_json::Value>);
+pub(crate) struct Last(BTreeMap<String, (serde_json::Value, Option<i64>)>);
 
 impl Last {
     pub(crate) fn read(dir: &Path) -> Self {
@@ -245,23 +250,46 @@ impl Last {
     /// Whether `event` changes its lend's last state, which it becomes;
     /// an event with no state changes nothing.
     fn changed(&mut self, event: &serde_json::Value) -> bool {
-        // A friend's lend by its label, which its name may be kept without.
-        let lend = event.get("label").unwrap_or(&event["lend"]).as_str();
-        let (Some(state), Some(lend)) = (event.get("state"), lend) else {
+        let (Some(state), Some(whose)) = (event.get("state"), whose(event)) else {
             return false;
         };
-        let whose = format!("{} {} {lend}", event["event"], event["key"]);
-        self.0.insert(whose, state.clone()).as_ref() != Some(state)
+        let changed = self.0.get(&whose).is_none_or(|(had, _)| had != state);
+        if changed {
+            self.0.insert(whose, (state.clone(), event["at"].as_i64()));
+        }
+        changed
     }
 
     /// `event` kept in `dir` when it changes its lend's last state.
     pub(crate) fn keep(&mut self, dir: &Path, event: Event) {
-        let changed = self.changed(&serde_json::json!(event));
+        let kept = Kept {
+            at: crate::door::unix_now(),
+            event: &event,
+        };
+        let changed = self.changed(&serde_json::json!(kept));
         tracing::debug!(target: "events", changed, ?event, "events: a lend's state, kept only where it changed");
         if changed {
-            keep(dir, &event);
+            written(dir, &kept);
         }
     }
+
+    /// When the door first judged `lend`, its own, held as it is now, by
+    /// its last verdict kept: the door judges a lend only as it is listed
+    /// or asked, so this can be long after it became so. None while it is
+    /// not held, or where no time was kept.
+    pub(crate) fn first_judged_held(&self, lend: &LendName) -> Option<i64> {
+        let verdict = serde_json::json!({ "event": "verdict", "lend": lend });
+        let (state, at) = self.0.get(&whose(&verdict)?)?;
+        tracing::debug!(target: "events", %lend, ?state, at, "events: when the door first judged a lend of its own held as it is, by its last verdict");
+        state.get("held").and(*at)
+    }
+}
+
+/// Whose state `event` is: its kind, its lender's key, and its lend, a
+/// friend's by its label, which its name may be kept without.
+fn whose(event: &serde_json::Value) -> Option<String> {
+    let lend = event.get("label").unwrap_or(&event["lend"]).as_str()?;
+    Some(format!("{} {} {lend}", event["event"], event["key"]))
 }
 
 /// What is kept in `dir`, oldest first, and how many lines could not be

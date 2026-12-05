@@ -1212,7 +1212,13 @@ lender's person and key, its name, kind, limit, how many use it, the upload
 its lender declares (`upload_bps`, `null` when none), whether its program
 took a connection on its lender's computer as it was listed (`answering`,
 absent for a carried app, a UDP port, or an svrngs from before; the pages
-say "Not running now."), and its `origin`,
+say "Not running now."), why its lender's door holds it and when that
+door first judged it so, which it does only as the lend is listed or
+asked (`closed`, `{"held": "unapproved", "first_judged": <unix>}`, absent
+while it opens;
+a field of its own, as an svrngs before V1.14.0 fails a whole list on a
+`held` it doesn't know), the release its lender's computer runs
+(`version`), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
 (`crates/svrngs-node/src/surface.rs`). `GET

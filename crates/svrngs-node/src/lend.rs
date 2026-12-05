@@ -743,9 +743,20 @@ pub struct Offered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answering: Option<bool>,
     /// Why nobody can open it (SHARE_BINDING §5.2, §5.5), its lender's own
-    /// list says: absent when nothing holds it. A member is told none.
+    /// list says: absent when nothing holds it. A member is told
+    /// [`Offered::closed`] in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Hold>,
+    /// Why nobody can open it, and when its lender's door first judged it
+    /// so, in every list, a member's too: absent when nothing holds it. A field of its own, not `held`,
+    /// which an svrngs from before `changed` (V1.14.0) reads, and fails a
+    /// whole list on a hold it doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed: Option<Closed>,
+    /// The release of svrngs its lender's computer runs, as `svrngs
+    /// version` says it; absent from an svrngs from before this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// What answers on its port now, as its lender approves it
     /// (SHARE_BINDING §5.4): in its lender's own list alone, never a
     /// member's; absent where it isn't read, and where it couldn't be
@@ -779,6 +790,18 @@ pub struct Offered {
     /// before it is pressed: in its lender's own list alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Held>,
+}
+
+/// Why nobody can open a lend, and when its lender's door first judged it
+/// so ([`Offered::closed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Closed {
+    pub held: Hold,
+    /// When its lender's door first judged it held so, as that computer
+    /// kept it ([`crate::events`]): the door judges a lend as it is listed
+    /// or asked, so this can be long after it became so, never before.
+    /// `null` where it kept none.
+    pub first_judged: Option<i64>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).

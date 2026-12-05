@@ -526,6 +526,8 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         sends: Vec::new(),
         answering: None,
         held: None,
+        closed: None,
+        version: None,
         answers: None,
         unread: None,
     };

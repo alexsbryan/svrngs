@@ -897,11 +897,14 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
 /// since each TCP connection is judged alone, and carried again once she
 /// approves again. A lend from V1.12.2, its program kept as then, is held
 /// until she approves, in words that say so, and nothing is recorded from
-/// its traffic. A member's listing says neither why a lend is held nor what
-/// answers. Planted, each watched failing: the held connection carried
-/// anyway (200, the service asked); the old `Record` arm put back (the
-/// V1.12.2 lend carried, and its approval recorded); a TCP share held in its
-/// file (the approved socket back alone refused).
+/// its traffic. A member's listing says why a lend is held, when ada's
+/// door first judged it so, and ada's release (`closed`, `version`), and nothing only its lender reads:
+/// what answers, its token, keys, holds. Planted, each watched failing: the
+/// held connection carried anyway (200, the service asked); the old
+/// `Record` arm put back (the V1.12.2 lend carried, and its approval
+/// recorded); a TCP share held in its file (the approved socket back alone
+/// refused); `held` sent to a member (`held.filter(|_| lender)` dropped);
+/// `closed` given no `first_judged` (the kept verdict's time not read back).
 #[tokio::test]
 async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     answer_at_a();
@@ -989,6 +992,35 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
         told.contains(&("old", none.clone(), none.clone())),
         "{lends:#}"
     );
+    // Its health, a member's to read: why it is held, when the door first
+    // judged it so, and the release ada's computer runs.
+    let each = lends["lends"].as_array().unwrap();
+    let named = |n: &str| each.iter().find(|l| l["name"] == n).unwrap().clone();
+    let (old, shelf) = (named("old"), named("shelf"));
+    assert_eq!(old["closed"]["held"], "unapproved", "{old:#}");
+    assert!(
+        old["closed"]["first_judged"]
+            .as_i64()
+            .is_some_and(|s| s > 0),
+        "{old:#}"
+    );
+    assert_eq!(old["version"], svrngs_node::api::build());
+    assert_eq!(
+        (shelf.get("closed"), &shelf["version"]),
+        (None, &old["version"])
+    );
+    for lenders in [
+        "held", "answers", "unread", "token", "trusts", "mine", "holds",
+    ] {
+        assert!(
+            each.iter().all(|l| l.get(lenders).is_none()),
+            "{lenders}: {lends:#}"
+        );
+    }
+    // A friend's computer reads it, and passes it on whole.
+    let read: Vec<svrngs_node::lend::Offered> =
+        serde_json::from_value(lends["lends"].clone()).unwrap();
+    assert_eq!(serde_json::json!(read), lends["lends"]);
 }
 
 /// The socket `id` alone on a share's port, made in `cgroup`, which took
