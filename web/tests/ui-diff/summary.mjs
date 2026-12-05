@@ -126,6 +126,9 @@ export function summarize({ scale, before, after }) {
   const json = {
     scale,
     views: VIEWS,
+    // Each a11y field's words, so a reader of the data says a regression as
+    // summary.md does (scripts/pr_report.py).
+    a11y: Object.fromEntries(A11Y),
     before: { ref: before.ref, name: before.name, counts: before.counts },
     after: { ref: after.ref, name: after.name, counts: after.counts },
     regressions,
