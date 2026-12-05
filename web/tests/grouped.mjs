@@ -420,7 +420,7 @@ try {
     `Your home page, the same address each time svrngs starts: ${origin}/`,
   );
   for (const [view, names] of Object.entries({
-    computer: ['acts', 'running', 'lent'],
+    computer: ['acts', 'lent'],
     open: ['open'],
     join: ['join'],
     make: ['make'],
