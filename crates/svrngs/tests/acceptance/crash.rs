@@ -1,13 +1,8 @@
 //! Keep: crash, restart, svrngs gone (catalog §2.4): the OS starts a kept
 //! program again, and svrngs's own life never touches it.
 
-use crate::computer::{fetch, linux_judges, until, Computer, Job, World};
+use crate::computer::{fetch, until, Computer, Job, World};
 use crate::keep::{keep_it_running, kept, kept_words, row};
-
-/// Why a program that keeps crashing is left stopped on Linux alone:
-/// launchd starts an agent kept alive again with no limit (catalog
-/// K-CRASH-03, a platform difference).
-const NO_LIMIT: &str = "a Mac's launchd starts a crashing agent again with no limit (K-CRASH-03): systemd's StartLimitBurst is Linux's";
 
 /// K-CRASH-01 — killed, it comes back by itself: its job runs again, a new
 /// run of it, started again once more, and its row still says svrngs runs it.
@@ -65,11 +60,14 @@ async fn keeps_crashing(ana: &Computer, port: u16) -> Job {
 /// K-CRASH-02 — a program that keeps crashing is left stopped: the OS
 /// starts it again up to its job's limit, then leaves it failed, nothing
 /// on its port (its row's words are [`k_crash_02_words`]).
+/// A program that keeps crashing is left stopped on Linux alone: launchd
+/// starts an agent kept alive again with no limit (catalog K-CRASH-03).
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd starts a crashing agent again with no limit (K-CRASH-03), and systemd's StartLimitBurst is Linux's"
+)]
 async fn k_crash_02_world() {
-    if !linux_judges("k_crash_02_world", NO_LIMIT) {
-        return;
-    }
     let world = World::new("k_crash_02_world");
     let Some(ana) = world.computer("ana").await else {
         return;
@@ -94,11 +92,15 @@ async fn k_crash_02_world() {
 /// K-CRASH-02 — a program left stopped for crashing says so on its row,
 /// and offers Start.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: the row says pad keeps stopping only where systemd's Result is start-limit-hit, and systemd 255 leaves a crash loop failed with Result exit-code, so it says svrngs couldn't verify it (crates/svrngs-node/src/plan/words.rs:95, :122)"]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd starts a crashing agent again with no limit (K-CRASH-03), and systemd's StartLimitBurst is Linux's"
+)]
+#[cfg_attr(
+    target_os = "linux",
+    ignore = "known failure: the row says pad keeps stopping only where systemd's Result is start-limit-hit, and systemd 255 leaves a crash loop failed with Result exit-code, so it says svrngs couldn't verify it (crates/svrngs-node/src/plan/words.rs:95, :122)"
+)]
 async fn k_crash_02_words() {
-    if !linux_judges("k_crash_02_words", NO_LIMIT) {
-        return;
-    }
     let world = World::new("k_crash_02_words");
     let Some(ana) = world.computer("ana").await else {
         return;

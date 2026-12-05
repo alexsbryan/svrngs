@@ -4,8 +4,9 @@
 
 1. Every `#[ignore]` in a tracked .rs file, on every system or on one,
    gives a reason that opens as a row of `WHY` does, and its rule holds:
-   `WHY` is the one closed set of why a test is ignored. A reason opening with none of them, and one that
-   says "by hand", is refused, since a test nothing runs fails unseen.
+   `WHY` is the one closed set of why a test is ignored. A reason opening
+   with none of them, and one that says "by hand", is refused, since a
+   test nothing runs fails unseen.
 2. Every Cargo.toml and package.json, but under a vendor/ or node_modules/,
    is a member of the workspace or in a folder a step of scripts/check.sh
    names, in its command or a file the command runs, which builds it: a
@@ -24,8 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from touched import STEP  # noqa: E402  a step of check.sh, as the touched tier reads it
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
-# An ignore on one system alone, `#[cfg_attr(target_os = "macos", ignore = ..)]`, is one too.
-IGNORE = re.compile(r'^[ \t]*#\[(?:cfg_attr\((?:[^,()"]|\((?:[^()]|\([^()]*\))*\)|"[^"]*")*,\s*)?ignore(?:\s*=\s*"((?:\\.|[^"\\])*)")?(?:,?\s*\))?\]', re.M)
+# An ignore on one system alone, `#[cfg_attr(target_os = "macos", ignore = ..)]`, is one too,
+# its condition kept (`cond`).
+IGNORE = re.compile(r'^[ \t]*#\[(?:cfg_attr\((?P<cond>(?:[^,()"]|\((?:[^()]|\([^()]*\))*\)|"[^"]*")*),\s*)?'
+                    r'ignore(?:\s*=\s*"(?P<reason>(?:\\.|[^"\\])*)")?(?:,?\s*\))?\]', re.M)
 FIX = "give it a reason that opens as a row of WHY in scripts/reach.py does"
 
 
@@ -48,11 +51,12 @@ class Tree:
         self.skipped = {t.fn for t in self.tests}
 
     def ignored(self):
-        Test = collections.namedtuple("Test", "file line fn reason mods")
+        Test = collections.namedtuple("Test", "file line fn reason mods cond")
         for f, text in self.rust.items():
             for m in IGNORE.finditer(text):
                 fn = re.compile(r"\bfn (\w+)").search(text, m.end())
-                yield Test(f, text.count("\n", 0, m.start()) + 1, fn[1], m[1], re.findall(r"^\s*mod (\w+) \{", text[:m.start()], re.M)[-1:])
+                yield Test(f, text.count("\n", 0, m.start()) + 1, fn[1], m["reason"], re.findall(r"^\s*mod (\w+) \{", text[:m.start()], re.M)[-1:],
+                           re.sub(r"\s", "", m["cond"] or ""))
 
     def crate(self, test):
         """The Rust sources of the crate a test is in."""
@@ -93,12 +97,24 @@ def beside(tree, test):
         return "the test it is beside, named in backticks, is no test of its crate the gate runs: name that test, or another row of WHY"
 
 
-def known(tree, test):
+def unrowed(test):
     seams = ROOT / "docs/seams.tsv"
     rows = [r.split("\t") for r in seams.read_text().splitlines()] if seams.is_file() else []
     if not any(r[0].split(" (")[0].split("::")[-1] == test.fn and r[2:3] == ["ignored"] for r in rows):
         return 'no row of docs/seams.tsv names it `ignored`: add its row (docs/CHECKS.md, "A known failure")'
+
+
+def known(tree, test):
+    if (no := unrowed(test)):
+        return no
     print(f"known failure  {test.file}:{test.line}: {test.fn}, said here until its fix drops the mark")
+
+
+def linux_s(tree, test):
+    """A claim of Linux's own, ignored elsewhere alone: Linux's steps run it."""
+    if test.cond != 'not(target_os="linux")':
+        return 'a Linux claim is ignored off Linux alone: #[cfg_attr(not(target_os = "linux"), ignore = "a Linux claim: ...")]'
+    return unrowed(test)
 
 
 # Why a test is ignored, by how its reason opens, and the rule that holds
@@ -112,6 +128,7 @@ WHY = {
     "an instrument": lambda tree, test: None,
     "fixture generator": lambda tree, test: None,
     "known failure": known,
+    "a Linux claim": linux_s,
 }
 
 

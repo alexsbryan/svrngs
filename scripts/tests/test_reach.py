@@ -145,6 +145,18 @@ class Reach(unittest.TestCase):
         unknown = failing.replace("known failure", "watched")
         self.assertIn('"watched: a Mac\'s words" opens as no row of WHY', reached(tree(**{"crates/a/tests/t.rs": unknown}))[1][0])
 
+    def test_a_linux_claim_holds_only_ignored_off_linux_alone_with_its_row(self):
+        claim = TESTS + '\n#[test]\n#[cfg_attr(\n    not(target_os = "linux"),\n    ignore = "a Linux claim: systemd\'s"\n)]\nfn bounds() {}\n'
+        row = "t::bounds (off Linux)\tX\tignored\tstate\tits claim\tstays\tnone\n"
+        self.assertIn("bounds: no row of docs/seams.tsv names it `ignored`", reached(tree(**{"crates/a/tests/t.rs": claim}))[1][0])
+        self.assertEqual(reached(tree(**{"crates/a/tests/t.rs": claim, "docs/seams.tsv": row})), (0, []))
+        # Ignored everywhere, or on Linux, nothing runs it: refused.
+        for cond in ('#[ignore = "a Linux claim: systemd\'s"]', '#[cfg_attr(target_os = "linux", ignore = "a Linux claim: systemd\'s")]'):
+            wrong = TESTS + f'\n#[test]\n{cond}\nfn bounds() {{}}\n'
+            status, broken = reached(tree(**{"crates/a/tests/t.rs": wrong, "docs/seams.tsv": row}))
+            self.assertEqual(status, 1, cond)
+            self.assertIn("a Linux claim is ignored off Linux alone", broken[0])
+
 
 if __name__ == "__main__":
     unittest.main()

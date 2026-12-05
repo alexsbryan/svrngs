@@ -8,15 +8,11 @@ use serde_json::{json, Value};
 use crate::computer::{Computer, Job, World};
 use crate::keep::{kept, row, words};
 
-/// The computer `name`, where it can bound a job; or none, said never-ran.
-/// A Mac bounds no program's cores or memory (svrngs-keeper rules.rs
-/// `Under::Agent`), so these are Linux's; a Mac's is K-RULE-09.
-async fn bounding(world: &World, scenario: &str, name: &str) -> Option<Computer> {
-    let why = "a Mac's launchd bounds no program's cores or memory: K-RULE-09 is a Mac's";
-    if !crate::computer::linux_judges(scenario, why) {
-        return None;
-    }
-    let at = world.computer(name).await?;
+/// Ana's computer, where it can bound a job; or none, said never-ran.
+/// A Mac bounds no program's cores or memory, so each scenario using this
+/// is ignored off Linux by its own attribute.
+async fn bounding(world: &World, scenario: &str) -> Option<Computer> {
+    let at = world.computer("ana").await?;
     match at.cannot_bound() {
         None => Some(at),
         Some(why) => {
@@ -40,9 +36,13 @@ fn said<'a>(job: &'a Job, key: &str) -> &'a str {
 /// its job is in a slice weighed at 1 for CPU and IO, first to go when
 /// memory runs short.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd bounds no program's cores or memory (svrngs-keeper rules.rs `Under::Agent`); a Mac's is K-RULE-09"
+)]
 async fn k_rule_01_with_nothing_set_it_steps_back() {
     let world = World::new("k_rule_01");
-    let Some(ana) = bounding(&world, "k_rule_01", "ana").await else {
+    let Some(ana) = bounding(&world, "k_rule_01").await else {
         return;
     };
     let job = kept(&ana, "pad", ana.port()).await;
@@ -64,9 +64,13 @@ async fn k_rule_01_with_nothing_set_it_steps_back() {
 /// from the page and from `svrngs rules`: its job's quota and memory
 /// bound, no swap, the same run; the answer says it took them as it runs.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd bounds no program's cores or memory (svrngs-keeper rules.rs `Under::Agent`); a Mac's is K-RULE-09"
+)]
 async fn k_rule_02_cores_and_memory_reach_it_as_it_runs() {
     let world = World::new("k_rule_02");
-    let Some(ana) = bounding(&world, "k_rule_02", "ana").await else {
+    let Some(ana) = bounding(&world, "k_rule_02").await else {
         return;
     };
     let port = ana.port();
@@ -117,9 +121,13 @@ async fn k_rule_02_cores_and_memory_reach_it_as_it_runs() {
 /// K-RULE-06 — the same rules again change nothing: its job's file and run
 /// as they were, and the answer says nothing changed.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd bounds no program's cores or memory (svrngs-keeper rules.rs `Under::Agent`); a Mac's is K-RULE-09"
+)]
 async fn k_rule_06_the_same_rules_again_change_nothing() {
     let world = World::new("k_rule_06");
-    let Some(ana) = bounding(&world, "k_rule_06", "ana").await else {
+    let Some(ana) = bounding(&world, "k_rule_06").await else {
         return;
     };
     let was = kept(&ana, "pad", ana.port()).await;
@@ -142,9 +150,13 @@ async fn k_rule_06_the_same_rules_again_change_nothing() {
 /// that is none, and no cores, each refused in words, its job's bounds and
 /// run unchanged.
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Linux claim: a Mac's launchd bounds no program's cores or memory (svrngs-keeper rules.rs `Under::Agent`); a Mac's is K-RULE-09"
+)]
 async fn k_rule_12_a_refused_rule_changes_nothing() {
     let world = World::new("k_rule_12");
-    let Some(ana) = bounding(&world, "k_rule_12", "ana").await else {
+    let Some(ana) = bounding(&world, "k_rule_12").await else {
         return;
     };
     let was = kept(&ana, "pad", ana.port()).await;
