@@ -34,25 +34,22 @@ struct Program(OsString);
 
 impl Runs for Program {
     fn run(&self, args: &[&str]) -> Result<(Option<i32>, String), LendError> {
-        let program = self.0.to_string_lossy().to_string();
+        let spawn = |e: std::io::Error| LendError::Spawn {
+            program: self.0.to_string_lossy().to_string(),
+            why: e.to_string(),
+        };
         let mut child = (Command::new(&self.0).args(args))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| LendError::Spawn {
-                program: program.clone(),
-                why: e.to_string(),
-            })?;
+            .map_err(spawn)?;
         // `share` asks for the password a service takes, if any: an app give
         // keeps takes none from svrngs, so the answer is an empty line.
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(b"\n");
         }
-        let out = child.wait_with_output().map_err(|e| LendError::Spawn {
-            program,
-            why: e.to_string(),
-        })?;
+        let out = child.wait_with_output().map_err(spawn)?;
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
