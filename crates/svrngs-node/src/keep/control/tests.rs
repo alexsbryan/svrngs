@@ -8,6 +8,7 @@
 )]
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -71,4 +72,41 @@ fn one_intent_brings_a_program_up_through_the_slice_and_a_stop_holds() {
     let again = Control::start(os, dir.path(), Duration::from_secs(3600)).unwrap();
     let report = until(&again, |r| r.programs.get(&a) == Some(&Status::Stopped));
     assert_eq!(report.intent.get(&a), Some(&native(Want::Stopped)));
+}
+
+/// The model, refusing every unit file it is asked to write while its flag
+/// holds, as a settings folder nobody can write refuses it.
+struct Refusing(Modeled, AtomicBool);
+
+impl Os for Refusing {
+    fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
+        self.0.observe(intent, names)
+    }
+
+    fn apply(&self, effect: &Effect) -> Result<(), String> {
+        match effect {
+            Effect::Render { .. } if self.1.load(SeqCst) => Err("Permission denied".into()),
+            effect => self.0.apply(effect),
+        }
+    }
+}
+
+/// An effect that failed is tried again at the next tick though the loop
+/// is asked for its report more often than it ticks, as custody asks it
+/// each round: the tick is the clock's, never a quiet inbox's.
+#[test]
+fn a_failed_effect_is_tried_again_at_the_tick_however_often_it_is_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let modeled = Modeled(Mutex::new(Model::systemd()));
+    let os = Arc::new(Refusing(modeled, AtomicBool::new(true)));
+    let control = Control::start(os.clone(), dir.path(), Duration::from_millis(300)).unwrap();
+    let a = name("a");
+    control
+        .change(&a, Box::new(|_| Ok(Some(native(RUN)))))
+        .unwrap();
+    until(&control, |r| r.failed.contains_key(&a));
+    os.1.store(false, SeqCst);
+    // `until` asks every 50 ms, six times a tick.
+    let report = until(&control, |r| r.programs.get(&a) == Some(&Status::Running));
+    assert!(report.failed.is_empty(), "{report:?}");
 }

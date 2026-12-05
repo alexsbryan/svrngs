@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::os::{read, write_whole, Os};
 use super::{
@@ -153,13 +153,22 @@ struct Owner {
 
 impl Owner {
     fn run(mut self, inbox: &Receiver<Message>, tick: Duration) {
+        // The tick is kept by the clock, not by a quiet inbox: a layer that
+        // asks for a report more often than the tick (custody, every 2 s)
+        // would otherwise hold off every tick, and an effect that failed
+        // would never be tried again (G-STOP-03's first runs on the node:
+        // a Render refused once, then never tried again once it could be).
+        let mut next = Instant::now() + tick;
         loop {
-            let round = match inbox.recv_timeout(tick) {
-                Err(RecvTimeoutError::Timeout) => {
-                    tracing::debug!(target: "keep", busy = self.busy.len(), failed = self.failed.len(), "keep: a tick");
-                    self.failed.clone_from(&self.held);
-                    true
-                }
+            let message = inbox.recv_timeout(next.saturating_duration_since(Instant::now()));
+            let ticked = Instant::now() >= next;
+            if ticked {
+                next = Instant::now() + tick;
+                tracing::debug!(target: "keep", busy = self.busy.len(), failed = self.failed.len(), "keep: a tick");
+                self.failed.clone_from(&self.held);
+            }
+            let asked = match message {
+                Err(RecvTimeoutError::Timeout) => false,
                 Err(RecvTimeoutError::Disconnected) | Ok(Message::Stop) => return,
                 Ok(Message::Change { name, edit, reply }) => {
                     let changed = self.change(&name, edit);
@@ -190,7 +199,7 @@ impl Owner {
             // sees (a slice weighed lets its programs start): planned once
             // more, then left to the next message, so a write the OS never
             // reads back is not tried in a burst.
-            if round && self.round() {
+            if (ticked || asked) && self.round() {
                 self.round();
             }
         }
