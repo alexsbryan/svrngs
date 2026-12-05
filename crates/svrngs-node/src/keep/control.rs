@@ -152,6 +152,10 @@ struct Owner {
 }
 
 impl Owner {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the controller's loop is its edge, its tick kept by the clock"
+    )]
     fn run(mut self, inbox: &Receiver<Message>, tick: Duration) {
         // The tick is kept by the clock, not by a quiet inbox: a layer that
         // asks for a report more often than the tick (custody, every 2 s)

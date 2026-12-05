@@ -1836,7 +1836,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 39,906 -> 39,980 (the cards' compose files, the page's markup and
 # styles) and JavaScript 9,149 -> 9,610 (index.js and vendor/call.mjs;
 # vendor/fold.js is built from the fold, GENERATED), each cap one past
-# and following the count from here.
+# and following the count from here. Then the controller's loop marked as
+# its edge for clippy's clock rule (keep/control.rs `run`): -> 39,983, cap
+# one past, the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1847,7 +1849,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 39981,
+    ".": 39984,
 
     "js": 9611,
 
