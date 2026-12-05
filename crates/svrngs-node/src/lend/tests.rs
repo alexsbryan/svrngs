@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::*;
 
+/// A type's serde field names, for any test of this crate that holds the
+/// parts of a flattened object to names of their own.
+pub(crate) mod fields;
+
 fn refused(raw: &str) -> RefusedPath {
     RefusedPath::parse(raw).unwrap()
 }
@@ -490,13 +494,9 @@ fn an_audience_edit_keeps_the_rest_and_a_limit_edit_keeps_the_audience() {
     assert_eq!(after_limit.terms.limit, NonZeroU16::new(5));
 }
 
-/// What a lend is lent to is disclosed by `listed`: a declared lend only
-/// through a selected ID, a legacy one and a paused one never; a carried
-/// app only in its own group. Planted: a legacy lend listed to everyone.
-#[test]
-fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
-    let house = |g: &str| g == "house";
-    let offered = |groups: Option<Vec<String>>, carried: Option<&str>| Offered {
+/// A lend as a list tells it, lent to `groups`, carried in `carried`.
+fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
+    Offered {
         token: None,
         trusts: Vec::new(),
         mine: None,
@@ -520,7 +520,15 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         release: None,
         answers: None,
         unread: None,
-    };
+    }
+}
+
+/// What a lend is lent to is disclosed by `listed`: a declared lend only
+/// through a selected ID, a legacy one and a paused one never; a carried
+/// app only in its own group. Planted: a legacy lend listed to everyone.
+#[test]
+fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
+    let house = |g: &str| g == "house";
     assert!(offered(Some(vec!["house".into()]), None).listed(house));
     assert!(!offered(Some(vec!["house".into()]), None).listed(|g| g == "trip"));
     assert!(
@@ -533,11 +541,10 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     );
     assert!(offered(Some(vec!["house".into()]), Some("house")).listed(house));
     assert!(!offered(Some(vec!["house".into()]), Some("house")).listed(|g| g == "trip"));
-    // A member's lend flattens the lend beside its own `version`, the
-    // protocol a page dials by: no field of the lend may share a name with
-    // it, or a page reads the last of two (web/page/hand.js `raw`) and an
-    // svrngs refuses the whole list as a duplicate field. Planted, watched
-    // failing: the lender's release named `version`.
+    // A member's lend, the lend flattened beside its own `version`, reads
+    // back each where it was written: the protocol a page dials by, and its
+    // lender's release. That no two of its fields share a name is
+    // `no_two_parts_of_a_flattened_object_share_a_name`'s.
     let mut lend = offered(Some(vec!["house".into()]), None);
     lend.release = Some("1.18.0".into());
     let lending = crate::node::Lending {
@@ -548,7 +555,6 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         offered: lend,
     };
     let said = serde_json::to_string(&lending).unwrap();
-    assert_eq!(said.matches("\"version\"").count(), 1, "{said}");
     let read: crate::node::Lending = serde_json::from_str(&said).unwrap();
     assert_eq!(
         (read.version, read.offered.release.as_deref()),
@@ -559,6 +565,56 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     let mut both = offered(Some(vec!["house".into(), "trip".into()]), None);
     assert!(both.listed(house));
     assert_eq!(both.groups, Some(vec!["house".into()]), "trip is not told");
+}
+
+/// A member's lend (node.rs `Lending`) flattens an [`Offered`] beside its
+/// own fields, and a lend's file ([`Declared`]) its [`Head`], its
+/// [`Terms`] and the keys it kept ([`BEFORE`]), each into one object. serde
+/// lets two keys of one name into it: a page reads the last, and an svrngs
+/// refuses the whole as a duplicate field (7fcd888c1, a lend's `version`
+/// twice). So no part shares a name with another, held over every field
+/// of each, never one name. Planted, watched failing: `Offered::name`
+/// written as `person`; `Offered::unread` as `key`; `Terms::limit` as
+/// `port`.
+#[test]
+fn no_two_parts_of_a_flattened_object_share_a_name() {
+    use crate::node::Lending;
+    use fields::{disjoint, fields};
+    // serde names no field of a type that flattens, so Lending's own are
+    // named here, tied to it by a pattern with no `..`: a field added to
+    // Lending fails to compile here until it is named in `own` too.
+    let _ = |lending: Lending| {
+        let Lending {
+            person: _,
+            key: _,
+            relay: _,
+            version: _,
+            offered: _,
+        } = lending;
+    };
+    let own = ["person", "key", "relay", "version"];
+    // serde's list leaves out a field skipped on read, `unread`, which a
+    // lender's own list still writes: the names a lend with it set writes
+    // join the list.
+    let mut lend = offered(None, None);
+    lend.unread = Some(crate::uid::Unread::NoReader);
+    let written = serde_json::to_value(&lend).unwrap();
+    let mut lent = fields::<Offered>().to_vec();
+    lent.extend(written.as_object().unwrap().keys().map(String::as_str));
+    disjoint(&[("Lending", &own), ("Offered", &lent)]);
+    // A lend's file, its parts tied to Declared the same way.
+    let _ = |declared: Declared<'_>| {
+        let Declared {
+            head: _,
+            terms: _,
+            before: _,
+        } = declared;
+    };
+    disjoint(&[
+        ("Head", fields::<Head>()),
+        ("Terms", fields::<Terms>()),
+        ("BEFORE", &BEFORE),
+    ]);
 }
 
 /// origin/main's `LendFile` (crates/svrngs-node/src/lend.rs:282-306 at

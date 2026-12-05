@@ -1498,5 +1498,6 @@ fn unwritable(path: &Path) -> impl FnOnce(std::io::Error) -> LendError {
     move |source| LendError::Unwritable { path, source }
 }
 
+// Its tests, and `tests::fields`, which any test of this crate may use.
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
