@@ -59,6 +59,9 @@ impl Runs for Program {
     }
 }
 
+/// Whether the lend svrngs names as made from a port is Give's own to move.
+pub type Ours<'a> = &'a dyn Fn(u16) -> bool;
+
 /// svrngs's command: `svrngs` on the PATH, as a person runs it, or what a
 /// test gives it.
 #[derive(Debug, Clone)]
@@ -93,12 +96,12 @@ impl Svrngs {
 
     /// Lend what listens on this computer's `port` as `name` to `group`, by
     /// its id, the one group that keeps it: a page for an HTTP door, a port
-    /// as it is for a TCP or UDP one. `own` is the port Give's own record
-    /// says it lent `name` from: svrngs refusing the name as lent from that
-    /// port, which svrngs names (crates/svrngs-node/src/share.rs `Taken`),
-    /// it is Give's own lend, and alone is moved here with `--replace`. A
-    /// name lent from anywhere else stays refused: it may be the person's.
-    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str, own: Option<u16>) -> Result<(), LendError> {
+    /// as it is for a TCP or UDP one. svrngs refusing the name as lent from
+    /// another port of the same kind, which svrngs names (crates/svrngs-node/
+    /// src/share.rs `Taken`), the lend is moved here with `--replace` only
+    /// where `ours` says that port's lend is Give's own (keep.rs `start`).
+    /// Any other stays refused: it may be the person's.
+    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str, ours: Ours) -> Result<(), LendError> {
         let port = port.to_string();
         let mut args = vec!["share", port.as_str(), "--name", name];
         args.extend(["--program", name, "--group", group]);
@@ -112,8 +115,11 @@ impl Svrngs {
         let Err(LendError::Failed { code: 1, said, .. }) = &lent else {
             return lent.map(drop);
         };
-        let mine = own.is_some_and(|p| said.contains(&format!("{name} is already shared from {kind}port {p}: ")));
-        tracing::debug!(name, ?own, mine, "svrngs: refused; moved only from where Give lent it");
+        let from = format!("{name} is already shared from {kind}port ");
+        let at = said.split_once(&from).and_then(|(_, rest)| rest.split_once(": "));
+        let at = at.and_then(|(at, _)| at.parse::<u16>().ok());
+        let mine = at.is_some_and(ours);
+        tracing::debug!(name, ?at, mine, "svrngs: refused; moved only if Give's own");
         if mine {
             args.push("--replace");
             return self.run(&args).map(drop);

@@ -930,7 +930,7 @@ fn lent_standin(test: &str) -> (PathBuf, Arc<fake::Record>, Computer) {
 /// computer would now hand out another of. Give starts it again from its
 /// own volumes on the port it was lent from, so the lend stands as it was:
 /// nothing refused, nothing replaced. Planted, watched failing: keep.rs
-/// `start` asking for a port as if none were held (`ours` made `None` in
+/// `start` asking for a port as if none were held (`own` made `None` in
 /// `(self.port)(..)`), the lend moved to port 40001. Before Give wrote its
 /// port down, against this fake, svrngs refused that share and the
 /// stand-in did not run again: "runs again".
@@ -1025,8 +1025,8 @@ fn a_keeper_never_takes_a_name_the_person_shares() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// svrngs's refusal of a TCP or UDP door's name names its kind: Give
-/// moves its own lend of one, by the port its record names, and not a
+/// svrngs's refusal of a TCP or UDP door's name names its kind and port:
+/// Give moves a lend of one only from a port it calls its own, and not a
 /// lend of another kind or port.
 #[test]
 fn give_moves_only_its_own_lend_of_each_kind() {
@@ -1034,19 +1034,125 @@ fn give_moves_only_its_own_lend_of_each_kind() {
     for door in [Protocol::Tcp, Protocol::Udp] {
         let lends = Arc::new(fake::Lends::default());
         let svrngs = Svrngs::by(lends.clone());
-        svrngs.share(40000, "app", door, "g1", None).unwrap();
-        assert!(svrngs.share(40001, "app", door, "g1", Some(39999)).is_err(), "{door:?}");
+        let from = |at: u16| move |p| p == at;
+        svrngs.share(40000, "app", door, "g1", &from(0)).unwrap();
         assert!(
-            svrngs.share(40001, "app", Protocol::Http, "g1", Some(40000)).is_err(),
+            svrngs.share(40001, "app", door, "g1", &from(39999)).is_err(),
             "{door:?}"
         );
-        svrngs.share(40001, "app", door, "g1", Some(40000)).unwrap();
+        assert!(
+            svrngs.share(40001, "app", Protocol::Http, "g1", &from(40000)).is_err(),
+            "{door:?}"
+        );
+        svrngs.share(40001, "app", door, "g1", &from(40000)).unwrap();
         assert!(
             lends.lent("app").unwrap().ends_with("port 40001"),
             "{:?}",
             lends.asked()
         );
     }
+}
+
+/// Cy's stand-in lent from `from` by svrngs, its state held here written
+/// before Give wrote down the port it lent from, if `before`.
+fn lent_from(cy: &Computer, from: u16, before: bool) {
+    let held = cy.dir.join("standin.act");
+    if before {
+        let lines: Vec<String> = std::fs::read_to_string(&held)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect();
+        std::fs::write(&held, format!("{}\n{}\n", lines[0], lines[1])).unwrap();
+    }
+    let from = from.to_string();
+    give::lend::Runs::run(&*cy.lends, &["share", &from, "--name", "standin", "--replace"]).unwrap();
+}
+
+/// A port nothing listens on now.
+fn dead_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+/// Give's state held from before it wrote ports down, its lend made from a
+/// port nothing answers on now: back after a restart, Give moves that lend
+/// to the stand-in's port (`--replace`) and writes the port down, so the
+/// next start keeps it unasked. Planted, watched failing: keep.rs `start`
+/// calling only the recorded port its own (`ours` as `own == Some(p)`),
+/// "runs again, lent".
+#[test]
+fn a_keeper_from_before_ports_were_written_moves_a_lend_nothing_answers() {
+    let (root, record, mut cy) = lent_standin("before-dead");
+    lent_from(&cy, dead_port(), true);
+    cy.restarted();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert!(cy.runs(), "runs again, lent: {asked:?}");
+    assert_eq!(cy.lends.lent("standin").as_deref(), Some("port 40000"), "{asked:?}");
+    assert!(asked.last().unwrap().ends_with("--replace"), "{asked:?}");
+    let held = std::fs::read_to_string(cy.dir.join("standin.act")).unwrap();
+    assert_eq!(held.lines().nth(3), Some("40000"), "the port written down: {held:?}");
+    cy.restarted();
+    cy.round(T0 + 3 * ROUND.as_secs());
+    let again = &cy.lends.asked()[asked.len()..];
+    assert_eq!(
+        again,
+        ["share 40000 --name standin --program standin --group g1"],
+        "unasked"
+    );
+    assert!(cy.runs() && record.of("failed", "a1").is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Give's state held from before it wrote ports down, its name lent from
+/// a port something answers on: that may be the person's own share, so
+/// Give never takes it. The stand-in does not run unlent, and Give's log
+/// says the refusal and the port. Planted, watched failing: keep.rs
+/// `start` taking such a lend without asking the port (`free(..)` made
+/// `true`), "the live lend stands".
+#[test]
+fn a_keeper_from_before_ports_were_written_never_takes_a_lend_that_answers() {
+    let (root, _, mut cy) = lent_standin("before-live");
+    let live = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = live.local_addr().unwrap().port();
+    lent_from(&cy, port, true);
+    cy.restarted();
+    let ((), said) = fake::traced(|| cy.round(T0 + 2 * ROUND.as_secs()));
+    let asked = cy.lends.asked();
+    let lent = Some(format!("port {port}"));
+    assert_eq!(cy.lends.lent("standin"), lent, "the live lend stands: {asked:?}");
+    assert!(!asked.iter().skip(2).any(|l| l.contains("--replace")), "{asked:?}");
+    assert!(!cy.runs(), "not run unlent: {asked:?}");
+    assert!(said.contains(&format!("at=Some({port}) mine=false")), "{said}");
+    drop(live);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Give's state held with the port it lent from, its name lent from
+/// another port nothing answers on: the rule for a recorded port holds,
+/// and Give never takes a lend from a port it did not write down.
+/// Planted, watched failing: keep.rs `start` asking the port for a held
+/// state with a port too (`own.is_none()` dropped), "not taken".
+#[test]
+fn a_keeper_with_its_port_written_takes_no_other_lend() {
+    let (root, _, mut cy) = lent_standin("written-dead");
+    let dead = dead_port();
+    lent_from(&cy, dead, false);
+    cy.restarted();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert_eq!(
+        cy.lends.lent("standin"),
+        Some(format!("port {dead}")),
+        "not taken: {asked:?}"
+    );
+    assert!(!asked.iter().skip(2).any(|l| l.contains("--replace")), "{asked:?}");
+    assert!(!cy.runs(), "{asked:?}");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// An app Bo's computer took over from Cy's copy, started again over its

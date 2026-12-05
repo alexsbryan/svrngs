@@ -150,7 +150,9 @@ comes back after losing power, and the record still names it for an app,
 it starts the app from its own data on the port it lent it from, so the
 lend stands as it was. If something else holds that port now, it starts
 the app on another port and moves its own lend there. It never takes a
-name lent from anywhere else, such as one you share yourself.
+name lent from anywhere else, such as one you share yourself. A Give from
+before it wrote that port down moves its lend only from a port nothing
+answers on, so a share of yours that is running stays yours.
 
 **Start instead.** When a computer that kept an app comes back after
 another took it over, it starts nothing and lends nothing: svrngs keeps a

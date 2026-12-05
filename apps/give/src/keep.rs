@@ -26,7 +26,9 @@
 //! - started again over the state it holds for an app it keeps, after a
 //!   crash or a boot, it runs the app on the port it lent it from, so
 //!   svrngs's lend, which outlives both, stands; that port taken, it moves
-//!   only its own lend to another ([`port`], [`Svrngs::share`]);
+//!   only its own lend to another ([`port`], [`Svrngs::share`]); its state
+//!   held from before it wrote that port down, it moves a lend only from a
+//!   port nothing answers on ([`free`]), and writes the port down;
 //! - asked by its person to stop an app it keeps
 //!   (docs/APP_ACCESS_AND_STOP.md B), it says it began, unlends the app,
 //!   stops it, copies its stopped state apart under `stopped/`, which
@@ -692,6 +694,9 @@ impl Keeper {
         }
         let at = (self.port)(card.door.protocol.transport(), own).map_err(|e| file(Path::new("127.0.0.1:0"), e))?;
         tracing::debug!(app, at, ?own, "keep: the port it was lent from, if free still");
+        // Give's own lend: from the port its record names, or, its state held
+        // from before ports were written down, from one nothing answers on.
+        let ours = |p| own == Some(p) || (holds && own.is_none() && free(card.door.protocol.transport(), p));
         run.start(at, &Agreed::to(&card.asks))?;
         let lent = match run.wait_healthy() {
             Err(why @ (RunError::Exited { .. } | RunError::Unhealthy { .. })) if k.from.is_some() && !holds => {
@@ -699,7 +704,7 @@ impl Keeper {
             }
             healthy => healthy.map_err(StartError::from),
         };
-        let lent = lent.and_then(|()| Ok(self.svrngs.share(at, app, card.door.protocol, group, own)?));
+        let lent = lent.and_then(|()| Ok(self.svrngs.share(at, app, card.door.protocol, group, &ours)?));
         if let Err(why) = lent {
             let _ = run.stop();
             return Err(why);
@@ -1108,11 +1113,17 @@ fn write_held(path: &Path, group: &str, act: &str, copied: bool, at: Option<u16>
 /// the port it was lent from, if it is free still, so svrngs's lend from
 /// it stands as it was; else a free one.
 pub fn port(transport: Transport, held: Option<u16>) -> std::io::Result<u16> {
-    let free = |p: &u16| match transport {
-        Transport::Tcp => std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok(),
-        Transport::Udp => std::net::UdpSocket::bind(("127.0.0.1", *p)).is_ok(),
-    };
-    held.filter(free).map_or_else(|| crate::check::free_port(transport), Ok)
+    let held = held.filter(|p| free(transport, *p));
+    held.map_or_else(|| crate::check::free_port(transport), Ok)
+}
+
+/// Whether nothing holds `port` on this computer's loopback for
+/// `transport`, so nothing answers a lend made from it.
+pub fn free(transport: Transport, port: u16) -> bool {
+    match transport {
+        Transport::Tcp => std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(),
+        Transport::Udp => std::net::UdpSocket::bind(("127.0.0.1", port)).is_ok(),
+    }
 }
 
 /// A stop written down at `path`: its act, and the copy taken of it once
