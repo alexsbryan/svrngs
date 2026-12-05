@@ -142,7 +142,7 @@ async fn house_rules(engine: Engine) {
         ]),
     )
     .await;
-    let ticked: Vec<_> = done[2..5].iter().map(|d| d["value"].clone()).collect();
+    let ticked: Vec<_> = done[3..6].iter().map(|d| d["value"].clone()).collect();
     assert_eq!(
         ticked,
         [0, 0, 0],
