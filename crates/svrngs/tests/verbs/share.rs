@@ -950,6 +950,14 @@ async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
         lent.terms.approved.map(|a| a.sockets),
         Some([0x700e].into())
     );
+    // Its write kept with the command's code that asked for it, where the
+    // home page's names home.rs (tests/home.rs `what_the_page_lends_...`).
+    let events = std::fs::read_to_string(sam.dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let written = (events.lines()).rfind(|l| l.contains(r#""lend-written","lend":"navidrome""#));
+    let code = written
+        .and_then(|l| l.split(r#""code":""#).nth(1))
+        .unwrap_or_default();
+    assert!(code.starts_with("crates/svrngs/src/cli.rs:"), "{events}");
 }
 
 /// **A share is kept to the program its lender chose** (SHARE_BINDING

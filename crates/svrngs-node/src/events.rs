@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What this computer keeps of its lends' story, so why one stopped opening
 //! can be told after the fact with no debug trace kept: each start and its
-//! release, each write of a lend's declaration and which way of changing it
-//! wrote it, and which svrngs, each lend taken back, each change in what
+//! release, each write of a lend's declaration, the code that asked for
+//! it and which svrngs, each lend taken back, each change in what
 //! the door decides for a lend of its own, and each change in what a
 //! friend's lend answered it. One line of JSON
 //! each, with its Unix time, in [`FILE`] in the data directory, read back
@@ -50,23 +50,24 @@ pub enum Event {
         svrngs: Svrngs,
         dir: String,
     },
-    /// A lend's declaration written: by which way of changing it and which
-    /// svrngs, a command's own process or the node's, what became of its
-    /// approval, and the groups it is lent to after (`null` for one from
-    /// before groups).
+    /// A lend's declaration written: by which code, as `file:line:col` of
+    /// the call that asked for it (`lend::write`, through `#[track_caller]`),
+    /// and which svrngs, a command's own process or the node's, what became
+    /// of its approval, and the groups it is lent to after (`null` for one
+    /// from before groups).
     LendWritten {
         lend: LendName,
-        by: By,
+        code: String,
         #[serde(flatten)]
         svrngs: Svrngs,
         approved: Change,
         groups: Option<Vec<String>>,
     },
-    /// A lend taken back, its declaration removed: by which way, and which
-    /// svrngs.
+    /// A lend taken back, its declaration removed, and which svrngs: taken
+    /// back through an async fn, which `#[track_caller]` does not carry
+    /// through, so no code is named.
     LendWithdrawn {
         lend: LendName,
-        by: By,
         #[serde(flatten)]
         svrngs: Svrngs,
     },
@@ -105,43 +106,6 @@ impl Svrngs {
             exe: exe.map(|e| e.display().to_string()),
         }
     }
-}
-
-/// Which way of changing a lend wrote its declaration (AGENTS 9): the one
-/// argument every write is made with (`lend::changed`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum By {
-    /// `svrngs share`.
-    Share,
-    /// Share, on the home page, of a program running here.
-    PageShare,
-    /// `svrngs approve`.
-    Approve,
-    /// Keep sharing it, on the home page, or a program's approval.
-    PageApprove,
-    /// The door, renewing a lend kept to a unit that started again.
-    Renewed,
-    /// The door, holding a UDP lend where another program was seen.
-    Held,
-    /// The groups it is lent to, chosen on the home page.
-    Groups,
-    /// Its limit, set on the home page.
-    Limit,
-    /// Another of its terms changed on the home page: for programs, its
-    /// sends, a key's computers at once, its sign-in, a link stopped.
-    Page,
-    /// Stop, on the home page, or its API's.
-    PageStop,
-    /// A key trusted: `svrngs trust`, or a borrow link made.
-    Trust,
-    /// `svrngs unshare`, of the lend or of some groups or keys.
-    Unshare,
-    /// A declaration from before groups lent to the groups held, at a start.
-    Update,
-    /// A test's declaration.
-    #[cfg(any(test, feature = "test-support"))]
-    Test,
 }
 
 /// What became of a lend's approval in a write.

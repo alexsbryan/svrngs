@@ -751,12 +751,7 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
     );
     let (_, lends) = listed(bo, "x-svrngs-version: 5\r\n").await;
     assert!(lends.to_string().contains(WORDS), "{lends}");
-    lend::withdraw(
-        world.dir.path(),
-        &LendName::parse("taste").unwrap(),
-        svrngs_node::events::By::Test,
-    )
-    .unwrap();
+    lend::withdraw(world.dir.path(), &LendName::parse("taste").unwrap()).unwrap();
     assert!(!lend::choices_path(world.dir.path(), &LendName::parse("taste").unwrap()).exists());
     declare();
     let again = ask(bo, "GET", "/lend/taste/x", &own(&night)).await;
@@ -960,13 +955,7 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     assert_eq!(back.status, 200, "the approved socket back alone");
     let shelf = LendName::parse("shelf").unwrap();
     let approval = svrngs_node::node::approval();
-    svrngs_node::share::reapproved(
-        world.dir.path(),
-        svrngs_node::events::By::Approve,
-        &shelf,
-        (approval, None),
-    )
-    .unwrap();
+    svrngs_node::share::reapproved(world.dir.path(), &shelf, (approval, None)).unwrap();
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let reply = ask(bo, "GET", "/lend/old/whoami", "").await;
     let words = "ada’s old is closed for now: svrngs on ada’s computer has no record of which program it shares. ada can open it again from their home page.";

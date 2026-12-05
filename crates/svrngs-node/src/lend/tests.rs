@@ -192,11 +192,11 @@ fn a_lend_declared_is_read_back_and_withdrawn_whole() {
         crate::declared::read_declared_in(&secrets).is_empty(),
         "declared again with no secret, it keeps none"
     );
-    assert!(withdraw(root.path(), &shelf.name, By::Test).unwrap());
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
     assert!(read(root.path(), &shelf.name).unwrap().is_none());
     assert!(!secrets.exists());
     assert!(
-        !withdraw(root.path(), &shelf.name, By::Test).unwrap(),
+        !withdraw(root.path(), &shelf.name).unwrap(),
         "nothing left to take"
     );
 }
@@ -247,14 +247,7 @@ fn a_lend_keeps_when_it_was_first_lent_and_an_old_one_says_none() {
     };
     let again = |lend: &Lend| {
         let rev = revision(root.path(), &lend.name).unwrap();
-        publish(
-            root.path(),
-            By::Test,
-            lend.clone(),
-            rev,
-            (Credentials::Keep, false),
-        )
-        .unwrap();
+        publish(root.path(), lend.clone(), rev, (Credentials::Keep, false)).unwrap();
     };
     again(&shelf);
     let now = crate::door::unix_now().unwrap();
@@ -263,12 +256,9 @@ fn a_lend_keeps_when_it_was_first_lent_and_an_old_one_says_none() {
     for (name, then) in [("then", r#","since":1000"#), ("old", "")] {
         let text = format!(r#"{{"port":8097,"kind":"k","groups":["g"]{then}}}"#);
         std::fs::write(dir.join(format!("{name}.json")), text).unwrap();
-        mutate(
-            root.path(),
-            &LendName::parse(name).unwrap(),
-            By::Test,
-            |l| l.terms.for_programs = true,
-        )
+        mutate(root.path(), &LendName::parse(name).unwrap(), |l| {
+            l.terms.for_programs = true
+        })
         .unwrap();
     }
     assert_eq!((since("then"), since("old")), (Some(1000), None));
@@ -487,7 +477,7 @@ fn an_audience_edit_keeps_the_rest_and_a_limit_edit_keeps_the_audience() {
     let bytes_before = std::fs::read_to_string(&file).unwrap();
     assert!(bytes_before.contains("trip"), "the audience is written");
 
-    mutate(root.path(), &jellyfin.name, By::Test, |l| {
+    mutate(root.path(), &jellyfin.name, |l| {
         l.terms.limit = NonZeroU16::new(5)
     })
     .unwrap();
@@ -686,8 +676,8 @@ fn a_withdrawal_while_a_change_holds_the_lend_is_busy_never_undone() {
     let shelf = lend("shelf", 9);
     declare(root.path(), &shelf, None).unwrap();
     let mut during = None;
-    let changed = mutate(root.path(), &shelf.name, By::Test, |l| {
-        during = Some(withdraw(root.path(), &shelf.name, By::Test));
+    let changed = mutate(root.path(), &shelf.name, |l| {
+        during = Some(withdraw(root.path(), &shelf.name));
         l.terms.limit = NonZeroU16::new(5);
     });
     assert!(changed.unwrap(), "the change is written");
@@ -699,7 +689,7 @@ fn a_withdrawal_while_a_change_holds_the_lend_is_busy_never_undone() {
     );
     assert!(matches!(said, Err(LendError::Busy { .. })), "{said:?}");
     assert!(
-        withdraw(root.path(), &shelf.name, By::Test).unwrap(),
+        withdraw(root.path(), &shelf.name).unwrap(),
         "taken once let go"
     );
     assert_eq!(
@@ -717,7 +707,7 @@ fn w1_a_tombstone_is_not_a_declaration() {
     declare(root.path(), &shelf, None).unwrap();
     declare(root.path(), &other, None).unwrap();
     let before = revision(root.path(), &shelf.name).unwrap();
-    assert!(withdraw(root.path(), &shelf.name, By::Test).unwrap());
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
     let listed = all(root.path()).unwrap();
     assert_eq!(
         listed.len(),
@@ -741,16 +731,10 @@ fn w1_a_concurrent_withdrawal_wins() {
             let previewed = revision(dir, &draft.name).unwrap();
             ready.send(()).unwrap();
             withdrawn.recv().unwrap();
-            publish(
-                dir,
-                By::Test,
-                draft.clone(),
-                previewed,
-                (Credentials::Keep, false),
-            )
+            publish(dir, draft.clone(), previewed, (Credentials::Keep, false))
         });
         racing.recv().unwrap();
-        let stopped = withdraw(root.path(), &shelf.name, By::Test);
+        let stopped = withdraw(root.path(), &shelf.name);
         release.send(()).unwrap();
         assert!(stopped.unwrap());
         let result = confirmation.join().unwrap();
@@ -769,15 +753,9 @@ fn w1_stale_publication_cannot_resurrect_or_overwrite_a_share() {
     let path = root.path();
     let lagged = revision(path, &shelf.name).unwrap();
     // Stop sharing can race even the first confirmation for this name.
-    assert!(!withdraw(path, &shelf.name, By::Test).unwrap());
+    assert!(!withdraw(path, &shelf.name).unwrap());
     let expect_stale = |draft: &Lend, at| {
-        let result = publish(
-            path,
-            By::Test,
-            draft.clone(),
-            at,
-            (Credentials::Keep, false),
-        );
+        let result = publish(path, draft.clone(), at, (Credentials::Keep, false));
         assert!(
             matches!(result, Err(LendError::RevisionChanged(_))),
             "stale publication was not refused: {result:?}"
@@ -785,17 +763,10 @@ fn w1_stale_publication_cannot_resurrect_or_overwrite_a_share() {
     };
     expect_stale(&shelf, lagged);
     let fresh = revision(path, &shelf.name).unwrap();
-    let published = publish(
-        path,
-        By::Test,
-        shelf.clone(),
-        fresh,
-        (Credentials::Keep, false),
-    )
-    .unwrap();
+    let published = publish(path, shelf.clone(), fresh, (Credentials::Keep, false)).unwrap();
     let previewed = revision(path, &shelf.name).unwrap();
     assert_eq!(published, previewed);
-    assert!(withdraw(path, &shelf.name, By::Test).unwrap());
+    assert!(withdraw(path, &shelf.name).unwrap());
     expect_stale(&shelf, previewed);
     assert!(read(path, &shelf.name).unwrap().is_none());
 
@@ -829,7 +800,7 @@ fn a_redeclaration_while_a_change_holds_the_lend_is_busy_never_undone() {
     let mut narrowed = shelf.clone();
     narrowed.terms.audience = Audience::Selected(vec!["house".into()]);
     let mut during = None;
-    let changed = mutate(root.path(), &shelf.name, By::Test, |l| {
+    let changed = mutate(root.path(), &shelf.name, |l| {
         during = Some(declare(root.path(), &narrowed, None));
         l.terms.limit = NonZeroU16::new(5);
     });
@@ -895,8 +866,8 @@ fn a_change_let_go_is_never_held_by_a_program_starting_at_the_time() {
     let mut changes = 0;
     // Until the starter stops too: its panic is this test's, never a hang.
     while (changes < 100 || started.load(Ordering::Relaxed) < 100) && !starting.is_finished() {
-        let changed = declare(root.path(), &pad, None)
-            .and_then(|()| withdraw(root.path(), &pad.name, By::Test));
+        let changed =
+            declare(root.path(), &pad, None).and_then(|()| withdraw(root.path(), &pad.name));
         assert!(changed.is_ok(), "change {changes}: {changed:?}");
         changes += 1;
     }
@@ -1005,7 +976,7 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
     );
     assert_eq!(keys()[1].since(), at(), "each entry its own change's");
 
-    mutate(root.path(), &shelf.name, By::Test, |l| {
+    mutate(root.path(), &shelf.name, |l| {
         l.terms.keys.retain(|k| k.key != signer('a'))
     })
     .unwrap();
@@ -1019,14 +990,7 @@ fn a_key_is_stamped_with_the_revision_that_adds_it_and_added_again_is_another_en
 
     let before = keys();
     let rev = revision(root.path(), &shelf.name).unwrap();
-    publish(
-        root.path(),
-        By::Test,
-        shelf.clone(),
-        rev,
-        (Credentials::Keep, false),
-    )
-    .unwrap();
+    publish(root.path(), shelf.clone(), rev, (Credentials::Keep, false)).unwrap();
     assert_eq!(keys(), before, "published again, its keys are kept");
     assert_eq!(
         trust(
@@ -1144,7 +1108,7 @@ fn a_lend_its_lender_is_using_keeps_its_terms_and_comes_back_by_itself() {
         mine(root.path(), &shelf.name, Some(0)).is_err(),
         "a field it does not know"
     );
-    assert!(withdraw(root.path(), &shelf.name, By::Test).unwrap());
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
     assert!(
         !mine_path(root.path(), &shelf.name).exists(),
         "withdrawn whole"
@@ -1233,14 +1197,13 @@ fn a_hold_left_from_a_lend_before_is_not_the_new_one_s() {
     assert!(!held(), "declared anew");
     assert!(keep_mine(root.path(), &shelf.name, Some(Back::Done), 5).unwrap());
     declare(root.path(), &shelf, None).unwrap();
-    assert!(mutate(root.path(), &shelf.name, By::Test, |l| l.terms.limit = None).unwrap());
+    assert!(mutate(root.path(), &shelf.name, |l| l.terms.limit = None).unwrap());
     assert!(held(), "kept through a declaration again and an edit");
 
-    assert!(withdraw(root.path(), &shelf.name, By::Test).unwrap());
+    assert!(withdraw(root.path(), &shelf.name).unwrap());
     left(root.path());
     publish(
         root.path(),
-        By::Test,
         shelf.clone(),
         revision(root.path(), &shelf.name).unwrap(),
         (Credentials::Keep, false),
@@ -1266,21 +1229,24 @@ fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
     assert_eq!(serde_json::to_string(&Held::Lock).unwrap(), r#""lock""#);
 }
 
-/// **Each write of a lend's declaration keeps which way of changing it
-/// wrote it, which svrngs, what became of its approval and the groups it
-/// is lent to after; and a lend taken back is kept so too**
-/// (crate::events): every way into the one writer, `changed`, a test's
-/// `declare`, and `withdraw`, each kept once, in order, with this
-/// process's release, pid and program file; a lend not there to take
-/// back keeps nothing. Planted, each watched failing: the approval's
+/// **Each write of a lend's declaration keeps the code that asked for it,
+/// which svrngs, what became of its approval and the groups it is lent to
+/// after; and a lend taken back is kept so too** (crate::events): every
+/// way into the one writer, `changed`, a test's `declare`, and
+/// `withdraw`, each kept once, in order, with this process's release, pid
+/// and program file; a lend not there to take back keeps nothing. Each
+/// change asked here names this file, each at its own line, through every
+/// `#[track_caller]` between; `declare` and `stamp`, which carry no
+/// caller, name their own. Planted, each watched failing: the approval's
 /// change read from the new declaration alone, `Change::of(None, ..)` in
-/// `write` (Changed read as Added, Dropped as Absent); `trust` writing as
-/// `By::Page` (Trust read as Page); `withdraw` keeping nothing (the last
+/// `write` (Changed read as Added, Dropped as Absent); `#[track_caller]`
+/// dropped from `mutate` (`set_audience`'s, `reapproved`'s and the two
+/// `mutate`s' code read as lend.rs); `withdraw` keeping nothing (the last
 /// event missing); the svrngs left out of a line (`#[serde(skip)]` on
 /// `LendWritten`'s, no pid).
 #[test]
-fn each_write_of_a_lend_keeps_its_way_and_what_became_of_its_approval() {
-    use crate::events::{By, Change};
+fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
+    use crate::events::Change;
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
     let shelf = lend("shelf", 8096);
@@ -1289,64 +1255,76 @@ fn each_write_of_a_lend_keeps_its_way_and_what_became_of_its_approval() {
     let mut shared = shelf.clone();
     shared.terms.approved = Some(crate::node::approval());
     let rev = revision(dir, &name).unwrap();
-    publish(dir, By::Share, shared, rev, (Credentials::Keep, false)).unwrap();
+    publish(dir, shared, rev, (Credentials::Keep, false)).unwrap();
     let mut other = crate::node::approval();
     other.processes = [(2, 2)].into();
-    crate::share::reapproved(dir, By::Approve, &name, (other, None)).unwrap();
+    crate::share::reapproved(dir, &name, (other, None)).unwrap();
     set_audience(dir, &name, vec!["g".into()]).unwrap();
     limit(dir, &name, NonZeroU16::new(2), true).unwrap();
     trust(dir, &name, signer('a'), "Film Club".into()).unwrap();
-    mutate(dir, &name, By::Held, |l| l.terms.approved = None).unwrap();
-    mutate(dir, &name, By::Page, |l| l.terms.for_programs = true).unwrap();
+    mutate(dir, &name, |l| l.terms.approved = None).unwrap();
+    mutate(dir, &name, |l| l.terms.for_programs = true).unwrap();
     let old = r#"{"port":8097,"kind":"k","refused":[]}"#;
     std::fs::write(lends_dir(dir).join("old.json"), old).unwrap();
     stamp(dir, &["g".to_string()]);
-    assert!(withdraw(dir, &name, By::PageStop).unwrap());
-    assert!(!withdraw(dir, &name, By::PageStop).unwrap());
+    assert!(withdraw(dir, &name).unwrap());
+    assert!(!withdraw(dir, &name).unwrap());
     let kept = crate::events::read(dir).0;
+    // The code's file, by its folder and name: `.../src/lend/tests.rs:9:5`.
+    let file = |e: &serde_json::Value| {
+        let path = e["code"].as_str()?.rsplitn(3, ':').last()?;
+        let mut tail: Vec<_> = path.rsplit('/').take(2).collect();
+        tail.reverse();
+        Some(tail.join("/"))
+    };
     let said: Vec<_> = (kept.iter())
         .map(|e| {
+            let (event, lend) = (e["event"].as_str(), e["lend"].as_str());
             (
-                e["event"].as_str(),
-                e["lend"].as_str(),
-                e["by"].clone(),
+                event,
+                lend,
+                file(e),
                 e["approved"].clone(),
                 e["groups"].clone(),
             )
         })
         .collect();
-    let at = |lend, by: By, approved: Change, groups: &[&str]| {
+    let at = |lend, file: &str, approved: Change, groups: &[&str]| {
         use serde_json::json;
+        let file = Some(file.to_string());
         (
             Some("lend-written"),
             Some(lend),
-            json!(by),
+            file,
             json!(approved),
             json!(groups),
         )
     };
-    let (house, g) = (&["house"][..], &["g"][..]);
+    let (house, g, here) = (&["house"][..], &["g"][..], "lend/tests.rs");
     assert_eq!(
         said,
         [
-            at("shelf", By::Test, Change::Absent, house),
-            at("shelf", By::Share, Change::Added, house),
-            at("shelf", By::Approve, Change::Changed, house),
-            at("shelf", By::Groups, Change::Kept, g),
-            at("shelf", By::Limit, Change::Kept, g),
-            at("shelf", By::Trust, Change::Kept, g),
-            at("shelf", By::Held, Change::Dropped, g),
-            at("shelf", By::Page, Change::Absent, g),
-            at("old", By::Update, Change::Absent, g),
+            at("shelf", "lend/tests_support.rs", Change::Absent, house),
+            at("shelf", here, Change::Added, house),
+            at("shelf", here, Change::Changed, house),
+            at("shelf", here, Change::Kept, g),
+            at("shelf", here, Change::Kept, g),
+            at("shelf", here, Change::Kept, g),
+            at("shelf", here, Change::Dropped, g),
+            at("shelf", here, Change::Absent, g),
+            at("old", "src/lend.rs", Change::Absent, g),
             (
                 Some("lend-withdrawn"),
                 Some("shelf"),
-                serde_json::json!(By::PageStop),
+                None,
                 serde_json::Value::Null,
                 serde_json::Value::Null,
             ),
         ]
     );
+    let lines: std::collections::BTreeSet<_> =
+        kept[1..8].iter().map(|e| e["code"].as_str()).collect();
+    assert_eq!(lines.len(), 7, "each change its own line: {lines:?}");
     let exe = std::env::current_exe().unwrap().display().to_string();
     let here = (crate::api::build(), std::process::id(), exe);
     for e in &kept {

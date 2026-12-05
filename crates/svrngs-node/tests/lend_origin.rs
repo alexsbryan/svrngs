@@ -1722,8 +1722,7 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer()
         assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     }
     let pad = LendName::parse("pad").unwrap();
-    let by = svrngs_node::events::By::Test;
-    lend::mutate(sam_dir.path(), &pad, by, |l| l.terms.approved = None).unwrap();
+    lend::mutate(sam_dir.path(), &pad, |l| l.terms.approved = None).unwrap();
     for _ in 0..2 {
         let (head, _) = asked_on(on, &host, get).await;
         assert!(head.starts_with("HTTP/1.1 502"), "{head}");

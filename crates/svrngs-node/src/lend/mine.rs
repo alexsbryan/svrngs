@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{changed, lends_dir, lock_lend, removed, unwritable, By, LendError, LendName, Writing};
+use super::{changed, lends_dir, lock_lend, removed, unwritable, Credentials, LendError, LendName};
 
 /// When a lend its lender is using is back for everyone else: the closed
 /// set they pick from, an hour or a time both said as an instant.
@@ -108,6 +108,7 @@ pub enum Limited {
 /// [`turns`] asks read inside the same change as the write, so both see
 /// one state (LENDER_HOLD §3.10): asked, nothing written, unless its
 /// lender has said yes (`pauses`).
+#[track_caller]
 pub fn limit(
     data_dir: &Path,
     name: &LendName,
@@ -115,7 +116,7 @@ pub fn limit(
     pauses: bool,
 ) -> Result<Limited, LendError> {
     let mut asked = Limited::Unlent;
-    changed(data_dir, name, Writing::by(By::Limit), |had, _| {
+    changed(data_dir, name, None, Credentials::Keep, |had, _| {
         let mut lend = had?;
         let asks = turns(data_dir, name, lend.terms.limit, limit).filter(|_| !pauses);
         asked = asks.map_or(Limited::Set, Limited::Asks);

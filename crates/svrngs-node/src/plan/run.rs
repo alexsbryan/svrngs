@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{
     door::bound,
-    events::By,
     job,
     lend::{self, Answer, Credentials, Lend, Raw, Source},
     share::{self, Granted, Pid, ShareRefusal},
@@ -212,8 +211,6 @@ pub fn confirm(
 
 pub struct Share<'a> {
     pub dir: &'a Path,
-    /// Which way of sharing it this is, which its write keeps.
-    pub by: By,
     pub lend: &'a Lend,
     pub terms: Terms,
     pub pid: Option<Pid>,
@@ -282,6 +279,7 @@ impl Share<'_> {
         Ok((events.into_iter().fold(State::default(), step), witness))
     }
 
+    #[track_caller]
     pub fn execute(&self, ready: &Plan<'_>, witness: &Witness, secret: Credentials<'_>) -> Done {
         let (approved, keep) = &witness.granted;
         if keep
@@ -292,7 +290,6 @@ impl Share<'_> {
         }
         publish(
             self.dir,
-            self.by,
             ready,
             self.lend.clone(),
             witness.granted.clone(),
@@ -369,9 +366,9 @@ fn deployment(
 }
 
 /// The access step of a confirmed plan, with the binding and grant just observed.
+#[track_caller]
 pub fn publish(
     dir: &Path,
-    by: By,
     plan: &Plan<'_>,
     mut lend: Lend,
     (approved, keep): Granted,
@@ -392,7 +389,7 @@ pub fn publish(
     lend.terms.approved = Some(approved);
     lend.terms.keep = keep.filter(|_| !matches!(plan.method, Method::ThisRun));
     lend.terms.limit = plan.terms.limit;
-    let saved = lend::publish(dir, by, lend, plan.if_rev, secret);
+    let saved = lend::publish(dir, lend, plan.if_rev, secret);
     tracing::debug!(target: "plan", lend = %nature.name, ?saved, "plan: conditional share publication");
     match saved {
         Ok(rev) => Done::Published { rev },

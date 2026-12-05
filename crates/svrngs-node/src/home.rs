@@ -78,7 +78,6 @@ use svrngs_core::pass::Label;
 use crate::borrow::Borrow;
 use crate::door::choices::{own_choices, own_choose, Said, Saying};
 use crate::door::{LendRefusal, PASS_HEADER, REFUSED_HEADER};
-use crate::events::By;
 use crate::folder::carried::Handled;
 use crate::iroh::Contact;
 use crate::join::{Entered, NotJoined};
@@ -551,11 +550,11 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
             let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
             lend::keep_mine(dir, &c.lend, back, now)
         }
-        LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, By::Page, |lend| {
+        LendChange::ForPrograms(on) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, was = lend.terms.for_programs, now = on, "lend: whether it is for programs changed");
             lend.terms.for_programs = on;
         }),
-        LendChange::Sends => lend::mutate(dir, &c.lend, By::Page, |lend| {
+        LendChange::Sends => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, had = lend.terms.sends.len(), "lend: its lender's yes to the sends its shipped terms say, added in place");
             lend.terms.sends.extend(share::unsent(lend));
         }),
@@ -565,11 +564,11 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
         }
         LendChange::Stop => {
             let off = async |key, name| crate::room::owner::off(&at.room, key, name).await;
-            crate::room::withdraw(dir, &at.host.actor, &c.lend, By::PageStop, off).await
+            crate::room::withdraw(dir, &at.host.actor, &c.lend, off).await
         }
         LendChange::SignIn => return sign_in(&at, &c.lend).await,
         LendChange::Borrow(asked) => return borrowing(&at, &c.lend, asked).await,
-        LendChange::AtOnce(to, at_once) => lend::mutate(dir, &c.lend, By::Page, |lend| {
+        LendChange::AtOnce(to, at_once) => lend::mutate(dir, &c.lend, |lend| {
             tracing::debug!(target: "lend", lend = %c.lend, key = to, ?at_once, "lend: how many computers a key lets in at once changed");
             let named = lend.terms.keys.iter_mut().filter(|k| k.name == to);
             named.for_each(|k| k.at_once = at_once);
@@ -700,7 +699,7 @@ async fn borrowing(at: &Asking, name: &LendName, (to, from, stop): Borrowing) ->
     }
     let (dir, mut since, mut stopped) = (&at.door.data_dir, None, None);
     if stop {
-        let taken = lend::mutate(dir, name, By::Page, |l| {
+        let taken = lend::mutate(dir, name, |l| {
             let keys = &mut l.terms.keys;
             since = keys.iter().find(|k| k.name == to).map(lend::Key::since);
             keys.retain(|k| k.name != to);
@@ -766,7 +765,7 @@ async fn sign_in(at: &Asking, name: &LendName) -> Handled {
     // Read, changed and written under the lend's lock, as every change is
     // (`lend::mutate`), so it never writes back an audience read stale.
     let mut had = false;
-    let done = lend::mutate(dir, name, By::Page, |lend| {
+    let done = lend::mutate(dir, name, |lend| {
         had = lend.terms.sign_in_with_svrngs.is_some();
         lend.terms
             .sign_in_with_svrngs
@@ -1034,7 +1033,6 @@ async fn lend_one(
         .map(|id| (id.clone(), called(&id).unwrap_or(id)));
     let intent = run::Share {
         dir,
-        by: By::PageShare,
         lend: &lend,
         pid,
         replace: false,

@@ -101,12 +101,7 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
         1,
         "the answer ended, and bo is counted until the window passes"
     );
-    lend::withdraw(
-        pair.dir.path(),
-        &LendName::parse("slow").unwrap(),
-        svrngs_node::events::By::Test,
-    )
-    .unwrap();
+    lend::withdraw(pair.dir.path(), &LendName::parse("slow").unwrap()).unwrap();
     assert_eq!(
         lends_of(&pair).await,
         vec![row("shelf", 0)],
@@ -182,7 +177,7 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
     assert_eq!(header_values(&last(&heads), "x-svrngs-person"), vec!["bo"]);
     let file = lend::lends_dir(pair.dir.path()).join("shelf.json");
     let declared = std::fs::read(&file).unwrap();
-    lend::withdraw(pair.dir.path(), &shelf, svrngs_node::events::By::Test).unwrap();
+    lend::withdraw(pair.dir.path(), &shelf).unwrap();
     assert!(
         pair.b.lends().await.lent.is_empty(),
         "a lend withdrawn is gone at the next ask"

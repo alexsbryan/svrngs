@@ -510,14 +510,9 @@ async fn a_flow_open_on_a_share_that_is_held_stops() {
     })
     .await;
     let began = std::time::Instant::now();
-    let held = svrngs_node::lend::mutate(
-        sam.dir.path(),
-        &echoes.name,
-        svrngs_node::events::By::Test,
-        |lend| {
-            lend.terms.approved.as_mut().expect("approved").held = true;
-        },
-    );
+    let held = svrngs_node::lend::mutate(sam.dir.path(), &echoes.name, |lend| {
+        lend.terms.approved.as_mut().expect("approved").held = true;
+    });
     assert!(held.unwrap());
     // Stopped is the claim: a window in which echo is reached by nothing.
     until_window(began, "stopped-share-held", Some(CUT), || {

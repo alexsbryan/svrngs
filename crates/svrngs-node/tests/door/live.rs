@@ -91,7 +91,7 @@ async fn stopping_the_share_cuts_a_members_live_answer_without_stopping_the_app(
 
     let began = std::time::Instant::now();
     let name = LendName::parse("shelf").unwrap();
-    assert!(lend::withdraw(world.dir.path(), &name, svrngs_node::events::By::Test).unwrap());
+    assert!(lend::withdraw(world.dir.path(), &name).unwrap());
     cut(&mut shelf, began, "cut-on-stop-sharing", two).await;
     assert_eq!(ask(bo, "GET", "/lend/radio/now", "").await.status, 200);
     world.a.endpoint().close().await;

@@ -322,7 +322,6 @@ fn w2_failed_publication_leaves_the_listener_running_and_review_reuses_it() {
         run::confirm(token, &observe(nature.clone()), |ready| {
             run::publish(
                 dir.path(),
-                svrngs_node::events::By::Share,
                 ready,
                 template,
                 granted.clone(),

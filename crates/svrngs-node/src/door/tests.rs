@@ -1397,13 +1397,7 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
         "the approved socket back alone"
     );
     let since = binding::approve(&alone(3), None).unwrap();
-    crate::share::reapproved(
-        dir.path(),
-        crate::events::By::Test,
-        &shelf.name,
-        (since, None),
-    )
-    .unwrap();
+    crate::share::reapproved(dir.path(), &shelf.name, (since, None)).unwrap();
     let stale = decided(&shelf, 2);
     assert!(
         stale.is_err(),
@@ -1429,13 +1423,7 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     mac.lasting = false;
     mac.sockets[0].holders = [(5, 5)].into();
     let approved = binding::approve(&mac, None).unwrap();
-    crate::share::reapproved(
-        dir.path(),
-        crate::events::By::Test,
-        &shelf.name,
-        (approved, None),
-    )
-    .unwrap();
+    crate::share::reapproved(dir.path(), &shelf.name, (approved, None)).unwrap();
     let mut exited = mac.clone();
     exited.sockets.push(binding::Socket {
         holders: Default::default(),
@@ -1586,6 +1574,11 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
             // and any other is refused.
             let lints = ["clippy::disallowed_methods", "clippy::style", "clippy::all"];
             for (start, _) in text.match_indices("#[").chain(text.match_indices("#![")) {
+                // One with no arguments, `#[track_caller]`, names no lint.
+                let bare = text[start..].find(['(', ']']);
+                if bare.is_some_and(|i| text[start + i..].starts_with(']')) {
+                    continue;
+                }
                 let end = text[start..].find(")]").map_or(text.len(), |e| start + e);
                 let attr = text[start..end]
                     .split_whitespace()
@@ -2338,13 +2331,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     );
     assert_eq!(now(), kept);
     let since = binding::approve(&in_unit(9, 11, 2).0, None).unwrap();
-    crate::share::reapproved(
-        dir.path(),
-        crate::events::By::Test,
-        &coder.name,
-        (since, Some(keep.clone())),
-    )
-    .unwrap();
+    crate::share::reapproved(dir.path(), &coder.name, (since, Some(keep.clone()))).unwrap();
     let raced = renewed(&kept, &in_unit(10, 12, 2), job("f1", &[12]));
     assert_eq!(
         raced, another,
@@ -2355,7 +2342,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
         Ok(()),
         "carried by it"
     );
-    crate::lend::mutate(dir.path(), &coder.name, crate::events::By::Test, |l| {
+    crate::lend::mutate(dir.path(), &coder.name, |l| {
         l.terms.approved.as_mut().unwrap().held = true
     })
     .unwrap();
@@ -2367,7 +2354,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     );
     assert_eq!(now(), held, "still held");
     assert!(
-        crate::lend::withdraw(dir.path(), &coder.name, crate::events::By::Test).unwrap(),
+        crate::lend::withdraw(dir.path(), &coder.name).unwrap(),
         "svrngs unshare"
     );
     let stopped = renewed(&kept, &in_unit(12, 14, 2), job("f1", &[14]));

@@ -490,7 +490,7 @@ async fn stopped_says_who_stopped_it_asks_no_more_and_a_new_link_opens_it() {
     carries(&mut on_c, "chunk 1\n", two).await;
 
     // Film Club's key taken away, as `svrngs unshare model --key "Film Club"`.
-    let taken = lend::mutate(dir, &model, svrngs_node::events::By::Test, |l| {
+    let taken = lend::mutate(dir, &model, |l| {
         l.terms.keys.retain(|k| k.name != "Film Club")
     });
     assert!(taken.unwrap());
@@ -603,9 +603,7 @@ async fn stopped_is_not_marked_on_a_listed_keys_pass_refused() {
     let (dir, model) = (world.dir.path(), LendName::parse("model").unwrap());
     let longest = |secs: u32| {
         let secs = std::num::NonZeroU32::new(secs).unwrap();
-        let set = lend::mutate(dir, &model, svrngs_node::events::By::Test, |l| {
-            l.terms.keys[0].longest = secs
-        });
+        let set = lend::mutate(dir, &model, |l| l.terms.keys[0].longest = secs);
         assert!(set.unwrap());
     };
     longest(svrngs_node::origin::BORROWED_PASS_FOR - 3);
@@ -715,7 +713,7 @@ async fn limit_counts_computers_with_an_answer_open_under_the_key() {
     let (film, waller) = (link("Film Club"), link("Waller Block"));
     // Film Club held to one computer at once, as its librarian may set it.
     let one = std::num::NonZeroU16::new(1);
-    let set = lend::mutate(dir, &model, svrngs_node::events::By::Test, |l| {
+    let set = lend::mutate(dir, &model, |l| {
         let film = l.terms.keys.iter_mut().find(|k| k.name == "Film Club");
         film.unwrap().at_once = one;
     });
@@ -1663,7 +1661,7 @@ async fn the_home_page_keeps_a_pasted_link_and_lists_it() {
         "{said}"
     );
 
-    let taken = lend::mutate(dir, &model, svrngs_node::events::By::Test, |l| {
+    let taken = lend::mutate(dir, &model, |l| {
         l.terms.keys.retain(|k| k.name != "Film Club")
     });
     assert!(taken.unwrap());
@@ -1734,7 +1732,7 @@ async fn the_home_page_removes_a_kept_link_and_its_stopped_mark() {
         "pasted again, it opens: {head}"
     );
 
-    let taken = lend::mutate(dir, &model, svrngs_node::events::By::Test, |l| {
+    let taken = lend::mutate(dir, &model, |l| {
         l.terms.keys.retain(|k| k.name != "Film Club")
     });
     assert!(taken.unwrap());

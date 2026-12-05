@@ -19,7 +19,6 @@ use n0_future::task::AbortOnDropHandle;
 use svrngs_core::pass::Label;
 
 use super::{kept, port_of, serves, InRoom, On, Served, Turn, ROOM_FILE};
-use crate::events::By;
 use crate::folder::carried::Handled;
 use crate::lend::{LendError, LendName};
 use crate::network::{guess, Whereabouts};
@@ -61,19 +60,17 @@ pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, InRoom>) -> AbortOnDropH
 /// ([`off`]); `svrngs unshare` (cli.rs), svrngs running here told at
 /// [`super::ROUTE`] as the home page tells it ([`super::RoomAsk::Off`]),
 /// else [`withdraw_stopped`]. Nothing is withdrawn while the room's owner
-/// can't be told, `off`'s words saying why. Kept as taken back `by` that
-/// way ([`crate::lend::withdraw`]).
+/// can't be told, `off`'s words saying why.
 pub async fn withdraw(
     dir: &Path,
     key: &str,
     name: &LendName,
-    by: By,
     off: impl AsyncFnOnce(String, LendName) -> Result<(), String>,
 ) -> Result<bool, LendError> {
     let told = off(key.to_string(), name.clone()).await;
     tracing::debug!(target: "room", lend = %name, ?told, "room: a lend withdrawn is turned off for the room first, so one lent again under its name starts off this network; refused, nothing withdrawn, while the room's owner can't be told");
     told.map_err(|why| LendError::Unclosed(name.clone(), why))?;
-    crate::lend::withdraw(dir, name, by)
+    crate::lend::withdraw(dir, name)
 }
 
 /// `room`, the room's owner, told to turn the lend `name` of the computer
@@ -95,8 +92,7 @@ pub async fn withdraw_stopped(dir: &Path, key: &str, name: &LendName) -> Result<
     // Its turn is answered after it is written, so it is let go then.
     let owner = kept::run(dir.join(ROOM_FILE), asked, ID, async |_: &[On]| Vec::new());
     let _owner = AbortOnDropHandle::new(tokio::spawn(owner));
-    let told = async |k, n| off(&room, k, n).await;
-    withdraw(dir, key, name, By::Unshare, told).await
+    withdraw(dir, key, name, async |k, n| off(&room, k, n).await).await
 }
 
 /// Each lend `on` served or not, as [`serves`] decides at the network read

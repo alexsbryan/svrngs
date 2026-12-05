@@ -47,7 +47,6 @@ type Answered = Option<(u16, Vec<u8>)>;
 pub(crate) type On = SendRequest<String>;
 
 use crate::door::bound::{Bound, Unsent};
-use crate::events::By;
 use crate::job::Keep;
 use crate::lend::{
     self, Answer, Approved, Audience, DropHeader, Lend, LendError, LendName, Program, Raw,
@@ -330,13 +329,9 @@ pub fn shared(data_dir: &Path, name: &LendName) -> Result<(Lend, NonZeroU16), Sh
 /// `approved` kept as the lend `name`'s, with the grant `keep` its
 /// approval makes ([`kept`]), nothing else of it changed (SHARE_BINDING
 /// §5.4).
-pub fn reapproved(
-    dir: &Path,
-    by: By,
-    name: &LendName,
-    (a, keep): Granted,
-) -> Result<(), ShareRefusal> {
-    let kept = lend::mutate(dir, name, by, |l| {
+#[track_caller]
+pub fn reapproved(dir: &Path, name: &LendName, (a, keep): Granted) -> Result<(), ShareRefusal> {
+    let kept = lend::mutate(dir, name, |l| {
         (l.terms.approved, l.terms.keep) = (Some(a), keep)
     });
     tracing::debug!(target: "share", lend = %name, ?kept, "share: what answers on its port approved, only its approval and its grant changed");

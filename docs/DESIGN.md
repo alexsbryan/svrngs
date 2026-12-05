@@ -1479,12 +1479,14 @@ none writes to a file another turned over. Each start, with its data
 directory and which svrngs: its release as `svrngs version` says it, its
 pid and its program file (the start's own line on stdout says the
 release too). Each write of a lend's declaration, made only by
-`lend::write`, and each lend taken back (`lend::withdraw`): which way of
-changing it did it (`events::By`, an argument every write is made with),
-which svrngs, so a command's own process (`svrngs share`, `approve`,
-`unshare`, `trust`) is told from the running node and a stale binary
-shows; and for a write, what became of its approval (`added`, `kept`,
-`changed`, `dropped` or `absent`) and the groups it is lent to after.
+`lend::write`, and each lend taken back (`lend::withdraw`): which svrngs,
+so a command's own process (`svrngs share`, `approve`, `unshare`,
+`trust`) is told from the running node and a stale binary shows; and for
+a write, the code that asked for it, `file:line:col` of the call outside
+the writer (`code`, carried through every function between by
+`#[track_caller]`, which no async fn carries, so a lend taken back names
+none), what became of its approval (`added`, `kept`, `changed`, `dropped`
+or `absent`) and the groups it is lent to after.
 What the door decides for a lend of its own (`open`, `held` and why, or
 `away`, nothing there) and what a friend's lend answered this computer
 (`opened`, `refused` with its kind, or `unreached`), each kept only as it

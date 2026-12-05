@@ -2207,8 +2207,7 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
         .collect();
     let name = svrngs_node::lend::LendName::parse("film").unwrap();
     assert!(
-        svrngs_node::lend::withdraw(dirs[lender].path(), &name, svrngs_node::events::By::Test)
-            .unwrap(),
+        svrngs_node::lend::withdraw(dirs[lender].path(), &name).unwrap(),
         "could not judge: the lend was declared to take back"
     );
     let unseen_unjudged = reads.err();

@@ -87,13 +87,7 @@ async fn mine_keeps_the_hold_and_says_what_it_does() {
         "Sharing is paused while you use films, for 1 minute.\n"
     );
 
-    assert!(
-        lend::mutate(root.path(), &name, svrngs_node::events::By::Test, |l| l
-            .terms
-            .limit =
-            NonZeroU16::new(4))
-        .unwrap()
-    );
+    assert!(lend::mutate(root.path(), &name, |l| l.terms.limit = NonZeroU16::new(4)).unwrap());
     let said = cli::mine(root.path(), &name, Some(None)).unwrap();
     assert!(
         said.starts_with("You keep one place of films until you say"),
