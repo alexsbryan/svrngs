@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 
+use crate::events::{By, Change, Event, Svrngs};
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
@@ -1065,7 +1066,7 @@ pub fn stamp(data_dir: &Path, groups: &[String]) {
             continue;
         }
         let name = lend.name;
-        let lent = mutate(data_dir, &name, |lend| {
+        let lent = mutate(data_dir, &name, By::Update, |lend| {
             tracing::info!(target: "lend", lend = %name, groups = groups.len(), "lend: a declaration from before groups goes to the groups this computer stands in now; in none, it needs selection");
             if lend.terms.audience == Audience::Legacy && !groups.is_empty() {
                 lend.terms.audience = Audience::Selected(groups.to_vec());
@@ -1135,13 +1136,14 @@ pub enum Credentials<'a> {
 /// whole — the whole read/modify/write held under one per-lend lock, so a
 /// change never loses another's (LENDING_SCOPE). `false` when this computer
 /// lends nothing by that name; an error when it cannot be read or written,
-/// or the lock is held.
+/// or the lock is held. Kept as written `by` that way of changing it.
 pub fn mutate(
     data_dir: &Path,
     name: &LendName,
+    by: By,
     edit: impl FnOnce(&mut Lend),
 ) -> Result<bool, LendError> {
-    changed(data_dir, name, None, Credentials::Keep, |had, _| {
+    changed(data_dir, name, Writing::by(by), |had, _| {
         had.map(|mut lend| {
             edit(&mut lend);
             lend
@@ -1156,22 +1158,29 @@ pub fn mutate(
 /// their yes, `pauses` (LENDER_HOLD §3.10).
 pub(crate) fn publish(
     dir: &Path,
+    by: By,
     lend: Lend,
     if_rev: u64,
     (secret, pauses): (Credentials<'_>, bool),
 ) -> Result<u64, LendError> {
     let mut lend = lend;
-    changed(dir, &lend.name.clone(), Some(if_rev), secret, |had, _| {
-        let had_limit = had.as_ref().map(|h| h.terms.limit);
-        let turns = |l| mine::turns(dir, &lend.name, l, lend.terms.limit);
-        if had_limit.and_then(turns).is_some() && !pauses {
-            return None;
-        }
-        // A key is added and taken away by its own command, never by a
-        // declaration published again.
-        lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
-        Some(lend)
-    })?
+    let if_rev = Some(if_rev);
+    changed(
+        dir,
+        &lend.name.clone(),
+        Writing { by, if_rev, secret },
+        |had, _| {
+            let had_limit = had.as_ref().map(|h| h.terms.limit);
+            let turns = |l| mine::turns(dir, &lend.name, l, lend.terms.limit);
+            if had_limit.and_then(turns).is_some() && !pauses {
+                return None;
+            }
+            // A key is added and taken away by its own command, never by a
+            // declaration published again.
+            lend.terms.keys = had.map(|had| had.terms.keys).unwrap_or_default();
+            Some(lend)
+        },
+    )?
     .ok_or(LendError::Pauses)
 }
 
@@ -1202,7 +1211,7 @@ pub fn trust(
 ) -> Result<Trusting, LendError> {
     let longest = OWN_PASS_FOR;
     let mut found = Trusting::Unlent;
-    changed(data_dir, name, None, Credentials::Keep, |had, taking| {
+    changed(data_dir, name, Writing::by(By::Trust), |had, taking| {
         let mut lend = had?;
         let listed = (lend.terms.keys.iter()).any(|k| k.key == key || k.name == words);
         found = match (&lend.source, listed) {
@@ -1224,11 +1233,29 @@ pub fn trust(
     Ok(found)
 }
 
+/// How a change of a lend's declaration is written ([`changed`]): `by`
+/// which way of changing it, which its write keeps ([`write`]); at the
+/// revision `if_rev`, when one is asked; its secret kept or replaced.
+struct Writing<'a> {
+    by: By,
+    if_rev: Option<u64>,
+    secret: Credentials<'a>,
+}
+
+impl Writing<'_> {
+    /// Written `by` that way, at whatever revision, its secret kept.
+    fn by(by: By) -> Self {
+        let (if_rev, secret) = (None, Credentials::Keep);
+        Self { by, if_rev, secret }
+    }
+}
+
+/// The one change of a lend's declaration, every way of changing it
+/// naming itself ([`Writing::by`]).
 fn changed(
     dir: &Path,
     name: &LendName,
-    if_rev: Option<u64>,
-    secret: Credentials<'_>,
+    Writing { by, if_rev, secret }: Writing<'_>,
     edit: impl FnOnce(Option<Lend>, u64) -> Option<Lend>,
 ) -> Result<Option<u64>, LendError> {
     let _held = lock_lend(dir, name, true)?;
@@ -1252,7 +1279,7 @@ fn changed(
     if let Credentials::Replace(secret) = secret {
         replace_secret(dir, &lend, secret)?;
     }
-    write(dir, &lend)?;
+    write(dir, by, &lend)?;
     Ok(Some(rev))
 }
 
@@ -1357,15 +1384,17 @@ pub fn set_audience(
     name: &LendName,
     groups: Vec<String>,
 ) -> Result<bool, LendError> {
-    mutate(data_dir, name, |lend| {
+    mutate(data_dir, name, By::Groups, |lend| {
         tracing::debug!(target: "lend", lend = %name, was = ?lend.terms.audience, now = groups.len(),
             "lend: the groups it is lent to changed");
         lend.terms.audience = Audience::Selected(groups);
     })
 }
 
-/// `lend`'s declaration, through a file renamed into place.
-fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
+/// `lend`'s declaration, through a file renamed into place, and kept as
+/// written `by` that way of changing it, with what became of its approval
+/// ([`crate::events`]).
+fn write(data_dir: &Path, by: By, lend: &Lend) -> Result<(), LendError> {
     let (port, raw) = match lend.source {
         Source::Port(port) => (port, None),
         Source::Raw(raw, port) => (port, Some(raw)),
@@ -1375,9 +1404,10 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     std::fs::create_dir_all(&dir).map_err(unwritable(&dir))?;
     let path = dir.join(format!("{}.json", lend.name));
     let had = std::fs::read_to_string(&path).ok();
-    let before = had
+    let (had, before) = had
         .and_then(|had| parse(&had).ok())
-        .map(|(.., before)| before);
+        .map(|(_, had, before)| (had.approved, before))
+        .unzip();
     let head = Head {
         port,
         raw,
@@ -1397,7 +1427,21 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     } else {
         crate::declared::write_whole(&path, text.as_bytes())
     };
-    write.map_err(|(path, source)| LendError::Unwritable { path, source })
+    write.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+    let approved = Change::of(had.flatten().as_ref(), lend.terms.approved.as_ref());
+    let groups = lend.terms.audience.ids().map(<[String]>::to_vec);
+    let lend = lend.name.clone();
+    crate::events::keep(
+        data_dir,
+        &Event::LendWritten {
+            lend,
+            by,
+            svrngs: Svrngs::here(),
+            approved,
+            groups,
+        },
+    );
+    Ok(())
 }
 
 /// Take back the lend `name`: its declaration, then its choices, then its
@@ -1405,9 +1449,10 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
 /// again. `false`
 /// when this computer lends nothing by that name. Held under its lock like
 /// every change ([`mutate`]), so a change read before it cannot write the
-/// lend back; busy while another holds it. svrngs takes a lend back through
+/// lend back; busy while another holds it; kept as taken back `by` that
+/// way ([`crate::events`]). svrngs takes a lend back through
 /// [`crate::room::withdraw`], which turns it off for the room first.
-pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
+pub fn withdraw(data_dir: &Path, name: &LendName, by: By) -> Result<bool, LendError> {
     let _held = lock_lend(data_dir, name, true)?;
     let slot = lock_path(data_dir, name, "rev");
     advance(&slot, revision_at(&slot)?)?;
@@ -1418,7 +1463,11 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
     mine::forget_if(data_dir, name, true)?;
-    tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn");
+    tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn, and kept as taken back where a declaration was there to take");
+    if declared {
+        let (lend, svrngs) = (name.clone(), Svrngs::here());
+        crate::events::keep(data_dir, &Event::LendWithdrawn { lend, by, svrngs });
+    }
     Ok(declared)
 }
 

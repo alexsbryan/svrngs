@@ -486,8 +486,14 @@ async fn a_port_answered_by_another_socket_than_its_lender_approved_is_held() {
     let mut other = approved.clone().unwrap();
     other.sockets = [1].into();
     other.processes = [(1, 1)].into();
-    let recorded =
-        |a| svrngs_node::lend::mutate(sam.dir.path(), &lend.name, |l| l.terms.approved = Some(a));
+    let recorded = |a| {
+        svrngs_node::lend::mutate(
+            sam.dir.path(),
+            &lend.name,
+            svrngs_node::events::By::Test,
+            |l| l.terms.approved = Some(a),
+        )
+    };
     assert_eq!(recorded(other).ok(), Some(true));
     let (carried, local) = open(&them[0], &sam, &lend).await;
     let (mut told, _alex) = carried.expect("Alex's computer opens Sam's echo");

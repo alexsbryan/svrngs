@@ -123,6 +123,7 @@ use std::os::unix::process::CommandExt as _;
 
 use svrngs_node::api::{build, ApiError, Withheld, API_FILE, PROVE_WITHIN, TOKEN_FILE};
 use svrngs_node::door::bound::{Bound, Unsent};
+use svrngs_node::events::By;
 use svrngs_node::folder::{FolderAsk, PROGRAMS_ROUTE};
 use svrngs_node::home::{LinkMade, Linking, LINKS_ROUTE, WHEN};
 use svrngs_node::iroh::{RelayConfig, RelayUrl};
@@ -944,6 +945,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
                 |pid: Option<share::Pid>| here.answering(raw, asked.port, pid.map(|p| p.pid));
             let intent = |lend, groups| run::Share {
                 dir: &root,
+                by: By::Share,
                 lend,
                 terms: plan::Terms {
                     groups,
@@ -1984,14 +1986,17 @@ impl std::fmt::Display for Said {
                 for group in older {
                     writeln!(f, "{}", svrngs_node::made_older(group.as_str()))?;
                 }
+                // The release and commit first, as `svrngs version` says them,
+                // so a journal dates which svrngs each start ran.
                 if groups.is_empty() {
                     writeln!(
                         f,
-                        "You are in no group yet: make one on your home page, at the address below, or with `svrngs new <name>`."
+                        "Running svrngs {}. You are in no group yet: make one on your home page, at the address below, or with `svrngs new <name>`.",
+                        build()
                     )?;
                 } else {
                     let names: Vec<&str> = groups.iter().map(Name::as_str).collect();
-                    writeln!(f, "Running for {}.", names.join(", "))?;
+                    writeln!(f, "Running svrngs {} for {}.", build(), names.join(", "))?;
                 }
                 writeln!(f, "Apps on this computer reach your groups at http://{api}.")?;
                 let home = svrngs_node::home::address(api.port());
@@ -2372,7 +2377,7 @@ pub fn approve(
     let again = keep
         .as_ref()
         .map_or("", |_| ", and each time it starts again");
-    share::reapproved(here.root(), name, (approved, keep))?;
+    share::reapproved(here.root(), By::Approve, name, (approved, keep))?;
     let kept = what_answers(&answers);
     Ok(format!("{name} is kept to {kept} now{again}.\n"))
 }
@@ -2435,7 +2440,10 @@ pub async fn unshare(
     tracing::debug!(target: "cli", lend = %name, groups = ids.len(), "cli: unshare — those groups only, or none named and it is withdrawn");
     let (done, said): (_, fn(LendName) -> Said) = match ids.is_empty() {
         true => (withdrawn(here, name).await?, Said::Unshared),
-        false => (lend::mutate(root, name, narrowed), Said::Narrowed),
+        false => (
+            lend::mutate(root, name, By::Unshare, narrowed),
+            Said::Narrowed,
+        ),
     };
     if done.map_err(keep)? {
         return Ok(said(name.clone()));
@@ -2524,7 +2532,9 @@ pub fn untrust(root: &Path, name: &LendName, named: &[String]) -> Result<Said, R
         return Err(Refused::NotTrusted(name.clone(), raw.clone(), trusted).into());
     }
     let words = keys.into_iter().filter(any).map(|k| k.name).collect();
-    let taken = lend::mutate(root, name, |l| l.terms.keys.retain(|k| !any(k)));
+    let taken = lend::mutate(root, name, By::Unshare, |l| {
+        l.terms.keys.retain(|k| !any(k))
+    });
     if !taken.map_err(unkept(name, still))? {
         return Err(not_lent(root, name));
     }
@@ -2660,7 +2670,7 @@ async fn withdrawn(
             let (ok, said) = asked.map_err(|refused| refused.to_string())?;
             ok.then_some(()).ok_or(said)
         };
-        return Ok(room::withdraw(root, &key, name, off).await);
+        return Ok(room::withdraw(root, &key, name, By::Unshare, off).await);
     }
     let _held = claimed?;
     Ok(room::withdraw_stopped(root, &key, name).await)

@@ -183,8 +183,7 @@ fn a_clock_before_1970_is_no_time() {
 #[tokio::test]
 async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("usage.sqlite");
-    let (first, ended) = usage::Usage::spawn(Some(file.clone()));
+    let (first, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     let ask = asked_of_you(&feed::Feed::new(first.clone()), "model").begun();
     ask.asked.fetch_add(7, Ordering::Relaxed);
     ask.answered.store(11, Ordering::Relaxed);
@@ -197,7 +196,7 @@ async fn shared_http_usage_is_kept_across_restarts() {
     );
     assert!(before.since > 0);
     drop((first, ended));
-    let (again, _ended) = usage::Usage::spawn(Some(file));
+    let (again, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     let after = again.read().await.unwrap();
     let row = &after.lends["model"];
     assert_eq!(
@@ -205,7 +204,9 @@ async fn shared_http_usage_is_kept_across_restarts() {
         (1, 1, 7, 11)
     );
     assert_eq!(after.since, before.since);
-    let (unreadable, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    let other = tempfile::tempdir().unwrap();
+    std::fs::create_dir(other.path().join("usage.sqlite")).unwrap();
+    let (unreadable, _ended) = usage::Usage::spawn(Some(other.path().to_path_buf()));
     assert!(unreadable.read().await.is_err(), "a directory is no ledger");
 }
 
@@ -448,7 +449,7 @@ fn a_kept_count_ends_with_its_end() {
     const ASKED: u64 = 500;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
-    let (usage, ended) = usage::Usage::spawn(Some(file.clone()));
+    let (usage, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     // A request is counted as an ask begins ([`feed::Ask::begun`]), the
     // count's one feed; each ask is held past the end, so only its
     // beginning is asked before it.
@@ -1396,7 +1397,13 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
         "the approved socket back alone"
     );
     let since = binding::approve(&alone(3), None).unwrap();
-    crate::share::reapproved(dir.path(), &shelf.name, (since, None)).unwrap();
+    crate::share::reapproved(
+        dir.path(),
+        crate::events::By::Test,
+        &shelf.name,
+        (since, None),
+    )
+    .unwrap();
     let stale = decided(&shelf, 2);
     assert!(
         stale.is_err(),
@@ -1422,7 +1429,13 @@ fn a_hold_is_kept_in_the_lend_s_file_until_its_lender_approves_again() {
     mac.lasting = false;
     mac.sockets[0].holders = [(5, 5)].into();
     let approved = binding::approve(&mac, None).unwrap();
-    crate::share::reapproved(dir.path(), &shelf.name, (approved, None)).unwrap();
+    crate::share::reapproved(
+        dir.path(),
+        crate::events::By::Test,
+        &shelf.name,
+        (approved, None),
+    )
+    .unwrap();
     let mut exited = mac.clone();
     exited.sockets.push(binding::Socket {
         holders: Default::default(),
@@ -2325,7 +2338,13 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     );
     assert_eq!(now(), kept);
     let since = binding::approve(&in_unit(9, 11, 2).0, None).unwrap();
-    crate::share::reapproved(dir.path(), &coder.name, (since, Some(keep.clone()))).unwrap();
+    crate::share::reapproved(
+        dir.path(),
+        crate::events::By::Test,
+        &coder.name,
+        (since, Some(keep.clone())),
+    )
+    .unwrap();
     let raced = renewed(&kept, &in_unit(10, 12, 2), job("f1", &[12]));
     assert_eq!(
         raced, another,
@@ -2336,7 +2355,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
         Ok(()),
         "carried by it"
     );
-    crate::lend::mutate(dir.path(), &coder.name, |l| {
+    crate::lend::mutate(dir.path(), &coder.name, crate::events::By::Test, |l| {
         l.terms.approved.as_mut().unwrap().held = true
     })
     .unwrap();
@@ -2348,7 +2367,7 @@ fn a_lend_kept_to_a_unit_is_renewed_after_it_restarts_and_only_then() {
     );
     assert_eq!(now(), held, "still held");
     assert!(
-        crate::lend::withdraw(dir.path(), &coder.name).unwrap(),
+        crate::lend::withdraw(dir.path(), &coder.name, crate::events::By::Test).unwrap(),
         "svrngs unshare"
     );
     let stopped = renewed(&kept, &in_unit(12, 14, 2), job("f1", &[14]));

@@ -403,9 +403,12 @@ impl Scene {
 
     /// `svrngs unshare model --key <words>`: committed when this returns.
     pub(super) fn untrust(&self, words: &str) {
-        let taken = lend::mutate(self.root(), &self.name, |l| {
-            l.terms.keys.retain(|k| k.name != words)
-        });
+        let taken = lend::mutate(
+            self.root(),
+            &self.name,
+            svrngs_node::events::By::Test,
+            |l| l.terms.keys.retain(|k| k.name != words),
+        );
         assert!(taken.unwrap(), "svrngs unshare {MODEL} --key {words:?}");
         eprintln!("$ svrngs unshare {MODEL} --key \"{words}\"");
     }
@@ -766,7 +769,12 @@ pub(super) async fn one_live_a_ring(s: &mut Scene) {
     s.club = Scene::allocator(s.model.port, port, 1, s.allowance)
         .await
         .unwrap_or_else(|e| unjudged!("the allocator did not start again: {e}"));
-    let approved = lend::mutate(s.root(), &s.name, svrngs_node::node::approve);
+    let approved = lend::mutate(
+        s.root(),
+        &s.name,
+        svrngs_node::events::By::Test,
+        svrngs_node::node::approve,
+    );
     assert!(approved.unwrap());
     eprintln!("$ svrngs approve {MODEL}   (the allocator started again, --per-key 1)");
 }

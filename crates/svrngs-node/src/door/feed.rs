@@ -173,6 +173,11 @@ impl Feed {
         }
     }
 
+    /// `event`, a lend's state, kept where it changed ([`crate::events`]).
+    pub(crate) fn kept(&self, event: crate::events::Event) {
+        self.usage.changed(event);
+    }
+
     /// `event` to the totals, if this computer's door carried another's
     /// ask, and to whoever listens now, waiting on neither: a listener that
     /// is behind loses the oldest, and no listener is no fault.

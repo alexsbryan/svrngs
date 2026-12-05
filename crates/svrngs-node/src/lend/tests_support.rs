@@ -27,7 +27,7 @@ pub fn declare(
     let new = !lends_dir(data_dir).join(format!("{name}.json")).exists();
     mine::forget_if(data_dir, name, new)?;
     replace_secret(data_dir, lend, secret)?;
-    write(data_dir, lend)?;
+    write(data_dir, By::Test, lend)?;
     tracing::debug!(target: "lend", lend = %lend.name, source = ?lend.source, kind = %lend.kind,
         limit = ?lend.terms.limit, refused = lend.terms.refused.len(), upload = ?lend.terms.upload.map(Upload::bps),
         secret = secret.is_some(), asks = lend.terms.asks.is_some(),

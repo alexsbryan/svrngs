@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{changed, lends_dir, lock_lend, removed, unwritable, Credentials, LendError, LendName};
+use super::{changed, lends_dir, lock_lend, removed, unwritable, By, LendError, LendName, Writing};
 
 /// When a lend its lender is using is back for everyone else: the closed
 /// set they pick from, an hour or a time both said as an instant.
@@ -115,7 +115,7 @@ pub fn limit(
     pauses: bool,
 ) -> Result<Limited, LendError> {
     let mut asked = Limited::Unlent;
-    changed(data_dir, name, None, Credentials::Keep, |had, _| {
+    changed(data_dir, name, Writing::by(By::Limit), |had, _| {
         let mut lend = had?;
         let asks = turns(data_dir, name, lend.terms.limit, limit).filter(|_| !pauses);
         asked = asks.map_or(Limited::Set, Limited::Asks);

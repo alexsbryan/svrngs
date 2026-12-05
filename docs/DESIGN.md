@@ -1464,6 +1464,34 @@ that door marked its answer with, read back from the one spelling a kind
 is said in; a mark that is no kind this svrngs knows stays `answered`
 with its status, never a guessed kind.
 
+**What is kept of a lend's story** (`events.rs`), so why a lend stopped
+opening can be told after the fact, where no debug trace was kept: one
+line of JSON each, with its Unix time, in `events.jsonl` in the data
+directory, which becomes `events.1.jsonl` past 1 MiB, the one before it
+dropped; every writer, in any process, holds `events.lock` as it does, so
+none writes to a file another turned over. Each start, with its data
+directory and which svrngs: its release as `svrngs version` says it, its
+pid and its program file (the start's own line on stdout says the
+release too). Each write of a lend's declaration, made only by
+`lend::write`, and each lend taken back (`lend::withdraw`): which way of
+changing it did it (`events::By`, an argument every write is made with),
+which svrngs, so a command's own process (`svrngs share`, `approve`,
+`unshare`, `trust`) is told from the running node and a stale binary
+shows; and for a write, what became of its approval (`added`, `kept`,
+`changed`, `dropped` or `absent`) and the groups it is lent to after.
+What the door decides for a lend of its own (`open`, `held` and why, or
+`away`, nothing there) and what a friend's lend answered this computer
+(`opened`, `refused` with its kind, or `unreached`), each kept only as it
+changes: the usage thread (`door/usage.rs`) holds the last of each, read
+back from the file as it starts, so a lend judged a thousand times the
+same is kept once. A friend's lend is kept by its label and, where a
+listing or a borrow link here said them, its name and its lender's. A
+line that can't be written is said at warn and fails nothing.
+`GET /v1/events`, asked as the other `/v1` routes are (`svrngs ask
+"/v1/events?lend=jellyfin"`), answers it oldest first, `lend` keeping
+the lines of that lend, a friend's of that name or label too, and every
+start, and how many lines could not be read.
+
 The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
 group is linked by its stable id, with maker and joining date still saying

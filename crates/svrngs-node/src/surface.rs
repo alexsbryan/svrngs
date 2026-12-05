@@ -66,6 +66,7 @@ use svrngs_core::pass::{Label, Whose};
 
 use crate::door::choices;
 use crate::door::LendRefusal;
+use crate::events::By;
 use crate::folder::carried::{Handled, ACTS, SENDS, SQL};
 use crate::group::Namesake;
 use crate::lend::{Program, SendRow, Source};
@@ -258,7 +259,7 @@ async fn approve(
         false => crate::share::Keeping::Shown { ask: false },
     };
     let keep = crate::share::granted(&lend, (&approved, &answers), keeping).map_err(refused)?;
-    crate::share::reapproved(dir, &name, (approved, keep)).map_err(refused)?;
+    crate::share::reapproved(dir, By::PageApprove, &name, (approved, keep)).map_err(refused)?;
     Ok(Json(serde_json::json!({ "name": name, "answers": answers })).into_response())
 }
 

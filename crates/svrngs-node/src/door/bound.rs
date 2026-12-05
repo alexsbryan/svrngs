@@ -20,6 +20,7 @@ use std::time::Duration;
 use tokio::net::UdpSocket;
 
 use crate::door::Using;
+use crate::events::By;
 use crate::iroh::{Duplex, Net, PortRead};
 use crate::job::{Keep, Now, Scope};
 use crate::lend::{Hold, Lend, LendError, LendName, Raw};
@@ -129,7 +130,7 @@ pub(crate) fn renewed(
     let (hold, why) = match fresh() {
         Err(not) => not,
         Ok((new, grant)) => {
-            kept = Some(mutated(dir, &lend.name, |l| {
+            kept = Some(mutated(dir, By::Renewed, &lend.name, |l| {
                 let judged = lend.terms.revision.is_some() && &*l == lend;
                 if judged {
                     (l.terms.approved, l.terms.keep) = (Some(new.clone()), Some(grant.clone()));
@@ -260,7 +261,7 @@ pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Uns
 /// made since is never held for what it didn't see ([`mutated`]); past
 /// that wait, the check that saw it has refused its datagram all the same.
 fn hold(dir: &Path, lend: &Lend) {
-    let kept = mutated(dir, &lend.name, |now| {
+    let kept = mutated(dir, By::Held, &lend.name, |now| {
         let judged = now.terms.approved == lend.terms.approved;
         if let Some(approved) = now.terms.approved.as_mut().filter(|_| judged) {
             approved.held = true;
@@ -273,13 +274,14 @@ fn hold(dir: &Path, lend: &Lend) {
 /// change holding its lock is waited on a moment, up to 20 ms.
 fn mutated(
     dir: &Path,
+    by: By,
     name: &LendName,
     mut edit: impl FnMut(&mut Lend),
 ) -> Result<bool, LendError> {
-    let (mut kept, mut tries) = (crate::lend::mutate(dir, name, &mut edit), 0..20);
+    let (mut kept, mut tries) = (crate::lend::mutate(dir, name, by, &mut edit), 0..20);
     while matches!(kept, Err(LendError::Busy { .. })) && tries.next().is_some() {
         std::thread::sleep(Duration::from_millis(1));
-        kept = crate::lend::mutate(dir, name, &mut edit);
+        kept = crate::lend::mutate(dir, name, by, &mut edit);
     }
     kept
 }

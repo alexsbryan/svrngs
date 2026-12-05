@@ -391,10 +391,12 @@ async fn open_past_its_pass_s_end_and_cut_when_its_key_is_taken_away() {
     let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
     let name = LendName::parse("shelf").unwrap();
     let began = std::time::Instant::now();
-    assert!(lend::mutate(world.dir.path(), &name, |l| l
-        .terms
-        .keys
-        .retain(|k| k.key != film_key))
+    assert!(lend::mutate(
+        world.dir.path(),
+        &name,
+        svrngs_node::events::By::Test,
+        |l| l.terms.keys.retain(|k| k.key != film_key)
+    )
     .unwrap());
     // Ended is the claim; how soon a reading against the door's 2 s.
     cut(
@@ -472,10 +474,12 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
 
     // Taken away, then added again inside one sweep.
     let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
-    assert!(lend::mutate(world.dir.path(), &name, |l| l
-        .terms
-        .keys
-        .retain(|k| k.key != film_key))
+    assert!(lend::mutate(
+        world.dir.path(),
+        &name,
+        svrngs_node::events::By::Test,
+        |l| l.terms.keys.retain(|k| k.key != film_key)
+    )
     .unwrap());
     let began = Instant::now();
     let again = lend::trust(
@@ -504,10 +508,12 @@ async fn cut_when_its_key_is_taken_away_and_not_revived_when_added_again() {
     assert_eq!(reply.status, 200, "{}", reply.text);
 
     // Taken away for good: no new ask, on the connection held or a new one.
-    assert!(lend::mutate(world.dir.path(), &name, |l| l
-        .terms
-        .keys
-        .retain(|k| k.key != film_key))
+    assert!(lend::mutate(
+        world.dir.path(),
+        &name,
+        svrngs_node::events::By::Test,
+        |l| l.terms.keys.retain(|k| k.key != film_key)
+    )
     .unwrap());
     for at in [mei, world.as_key(MEI, Alpn::Lend).await] {
         let reply = ask(at, "GET", &x, &film_pass).await;
@@ -695,10 +701,12 @@ async fn ended_before_the_service_s_head_when_its_key_is_taken_away_not_when_its
             assert!(early.is_err(), "the ask ended at its pass's end");
         }
         let film_key = lend::Signer::parse(&actor_of(&signing(FILM))).unwrap();
-        assert!(lend::mutate(world.dir.path(), &name, |l| l
-            .terms
-            .keys
-            .retain(|k| k.key != film_key))
+        assert!(lend::mutate(
+            world.dir.path(),
+            &name,
+            svrngs_node::events::By::Test,
+            |l| l.terms.keys.retain(|k| k.key != film_key)
+        )
         .unwrap());
         // Ended is the claim, inside the hang guard; how soon a reading
         // against the sweep and its slack (common/timing.rs).

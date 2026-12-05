@@ -1674,3 +1674,85 @@ async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_as
     alex.net().close().await;
     sam.net().close().await;
 }
+
+/// What `dir`'s computer kept of its lends' story (events.rs), its starts
+/// left out: each line's event, lend and state.
+fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {
+    let text = std::fs::read_to_string(dir.join(svrngs_node::events::FILE)).unwrap_or_default();
+    let lines = text
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap());
+    let said = |e: &serde_json::Value, k: &str| e[k].as_str().unwrap_or_default().to_string();
+    (lines.filter(|e| e["event"] != "start"))
+        .map(|e| (said(&e, "event"), said(&e, "lend"), e["state"].clone()))
+        .collect()
+}
+
+/// **A friend's lend refused after it opened is kept once on the
+/// borrower's computer, found by its name, and the lender's door's verdict
+/// as it changes on the lender's** (events.rs): Alex lists the group's
+/// lends, as the home page does, and opens Sam's pad twice; Sam's approval
+/// taken away, Alex is refused twice. Alex's computer keeps one opening
+/// and one refusal, its kind, naming Sam and the pad, which
+/// `GET /v1/events?lend=pad` answers there; Sam's keeps pad open, then
+/// held, unapproved, each once, after what its door judged as Alex listed
+/// it, and the write (kept as it is made, so beside the door's, kept by
+/// its own thread, in either order).
+/// Planted, each watched failing: the borrower's `got` left out of
+/// `origin::carried` (Alex keeps nothing); the door's verdict left out of
+/// `send_to` (Sam keeps the write alone); the lend's name left out of the
+/// borrowed event, its label alone kept (Alex's lines name no lend).
+#[tokio::test]
+async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer() {
+    let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (alex, sam) = wire_pair(alex_dir.path(), sam_dir.path()).await;
+    let _heads = served(&sam, TELLY);
+    lends(sam_dir.path(), "pad", TELLY, SAMS);
+    let label = Label::of(&signing(2).verifying_key().to_bytes(), "pad");
+    let host = format!("{label}.localhost:{}", alex.api_addr().port());
+    let get = "GET /x HTTP/1.1\r\nConnection: close\r\n";
+    let (api, at) = (alex.api_addr(), alex.api_addr().to_string());
+    let as_you = |path: &str| format!("GET {path} HTTP/1.1\r\n{}", svrngs_node::node::AS_YOU);
+    let listed = as_you(&format!("/v1/lends?namespace={NS}"));
+    let (head, _) = ask_on(api, &at, &listed).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let on = &on_wire::Browser::of(&alex);
+    for _ in 0..2 {
+        let (head, _) = asked_on(on, &host, get).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    }
+    let pad = LendName::parse("pad").unwrap();
+    let by = svrngs_node::events::By::Test;
+    lend::mutate(sam_dir.path(), &pad, by, |l| l.terms.approved = None).unwrap();
+    for _ in 0..2 {
+        let (head, _) = asked_on(on, &host, get).await;
+        assert!(head.starts_with("HTTP/1.1 502"), "{head}");
+    }
+    let (_, asked) = ask_on(api, &at, &as_you("/v1/events?lend=pad")).await;
+    drop((alex, sam));
+    let alexs = kept(alex_dir.path());
+    let borrowed = |state| ("borrowed".to_string(), "pad".to_string(), state);
+    let refused = serde_json::json!({ "refused": "away" });
+    assert_eq!(alexs, [borrowed("opened".into()), borrowed(refused)]);
+    let asked: serde_json::Value = serde_json::from_str(&asked).unwrap();
+    let found = asked["events"].as_array().unwrap().iter();
+    let found: Vec<_> = found.filter(|e| e["event"] != "start").collect();
+    assert_eq!(found.len(), 2, "{asked:#}");
+    assert!(
+        found
+            .iter()
+            .all(|e| e["lender"] == "sam" && e["label"] == label.as_str()),
+        "{asked:#}"
+    );
+    let held = serde_json::json!({ "held": "unapproved" });
+    let verdict = |state| ("verdict".to_string(), "pad".to_string(), state);
+    let (verdicts, written): (Vec<_>, Vec<_>) =
+        (kept(sam_dir.path()).into_iter()).partition(|e| e.0 == "verdict");
+    let changed = [verdict("open".into()), verdict(held)];
+    assert!(verdicts.ends_with(&changed), "{verdicts:?}");
+    assert_eq!(
+        written.len(),
+        1,
+        "the write, kept by the test's thread: {written:?}"
+    );
+}

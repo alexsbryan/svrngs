@@ -100,6 +100,7 @@ use hyper::body::Body as _;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::declared::read_declared_in;
+use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
 use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
@@ -540,12 +541,12 @@ impl Using {
     /// computer, and the end of the thread that keeps the activity, which
     /// the node holds until it stops ([`usage::Ended`]).
     pub(crate) fn spawn_at(data_dir: &std::path::Path) -> (Self, usage::Ended) {
-        Self::spawn_with(Some(data_dir.join("usage.sqlite")))
+        Self::spawn_with(Some(data_dir.to_path_buf()))
     }
 
     /// The task that keeps the count, ending when the last handle drops; its
-    /// HTTP activity kept at `path`, or nowhere for a test's count.
-    fn spawn_with(path: Option<PathBuf>) -> (Self, usage::Ended) {
+    /// HTTP activity kept in the data directory `dir`, or nowhere for a test's.
+    fn spawn_with(dir: Option<PathBuf>) -> (Self, usage::Ended) {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
@@ -602,7 +603,7 @@ impl Using {
                 }
             }
         });
-        let (usage, ended) = usage::Usage::spawn(path);
+        let (usage, ended) = usage::Usage::spawn(dir);
         (Self(tx, feed::Feed::new(usage)), ended)
     }
 
@@ -852,7 +853,25 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
         _ => approved.is_none().then_some(Hold::Unapproved),
     };
     tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
+    let checked = match (held, took) {
+        (Some(held), _) => Err(Unsent::Held(held)),
+        (None, Some(false)) => Err(Unsent::Away),
+        (None, _) => Ok(()),
+    };
+    judged(door, lend, checked);
     (took, held)
+}
+
+/// What the door decided for `lend`, its own, kept where it changed
+/// ([`crate::events`]): carried, held and why, or nothing there.
+pub(crate) fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) {
+    let state = match checked {
+        Ok(()) => Opens::Open,
+        Err(Unsent::Away) => Opens::Away,
+        Err(Unsent::Held(held)) => Opens::Held(held),
+    };
+    let lend = lend.name.clone();
+    door.using.1.kept(Event::Verdict { lend, state });
 }
 
 /// A name as upstream's `rewrite_head` compared it (`compare_name`,
@@ -2329,7 +2348,9 @@ async fn send_to(
     request: axum::http::Request<Body>,
 ) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
     let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, lend);
-    let tcp = bound::bound(judged).await?.stream();
+    let bound = bound::bound(judged).await;
+    self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
+    let tcp = bound?.stream();
     let lend = lend.name.as_str();
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {

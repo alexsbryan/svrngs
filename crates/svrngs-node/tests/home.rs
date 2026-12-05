@@ -1871,7 +1871,7 @@ async fn what_the_page_lends_is_what_it_showed() {
         None,
         "the review alone shares nothing"
     );
-    lend::withdraw(dir.path(), &pad).unwrap();
+    lend::withdraw(dir.path(), &pad, svrngs_node::events::By::Test).unwrap();
     let confirm = |token: &str| format!(r#"{},"token":"{token}"}}"#, body.trim_end_matches('}'));
     let again = ask(
         &Browser::of(&alex),

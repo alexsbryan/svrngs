@@ -3,7 +3,9 @@
 //! One thread owns the local SQLite file; a failed write makes reads unreadable,
 //! never a success-shaped zero. The service still answers when counting fails.
 //! The thread ends with its node ([`Ended`]): it touches the data directory
-//! no more once the node's drop returns.
+//! no more once the node's drop returns. It holds, too, the last state kept
+//! of each lend, the door's verdict on one of its own and what a friend's
+//! answered, so each is kept as it changes ([`crate::events::Last`]).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -14,6 +16,7 @@ use serde::Serialize;
 use tokio::sync::oneshot;
 
 use super::feed::{Event, Outcome, State};
+use crate::events::{self, Last};
 
 #[derive(Clone)]
 pub(super) struct Usage(mpsc::Sender<Ask>);
@@ -23,6 +26,7 @@ enum Ask {
     Began(String, i64),
     Ended(String, u64, u64, bool),
     Read(oneshot::Sender<Result<Snapshot, String>>),
+    Changed(events::Event),
     /// Its owner's end ([`Ended`]): what was asked before it is written,
     /// then the file is closed and the thread ends.
     Stop,
@@ -60,11 +64,13 @@ pub(crate) struct Totals {
 }
 
 impl Usage {
-    /// A count kept at `path`, or nowhere for a test's, and its thread's
-    /// end ([`Ended`]), which its owner holds while it counts.
-    pub(super) fn spawn(path: Option<PathBuf>) -> (Self, Ended) {
+    /// A count kept in the data directory `dir`, or nowhere for a test's,
+    /// and its thread's end ([`Ended`]), which its owner holds while it counts.
+    pub(super) fn spawn(dir: Option<PathBuf>) -> (Self, Ended) {
         let (tx, rx) = mpsc::channel();
         let thread = std::thread::spawn(move || {
+            let mut last = dir.as_deref().map(Last::read).unwrap_or_default();
+            let path = dir.as_ref().map(|d| d.join("usage.sqlite"));
             let opened = path.map_or_else(Connection::open_in_memory, Connection::open);
             let mut db = opened.and_then(|db| {
                 db.execute_batch("CREATE TABLE IF NOT EXISTS usage_meta (since INTEGER NOT NULL);
@@ -80,6 +86,12 @@ impl Usage {
                 if let Ask::Fault(why) = ask {
                     tracing::warn!(target: "usage", why, "usage: the local count cannot be trusted");
                     db = Err(why.into());
+                    continue;
+                }
+                if let Ask::Changed(event) = ask {
+                    if let Some(dir) = &dir {
+                        last.keep(dir, event);
+                    }
                     continue;
                 }
                 if let Ask::Read(reply) = ask {
@@ -98,7 +110,7 @@ impl Usage {
                         "UPDATE usage SET in_bytes=in_bytes+?2, out_bytes=out_bytes+?3, errors=errors+?4 WHERE lend=?1",
                         params![lend, received, out, error],
                     ),
-                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop => unreachable!(),
+                    Ask::Read(_) | Ask::Fault(_) | Ask::Stop | Ask::Changed(_) => unreachable!(),
                 };
                 if let Err(e) = write {
                     tracing::warn!(target: "usage", error = %e, "usage: the local count failed; usage is unreadable until this computer restarts");
@@ -130,6 +142,11 @@ impl Usage {
             }
         };
         let _ = self.0.send(ask);
+    }
+
+    /// `event`, a lend's state, kept where it changed.
+    pub(super) fn changed(&self, event: events::Event) {
+        let _ = self.0.send(Ask::Changed(event));
     }
 
     pub(super) async fn read(&self) -> Result<Snapshot, String> {

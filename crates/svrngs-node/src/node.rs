@@ -472,6 +472,9 @@ impl Node {
         let actor = actor_of(rail.signer());
         let mut stood_in = rail.namespaces().unwrap_or_default();
         stood_in.retain(|group| crate::door::stands_here(&rail, group));
+        let svrngs = crate::events::Svrngs::here();
+        let dir = data_dir.display().to_string();
+        crate::events::keep(&data_dir, &crate::events::Event::Start { svrngs, dir });
         crate::lend::stamp(&data_dir, &stood_in);
         // Notify holds a permit for a change during a round, so the next
         // round carries it rather than waiting on the interval.
@@ -573,7 +576,8 @@ impl Node {
                 .merge(crate::webrtc::direct::router(direct.clone()))
                 .merge(crate::play::router(asking.clone()))
                 .merge(crate::session::router(asking.sessions.clone()))
-                .merge(crate::door::feed::router(asking.door.using.1.clone())),
+                .merge(crate::door::feed::router(asking.door.using.1.clone()))
+                .merge(crate::events::router(data_dir.clone())),
             asking.door.oidc.clone().router(),
             crate::home::router(asking.clone(), rail_api, direct.clone()),
             token,
