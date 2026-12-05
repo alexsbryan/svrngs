@@ -73,6 +73,10 @@ iroh = "=1.4.2"
 # relay.rs's share test sends through that client: the Sink and Stream the
 # client is built on, as iroh names them, at the version the lock holds.
 n0-future = "0.3"
+# The acceptance suite reads Give's page as the page reads it: its one
+# fold over `svrngs/acts`, at the page's clock (tests/acceptance/give.rs
+# `view`; the catalog §1.4).
+give-fold = { path = "../../apps/give/fold" }
 
 # Upstream's posture, as svrngs-core and svrngs-node carry it.
 [lints.clippy]

@@ -12,7 +12,9 @@
 //! answers on a port) and what the person's own tools say of their
 //! computer (`systemctl --user show`, `ss --cgroup`, `podman ps`). It finds
 //! the job holding a port, never a job by its name, and never asserts which
-//! commands ran. It never drives `svrngs-keeper` or `give` itself.
+//! commands ran. It never drives `svrngs-keeper` or `give` itself: Give is
+//! turned on, and brought to a group, only through the catalog's adapter
+//! seam (computer.rs `give_on`, `give_brought`), which the rewrite changes.
 //!
 //! The computers are real ([`computer`]): each its own systemd user manager,
 //! D-Bus, cgroup, home and Podman storage, svrngs kept running in it as a
@@ -49,6 +51,22 @@ mod rules;
 mod lifecycle;
 // Keep: crash, restart, svrngs gone (§2.4).
 mod crash;
+// Share as it meets Keep and Give (§2.7).
+mod share;
+// Give: what each Give scenario shares (§2.8, its cast).
+mod give;
+// Give: set up and start for the group (§2.8).
+mod give_start;
+// Give: open and move (§2.9, §2.10).
+mod give_move;
+// Give: takeover, and a returning keeper (§2.11, §2.12).
+mod give_take;
+// Give: stop with a copy, and start again (§2.13).
+mod give_stop;
+// Give: crash, reboot, shutdown (§2.14).
+mod give_crash;
+// Give: what turns on its own minute, and its upgrade: never-ran (§2.6-2.14).
+mod give_clock;
 
 /// svrngs itself, as each computer's login runs it ([`as_main::main`]).
 #[test]

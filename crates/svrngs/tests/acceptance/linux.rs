@@ -4,7 +4,7 @@
 //! has, with a home, runtime dir and so Podman storage of its own: what
 //! crates/svrngs-node/tests/keeper_gate.py `user_manager` starts for each
 //! case, in Rust, one per computer. Read only through the person's own
-//! tools: `systemctl --user`, `ss`.
+//! tools: `systemctl --user`, `ss`, `podman`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,9 @@ use crate::timing::HANG_GUARD;
 /// What every computer's processes trace, at debug where svrngs decides
 /// what it keeps and lends (plan, home, door, uid).
 const TRACED: &str = "info,plan=debug,home=debug,door=debug,uid=debug,cli=debug,transport=warn";
+
+/// The gate's storage for a computer's podman (scripts/gate/storage.conf).
+const STORAGE: &str = "/usr/lib/svrngs-gate/storage.conf";
 
 pub struct Linux {
     home: PathBuf,
@@ -88,6 +91,15 @@ impl Linux {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
+        .chain(
+            // Its podman's images under its home, beside the gate's one
+            // read-only store, which holds the stand-in (scripts/gate/
+            // README.md, "A computer in the gate"), as keeper_gate.py:107
+            // names it.
+            Path::new(STORAGE)
+                .is_file()
+                .then(|| ("CONTAINERS_STORAGE_CONF".to_string(), STORAGE.to_string())),
+        )
         .collect();
         let top = Path::new("/sys/fs/cgroup").join(name);
         let mut linux = Linux {
@@ -200,7 +212,28 @@ impl Linux {
             let _ = bus.kill();
             let _ = bus.wait();
         }
+        self.pods_down();
         self.empty_cgroups();
+    }
+
+    /// Its person's containers ended at once, as the end of its manager
+    /// ends them on a Linux login, where Podman makes their cgroups through
+    /// systemd inside `user@<uid>.service`. Here Podman makes them itself
+    /// (the gate's containers.d says cgroupfs), outside the computer's
+    /// cgroup: under systemd, podman 4.9 looks for a pod's slice only
+    /// below `/user.slice/user-<uid>.slice/user@<uid>.service`, where no
+    /// computer of the gate's is, so it made each pod's slice again as it
+    /// started the pod's first container, and systemd refused it, "Unit
+    /// kept-libpod_pod_….slice was already loaded or has a fragment file":
+    /// no pod ever started (the first whole run of give_start, give_crash).
+    fn pods_down(&self) {
+        let _ = Command::new("podman")
+            .args(["kill", "--all"])
+            .env_clear()
+            .envs(self.env.iter().cloned())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
 
     /// Every cgroup below the computer's own removed, once nothing is left
@@ -358,8 +391,58 @@ impl Os for Linux {
             .expect("systemd-run runs")
     }
 
-    fn restart(&mut self) -> Result<(), String> {
-        self.power_off();
+    fn keeps(
+        &self,
+        name: &str,
+        run: &[String],
+        env: &[(&str, String)],
+        log: &Path,
+    ) -> Result<(), String> {
+        // As web/install.sh `keep` writes Give's (its run, hold and
+        // Restart=on-failure), with its words where a scenario's reader
+        // finds them.
+        let env: String = env
+            .iter()
+            .map(|(k, v)| format!("Environment={k}={v}\n"))
+            .collect();
+        let unit = format!(
+            "[Unit]\nDescription={name}\n[Service]\nExecStart={}\n{env}Restart=on-failure\nTimeoutStopSec=infinity\nStandardOutput=append:{}\nStandardError=inherit\n[Install]\nWantedBy=default.target\n",
+            run.join(" "),
+            log.display()
+        );
+        let at = self
+            .home
+            .join(".config/systemd/user")
+            .join(format!("{name}.service"));
+        std::fs::write(&at, unit).map_err(|e| format!("{}: {e}", at.display()))?;
+        let out = self.systemctl(&["enable", "--now", &format!("{name}.service")]);
+        match out.status.success() {
+            true => Ok(()),
+            false => Err(format!(
+                "systemctl --user enable --now {name}.service: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )),
+        }
+    }
+
+    fn cut_power(&mut self) {
+        // Every process of the computer's ended at once, with no signal
+        // it can answer: the kernel's own kill of the cgroup, its manager
+        // among them, then its D-Bus and its containers ([`pods_down`]).
+        let _ = std::fs::write(self.top.join("cgroup.kill"), "1");
+        if let Some(mut manager) = self.manager.take() {
+            let _ = manager.kill();
+            let _ = manager.wait();
+        }
+        if let Some(mut bus) = self.bus.take() {
+            let _ = bus.kill();
+            let _ = bus.wait();
+        }
+        self.pods_down();
+        self.empty_cgroups();
+    }
+
+    fn boot(&mut self) -> Result<(), String> {
         // What lives in the runtime dir does not outlive a boot.
         for entry in std::fs::read_dir(&self.runtime).unwrap().flatten() {
             let path = entry.path();
@@ -372,6 +455,11 @@ impl Os for Linux {
         let manager = self.top.join(format!("user@{}.service", self.uid));
         std::fs::create_dir_all(&manager).map_err(|e| format!("{}: {e}", manager.display()))?;
         self.power_on()
+    }
+
+    fn restart(&mut self) -> Result<(), String> {
+        self.power_off();
+        self.boot()
     }
 
     fn cannot_bound(&self) -> Option<String> {
