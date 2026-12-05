@@ -41,6 +41,7 @@
 //! svrngs check <folder> [<earlier>]        what in an app's page the policy refuses, and
 //!                                          its schema.sql, by the version it follows
 //! svrngs ask <route> [<json>]              svrngs's answer to a route, asked as you
+//! svrngs card <folder> --group <group>     put an app's card on Give's shelf in a group
 //! ```
 //!
 //! `remove` and `handover` ask the node running here, as `share --folder`
@@ -297,6 +298,9 @@ pub enum Verb {
     /// `check`: what in the app at that folder the policy refuses, and its
     /// `schema.sql`, beside the folder of the version it follows, if named.
     Check(PathBuf, Option<PathBuf>),
+    /// `card`: the card in that folder put on Give's shelf in the group,
+    /// by its name or the start of its id, as typed.
+    Card(PathBuf, String),
     /// `ask` ("Never send the key", V1.13.3): svrngs's answer to a route,
     /// the JSON given posted there, else got, asked as the person, so any
     /// language asks svrngs by running it.
@@ -507,6 +511,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Verb, String> {
             group,
             joined,
         });
+    }
+    if verb == "card" && folder.is_none() {
+        let usage = "card wants a card's folder, then the group whose shelf it goes on: `svrngs card <folder> --group <group>`";
+        let dir = positional.ok_or(usage)?;
+        return Ok(Verb::Card(dir.into(), group.ok_or(usage)?));
     }
     match (verb.as_str(), folder, group) {
         ("share", Some(_), _) if preview => return Err("--plan reviews a port, not a folder".into()),
@@ -790,6 +799,7 @@ pub async fn answer(verb: Verb, here: &impl Here, relay: &RelayConfig) -> Result
         Verb::Version => format!("svrngs {}\n", build()),
         Verb::Guide => svrngs_node::surface::GUIDE.to_string(),
         Verb::Check(dir, was) => checked(&dir, was.as_deref())?,
+        Verb::Card(dir, group) => card(&root, &dir, &group)?,
         Verb::Relay(asked) => relay::run(asked, &root).await.map(|()| String::new())?,
         Verb::Unshare(name, _, keys) if !keys.is_empty() => {
             untrust(&root, &name, &keys)?.to_string()
@@ -1113,6 +1123,19 @@ fn checked(dir: &Path, was: Option<&Path>) -> Result<String, Refusal> {
         "Nothing in {shown} that apps can't load.{}\n",
         each.unwrap_or_default()
     ))
+}
+
+/// `svrngs card`: the card in `dir`, its compose.yaml, put on Give's shelf
+/// in the group `group` names, in its folder here, which carries it to the
+/// group; named by the folder (svrngs_node::folder::shelve).
+fn card(root: &Path, dir: &Path, group: &str) -> Result<String, Refusal> {
+    let seed = group_named(root, group)?;
+    let kind = dir.file_name().unwrap_or_default().to_string_lossy();
+    let text = std::fs::read_to_string(dir.join("compose.yaml"));
+    let text = text.map_err(|e| Refused::Said(format!("{} holds no compose.yaml it can read ({e}): a card is a folder with its compose.yaml in it", dir.display())))?;
+    let title = svrngs_node::folder::shelve(root, &seed, &kind, &text).map_err(Refused::Said)?;
+    let name = seed.name();
+    Ok(format!("{title} is on Give's shelf in {name}. Each person in {name} keeps it on their computer once they say yes on their home page.\n"))
 }
 
 /// `share --folder --group`, asked of the node running here

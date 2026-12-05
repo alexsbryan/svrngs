@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{card, entry, Missing};
+use super::{card, entry, shelved, Missing};
 use crate::keep::Card;
 
 const TEXT: &str = include_str!("../../../../../apps/give/cards/minecraft/compose.yaml");
@@ -13,6 +13,34 @@ fn shelf(entries: &[(&str, &str, &str)]) -> Vec<u8> {
         .map(|(kind, version, text)| json!({ "kind": kind, "version": version, "text": text }))
         .collect();
     serde_json::to_vec(&all).unwrap()
+}
+
+/// An author's card goes on the shelf in place of its kind's entry, the
+/// shelf's others kept, its entry the node's own; a compose file that is no
+/// card, or a folder name that can't name an app, is refused in words that
+/// say why, and so is a shelf that isn't one. Planted, watched failing:
+/// without `retain`, the kind's old entry stayed beside the new.
+#[test]
+fn an_author_s_card_takes_its_kind_s_place_on_the_shelf() {
+    let had = shelf(&[("minecraft", "0", "old"), ("factorio", "1", "kept")]);
+    let (title, now) = shelved(&had, "minecraft", TEXT).unwrap();
+    let now: Vec<Value> = serde_json::from_slice(&now).unwrap();
+    assert_eq!(Some(title.as_str()), now[1]["title"].as_str());
+    assert_eq!(now[0]["text"], "kept");
+    assert_eq!(now[1], entry("minecraft", TEXT).unwrap());
+    assert_eq!(now.len(), 2, "{now:#?}");
+    let no_card = shelved(&had, "minecraft", "services: {}").unwrap_err();
+    assert!(
+        no_card.starts_with("its compose.yaml isn't a card svrngs can keep: "),
+        "{no_card}"
+    );
+    let named = shelved(&had, "Mine Craft", TEXT).unwrap_err();
+    assert!(named.contains("`Mine Craft` can't name an app"), "{named}");
+    let unread = shelved(b"{}", "minecraft", TEXT).unwrap_err();
+    assert!(
+        unread.starts_with("Give's shelf in the group's folder isn't a list of cards"),
+        "{unread}"
+    );
 }
 
 fn version() -> String {

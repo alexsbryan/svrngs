@@ -331,6 +331,32 @@ fn own_folder(
     Ok(dir.cloned())
 }
 
+/// The card of `kind` whose compose file is `text` put on Give's shelf in
+/// the group `seed` names, in its own folder here ([`own_folder`]), as its
+/// author puts one (`svrngs card`; custody/cards.rs `shelved`): its title,
+/// or why not, in its author's words. The folder then carries it to the
+/// group as it carries any file.
+pub fn shelve(data_dir: &Path, seed: &Seed, kind: &str, text: &str) -> Result<String, String> {
+    let (group, name) = (seed.id(), seed.name());
+    let dir = own_folder(data_dir, &group, Some(seed))?;
+    let unbrought = format!("Give isn't in {name} on this computer: bring it from the shelf on your home page, then put the card on it");
+    let root = super::confined::Root::open(&dir.ok_or(unbrought.clone())?);
+    let root = root.map_err(|e| format!("your folder of {name} can't be opened here: {e}"))?;
+    let given = root.metadata(Path::new("apps/give/index.html")).is_ok();
+    tracing::debug!(target: "folder", %group, kind, given, "shelf: an author's card goes only where Give is in the group's own folder here");
+    given.then_some(()).ok_or(unbrought)?;
+    let at = Path::new(crate::custody::cards::SHELF);
+    let had = match root.read(at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => b"[]".to_vec(),
+        read => read.map_err(|e| format!("Give's shelf in {name} can't be read here: {e}"))?,
+    };
+    let (title, shelf) = crate::custody::cards::shelved(&had, kind, text)?;
+    let wrote = root.write(at, &shelf);
+    tracing::debug!(target: "folder", %group, kind, error = ?wrote.as_ref().err(), "shelf: an author's card put on Give's shelf in the group's own folder, or why not");
+    wrote.map_err(|e| format!("Give's shelf in {name} can't be written here: {e}"))?;
+    Ok(title)
+}
+
 /// What a page says yes to: the group's id, and the app by its kind.
 type Yes = Json<(String, String)>;
 

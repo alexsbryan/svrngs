@@ -1897,10 +1897,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # lines (BUILT_FROM emptied: 40,198). -> 40,244, cap one past.
 # Then the shelf's rule for a group's own folder named for a second reader
 # (carried.rs `own_folder`): -> 40,253, cap one past.
+# Then `svrngs card`, an author's card put on Give's shelf in a group, in
+# place of `give page --card` (cli.rs `card`, carried.rs `shelve`, custody/
+# cards.rs `shelved`): -> 40,314, cap one past, the same raise.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40254,
+    ".": 40315,
 
     "js": 11859,
 

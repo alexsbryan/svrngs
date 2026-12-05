@@ -57,6 +57,7 @@ mod blob;
 pub(crate) mod carried;
 #[path = "check.rs"]
 pub mod check;
+pub use carried::shelve;
 pub(crate) use carried::{bring, shelf, yes};
 #[path = "confined.rs"]
 mod confined;

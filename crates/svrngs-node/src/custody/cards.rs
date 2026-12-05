@@ -55,6 +55,33 @@ pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
     }))
 }
 
+/// The shelf `shelf` (its bytes) with the card of `kind` whose compose
+/// file is `text` on it, in place of the kind's entry there, as its author
+/// puts one (`svrngs card`): the card's title and the shelf's bytes. A
+/// member's computer keeps an app by it once they say yes to the shelf as
+/// it is then ([`card`]). Why not, in its author's words.
+pub fn shelved(shelf: &[u8], kind: &str, text: &str) -> Result<(String, Vec<u8>), String> {
+    let named = crate::keep::Name::new(&format!("give-{kind}"));
+    named.map_err(|_| format!("a card is named by its folder, and `{kind}` can't name an app: use lowercase letters, digits and dashes, 35 at most"))?;
+    let entry = entry(kind, text)
+        .map_err(|e| format!("its compose.yaml isn't a card svrngs can keep: {e}"))?;
+    let unread = |e: String| {
+        format!("Give's shelf in the group's folder isn't a list of cards ({e}): put apps/give/cards.json back as it was, then try again")
+    };
+    let shelf: Value = serde_json::from_slice(shelf).map_err(|e| unread(e.to_string()))?;
+    let Value::Array(mut shelf) = shelf else {
+        return Err(unread("it holds no list".into()));
+    };
+    shelf.retain(|e| e["kind"] != kind);
+    let title = entry["title"].as_str().unwrap_or(kind).to_string();
+    tracing::debug!(target: "custody", kind, title, others = shelf.len(), "custody: a card put on Give's shelf by its author, in place of its kind's");
+    shelf.push(entry);
+    Ok((
+        title,
+        serde_json::to_vec_pretty(&shelf).expect("a JSON value is written"),
+    ))
+}
+
 /// Each card on the shelf `bytes` whose text reads as one, by its kind.
 pub fn all(bytes: &[u8]) -> Vec<(String, Card)> {
     let shelf: Value = serde_json::from_slice(bytes).unwrap_or_default();
