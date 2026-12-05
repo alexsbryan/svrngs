@@ -49,9 +49,11 @@ function Live({ told }) {
   return html`<small>On now: ${on} of ${all}. Shared apps: ${once(lends.lent).length}.${changed > 0 && ` New versions to review: ${changed}.`}</small>`;
 }
 
-// The overview's cards. Who the person is in a group is said once above
-// the cards when it is the same in every one, as it mostly is, and on a
-// card only when it differs or cannot be read there.
+// The overview's cards, each marked a group's by a badge beside its link,
+// never in it, so a link is named by its group alone (#25, as #26 had it).
+// Who the person is in a group is said once above the cards when it is the
+// same in every one, as it mostly is, and on a card only when it differs
+// or cannot be read there.
 /** @param {{ s: State }} props */
 function GroupLinks({ s: state }) {
   const groups = (state.groups ?? []).filter((group) => !group.left);
@@ -62,7 +64,7 @@ function GroupLinks({ s: state }) {
     const here = group.person
       ? `You are ${group.person} here.`
       : 'This computer cannot say who you are here.';
-    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}><${Badge}>Group<//> ${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }

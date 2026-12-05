@@ -1269,6 +1269,8 @@ test('what can act for you names groups with the same deciders in one row, and l
     'Group House and Flat · this computer',
   ]);
   assert.deepEqual(page.text('#acts .badge'), ['Group', 'Group']);
+  // A badge is never in a link's or a button's name.
+  assert.deepEqual([...page.all('a .badge'), ...page.all('button .badge')], []);
 });
 
 // A lend's ways in beside its name are in its own cell, behind "Address":
@@ -1732,7 +1734,10 @@ test('leaving a group from its page in layout B lands on All your groups', async
     page.all('nav.grouped-nav').map((nav) => nav.attributes['aria-label']),
     ['Your groups'],
   );
-  assert.deepEqual(page.text('.group-list a'), ['Group House']);
+  // The card's badge beside its link, never in its name (#25).
+  assert.deepEqual(page.text('.group-list a'), ['House']);
+  assert.deepEqual(page.text('.group-list li > .badge'), ['Group']);
+  assert.deepEqual([...page.all('a .badge'), ...page.all('button .badge')], []);
   assert.ok(drawn.includes('Groups you left'), drawn);
   const again = await reloaded(page, '/?group=trip', answers);
   assert.deepEqual(again.text('nav a[aria-current=page]'), ['All your groups']);
