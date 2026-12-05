@@ -36,8 +36,7 @@ svrngs's source folder, check the port you will lend:
 Use the chosen job and port for each section. It asks `/v1/models`, sends
 one real request of that job's kind, and checks the browser root when the
 kit says **Open: page**. It uses the listed model id, including after a
-model swap. Then, on your home page, press **Look for programs running on
-this computer** and lend it to your group under the job's name
+model swap. Then, on your home page, press **Find apps to share** and lend it to your group under the job's name
 ([lend.md](../../docs/guide/lend.md)).
 
 For each job marked **Open: address** in the kit, tick **For programs**

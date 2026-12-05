@@ -545,7 +545,7 @@ async fn the_api_answers_on_both_loopbacks_at_its_one_port() {
 /// Alex as this computer's person, not removed and nobody removed or asked
 /// to be, not left, keeping the order of removals, nobody visiting, two
 /// slots, no folder, nothing waiting, no fallback, offered Move; beside
-/// the groups this computer's key, no share of the public way spent
+/// the groups this computer's key, no share of our relay spent
 /// (share-refusal), and, once its first round has ended, no exchange
 /// answered, Alex's computer being alone. The api file naming the listener
 /// stays that test's. Planted: `keeps` never true (Alex's computer said not
@@ -723,7 +723,7 @@ async fn says_yes(node: &Node, app: &str, reads: &[&str], left: &[&str]) -> u16 
 }
 
 /// `form` posted to `POST /reaching` as the home page's form posts it: a
-/// yes ([`says_yes`]), or `said=stop`, the Stop under "What acts as you"
+/// yes ([`says_yes`]), or `said=stop`, the Stop under "What can act for you"
 /// (home/page/reach.js `Reach`).
 async fn says(node: &Node, form: String) -> u16 {
     let own = format!("svrngs.localhost:{}", node.api_addr().port());

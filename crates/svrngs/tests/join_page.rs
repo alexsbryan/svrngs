@@ -303,13 +303,13 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
     };
     assert!(storage(first), "{seen:#}");
     // Just joined, the page leads with the group's things, before its
-    // people; the shelf is folded as "Bring more to house", and "What acts
-    // as you" under its heading (the operator, 2026-10-26;
+    // people; the shelf is folded as "Bring more to house", and "What can act
+    // for you" under its heading (the operator, 2026-10-26;
     // demo/xenia/findings/after-join-reads-as-permissions.md).
     assert_eq!(first["leads"], true, "{seen:#}");
     assert_eq!(
         first["folded"],
-        json!(["Bring more to house", "What acts as you"]),
+        json!(["Bring more to house", "What can act for you"]),
         "{seen:#}"
     );
     // One look, in Ana's twenty words (demo/xenia/people/ana.md) and in
@@ -320,7 +320,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
     // 5c6e3b0d left it, its heading naming the maker (`in_house` above).
     assert_eq!(
         first["look"],
-        "Sam’s shelf Bring more to house What acts as you You’re in house, as Pia Opening it lets it write",
+        "Sam’s shelf Bring more to house What can act for you You’re in house, as Pia Opening it lets it write",
         "{seen:#}"
     );
 
@@ -363,7 +363,7 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
         // In already, the shelf is open as it always was.
         assert_eq!(
             o["folded"],
-            json!(["What acts as you"]),
+            json!(["What can act for you"]),
             "{again}:\n{seen:#}"
         );
     }

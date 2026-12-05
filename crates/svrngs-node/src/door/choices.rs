@@ -64,7 +64,7 @@ pub struct Choice {
     /// reaching (capability-connections §2): it covers these and nothing
     /// since. Kept as `lends`, so a yes from before this, which named kinds
     /// as `reads`, parses as naming none and covers nothing. Always written,
-    /// so "What acts as you" tells a computer's yes that names none from a
+    /// so "What can act for you" tells a computer's yes that names none from a
     /// phone's, which has no list (question.js `reading`).
     #[serde(rename = "lends", default)]
     pub reads: Vec<Label>,
@@ -354,7 +354,7 @@ pub(crate) fn reaching(door: &Door, app: &Label) -> Result<Option<Choice>, Respo
 }
 
 /// What this computer's person said of each app reaching others' lends as
-/// them, and when: the home page's "What acts as you" lists them.
+/// them, and when: the home page's "What can act for you" lists them.
 pub(crate) fn reachings(door: &Door) -> Result<BTreeMap<Label, Choice>, Response> {
     let person = own(door)?;
     let mut kept = load(&reaching_path(door)).map_err(|why| {

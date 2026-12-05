@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What acts as you" on the home page (acting.js `Acting`), once the person
+// "What can act for you" on the home page (acting.js `Acting`), once the person
 // is in a group; and HOME's part of it: the section read (`take`), and the
 // page's foot held until it has (`holds`).
 import { go } from '../ui/machine.js?v=__VERSION__';
@@ -10,12 +10,12 @@ import { Acting } from './acting.js?v=__VERSION__';
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
 /**
- * The field of HOME's that `take` sets: whether "What acts as you" is read.
+ * The field of HOME's that `take` sets: whether "What can act for you" is read.
  * @typedef {{ actsRead?: boolean }} Fields
  */
 
 /**
- * HOME's message this file takes: "What acts as you" read.
+ * HOME's message this file takes: "What can act for you" read.
  * @typedef {{ type: 'told', flow: 'acts', read: true, why: string }} Taken
  */
 

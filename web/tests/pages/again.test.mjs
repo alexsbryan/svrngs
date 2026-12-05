@@ -137,7 +137,7 @@ const clock = (ms = 500) => {
   };
 };
 
-// ---- What acts as you (pages/acts.rs) ----
+// ---- What can act for you (pages/acts.rs) ----
 
 // Ada's page, which reads kind `k`, and her shelf, which asks (acts.rs
 // `ada`); her yes to her page using the shelf, as /choices?lend= answers
@@ -151,8 +151,8 @@ const using = (said) => ({ choices: { [q.label(page)]: { ...yes, said } } });
 const uses = (at) =>
   at.text('#acts p').filter((p) => p.includes(' uses ') || p.includes(' was stopped using '));
 
-// pages::acts::a_stop_on_what_apps_use_is_read_again_in_place: "What acts
-// as you" says ada's page uses her shelf, with Stop; pressed, its stop is
+// pages::acts::a_stop_on_what_apps_use_is_read_again_in_place: "What can act
+// for you" says ada's page uses her shelf, with Stop; pressed, its stop is
 // posted (home.rs `choose`), the groups and the section read again, and
 // the line says the page was stopped using the shelf, with no reload
 // (home.js@19b63b2b:221 reloaded).
@@ -169,7 +169,7 @@ test('a Stop on what apps use is read again in place, with no reload', async () 
     },
   });
   const at = await home(answers);
-  await at.press('#acts summary', 'What acts as you');
+  await at.press('#acts summary', 'What can act for you');
   assert.deepEqual(uses(at), ['ada’s page (k) uses ada’s shelf (k). Stop']);
   const groups = at.asked.filter(([, path]) => path === '/v1/groups').length;
   await at.press('#acts p button', 'Stop');
@@ -194,7 +194,7 @@ test('a refused Stop on what apps use is said beside it', async () => {
       'POST /choices': refused(500, why, 'fault'),
     }),
   );
-  await at.press('#acts summary', 'What acts as you');
+  await at.press('#acts summary', 'What can act for you');
   await at.press('#acts p button', 'Stop');
   assert.equal(traced(at, 'ACTS: unstopped'), 1, at.lines().join('\n'));
   const [line] = uses(at);
@@ -207,7 +207,7 @@ test('a refused Stop on what apps use is said beside it', async () => {
 // ada's page said yes to nowhere; she says yes to it in another tab, and
 // /reaching, read again as the page is shown again, answers it as the
 // door keeps it (door/choices.rs `reachings`, a yes whose file named no
-// lend read as `lends: []`, :61-75); "What acts as you" says her page
+// lend read as `lends: []`, :61-75); "What can act for you" says her page
 // opens nothing yet, with no reload (v1 read /reaching once a load).
 test('a yes in another tab is shown when the page is shown again', async () => {
   const reaching = { said: {} };
@@ -218,8 +218,8 @@ test('a yes in another tab is shown when the page is shown again', async () => {
       [`GET /choices?lend=${q.label(shelf)}`]: { choices: {} },
     }),
   );
-  await at.press('#acts summary', 'What acts as you');
-  const said = 'ada’s page (k) opens nothing of your friends’ as you.';
+  await at.press('#acts summary', 'What can act for you');
+  const said = 'ada’s page (k) → nothing yet';
   assert.ok(!at.text('#acts').join().includes(said), at.text('#acts').join());
   reaching.said = { [q.label(page)]: yes };
   await at.shown();
@@ -240,7 +240,7 @@ const changing = (held, routes) =>
   );
 
 // pages::index::a_lend_from_what_runs_here_is_in_the_index_at_once:
-// "Already running here" looked at, saying nothing beside its button
+// "Apps on this computer" looked at, saying nothing beside its button
 // before or after, something unknown on a port, one line (home.rs
 // `running`, each row `shown`, :632-638), named notes and said notes, its
 // group ticked, and lent (home.rs `lend_one`, answered `shown` with its
@@ -297,11 +297,11 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       },
     ),
   });
-  // Before a look and after one that found something, the button and the
-  // lines say it all: no words beside them.
-  const look = ['Look for programs running on this computer'];
+  // Before a look and after one that found something, the button and
+  // the lines say it all: no words beside them (#25).
+  const look = ['Find apps to share'];
   assert.deepEqual(at.text('#running > p'), look);
-  await at.press('#running button', 'Look for programs');
+  await at.press('#running button', 'Find apps to share');
   assert.deepEqual(at.text('#running > p'), look);
   // What it found, one line, its form folded under it until she opens it.
   const row = `#running li`;
@@ -328,7 +328,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     'Your group’s terms, as ben wrote in house’s programs/notes.txt: readers: key x-notes-key.',
   ]);
   assert.equal(posted.length, 1);
-  assert.deepEqual(at.text('#lent > p'), ['You lend nothing yet.']);
+  assert.deepEqual(at.text('#lent > p'), ['Nothing yet. Find apps to share']);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
     { port, name: 'notes', kind: 'notes', groups: ['house'], terms: null, pid: null, start: null },
@@ -386,7 +386,7 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
       named: ['kokoro', 'llama-server'],
     },
   });
-  await at.press('#running button', 'Look for programs');
+  await at.press('#running button', 'Find apps to share');
   assert.deepEqual(at.text('#running li summary'), [
     'llama-server, at localhost:21001',
     'python3, at localhost:21002',
@@ -670,7 +670,7 @@ test('three changes to a lend are each read again in place', async () => {
   await press('Stop lending');
   assert.ok(said[0].startsWith('shelf: lent to house, 0 of 4 using it now.'), said[0]);
   assert.ok(said[1].startsWith('shelf: lent to house, 0 using it now.'), said[1]);
-  assert.deepEqual(listed(), ['You lend nothing yet.']);
+  assert.deepEqual(listed(), ['Nothing yet. Find apps to share']);
   assert.deepEqual(posted, [{ limit: 4 }, { limit: null }, 'stop']);
   assert.equal(traced(at, 'HOME: again: '), 3, at.lines().join('\n'));
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -1185,7 +1185,7 @@ test('ten screen ticks never read asking again, each read out or landed', async 
 // draw nothing and send from an effect, rendered by Preact for real into a
 // parent of their own; the shelf, ui/shelf.js `drawn` over a SHELF kept
 // here as `Shelf` keeps its own (ui/shelf.js:201-210), its `bring` the
-// law's, as dial.js `through` would answer it; and "What acts as you" and
+// law's, as dial.js `through` would answer it; and "What can act for you" and
 // a Copy, which no law here reads.
 const PHONE = ['enter', 'computer', 'join', 'ask', 'index', 'door', 'shelf'];
 const parts = (await import('../../page/page.js?v=__VERSION__')).compose(

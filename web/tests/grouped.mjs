@@ -189,7 +189,7 @@ try {
   const shows = async (name, { intro = false, foot = false }) => {
     // Drawn last, once no feature's file holds it while it reads (home-page.js `Foot`).
     if (foot) await page.locator('#home p.address').waitFor();
-    const button = page.getByRole('button', { name: 'Check the connection now', exact: true });
+    const button = page.getByRole('button', { name: 'Check the connection', exact: true });
     assert.equal(await page.locator('#intro').isVisible(), intro, `${name}: intro`);
     assert.equal(await button.count(), foot ? 1 : 0, `${name}: the connection button`);
     assert.equal(await page.locator('#home p.address').count(), foot ? 1 : 0, `${name}: address`);
@@ -449,17 +449,25 @@ try {
 
   // The button's answer lands on This computer, beside the button, said once.
   await visit('?view=computer');
-  await page.getByRole('button', { name: 'Check the connection now', exact: true }).click();
+  await page.getByRole('button', { name: 'Check the connection', exact: true }).click();
   await page.waitForURL(`${origin}/?view=computer`);
-  await page
-    .locator('#home > p')
-    .getByText(/^The public way (answers|did not answer)/)
-    .waitFor();
+  const answer = page.locator('#connection [role="status"]');
+  // Its answer is a state, in a badge (#25); case aside, as a badge is drawn
+  // in capitals.
+  await answer.getByText(/^(connected|reconnected|backup|not connected)/i).waitFor();
+  assert.equal(
+    await page
+      .locator('#home > p')
+      .getByText(/connection/)
+      .count(),
+    0,
+    'not at the top',
+  );
   await page.locator('#home p.address').waitFor();
   await shows('the answered button', { foot: true });
   await page.reload();
   await page.locator('#home p.address').waitFor();
-  assert.equal(await page.getByText(/^The public way/).count(), 0, 'said once');
+  assert.equal(await answer.textContent(), '', 'said once');
 
   // An old bookmark of either layout opens the one page, and nothing links
   // to one.

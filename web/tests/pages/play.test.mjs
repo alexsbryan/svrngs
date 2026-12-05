@@ -1,7 +1,7 @@
 // Play on the home's v2 (page-home-rooms (b);
 // crates/svrngs-node/src/home/page/play.js), with no browser: PLAY's steps,
 // each effect read as data, every turn PLAY's whichever list it was pressed
-// in, and `plays`, the part acts.js draws under "What acts as you", written
+// in, and `plays`, the part acts.js draws under "What can act for you", written
 // out as rooms.test.mjs writes a part, each Play on by its words.
 
 import assert from 'node:assert/strict';
@@ -16,7 +16,8 @@ const out = (v) => {
   if (v == null || typeof v === 'boolean') return '';
   if (Array.isArray(v)) return v.map(out).join('');
   if (typeof v !== 'object') return String(v);
-  if (v.type.name === 'Turn') return `[${v.props.words(v.props.l)}]`;
+  if (v.type.name === 'Turn') return `[${out(v.props.words(v.props.l))}]`;
+  if (v.type.name === 'Badge') return `{${out(v.props.children)}}`;
   return `<${v.type}>${out(v.props.children)}</${v.type}>`;
 };
 const { step } = PLAY;
@@ -103,11 +104,12 @@ test('a refused turn goes back to where it was, each refusal kept for that lend'
   assert.equal(twice.said['k2:played'], ' played is not lent here now still not');
 });
 
-test('"What acts as you" lists each Play on with its Stop, or why none can be read; none when nothing is on', () => {
+test('"What can act for you" lists each Play on with its Stop, or why none can be read; none when nothing is on', () => {
   assert.deepEqual(plays(FIRST), []);
   assert.deepEqual(plays(read), []);
   const on = { ...read, plays: [played] };
-  assert.equal(out(plays(on)), '[Open on this computer: played (cy’s), while Play is on. ]');
+  // Whose, then its state, a badge (#25).
+  assert.equal(out(plays(on)), '[cy’s played {Exposed} ]');
   const why = 'This computer cannot read what has Play on (…).';
   assert.equal(out(plays(step(FIRST, { type: 'unread', n: 1, why }).state)), `<p>${why}</p>`);
 });

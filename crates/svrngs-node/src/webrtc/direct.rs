@@ -38,13 +38,10 @@ pub const DIRECT_FILE: &str = "direct.json";
 /// network: the one route ([`router`]).
 pub const ROUTE: &str = "/v1/direct";
 
-/// What the home page says while direct connections are on for the network
-/// this computer is on.
-const ON: &str = "Direct connections are on for this WiFi: a phone on it may connect to this computer directly for what it lends.";
-
-/// What it says while they are off.
-const OFF: &str =
-    "Direct connections are off for this WiFi. Lends reach this computer the way they usually do.";
+/// What the home page says of the setting, on or off, beside its state
+/// (#25: a setting's name and its state, not a sentence for each). Off, a
+/// phone here stays on the relay ([`binds_at`]), as one anywhere else does.
+const NAMED: &str = "Phones on your WiFi connect directly";
 
 /// What it says, and what an offer is refused with, while the network this
 /// computer is on cannot be read.
@@ -89,11 +86,13 @@ pub fn binds_at(file: &Path, here: &Here) -> Result<(Network, Ipv4Addr), String>
 }
 
 /// What the home page is told at [`ROUTE`] and after a turn: whether
-/// direct connections are on for the network this computer is on now, and
-/// that in a person's words.
+/// direct connections are on for the network this computer is on now,
+/// whether a press can turn them there ([`turn`] refuses while the network
+/// cannot be read), and that in a person's words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setting {
     pub on: bool,
+    pub turns: bool,
     pub said: String,
 }
 
@@ -107,11 +106,11 @@ pub fn setting(file: &Path, here: &Here) -> Setting {
             format!("This computer cannot read the direct connections setting ({why}), so they are on for none."),
         ),
         (Ok(network), Ok(enabled)) => {
-            let on = enabled.contains(network);
-            (on, String::from(if on { ON } else { OFF }))
+            (enabled.contains(network), NAMED.to_string())
         }
     };
-    let setting = Setting { on, said };
+    let turns = here.network.is_ok();
+    let setting = Setting { on, turns, said };
     tracing::debug!(target: "webrtc", ?setting, network = ?here.network, "webrtc: what the home page is told of direct connections");
     setting
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// ACTS, the machine of "What acts as you" (acting.js `Acting`): which apps
+// ACTS, the machine of "What can act for you" (acting.js `Acting`): which apps
 // open your friends' things as you, the yeses /reaching gives, and what
 // apps use of each asking lend, from /choices, each read counted and read
 // again on each of HOME's rounds. A yes to a new version is posted to

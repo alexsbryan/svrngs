@@ -123,9 +123,9 @@ test('Fold is the shelf’s and acts’ <details>, and says each toggle', () => 
     out(Fold({ summary: 'Bring more to Bo’s', fold: 'shelf', send, children: shelf })),
     out(kept),
   );
-  const acts = el('details', '', el('summary', '', el('h2', 'What acts as you')));
+  const acts = el('details', '', el('summary', '', el('h2', 'What can act for you')));
   assert.equal(
-    out(Fold({ summary: 'What acts as you', heading: true, fold: 'acts', send })),
+    out(Fold({ summary: 'What can act for you', heading: true, fold: 'acts', send })),
     out(acts),
   );
   assert.equal(
@@ -133,7 +133,7 @@ test('Fold is the shelf’s and acts’ <details>, and says each toggle', () => 
     '<details id="uses" open><summary>What apps use</summary></details>',
   );
   said.length = 0;
-  const f = Fold({ summary: 'What acts as you', heading: true, fold: 'acts', send });
+  const f = Fold({ summary: 'What can act for you', heading: true, fold: 'acts', send });
   f.props.onToggle({ currentTarget: { open: true } });
   f.props.onToggle({ currentTarget: { open: false } });
   assert.deepEqual(

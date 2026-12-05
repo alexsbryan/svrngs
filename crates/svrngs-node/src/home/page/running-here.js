@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "Already running here" on the home page: the programs svrngs runs, each
+// "Apps on this computer" on the home page: the programs svrngs runs, each
 // with Start or Stop and, where it can be held to any, its rules (`Runs`,
 // `Rules`), and, once the person is in a group, the
 // look's button, after what the look says while it looks, when it found
@@ -26,16 +26,16 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 /** @type {Record<State['at']['running'], (s: State) => string>} */
 const SAID = {
   unlooked: () => '',
-  looking: () => 'Looking for programs running on this computer…',
+  looking: () => 'Looking for apps on this computer…',
   unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.
   looked: (state) =>
     /** @type {Shown[]} */ (state.found).length
       ? ''
-      : 'Nothing else on this computer is running at an address. Start a program, then look again.',
+      : 'No other apps found. Start one, then look again.',
 };
 
-// A program found running here, one line of "Already running here": what
+// A program found running here, one line of "Apps on this computer": what
 // it is, the kind svrngs knows or else what the look read answering, and
 // its address. Folded under that line until the person opens it: fields
 // for the name and the program of a kind svrngs does not know by its port,
@@ -256,7 +256,7 @@ function Runs({ shares, round, home }) {
       .finally(() => wait(false));
   };
   if (shares === null && rows.length === 0) return null;
-  return html`<section id="running"><h2>Already running here</h2><div id="runs">
+  return html`<section id="running"><h2>Apps on this computer</h2><div id="runs">
     <p role="status">${said}</p>
     ${rows.map(
       (row) => html`<div key=${row.name}>
@@ -291,7 +291,7 @@ function Running({ s, home }) {
     <p>
       ${SAID[state.at.running](state)}
       <${Act}
-        words="Look for programs running on this computer"
+        words="Find apps to share"
         doing=${{ state: state.at.running === 'looking' ? 'busy' : 'idle' }}
         on=${{ type: 'look' }}
         send=${send}

@@ -24,7 +24,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto(ask);
-  await page.getByRole('button', { name: 'Look for programs running on this computer' }).click();
+  await page.getByRole('button', { name: 'Find apps to share' }).click();
   // A program found is a line, its port's digits last, its form folded under it.
   const row = page.locator('#running li', { hasText: new RegExp(`localhost:${port}(?!\\d)`) });
   await row.locator('summary').click();

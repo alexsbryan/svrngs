@@ -53,10 +53,9 @@ The address stays the same for that lend, so the game's saved server keeps
 working. Press **Play** again after a restart if it's off.
 
 **While Play is on, any program on your computer can reach the game as
-you.** So it's listed on your home page under **What acts as you**, in
-**Open to programs on this computer**, as *Open on this computer:
-minecraft (Sam’s), while Play is on.*, with its own **Stop**. Nothing
-listens once it's off.
+you.** So it's listed on your home page under **What can act for you**, in
+**Apps exposed to programs on this computer**, as *Sam’s minecraft*,
+marked exposed, with its own **Stop**. Nothing listens once it's off.
 
 To stop lending, Sam runs `svrngs unshare minecraft`.
 

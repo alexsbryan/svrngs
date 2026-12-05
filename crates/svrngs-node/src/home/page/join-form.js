@@ -41,7 +41,7 @@ function JoinForm({ home }) {
           send=${send}
         />
         <label hidden=${Boolean(state.for?.[1])}>
-          ${'Your name in it: '}
+          ${'Your name in it (can’t be changed later): '}
           <input name="person" value=${state.person} onInput=${typed} />
         </label>
         ${join}

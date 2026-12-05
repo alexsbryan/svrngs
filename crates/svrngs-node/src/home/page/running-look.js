@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// RUNNING, the machine of "Already running here" (running-here.js
+// RUNNING, the machine of "Apps on this computer" (running-here.js
 // `Running`): what runs on this computer and is not lent yet, as /running
 // answers it. It looks only when the person presses Look, as often as they
 // like, never as the page loads: the look knocks at every address here,

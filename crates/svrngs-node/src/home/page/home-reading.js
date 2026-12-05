@@ -87,7 +87,7 @@ import * as group from './group-reading.js?v=__VERSION__';
  */
 
 /**
- * The features by their file's name (FILES); "What acts as you" holds
+ * The features by their file's name (FILES); "What can act for you" holds
  * "What you lend" while it reads.
  * @typedef {Record<(typeof FILES)[number], Flow> & { acts: { holds(s: State): boolean } }} Flows
  */
@@ -127,17 +127,26 @@ export const FILES = /** @type {const} */ ([
   'update-line',
 ]);
 
-// What the address says was done here (home-page.js `SAID`).
+// What checking the connection did (home.rs `connection`), by the address's
+// word: a state, said beside its button (home-page.js `Foot`), never at the
+// page's top (#25). Which way this computer is reached is the trace's
+// (tiers.rs `check_now`), never a person's (#25: "the public way" needed
+// explaining).
+export const CHECKED = /** @type {const} */ ({
+  stayed: 'Connected',
+  'stayed-own': 'Connected',
+  moved: 'Reconnected',
+  'moved-public': 'Reconnected',
+  backup: 'Backup',
+  nowhere: 'Not connected',
+});
+/** @typedef {keyof typeof CHECKED} Checked */
+// What the address says was done here (home-page.js `SAID`, or `CHECKED`).
 const DONE = /** @type {const} */ ([
   'made',
   'joined',
   'left',
-  'stayed',
-  'stayed-own',
-  'moved',
-  'moved-public',
-  'backup',
-  'nowhere',
+  .../** @type {Checked[]} */ (Object.keys(CHECKED)),
 ]);
 /** @typedef {'none' | typeof DONE[number]} Done */
 /** @param {Said} query @returns {Done} */

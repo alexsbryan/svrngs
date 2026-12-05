@@ -95,7 +95,7 @@ enum Running {
 const LEFT: &str = "start-limit-hit";
 const FOR_MEMORY: &str = " Its last stop was for memory.";
 
-/// A program svrngs runs, as a row of the page's Already running here:
+/// A program svrngs runs, as a row of the page's Apps on this computer:
 /// whether it runs, and whether memory was why it last stopped; then each
 /// rule set for it. One left stopped for memory says which it was, more
 /// than the size its person gave it or this computer short, and what to

@@ -315,7 +315,7 @@ async fn creator(engine: Engine) {
         "kim",
         json!([
             { "goto": phone }, { "wait": "Garden rota" },
-            { "summary": "What acts as you" }, { "summary": "See what’s new" }, { "read": true }
+            { "summary": "What can act for you" }, { "summary": "See what’s new" }, { "read": true }
         ]),
     )
     .await;

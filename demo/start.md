@@ -67,8 +67,9 @@ bookmark it. With no group yet, it says *"You’re in no group yet. Make
 one below, …"*.
 
 **4. Make the group, then a link.** Under **Make a group**, type a name
-for the group in *"A name for the group"* (the run: `Lab`) and your own
-name in *"Your name in it"* (`Sam`), and press **Make a group**. The page
+for the group in *"Group name (can’t be changed later)"* (the run: `Lab`)
+and your own name in *"Your name in it (can’t be changed later)"* (`Sam`),
+and press **Make a group**. The page
 says *"You made Lab. Invite someone to it below."*, and
 where the group's folder is on this computer.
 
@@ -90,8 +91,8 @@ computer is on.
 
 ![The link to send](runs/start/2026-10-13-story/data/shots/sam-home-link.png)
 
-**5. Lend the model.** On the home page, under **Already running here**,
-press **Look for programs running on this computer**. Looking takes a few
+**5. Lend the model.** On the home page, under **Apps on this computer**,
+press **Find apps to share**. Looking takes a few
 seconds. The page lists *"llama-server, at http://localhost:18089. svrngs
 keeps these parts of it from everyone: /slots, …"*, with **Lend
 llama-server to everyone in your groups**. Press it. The row then says
@@ -141,7 +142,8 @@ Bo's computer one of the group's.)
 If svrngs is on Bo's computer already, from another group, Bo needs no
 terminal: on Bo's home page, under **Join a group from a link**, paste
 Sam's link in *"The link someone sent you"*. The button then says
-**Join Lab**; type your name in *"Your name in it"* (`Bo`), and it says
+**Join Lab**; type your name in *"Your name in it (can’t be changed
+later)"* (`Bo`), and it says
 **Join Lab as Bo**. Press it. The page says *"You’re in Lab, as Bo."*
 and shows Lab beside your other groups, with its folder. Then go to
 step 8. (Not in the run: `crates/svrngs/tests/home_group.rs` does this,

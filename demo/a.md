@@ -29,7 +29,7 @@ reaching its person, each person a program on one host
 seeking it is the browser tests' playback step's), and the dry run of
 2026-10-11 took them first, through a sign-in program since gone
 (`runs/a/2026-10-11/`). Set up before the run: Sam lends Jellyfin from his
-home page, under "Already running here", with sign-in with svrngs turned
+home page, under "Apps on this computer", with sign-in with svrngs turned
 on, or `svrngs share 8096 --group <group> --sign-in-with-svrngs --upload
 <the upload written down>`, which keeps nothing of Jellyfin's and asks Sam to make
 nobody an account; the export of Jellyfin's users is taken after that.

@@ -192,7 +192,7 @@ async fn keep_takes_the_command_as_typed_and_refuses_a_port_nothing_is_lent_on()
     assert_eq!(refused.exit_code(), 1, "{refused}");
     assert_eq!(
         refused.to_string(),
-        "Nothing is lent on port 8102 here. Lend it first on your home page (`svrngs open`), under Already running here, then run this again."
+        "Nothing is lent on port 8102 here. Lend it first on your home page (`svrngs open`), under Apps on this computer, then run this again."
     );
 }
 

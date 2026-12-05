@@ -2,7 +2,10 @@
 // "What you lend": what this computer lends (lent-read.js LENDING), each a
 // row of its own (lent-row.js). It reads as it is drawn and again on each
 // of HOME's rounds (`again`, `visible`), and tells HOME once it is first
-// read, which holds the page's foot until then (lending.js `holds`).
+// read, which holds the page's foot until then (lending.js `holds`). With
+// nothing lent, it links the way to lend: "Apps on this computer", drawn
+// above it whenever it is (running-here.js `Runs`, given the look once in
+// a group, as this list is drawn only then: home-page.js `MEMBERS`).
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
@@ -49,7 +52,7 @@ export function Lending({ round, groups, home, told }) {
   const list =
     state.lent &&
     html`
-      ${!state.lent.length && html`<p>You lend nothing yet.</p>`}
+      ${!state.lent.length && html`<p>Nothing yet. <a href="#running">Find apps to share</a></p>`}
       <ul>${rows}</ul>
     `;
   const body =

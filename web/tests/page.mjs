@@ -468,7 +468,7 @@ function landing(page) {
 // n0's lookup, n0's relays, any host — aborted, and its URL kept in the
 // list answered. Ours run on 127.0.0.1, names under localhost and the page's
 // (`PAGE_HOST`).
-// "What acts as you" opened by its heading, as a person opens it: on both
+// "What can act for you" opened by its heading, as a person opens it: on both
 // pages it is folded under it (question.js `acts`). Once open, left so.
 export async function unfold(page) {
   const acts = page.locator('#acts > details');

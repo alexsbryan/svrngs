@@ -136,7 +136,7 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
 // The heading is the first a slot gives, in this order, and the response
 // every slot's lines in it, so no flow's words write over another's.
 export const ORDER = ['failed', 'visit', 'ask', 'among', 'elsewhere', 'join', 'enter'];
-// "What acts as you", its parts in question.js's PARTS order (:237).
+// "What can act for you", its parts in question.js's PARTS order (:237).
 const PARTS = ['reads', 'opens', 'knows', 'wifi', 'play', 'decides'];
 // web/index.html's body, :63-97, each place one flow's part.
 const PLACES = [
@@ -317,7 +317,7 @@ export function compose(flows) {
    */
   const each = (pick, state) =>
     ORDER.flatMap((slot) => all.map((flow) => flow[pick][slot]?.(state)).filter(Boolean));
-  // What acts as you, each part's from every flow, in PARTS order; a part
+  // What can act for you, each part's from every flow, in PARTS order; a part
   // with nothing drawn is left out.
   /**
    * @param {State} state

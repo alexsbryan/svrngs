@@ -468,7 +468,7 @@ export function guideUse(k, draw) {
       b += k.arrow(250, y1, 346, y2, { sw: 2.5, head: 11 });
 
     b += owned(350, 200, 410, 250, 'Cy’s computer');
-    b += btn(370, 250, 'Open it to this WiFi');
+    b += btn(370, 250, 'Expose');
     b += k.text(370, 320, 'Type into the TV’s app:', { size: 16 });
     b += k.lit(370, 350, 'http://192.168.1.4:48719/', 17, true);
     b += k.text(370, 400, 'Sam’s jellyfin, opened as Cy', { size: 16 });
@@ -494,7 +494,7 @@ export function guideUse(k, draw) {
       H,
       b,
       'The room: your WiFi opens a lend as you',
-      'Cy presses Open it to this WiFi. A TV, a laptop and a phone on the home WiFi type http://192.168.1.4:48719/ and reach Cy’s computer, which opens Sam’s Jellyfin for them as Cy. When Cy’s computer is on another WiFi, it is closed for now.',
+      'Cy presses Expose. A TV, a laptop and a phone on the home WiFi type http://192.168.1.4:48719/ and reach Cy’s computer, which opens Sam’s Jellyfin for them as Cy. When Cy’s computer is on another WiFi, it is closed for now.',
     );
   }
 }

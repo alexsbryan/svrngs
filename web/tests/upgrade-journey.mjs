@@ -167,11 +167,16 @@ try {
   }
 
   console.error('First run: make a group, copy its invitation, join as a friend.');
-  const pizza = (page) => page.getByRole('link', { name: /^Pizza night(?: \(|$)/ });
+  // The previous release's words or this one's, as either draws this first
+  // run (#25: a Group badge on each card, the names said to be for good, the
+  // look's button renamed).
+  const pizza = (page) => page.getByRole('link', { name: /^(?:group )?Pizza night(?: \(|$)/i });
   await host.getByRole('link', { name: 'Make a group', exact: true }).click();
   const make = host.locator('#make');
-  await make.getByLabel('A name for the group:').fill('Pizza night');
-  await make.getByLabel('Your name in it:').fill('Sam');
+  await make
+    .getByLabel(/^(A name for the group|Group name \(can’t be changed later\)):/)
+    .fill('Pizza night');
+  await make.getByLabel(/^Your name in it(?: \(can’t be changed later\))?:/).fill('Sam');
   await make.getByRole('button', { name: 'Make a group' }).click();
   await host.getByText(/You made Pizza night/).waitFor();
   await host.getByRole('link', { name: 'All your groups', exact: true }).click();
@@ -183,7 +188,7 @@ try {
   await friend.getByRole('link', { name: 'Join a group', exact: true }).click();
   const joining = friend.locator('#join');
   await joining.getByLabel('The link someone sent you:').fill(link);
-  await joining.getByLabel('Your name in it:').fill('Bo');
+  await joining.getByLabel(/^Your name in it(?: \(can’t be changed later\))?:/).fill('Bo');
   await joining.getByRole('button', { name: 'Join Pizza night as Bo' }).click();
   const [s] = await sam.groups();
   assert.ok(s.folders?.[0], `Sam's group has no folder: ${await host.locator('body').innerText()}`);
@@ -202,7 +207,11 @@ try {
 
   console.error('First use: find a real localhost app, review the audience, open it as Bo.');
   await host.getByRole('link', { name: 'This computer', exact: true }).click();
-  await host.getByRole('button', { name: 'Look for programs running on this computer' }).click();
+  await host
+    .getByRole('button', {
+      name: /^(Look for programs running on this computer|Find apps to share)$/,
+    })
+    .click();
   const row = host.locator('#running details').filter({
     has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
   });
@@ -289,7 +298,7 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
     sam.assertRunning();
     throw error;
   }
-  await host.getByRole('heading', { name: /^Pizza night(?: \(|$)/ }).waitFor();
+  await host.getByRole('heading', { name: /^(?:group )?Pizza night(?: \(|$)/i }).waitFor();
   assert.equal(host.url(), home, 'the original browser tab returns to its home');
   assert.equal(sam.starts(), 2, 'one supervisor restart');
   assert.equal(bo.starts(), 1, 'the friend does not have to update');

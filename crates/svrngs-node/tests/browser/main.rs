@@ -1810,7 +1810,7 @@ async fn the_home_page_says_what_it_is_for(engine: Engine) {
     let seen = home_page(engine, &dee, args).await;
     let look = seen["look"].as_str().unwrap_or_default();
     assert!(
-        look.starts_with("The link someone sent you: Your name in it:"),
+        look.starts_with("The link someone sent you: Your name in it (can’t be changed later):"),
         "{seen:#}"
     );
     let text = seen["text"].as_str().unwrap_or_default();
@@ -2231,7 +2231,7 @@ async fn share_then_keep_it_running_in_webkit() {
         json!({
             "all": "#running li, #lent li",
             "do": [
-                act("#running button:has-text('Look for programs')", &format!("localhost:{port}")),
+                act("#running button:has-text('Find apps to share')", &format!("localhost:{port}")),
                 [format!("{row} summary"), null, "opens"],
                 field_on(&row, "name", name), field_on(&row, "kind", "test-http"),
                 [format!("{row} input[type=checkbox]"), true],
@@ -2404,7 +2404,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let tick = |port: u16| json!([format!("{} input[type=checkbox]", row(port)), true]);
     // Each program found is one line, its form folded under it until opened.
     let open = |port: u16| json!([format!("{} summary", row(port)), null, "opens"]);
-    let look = json!(["#running button:has-text('Look for programs')", null, true]);
+    let look = json!(["#running button:has-text('Find apps to share')", null, true]);
     let seen = home_page(
         engine,
         &ada,

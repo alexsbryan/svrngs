@@ -166,20 +166,15 @@ test('while svrngs updates the line says the page restarts it, then that it is r
 
 // A look that finds nothing says so and what to do; one that cannot be
 // read says why in the node's words. Planted, watched failing:
-// running-here.js `SAID.looked` without "Start a program, then look
-// again."
+// running-here.js `SAID.looked` without "Start one, then look again."
 test('a look that finds nothing says to start a program and look again', async () => {
   const at = await page(house({ 'GET /running': { running: [], named: [] } }));
-  assert.deepEqual(at.text('#running h2'), ['Already running here']);
-  await at.press('#running button', 'Look for programs running on this computer');
+  assert.deepEqual(at.text('#running h2'), ['Apps on this computer']);
+  await at.press('#running button', 'Find apps to share');
   assert.ok(
     at
       .text('#running p')
-      .some((p) =>
-        p.startsWith(
-          'Nothing else on this computer is running at an address. Start a program, then look again.',
-        ),
-      ),
+      .some((p) => p.startsWith('No other apps found. Start one, then look again.')),
     at.text('#running p').join('\n'),
   );
 });
@@ -195,7 +190,7 @@ test('What you lend is headed so, and a list that cannot be read says why', asyn
     at.text('#lent p').includes(`This computer cannot read what you lend: ${why}`),
     at.text('#lent').join('\n'),
   );
-  assert.ok(!at.text('#lent').join().includes('You lend nothing yet.'));
+  assert.ok(!at.text('#lent').join().includes('Nothing yet.'));
 });
 
 // A program svrngs runs is listed with its Stop; while a Stop is answered
@@ -308,7 +303,7 @@ test('a program’s rules are set under its row, and a refusal is said', async (
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
   const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
-  await at.press('#running button', 'Look for programs running on this computer');
+  await at.press('#running button', 'Find apps to share');
   assert.ok(
     at
       .text('#running p')

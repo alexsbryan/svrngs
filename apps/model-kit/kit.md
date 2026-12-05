@@ -49,8 +49,7 @@ tested separately; a page loading does not prove a program request works.
    the browser root when **Open** says `page`. A swapped model id works
    if it is the only listed one; with several ids, give the intended id
    as a third argument. Fix a failed check before lending.
-4. On your home page, press **Look for programs running on this
-   computer**, then open the line for the job's port and lend it to your
+4. On your home page, press **Find apps to share**, then open the line for the job's port and lend it to your
    group. Use the job's name, such as `embed`, for **Its name:**.
 5. For a job marked **Open: address**, open its row under **What you lend**
    and tick **For programs**. Check the shared address on a phone: it should

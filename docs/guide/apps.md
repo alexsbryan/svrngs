@@ -44,8 +44,8 @@ with a `<` in it, isn't shown, and the app goes by its folder's name.
 
 **When someone changes an app.** Anyone in the group can change an app's
 files, but you keep the version you have until you choose. Your group's
-page says *"1 app has a new version you can review."* It opens **What acts
-as you** on your home page, where you can see what's new and press **Open
+page says *"1 app has a new version you can review."* It opens **What can act
+for you** on your home page, where you can see what's new and press **Open
 the new version**.
 
 ## Money: split a bill

@@ -6,6 +6,7 @@
 import { html } from '../ui/view.js?v=__VERSION__';
 import { once, whose } from '../question.js?v=__VERSION__';
 import { counted } from '../ui/door.js?v=__VERSION__';
+import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { State } from './home-reading.js?v=__VERSION__' */
 /** @import { Group, PlaceName } from './group.js?v=__VERSION__' */
@@ -61,7 +62,7 @@ function GroupLinks({ s: state }) {
     const here = group.person
       ? `You are ${group.person} here.`
       : 'This computer cannot say who you are here.';
-    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}><${Badge}>Group<//> ${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
@@ -91,8 +92,7 @@ function Context({ s: state }) {
   const view = state.q.view ?? 'groups';
   if (!Object.hasOwn(VIEWS, view))
     return html`<p class="bad">This page is not available. Choose a destination above.</p>`;
-  if (view === 'computer')
-    return html`<h1>This computer</h1><p>What you share, and what can act as you, across your groups.</p>`;
+  if (view === 'computer') return html`<h1>This computer</h1>`;
   if (view === 'left' && !groups.some((group) => group.left))
     return html`<p>You have no groups you left on this computer.</p>`;
   return null;

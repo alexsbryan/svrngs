@@ -780,7 +780,7 @@ fn answers(port: &NonZeroU16) -> bool {
 
 /// The ports something on this computer listens on, each probed as
 /// [`answers`] probes one, a thread to each thousand (v1ui-lend (b): the
-/// home page's "Already running here"). From 1024, below which only the
+/// home page's "Apps on this computer"). From 1024, below which only the
 /// system's own services listen unless it is told otherwise, to 49151,
 /// past which it hands ports to its own connections (IANA's dynamic
 /// range, RFC 6335 §6), so what is offered is what a person started.

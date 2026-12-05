@@ -132,7 +132,7 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
   assert.ok(first().startsWith(`${to}, 0 using it now.`), first());
   await page.press('#lent li button', 'Stop lending');
   assert.deepEqual(page.text('#lent li'), []);
-  assert.deepEqual(page.text('#lent p'), ['You lend nothing yet.']);
+  assert.deepEqual(page.text('#lent p'), ['Nothing yet. Find apps to share']);
   assert.deepEqual(posted, [
     { lend: 'shelf', to: { limit: 4 } },
     { lend: 'shelf', to: { limit: null } },
@@ -373,9 +373,9 @@ test('the door draws who is on now: lit, off once answered, and in from a phone'
     ['on', 'you on now'],
   ]);
   // The page as the browser's `innerText` read it: home/index.html's body
-  // as served around #home, and what the page drew into it. "What acts as
-  // you" is the verb, the heading capability-what-acts names; "act"
-  // guarded below is the record's noun, said nowhere else.
+  // as served around #home, and what the page drew into it. "What can act
+  // for you" is the verb, the heading capability-what-acts names (#25);
+  // "act" guarded below is the record's noun, said nowhere else.
   const served = readFileSync(new URL('index.html', HOME), 'utf8')
     .split(/<\/?body[^>]*>/)[1]
     .replace(/<main id="home">.*?<\/main>/s, '')
@@ -384,7 +384,7 @@ test('the door draws who is on now: lit, off once answered, and in from a phone'
     [served, ...page.text()]
       .join(' ')
       .toLowerCase()
-      .replace('what acts as you', '')
+      .replace('what can act for you', '')
       .split(/[^\p{L}\p{N}]+/u),
   );
   const looked = ['key', 'member', 'record', 'act', 'hash', 'origin', 'port', 'relay'].filter(
@@ -450,9 +450,9 @@ test('a link for your own device, made, shown and copied, said first to end an o
 // page's half: ada's shelf's line, below her group's index, says what its
 // button does and whom it lets in before it is pressed; pressed, it turns
 // the room on (POST /v1/room) and says the address to type, in the node's
-// words (room.rs `Served::said`); opened again, the line says it is open,
-// and "Open to this WiFi" says who can open it; pressed again, it says it
-// is closed. That the room serves the shelf at that address on this
+// words (room.rs `Served::said`), beside its state; opened again, the line
+// says it is exposed, under "Apps exposed to devices on your WiFi", which
+// says who can open it, with no note (#25); pressed again, it is closed. That the room serves the shelf at that address on this
 // host's network, and refuses once off, is room.rs's: tests/room.rs
 // a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off.
 test('a lend opened to this WiFi says the address, and closed says so', async () => {
@@ -464,7 +464,7 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
       key: ADA,
       name: 'shelf',
       served: { at },
-      said: `Open to this WiFi: type http://${at}/ into an app or a browser on a device here, such as your TV, a phone or another computer. Anyone on this WiFi can open it there as you.`,
+      said: `Type http://${at}/ into an app or a browser on a device on this WiFi, such as your TV, a phone or another computer.`,
     },
   ];
   const turns = [];
@@ -474,24 +474,29 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
   const [wifi] = page.all('#home section ul.wifi');
   assert.equal(wifi.parentNode.attributes.popover, 'auto', 'in its cell’s popover');
   const [offered] = page.text(line);
-  assert.ok(offered.startsWith('your shelf (k):'), offered);
-  // What opening it does is said in its popover, over the line it is about.
+  assert.equal(offered, 'your shelf (k) Expose');
+  // Its button is named whole for a screen reader.
+  assert.deepEqual(
+    page.all(`${line} button`).map((b) => b.attributes['aria-label']),
+    ['Expose your shelf (k) to devices on your WiFi'],
+  );
+  // What exposing it does is said in its popover, over the line it is about.
   const does =
-    'For a TV or phone on this WiFi: open it to the WiFi, and anyone on it can open it as you while svrngs runs.';
+    'For a TV or phone on this WiFi: expose it to the WiFi, and anyone on it can open it as you while svrngs runs.';
   assert.equal(page.text('#home section p').filter((p) => p === does).length, 1);
   assert.ok(!offered.includes('anyone on it'), offered);
-  await page.press(`${line} button`, 'Open it to this WiFi');
-  assert.ok(page.text(line)[0].includes(open[0].said), page.text(line)[0]);
+  await page.press(`${line} button`, 'Expose');
+  assert.equal(page.text(line)[0], `your shelf (k) Exposed ${open[0].said} Close`);
 
   const again = await home(ada({ lent: [shelf], 'GET /v1/room': open, 'POST /v1/room': turn }));
   assert.ok(again.text(line)[0].includes(open[0].said), again.text(line)[0]);
-  await again.press(`${line} button`, 'Close it to this WiFi');
-  const shut = 'Closed to this WiFi: nobody on it can open it through this computer now.';
-  assert.ok(again.text(line)[0].includes(shut), again.text(line)[0]);
-  assert.ok(again.text('#home h3').includes('Open to this WiFi'), again.text('#home h3').join());
-  const who =
-    'Anyone on this WiFi can open these as you while svrngs runs: your TV, a phone, another computer. Each stays on the WiFi where you turned it on.';
-  assert.ok(again.text('#home p').includes(who), again.text('#home p').join('\n'));
+  await again.press(`${line} button`, 'Close');
+  assert.equal(again.text(line)[0], 'your shelf (k) Closed Expose');
+  assert.deepEqual(again.text('#room li'), ['ada’s shelf Closed Expose']);
+  assert.ok(
+    again.text('#home h3').includes('Apps exposed to devices on your WiFi'),
+    again.text('#home h3').join(),
+  );
   assert.deepEqual(turns, [
     { on: { key: ADA, name: 'shelf' } },
     { off: { key: ADA, name: 'shelf' } },
