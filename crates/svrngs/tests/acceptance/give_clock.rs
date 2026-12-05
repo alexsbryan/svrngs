@@ -12,13 +12,14 @@
 
 use serde_json::{json, Value};
 
-use crate::computer::{until, Computer, World};
+use crate::computer::{until, Computer, Release, Tell, World};
 use crate::give::{
-    acts, can_give, card_at, card_text, clock_taken, clocked, crashes, elm_seamed, keeping, lines,
-    members, opened, presses, published, read_starts, ready, runs, said_by, starts, starts_of,
-    view, Seam, APP, GIVE,
+    acts, can_give, card_at, card_text, clock_taken, clocked, crashes, elm_of, elm_seamed, keeping,
+    lines, members, opened, presses, published, read_starts, ready, runs, said_by, starts,
+    starts_of, view, Seam, APP, GIVE,
 };
 use crate::give_crash::copies_again;
+use crate::give_take::taken_over;
 
 /// Give's RETRY and EARLY, in seconds: the catalog's, as keep.rs has them.
 const RETRY: i64 = 60;
@@ -339,8 +340,86 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     assert!(read_starts(bo, id, "cy").await.is_none(), "lent nowhere");
 }
 
-/// K-UP-05 — an update adopts what the last release's Give keeps.
-#[test]
-fn k_up_05_an_update_adopts_what_give_keeps() {
-    crate::unjudged::never_ran("k_up_05: the last release's svrngs and give, which the gate image does not hold: build them into it at the last release's tag, as crates/svrngs/tests/scenes/last-release.sh builds a release's test binary");
+/// K-UP-05 — an update adopts what the last release's Give keeps: both
+/// computers on the last release, Bo keeps the stand-in taken over from
+/// Cy, whose copy every page lists as had. Bo's person stops it; Bo's
+/// podman holds the copy's export while Bo's svrngs is stopped, so the
+/// stop is written down with its copy, whole, and not said. Both updated
+/// to this build, Bo's Give says the stop as the same stop, with the same
+/// copy, once; nothing runs, and Cy's had copy is listed still.
+#[tokio::test(flavor = "multi_thread")]
+async fn k_up_05_an_update_adopts_what_give_keeps() {
+    let world = World::new("k_up_05");
+    let release = match Release::last() {
+        Ok(release) => release,
+        Err(why) => return crate::unjudged::never_ran(&format!("k_up_05: {why}")),
+    };
+    let on = ["cy", "bo"];
+    let seams = [("bo", Seam::Faults)];
+    let Some(mut elm) = elm_of(&world, &on, None, &seams, Some(&release)).await else {
+        return;
+    };
+    taken_over(&mut elm).await;
+    elm.cy.boots().await;
+    let id = elm.id.clone();
+    let (cy_key, bo_key) = (elm.cy.key().await, elm.bo.key().await);
+    let had = |k: &Value| {
+        (k["had"].as_array().into_iter().flatten()).any(|c| c["computer"] == cy_key.as_str())
+    };
+    let kept = keeping(&elm.bo, &id, "Bo keeps it, Cy's listed as had", |k| {
+        k["keeper"] == bo_key.as_str() && had(k)
+    })
+    .await;
+
+    let bo = &elm.bo;
+    bo.hold("podman", "volume export");
+    presses(
+        bo,
+        &id,
+        json!({ "kind": "stop_asked", "over": kept["act"] }),
+    )
+    .await;
+    bo.holding("podman").await;
+    bo.tell("svrngs.service", Tell::Stop);
+    bo.let_go("podman");
+    let at = bo.home.join(".give").join(format!("{APP}.stopping"));
+    let written = until("Bo's stop written down with its copy", || async {
+        let text = std::fs::read_to_string(&at).ok()?;
+        let lines: Vec<String> = text.lines().map(String::from).collect();
+        (lines.len() == 3).then_some(lines)
+    })
+    .await;
+    until("Bo's Give could not say it", || async {
+        (bo.give_said("it is stopped and copied, and the group could not be told") > 0)
+            .then_some(())
+    })
+    .await;
+
+    elm.cy.updated().await;
+    elm.bo.updated().await;
+    let (cy, bo) = (&elm.cy, &elm.bo);
+    let done = keeping(bo, &id, "Bo's page reads it stopped", |k| {
+        k["state"] == "stopped"
+    })
+    .await;
+    let copy = &done["stop"]["copy"];
+    assert_eq!(
+        (&done["stop"]["act"], &copy["from"], &copy["sum"]),
+        (&json!(written[0]), &json!(written[1]), &json!(written[2])),
+        "the same stop, with the same copy: {done}"
+    );
+    let read = acts(bo, &id).await;
+    let said = (read["ops"].as_array().into_iter().flatten())
+        .filter(|o| o["payload"]["kind"] == "stopped" && o["actor"] == bo_key.as_str())
+        .count();
+    assert_eq!(said, 1, "said once: {read}");
+    assert_eq!(
+        (runs(cy, &elm.image), runs(bo, &elm.image)),
+        (0, 0),
+        "nothing runs"
+    );
+    for at in [cy, bo] {
+        let what = format!("{}'s page lists Cy's as had still", at.name);
+        keeping(at, &id, &what, had).await;
+    }
 }

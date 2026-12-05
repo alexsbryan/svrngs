@@ -19,4 +19,10 @@ if [ "$(uname)" != Linux ]; then
   exit 0
 fi
 cargo build --quiet --locked -p svrngs-keeper -p give || exit 1
+# The last release's svrngs and Give, which K-UP-05 updates from, made as
+# the upgrade step makes its (scenes/last-release.sh; check.sh runs this
+# step after that one, which builds the same tag in the same place).
+SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last) || exit 1
+GIVE_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last give) || exit 1
+export SVRNGS_TEST_PREVIOUS GIVE_TEST_PREVIOUS
 exec cargo test --locked --quiet -p svrngs --test acceptance -- --test-threads=8

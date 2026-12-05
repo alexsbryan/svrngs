@@ -94,6 +94,17 @@ pub trait Os: Send + Sync {
     /// moves it: a program built static loads no preload, and would read
     /// the wall's.
     fn clock_moves(&self, pid: u32) -> bool;
+
+    /// The job `name` told `what`, as the person's own tool tells it
+    /// (`systemctl --user`; `launchctl`): once it has, or why not.
+    fn tell(&self, name: &str, what: Tell) -> Result<(), String>;
+}
+
+/// What a person's tool tells a job.
+#[derive(Debug, Clone, Copy)]
+pub enum Tell {
+    Stop,
+    Restart,
 }
 
 /// Why a scenario can't run here: on another system, could-not-judge
@@ -189,7 +200,13 @@ impl World {
     /// The computer `name` of this scenario, svrngs running there; or none,
     /// with why said (could-not-judge or never-ran), and the scenario ends.
     pub async fn computer(&self, name: &str) -> Option<Computer> {
-        match Computer::start(&self.name, &self.dir.join(name), name).await {
+        self.computer_of(name, None).await
+    }
+
+    /// [`World::computer`], running `release`'s svrngs and Give, where one
+    /// is named, in place of this build's.
+    pub async fn computer_of(&self, name: &str, release: Option<&Release>) -> Option<Computer> {
+        match Computer::start(&self.name, &self.dir.join(name), name, release).await {
             Ok(c) => Some(c),
             Err(Unready::CouldNotJudge(why)) => {
                 crate::unjudged::unjudged(&format!("{}: {why}", self.name));
@@ -228,6 +245,12 @@ pub struct Computer {
     token: String,
     session: Vec<u8>,
     ports: std::sync::Mutex<std::ops::Range<u16>>,
+    /// The Give program an install puts beside svrngs here: this build's,
+    /// or a release's ([`World::computer_of`]).
+    give: PathBuf,
+    /// Whether svrngs here is a release's, not this build's, until
+    /// [`Computer::updated`].
+    release: bool,
     /// What [`Computer::give_on`] keeps Give with beyond what an install
     /// gives it: a scenario's seams, [`Computer::give_clock`] and
     /// [`Computer::give_faults`].
@@ -252,8 +275,40 @@ const SEAMS: &str = ".svrngs-gate";
 /// Give's five minutes.
 pub const GIVE_EVERY: u64 = 6;
 
+/// A release's svrngs and Give, as `last-release.sh <tag>` and `<tag> give`
+/// build them (crates/svrngs/tests/scenes/last-release.sh): its svrngs the
+/// tag's `address` test binary, run as svrngs as this build's is
+/// (as_main.rs `svrngs_here`).
+pub struct Release {
+    pub svrngs: PathBuf,
+    pub give: PathBuf,
+}
+
+impl Release {
+    /// The last release before this commit, as the acceptance step names it
+    /// (acceptance/gate.sh: `SVRNGS_TEST_PREVIOUS`, `GIVE_TEST_PREVIOUS`);
+    /// or why it isn't here.
+    pub fn last() -> Result<Release, String> {
+        let named = |var: &str| {
+            let at = std::env::var_os(var).map(PathBuf::from);
+            at.filter(|p| p.is_file()).ok_or_else(|| {
+                format!("no {var} naming the last release's program: crates/svrngs/tests/acceptance/gate.sh builds it with crates/svrngs/tests/scenes/last-release.sh")
+            })
+        };
+        Ok(Release {
+            svrngs: named("SVRNGS_TEST_PREVIOUS")?,
+            give: named("GIVE_TEST_PREVIOUS")?,
+        })
+    }
+}
+
 impl Computer {
-    async fn start(scenario: &str, home: &Path, name: &str) -> Result<Computer, Unready> {
+    async fn start(
+        scenario: &str,
+        home: &Path,
+        name: &str,
+        release: Option<&Release>,
+    ) -> Result<Computer, Unready> {
         std::fs::create_dir_all(home).unwrap();
         // svrngs, and Keeper beside it as an install puts it (plan/run.rs
         // `keeper`): this binary's own build, linked into the computer's own
@@ -272,7 +327,23 @@ impl Computer {
         let here = bin.join("svrngs-acceptance");
         linked(&exe, &here);
         linked(&keeper, &bin.join("svrngs-keeper"));
-        let program = crate::as_main::installed_from(&bin, &here, crate::as_main::build_relay());
+        // A release's svrngs, where one is named, beside this build's, to
+        // which [`Computer::updated`] moves the computer. Keeper stays this
+        // build's: no step builds the release's, and no scenario that runs
+        // a release keeps a program through it.
+        let run = match release {
+            Some(release) => {
+                let old = bin.join("svrngs-release");
+                linked(&release.svrngs, &old);
+                old
+            }
+            None => here,
+        };
+        let program = crate::as_main::installed_from(&bin, &run, crate::as_main::build_relay());
+        let give = match release {
+            Some(release) => release.give.clone(),
+            None => built.join("give"),
+        };
         let os = boot(scenario, home, &bin)?;
         let root = home.join(".svrngs");
         os.keeps_svrngs(&program, &root, &home.join("svrngs.log"))
@@ -287,6 +358,8 @@ impl Computer {
             token: String::new(),
             session: Vec::new(),
             ports: std::sync::Mutex::new(first..first + BLOCK),
+            give,
+            release: release.is_some(),
             seams: Default::default(),
         };
         computer.answering().await;
@@ -312,7 +385,32 @@ impl Computer {
             .unwrap()
             .trim()
             .into();
-        self.session = crate::common::opened_at(api, &self.token, None).await;
+        self.session = self.opened(None).await;
+    }
+
+    /// `route` of svrngs's API asked as a program here asks it, its answer:
+    /// by this build's own client, which asks only a svrngs of its build
+    /// (svrngs-node api.rs `proven`); on a computer still running a release
+    /// ([`World::computer_of`]), by that release's `svrngs ask`.
+    async fn asked(&self, route: &str, body: Option<String>) -> Option<Vec<u8>> {
+        if self.release {
+            let mut args = vec!["ask", route];
+            args.extend(body.as_deref());
+            let said = self.svrngs(&args).await;
+            return (said.code == 0).then(|| said.out.into_bytes());
+        }
+        let at = format!("http://{}", self.api);
+        let got = svrngs_node::api::asked(&at, route, &self.token, body).await;
+        got.ok().map(|(_, got)| got)
+    }
+
+    /// The key an open enrolls at the home page, or at the lend `lend`'s
+    /// origin (common/mod.rs `opened_at`), asked by [`Computer::asked`].
+    async fn opened(&self, lend: Option<&str>) -> Vec<u8> {
+        let body = lend.map_or(json!({}), |l| json!({ "lend": l }));
+        let open = self.asked("/v1/open", Some(body.to_string())).await;
+        let open = open.unwrap_or_else(|| panic!("{}'s svrngs answers /v1/open", self.name));
+        crate::common::redeemed_at(self.api, &open).await
     }
 
     /// A port of this computer's own block nothing listens on now.
@@ -457,9 +555,7 @@ impl Computer {
 
     /// `GET <path>` of the record API, as a program on this computer asks.
     pub async fn record(&self, path: &str) -> Value {
-        let at = format!("http://{}", self.api);
-        let got = svrngs_node::api::asked(&at, path, &self.token, None).await;
-        let got = got.map(|(_, got)| got).unwrap_or_default();
+        let got = self.asked(path, None).await.unwrap_or_default();
         serde_json::from_slice(&got).unwrap_or(Value::Null)
     }
 
@@ -555,7 +651,7 @@ impl Computer {
         let host = origin.trim_start_matches("http://");
         let label = host.split('.').next().unwrap();
         let body = body.map(Value::to_string).unwrap_or_default();
-        let key = crate::common::opened_at(self.api, &self.token, Some(label)).await;
+        let key = self.opened(Some(label)).await;
         let proof = crate::common::prove(self.api, &key, method, host, path, &body, false).await;
         let http = reqwest::Client::builder()
             .no_proxy()
@@ -736,21 +832,57 @@ impl Computer {
         self.answering().await;
     }
 
-    /// Give's program of this build, put beside svrngs here as an install
-    /// puts it (web/install.sh `put`, --give).
+    /// Give's program, this build's or the release's this computer runs,
+    /// put beside svrngs here as an install puts it (web/install.sh `put`,
+    /// --give).
     fn give_program(&self) -> PathBuf {
-        let built = std::env::current_exe().unwrap();
-        let give = built.parent().and_then(Path::parent).unwrap().join("give");
+        let give = &self.give;
         assert!(
             give.is_file(),
-            "no give beside this build at {}: cargo build -p give",
+            "no give at {}: cargo build -p give",
             give.display()
         );
         let here = self.program.parent().unwrap().join("give");
         if !here.is_file() {
-            linked(&give, &here);
+            linked(give, &here);
         }
         here
+    }
+
+    /// This build put in place of the release this computer ran, as a
+    /// package's update puts it, svrngs's program and Give's, and each
+    /// started again as the update does, svrngs first; once svrngs
+    /// answers. What either kept stays as it was.
+    pub async fn updated(&mut self) {
+        let bin = self.program.parent().unwrap().to_path_buf();
+        let here = bin.join("svrngs-acceptance");
+        self.program = crate::as_main::installed_from(&bin, &here, crate::as_main::build_relay());
+        let built = std::env::current_exe().unwrap();
+        self.give = built.parent().and_then(Path::parent).unwrap().join("give");
+        self.release = false;
+        // Removed, then put: the running Give keeps the old file open, as
+        // a package's update leaves it.
+        let at = bin.join("give");
+        if at.is_file() {
+            std::fs::remove_file(&at).unwrap();
+            self.give_program();
+        }
+        for job in ["svrngs.service", "give.service"] {
+            if job == "svrngs.service" || at.is_file() {
+                self.os
+                    .tell(job, Tell::Restart)
+                    .unwrap_or_else(|why| panic!("{} did not update: {why}", self.name));
+            }
+        }
+        self.answering().await;
+    }
+
+    /// The job `name` told `what` by the person's own tool
+    /// (`systemctl --user stop` and the like).
+    pub fn tell(&self, name: &str, what: Tell) {
+        self.os
+            .tell(name, what)
+            .unwrap_or_else(|why| panic!("{} on {}: {why}", name, self.name));
     }
 
     /// Give turned on here for its person (the catalog's adapter seam 1,
@@ -864,9 +996,11 @@ impl Computer {
             ("svrngs", &self.program, 3),
         ] {
             let fault = faults.join(name);
+            let hold = faults.join(format!("{name}.hold"));
             let script = format!(
-                "#!/bin/sh\n# {name} as Give runs it here, failing a command a scenario plants (acceptance computer.rs `fault`):\n# while {fault} names its leading words, it fails, saying so, and runs not.\nif [ -s '{fault}' ]; then\n  words=$(head -n 1 '{fault}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) echo \"Error: $words: a fault the scenario planted\" >&2; exit {code} ;;\n  esac\nfi\nexec '{real}' \"$@\"\n",
+                "#!/bin/sh\n# {name} as Give runs it here, failing or holding a command a scenario plants (acceptance computer.rs `fault`, `hold`):\n# while {fault} names its leading words, it fails, saying so, and runs not;\n# while {hold} names them, it waits, saying so in {hold}ing, then runs.\nif [ -s '{fault}' ]; then\n  words=$(head -n 1 '{fault}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) echo \"Error: $words: a fault the scenario planted\" >&2; exit {code} ;;\n  esac\nfi\nif [ -s '{hold}' ]; then\n  words=$(head -n 1 '{hold}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) : >'{hold}ing'; while [ -e '{hold}' ]; do sleep 0.2; done ;;\n  esac\nfi\nexec '{real}' \"$@\"\n",
                 fault = fault.display(),
+                hold = hold.display(),
                 real = real.display(),
             );
             let at = faults.join("bin").join(name);
@@ -892,6 +1026,32 @@ impl Computer {
                 let _ = std::fs::remove_file(&at);
             }
         }
+    }
+
+    /// `program` as Give runs it here, holding each command that begins
+    /// with `words` from now until [`Computer::let_go`].
+    pub fn hold(&self, program: &str, words: &str) {
+        let hold = self.faults().join(format!("{program}.hold"));
+        let next = hold.with_extension("next");
+        std::fs::write(&next, format!("{words}\n")).unwrap();
+        std::fs::rename(&next, &hold).unwrap();
+    }
+
+    /// Once Give calls what [`Computer::hold`] holds of `program`.
+    pub async fn holding(&self, program: &str) {
+        let holding = self.faults().join(format!("{program}.holding"));
+        until(
+            &format!("{}'s Give calls what is held", self.name),
+            || async { holding.is_file().then_some(()) },
+        )
+        .await;
+    }
+
+    /// What [`Computer::hold`] holds of `program`, let run.
+    pub fn let_go(&self, program: &str) {
+        let hold = self.faults().join(format!("{program}.hold"));
+        std::fs::remove_file(&hold).unwrap();
+        let _ = std::fs::remove_file(hold.with_extension("holding"));
     }
 
     fn faults(&self) -> PathBuf {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::computer::{Job, Listener, Os, Unready};
+use crate::computer::{Job, Listener, Os, Tell, Unready};
 use crate::timing::HANG_GUARD;
 
 /// What every computer's processes trace, at debug where svrngs decides
@@ -517,6 +517,21 @@ impl Os for Linux {
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
         .collect())
+    }
+
+    fn tell(&self, name: &str, what: Tell) -> Result<(), String> {
+        let verb = match what {
+            Tell::Stop => "stop",
+            Tell::Restart => "restart",
+        };
+        let out = self.systemctl(&[verb, name]);
+        match out.status.success() {
+            true => Ok(()),
+            false => Err(format!(
+                "systemctl --user {verb} {name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )),
+        }
     }
 
     fn clock_moves(&self, pid: u32) -> bool {

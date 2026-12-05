@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::computer::{until, Computer, Give, World};
+use crate::computer::{until, Computer, Give, Release, World};
 
 /// Which Give the scenarios run against: today's program beside svrngs.
 pub(crate) const GIVE: Give = Give::Today;
@@ -130,8 +130,20 @@ pub(crate) async fn elm_seamed(
     text: Option<String>,
     seams: &[(&str, Seam)],
 ) -> Option<Elm> {
+    elm_of(world, on, text, seams, None).await
+}
+
+/// [`elm_seamed`], both computers running `release`'s svrngs and Give
+/// where one is named ([`World::computer_of`]).
+pub(crate) async fn elm_of(
+    world: &World,
+    on: &[&str],
+    text: Option<String>,
+    seams: &[(&str, Seam)],
+    release: Option<&Release>,
+) -> Option<Elm> {
     let image = can_give(world)?;
-    let (cy, bo, id) = members(world).await?;
+    let (cy, bo, id) = members_of(world, release).await?;
     let text = text.unwrap_or_else(|| card_text(&image, &[], (1, 10)));
     let card = card_at(&cy, APP, &text);
     card_at(&bo, APP, &text);
@@ -228,8 +240,16 @@ pub(crate) fn can_give(world: &World) -> Option<String> {
 
 /// Cy's computer and Bo's, and Elm, made by Cy and joined by Bo.
 pub(crate) async fn members(world: &World) -> Option<(Computer, Computer, String)> {
-    let cy = world.computer("cy").await?;
-    let bo = world.computer("bo").await?;
+    members_of(world, None).await
+}
+
+/// [`members`], running `release`'s svrngs where one is named.
+async fn members_of(
+    world: &World,
+    release: Option<&Release>,
+) -> Option<(Computer, Computer, String)> {
+    let cy = world.computer_of("cy", release).await?;
+    let bo = world.computer_of("bo", release).await?;
     let id = cy.founds("elm").await;
     bo.joins(&cy.invites(&id).await, "elm").await;
     Some((cy, bo, id))

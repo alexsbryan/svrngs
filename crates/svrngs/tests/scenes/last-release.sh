@@ -18,17 +18,35 @@
 # and v1.16.0 from an empty target/last-release/ in the run of 2026-12-03
 # 00:26Z (their binaries 17:03 and 17:05 local, its .cargo-lock 17:01),
 # 537 s for a step that takes 144 s warm.
+# `last-release.sh <tag> give` makes and prints the tag's `give` instead,
+# built in the same checkout and target, kept the same way: the acceptance
+# suite's K-UP-05 runs a release's svrngs and Give, then updates both.
+# The tag `last` is the last release before this commit: HEAD^'s, so a
+# release's own tagged commit is updated to from the one before it, not
+# from itself (the upgrade gate's and the acceptance suite's).
 set -eu
 tag=${1:-v1.13.3}
+if [ "$tag" = last ]; then
+    tag=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 HEAD^)
+fi
+what=${2:-svrngs}
+case $what in
+    svrngs) name=svrngs-$tag-test-key kept_name=svrngs-$tag ;;
+    give) name=give-$tag kept_name=give-$tag ;;
+    *)
+        echo "last-release.sh: $what is neither svrngs nor give" >&2
+        exit 2
+        ;;
+esac
 root=$(git rev-parse --show-toplevel)
 at=$root/target/last-release
-made=$at/svrngs-$tag-test-key
+made=$at/$name
 if [ -x "$made" ]; then
     echo "$made"
     exit 0
 fi
 key=$(git -C "$root" rev-parse --short=8 "$tag^{commit}")-$(cksum <"$root/crates/svrngs/tests/upgrade/release-key" | cut -d' ' -f1)
-kept=${XDG_CACHE_HOME:-$HOME/.cache}/svrngs/last-release/svrngs-$tag-$key
+kept=${XDG_CACHE_HOME:-$HOME/.cache}/svrngs/last-release/$kept_name-$key
 mkdir -p "$at"
 if [ -x "$kept" ]; then
     cp "$kept" "$made"
@@ -48,10 +66,15 @@ SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct "$tag")
 SVRNGS_RELEASE_KEY=$(cat "$root/crates/svrngs/tests/upgrade/release-key")
 export SVRNGS_COMMIT SOURCE_DATE_EPOCH SVRNGS_RELEASE_KEY GIT_CEILING_DIRECTORIES="$at" CARGO_TARGET_DIR="$at/target"
 cd "$src"
-built=$(cargo test -p svrngs --test address --no-run --message-format=json)
-exe=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"]*\/address-[^"]*\)".*/\1/p' | tail -1)
+if [ "$what" = give ]; then
+    built=$(cargo build -p give --message-format=json)
+    exe=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"]*\/give\)".*/\1/p' | tail -1)
+else
+    built=$(cargo test -p svrngs --test address --no-run --message-format=json)
+    exe=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"]*\/address-[^"]*\)".*/\1/p' | tail -1)
+fi
 [ -x "$exe" ] || {
-    echo "last-release.sh: cargo named no address test binary" >&2
+    echo "last-release.sh: cargo named no $what program" >&2
     exit 1
 }
 cp "$exe" "$made"
