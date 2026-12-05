@@ -2281,7 +2281,7 @@ assume no screen, a TV one device among others.
 3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
    below its group's things on the home page ("Expose",
-   "Close"; "Apps exposed to devices on your WiFi", under "What can act
+   "Stop exposing"; "Apps exposed to devices on your WiFi", under "What can act
    for you", lists what is exposed, each with its state), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on

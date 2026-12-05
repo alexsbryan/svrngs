@@ -486,13 +486,13 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
   assert.equal(page.text('#home section p').filter((p) => p === does).length, 1);
   assert.ok(!offered.includes('anyone on it'), offered);
   await page.press(`${line} button`, 'Expose');
-  assert.equal(page.text(line)[0], `your shelf (k) Exposed ${open[0].said} Close`);
+  assert.equal(page.text(line)[0], `your shelf (k) Exposed ${open[0].said} Stop exposing`);
 
   const again = await home(ada({ lent: [shelf], 'GET /v1/room': open, 'POST /v1/room': turn }));
   assert.ok(again.text(line)[0].includes(open[0].said), again.text(line)[0]);
-  await again.press(`${line} button`, 'Close');
-  assert.equal(again.text(line)[0], 'your shelf (k) Closed Expose');
-  assert.deepEqual(again.text('#room li'), ['ada’s shelf Closed Expose']);
+  await again.press(`${line} button`, 'Stop exposing');
+  assert.equal(again.text(line)[0], 'your shelf (k) Not exposed Expose');
+  assert.deepEqual(again.text('#room li'), ['ada’s shelf Not exposed Expose']);
   assert.ok(
     again.text('#home h3').includes('Apps exposed to devices on your WiFi'),
     again.text('#home h3').join(),

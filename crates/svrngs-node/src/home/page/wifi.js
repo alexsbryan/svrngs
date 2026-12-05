@@ -152,7 +152,7 @@ const on = (state, lend) => (state.at.room === 'unread' ? undefined : state.room
  */
 
 // One lend's row, in either list, drawn from ROOM alone: the lend, then its
-// state, a badge, Exposed where it is served and Closed once a press here
+// state, a badge, Exposed where it is served and Not exposed once a press here
 // closed it, then where it is served or why not, and why a turn was
 // refused (#25: a name, a state, a button). What exposing one does is
 // said once, in its cell (`OPEN_IT`), and by the part's heading.
@@ -164,14 +164,14 @@ export function Line({ l: lend, words }) {
   const open = on(state, lend);
   const served = open && typeof open.served === 'object';
   const closed = !open && state.closed.some(same(lend));
-  const badge = (served || closed) && html`<${Badge}>${served ? 'Exposed' : 'Closed'}<//> `;
+  const badge = (served || closed) && html`<${Badge}>${served ? 'Exposed' : 'Not exposed'}<//> `;
   const doing = { state: state.at.room === 'turning' ? 'busy' : 'idle' };
   const turn = {
     type: 'turn',
     l: open ?? { key: lend.key, name: lend.name },
     off: Boolean(open),
   };
-  const act = open ? 'Close' : 'Expose';
+  const act = open ? 'Stop exposing' : 'Expose';
   return html`
     <li>
       ${`${words} `}

@@ -1986,9 +1986,12 @@ test('opened to this WiFi in one group’s foot, every foot says so, and closed 
   assert.equal(page.all(row).length, 2);
   const [house, flat] = page.all('#home section ul.wifi');
   await page.press(`#${house.parentNode.id} ul.wifi li button`, 'Expose');
-  assert.deepEqual(page.text(row), Array(2).fill(`your shelf (k) Exposed ${on[0].said} Close`));
-  await page.press(`#${flat.parentNode.id} ul.wifi li button`, 'Close');
-  assert.deepEqual(page.text(row), Array(2).fill('your shelf (k) Closed Expose'));
+  assert.deepEqual(
+    page.text(row),
+    Array(2).fill(`your shelf (k) Exposed ${on[0].said} Stop exposing`),
+  );
+  await page.press(`#${flat.parentNode.id} ul.wifi li button`, 'Stop exposing');
+  assert.deepEqual(page.text(row), Array(2).fill('your shelf (k) Not exposed Expose'));
   assert.deepEqual(turns, [
     { on: { key: ADA, name: 'shelf' } },
     { off: { key: ADA, name: 'shelf' } },
