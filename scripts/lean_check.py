@@ -1806,7 +1806,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # cards' entries made by the node (custody/cards.rs `entry`): 41,275 ->
 # 41,297, cap one past, the same raise. Then Lend from this computer, its
 # route and its rest, and the yes Give's cards wait for: 41,297 -> 41,380,
-# cap one past, the same raise.
+# cap one past, the same raise. Then a unit's files placed by where they
+# lead, so a home behind a link is its person's (job.rs `led`,
+# `settings`): -> 41,390, cap one past, the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1817,7 +1819,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41381,
+    ".": 41391,
 
     "js": 9633,
 

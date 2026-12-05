@@ -680,3 +680,47 @@ fn a_unit_whose_files_its_manager_has_not_read_is_not_granted() {
         Err("its files changed and it has not read them yet")
     );
 }
+
+/// **A home behind a link is its person's by either name, and a link out
+/// of it is not**: with `/home` a link to `/var/home`, as Fedora
+/// Silverblue and Kinoite make it, a unit systemd names by the folder the
+/// link leads to, and one it names by the link, are each granted; a file
+/// under `~/.config/` that is a link to a folder outside it refuses its
+/// unit, as that folder's own path does. Planted, watched failing: `led`
+/// returning the path as written (the unit named by `/var/home` was
+/// refused, "a file outside your settings folder").
+#[test]
+fn a_home_behind_a_link_is_its_person_s_by_either_name_and_a_link_out_of_it_is_not() {
+    let root = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(root.path()).unwrap();
+    let real = root.join("var/home/sam");
+    let units = real.join(".config/containers/systemd");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::create_dir_all(root.join("home")).unwrap();
+    std::os::unix::fs::symlink(&real, root.join("home/sam")).unwrap();
+    let outside = root.join("elsewhere");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("pad.container"), "[Container]\n").unwrap();
+    std::fs::write(units.join("recipes.container"), "[Container]\n").unwrap();
+    let link = units.join("pad.container");
+    std::os::unix::fs::symlink(outside.join("pad.container"), link).unwrap();
+    let linked = root.join("home/sam");
+    let config = settings(linked.to_str().unwrap());
+    let source = |at: &std::path::Path, name: &str| {
+        let path = at.join(".config/containers/systemd").join(name);
+        said(&[("SourcePath", path.to_str().unwrap())])
+    };
+    for at in [&real, &linked] {
+        let unit = source(at, "recipes.container");
+        assert!(
+            files(&unit, &config, None).is_ok(),
+            "{} granted",
+            at.display()
+        );
+        let out = source(at, "pad.container");
+        assert_eq!(files(&out, &config, None), Err(OUTSIDE), "{}", at.display());
+    }
+    let theirs = outside.join("pad.container");
+    let theirs = said(&[("SourcePath", theirs.to_str().unwrap())]);
+    assert_eq!(files(&theirs, &config, None), Err(OUTSIDE));
+}
