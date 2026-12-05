@@ -13,7 +13,9 @@
 //! computers. Then svrngs starts, as the login service starts it, and with
 //! no step from the person svrngs answers and runs on, with nothing put
 //! beside it: svrngs keeps programs running itself, so svrngs alone is the
-//! whole release.
+//! whole release. Planted, watched failing: this build's start writing
+//! `svrngs-keeper` beside the svrngs it runs (update.rs `complete`), as
+//! the start of a release that held Keeper put it there.
 //!
 //! Run by name in scripts/check.sh's "upgrade" step, through gate.sh,
 //! which makes the last release's binary and builds this one trusting the
