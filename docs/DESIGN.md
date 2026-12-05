@@ -2095,7 +2095,12 @@ Seven calls:
    keeps every file it needs (`SAVED`, the away page among them), whole or
    its install fails and an older worker goes on, under this build's cache,
    and answers a file only when its `?v=` is this build's, so no worker
-   answers a newer build's request. The script's address is one whatever
+   answers a newer build's request. Any request at its origin stamped with
+   this build's `?v=` is the page's own file, answered from that cache or
+   the page's host, never the lend: no lend's address carries the stamp,
+   and the group's page, loaded there from its host when the browser takes
+   a navigation past the worker, then runs and sends the tab on to the
+   lend (`among.js` `cold`). The script's address is one whatever
    the build, so the browser finds a new worker itself. Activation drops
    older builds' caches by their name alone, since an app keeps its own on
    this origin, and reloads no page, since that page is someone's app at
