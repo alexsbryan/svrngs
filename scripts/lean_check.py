@@ -1812,7 +1812,10 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # controller's tick kept by the clock, not by a quiet inbox (keep/
 # control.rs `run`): -> 41,394, cap one past, the same raise. Then a
 # generated unit wanted at sign-in returns then (plan/run.rs `returns`):
-# -> 41,397, cap one past, the same raise.
+# -> 41,397, cap one past, the same raise. Then custody lends nothing a
+# step of its round started or stopped, nor a stop written down (give_fold
+# `Step::changes`, custody/run.rs `round`, `lend_kept`): -> 41,426, cap
+# one past, the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1823,7 +1826,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41398,
+    ".": 41427,
 
     "js": 9633,
 

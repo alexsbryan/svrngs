@@ -184,10 +184,22 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let failed = &memo.failed;
     let steps = plan(&here.me, &folds, &running, &held, failed, here.now, every());
     tracing::debug!(target: "custody", groups = folds.len(), held = held.len(), steps = steps.len(), "custody: what this computer does for its groups' apps now");
+    // An app a step starts or stops this round is lent at a later one, read
+    // again: this round's report is from before the step, so it would lend
+    // what the step just unlent (G-HAD-02's first run on the node lent the
+    // stopped stand-in again, held by the door as another's run).
+    let changed: BTreeSet<String> = (steps.iter())
+        .filter_map(Step::changes)
+        .map(str::to_owned)
+        .collect();
     for step in steps {
         tracing::debug!(target: "custody", ?step, "custody: a step");
         here.step(step, &cannot, memo);
     }
+    let running = (running.into_iter())
+        .filter(|(app, _)| !changed.contains(app))
+        .collect();
+    tracing::debug!(target: "custody", ?changed, "custody: apps a step changed this round, lent at a later one");
     here.lend_kept(&running, memo);
 }
 
@@ -791,7 +803,15 @@ impl Here<'_> {
             let Some(card) = images_of(program).map(Images::card) else {
                 continue;
             };
-            if program.want == Want::Stopped || lent(&self.at.door.data_dir, app, r.at, &r.group) {
+            // A stop written down here is never lent again, though its lend
+            // ended with the run that made it (G-STOP-03's first run on the
+            // node lent it again after svrngs started again, mid-stop).
+            let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
+            if program.want == Want::Stopped
+                || stopping.exists()
+                || lent(&self.at.door.data_dir, app, r.at, &r.group)
+            {
+                tracing::debug!(target: "custody", app, stopping = stopping.exists(), "custody: not lent: stopped, stopping, or lent already");
                 continue;
             }
             let health = App::new(&self.podman, card, name).health();

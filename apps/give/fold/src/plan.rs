@@ -130,6 +130,27 @@ pub enum Step {
     },
 }
 
+impl Step {
+    /// The app this step starts or stops here, where it does: what runs
+    /// of it changes in the round the step is taken, so it is not lent in
+    /// that round (the node's custody/run.rs `lend_kept`). A look at it
+    /// (`Check`) or a copy of it (`Snapshot`) leaves it running as it is.
+    pub fn changes(&self) -> Option<&str> {
+        match self {
+            Step::Start { app, .. }
+            | Step::Move { app, .. }
+            | Step::Stop { app, .. }
+            | Step::Had { app, .. }
+            | Step::Halt { app, .. } => Some(app),
+            Step::Ready { .. }
+            | Step::Wait { .. }
+            | Step::Snapshot { .. }
+            | Step::Check { .. }
+            | Step::Refuse { .. } => None,
+        }
+    }
+}
+
 /// Whether this computer, `me`, has to say again in a group what it can't
 /// run, that it stops apps with a copy, or the rules its fold reads by:
 /// what its latest `ready` among `acts` said, none being nothing, is not

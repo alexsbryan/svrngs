@@ -108,6 +108,29 @@ fn it_stops_what_another_computer_keeps_now() {
     );
 }
 
+/// What a step changes of what runs here, so the node lends none of it in
+/// the round the step is taken (custody/run.rs `round`): a stop and a
+/// start do; a copy leaves it running as it was.
+#[test]
+fn a_stop_or_a_start_changes_what_runs_and_a_copy_does_not() {
+    let taken = op(
+        "t1",
+        "a1",
+        json!({ "kind": "taken", "app": "mine", "card": "v1", "over": "s1", "from": "give/mine/b1/1", "sum": "5e2", "agreed": true }),
+    );
+    let kept = fold(&[ready("r1", "a1"), ready("r2", "b1"), started("s1", "a1", "mine"), taken]);
+    let here = BTreeMap::from([("mine".to_string(), running("g1", "s1", 100))]);
+    let steps = plan("a1", &[("g1".into(), HEARD, kept)], &here, &HELD, &NONE, 101, EVERY);
+    let changes: Vec<_> = steps.iter().map(Step::changes).collect();
+    assert_eq!(
+        changes,
+        [Some("mine"), Some("mine")],
+        "a stop, then the start instead: {steps:?}"
+    );
+    assert_eq!(Step::Snapshot { app: "mine".into() }.changes(), None);
+    assert_eq!(Step::Check { app: "mine".into() }.changes(), None);
+}
+
 #[test]
 fn it_keeps_one_app_of_a_kind_however_many_groups_name_it() {
     let one = fold(&[ready("r1", "a1"), started("s1", "a1", "mine")]);
