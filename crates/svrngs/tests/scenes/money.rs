@@ -266,6 +266,7 @@ async fn money(engine: Engine) {
     let seen = opened(
         engine,
         &bo,
+        &house,
         json!([["text=Yes, I was in on dinner", null, "You owe $10.00."]]),
     )
     .await;
