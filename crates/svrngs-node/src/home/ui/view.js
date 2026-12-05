@@ -72,7 +72,7 @@ export function useStore(store) {
  * @template {Effect} E
  * @param {string} name
  * @param {Machine<State, Message, E>} made
- * @param {State} state
+ * @param {NoInfer<State>} state
  * @param {E[]} [first]
  * @returns {[State, Store<State, Message>['dispatch']]}
  */
