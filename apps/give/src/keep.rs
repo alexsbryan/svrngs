@@ -529,7 +529,7 @@ impl Keeper {
                     r.snapshot = now;
                 }
             }
-            Step::Check { app } => self.check(&app, now),
+            Step::Check { app } => self.check(me, &app, now),
             Step::Move { app, keeping } => self.hand(me, &app, &keeping, now),
             Step::Halt { group, app, keeping } => self.halt(me, &group, &app, &keeping, now),
             Step::Stop { app, why, copy } => {
@@ -722,8 +722,9 @@ impl Keeper {
     }
 
     /// An app started within [`EARLY`]: one that has exited did not start.
-    /// It is unlent and stopped, and, started from a copy, the record told.
-    fn check(&mut self, app: &str, now: u64) {
+    /// It is unlent and stopped as a copy that did not start is (`stop`,
+    /// no copy), and, started from a copy, the record told.
+    fn check(&mut self, me: &str, app: &str, now: u64) {
         let Some(r) = self.running.get(app).cloned() else {
             return;
         };
@@ -738,14 +739,7 @@ impl Keeper {
             return;
         };
         eprintln!("give: {app} exited within a minute of starting here ({service}, code {code})");
-        if let Err(why) = self.svrngs.unshare(app) {
-            eprintln!("give: {app} could not be unlent: {why}");
-        }
-        let stopped = self.run(app).and_then(|run| Ok(run.stop()?));
-        if let Err(why) = stopped.and_then(|()| remove(&self.held_at(app))) {
-            eprintln!("give: {app} could not be stopped: {why}");
-        }
-        self.running.remove(app);
+        self.stop(me, app, None);
         self.failed.insert(app.into(), (r.act.clone(), now));
         if r.from.is_some() {
             self.say_failed(&r.group, app, &r.act);
