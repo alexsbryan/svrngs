@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::computer::{Job, Listener, Os, Tell, Unready};
+use crate::os::{Job, Listener, Os, Tell, Unready};
 use crate::timing::HANG_GUARD;
 
 /// What every computer's processes trace, at debug where svrngs decides
@@ -72,7 +72,7 @@ impl Linux {
         // name too long", the first run's manager.log).
         let runtime = Path::new("/tmp").join(&name);
         std::fs::create_dir_all(&runtime).unwrap();
-        crate::computer::set_mode(&runtime, 0o700);
+        crate::os::set_mode(&runtime, 0o700);
         std::fs::create_dir_all(home.join(".config/systemd/user")).unwrap();
         let path = std::env::var("PATH").unwrap_or_default();
         let user = std::env::var("USER").unwrap_or_else(|_| "gate".into());
@@ -295,7 +295,7 @@ impl Os for Linux {
         std::fs::create_dir_all(&drop_in).unwrap();
         let traced = format!(
             "[Service]\nEnvironment=RUST_LOG={TRACED}\nEnvironment=GIVE_TEST_EVERY={}\nStandardOutput=append:{}\nStandardError=inherit\n",
-            crate::computer::GIVE_EVERY,
+            crate::os::GIVE_EVERY,
             log.display()
         );
         std::fs::write(drop_in.join("acceptance.conf"), traced).unwrap();

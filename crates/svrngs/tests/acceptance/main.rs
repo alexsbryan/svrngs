@@ -42,6 +42,8 @@ mod unjudged;
 mod computer;
 #[cfg(target_os = "linux")]
 mod linux;
+// The operating system a computer is, as a scenario reaches it.
+mod os;
 
 // Keep: run, verify, refuse (catalog §2.1), and what Keep's scenarios share.
 mod keep;
