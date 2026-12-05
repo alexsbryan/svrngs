@@ -40,25 +40,8 @@ impl Linux {
     /// The computer at `home` powered on, its person logged in: its
     /// manager running, or why it can't be here.
     pub fn boot(scenario: &str, home: &Path, bin: &Path) -> Result<Linux, Unready> {
-        if !Path::new("/run/.containerenv").exists() {
-            return Err(Unready::NeverRan(
-                "each computer is a systemd user manager of its own, started only in the disposable svrngs-gate container (scripts/gate/README.md)".into(),
-            ));
-        }
-        for (what, there) in [
-            (
-                "/run/systemd/system",
-                Path::new("/run/systemd/system").is_dir(),
-            ),
-            ("systemd on PATH", on_path("systemd")),
-            ("dbus-daemon on PATH", on_path("dbus-daemon")),
-            ("ss on PATH", on_path("ss")),
-        ] {
-            if !there {
-                return Err(Unready::NeverRan(format!(
-                    "no {what} here: rebuild svrngs-gate from scripts/gate/Containerfile"
-                )));
-            }
+        if let Some(why) = unready() {
+            return Err(why);
         }
         use std::os::unix::fs::MetadataExt;
         let uid = std::fs::metadata("/proc/self").unwrap().uid();
@@ -286,18 +269,28 @@ impl Os for Linux {
         self.env.clone()
     }
 
-    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), String> {
+    fn keeps_svrngs(
+        &self,
+        program: &Path,
+        root: &Path,
+        log: &Path,
+        env: &[(&str, String)],
+    ) -> Result<(), String> {
         svrngs::login::keep(&self.home, root, program)
             .map_err(|e| format!("svrngs's login unit: {e}"))?;
         // Its words where a scenario's reader finds them, with no journal in
         // the gate: svrngs's own unit only, never a kept program's.
         let drop_in = self.home.join(".config/systemd/user/svrngs.service.d");
         std::fs::create_dir_all(&drop_in).unwrap();
-        let traced = format!(
+        let mut traced = format!(
             "[Service]\nEnvironment=RUST_LOG={TRACED}\nEnvironment=GIVE_TEST_EVERY={}\nStandardOutput=append:{}\nStandardError=inherit\n",
             crate::os::GIVE_EVERY,
             log.display()
         );
+        // The caller's after these, so a later one of a name wins.
+        for (k, v) in env {
+            traced.push_str(&format!("Environment={k}={v}\n"));
+        }
         std::fs::write(drop_in.join("acceptance.conf"), traced).unwrap();
         // As `svrngs restart` loads it (cli.rs `restart`).
         let out = self.systemctl(&["enable", "--now", "svrngs.service"]);
@@ -532,6 +525,32 @@ fn job_of(cgroup: &str, uid: u32) -> Option<String> {
     let (_, below) = cgroup.split_once(&format!("/user@{uid}.service/"))?;
     let unit = below.split('/').find(|c| !c.ends_with(".slice"))?;
     (unit.ends_with(".service") || unit.ends_with(".scope")).then(|| unit.to_string())
+}
+
+/// Why no computer can be booted here, if none can: only in the gate
+/// container, with what a manager of its own needs ([`Linux::boot`]).
+pub fn unready() -> Option<Unready> {
+    if !Path::new("/run/.containerenv").exists() {
+        return Some(Unready::NeverRan(
+            "each computer is a systemd user manager of its own, started only in the disposable svrngs-gate container (scripts/gate/README.md)".into(),
+        ));
+    }
+    for (what, there) in [
+        (
+            "/run/systemd/system",
+            Path::new("/run/systemd/system").is_dir(),
+        ),
+        ("systemd on PATH", on_path("systemd")),
+        ("dbus-daemon on PATH", on_path("dbus-daemon")),
+        ("ss on PATH", on_path("ss")),
+    ] {
+        if !there {
+            return Some(Unready::NeverRan(format!(
+                "no {what} here: rebuild svrngs-gate from scripts/gate/Containerfile"
+            )));
+        }
+    }
+    None
 }
 
 fn on_path(program: &str) -> bool {

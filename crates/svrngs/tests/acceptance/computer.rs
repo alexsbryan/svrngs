@@ -216,7 +216,7 @@ impl Computer {
         let give = release.map(|release| release.give.clone());
         let os = boot(scenario, home, &bin)?;
         let root = home.join(".svrngs");
-        os.keeps_svrngs(&program, &root, &home.join("svrngs.log"))
+        os.keeps_svrngs(&program, &root, &home.join("svrngs.log"), &[])
             .map_err(Unready::NeverRan)?;
         let first = PORTS.fetch_add(BLOCK, Ordering::Relaxed);
         let mut computer = Computer {

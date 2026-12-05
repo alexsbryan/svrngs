@@ -16,8 +16,15 @@ pub trait Os: Send + Sync {
 
     /// svrngs at `program`, over the data dir `root`, kept running whenever
     /// its person logs in, as `svrngs` keeps itself (login.rs `keep`), and
-    /// started now as `svrngs restart` starts it. Its words go to `log`.
-    fn keeps_svrngs(&self, program: &Path, root: &Path, log: &Path) -> Result<(), String>;
+    /// started now as `svrngs restart` starts it. Its words go to `log`,
+    /// and `env` is set for it after the harness's own.
+    fn keeps_svrngs(
+        &self,
+        program: &Path,
+        root: &Path,
+        log: &Path,
+        env: &[(&str, String)],
+    ) -> Result<(), String>;
 
     /// Each process listening on TCP `port` on loopback, and the job it
     /// runs in, as the OS's own tool says it (`ss --cgroup`; `lsof`).
