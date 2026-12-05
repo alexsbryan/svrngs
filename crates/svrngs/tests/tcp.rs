@@ -678,9 +678,14 @@ async fn once_the_hold_ends_a_new_connection_is_let_in() {
 
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
-    let past = unix_now().expect("a clock") - 1;
-    // Kept from two seconds ago, when its end was still to come.
-    hold(&sam, &lend, Some(Back::At(past)), 2);
+    // Kept from two seconds ago, when its end, a second ago, was still to
+    // come: both from one reading of the clock, so a second's turn between
+    // two readings can't put the end at or before the start (Passed).
+    let then = unix_now().expect("a clock") - 2;
+    let dir = sam.dir.path();
+    assert!(svrngs_node::lend::keep_mine(dir, &lend.name, None, 0).unwrap());
+    let at = Some(Back::At(then + 1));
+    assert!(svrngs_node::lend::keep_mine(dir, &lend.name, at, then).unwrap());
     let mut back = TcpStream::connect(local).await.unwrap();
     let heard = asks(&mut back, b"back").await;
     assert_eq!(
