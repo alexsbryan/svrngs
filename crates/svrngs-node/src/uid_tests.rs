@@ -310,15 +310,12 @@ fn libproc_s_records_are_read_where_they_hold_it() {
     // UUID, then its unique id.
     let mut bsd = hex::decode(include_str!("fixtures/proc_bsdinfo.hex").trim()).unwrap();
     bsd.extend([[0; 16].as_slice(), &2_853_096u64.to_ne_bytes(), &[0; 32]].concat());
-    assert_eq!(record::unique(&bsd), Some(2_853_096));
-    assert_eq!(record::unique(&bsd[..136]), None);
-    assert_eq!(record::uid(&bsd), Some(502));
-    assert_eq!(record::uid(&bsd[..128]), None);
-    assert_eq!(record::ppid(&bsd), Some(75476));
+    let (uid, (ppid, start, unique)) = record::bsd(&bsd).expect("the capture reads");
+    assert_eq!((uid, ppid, unique), (502, 75476, 2_853_096));
     let year = 1_767_225_600..1_798_761_600;
-    let start = record::start(&bsd).map(|us| us / 1_000_000);
-    assert!(start.is_some_and(|s| year.contains(&s)), "{start:?}");
-    assert_eq!(record::start(&bsd[..128]), None);
+    assert!(year.contains(&(start / 1_000_000)), "{start}");
+    assert_eq!(record::bsd(&bsd[..136]), None);
+    assert_eq!(record::bsd(&bsd[..128]), None);
     let mut vnode = vec![0u8; record::VNODE_LEN];
     vnode[152..166].copy_from_slice(b"/Users/a/dev/g");
     assert_eq!(record::cwd(&vnode), Some("/Users/a/dev/g".into()));
@@ -427,9 +424,12 @@ fn this_computer_answers_whose_each_end_of_a_connection_made_here_is() {
 /// listener and prints `took`; `relisten` a listener that, sent `!` on a
 /// connection it accepts, closes its listener and listens again on the
 /// same port; `prefork` a listener a child accepts on, as a prefork server's
-/// workers do; on the port its second argument names, else
-/// any. It prints its port and its child's pid (0 for none), and keeps each
-/// connection it accepts.
+/// workers do; `forked` a listener that forks a child with each connection
+/// it accepts, both holding it, the child writing `!` on it; `passed` one
+/// that hands each, keeping its own, to a process it started and let go of,
+/// so not its descendant, which writes `!` on it; on the port its second
+/// argument names, else any. It prints its port and its child's pid (0 for
+/// none), and keeps each connection it accepts.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 const SERVE: &str = r#"
 import os, socket, subprocess, sys, time
@@ -509,12 +509,30 @@ elif how == "prefork":
     child = os.fork()
     while child == 0:
         taken = s.accept()
+elif how == "passed":
+    near, far = socket.socketpair()
+    if os.fork() == 0:
+        if os.fork() == 0:
+            s.close()
+            far.send(b"1")
+            while True:
+                _, fds, _, _ = socket.recv_fds(far, 1, 1)
+                os.write(fds[0], b"!")
+        os._exit(0)
+    os.wait()
+    near.recv(1)
 print(bound, child, flush=True)
 kept = []
 while True:
     if udp or how == "prefork":
         time.sleep(60)
     kept.append(s.accept())
+    if how == "forked" and os.fork() == 0:
+        kept[-1][0].send(b"!")
+        time.sleep(60)
+        os._exit(0)
+    if how == "passed":
+        socket.send_fds(near, [b"x"], [kept[-1][0].fileno()])
     if how == "relisten":
         kept[-1][0].settimeout(1)
         try:
@@ -724,6 +742,67 @@ fn a_connection_handed_to_a_process_its_program_started_is_carried() {
     assert_eq!(checked, Ok(()), "{took:?}");
 }
 
+/// **What took a connection is the one holder every other descends from**
+/// (uid.rs `one_program`), each read with its parents, holder first: one
+/// alone is itself; one with a process it started holding it too, the one;
+/// with one not its descendant, none, as with siblings neither of which is
+/// the other's, or one whose parents can't be read, or none. Planted, each
+/// watched failing: one holder alone taken (the rule before, "with its
+/// fork" none); the first holder taken (the fork's own lineage).
+#[test]
+fn what_took_a_connection_is_the_holder_every_other_descends_from() {
+    let (server, forked, other) = (vec![2, 1], vec![3, 2, 1], vec![4, 1]);
+    assert_eq!(one_program(&[server.clone()]), Some(&server), "alone");
+    let both = [forked.clone(), server.clone()];
+    assert_eq!(one_program(&both), Some(&server), "with its fork");
+    assert_eq!(one_program(&[server.clone(), other]), None, "another's");
+    assert_eq!(one_program(&[forked, vec![5, 2, 1]]), None, "siblings");
+    assert_eq!(one_program(&[server, vec![]]), None, "one unread");
+    assert_eq!(one_program::<u32>(&[]), None, "none");
+}
+
+/// **A connection the approved program and its fork both hold is carried;
+/// one it hands a process not its descendant is not** (uid.rs
+/// `one_program`): a Mac reads every process of this account holding the
+/// door's connection. A server that forks with each connection holds it
+/// beside the fork; a program that starts another between its accept and
+/// its close-on-exec (mio's on a Mac) hands it that one for its life (the
+/// browser suite's door read two holders and refused, 2026-12-04). The
+/// connection is read once the second holder has written on it, so both
+/// hold it; the fork's is carried as its parent's, the handed one's said
+/// unread, as before. Planted, each watched failing: one holder alone taken
+/// (the fork's read "no single program", as the browser suite's was); the
+/// first holder by pid taken (the handed one's carried).
+#[cfg(target_os = "macos")]
+#[test]
+fn a_connection_the_program_s_fork_holds_too_is_carried_and_another_s_not() {
+    use std::io::Read as _;
+    let read = |how| {
+        let at = Serving::new(how, None);
+        let approved = approved(Raw::Tcp, &at, Some(at.pid())).unwrap();
+        let mut dialled = std::net::TcpStream::connect(("127.0.0.1", at.1)).unwrap();
+        let conn = Conn {
+            local: dialled.local_addr().unwrap(),
+            peer: dialled.peer_addr().unwrap(),
+        };
+        dialled
+            .read_exact(&mut [0; 1])
+            .expect("the second holder has it");
+        let read = port(Raw::Tcp, at.1, Some(conn));
+        (read, approved, at.pid())
+    };
+    let (forked, approved, server) = read("forked");
+    let (now, took) = forked.expect("its fork's holding read");
+    assert!(
+        matches!(&took, Took::Lineage(up) if up[0] == server),
+        "{took:?}"
+    );
+    assert_eq!(binding::check(Some(&approved), &now, &took), Ok(()));
+    let (passed, ..) = read("passed");
+    let unread = "no single program of this account can be read taking the connection";
+    assert_eq!(passed.map(|_| ()), Err(Unread::Failed(unread)));
+}
+
 /// **A listener the approved process makes again on the port is held, and
 /// a prefork worker's accept is carried** (SHARE_BINDING_REVIEWS §9 #1): a
 /// TCP socket is approved by an id that lasts its life, Linux's cookie and
@@ -793,6 +872,85 @@ fn a_mac_s_tcp_sockets_are_read_in_this_boot() {
         .output()
         .unwrap();
     assert_eq!(this, boot(&String::from_utf8_lossy(&said.stdout)));
+}
+
+/// **A process that runs a setuid program while a share's port is read is
+/// passed over, and the share is approved and carried** (SHARE_BINDING
+/// §5.1, §5.2): a Python listener is approved by its pid and a connection
+/// to it carried, while a shell of this account's, listed by the approval's
+/// scan, runs `/usr/bin/top`, setuid root, between that listing and the
+/// reading of its files, so libproc refuses them EPERM, as it refused
+/// `/bin/ps` run by the whole check while a scan read (2026-12-04). The
+/// shell is told to run `top` as the scan's listing is traced, and the scan
+/// held there until libproc refuses the shell, so it is read as root's
+/// every time. Planted on this Mac, watched failing: EPERM not passed over
+/// ("this account's programs can't be read").
+#[cfg(target_os = "macos")]
+#[test]
+fn a_process_that_runs_a_setuid_program_while_read_is_passed_over() {
+    use std::io::Write as _;
+    use std::process::{Child, ChildStdin, Command, Stdio};
+    use std::sync::OnceLock;
+    use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
+
+    /// A shell that runs `top` once it reads a line; killed when dropped.
+    struct Shell(Child);
+
+    impl Drop for Shell {
+        fn drop(&mut self) {
+            let _ = (self.0.kill(), self.0.wait());
+        }
+    }
+
+    /// At the first listing of this account's processes, the shell at the
+    /// pid told on its input to run `top`, and the scan held until libproc
+    /// refuses the shell.
+    struct RunsTop(ChildStdin, i32, OnceLock<()>);
+
+    impl<S: tracing::Subscriber> Layer<S> for RunsTop {
+        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+            let meta = event.metadata();
+            if meta.target() != "uid" || meta.fields().field("processes").is_none() {
+                return;
+            }
+            self.2.get_or_init(|| {
+                (&self.0).write_all(b"go\n").unwrap();
+                let refused = || {
+                    let files = mac::kernel(mac::Ask::Files(self.1));
+                    files.is_err_and(|e| e.raw_os_error() == Some(1))
+                };
+                let began = std::time::Instant::now();
+                while !refused() && began.elapsed() < timing::HANG_GUARD {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                assert!(
+                    refused(),
+                    "the shell runs top, refused, inside the hang guard"
+                );
+            });
+        }
+    }
+
+    let mut shell = Command::new("/bin/sh")
+        .args(["-c", "read go && exec /usr/bin/top -l 0 -s 5"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let tell = shell.stdin.take().unwrap();
+    let shell = Shell(shell);
+    let pid = i32::try_from(shell.0.id()).unwrap();
+    let listed = mac::kernel(mac::Ask::Pids(mine().unwrap())).unwrap();
+    let ours = listed.chunks_exact(4).any(|p| p == pid.to_ne_bytes());
+    assert!(ours, "the shell is listed as this account's");
+    let one = Serving::new("tcp", None);
+    let subscriber = tracing_subscriber::registry().with(RunsTop(tell, pid, OnceLock::new()));
+    tracing::subscriber::with_default(subscriber, || {
+        let approved = approved(Raw::Tcp, &one, Some(one.pid())).unwrap();
+        assert_eq!(carried(&approved, &one), Ok(()));
+    });
+    let now = mac::kernel(mac::Ask::Files(pid)).map_err(|e| e.raw_os_error());
+    assert_eq!(now.err(), Some(Some(1)), "the shell runs top now, refused");
 }
 
 /// **A new container behind Podman's forwarder is held** (SHARE_BINDING_REVIEWS

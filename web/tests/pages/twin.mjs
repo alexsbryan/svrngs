@@ -227,7 +227,7 @@ export const shown = (el) =>
 const EVERY = {
   'GET /run': { rows: [], lending: false },
   'GET /join': [],
-  // The epoch of the svrngs the page opened under (home.js `opened`).
+  // The epoch of the svrngs answering (home.js's `.catch`, update.js).
   'GET /svrngs-session-epoch': 'e1',
 };
 
@@ -259,10 +259,11 @@ let last = () => {};
  * by `METHOD path` (its query too), a recorded body, `{ status, body }`, or
  * a function of the request's body answering either, or a promise of one,
  * which a law may hold unanswered. Answers once its first reads settle.
- * `cut`, a feature's file (home-reading.js FILES) whose import fails, as
- * one a restart cut off does (layout.mjs).
+ * `cut`, a file under page/ whose import fails, as one a restart cut off
+ * does (layout.mjs). `tab`, the tab's session storage, kept across the
+ * pages a law opens in it, as a reload keeps it; a tab of its own if none.
  */
-export async function open(address, answers, cut = '') {
+export async function open(address, answers, cut = '', tab = new Map()) {
   const url = new URL(address);
   const twin = ++opened;
   last();
@@ -351,6 +352,11 @@ export async function open(address, answers, cut = '') {
       reload: () => page.went.push(['reload']),
     },
     history: { replaceState: (_s, _t, to) => page.went.push(['replace', String(to)]) },
+    sessionStorage: {
+      getItem: (key) => tab.get(key) ?? null,
+      setItem: (key, value) => void tab.set(key, String(value)),
+      removeItem: (key) => void tab.delete(key),
+    },
     open: (to, target) => void page.opened.push([String(to), target]),
     requestAnimationFrame: (run) => setTimeout(run, 0),
     cancelAnimationFrame: (id) => clearTimeout(id),

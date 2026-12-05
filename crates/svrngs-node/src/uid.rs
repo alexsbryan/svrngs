@@ -5,10 +5,11 @@
 //! §2): the account holding the socket at one end of a TCP connection.
 //! - Linux: sock_diag (`NETLINK_SOCK_DIAG`) lists each socket with its uid,
 //!   any account's, read exactly.
-//! - macOS: this account's processes alone, by libproc (this uid's pids,
-//!   each one's files, each socket's addresses): found, it is this
-//!   account's; not found, [`Owner::NotMine`]. A Mac shows a program signed
-//!   as svrngs no other account's sockets.
+//! - macOS: this account's processes alone, those it can read, by libproc
+//!   (this uid's pids, each one's files, each socket's addresses): found, it
+//!   is this account's; not found, [`Owner::NotMine`]. A Mac shows a program
+//!   signed as svrngs no other account's sockets, nor those of a process
+//!   that runs a setuid program (`mac::scan`).
 //! - Windows: IP Helper's tables list every account's sockets with the pid
 //!   holding each, but Windows opens another account's process to none but
 //!   it (error 5), so only this account's is proven: the pid's token is this
@@ -25,10 +26,10 @@
 //!   which lists each of this account's UDP sockets from the kernel's own
 //!   record of it, made with the socket, and the process that last used it,
 //!   by pid and unique id. A new client each read: about 8 µs.
-//! - macOS TCP: one scan of this account's processes' files by libproc, each
-//!   socket on the port by its generation count (`insi_gencnt`), which lasts
-//!   for the socket's life, with the processes holding it, in this boot
-//!   (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
+//! - macOS TCP: one scan by libproc of the files of this account's processes
+//!   it can read (`mac::scan`), each socket on the port by its generation
+//!   count (`insi_gencnt`), which lasts for the socket's life, with the
+//!   processes holding it, in this boot (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
 //!   own sockets unless Apple entitles it (`netstat` holds
 //!   `com.apple.private.network.statistics`; seen 2026-11-19, macOS 27.2.1).
 //! - Windows: `GetExtendedTcpTable` and `GetExtendedUdpTable`, each socket
@@ -660,13 +661,15 @@ pub fn mine() -> Result<u32, &'static str> {
     let read = i32::try_from(std::process::id()).map_err(std::io::Error::other);
     let bsd = read.and_then(|pid| mac::kernel(mac::Ask::Bsd(pid)));
     let bsd = bsd.inspect_err(|e| tracing::debug!(target: "uid", error = %e, "uid: this process's own record can't be read"));
-    (bsd.ok().and_then(|b| record::uid(&b))).ok_or("this process's own account can't be read")
+    let uid = bsd.ok().and_then(|b| record::bsd(&b)).map(|(uid, _)| uid);
+    uid.ok_or("this process's own account can't be read")
 }
 
 /// A Mac's share port: this account's `raw` sockets on it by their
 /// generation counts in this boot, each with the processes holding it, and
-/// for a TCP connection the process holding its server end and its parents
-/// ([`mac::scan`], [`mac::up`]); a UDP port as [`datagrams`] reads it.
+/// for a TCP connection the process holding its server end that every other
+/// holding it descends from, and its parents ([`mac::scan`], [`mac::up`],
+/// [`one_program`]); a UDP port as [`datagrams`] reads it.
 #[cfg(target_os = "macos")]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let me = mine().map_err(Unread::Failed)?;
@@ -694,19 +697,37 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
         sockets: scan.on.iter().map(socket).collect(),
         unlisted: false,
     };
-    let up = scan
-        .took
-        .first()
-        .filter(|_| scan.took.len() == 1)
-        .map_or_else(Vec::new, |pid| mac::up(pid.unsigned_abs()));
-    let lineage: Vec<Process> = up.into_iter().map(|(pid, start, _)| (pid, start)).collect();
-    match (conn, lineage) {
+    let up = |pid: &i32| mac::up(pid.unsigned_abs());
+    let holders: Vec<_> = scan.took.iter().map(up).collect();
+    let took =
+        one_program(&holders).map(|up| up.iter().map(|&(pid, start, _)| (pid, start)).collect());
+    tracing::debug!(target: "uid", port, ?holders, ?took, "uid: each process holding the door's connection with its parents, and the one every other descends from, or none");
+    match (conn, took) {
         (None, _) => Ok((read, Took::Datagram)),
-        (Some(_), took) if !took.is_empty() => Ok((read, Took::Lineage(took))),
-        (Some(_), _) => Err(Unread::Failed(
+        (Some(_), Some(took)) => Ok((read, Took::Lineage(took))),
+        (Some(_), None) => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",
         )),
     }
+}
+
+/// Of the processes holding the door's connection, each read with its
+/// parents, holder first (`holders`), the one every other descends from,
+/// with its parents: what took the connection, as a lone holder is. A Mac
+/// has no `accept4`, so a connection is accepted and then made
+/// close-on-exec (mio 1.2.0 `src/sys/unix/tcp.rs:108-116`), and a program
+/// that starts another between the two, from any thread, hands it the
+/// connection for its life; a server that forks a handler holds it beside
+/// the handler until it closes its own. Each second holder is the
+/// program's own, as a process it started that takes a connection alone is
+/// ([`binding::check`] reads the taker's parents), and every holder
+/// descends from the one given, so each would be carried alone. None when
+/// none was read, one's parents can't be read, or none is an ancestor of
+/// every other: a process not of the program, handed it, is never carried.
+#[cfg(any(target_os = "macos", test))]
+fn one_program<P: PartialEq>(holders: &[Vec<P>]) -> Option<&Vec<P>> {
+    let under = |first| holders.iter().all(|h| h.contains(first));
+    holders.iter().find(|up| up.first().is_some_and(under))
 }
 
 /// [`mac::scan`]'s answer, or why the port can't be judged.
@@ -922,7 +943,9 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     let end = |r: &win::Row| r.local.port() == port && r.peer.is_some_and(|p| same(p, conn.local));
     let found = waited(|| Ok(rows(true)?.into_iter().find(end))).map_err(Unread::Failed)?;
     let found = found.ok_or(Unread::Failed("the connection's server end isn't listed"))?;
-    match up(found.pid) {
+    let took = up(found.pid);
+    tracing::debug!(target: "uid", ?found, ?took, "uid: the process holding the door's connection, with its parents, while each is this account's");
+    match took {
         took if !took.is_empty() => Ok((read, Took::Lineage(took))),
         _ => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",
@@ -1050,26 +1073,15 @@ mod record {
     }
     const OPTIONS: usize = 188;
 
-    /// A `proc_bsdinfo`'s uid: none for a record of another length.
-    pub(super) fn uid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, UID)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s parent: none for a record of another length.
-    pub(super) fn ppid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, PPID)).flatten()
-    }
-
-    /// The process's unique id: none for a record of another length.
-    pub(super) fn unique(bsd: &[u8]) -> Option<u64> {
-        (bsd.len() == BSD_LEN).then(|| long(bsd, UNIQUE)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s start, its `pbi_start_tvsec` and `pbi_start_tvusec`
-    /// as microseconds: none for a record of another length.
-    pub(super) fn start(bsd: &[u8]) -> Option<u64> {
-        let micros = |secs: u64, us: u64| secs.wrapping_mul(1_000_000).wrapping_add(us);
-        (bsd.len() == BSD_LEN).then(|| Some(micros(long(bsd, START)?, long(bsd, START + 8)?)))?
+    /// A `proc_bsdinfowithuniqid`'s uid, then the process's parent, its
+    /// start (its `pbi_start_tvsec` and `pbi_start_tvusec` as microseconds)
+    /// and its unique id: none for a record of another length.
+    pub(super) fn bsd(bsd: &[u8]) -> Option<(u32, (u32, u64, u64))> {
+        let bsd = Some(bsd).filter(|b| b.len() == BSD_LEN)?;
+        let (secs, us) = (long(bsd, START)?, long(bsd, START + 8)?);
+        let start = secs.wrapping_mul(1_000_000).wrapping_add(us);
+        let process = (word(bsd, PPID)?, start, long(bsd, UNIQUE)?);
+        Some((word(bsd, UID)?, process))
     }
     const START: usize = 120;
 
@@ -1269,8 +1281,34 @@ mod mac {
     /// none and UDP's any; and, for `end`, the TCP end at its first address
     /// connected to its second, the process holding it, looked for until
     /// [`ACCEPT_WITHIN`] has passed, since a connection is in no process's
-    /// files until it is accepted. An error when libproc fails, but for a
-    /// process that exited or a file it closed while asked.
+    /// files until it is accepted. The processes read are `me`'s that this
+    /// account can read. libproc lists a process by its effective uid, and
+    /// refuses EPERM to read one whose effective uid isn't the caller's (xnu
+    /// main, bsd/kern/proc_info.c: `proc_listpids`'s `PROC_UID_ONLY`,
+    /// `proc_security_policy`). So one listed as `me`'s that runs a setuid
+    /// program before it is read is root's by then, and refused. Seen
+    /// 2026-12-04 on this Mac: `/bin/ps`, setuid root, run over and over
+    /// beside a scan, was listed and then refused `PROC_PIDLISTFDS` and
+    /// `PROC_PIDTBSDINFO` in 66 of 2,849 scans; a running `top -l 0` reads as
+    /// effective uid 0, real uid 502 (`ps -o uid,ruid,svuid`), is never
+    /// listed, and is refused `PROC_PIDLISTFDS` all its life. Such a process
+    /// is passed over, as one that exited or a file it closed while asked
+    /// is; any other failure of libproc is an error.
+    ///
+    /// Passing it over leaves a share judged as before:
+    /// - A Mac's TCP read finds sockets only through processes' files, so
+    ///   another account's sockets on the port are unseen already, and an
+    ///   unreadable process is the same to it.
+    /// - A setuid program is a system binary (`ps`, `top`, `sudo`, `login`):
+    ///   this account can't make one listen on its share's port, short of
+    ///   root, and a socket one inherits is judged by the readable processes
+    ///   holding it too.
+    /// - A connection such a process accepted is in no readable process's
+    ///   files, so `took` holds none for it, and the door's connection is
+    ///   refused as one no program of this account takes ([`super::port`]).
+    /// - A port only it answers on reads as no socket of this account's while
+    ///   something answers, and its approval is refused as not this account's
+    ///   (`Read::unlisted`, `binding::Refused::NotYours`).
     pub(super) fn scan(
         me: u32,
         raw: Raw,
@@ -1286,21 +1324,25 @@ mod mac {
 
     /// [`scan`]'s one look.
     fn once(me: u32, raw: Raw, port: Option<u16>, end: Option<Ends>) -> std::io::Result<Scan> {
-        // Gone since it was listed: ESRCH, the process exited; EBADF, the
-        // file was closed; ENOTSOCK, the file was closed and its number
+        // Passed over since it was listed: ESRCH, the process exited; EBADF,
+        // the file was closed; ENOTSOCK, the file was closed and its number
         // reused for one that isn't a socket (seen 2026-11-18, the night
-        // scene's Jellyfin, while it streamed).
-        let gone = |e: &std::io::Error| matches!(e.raw_os_error(), Some(3 | 9 | 38));
+        // scene's Jellyfin, while it streamed); EPERM, it runs a setuid
+        // program now, so this account can't read it ([`scan`]). Each
+        // failure is traced with what was asked of which process.
+        let passed = |ask: Ask, e: &std::io::Error| {
+            let over = matches!(e.raw_os_error(), Some(1 | 3 | 9 | 38));
+            tracing::debug!(target: "uid", ?ask, error = %e, passed = over, "uid: libproc failed for one of this account's processes: passed over where it exited, closed the file or runs a setuid program now (ESRCH, EBADF, ENOTSOCK, EPERM), else the scan fails");
+            over
+        };
         let int = |b: &[u8]| Some(i32::from_ne_bytes(b.get(..4)?.try_into().ok()?));
         let mut scan = Scan::default();
-        for pid in kernel(Ask::Pids(me))?.chunks_exact(4).filter_map(int) {
-            let failed = |ask: Ask, e: std::io::Error| {
-                tracing::debug!(target: "uid", ?ask, error = %e, "uid: libproc failed for one of this account's processes");
-                e
-            };
+        let listed = kernel(Ask::Pids(me))?;
+        tracing::debug!(target: "uid", processes = listed.len() / 4, "uid: this account's processes listed, each to be read");
+        for pid in listed.chunks_exact(4).filter_map(int) {
             let files = match kernel(Ask::Files(pid)) {
-                Err(e) if gone(&e) => continue,
-                files => files.map_err(|e| failed(Ask::Files(pid), e))?,
+                Err(e) if passed(Ask::Files(pid), &e) => continue,
+                files => files?,
             };
             // Each a `proc_fdinfo`: the fd, then its kind, 2 a socket.
             let sockets = files
@@ -1309,8 +1351,8 @@ mod mac {
             let mut holds = false;
             for fd in sockets.filter_map(int) {
                 let socket = match kernel(Ask::Socket(pid, fd)) {
-                    Err(e) if gone(&e) => continue,
-                    socket => socket.map_err(|e| failed(Ask::Socket(pid, fd), e))?,
+                    Err(e) if passed(Ask::Socket(pid, fd), &e) => continue,
+                    socket => socket?,
                 };
                 if socket.len() != record::SOCKET_LEN {
                     let len = socket.len();
@@ -1353,12 +1395,7 @@ mod mac {
     /// Process `pid`'s parent, start and unique id, which no other process
     /// has while this computer runs, by its `proc_bsdinfowithuniqid`.
     pub(super) fn bsd(pid: i32) -> Option<(u32, u64, u64)> {
-        let bsd = kernel(Ask::Bsd(pid)).ok()?;
-        Some((
-            record::ppid(&bsd)?,
-            record::start(&bsd)?,
-            record::unique(&bsd)?,
-        ))
+        record::bsd(&kernel(Ask::Bsd(pid)).ok()?).map(|(_, process)| process)
     }
 }
 

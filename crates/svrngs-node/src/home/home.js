@@ -4,27 +4,38 @@
 // first read, draws the page (home-page.js `Home`) into
 // home/index.html's #home, keeps the address to the page drawn, and
 // reads the groups again when the page is back in front (ui/view.js
-// `onBack`). Its files cut off by a restart, it reloads once svrngs is back.
-import { trace } from './ui/trace.js?v=__VERSION__';
-import { html, onBack, render } from './ui/view.js?v=__VERSION__';
-import { machine } from './ui/machine.js?v=__VERSION__';
-import { FILES, HOME, first } from './page/home-reading.js?v=__VERSION__';
-import { Home } from './page/home-page.js?v=__VERSION__';
-import { GroupsLeft } from './page/groups-left.js?v=__VERSION__';
-import { address } from './page/grouped.js?v=__VERSION__';
-import { back, epoch } from './page/routes.js?v=__VERSION__';
+// `onBack`).
+//
+// It imports every file once it runs, none before, so a file that does not
+// load stops none of this: the page says so and loads again once svrngs
+// answers (the `.catch`). A file falls short when a restart cuts it off,
+// and when the browser ends the session worker's process as the file is
+// asked: WebKit then asks the network for it itself, with no proof, and
+// svrngs refuses it (home.rs `only_itself`), the session and svrngs fine.
 /** @import { Effect, Flows } from './page/home-reading.js?v=__VERSION__' */
 
-// The epoch of the svrngs this page opened under; a restart draws another
-// (routes.js `back`). Unanswered, it is none, so any answer is another.
-const opened = epoch();
+// The epoch of the svrngs this tab last loaded the page again under, for a
+// file that did not load; forgotten once the page loads whole.
+const AGAIN = 'svrngs-home-again';
 
 // Never awaited at the module's top, as the phone's web/app.js is not: a
 // page left while its module still awaited, then opened again, spun
 // WebKit's module loader at most of a core and never loaded (its
 // cpu_resource reports, JSModuleLoader::evaluate from a microtask).
-Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
-  .then((mods) => {
+Promise.all([
+  import('./ui/trace.js?v=__VERSION__'),
+  import('./ui/view.js?v=__VERSION__'),
+  import('./ui/machine.js?v=__VERSION__'),
+  import('./page/home-reading.js?v=__VERSION__'),
+  import('./page/home-page.js?v=__VERSION__'),
+  import('./page/groups-left.js?v=__VERSION__'),
+  import('./page/grouped.js?v=__VERSION__'),
+])
+  .then(async ([{ trace }, view, { machine }, reading, { Home }, { GroupsLeft }, { address }]) => {
+    const { html, onBack, render } = view;
+    const { FILES, HOME, first } = reading;
+    const mods = await Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)));
+    sessionStorage.removeItem(AGAIN);
     // Each module imported by its name in FILES, so each name is there.
     const flows = /** @type {Flows} */ (
       Object.fromEntries(FILES.map((file, i) => [file, mods[i]]))
@@ -67,15 +78,25 @@ Promise.all(FILES.map((file) => import(`./page/${file}.js?v=__VERSION__`)))
     onBack(() => store.dispatch({ type: 'visible' }));
   })
   .catch(async (error) => {
+    // Neither ui/trace.js nor ui/view.js may have loaded: said with neither.
+    const trace = globalThis.__trace ?? console.debug;
     trace(`HOME: its files did not load: ${error}`);
-    render(
-      html`<p>This computer cannot read your groups: ${error.message}</p>`,
-      /** @type {HTMLElement} */ (document.getElementById('home')),
-    );
-    // Cut off by a restart, they load once svrngs answers under another
-    // epoch. Under the same one a reload would fail again: the words stay.
-    back(await opened).then(
-      () => location.reload(),
-      () => trace('HOME: svrngs did not restart in a minute, so the words stay'),
-    );
+    const home = /** @type {HTMLElement} */ (document.getElementById('home'));
+    home.textContent = `This computer cannot read your groups: ${error.message}`;
+    // Loaded again once svrngs answers, each half second for a minute, and
+    // once under each epoch: one a start draws (session.rs `Sessions::new`)
+    // after a restart's cut, or the same after a file WebKit asked with no
+    // worker. A file failing again under an epoch it was loaded again for
+    // would fail each time: the words stay.
+    for (let turn = 0; turn < 120; turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const answer = await fetch('/svrngs-session-epoch', { cache: 'no-store' }).catch(() => null);
+      if (!answer?.ok) continue;
+      const now = await answer.text();
+      if (sessionStorage.getItem(AGAIN) === now)
+        return trace('HOME: loaded again under this svrngs already, so the words stay');
+      sessionStorage.setItem(AGAIN, now);
+      return location.reload();
+    }
+    trace('HOME: svrngs did not answer in a minute, so the words stay');
   });

@@ -1849,12 +1849,40 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # open-link.js `within`, lend.js `served`'s second return and shim.js
 # `wordsIn` folded (-46), then the box (+42). JavaScript 9,636 -> 9,590 ->
 # 9,632, the cap lowered to one past.
+# A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
+# `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
+# to one past.
+# fix/page-wasm-abort, 2026-12-04: the runtime's module kept by whichever
+# load misses it, -2: JavaScript 9,636 -> 9,634, the cap one past. And a
+# Mac's connection held by its program and a process it started carried
+# as the program's, paid by reading a Mac's process record in one place:
+# all code but JavaScript 40,080 -> 40,078, the cap one past. Merged with
+# the scan's pass-over above, the holder read named: 40,077, the cap one past.
+# The operator, 2026-12-04 ("Raise by 11"): the home page reaches its
+# recovery when WebKit fetched its own files around the session worker,
+# which it refuses: every file imported once home.js runs, its words with
+# none other, one reload an svrngs run. JavaScript 9,634 -> 9,645, +11; the
+# pass before asking found no dead locals or unused exports, and routes.js's
+# `back` can't serve a recovery that runs when files failed. Cap one past.
+# The operator, 2026-12-05 ("Count the shelf apps"): what svrngs ships is
+# what the budget counts, so the shelf's files, which svrngs-node's build.rs
+# embeds through src/shelf.txt, count and stay in the tree release.sh builds
+# (`shelf`); accounting, not new code. JavaScript 9,645 -> 11,884, +2,239
+# (each app's index.js and the scripts beside it); all code but JavaScript
+# 40,077 -> 40,227, +150: the pages' markup and styles +140, and `shelf`
+# reading the list +10. Canon's wasm2js bundle, canon-core's and not ours,
+# ships uncounted (GENERATED). Each cap one past.
+# rewrite/give merged with main's shelf count: SHIPS_WITH's places and
+# `shelf`'s files overlap in apps/give/page, each file counted once (a file
+# ships or it doesn't, `counted`). All code but JavaScript 40,183 and
+# JavaScript 11,858, each under main's (40,228 and 11,885); each cap one
+# past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40037,
+    ".": 40184,
 
-    "js": 9611,
+    "js": 11859,
 
     "swift": 1,
 }
@@ -1867,13 +1895,15 @@ CODE = {".rs", ".ts", ".py", ".sh"}
 #   path dependency it is built with, so Keeper and Give count though they
 #   sit in apps/;
 # - each file a shipped package bundles into its binary (`include_str!`,
-#   `include_bytes!`), whatever its folder;
+#   `include_bytes!`), whatever its folder, the shelf's among them: the
+#   files svrngs-node's build.rs reads in through src/shelf.txt (`shelf`);
 # - the page, the installers and the packages' files, in SHIPPED_KINDS too;
 # - MAKES_RELEASE and every file under scripts/ they name or import, followed
 #   to the end.
 # Not counted: tests; the rest of scripts/, the check's tooling; apps/'s
-# example apps, which the community may take on and which never ship; words
-# (.md, .txt); a file built from counted source (GENERATED). The line is held
+# example apps but the shelf's files, which the community may take on and
+# which never ship; words (.md, .txt); a file built from source, ours counted
+# or another project's vendored at a release (GENERATED). The line is held
 # where it could slip ("as long as we can trace with certainty that no agent
 # will use [it] as a backdoor for product code"): no product line, manifest or
 # build script names scripts/; a release script finds no other by its own
@@ -1891,10 +1921,15 @@ MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-re
 # Windows's scripts, a container card, units and the Arch package's script.
 SHIPPED_KINDS = {".html", ".css", ".ps1", ".yaml", ".yml", ".plist", ".service", ".desktop", ".install"}
 SHIPPED_PLACES = ("crates/", "web/", "resolver/", "packaging/")
-# A shipped file built from counted source, so not counted twice: the file,
-# and what it is built from, whose check holds it to that source.
+# A shipped file built from source, so not counted as source: from ours,
+# counted already, or from another project's at a release, which we vendor
+# and don't maintain. The file, and what it is built from, whose check holds
+# it to that source.
 BLOCK_COMMENTS = {".html": ("<!--", "-->"), ".css": ("/*", "*/"), ".ps1": ("<#", "#>")}
-GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)"}
+GENERATED = {"apps/give/page/vendor/fold.js": "apps/give/fold, by wasm2js (apps/give/fold.test.mjs)",
+             "apps/canon/vendor/canon.js": "canon-core at canon 0.5.0, by wasm2js (apps/canon/canon.test.mjs)"}
+# The shelf's list, whose files svrngs-node's build.rs embeds.
+SHELF = "crates/svrngs-node/src/shelf.txt"
 # Each rung as a person reads it; the keys above stay paths, as this file's
 # history names them (the operator, 2026-11-09: "can we do better than
 # whatever `.` means?").
@@ -1975,7 +2010,19 @@ def shipped():
                 target = (f.parent / m).resolve()
                 if target.is_relative_to(ROOT):
                     bundled.add(target.relative_to(ROOT).as_posix())
+    if SHELF.removesuffix("src/shelf.txt") in places:
+        bundled.update(shelf())
     return places, bundled
+
+
+def shelf():
+    """The files build.rs bundles through SHELF, by its rule there."""
+    # Each line's index.html, index.js and the files beside them, in its
+    # app's folder under apps/.
+    for line in (ROOT / SHELF).read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            _, app, beside = line.split("\t")
+            yield from (f"apps/{app}/{f}" for f in ("index.html", "index.js", *beside.split(" ")))
 
 
 def counted(base, kinds=CODE):

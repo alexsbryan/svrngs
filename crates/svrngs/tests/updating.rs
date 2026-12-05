@@ -41,7 +41,21 @@ impl Computer {
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(&data).unwrap();
         let exe = bin.join("svrngs");
-        std::fs::copy(env!("CARGO_BIN_EXE_svrngs"), &exe).unwrap();
+        // Put in place by `install`, as common/as_main.rs puts its program,
+        // so this process never holds it open for writing: the other test
+        // here forking meanwhile inherited that handle until it exec'd, and
+        // Linux refused to run the copy, "Text file busy" (the gate image's
+        // whole check at 24a8120b, 2026-12-04, updating.rs:74).
+        #[cfg(not(windows))]
+        let put = std::process::Command::new("install")
+            .args(["-m", "0755", env!("CARGO_BIN_EXE_svrngs")])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success();
+        #[cfg(windows)]
+        let put = std::fs::copy(env!("CARGO_BIN_EXE_svrngs"), &exe).is_ok();
+        assert!(put, "svrngs put at {}", exe.display());
         std::fs::write(data.join(ORIGIN_FILE), page).unwrap();
         std::fs::write(data.join(RELEASE_FILE), format!("{}\n", "0".repeat(64))).unwrap();
         Computer { world, exe, data }

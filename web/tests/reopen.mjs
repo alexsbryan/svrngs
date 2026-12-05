@@ -133,8 +133,9 @@ const status = (page) =>
     return { said: said?.textContent, kind: said?.className };
   });
 
+let page;
 try {
-  let page = watch(await context.newPage());
+  page = watch(await context.newPage());
   await held(page, origin, args);
   const first = { ...(await status(page)), group: await page.evaluate(keptGroup) };
   let app = null;
@@ -218,7 +219,14 @@ try {
   }
   console.log(JSON.stringify({ first, again, app, saved, reopened, logs }));
 } catch (e) {
-  console.error(`the page did not finish: ${e}\n${logs.join('\n')}`);
+  // What the page's origin kept, by each cache, as the page reads it: a
+  // reopened page that never ran says here whether its runtime was saved.
+  // Bounded, as a page that is wedged would hold this report.
+  const unread = new Promise((done) => setTimeout(done, 10_000, 'not read within 10 s'));
+  const kept = await Promise.race([page?.evaluate(pieces).catch(String), unread]);
+  console.error(
+    `the page did not finish: ${e}\nwhat its origin kept: ${JSON.stringify(kept)}\n${logs.join('\n')}`,
+  );
   process.exitCode = 1;
 } finally {
   await close();
