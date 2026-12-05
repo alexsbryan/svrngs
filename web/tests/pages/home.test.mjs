@@ -290,13 +290,18 @@ test('what you can use is each group a cell, linked, with its apps once read', a
 });
 
 // What you lend, empty, says so, and its Lend an app beside its heading
-// looks for what runs here (#25: "a dead end"). Planted, watched failing:
-// what-you-lend.js without its "Nothing yet."; its button out of the
-// header.
+// looks for what runs here (#25: "a dead end"). No list is drawn empty,
+// as a screen reader still announces one, nor an empty paragraph under
+// What you can use. Planted, watched failing: what-you-lend.js without
+// its "Nothing yet."; its button out of the header; then the page at
+// 578cd95a1, its empty lists of what a look found, of lends, and of
+// borrowed links, and the empty paragraph of a refused Remove.
 test('what you lend, empty, says so beside the way to lend', async () => {
   const page = await home(ada(), '/?view=computer');
   assert.deepEqual(page.text('#lent > header'), ['What you lend Lend an app']);
   assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
+  assert.deepEqual([...page.all('#lent ul'), ...page.all('#using ul#borrowed')], []);
+  assert.deepEqual(page.all('#using > p'), []);
   await page.press('#lent > header button', 'Lend an app');
   assert.ok(
     page.asked.some(([, path]) => path.startsWith('/running')),

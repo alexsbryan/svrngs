@@ -77,13 +77,12 @@ export function Lending({ s, home }) {
       const how = row.action === 'stop' ? 'running' : 'stopped';
       return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${lend}<//></li>`;
     });
-  const found =
-    look.at.running === 'looked' &&
-    /** @type {Shown[]} */ (look.found).map(
-      (row) =>
-        html`<${Found} key=${`${look.asked?.running}:${row.port}`} r=${row} groups=${groups} home=${home} />`,
-    );
-  // The programs svrngs runs are listed whether or not the lends are read.
+  const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
+    (row) =>
+      html`<${Found} key=${`${look.asked?.running}:${row.port}`} r=${row} groups=${groups} home=${home} />`,
+  );
+  // The programs svrngs runs are listed whether or not the lends are read;
+  // a list is drawn only with something in it, as an empty one is announced.
   const button =
     groups.length > 0 &&
     html`<${Act} words="Lend an app" doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
@@ -92,10 +91,10 @@ export function Lending({ s, home }) {
       <header><h2>What you lend</h2> ${button}</header>
       <div id="running">
         <p role="status">${SAID[look.at.running](look)}${runs.said}</p>
-        <ul>${found}</ul>
+        ${found.length > 0 && html`<ul>${found}</ul>`}
       </div>
       ${said(state, rows.length + idle.length)}
-      <ul>${rows}${idle}</ul>
+      ${rows.length + idle.length > 0 && html`<ul>${rows}${idle}</ul>`}
     </section>
   `;
 }

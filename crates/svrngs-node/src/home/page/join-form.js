@@ -14,6 +14,9 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { address } from './grouped.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
+/** @import { Group } from './group.js?v=__VERSION__' */
+/** @import { Told } from './group-reading.js?v=__VERSION__' */
+/** @import { Kept } from './join.js?v=__VERSION__' */
 
 /** @param {PlaceProps} props */
 function JoinForm({ home }) {
@@ -63,6 +66,12 @@ function JoinForm({ home }) {
 // Open's place, and is not asked again. Each has Remove, named with what
 // it removes, with no dialog: the link is still where it was sent. Nothing
 // is drawn with no group and no link kept. Joining, its links alone.
+/** @param {Group} group @param {Told | undefined} told */
+const cell = (group, told) => {
+  const apps = told?.fresh && told.lends ? once(told.lends.lent).length : null;
+  return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps} ${apps === 1 ? 'app' : 'apps'}`}</li>`;
+};
+
 /** @param {PlaceProps} props */
 function Using({ s: { round, groups, reads, q } }) {
   const [state, send] = useMachine(() =>
@@ -73,11 +82,7 @@ function Using({ s: { round, groups, reads, q } }) {
   // The groups on This computer alone: joining shows a library's links.
   const held = q.view === 'computer' ? (groups ?? []).filter((group) => !group.left) : [];
   if (state.at.borrowed !== 'unread' && !rows.length && !held.length) return null;
-  const cells = held.map((group) => {
-    const { fresh, lends } = reads[group.id]?.told ?? {};
-    const apps = fresh && lends ? once(lends.lent).length : null;
-    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps} ${apps === 1 ? 'app' : 'apps'}`}</li>`;
-  });
+  const cells = held.map((group) => cell(group, reads[group.id]?.told));
   const each = rows.map((row) => {
     const [label, lend, , to, stopped] = row;
     const open = html` <a href=${`/to?${new URLSearchParams({ lend: label })}`} target="_blank" aria-describedby=${`lent-${label}`}>Open ${lend}</a>`;
@@ -85,12 +90,17 @@ function Using({ s: { round, groups, reads, q } }) {
     const named = `Remove ${lend}, lent to ${to}`;
     return html`<li key=${label}><span id=${`lent-${label}`}>${stopped ?? lent(row)}</span>${!stopped && open} <button type="button" aria-label=${named} onClick=${remove}>Remove</button></li>`;
   });
-  const list =
-    state.at.borrowed === 'unread'
-      ? html`<p>This computer cannot read the links a library sent you: ${state.why}</p>`
-      : html`<ul id="borrowed">${each}</ul><p>${state.unremoved}</p>`;
-  return html`<section id="using"><h2>What you can use</h2><ul class="cells">${cells}</ul>${list}</section>`;
+  // A list is drawn only with something in it: an empty one is still announced.
+  return html`<section id="using"><h2>What you can use</h2>${cells.length > 0 && html`<ul class="cells">${cells}</ul>`}${links(state, each)}</section>`;
 }
+
+// The links a library lent you, or why they cannot be read; and why one
+// could not be removed, below them.
+/** @param {Kept} state @param {Drawn[]} each */
+const links = (state, each) =>
+  state.at.borrowed === 'unread'
+    ? html`<p>This computer cannot read the links a library sent you: ${state.why}</p>`
+    : html`${each.length > 0 && html`<ul id="borrowed">${each}</ul>`}${state.unremoved && html`<p>${state.unremoved}</p>`}`;
 
 /** @type {{ join: (props: PlaceProps) => Drawn, borrowed: (props: PlaceProps) => Drawn }} */
 export const view = { join: JoinForm, borrowed: Using };
