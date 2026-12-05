@@ -55,6 +55,26 @@ pub trait Os: Send + Sync {
     /// state gone, and what starts at login started.
     fn restart(&mut self) -> Result<(), String>;
 
+    /// `run` kept running whenever its person logs in, and started now,
+    /// as an install keeps a program it puts beside svrngs (web/install.sh
+    /// `keep`): `env` its own, its words to `log`, started again if it
+    /// fails, and waited for as it stops.
+    fn keeps(
+        &self,
+        name: &str,
+        run: &[String],
+        env: &[(&str, String)],
+        log: &Path,
+    ) -> Result<(), String>;
+
+    /// The power cut: every process of the computer's gone at once, none
+    /// told, its network with it.
+    fn cut_power(&mut self);
+
+    /// Powered on after [`Os::cut_power`], its person logged in: the
+    /// runtime state gone, and what starts at login started.
+    fn boot(&mut self) -> Result<(), String>;
+
     /// The job `name` stopped, and never started at login again, by the
     /// person's own tool.
     fn stop_for_good(&self, name: &str);
@@ -149,6 +169,11 @@ impl World {
         }
     }
 
+    /// The scenario's name, as its place under `target/acceptance` says it.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The computer `name` of this scenario, svrngs running there; or none,
     /// with why said (could-not-judge or never-ran), and the scenario ends.
     pub async fn computer(&self, name: &str) -> Option<Computer> {
@@ -191,9 +216,13 @@ pub struct Computer {
     token: String,
     session: Vec<u8>,
     ports: std::sync::Mutex<std::ops::Range<u16>>,
-    /// Today's Give, `give keep`, where a scenario turned it on.
-    give: std::sync::Mutex<Option<tokio::process::Child>>,
 }
+
+/// How often today's Give copies what it keeps into the group's folder, in
+/// seconds: its own `GIVE_TEST_EVERY` (apps/give/src/main.rs `run_keep`),
+/// a few of its 2 s rounds, so a scenario's copies come in seconds, not
+/// Give's five minutes.
+pub const GIVE_EVERY: u64 = 6;
 
 impl Computer {
     async fn start(scenario: &str, home: &Path, name: &str) -> Result<Computer, Unready> {
@@ -230,7 +259,6 @@ impl Computer {
             token: String::new(),
             session: Vec::new(),
             ports: std::sync::Mutex::new(first..first + BLOCK),
-            give: std::sync::Mutex::new(None),
         };
         computer.answering().await;
         Ok(computer)
@@ -365,6 +393,39 @@ impl Computer {
         (status, answer)
     }
 
+    /// `method <path>` sent to the home page's address by another page,
+    /// from `origin`, or by a program with no page (no origin), neither
+    /// holding the home page's session: the status.
+    pub async fn home_page_from(
+        &self,
+        origin: Option<&str>,
+        method: &str,
+        path: &str,
+        body: Value,
+    ) -> u16 {
+        let page = format!("svrngs.localhost:{}", self.api.port());
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .resolve("svrngs.localhost", self.api)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let mut sent = http
+            .request(method.parse().unwrap(), format!("http://{page}{path}"))
+            .header("content-type", "application/json")
+            .body(body.to_string());
+        if let Some(origin) = origin {
+            sent = sent
+                .header("origin", origin)
+                .header("sec-fetch-site", "cross-site");
+        }
+        let got = tokio::time::timeout(HANG_GUARD, sent.send()).await;
+        got.expect("the home page answers within the hang guard")
+            .unwrap()
+            .status()
+            .as_u16()
+    }
+
     /// `GET <path>` of the record API, as a program on this computer asks.
     pub async fn record(&self, path: &str) -> Value {
         let at = format!("http://{}", self.api);
@@ -448,29 +509,83 @@ impl Computer {
     /// `GET <path>` of the lend at `origin`, as this computer's browser
     /// fetches it from that lend's own page: the status and the body.
     pub async fn opens(&self, origin: &str, path: &str) -> (u16, String) {
+        self.at_origin(origin, "GET", path, None).await
+    }
+
+    /// `method <path>` at `origin`, a lend's or a carried app's, `body` as
+    /// its page's script sends it, as this computer's browser sends it from
+    /// that origin's own page: the status and the body.
+    pub async fn at_origin(
+        &self,
+        origin: &str,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+    ) -> (u16, String) {
         let origin = origin.trim_end_matches('/');
         let host = origin.trim_start_matches("http://");
         let label = host.split('.').next().unwrap();
+        let body = body.map(Value::to_string).unwrap_or_default();
         let key = crate::common::opened_at(self.api, &self.token, Some(label)).await;
-        let proof = crate::common::prove(self.api, &key, "GET", host, path, "", false).await;
+        let proof = crate::common::prove(self.api, &key, method, host, path, &body, false).await;
         let http = reqwest::Client::builder()
             .no_proxy()
             .resolve(host.split(':').next().unwrap(), self.api)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap();
-        let sent = http
-            .get(format!("{origin}{path}"))
+        let mut sent = http
+            .request(method.parse().unwrap(), format!("{origin}{path}"))
             .header("origin", origin)
             .header("sec-fetch-site", "same-origin")
             .header("sec-fetch-mode", "cors")
             .headers(crate::common::headers(&proof));
+        if !body.is_empty() {
+            sent = sent.header("content-type", "application/json").body(body);
+        }
         let got = tokio::time::timeout(HANG_GUARD, sent.send())
             .await
             .expect("the lend answers within the hang guard");
         let got = got.unwrap();
         let status = got.status().as_u16();
         (status, got.text().await.unwrap_or_default())
+    }
+
+    /// This computer's key, as its svrngs says it (`/v1/groups`), the one
+    /// the group's record names it by.
+    pub async fn key(&self) -> String {
+        until(&format!("{}'s key", self.name), || async {
+            Some(self.record("/v1/groups").await["key"].as_str()?.to_string())
+        })
+        .await
+    }
+
+    /// The containers this computer's podman holds of `image`, running or
+    /// not, as `podman ps -a` says each to its person.
+    pub fn containers(&self, image: &str) -> Vec<Value> {
+        let out = std::process::Command::new("podman")
+            .args(["ps", "-a", "--format", "json", "--filter"])
+            .arg(format!("ancestor={image}"))
+            .env_clear()
+            .envs(self.os.env())
+            .current_dir(&self.home)
+            .output()
+            .expect("podman runs");
+        assert!(
+            out.status.success(),
+            "podman ps on {}: {}",
+            self.name,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default()
+    }
+
+    /// Those of [`Computer::containers`] running now.
+    pub fn running(&self, image: &str) -> Vec<Value> {
+        let all = self.containers(image);
+        all.into_iter()
+            .filter(|c| c["State"] == "running")
+            .collect()
     }
 
     /// Each process listening on `port` here, and its job.
@@ -537,7 +652,6 @@ impl Computer {
     /// The computer shut down and started again and its person logged in;
     /// once svrngs answers again where `svrngs` says it comes back.
     pub async fn restart(&mut self, svrngs: bool) {
-        self.give.lock().unwrap().take();
         self.os
             .restart()
             .unwrap_or_else(|why| panic!("{} did not start again: {why}", self.name));
@@ -562,16 +676,24 @@ impl Computer {
         self.api.port()
     }
 
-    /// Give turned on here for its person, today by `give keep --card
-    /// <card>` beside svrngs, as a person's install keeps it running
-    /// (scenes/give.rs `keeps`); after the rewrite, svrngs keeps what the
-    /// group gives itself, and this starts nothing. Give's program is found
-    /// beside this build, as Keeper is.
-    #[allow(dead_code, reason = "Give's scenarios turn it on; Keep's never do")]
-    pub fn give_on(&self, card: &Path, impl_: Give) {
-        if let Give::Node = impl_ {
-            return;
-        }
+    /// The power cut here: every process gone at once, svrngs and what it
+    /// keeps among them, none told.
+    pub fn cut_power(&mut self) {
+        self.os.cut_power();
+    }
+
+    /// Powered on again after [`Computer::cut_power`], its person logged
+    /// in; once svrngs answers again, where svrngs is kept at login.
+    pub async fn boots(&mut self) {
+        self.os
+            .boot()
+            .unwrap_or_else(|why| panic!("{} did not start again: {why}", self.name));
+        self.answering().await;
+    }
+
+    /// Give's program of this build, put beside svrngs here as an install
+    /// puts it (web/install.sh `put`, --give).
+    fn give_program(&self) -> PathBuf {
         let built = std::env::current_exe().unwrap();
         let give = built.parent().and_then(Path::parent).unwrap().join("give");
         assert!(
@@ -579,29 +701,104 @@ impl Computer {
             "no give beside this build at {}: cargo build -p give",
             give.display()
         );
-        let log = std::fs::File::create(self.home.join("give.log")).unwrap();
-        let path = self.program.parent().unwrap().display().to_string();
-        let mut env = self.os.env();
-        for (k, v) in env.iter_mut() {
-            if k == "PATH" {
-                *v = format!("{path}:{v}");
-            }
+        let here = self.program.parent().unwrap().join("give");
+        if !here.is_file() {
+            linked(&give, &here);
         }
-        let child = tokio::process::Command::new(give)
-            .args(["keep", "--card"])
-            .arg(card)
-            .env_clear()
-            .envs(env)
+        here
+    }
+
+    /// Give turned on here for its person (the catalog's adapter seam 1,
+    /// `give_enabled`): today `give keep --card <card>...` kept running beside
+    /// svrngs at login, as `install.sh --give` keeps it (web/install.sh
+    /// `keep`: started again on failure, waited for as it stops), copying
+    /// every [`GIVE_EVERY`] seconds; after the rewrite, svrngs keeps what
+    /// the group gives itself, and this starts nothing.
+    pub fn give_on(&self, cards: &[&Path], impl_: Give) {
+        if let Give::Node = impl_ {
+            return;
+        }
+        let give = self.give_program();
+        let mut run = vec![give.display().to_string(), "keep".into()];
+        for card in cards {
+            run.extend(["--card".into(), card.display().to_string()]);
+        }
+        // Its PATH its person's, as install.sh writes the shell's into the
+        // unit: Give runs `svrngs` and `podman` by name (lend.rs `Svrngs`),
+        // and without it could not run svrngs at all ("No such file or
+        // directory", the second run of g_start_01).
+        let path = self.os.env().into_iter().find(|(k, _)| k == "PATH");
+        let env = [
+            (
+                "SVRNGS_DIR",
+                self.home.join(".svrngs").display().to_string(),
+            ),
+            ("PATH", path.map(|(_, v)| v).unwrap_or_default()),
+            ("GIVE_TEST_EVERY", GIVE_EVERY.to_string()),
+            ("RUST_LOG", "give=debug".to_string()),
+        ];
+        self.os
+            .keeps("give", &run, &env, &self.home.join("give.log"))
+            .unwrap_or_else(|why| panic!("Give on {}: {why}", self.name));
+    }
+
+    /// Give brought to the group `name` from here, with `card` on its
+    /// shelf (the catalog's adapter seam 1, `give_brought`): today `give
+    /// page <group> --card <card>`, as Give's README says anyone does once;
+    /// after the rewrite, whatever brings Give's page to a group.
+    pub async fn give_brought(&self, name: &str, cards: &[&Path], impl_: Give) {
+        if let Give::Node = impl_ {
+            return;
+        }
+        let mut run = tokio::process::Command::new(self.give_program());
+        run.args(["page", name]);
+        for card in cards {
+            run.arg("--card").arg(card);
+        }
+        run.env_clear()
+            .envs(self.os.env())
             .env("SVRNGS_DIR", self.home.join(".svrngs"))
-            .env("GIVE_DIR", self.home.join("give"))
-            .env("RUST_LOG", "give=debug")
+            .current_dir(&self.home)
             .stdin(Stdio::null())
-            .stdout(log.try_clone().unwrap())
-            .stderr(log)
-            .kill_on_drop(true)
-            .spawn()
-            .expect("give runs");
-        *self.give.lock().unwrap() = Some(child);
+            .kill_on_drop(true);
+        let out = tokio::time::timeout(HANG_GUARD, run.output()).await;
+        let out = out.expect("give page within the hang guard").unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && said.contains(&format!("Give is in {name}")),
+            "{} brings Give to {name}: {said}{}",
+            self.name,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// Give's controller here killed, `kill -9`, as a crash ends it, and
+    /// left to what keeps it running to start again (the catalog's
+    /// `kill(c, controller, -9)`): today `give keep`, as the job it is
+    /// kept in says it; after the rewrite, svrngs, the job holding its own
+    /// API's port.
+    pub fn controller_killed(&self, impl_: Give) {
+        let job = match impl_ {
+            Give::Today => self.os.job("give.service"),
+            Give::Node => self
+                .holder(self.api.port())
+                .expect("svrngs holds its API's port"),
+        };
+        let pid = job
+            .pid
+            .unwrap_or_else(|| panic!("Give's controller runs on {}: {job:?}", self.name));
+        self.kill("KILL", pid);
+    }
+
+    /// Whether Give's controller here runs now, a new run since `was`, as
+    /// what keeps it says (see [`Computer::controller_killed`]).
+    pub fn controller(&self, impl_: Give) -> Job {
+        match impl_ {
+            Give::Today => self.os.job("give.service"),
+            Give::Node => self
+                .holder(self.api.port())
+                .expect("svrngs holds its API's port"),
+        }
     }
 }
 
