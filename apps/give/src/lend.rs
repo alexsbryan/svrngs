@@ -103,8 +103,16 @@ impl Svrngs {
     /// Any other stays refused: it may be the person's.
     pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str, ours: Ours) -> Result<(), LendError> {
         let port = port.to_string();
-        let mut args = vec!["share", port.as_str(), "--name", name];
-        args.extend(["--program", name, "--group", group]);
+        let mut args = vec![
+            "share",
+            port.as_str(),
+            "--name",
+            name,
+            "--program",
+            name,
+            "--group",
+            group,
+        ];
         let (kind, flag) = match door {
             Protocol::Http => ("", None),
             Protocol::Tcp => ("TCP ", Some("--tcp")),
