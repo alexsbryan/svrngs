@@ -340,6 +340,7 @@ impl Scene {
             );
             env.push(("SVRNGS_TEST_LABELS".into(), labels.clone()));
             env.extend(keeping.iter().cloned());
+            machine_in(&home);
         }
         let runs = Runs::Process(spawned(&build, &home, name, args, &env));
         let mut person = Person::of(name, home, runs, build, env, labels, pinned);
@@ -422,6 +423,25 @@ fn keeping() -> Result<Env, String> {
         "no Podman machine answers here, and a Mac keeps a group's apps in one: `podman machine init --now`",
     )?;
     Ok(vec![("CONTAINER_HOST".into(), format!("unix://{socket}"))])
+}
+
+/// Podman's own config and data, where its machine is known, reached from
+/// a scene's `home` as from its person's: `podman machine ssh`, which a
+/// copy of an app's state runs in (svrngs-keeper runtime.rs `rootless`),
+/// reads the machine from them alone, and in a scene's HOME found none
+/// (target/scenes/give_gone-chromium/bo/svrngs.log, 2026-12-05: "VM does
+/// not exist"). Linked, never copied, so the machine stays this person's.
+fn machine_in(home: &Path) {
+    let Some(mine) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return;
+    };
+    for at in [".config/containers", ".local/share/containers"] {
+        let (theirs, here) = (mine.join(at), home.join(at));
+        std::fs::create_dir_all(here.parent().unwrap()).unwrap();
+        if theirs.is_dir() && !here.exists() {
+            std::os::unix::fs::symlink(&theirs, &here).unwrap();
+        }
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -915,8 +935,30 @@ impl Person {
 
 impl Drop for Person {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            said_on_failure(&self.name, &self.log());
+        }
         unkept(&self.labels, true);
     }
+}
+
+/// What a person's svrngs warned of, its last [`SAID`] warnings and
+/// errors, printed as its scene fails, with where its whole log is: a
+/// failure says what each computer saw, not only what the page did not.
+fn said_on_failure(name: &str, log: &Path) {
+    const SAID: usize = 20;
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let warned: Vec<&str> = (text.lines())
+        .filter(|l| l.contains(" WARN ") || l.contains(" ERROR "))
+        .collect();
+    let last = &warned[warned.len().saturating_sub(SAID)..];
+    eprintln!(
+        "{name}'s svrngs warned {} times; the last {} (all of it in {}):\n{}",
+        warned.len(),
+        last.len(),
+        log.display(),
+        last.join("\n")
+    );
 }
 
 /// What a Mac's svrngs kept under `labels` (none: nothing), gone: its
