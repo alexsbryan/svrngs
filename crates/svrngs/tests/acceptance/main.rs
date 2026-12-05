@@ -49,6 +49,9 @@ mod rules;
 mod lifecycle;
 // Keep: crash, restart, svrngs gone (§2.4).
 mod crash;
+// The controller under Keep and Give, driven by a test's own intent.
+#[cfg(target_os = "linux")]
+mod controller;
 
 /// svrngs itself, as each computer's login runs it ([`as_main::main`]).
 #[test]

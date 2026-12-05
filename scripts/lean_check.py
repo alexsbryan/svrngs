@@ -37,6 +37,12 @@ FOREIGN = re.compile(r'^name = "(commonwealth-[\w-]+|sovereign-[\w-]+|oicp-[\w-]
 UNSAFE_HOMES = {"crates/svrngs-node/src/uid.rs"}
 # The pure availability decision and renderer, not the executor beside them.
 PLAN_PURE = {"crates/svrngs-node/src/plan.rs", "crates/svrngs-node/src/plan/words.rs"}
+# The controller's plan and the text of what it writes: pure, as the
+# share planner is; its effects are done by keep/systemd.rs and
+# keep/launchd.rs, and its loop is keep/control.rs. Keeper's plist, a
+# template read at build, is the one thing the render may include.
+KEEP_PURE = {"crates/svrngs-node/src/keep.rs": "", "crates/svrngs-node/src/keep/render.rs":
+             'include_str!("../../../../apps/svrngs-keeper/src/launchd.plist")'}
 PLAN_IO = re.compile(
     r"\b(?:async|await|SystemTime|Instant|SystemRandom|Command)\b"
     r"|\b(?:fs|io|net|env|process|thread|time|rand|tokio|reqwest|run)\s*(?:::|[,}])"
@@ -50,6 +56,10 @@ NODE_COMMAND = {
     "job.rs": 'Command::new("/usr/bin/systemctl").args(["--user","show","-p",asked,"--",unit])',
     "job/mac.rs": ('Command::new("/bin/launchctl").args(["print",&target])',
                    'Command::new("/bin/launchctl").args(["print-disabled",&domain])'),
+    # What this computer keeps, through its own service manager: the
+    # controller's two executors, each by one absolute path (keep.rs).
+    "keep/systemd.rs": 'Command::new("/usr/bin/systemctl").arg("--user")',
+    "keep/launchd.rs": 'Command::new("/bin/launchctl").args(args)',
     "home.rs": "Command::new(opener);",
     "network.rs": 'Command::new("/usr/sbin/scutil");',
     "update.rs": 'Command::new("tar")',
@@ -1770,10 +1780,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # links no svrngs crate. The pass before asking swept the crates and Keeper
 # for unused items and found only trait impls and items other crates use;
 # the rewrite folds Keeper's reader into svrngs's. Cap one past.
+# rewrite/controller ONLY (the operator, 2026-12-04, "Branch-only raise"):
+# the controller (crates/svrngs-node/src/keep.rs and keep/) lands before
+# the slice that deletes Keeper's program side and Give's daemon loop, so
+# this branch carries 40,086 -> 41,515, +1,429, the cap one past. The
+# branch merges to main only once its count is at or under main's cap
+# then; this raise never reaches main.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40087,
+    ".": 41516,
 
     "js": 9637,
 
@@ -2023,6 +2039,8 @@ def main():
             broken.append(f"{rel} is async: the core stays synchronous (RUST_ARCH §2, §4)")
         if rel in PLAN_PURE and (site := PLAN_IO.search(text)):
             broken.append(f"{rel} uses {site[0]}: the share planner is pure; put effects in plan/run.rs (KEEP_IT_RUNNING_RELEASE P4)")
+        if rel in KEEP_PURE and (site := PLAN_IO.search(text.replace(KEEP_PURE[rel], "", 1) if KEEP_PURE[rel] else text)):
+            broken.append(f"{rel} uses {site[0]}: the keep plan is pure; put effects in keep/systemd.rs or keep/launchd.rs")
         if not TEST_FILE.search(rel) and '/tests/' not in rel:
             if '"svrngs-keeper"' in text and rel != "crates/svrngs-node/src/plan/run.rs":
                 broken.append(f"{rel}: only plan/run.rs may run the keeper (KEEP_IT_RUNNING_RELEASE O3)")

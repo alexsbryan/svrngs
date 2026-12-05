@@ -65,8 +65,9 @@ pub enum RunError {
 }
 
 /// The name an app runs under: its pod, and the prefix of its containers
-/// and volumes. Tests use `svrngs-test-*`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// and volumes. Tests use `svrngs-test-*`. Ordered, so a map of what one
+/// computer keeps holds each name once (svrngs-node keep.rs `Intent`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name(String);
 
 impl Name {

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The one boundary between the controller and an operating system: what
+//! the OS says ([`Os::observe`]) and one effect done there ([`Os::apply`]).
+//! Two implement it, the OS's own service managers ([`super::systemd`],
+//! [`super::launchd`]); a third, a test's, models one. An implementation
+//! decides nothing: it reads what it is asked, does what it is told, and
+//! says how that went.
+
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::path::Path;
+
+use super::{Effect, Intent, Name, Observed};
+
+pub trait Os: Send + Sync {
+    /// What the OS says now of this computer and of each of `names`, the
+    /// programs `intent` or a record names; or why it could not be read,
+    /// in which case nothing is done until it can.
+    fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String>;
+
+    /// `effect` done, or why not.
+    fn apply(&self, effect: &Effect) -> Result<(), String>;
+}
+
+/// `text` as the file at `path`, written whole: a temporary file of its
+/// own beside it, synced, then renamed over it, so an interrupted write
+/// leaves the old file or the new one, never part of either; its person's
+/// alone (0600), in a folder its person's alone (0700) where one is made.
+/// A unit's text can hold the command its person gave, secrets and all.
+pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let failed = |e: std::io::Error| format!("write {}: {e}", path.display());
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("{} has no folder", path.display()))?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(failed)?;
+    let part = dir.join(format!(
+        ".{}.{}.new",
+        path.file_name().unwrap_or_default().to_string_lossy(),
+        std::process::id()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&part)
+        .map_err(failed)?;
+    file.write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(failed)?;
+    std::fs::rename(&part, path).map_err(failed)?;
+    std::fs::File::open(dir)
+        .and_then(|d| d.sync_all())
+        .map_err(failed)
+}
+
+/// The text of the file at `path`; none where there is none, and why where
+/// it can't be read.
+pub fn read(path: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("read {}: {e}", path.display())),
+    }
+}
