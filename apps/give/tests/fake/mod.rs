@@ -506,11 +506,18 @@ impl State {
     }
 }
 
-/// svrngs's command: each line it was asked, and `unshare` failing when
-/// told to, exit 2, as svrngs does when a lend can't be withdrawn.
+/// svrngs's command on one computer, as svrngs answers it: each line it was
+/// asked, and what it lends, by name, from where, which it keeps across
+/// Give's restarts as svrngs keeps `lends/<name>.json`. A `share` of a name
+/// lent from another port is refused, exit 1, in svrngs's words, unless
+/// `--replace` (crates/svrngs-node/src/share.rs `renamed`, `Taken`); an
+/// `unshare` of a name not lent is exit 1 (crates/svrngs/src/refusal.rs
+/// `NotLent`), and, told to, of any name exit 2, as svrngs does when a lend
+/// can't be withdrawn.
 #[derive(Debug, Default)]
 pub struct Lends {
     asked: Mutex<Vec<String>>,
+    lent: Mutex<BTreeMap<String, String>>,
     unshare_fails: Mutex<Option<String>>,
 }
 
@@ -523,6 +530,11 @@ impl Lends {
         self.asked().into_iter().filter(|l| l.starts_with("share ")).collect()
     }
 
+    /// What lends `name` now, as svrngs words it ("port 40000"), if any.
+    pub fn lent(&self, name: &str) -> Option<String> {
+        self.lent.lock().unwrap().get(name).cloned()
+    }
+
     /// `unshare` fails saying `why` from now, or, none, succeeds.
     pub fn unshare_fails(&self, why: Option<&str>) {
         *self.unshare_fails.lock().unwrap() = why.map(String::from);
@@ -532,9 +544,37 @@ impl Lends {
 impl give::lend::Runs for Lends {
     fn run(&self, args: &[&str]) -> Result<(Option<i32>, String), LendError> {
         self.asked.lock().unwrap().push(args.join(" "));
-        match (args.first(), self.unshare_fails.lock().unwrap().as_ref()) {
-            (Some(&"unshare"), Some(why)) => Ok((Some(2), why.clone())),
-            _ => Ok((Some(0), String::new())),
+        let mut lent = self.lent.lock().unwrap();
+        let answer = |code: i32, said: String| Ok((Some(code), said));
+        match (args, self.unshare_fails.lock().unwrap().as_ref()) {
+            (["unshare", ..], Some(why)) => answer(2, why.clone()),
+            (["unshare", name], None) => match lent.remove(*name) {
+                Some(_) => answer(0, String::new()),
+                None => answer(
+                    1,
+                    format!("svrngs: you lend nothing called {name} from this computer\n"),
+                ),
+            },
+            (["share", port, rest @ ..], _) => {
+                let name = rest.windows(2).find(|w| w[0] == "--name").map(|w| w[1]).unwrap();
+                let kind = [("--tcp", "TCP "), ("--udp", "UDP ")]
+                    .into_iter()
+                    .find(|(f, _)| rest.contains(f));
+                let from = format!("{}port {port}", kind.map_or("", |(_, k)| k));
+                match lent.get(name) {
+                    Some(had) if *had != from && !rest.contains(&"--replace") => answer(
+                        1,
+                        format!(
+                            "svrngs: {name} is already shared from {had}: give this one another name, or add --replace to share {name} from here instead.\n"
+                        ),
+                    ),
+                    _ => {
+                        lent.insert(name.into(), from);
+                        answer(0, String::new())
+                    }
+                }
+            }
+            _ => answer(0, String::new()),
         }
     }
 }
