@@ -1039,18 +1039,13 @@ function served(asked, res, set) {
   // reads the answer: Immich reads its sign-in's cookie unreloaded.
   if (set) headed.set(PAGE_COOKIES, cookieFor(asked.jar, '/', true));
   const html = wholePage(asked.request, res);
-  /** @param {BodyInit | null | undefined} body */
-  const asIs = (body) =>
-    new Response(body, { status: res.status, statusText: res.statusText, headers: headed });
   // A share refusal to a tab: the door drew svrngs's own page of the words
   // (door.rs `paged`; share-refusal), shown as it is — no shim of the
   // lend's in svrngs's page, and nothing of the lend's but the status.
-  if (html && res.headers.get(REFUSED) === 'share') {
-    trace(`RUNTIME: ${asked.path} is svrngs's own share refusal, shown as its page`);
-    return asIs(answer);
-  }
-  if (html) return shimmed(asked, res, answer, headed);
-  return asIs(answer);
+  const share = html && res.headers.get(REFUSED) === 'share';
+  if (share) trace(`RUNTIME: ${asked.path} is svrngs's own share refusal, shown as its page`);
+  if (html && !share) return shimmed(asked, res, answer, headed);
+  return new Response(answer, { status: res.status, statusText: res.statusText, headers: headed });
 }
 
 // A lend's answer `res` at the page's own origin (origin.rs `inert`), made

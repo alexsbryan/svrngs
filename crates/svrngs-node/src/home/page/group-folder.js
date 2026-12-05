@@ -5,7 +5,6 @@
 // where it is under Folder location, closed at first. Of a group's several
 // folders, each button names its own by the folder's name.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { FOLDER, its } from './folder.js?v=__VERSION__';
 /** @import { Group } from './group.js?v=__VERSION__' */
 
@@ -16,9 +15,7 @@ import { FOLDER, its } from './folder.js?v=__VERSION__';
 
 /** @param {FolderProps} props */
 export function Folder({ g: group, dir }) {
-  const [state, send] = useMachine(() =>
-    machine('FOLDER', FOLDER, { at: { folder: 'idle' }, said: '' }),
-  );
+  const [state, send] = useMachine('FOLDER', FOLDER, { at: { folder: 'idle' }, said: '' });
   const open = () => send({ type: 'open', group: group.id, dir });
   const which = (group.folders?.length ?? 0) > 1 ? ` (${dir.split(/[\\/]/).pop()})` : '';
   const where = /Mac/.test(navigator.platform) ? 'Finder' : 'your file manager';

@@ -6,7 +6,6 @@
 // form imports join.js, so join.js cannot import it back
 // (`import/no-cycle`), and the law reads JOIN from join.js.
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { BORROWED, FIRST, JOIN, lent, who } from './join.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -14,7 +13,7 @@ import { BORROWED, FIRST, JOIN, lent, who } from './join.js?v=__VERSION__';
 
 /** @param {PlaceProps} props */
 function JoinForm({ home }) {
-  const [state, send] = useMachine(() => machine('JOIN', JOIN(home), FIRST));
+  const [state, send] = useMachine('JOIN', JOIN(home), FIRST);
   /** @param {{ currentTarget: HTMLInputElement }} typing */
   const typed = (typing) =>
     send({ type: 'typed', field: 'person', value: typing.currentTarget.value });
@@ -58,9 +57,7 @@ function JoinForm({ home }) {
 // link is still where it was sent. Nothing is drawn while no link is kept.
 /** @param {PlaceProps} props */
 function Lent({ s: { round } }) {
-  const [state, send] = useMachine(() =>
-    machine('BORROWED', BORROWED, { at: { borrowed: 'reading' } }),
-  );
+  const [state, send] = useMachine('BORROWED', BORROWED, { at: { borrowed: 'reading' } });
   useEffect(() => send({ type: 'read' }), [round]);
   const rows = state.rows ?? [];
   if (state.at.borrowed !== 'unread' && !rows.length) return null;

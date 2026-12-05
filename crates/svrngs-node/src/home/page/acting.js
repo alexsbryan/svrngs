@@ -9,7 +9,6 @@
 // told what it read and /reaching is read, and kept after. The machine is
 // the section's own (ui/view.js `useMachine`).
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Acts } from '../ui/acts.js?v=__VERSION__';
 import { Changes } from '../ui/changes.js?v=__VERSION__';
 import { Uses } from '../ui/uses.js?v=__VERSION__';
@@ -71,14 +70,12 @@ const changedIn = (id, lends, acted) => {
 
 /** @param {HOME.PlaceProps} props */
 export function Acting({ s: homeState, home }) {
-  const [state, send] = useMachine(() =>
-    machine('ACTS', ACTS(home), {
-      at: { reaching: 'reading', doing: 'idle' },
-      acted: {},
-      said: {},
-      folds: homeState.grouped && homeState.q.review ? { acts: true, changes: true } : {},
-    }),
-  );
+  const [state, send] = useMachine('ACTS', ACTS(home), {
+    at: { reaching: 'reading', doing: 'idle' },
+    acted: {},
+    said: {},
+    folds: homeState.grouped && homeState.q.review ? { acts: true, changes: true } : {},
+  });
   // HOME draws the section once the groups are read (home-page.js `Home`).
   const groups = awaited(/** @type {Group[]} */ (homeState.groups));
   /** @param {Group} group */

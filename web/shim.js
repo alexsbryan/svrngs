@@ -115,17 +115,12 @@
   // the page (share-refusal; RELAY_COMMONS design 3, "The words"), so
   // something that waits says why instead of stalling silently.
   const REFUSED = 'x-svrngs-refused';
-  /** @param {unknown} body */
-  const wordsIn = (body) => {
-    const error = /** @type {{error?: unknown} | null | undefined} */ (body)?.error;
-    return typeof error === 'string' && error !== '' ? error : null;
-  };
   /** @type {HTMLElement | null} */
   let banner = null;
   /** @param {unknown} body */
   const shareSpent = (body) => {
-    const words = wordsIn(body);
-    if (words === null) return;
+    const words = /** @type {{error?: unknown} | null | undefined} */ (body)?.error;
+    if (typeof words !== 'string' || words === '') return;
     if (banner === null) {
       banner = document.createElement('div');
       banner.style.cssText =

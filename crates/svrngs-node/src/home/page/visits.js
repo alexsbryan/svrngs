@@ -5,7 +5,7 @@
 // app's noun, each with its Stop (`Stop`); then everyone's, by host,
 // with until when (ui/visitors.js).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { assertNever, go, machine } from '../ui/machine.js?v=__VERSION__';
+import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
 import { again, post } from './routes.js?v=__VERSION__';
 import { Visiting } from '../ui/visitors.js?v=__VERSION__';
 import { until } from '../question.js?v=__VERSION__';
@@ -77,8 +77,10 @@ export const SLOTS = (home) => ({
  * @param {{ g: Group, n: number, home: Home }} props
  */
 function Slots({ g: group, n, home }) {
-  const [state, send] = useMachine(() =>
-    machine('SLOTS', SLOTS(home), /** @type {SlotsState} */ ({ at: { slots: 'set' }, said: '' })),
+  const [state, send] = useMachine(
+    'SLOTS',
+    SLOTS(home),
+    /** @type {SlotsState} */ ({ at: { slots: 'set' }, said: '' }),
   );
   const change = (/** @type {number} */ to) => () => send({ type: 'change', g: group.id, n: to });
   const fewer = group.keeps && n > 0 && html`<button onClick=${change(n - 1)}>One fewer</button>`;
@@ -100,9 +102,7 @@ function Slots({ g: group, n, home }) {
 
 /** @param {StopProps} props */
 function Stop({ g: group, v: visit, name, home }) {
-  const [state, send] = useMachine(() =>
-    machine('VISITS', VISITS(home), { at: { visit: 'on' }, said: [] }),
-  );
+  const [state, send] = useMachine('VISITS', VISITS(home), { at: { visit: 'on' }, said: [] });
   const guest = visit.guest;
   const words = `${guest}, until ${until(visit)}. Stop ends the visit now: what you lend stops opening to ${guest}, and everyone in ${name} sees it ended. `;
   const stop = () => send({ type: 'stop', g: group.id, id: visit.id });

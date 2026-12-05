@@ -35,23 +35,12 @@ import { assertNever, go } from '../ui/machine.js?v=__VERSION__';
  * @typedef {{ run: 'open', at: string, failed: 'refused' }} Effect
  */
 
-// `at` (`/` when none) as an address at `origin`, or null: resolved, and
-// kept only if it is still there, as web/open.js judges its way back. A
-// path `startsWith` let through, `/\evil.example`, resolves to another
-// host (#153).
-/**
- * @param {string | null} at
- * @param {string} origin
- * @returns {string | null}
- */
-export const within = (at, origin) => {
-  const url = new URL(at ?? '/', origin);
-  return url.origin === new URL(origin).origin ? url.href : null;
-};
-
 // Where `link` opens through `/to` from a home page on `port`, or null. A
 // lend's label is lowercase letters and digits, so any other `open` names
-// nothing lent here.
+// nothing lent here. Its `at` (`/` when none) is resolved at the lend's
+// origin and kept only if it is still there, as web/open.js judges its way
+// back: a path `startsWith` let through, `/\evil.example`, resolves to
+// another host (#153).
 /**
  * @param {string} link
  * @param {string} port
@@ -61,9 +50,9 @@ const to = (link, port) => {
   const params = new URLSearchParams(link.split('#')[1] ?? '');
   const lend = params.get('open') ?? '';
   if (!/^[a-z0-9]+$/.test(lend)) return null;
-  const at = within(params.get('at'), `http://${lend}.localhost:${port}`);
-  if (!at) return at;
-  const url = new URL(at);
+  const origin = new URL(`http://${lend}.localhost:${port}`).origin;
+  const url = new URL(params.get('at') ?? '/', origin);
+  if (url.origin !== origin) return null;
   return `/to?${new URLSearchParams({ lend, at: url.pathname + url.search + url.hash })}`;
 };
 

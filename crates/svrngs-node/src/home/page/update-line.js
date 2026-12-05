@@ -6,7 +6,6 @@
 // could not be judged is said, with Try again, which stays in place, said
 // busy, while the check it asked for runs, so the focus stays on it.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { START, UPDATE } from './update.js?v=__VERSION__';
 /** @import { State } from './update.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -41,9 +40,7 @@ const said = (state) => {
 };
 
 export function Update() {
-  const [state, send] = useMachine(() =>
-    machine('UPDATE', UPDATE, { at: { update: 'checking' } }, START),
-  );
+  const [state, send] = useMachine('UPDATE', UPDATE, { at: { update: 'checking' } }, START);
   const at = state.at.update;
   if (QUIET.has(at)) return false;
   return html`

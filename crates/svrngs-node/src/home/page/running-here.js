@@ -7,7 +7,7 @@
 // program it found, one line of its own (`Found`). A program is set to run
 // with svrngs from its lend's row (keep-running.js), or `svrngs run`.
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
-import { assertNever, go, machine, no } from '../ui/machine.js?v=__VERSION__';
+import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
@@ -95,17 +95,16 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
 
 /** @param {FoundProps} props */
 function Found({ r: shown, groups, home }) {
-  const [state, send] = useMachine(() =>
-    machine('LEND', LEND(home), {
-      at: { lend: 'unlent' },
-      port: shown.port,
-      name: shown.program ?? '',
-      kind: shown.program ?? '',
-      said: '',
-      groups: [],
-      ...shownProcess(shown),
-    }),
-  );
+  const program = shown.program ?? '';
+  const [state, send] = useMachine('LEND', LEND(home), {
+    at: { lend: 'unlent' },
+    port: shown.port,
+    name: program,
+    kind: program,
+    said: '',
+    groups: [],
+    ...shownProcess(shown),
+  });
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
@@ -213,7 +212,7 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
   const { first = 'on', cores = '', memory = '' } = rules;
   /** @type {Ruling} */
   const set = { at: { rules: 'shown' }, first, cores, memory, said: '' };
-  const [state, send] = useMachine(() => machine('RULES', RULES(name, can, home), set));
+  const [state, send] = useMachine('RULES', RULES(name, can, home), set);
   const disabled = state.at.rules === 'saving';
   /** @param {Targeted<HTMLInputElement>} box */
   const ticked = ({ currentTarget: { checked } }) =>
@@ -273,9 +272,7 @@ function Runs({ shares, round, home }) {
 /** @param {HOME.PlaceProps} props */
 function Running({ s, home }) {
   const groups = /** @type {Choice[]} */ (s.groups);
-  const [state, send] = useMachine(() =>
-    machine('RUNNING', RUNNING, { at: { running: 'unlooked' } }),
-  );
+  const [state, send] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
   // Each row's key carries its look's number, so a look again draws each
   // program it finds as a new row, with nothing typed or said in it.
   const found =

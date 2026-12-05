@@ -5,7 +5,7 @@
 // itself and its trace lines say `COPY:`. The clipboard is its io, the edge,
 // and a page may be refused it, so `unwritten` says how to copy by hand.
 import { html, useMachine } from './view.js?v=__VERSION__';
-import { assertNever, go, machine, no } from './machine.js?v=__VERSION__';
+import { assertNever, go, no } from './machine.js?v=__VERSION__';
 /** @import { Machine, Step, Store } from './machine.js?v=__VERSION__' */
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 
@@ -68,7 +68,7 @@ export const COPY = {
 const FIRST = { at: { copy: 'idle' } };
 /** @param {CopyProps} props */
 export function Copy(props) {
-  const [state, send] = useMachine(() => machine('COPY', COPY, FIRST));
+  const [state, send] = useMachine('COPY', COPY, FIRST);
   return drawn(state, send, props);
 }
 

@@ -4,7 +4,6 @@
 // of HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
 import { Lent } from './lent-row.js?v=__VERSION__';
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
@@ -22,7 +21,7 @@ import { Lent } from './lent-row.js?v=__VERSION__';
 
 /** @param {LendingProps} props */
 export function Lending({ round, groups, home, told }) {
-  const [state, send] = useMachine(() => machine('LENDING', LENDING, { at: { lent: 'reading' } }));
+  const [state, send] = useMachine('LENDING', LENDING, { at: { lent: 'reading' } });
   useEffect(() => {
     send({ type: 'read' });
   }, [round]);

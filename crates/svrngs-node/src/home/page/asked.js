@@ -6,7 +6,6 @@
 // It is HOME's place `ask`, drawn in place of the page while the address
 // asks (home-page.js `Home`).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { question, unlent } from '../question.js?v=__VERSION__';
 import { ASK } from './asking.js?v=__VERSION__';
 /** @import { Group, Lent } from './group.js?v=__VERSION__' */
@@ -17,11 +16,9 @@ import { ASK } from './asking.js?v=__VERSION__';
 // then (home-page.js `Home`, past its first `return`), so `home.groups` is read.
 /** @param {PlaceProps} props */
 function Asked({ s: home }) {
-  const [state, send] = useMachine(() =>
-    machine('ASK', ASK(home.q), { at: { ask: 'reading' }, said: '' }, [
-      { run: 'read', groups: /** @type {Group[]} */ (home.groups), failed: 'lent' },
-    ]),
-  );
+  const [state, send] = useMachine('ASK', ASK(home.q), { at: { ask: 'reading' }, said: '' }, [
+    { run: 'read', groups: /** @type {Group[]} */ (home.groups), failed: 'lent' },
+  ]);
   if (state.at.ask === 'reading') return null;
   if (state.at.ask === 'unlent') return html`<p>${unlent}</p>`;
   // Past `reading` and `unlent`, the ask is `asking` or `sending`, so its

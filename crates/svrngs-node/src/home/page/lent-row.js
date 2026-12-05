@@ -17,7 +17,6 @@
 // its found row, whose line still holds the focus (running-here.js
 // `Found`), it opens and takes the focus, in view with that offer under it.
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
@@ -316,7 +315,7 @@ const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
 export function Lent({ l: lend, signs, account, headers, groups, home }) {
   /** @type {() => State} */
   const first = () => ({ at: { change: 'idle' }, said: '', groups: lend.groups ?? [] });
-  const [state, send] = useMachine(() => machine('CHANGE', CHANGE(lend.name, home), first()));
+  const [state, send] = useMachine('CHANGE', CHANGE(lend.name, home), first());
   const fold = useRef(/** @type {HTMLDetailsElement | null} */ (null));
   // Focus scrolls what takes it into view, so the offer under it shows.
   useEffect(() => {

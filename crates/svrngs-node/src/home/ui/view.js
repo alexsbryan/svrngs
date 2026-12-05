@@ -7,7 +7,8 @@
 import { h, render } from '../vendor/preact.js?v=__VERSION__';
 import { useEffect, useLayoutEffect, useRef, useState } from '../vendor/hooks.js?v=__VERSION__';
 import htm from '../vendor/htm.js?v=__VERSION__';
-/** @import { Store } from './machine.js?v=__VERSION__' */
+import { machine } from './machine.js?v=__VERSION__';
+/** @import { Core, Effect, Machine, Store } from './machine.js?v=__VERSION__' */
 /** @import { ComponentChildren, TargetedEvent } from '../vendor/preact.js?v=__VERSION__' */
 
 /**
@@ -62,15 +63,20 @@ export function useStore(store) {
   return state;
 }
 
-// A machine of a part's own, made once as the part is mounted: its state
-// and its `dispatch`.
+// A machine of a part's own, made once as the part is mounted, by
+// ui/machine.js `machine` from the same four: its state and its
+// `dispatch`. What a later draw hands it is not read.
 /**
- * @template State
- * @template Message
- * @param {() => Store<State, Message>} make
+ * @template {Core} State
+ * @template {{ type: string, why?: string }} Message
+ * @template {Effect} E
+ * @param {string} name
+ * @param {Machine<State, Message, E>} made
+ * @param {State} state
+ * @param {E[]} [first]
  * @returns {[State, Store<State, Message>['dispatch']]}
  */
-export function useMachine(make) {
-  const [store] = useState(make);
+export function useMachine(name, made, state, first) {
+  const [store] = useState(() => machine(name, made, state, first));
   return [useStore(store), store.dispatch];
 }
