@@ -1311,9 +1311,76 @@ async fn within<T>(mut tried: impl AsyncFnMut() -> Option<T>) -> Option<T> {
     None
 }
 
+/// How long [`restart`] waits on launchd or systemd to take one ask: past
+/// the longest either takes to stop svrngs before it kills it, systemd's
+/// 90 s (`DefaultTimeoutStopSec`); launchd's `kickstart -k` of a running
+/// agent took 9 s, its 10 s throttle (macOS 27.2). A backstop only: an
+/// entry launchd never starts is never asked to (login.rs `Entry`).
+const ASKED_CEILING: Duration = Duration::from_secs(120);
+
+/// `manager` asked `how` for [`restart`], and whether it took it, waited on
+/// for no longer than `ceiling`, the person told at each tick what svrngs
+/// waits on; past it, the command refused with how to see why and let it
+/// go ([`Refused::Unreturned`]). The ask is left as it is: svrngs signals
+/// no program (KEEP_IT_RUNNING_RELEASE N1), and the let-go the refusal
+/// names ends it.
+async fn ask(manager: &str, how: &[&str], ceiling: Duration) -> Result<bool, Refusal> {
+    let asked = format!("{manager} {}", how.join(" "));
+    let quiet = std::process::Stdio::null;
+    let mut manager = tokio::process::Command::new(manager);
+    let mut child = manager.args(how).stdout(quiet()).stderr(quiet()).spawn();
+    let (tick, mut waited) = (Duration::from_secs(5).min(ceiling), Duration::ZERO);
+    let done = loop {
+        let Ok(child) = &mut child else { break false };
+        if let Ok(done) = tokio::time::timeout(tick, child.wait()).await {
+            break done.is_ok_and(|status| status.success());
+        }
+        waited += tick;
+        if waited >= ceiling {
+            tracing::debug!(target: "cli", asked, ?waited, "cli: restart — what keeps svrngs at login had not answered by the ceiling, so the command is refused");
+            return Err(Refused::Unreturned(asked, waited.as_secs()).into());
+        }
+        let waited = waited.as_secs();
+        eprintln!("svrngs is waiting on `{asked}` ({waited} s), which has not returned.");
+    };
+    tracing::debug!(target: "cli", asked, done, ?child, ?waited, "cli: restart — what keeps svrngs at login took the ask or not, or could not be asked");
+    Ok(done)
+}
+
 /// Where svrngs started apart from a terminal writes what it says
 /// ([`restart`]), as the login service's svrngs does.
 pub(crate) const LOG: &str = "svrngs.log";
+
+/// What [`restart`] marks the svrngs it starts by hand with, which nothing
+/// else starts again, so it starts the one an update puts in its place.
+const BY_HAND: &str = "SVRNGS_BY_HAND";
+
+/// This svrngs, started by hand, become the one an update put in its place
+/// (update.rs `replaced`), by `argv`, this process's own, the path `restart`
+/// started it by, never `current_exe`, which Linux names "(deleted)" once
+/// it is replaced: on unix by exec, the same process, its words where this
+/// one's go, its environment, [`BY_HAND`] and `SVRNGS_DIR` as `restart` set
+/// them, kept. What it holds goes with the old image: Rust's std, mio and
+/// socket2 open every file and socket close-on-exec, the data dir's lock
+/// with them (`claim`), and the programs Keeper keeps are launchd's or
+/// systemd's, not its children (svrngs-node job.rs). Windows has no exec,
+/// so there `svrngs restart` is started apart, which waits for this one to
+/// stop before it starts the new one: the new one started at once would
+/// find this one's lock still held (`claim`). Returns only where it could
+/// not be.
+fn again(argv: &[std::ffi::OsString]) {
+    let [program, args @ ..] = argv else { return };
+    let mut svrngs = Command::new(program);
+    #[cfg(unix)]
+    let tried = std::os::unix::process::CommandExt::exec(svrngs.args(args));
+    #[cfg(windows)]
+    let tried = std::os::windows::process::CommandExt::creation_flags(
+        svrngs.args(args).arg("restart"),
+        0x0208,
+    )
+    .spawn();
+    tracing::warn!(target: "cli", ?tried, "cli: the svrngs an update put in place of this one, started by hand, not started in its place by exec, or started apart on Windows");
+}
 
 /// svrngs over `root` started, or with `stop` restarted, so this works on
 /// any build that is running: by launchd or systemd where it keeps svrngs
@@ -1344,10 +1411,6 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         (false, true) => ("systemctl", &["--user", "restart", LOGIN_UNIT]),
         (false, false) => ("systemctl", load),
     };
-    let asked = |how: &[&str]| {
-        let did = Command::new(manager).args(how).output();
-        did.is_ok_and(|o| o.status.success())
-    };
     // How the entry is, asked of what keeps it, while its svrngs starts.
     let watched = || {
         let mut how = Command::new(manager);
@@ -1362,8 +1425,27 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
     } else {
         login::entry(&home, root)
     };
-    let kept = entry == Entry::Here && asked(how);
-    tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, else by this program");
+    // Only svrngs's own binary, in a home, keeps itself: a test's, which
+    // says how it starts one (`STARTS_AS`), is started by hand as before.
+    let exe = std::env::current_exe().unwrap_or_default();
+    let own = !cfg!(windows) && STARTS_AS.get().is_none() && home.is_absolute();
+    let installed = own.then(|| Installed::of(&exe, root)).flatten();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let named = login::named(&exe, &path).is_some();
+    let step = login::step(installed, named, &entry);
+    let mac = cfg!(target_os = "macos");
+    // launchd lets go of an entry written again, and the svrngs an older
+    // one runs, before the new one loads: until it has, a bootstrap fails
+    // (web/install.sh `stop`).
+    if step == Step::Rewrite && mac {
+        let out = ask(manager, &["bootout", &gui], ASKED_CEILING).await?;
+        let print = async || ask(manager, &["print", &gui], ASKED_CEILING).await.ok();
+        let free = within(async || (!print().await?).then_some(())).await;
+        tracing::debug!(target: "cli", out, ?free, "cli: restart — the entry to write again let go of, and whether launchd had");
+    }
+    let keeps = matches!(entry, Entry::Here | Entry::Older(_)) && step != Step::Rewrite;
+    let kept = keeps && ask(manager, how, ASKED_CEILING).await?;
+    tracing::debug!(target: "cli", manager, ?entry, kept, stop, "cli: restart — by what keeps svrngs running at login over this data dir, never an entry to write again; else by this program");
     if kept {
         return Ok(watched());
     }
@@ -1381,27 +1463,42 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         return Ok(Started::Scheduled);
     }
     let mut svrngs = program(root)?;
-    // Only svrngs's own binary, in a home, keeps itself: a test's, which
-    // says how it starts one (`STARTS_AS`), is started by hand as before.
-    let exe = PathBuf::from(svrngs.get_program());
-    let own = !cfg!(windows) && STARTS_AS.get().is_none() && home.is_absolute();
-    let installed = own.then(|| Installed::of(&exe, root)).flatten();
-    let step = login::step(installed, entry);
-    let kept = match step {
-        Step::ByHand => Ok(false),
-        Step::Load => Ok(asked(load)),
-        Step::Write => {
-            let run = login::stable(&exe, &std::env::var_os("PATH").unwrap_or_default());
-            login::keep(&home, root, &run).map(|opener| {
-                let loaded = asked(load);
-                if loaded {
-                    println!("svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {opener}.", file.display());
-                }
-                loaded
-            })
-        }
+    // An older entry's own program, still there, else this install's.
+    let run = match &entry {
+        Entry::Older(run) => run.clone(),
+        _ => login::stable(&exe, &path),
     };
-    tracing::debug!(target: "cli", ?installed, ?step, ?kept, "cli: restart — an installed svrngs nothing keeps at login keeps itself and puts its opener in place, one with an entry over this data dir loads it, and whether that started it; else this program does");
+    // A gone entry's program said as it is written again.
+    let was = match &entry {
+        Entry::Gone(gone) => format!("The login entry ran {}, which is gone. ", gone.display()),
+        _ => String::new(),
+    };
+    let kept = match (step, &entry) {
+        (Step::ByHand, Entry::Gone(gone)) => {
+            eprintln!("svrngs's login entry ({}) runs {}, which is gone, so svrngs starts here without it. Run `svrngs open` from the svrngs you installed, and it runs that one at login instead.", file.display(), gone.display());
+            Ok(false)
+        }
+        (Step::ByHand, _) => Ok(false),
+        (Step::Load, _) => Ok(ask(manager, load, ASKED_CEILING).await?),
+        (Step::Write | Step::Rewrite, _) => match login::keep(&home, root, &run) {
+            Ok(opener) => {
+                // systemd reads a unit it may hold already again.
+                let reload = ["--user", "daemon-reload"];
+                let reread = mac || ask(manager, &reload, ASKED_CEILING).await?;
+                let loaded = reread && ask(manager, load, ASKED_CEILING).await?;
+                if loaded {
+                    println!("{was}svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {opener}.", file.display());
+                }
+                Ok(loaded)
+            }
+            Err(e) if step == Step::Rewrite => {
+                tracing::debug!(target: "cli", error = %e, "cli: refused — the login entry, let go of, not written again");
+                return Err(Refused::Unwritten(file.clone(), e.to_string()).into());
+            }
+            Err(e) => Err(e),
+        },
+    };
+    tracing::debug!(target: "cli", ?installed, ?named, ?step, ?kept, "cli: restart — an installed svrngs nothing keeps at login keeps itself and puts its opener in place, one with an entry over this data dir loads it, one whose entry's program is gone writes it again, and whether that started it; else this program does");
     if matches!(kept, Ok(true)) {
         return Ok(watched());
     }
@@ -1412,7 +1509,7 @@ async fn restart(root: &Path, stop: bool) -> Result<Started, Refusal> {
         .open(root.join(LOG));
     let log = log.map_err(stuck)?;
     let said = svrngs.stdout(log.try_clone().map_err(stuck)?).stderr(log);
-    let said = said.stdin(std::process::Stdio::null());
+    let said = said.stdin(std::process::Stdio::null()).env(BY_HAND, "1");
     // In a group of its own, so the terminal's hangup or Ctrl-C does not
     // reach it; on Windows with no console either (DETACHED_PROCESS,
     // CREATE_NEW_PROCESS_GROUP).
@@ -1693,6 +1790,12 @@ async fn start(
     if let Some(sharing) = sharing {
         println!("{}", issued(sharing, node.api_addr()));
     }
+    // One `restart` started by hand, which nothing else starts again,
+    // becomes the svrngs put in its place (update.rs `replaced`).
+    let argv: Vec<_> = std::env::args_os().collect();
+    let becomes = std::env::var_os(BY_HAND).is_some()
+        && update::RESTARTS.set(Box::new(move || again(&argv))).is_ok();
+    tracing::debug!(target: "cli", ?becomes, "cli: start — whether this svrngs, started by hand, becomes the one an update puts in its place itself");
     // The release this svrngs runs, completed beside it if its Keeper is
     // missing, as V1.13.3's updater leaves it: no restart, no button. Then
     // what Keeper keeps is brought under its rules (run.rs `refresh`), in

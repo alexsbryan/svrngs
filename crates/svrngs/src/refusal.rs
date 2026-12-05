@@ -111,6 +111,14 @@ pub enum Refused {
     /// Why cli.rs `restart` started no svrngs.
     #[error("svrngs couldn't start here: {0}")]
     Stuck(String),
+    /// What keeps svrngs running at login, asked `{0}` by cli.rs `restart`,
+    /// had not returned after `{1}` seconds.
+    #[error("svrngs asked what keeps it running at login to start it, by `{0}`, which had not returned after {1} seconds, so svrngs stopped waiting. {then}", then = let_go())]
+    Unreturned(String, u64),
+    /// svrngs's login entry, at `{0}`, not written again in today's form by
+    /// cli.rs `restart`, launchd or systemd having let the old one go: why.
+    #[error("svrngs couldn't write its login entry ({path}) again: {1}. Delete that file, then run `svrngs open`, which writes it new", path = .0.display())]
+    Unwritten(PathBuf, String),
     /// A newer svrngs than this command runs here, the build it names.
     #[error("The svrngs running here ({0}) is newer than this command ({ours}), so it was asked nothing: run `svrngs update`, then this again", ours = build())]
     Newer(String),
@@ -171,6 +179,16 @@ pub enum Unjudged {
     GroupsUnread(String),
     #[error("the relay did not start: {0}")]
     RelayStart(String),
+}
+
+/// How to see why launchd or systemd holds svrngs's login entry and not
+/// start it, and to let it go, so the next `svrngs open` starts svrngs.
+fn let_go() -> String {
+    use svrngs_node::job::{LOGIN_AGENT, LOGIN_UNIT};
+    match cfg!(target_os = "macos") {
+        true => format!("`launchctl print gui/$(id -u)/{LOGIN_AGENT}` says why; `launchctl bootout gui/$(id -u)/{LOGIN_AGENT}` lets it go, and then `svrngs open` starts svrngs."),
+        false => format!("`systemctl --user status {LOGIN_UNIT}` says why; `systemctl --user stop {LOGIN_UNIT}` stops it, and then `svrngs open` starts svrngs."),
+    }
 }
 
 fn lent_now(lent: &[LendName]) -> String {

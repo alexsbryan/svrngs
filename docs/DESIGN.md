@@ -1250,7 +1250,17 @@ has it, and the opener that runs `svrngs open`, loads the entry, and says
 so (`login.rs`). An entry over this data directory that is not loaded, it
 loads; one over another data directory it never writes over; and a build
 someone runs by hand, with no package's marker and no record of the line,
-keeps nothing. The LaunchAgent runs the program only while it is
+keeps nothing. An entry runs the program it names, whichever, a
+developer's own build too, while that is there; one in the older form
+(the program first, kept alive on any exit), it lets go, writes again in
+today's form for the same program, and loads. One whose program is gone
+is never asked to start: launchd holds such an agent and never starts it,
+and a `kickstart` of it never returns (macOS 27.2). The installed svrngs,
+a package's or the one the person's PATH names `svrngs`, lets it go,
+writes it for itself, loads it, and says so in one line; a build run by
+its own path starts by hand and says which `svrngs open` puts it right.
+An entry let go that cannot be written again refuses the command with the
+file to delete, so the next `svrngs open` writes it new. The LaunchAgent runs the program only while it is
 there and is started again only after an exit that is not 0, as the
 systemd unit is; with the program gone, as after a package manager
 removed it, launchd stops trying, and the opener offers to remove itself
@@ -1261,7 +1271,11 @@ A browser with none is refused with what that is and how to let it in:
 is not the default one. An open is single-use and each browser keeps its own.
 `svrngs restart` asks launchd or systemd to stop and start it, where either
 keeps svrngs at login over this data directory, so it works on any running
-build and closes as a logout does. Where neither does, it asks the svrngs
+build and closes as a logout does. Each ask of launchd or systemd says
+every five seconds what svrngs waits on, and one not returned after two
+minutes, past systemd's own 90 s to stop a service, is stopped and the
+command refused with how to see why and let the entry go (`cli.rs`
+`ask`). Where neither keeps it, it asks the svrngs
 running there, if one, to stop: `POST /v1/stop`, as the person, behind the
 token like every route of the record, so svrngs stops itself and only the
 one whose lock and token are this data directory's, as on Ctrl-C, its node
@@ -3604,7 +3618,14 @@ same release build, so an interrupted replacement can be retried without
 run or lifecycle commands crossing the version boundary. A package
 replaces both under a svrngs that runs on: that svrngs, its Keeper not
 answering it and another file where it ran from, stops, and what keeps it
-at login starts the new one (`plan/run.rs` `replaced`). The release
+at login starts the new one (`plan/run.rs` `replaced`). The home page's
+Update stops it the same way. A svrngs that `svrngs restart` or `open`
+started by hand, which nothing else starts again, becomes the new one
+itself (`update.rs` `replaced`, `cli.rs` `again`): on a Mac and Linux by
+exec, the same process and log, its lock and sockets, all close-on-exec,
+let go with the old image and taken again; on Windows, which has no exec,
+started apart as `restart` starts it. One launchd, systemd or Windows's
+sign-in task runs is left to it. The release
 running is never put over itself: when it is the page's and its Keeper is
 missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
 the update puts that Keeper in place alone and nothing restarts. svrngs

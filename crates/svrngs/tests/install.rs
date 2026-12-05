@@ -261,7 +261,9 @@ case "$1" in
     pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
     case "$2" in */sh.svrnme.svrngs) kill -0 "$pid" 2>/dev/null && printf '\tstate = running\n\tpid = %s\n' "$pid" || printf '\tstate = not running\n\tlast exit code = 1\n' ;; esac
     [ -e "$HOME/stubs/leaving" ] ;;
-  kickstart) [ -f "$HOME/stubs/pid" ] ;;
+  # As launchd holds an agent whose program is gone (spawn scheduled, its
+  # last exit 78): a kickstart never returns (macOS 27.2, 2026-12-05).
+  kickstart) [ ! -e "$HOME/stubs/spawn-failed" ] || exec sleep 600; [ -f "$HOME/stubs/pid" ] ;;
 esac
 "#;
     let open = "#!/bin/sh\necho \"$*\" >>\"$HOME/stubs/opened\"\n";
@@ -2359,6 +2361,186 @@ fn an_entry_for_another_data_dir_is_left_as_it_is() {
     for opener in ["Applications", ".local/share/applications"] {
         assert!(!home.path().join(opener).exists(), "an opener in {opener}");
     }
+}
+
+/// **An entry whose program is gone is written again for the svrngs that
+/// runs, and never asked to start** (login.rs `Entry::Gone`): what was left
+/// on a Mac on 2026-12-05, an entry over `~/.svrngs` in the older form
+/// naming a development build since deleted, which launchd holds and never
+/// starts, so a `kickstart` of it never returns (the stub's `spawn-failed`,
+/// as launchd did). A package's `svrngs open` lets the entry go, writes it
+/// for itself as the PATH names it, loads it, and says so in one line; on
+/// Linux it has systemd read the unit again first. Planted, watched
+/// failing: `entry` reading no program (login.rs), so the gone entry was
+/// Here and `open` asked launchd its kickstart, waited to the ceiling and
+/// was refused.
+#[test]
+fn an_entry_whose_program_is_gone_is_written_again_for_this_svrngs() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let linux = cfg!(not(target_os = "macos"));
+    let gone = home.path().join("dev/svrngs/target/dev/svrngs");
+    stubs(home.path(), None);
+    starts_no_node(home.path());
+    kept_at_login_as(home.path(), linux, &gone);
+    std::fs::write(home.path().join("stubs/spawn-failed"), "").unwrap();
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let data = home.path().join(".svrngs");
+    let (kept, opener) = kept_as(home.path());
+    let text = |p: &Path| p.display().to_string();
+    assert_eq!(kept[..2], [text(&svrngs), text(&data)]);
+    assert_eq!(opener, opens(&svrngs, &data, home.path()));
+    assert!(!asked.contains("kickstart"), "{asked}");
+    let let_go = match linux {
+        true => "systemctl --user daemon-reload\n".to_string(),
+        false => format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid()),
+    };
+    let (out, loaded) = (asked.find(&let_go), asked.rfind(LOADED));
+    assert!(
+        out.is_some() && out < loaded,
+        "let go, then loaded: {asked}"
+    );
+    let entry = svrngs::login::file(home.path());
+    let words = format!(
+        "The login entry ran {}, which is gone. svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {}.\n",
+        gone.display(),
+        entry.display(),
+        if linux { "applications menu" } else { "Applications" }
+    );
+    assert_eq!(said, words);
+}
+
+/// **An entry in the older form whose program is there is written again in
+/// today's form for that program** (login.rs `Entry::Older`): an entry
+/// svrngs before 1.16 or the line wrote, naming another program than the
+/// one that runs, as a developer pointing it at their own build has it, is
+/// let go by a package's `svrngs open`, written again with the `/bin/sh -c`
+/// line that runs it only while it is there, still naming that program, and
+/// loaded, as a gone one is. Planted, watched failing: `step` giving `Load`
+/// for `Entry::Older`, which left the older form in place.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let theirs = home.path().join("dev/svrngs/target/dev/svrngs");
+    std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    std::fs::copy(BUILT, &theirs).unwrap();
+    stubs(home.path(), None);
+    starts_no_node(home.path());
+    kept_at_login_as(home.path(), false, &theirs);
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let (kept, _) = kept_as(home.path());
+    let data = home.path().join(".svrngs");
+    let text = |p: &Path| p.display().to_string();
+    assert_eq!(kept[..2], [text(&theirs), text(&data)]);
+    assert!(!asked.contains("kickstart"), "{asked}");
+    let let_go = format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid());
+    let (out, loaded) = (asked.find(&let_go), asked.rfind(LOADED));
+    assert!(
+        out.is_some() && out < loaded,
+        "let go, then loaded: {asked}"
+    );
+    let entry = svrngs::login::file(home.path()).display().to_string();
+    assert_eq!(said, format!("svrngs runs now, and whenever you log in ({entry}).\nTo open your home page again, open svrngs from your Applications.\n"));
+}
+
+/// **A svrngs started by hand, which nothing keeps at login, becomes the
+/// one put in its place itself** (svrngs-node update.rs `replaced`, cli.rs
+/// `again`): what was left on a Mac on 2026-12-05, a svrngs `svrngs open`
+/// started apart from its terminal, with no login entry, stopped for the
+/// release put in its place (exit 75) and nothing started that one. Here a
+/// package's svrngs (its marker beside it) started by `svrngs restart`,
+/// with no login entry, finds another file where it ran from, as after a
+/// package's update, once the home page asks its Keeper something
+/// (plan/run.rs), the same stop as the home page's Update; by exec the
+/// same process starts again, its data dir's lock let go with the old
+/// image and taken again. Planted, watched failing: cli.rs `start` setting
+/// no `RESTARTS` for a svrngs started by hand, as before, which left none.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_svrngs_started_by_hand_becomes_the_one_put_in_its_place() {
+    let home = tempfile::tempdir().unwrap();
+    let _started = Started(home.path().to_path_buf());
+    let (bin, data) = (home.path().join("pkg/bin"), home.path().join(".svrngs"));
+    let marker = home.path().join("pkg/lib/svrngs/updated-by");
+    for dir in [&bin, marker.parent().unwrap(), &data] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(&marker, "Update svrngs with its package.\n").unwrap();
+    let put = |at: &Path| {
+        let put = std::process::Command::new("install")
+            .args(["-m", "0755"])
+            .arg(std::env::current_exe().unwrap())
+            .arg(at)
+            .status();
+        assert!(put.unwrap().success(), "{}", at.display());
+    };
+    put(&bin.join("svrngs"));
+    let launcher = home.path().join("launcher");
+    std::fs::create_dir_all(&launcher).unwrap();
+    let svrngs = as_main::installed_from(&launcher, &bin.join("svrngs"), as_main::build_relay());
+    let started = tokio::process::Command::new(&svrngs)
+        .arg("restart")
+        .env_clear()
+        .env("HOME", home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("RUST_LOG", "error,plan=debug,update=info")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .await
+        .unwrap();
+    assert!(started.status.success(), "{started:?}");
+    let log = data.join("svrngs.log");
+    let logged = || std::fs::read_to_string(&log).unwrap_or_default();
+    let waited = tokio::time::timeout(common::timing::HANG_GUARD, async {
+        // The file it ran from, read once Keeper is first asked at start.
+        while !logged().contains("plan: at start, Keeper asked") {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    waited
+        .await
+        .unwrap_or_else(|_| panic!("never asked Keeper: {}", logged()));
+    let old = holding(home.path());
+    assert!(!old.is_empty(), "{}", logged());
+    put(&bin.join("svrngs"));
+
+    // Its Keeper asked by the home page, as you: no Keeper is beside it, and
+    // another file is where it ran from, so it stops for that one.
+    let api = std::fs::read_to_string(data.join("api")).unwrap();
+    let token = std::fs::read_to_string(data.join("token")).unwrap();
+    let at = api.trim().trim_start_matches("http://");
+    let mut stream = tokio::net::TcpStream::connect(at).await.unwrap();
+    let you = svrngs_node::node::as_you_on(&mut stream, token.trim()).await;
+    let host = format!("svrngs.localhost:{}", at.rsplit(':').next().unwrap());
+    let body = r#"["wiki","stop"]"#;
+    let asked = format!("POST /run/action HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{you}Origin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+    stream.write_all(asked.as_bytes()).await.unwrap();
+    let mut said = Vec::new();
+    let _ = stream.read_to_end(&mut said).await;
+    // It becomes the new one, the same process: started again, Keeper asked
+    // again at that start, and the data dir its own again.
+    let again = tokio::time::timeout(common::timing::HANG_GUARD, async {
+        loop {
+            let (log, now) = (logged(), holding(home.path()));
+            let became = log.split("so this one becomes it").nth(1);
+            if became.is_some_and(|after| after.contains("plan: at start, Keeper asked"))
+                && !now.is_empty()
+            {
+                break now;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    let again = again.await.unwrap_or_else(|_| {
+        panic!(
+            "no svrngs took the data dir after {old} stopped ({}): {}",
+            String::from_utf8_lossy(&said),
+            logged()
+        )
+    });
+    assert_eq!(again, old, "not the same process: {}", logged());
 }
 
 /// **One name each for what keeps svrngs running at login** (svrngs-node
