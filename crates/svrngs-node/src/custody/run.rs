@@ -767,11 +767,16 @@ impl Here<'_> {
             terms: plan::Terms {
                 groups: [(group.to_string(), named)].into(),
                 limit: None,
-                availability: Availability::ThisRun,
+                // Kept to its program's unit through its restarts, as a
+                // lend from the home page is kept (home.rs `lend_one`): a
+                // lend held as one run is refused at the door once its
+                // unit starts it again (G-CRASH-01), and its home page
+                // offers Keep it running for an app svrngs keeps (SH-12).
+                availability: Availability::Keep,
             },
             pid: None,
             replace: false,
-            door: plan::Return::Unknown,
+            door: run::door_return(Some(std::process::id())),
             contract: &theirs,
             pauses: false,
         };
