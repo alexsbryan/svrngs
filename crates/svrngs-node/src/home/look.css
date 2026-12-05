@@ -137,7 +137,7 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
 #lent .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; margin: 0.5rem 0; }
 #lent .parts > div { padding: 0.5rem 0.75rem; border: var(--hair); }
 #lent h3 { margin: 0 0 0.4rem; font-size: 1.05rem; font-weight: 800; }
-#lent p.activity { margin-bottom: 0; padding-top: 0.5rem; border-top: var(--hair); font-size: 0.9em; }
+#lent p.activity { max-width: none; margin-bottom: 0; padding-top: 0.5rem; border-top: var(--hair); font-size: 0.9em; }
 /* "did not answer" in the page's own ink: the system's gray on the page is
    under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
    words already say it. */
