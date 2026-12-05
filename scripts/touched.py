@@ -18,7 +18,8 @@ HEAD left its upstream) and every untracked one. A file reaches:
 - a file in the folder of a script a step runs by `sh`, or of a manifest it
   names: that step; a crate such a manifest names by its path: that step;
 - any other file: each binary whose sources, and each step whose command,
-  name it; docs/, ralph/ and demo/runs/ and *.md the cheap steps alone read.
+  name it; docs/, ralph/, demo/runs/, .github/ and *.md the cheap steps alone
+  read (.github/ is how CI runs check.sh, never what it checks).
 
 A file nothing above places reaches every step: what the graph cannot prove
 unaffected runs. A step running named test binaries is folded into `tests`,
@@ -36,7 +37,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-QUIET = ("docs/", "ralph/", "demo/runs/", ".githooks/")
+QUIET = ("docs/", "ralph/", "demo/runs/", ".githooks/", ".github/")
 # The catalog owns all Node tiers; the seek instrument is shared across crates.
 EVERYTHING = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "scripts/check.sh", "scripts/schedule.py", "scripts/touched.py", "web/tests/run.mjs", "crates/svrngs-node/tests/browser/load.rs"}
 # A step of check.sh: its name and its command (scripts/reach.py reads them so too).
