@@ -1528,6 +1528,11 @@ pub trait Here {
     fn terminal(&self) -> bool {
         std::io::IsTerminal::is_terminal(&std::io::stdin())
     }
+    /// `asked`, said at this terminal, and the line typed after it
+    /// ([`typed`]), which a test types itself.
+    fn typed(&self, asked: &str) -> Option<String> {
+        typed(asked)
+    }
     /// Whether the program that opens addresses on this computer took `what`:
     /// the one way the command reaches a browser, so a test stands in for it.
     fn browse(&self, what: &std::ffi::OsStr) -> bool;
@@ -2501,13 +2506,13 @@ async fn kept(
         let shown =
             shlex::try_join(shown).unwrap_or_else(|_| "(a command with a NUL in it)".into());
         let asked = format!("\nsvrngs will keep this running as {name}, answering on port {port}, and start it again after a restart:\n\n    {shown}\n    in {}\n\nPress Enter to keep it, or Ctrl+C to leave everything as it is. ", folder.display());
-        if typed(&asked).as_deref() != Some("") {
+        if here.typed(&asked).as_deref() != Some("") {
             return Err(Refused::Said("Nothing was kept.".into()).into());
         }
         #[cfg(unix)]
         if !at_boot && svrngs_node::keep::mine::asks_at_boot() {
             let asked = format!("{} [y/N] ", svrngs_node::keep::mine::AT_BOOT_ASK);
-            at_boot = matches!(typed(&asked).as_deref(), Some("y" | "Y" | "yes"));
+            at_boot = matches!(here.typed(&asked).as_deref(), Some("y" | "Y" | "yes"));
         }
     }
     let asked = KeepAsk {
