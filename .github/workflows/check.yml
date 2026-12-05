@@ -1,138 +1,211 @@
 # scripts/check.sh on GitHub's runners, in the gate image (scripts/gate/),
-# so a pull request's reviewer reads its verdicts before pulling it.
-# A trial first: each tier's time, disk and verdicts on a standard runner
-# (4 cores, 16 GB), read from its log and target/scoreboard/runs.tsv.
+# so a pull request's reviewer reads its verdicts before pulling it
+# (docs/CHECKS.md, "Pull requests"). Every push to a pull request runs the
+# fast and touched tiers; one ready for review also runs the whole check;
+# one that changes the home page draws it before and after (ui-diff).
+# The report job puts it all in one report, which pr-report.yml posts.
+#
+# A pull request's code runs only here, on GitHub's runners, with a
+# read-only token and no secrets: never on a maintainer's computer.
 name: check
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: ["ci/**"]
+    branches: [main, "ci/**"]
   workflow_dispatch:
     inputs:
-      tiers:
-        description: "Tiers to run, as JSON: any of fast, touched, whole"
-        default: '["fast","touched","whole"]'
+      whole:
+        description: "Run the whole check too"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+# bash -eo pipefail: a step's pipe fails when check.sh does, not as tee does.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-env:
-  # One image per content of scripts/gate/: a change there builds its own.
-  IMAGE: ghcr.io/${{ github.repository_owner }}/svrngs-gate
-
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      head: ${{ steps.plan.outputs.head }}
+      tiers: ${{ steps.plan.outputs.tiers }}
+      ui: ${{ steps.plan.outputs.ui }}
+      image: ${{ steps.plan.outputs.image }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          BEFORE: ${{ github.event.before }}
+          WHOLE: ${{ inputs.whole }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/svrngs-gate:${{ hashFiles('scripts/gate/**') }}
+        run: |
+          head=$(git rev-parse HEAD)
+          # Where the change begins: the pull request's fork point; a push
+          # to main, what it moved from; a branch of ours, its fork from main.
+          case $EVENT in
+            pull_request) base=$(git merge-base "$PR_BASE" "$head") ;;
+            push) [ "${GITHUB_REF}" = refs/heads/main ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && base=$BEFORE || base=$(git merge-base origin/main "$head") ;;
+            *) base=$(git merge-base origin/main "$head") ;;
+          esac
+          [ "$base" != "$head" ] || base=$(git rev-parse "$head~1")
+          tiers='["fast","touched"]'
+          if { [ "$EVENT" = pull_request ] && [ "$DRAFT" != true ]; } || [ "$WHOLE" = true ]; then tiers='["fast","touched","whole"]'; fi
+          # The home page's files, and what its fixture reads (ui-diff/harness.mjs).
+          ui=false
+          git diff --name-only "$base" "$head" | grep -qE '^(crates/svrngs-node/src/home/|crates/svrngs-node/src/(webrtc/direct|room)\.rs$|web/vendor/|web/tests/ui-diff/|docs/brand/favicon\.svg$)' && ui=true
+          printf 'base=%s\nhead=%s\ntiers=%s\nui=%s\nimage=%s\n' "$base" "$head" "$tiers" "$ui" "$IMAGE" | tee -a "$GITHUB_OUTPUT"
+
+  # Published once per content of scripts/gate/, from this repository's own
+  # branches; a fork cannot publish, and its tiers build the image themselves.
   image:
+    needs: plan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
-    outputs:
-      ref: ${{ steps.tag.outputs.ref }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - id: tag
-        run: echo "ref=$IMAGE:${{ hashFiles('scripts/gate/**') }}" >>"$GITHUB_OUTPUT"
-      - name: Build and push the gate image, unless it is there
-        env:
-          REF: ${{ steps.tag.outputs.ref }}
+          ref: ${{ needs.plan.outputs.head }}
+      - env:
+          IMAGE: ${{ needs.plan.outputs.image }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
         run: |
-          echo "$TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          if podman manifest inspect "$REF" >/dev/null 2>&1; then echo "$REF is there"; exit 0; fi
-          df -h / /mnt
-          podman build -t "$REF" -f scripts/gate/Containerfile scripts/gate
-          podman push "$REF"
+          echo "$TOKEN" | podman login ghcr.io -u "$ACTOR" --password-stdin
+          if podman manifest inspect "$IMAGE" >/dev/null 2>&1; then echo "$IMAGE is published"; exit 0; fi
+          podman build -t "$IMAGE" -f scripts/gate/Containerfile scripts/gate
+          podman push "$IMAGE"
 
   check:
-    needs: image
+    needs: [plan, image]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.image.result != 'failure' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    permissions:
-      contents: read
-      packages: read
+    # The whole check took N min on a runner (docs/CHECKS.md, "Pull requests").
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        tier: ${{ fromJSON(github.event.inputs.tiers || '["fast","touched","whole"]') }}
+        tier: ${{ fromJSON(needs.plan.outputs.tiers) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
-      - name: The runner as it is
-        run: |
-          nproc; free -g; df -h / /mnt; podman --version
-          cat /sys/fs/cgroup/user.slice/cgroup.controllers 2>/dev/null || true
-          sysctl kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || true
-      # Rootless podman as README.md runs it, with a user manager of its own
-      # so the container's cgroup holds every controller (delegate.sh;
-      # keeper e2e's CPUQuota= and MemoryMax= are the kernel's cpu and memory).
-      - name: A user manager, its cgroup delegated, and user namespaces
-        run: |
-          sudo mkdir -p /etc/systemd/system/user@.service.d
-          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
-          sudo systemctl daemon-reload
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          sudo loginctl enable-linger "$USER"
-          for _ in $(seq 30); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
-          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
-      # The root disk is small; /mnt is a disk of its own. Podman's storage
-      # and target/ go there.
-      - name: Storage on /mnt
-        run: |
-          sudo mkdir -p /mnt/containers /mnt/target && sudo chown "$USER" /mnt/containers /mnt/target
-          mkdir -p ~/.config/containers
-          printf '[storage]\ndriver = "overlay"\ngraphroot = "/mnt/containers"\n' >~/.config/containers/storage.conf
-          mkdir -p target && sudo mount --bind /mnt/target target
-          podman info --format '{{.Store.GraphRoot}} {{.Host.CgroupManager}} {{.Host.CgroupsVersion}}'
-      - name: Pull the gate image
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ./.github/actions/gate
+        with:
+          image: ${{ needs.plan.outputs.image }}
+      - name: check.sh, the ${{ matrix.tier }} tier
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ${{ matrix.tier }} 2>&1 | tee target/check.log
+      - if: always()
         run: |
-          echo "$TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          time podman pull -q "${{ needs.image.outputs.ref }}"
-          df -h / /mnt
-      - name: check.sh ${{ matrix.tier }}
-        env:
-          REF: ${{ needs.image.outputs.ref }}
-          TIER: ${{ matrix.tier }}
-        run: |
-          case $TIER in
-            fast) args=--fast ;;
-            # A trial: the one-line change docs/CHECKS.md times the tier on.
-            touched) args="--touched --files crates/svrngs-node/src/node.rs" ;;
-            whole) args= ;;
-          esac
-          ( while sleep 300; do echo "disk       $(df -h --output=used,avail /mnt | tail -1) on /mnt; load $(cut -d' ' -f1-3 /proc/loadavg)"; done ) &
-          podman run --rm --init --user 0:0 --userns=keep-id:uid=1000,gid=1000 \
-            --security-opt label=disable --shm-size=2g --pids-limit=-1 \
-            --security-opt unmask=ALL --security-opt seccomp=unconfined \
-            --device /dev/net/tun \
-            --sysctl net.ipv4.ip_local_port_range="49152 65535" \
-            -v "$PWD:/work" \
-            "$REF" bash -c "npm ci --prefix web --no-audit --no-fund || echo 'note       npm ci --prefix web failed'; git submodule update --init && cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml || echo 'note       the cr-sqlite source or its crates did not fetch'; exec scripts/check.sh $args" 2>&1 | tee check.log
-          exit "${PIPESTATUS[0]}"
-      - name: What it took
-        if: always()
-        run: |
-          df -h / /mnt; du -sh /mnt/target /mnt/containers 2>/dev/null || true
-          { echo "## check.sh ${{ matrix.tier }}"; echo '```'; python3 scripts/scoreboard.py 2>&1 | tail -60; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-          cp target/scoreboard/runs.tsv runs.tsv 2>/dev/null || true
+          mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
+          { echo "## check.sh, the ${{ matrix.tier }} tier"; echo '```'; python3 scripts/scoreboard.py 2>&1 | tail -60; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: check-${{ matrix.tier }}
-          path: |
-            check.log
-            runs.tsv
+          name: tier-${{ matrix.tier }}
+          path: target/ci/${{ matrix.tier }}/
           if-no-files-found: warn
+
+  ui-diff:
+    needs: [plan, image]
+    if: ${{ !cancelled() && needs.plan.outputs.ui == 'true' && needs.image.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ./.github/actions/gate
+        with:
+          image: ${{ needs.plan.outputs.image }}
+      - name: The home page, before and after
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: scripts/ci/gate-run.sh "${{ needs.plan.outputs.image }}" scripts/ci/tier.sh ui
+      # Words and screens are readings for the reviewer; a control that lost
+      # its name, or shrank under 24 px, fails (docs/CHECKS.md, "Pull requests").
+      - name: No control lost its name or its size
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          bad = [(s, r) for s in ("house", "large") for r in json.load(open(f"target/ui-diff/{s}/summary.json"))["regressions"]]
+          for s, r in bad: print(f"failed     {s}: {r}")
+          sys.exit(1 if bad else 0)
+          PY
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-diff
+          path: |
+            target/ui-diff/*/summary.*
+            target/ui-diff/*/index.html
+            target/ui-diff/*/before/*.png
+            target/ui-diff/*/after/*.png
+          if-no-files-found: warn
+
+  report:
+    needs: [plan, check, ui-diff]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: ci
+      - name: One report
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          args=()
+          for t in fast touched whole; do [ ! -d "ci/tier-$t" ] || args+=(--tier "$t=ci/tier-$t"); done
+          [ ! -f ci/tier-fast/lean-base.txt ] || args+=(--lean-base ci/tier-fast/lean-base.txt)
+          [ ! -f ci/tier-fast/lean-head.txt ] || args+=(--lean-head ci/tier-fast/lean-head.txt)
+          for s in house large; do [ ! -d "ci/ui-diff/$s" ] || args+=(--renders "ci/ui-diff/$s"); done
+          mkdir -p out
+          python3 scripts/pr_report.py --base "$BASE" --head "$HEAD_SHA" "${args[@]}" >out/report.md
+          cat out/report.md >>"$GITHUB_STEP_SUMMARY"
+          echo "${PR:-}" >out/pr; echo "$HEAD_SHA" >out/head
+          [ ! -d ci/ui-diff ] || cp -r ci/ui-diff out/ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-report
+          path: out/
