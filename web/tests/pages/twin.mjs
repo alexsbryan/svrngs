@@ -225,7 +225,7 @@ export const shown = (el) =>
     .trim();
 
 const EVERY = {
-  'GET /run': { rows: [] },
+  'GET /run': { rows: [], lending: false },
   'GET /join': [],
   // The epoch of the svrngs the page opened under (home.js `opened`).
   'GET /svrngs-session-epoch': 'e1',

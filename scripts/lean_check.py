@@ -1807,12 +1807,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 41,297, cap one past, the same raise. Then Lend from this computer, its
 # route and its rest, and the yes Give's cards wait for: 41,297 -> 41,380,
 # cap one past, the same raise.
+# Lend from this computer's box under "Already running here"
+# (running-here.js `Lending`, LENDS), with no raise: its economizing pass
+# first, ui/view.js `useMachine` making the machine each of its 19 calls
+# wrapped, LEAVE's first state said once (leaving.js `unasked`), and
+# open-link.js `within`, lend.js `served`'s second return and shim.js
+# `wordsIn` folded (-46), then the box (+42). JavaScript 9,636 -> 9,590 ->
+# 9,632, the cap lowered to one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
     ".": 41381,
 
-    "js": 9637,
+    "js": 9633,
 
     "swift": 1,
 }

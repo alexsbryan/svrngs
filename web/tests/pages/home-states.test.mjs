@@ -210,6 +210,7 @@ test('a Stop under Already running here is held while answered, and a refusal is
     alone({
       'GET /run': {
         rows: [{ name: 'coder', port: 8080, text: 'running', presses: [['stop', 'Stop coder']] }],
+        lending: false,
       },
       'POST /run/action': (body) => (posted.push(body), new Promise((give) => (answer = give))),
     }),
@@ -250,7 +251,7 @@ test('a program’s rules are set under its row, and a refusal is said', async (
   const posted = [];
   const at = await page(
     alone({
-      'GET /run': () => ({ rows: [...rows] }),
+      'GET /run': () => ({ rows: [...rows], lending: false }),
       'POST /run/rules': (body) => (posted.push(body), new Promise((give) => (answer = give))),
     }),
   );
@@ -315,4 +316,56 @@ test('a look that cannot be read says why, in the node’s words', async () => {
       ),
     at.text('#running p').join('\n'),
   );
+});
+
+// Lend from this computer is a box under "Already running here", drawn as
+// GET /run's `lending` says, its words tied to it by aria-describedby. A
+// tick posts `true`, an untick `false`; while one is answered the box is
+// said busy and a second tick posts nothing; a refusal is said beside it in
+// the node's words and the box put back as it was. Planted, each watched
+// failing: running-here.js LENDS `refused` keeping `on` as ticked; its
+// `turn` taken while a turn is answered.
+test('Lend from this computer is drawn from GET /run, posts its tick, and a refusal puts it back', async () => {
+  const why =
+    'Lending from this computer was not turned off: svrngs could not write custody/lending. Check that svrngs can write to its own folder, then try again.';
+  const lending = [false];
+  const answers = [];
+  const posted = [];
+  const at = await page(
+    house({
+      'GET /run': () => ({ rows: [], lending: lending[0] }),
+      'POST /run/lending': (body) => (posted.push(body), new Promise((give) => answers.push(give))),
+    }),
+  );
+  const box = () => at.all('#lending input[type=checkbox]')[0];
+  assert.deepEqual(at.text('#lending label'), ['Lend from this computer']);
+  assert.equal(box().checked, false, 'off, as GET /run said');
+  assert.equal(box().attributes['aria-describedby'], 'lending-does');
+  assert.deepEqual(at.text('#lending-does'), [
+    'Your groups can keep their apps running on this computer. Each app asks you before it starts.',
+  ]);
+  await at.tick('#lending input');
+  assert.deepEqual(posted, [true]);
+  assert.equal(box().checked, true);
+  assert.equal(box().attributes['aria-disabled'], 'true', 'held while it is answered');
+  await at.tick('#lending input');
+  assert.deepEqual(posted, [true], 'no second post while one is answered');
+  lending[0] = true;
+  answers.shift()(null);
+  await at.settle();
+  assert.equal(box().checked, true, 'on, as GET /run now says');
+  assert.equal(box().attributes['aria-disabled'], 'false');
+  await at.tick('#lending input');
+  assert.deepEqual(posted, [true, false]);
+  answers.shift()({ status: 500, body: { error: why, kind: 'fault' } });
+  await at.settle();
+  assert.deepEqual(at.text('#lending [role=status]'), [why]);
+  assert.equal(box().checked, true, 'put back as it was');
+});
+
+// A computer that lends already draws its box ticked. Planted, watched
+// failing: running-here.js `Lending` without its `read` of `on`.
+test('a computer that lends draws Lend from this computer ticked', async () => {
+  const at = await page(house({ 'GET /run': { rows: [], lending: true } }));
+  assert.equal(at.all('#lending input[type=checkbox]')[0].checked, true);
 });

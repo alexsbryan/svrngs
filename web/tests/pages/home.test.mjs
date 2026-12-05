@@ -644,6 +644,7 @@ test('home can stop a managed app without a group', async () => {
       rows: [
         { name: 'coder', port: 8101, text: 'Run by svrngs', presses: [['stop', 'Stop coder']] },
       ],
+      lending: false,
     },
   });
   assert.deepEqual(page.text('#runs p button'), ['Stop coder']);
