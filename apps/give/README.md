@@ -145,6 +145,13 @@ become healthy, or stops within a minute, their computer stops it and
 says so. The page then offers the copy before it. A copy that didn't
 start is never tried again unless a person chooses it.
 
+**Back after a restart.** When `give keep` starts again, or the computer
+comes back after losing power, and the record still names it for an app,
+it starts the app from its own data on the port it lent it from, so the
+lend stands as it was. If something else holds that port now, it starts
+the app on another port and moves its own lend there. It never takes a
+name lent from anywhere else, such as one you share yourself.
+
 **Start instead.** When a computer that kept an app comes back after
 another took it over, it starts nothing and lends nothing: svrngs keeps a
 lend across its own restart, so Give unlends the app there first. It

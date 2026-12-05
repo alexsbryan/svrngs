@@ -721,9 +721,10 @@ pub fn stamp() -> u128 {
     NEXT.fetch_add(1, Ordering::SeqCst) as u128
 }
 
-/// The port every test's app is said to listen on: nothing listens.
-pub fn port(_: give::card::Transport) -> std::io::Result<u16> {
-    Ok(40000)
+/// The port every test's app is said to listen on, the one it was lent
+/// from being free still: nothing listens.
+pub fn port(_: give::card::Transport, held: Option<u16>) -> std::io::Result<u16> {
+    Ok(held.unwrap_or(40000))
 }
 
 /// What give traced at debug while `f` ran, on this thread.

@@ -23,6 +23,10 @@
 //!   offers the copy before it. It never tries that copy again on its own;
 //! - back after the fold named another computer, it copies the state it
 //!   had (`had/`) before anything replaces it;
+//! - started again over the state it holds for an app it keeps, after a
+//!   crash or a boot, it runs the app on the port it lent it from, so
+//!   svrngs's lend, which outlives both, stands; that port taken, it moves
+//!   only its own lend to another ([`port`], [`Svrngs::share`]);
 //! - asked by its person to stop an app it keeps
 //!   (docs/APP_ACCESS_AND_STOP.md B), it says it began, unlends the app,
 //!   stops it, copies its stopped state apart under `stopped/`, which
@@ -49,7 +53,7 @@ use std::time::Duration;
 use give_fold::{Keeping, Kept};
 use serde_json::{Value, json};
 
-use crate::card::Card;
+use crate::card::{Card, Transport};
 use crate::lend::Svrngs;
 use crate::podman::Podman;
 use crate::record::{Group, Heard, Record};
@@ -93,13 +97,14 @@ pub struct Running {
 }
 
 /// The state an app's volumes hold on this computer: the keeping it was
-/// kept by, in which group, and whether it is in the group's folder as it
-/// is, from a clean stop.
+/// kept by, in which group, whether it is in the group's folder as it is,
+/// from a clean stop, and the port this computer lent it from, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub group: String,
     pub act: String,
     pub copied: bool,
+    pub at: Option<u16>,
 }
 
 /// One thing to do.
@@ -400,9 +405,9 @@ pub struct Keeper {
     /// The failure last said of each stop, by its act, so a stop tried
     /// again says one only when it changes.
     said_stop: BTreeMap<String, String>,
-    /// Where a started app's door listens: a port free on this computer's
-    /// loopback for the door's transport, or a test's.
-    pub port: fn(crate::card::Transport) -> std::io::Result<u16>,
+    /// Where a started app's door listens, given the port it was lent from,
+    /// if any: [`port`], or a test's.
+    pub port: fn(Transport, Option<u16>) -> std::io::Result<u16>,
     /// What a snapshot is named by: [`crate::runtime::stamp`], or a test's.
     pub stamp: fn() -> u128,
 }
@@ -422,7 +427,7 @@ impl Keeper {
             folders: BTreeMap::new(),
             told: Default::default(),
             said_stop: BTreeMap::new(),
-            port: crate::check::free_port,
+            port,
             stamp: crate::runtime::stamp,
         }
     }
@@ -656,7 +661,9 @@ impl Keeper {
         }
         let folder = self.folder(group)?;
         let held = self.held_at(app);
-        let holds = read_held(&held).is_some_and(|h| h.act == k.act);
+        // This keeping's state held here: a restart, its lend made from `own`.
+        let had = read_held(&held).filter(|h| h.act == k.act);
+        let (holds, own) = (had.is_some(), had.and_then(|h| h.at));
         // A move or a takeover names its copy's sum: start only from exactly that.
         if let (Some(from), Some(sum), false) = (&k.from, &k.sum, holds) {
             let here = crate::runtime::sum(&folder.join(from)).ok();
@@ -685,7 +692,8 @@ impl Keeper {
             (Some(from), false) => run.restore(&folder.join(from))?,
             (None, false) => run.remove()?,
         }
-        let at = (self.port)(card.door.protocol.transport()).map_err(|e| file(Path::new("127.0.0.1:0"), e))?;
+        let at = (self.port)(card.door.protocol.transport(), own).map_err(|e| file(Path::new("127.0.0.1:0"), e))?;
+        tracing::debug!(app, at, ?own, "keep: the port it was lent from, if free still");
         run.start(at, &Agreed::to(&card.asks))?;
         let lent = match run.wait_healthy() {
             Err(why @ (RunError::Exited { .. } | RunError::Unhealthy { .. })) if k.from.is_some() && !holds => {
@@ -693,12 +701,12 @@ impl Keeper {
             }
             healthy => healthy.map_err(StartError::from),
         };
-        let lent = lent.and_then(|()| Ok(self.svrngs.share(at, app, card.door.protocol, group)?));
+        let lent = lent.and_then(|()| Ok(self.svrngs.share(at, app, card.door.protocol, group, own)?));
         if let Err(why) = lent {
             let _ = run.stop();
             return Err(why);
         }
-        write_held(&held, group, &k.act, false)?;
+        write_held(&held, group, &k.act, false, Some(at))?;
         tracing::debug!(app, group, me, at, act = k.act, "keep: kept, and lent");
         Ok(Running {
             group: group.into(),
@@ -799,8 +807,9 @@ impl Keeper {
     /// sum. Stopped before it is copied, as a stop with a copy is (`halt`),
     /// so what the app writes up to its stop is in the copy the next keeper
     /// starts from. A step before the move is written that fails is said,
-    /// the app started again here from its own volumes if it was stopped,
-    /// and lent again, and the move tried again after [`RETRY`]. A write
+    /// the app started again here as a restart starts it (`start`): from
+    /// its own volumes, on the port it was lent from, and lent again. The
+    /// move is tried again after [`RETRY`]. A write
     /// of the move that fails may have reached the record all the same, its
     /// answer lost: the record's fold says whether this computer keeps it
     /// still, and only then is it started again here. Its last copy is
@@ -810,28 +819,30 @@ impl Keeper {
         let Some((yes, r)) = k.offer.clone().zip(self.running.get(app).cloned()) else {
             return tracing::debug!(app, "keep: no yes, or not kept here, so not moved");
         };
-        let failed = |keeper: &mut Keeper, stopped: bool, why: String| {
+        let failed = |keeper: &mut Keeper, why: String| {
             tracing::debug!(
                 app,
                 offer = yes.act,
-                stopped,
                 why,
                 "keep: the move failed, so it waits to be tried again"
             );
             eprintln!("give: {app} did not move to {}’s computer: {why}", yes.person);
             keeper.failed.insert(app.into(), (yes.act.clone(), now));
-            if let Err(why) = keeper.again(app, &r, stopped) {
-                // Not running here, its act still held: the next round
-                // starts it again from its own volumes (`start`, `holds`).
-                eprintln!("give: {app} could not be started and lent again here: {why}");
-                keeper.running.remove(app);
+            // Its act still held here: started again as a restart starts it.
+            match keeper.start(me, &r.group, app, k, now) {
+                Ok(again) => drop(keeper.running.insert(app.into(), again)),
+                Err(why) => {
+                    // Not running here: the next round starts it again.
+                    eprintln!("give: {app} could not be started and lent again here: {why}");
+                    keeper.running.remove(app);
+                }
             }
         };
         if let Err(why) = self.svrngs.unshare(app) {
-            return failed(self, false, format!("it could not be unlent: {why}"));
+            return failed(self, format!("it could not be unlent: {why}"));
         }
         if let Err(why) = self.run(app).and_then(|run| Ok(run.stop()?)) {
-            return failed(self, true, format!("it could not be stopped: {why}"));
+            return failed(self, format!("it could not be stopped: {why}"));
         }
         let last = self.snapshot(me, &r.group, app, false).and_then(|dir| {
             prune(dir.parent().unwrap_or(&dir), KEEP);
@@ -839,11 +850,11 @@ impl Keeper {
         });
         let (from, sum) = match last {
             Ok(last) => last,
-            Err(why) => return failed(self, true, format!("its last copy was not taken: {why}")),
+            Err(why) => return failed(self, format!("its last copy was not taken: {why}")),
         };
         let held = self.held_at(app);
-        if let Err(why) = write_held(&held, &r.group, &k.act, true) {
-            return failed(self, true, format!("its last copy was not written down here: {why}"));
+        if let Err(why) = write_held(&held, &r.group, &k.act, true, Some(r.at)) {
+            return failed(self, format!("its last copy was not written down here: {why}"));
         }
         let moved = json!({ "kind": "moved", "app": app, "card": k.card, "over": k.act, "from": from, "sum": sum });
         if let Err(why) = self.record.write(&r.group, moved) {
@@ -851,7 +862,7 @@ impl Keeper {
             let stays = acts.map(|acts| give_fold::fold(&acts).apps.get(app).is_some_and(|now| now.act == k.act));
             tracing::debug!(app, %why, ?stays, "keep: the move's write failed: whether this computer keeps it still");
             match stays {
-                Ok(true) => return failed(self, true, format!("the move was not written: {why}")),
+                Ok(true) => return failed(self, format!("the move was not written: {why}")),
                 Ok(false) => tracing::debug!(app, "keep: the move was written, its answer lost"),
                 Err(read) => {
                     // Stopped and unlent: the next round's fold starts it
@@ -874,25 +885,6 @@ impl Keeper {
             Ok(()) => println!("Moved {app} to {}’s computer, from its last copy.", yes.person),
             Err(why) => eprintln!("give: {app} moved: {why}"),
         }
-    }
-
-    /// `app`, kept by `r`, lent again after a move that failed: first, if
-    /// the move stopped it, started again from its own volumes on its own
-    /// port, and healthy, since nothing is lent from a start that is not.
-    fn again(&self, app: &str, r: &Running, stopped: bool) -> Result<(), StartError> {
-        let (card, run) = (self.card(app)?, self.run(app)?);
-        if stopped {
-            write_held(&self.held_at(app), &r.group, &r.act, false)?;
-            run.stop()?;
-            run.start(r.at, &Agreed::to(&card.asks))?;
-            run.wait_healthy()?;
-            tracing::debug!(
-                app,
-                at = r.at,
-                "keep: started again from its own volumes, as the move failed"
-            );
-        }
-        Ok(self.svrngs.share(r.at, app, card.door.protocol, &r.group)?)
     }
 
     /// Carry out the stop its person asked of `app`, kept by `k` in `group`
@@ -982,7 +974,7 @@ impl Keeper {
             );
         }
         tracing::debug!(app, from, sum, "keep: stopped with a copy, and said");
-        if let Err(why) = write_held(&self.held_at(app), group, &k.act, true).and_then(|()| remove(&at)) {
+        if let Err(why) = write_held(&self.held_at(app), group, &k.act, true, None).and_then(|()| remove(&at)) {
             eprintln!("give: {why}");
         }
         println!("Stopped {app} for the group; its last copy is kept in the group's folder.");
@@ -1065,7 +1057,7 @@ impl Keeper {
         let held = self.held_at(app);
         let wrote = match (copy, &copied, self.running.remove(app)) {
             (Some(As::Had), Some(Ok(())), _) | (None, _, _) => remove(&held),
-            (Some(As::Kept), Some(Ok(())), Some(r)) => write_held(&held, &r.group, &r.act, true),
+            (Some(As::Kept), Some(Ok(())), Some(r)) => write_held(&held, &r.group, &r.act, true, Some(r.at)),
             _ => Ok(()),
         };
         if let Err(why) = wrote {
@@ -1093,8 +1085,10 @@ enum As {
 }
 
 /// The state written down at `path`: its keeping's act, which names it
-/// in any group, its group, and `copied` once a clean stop copied it. A
-/// file give-app-keep's program wrote holds the act alone.
+/// in any group, its group, `copied` once a clean stop copied it, and the
+/// port it was lent from, each on a line of its own, a line left empty
+/// for one that is not. A file give-app-keep's program wrote holds the act
+/// alone; one from before ports were written down, no port.
 fn read_held(path: &Path) -> Option<Held> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut lines = text.lines();
@@ -1103,12 +1097,24 @@ fn read_held(path: &Path) -> Option<Held> {
         group,
         act,
         copied: lines.next() == Some("copied"),
+        at: lines.next().and_then(|at| at.parse().ok()),
     })
 }
 
-fn write_held(path: &Path, group: &str, act: &str, copied: bool) -> Result<(), StartError> {
-    let copied = if copied { "copied\n" } else { "" };
-    write(path, &format!("{act}\n{group}\n{copied}"))
+fn write_held(path: &Path, group: &str, act: &str, copied: bool, at: Option<u16>) -> Result<(), StartError> {
+    let (copied, at) = (if copied { "copied" } else { "" }, at.map(|at| at.to_string()));
+    write(path, &format!("{act}\n{group}\n{copied}\n{}\n", at.unwrap_or_default()))
+}
+
+/// Where a started app's door listens on this computer's loopback: `held`,
+/// the port it was lent from, if it is free still, so svrngs's lend from
+/// it stands as it was; else a free one.
+pub fn port(transport: Transport, held: Option<u16>) -> std::io::Result<u16> {
+    let free = |p: &u16| match transport {
+        Transport::Tcp => std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok(),
+        Transport::Udp => std::net::UdpSocket::bind(("127.0.0.1", *p)).is_ok(),
+    };
+    held.filter(free).map_or_else(|| crate::check::free_port(transport), Ok)
 }
 
 /// A stop written down at `path`: its act, and the copy taken of it once

@@ -274,6 +274,7 @@ fn held(group: &str, act: &str, copied: bool) -> BTreeMap<String, Held> {
         group: group.into(),
         act: act.into(),
         copied,
+        at: None,
     };
     BTreeMap::from([("mine".to_string(), h)])
 }

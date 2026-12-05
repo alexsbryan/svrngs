@@ -93,8 +93,12 @@ impl Svrngs {
 
     /// Lend what listens on this computer's `port` as `name` to `group`, by
     /// its id, the one group that keeps it: a page for an HTTP door, a port
-    /// as it is for a TCP or UDP one.
-    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str) -> Result<(), LendError> {
+    /// as it is for a TCP or UDP one. `own` is the port Give's own record
+    /// says it lent `name` from: svrngs refusing the name as lent from that
+    /// port, which svrngs names (crates/svrngs-node/src/share.rs `Taken`),
+    /// it is Give's own lend, and alone is moved here with `--replace`. A
+    /// name lent from anywhere else stays refused: it may be the person's.
+    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str, own: Option<u16>) -> Result<(), LendError> {
         let port = port.to_string();
         let mut args = vec![
             "share",
@@ -106,12 +110,23 @@ impl Svrngs {
             "--group",
             group,
         ];
-        match door {
-            Protocol::Http => {}
-            Protocol::Tcp => args.push("--tcp"),
-            Protocol::Udp => args.push("--udp"),
+        let (kind, flag) = match door {
+            Protocol::Http => ("", None),
+            Protocol::Tcp => ("TCP ", Some("--tcp")),
+            Protocol::Udp => ("UDP ", Some("--udp")),
+        };
+        args.extend(flag);
+        let lent = self.run(&args);
+        let Err(LendError::Failed { code: 1, said, .. }) = &lent else {
+            return lent.map(drop);
+        };
+        let mine = own.is_some_and(|p| said.contains(&format!("{name} is already shared from {kind}port {p}: ")));
+        tracing::debug!(name, ?own, mine, "svrngs: refused; moved only from where Give lent it");
+        if mine {
+            args.push("--replace");
+            return self.run(&args).map(drop);
         }
-        self.run(&args).map(drop)
+        lent.map(drop)
     }
 
     /// Stop lending `name`.
