@@ -145,7 +145,8 @@ async fn newcomer(engine: Engine) {
         &mut browsers,
         "bo",
         json!([
-            { "goto": bo.home_page() },
+            // The board's row is in the group's index, on its page.
+            { "goto": bo.group_page(&group) },
             { "see": field },
             { "fill": field, "value": wanted.to_string() },
             { "shot": "port-typed", "say": format!("Ana lends the house her game’s port. Bo’s game expects port {wanted}, so he types it in Local port before pressing Play."), "at": field },

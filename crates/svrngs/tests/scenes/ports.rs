@@ -77,13 +77,14 @@ pub(crate) async fn lends(scene: &Scene, who: &Person, port: u16, how: &str, nam
 
 /// `who` presses Play on `name`'s row of their home page: the address its
 /// row says to connect to, which the page copied.
-async fn plays(engine: Engine, who: &Person, name: &str) -> SocketAddr {
+async fn plays(engine: Engine, who: &Person, group: &str, name: &str) -> SocketAddr {
     let press = json!([
         format!("#home .index li:has-text('{name}') button:has-text('Play')"),
         null,
         true
     ]);
-    let args = json!({ "ask": who.home_page(), "all": "#home .index li", "do": [press] });
+    // The row is in the group's index, on its page (grouped.js `GroupPlaces`).
+    let args = json!({ "ask": who.group_page(group), "all": "#home .index li", "do": [press] });
     let seen = sees(engine, "home.mjs", args).await;
     eprintln!("{}'s home page, Play on {name}: {seen:#}", who.name);
     let after = seen["after"][0].to_string();
@@ -161,7 +162,7 @@ async fn ports(engine: Engine) {
 
     // Bo presses Play on Ana's walkie, and a program on his computer is
     // answered by hers, by UDP.
-    let walkie = plays(engine, &bo, "walkie").await;
+    let walkie = plays(engine, &bo, &group, "walkie").await;
     let said = b"over, by UDP";
     let Some(heard) = udp_asks(walkie, said).await else {
         let log = bo.log();
@@ -174,7 +175,7 @@ async fn ports(engine: Engine) {
 
     // Ana presses Play on Bo's board, and a program on her computer is
     // answered by his, by TCP.
-    let board = plays(engine, &ana, "board").await;
+    let board = plays(engine, &ana, &group, "board").await;
     let said = b"pinned, by TCP";
     let Some(heard) = tcp_asks(board, said).await else {
         let log = ana.log();
@@ -184,9 +185,11 @@ async fn ports(engine: Engine) {
     };
     assert_eq!(heard, said, "Bo's board answers Ana's program");
 
-    // Bo's "What can act for you" names Ana's walkie; its Stop closes it.
+    // Bo's "What can act for you", on This computer, names Ana's walkie;
+    // its Stop closes it.
     let stop = json!(["#acts button:has-text('Stop')"]);
-    let args = json!({ "ask": bo.home_page(), "all": "#acts p", "do": [stop], "unfold": true });
+    let computer = format!("{}?view=computer", bo.home_page());
+    let args = json!({ "ask": computer, "all": "#acts p", "do": [stop], "unfold": true });
     let seen: Value = sees(engine, "home.mjs", args).await;
     eprintln!("Bo's home page, Stop: {seen:#}");
     let line = "Ana’s walkie Exposed";

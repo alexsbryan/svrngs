@@ -472,7 +472,8 @@ async fn stranger(c: &mut Cast) {
         &mut c.browsers,
         "kim",
         json!([
-            { "goto": c.kim.home_page() },
+            // Where a link is pasted, as Mei pastes Film Club's below.
+            { "goto": format!("{}?view=join", c.kim.home_page()) },
             { "see": "input[name=link]" },
         ]),
     )

@@ -452,6 +452,18 @@ export async function arrived(page, timeout = HANG_GUARD_MS) {
   await page.waitForURL((u) => u.pathname !== '/svrngs-open', { timeout });
   return landed.get(page) ?? null;
 }
+// The home page's one group opened by its card, as a person presses it:
+// the overview shows each group as a card, and a group's things, its
+// lends' links and its apps' Open buttons, are on its own page (grouped.js
+// `GroupLinks`, `address`). For a driver handed an opened home page whose
+// person is in one group; with more, which to open is the driver's to say.
+export async function openGroup(page, timeout = HANG_GUARD_MS) {
+  const cards = page.locator('.group-list a');
+  await cards.first().waitFor({ timeout });
+  if ((await cards.count()) !== 1) throw new Error(`openGroup: ${await cards.count()} groups`);
+  await cards.click();
+  await page.waitForURL((u) => u.searchParams.has('group'), { timeout });
+}
 // Each page's last response to a navigation of its own tab, a redirect's
 // included, kept as it comes.
 const landed = new WeakMap();

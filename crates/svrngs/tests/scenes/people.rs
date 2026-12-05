@@ -441,6 +441,13 @@ impl Person {
         format!("http://{}/", self.page)
     }
 
+    /// The page of the group `id` on the home page, where its things, its
+    /// people, its shelf and leaving it are (grouped.js `address`): the
+    /// overview at [`Person::home_page`] shows each group as a card alone.
+    pub fn group_page(&self, id: &str) -> String {
+        format!("http://{}/?group={id}", self.page)
+    }
+
     /// Its svrngs stopped, and gone once this returns.
     pub async fn stop(mut self) {
         let _ = self.running.kill().await;
