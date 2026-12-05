@@ -9,11 +9,12 @@
 //! record's order, as `GET /svrngs/acts` gives them to the page and the
 //! keeper program reads them from `/v1/rail/log`:
 //!
-//! - `ready {cannot?, stops?}`: the computer that wrote it can keep apps
-//!   (it has Podman and the keeper program). Any computer of any member may
-//!   say it (who may keep is the operator's to answer, CHARTER; any member
-//!   until then). Its latest says whether its program stops an app with a
-//!   copy (`stops`), which a program from before that never says.
+//! - `ready {cannot?, stops?, rules?}`: the computer that wrote it can keep
+//!   apps (it has Podman and the keeper program). Any computer of any
+//!   member may say it (who may keep is the operator's to answer, CHARTER;
+//!   any member until then). Its latest says whether its program stops an
+//!   app with a copy (`stops`), and the rules its fold reads by
+//!   ([`RULES`]), which a program from before either never says.
 //! - `started {app, card, agreed?}`: the writer's computer keeps an app
 //!   nobody keeps, from fresh state.
 //! - `moved {app, card, over, from, sum}`: the computer that keeps it, on
@@ -23,13 +24,22 @@
 //! - `taken {app, card, over, from, sum, agreed?}`: the writer's computer
 //!   keeps it from the copy `from`, once its copy there sums to `sum`: the
 //!   keeper gone, a copy that did not start, or a copy as a computer had it
-//!   started instead. It is a person's yes, as every takeover is.
+//!   started instead. It is a person's yes, as every takeover is. Once
+//!   the record reads by [`RULES`] 1 (below), `from` is a copy the fold
+//!   lists for the app: standing, as a computer had it, or its last as it
+//!   stopped.
 //! - `copied {app, card, over, from, sum}`: the writer's computer took a
 //!   copy of the app's state, kept by the act `over`, into the group's
 //!   folder at `from`. Over the keeping that stands, it is the keeper's own
 //!   copy, and its answer that it is still there; over any other, it is the
 //!   state a computer had after another took the app over, kept apart as
-//!   that computer had it (`had`), never merged (GIVE.md §3 scene 5).
+//!   that computer had it (`had`), never merged (GIVE.md §3 scene 5), and
+//!   only from the computer that kept it by `over`, once every computer
+//!   that can keep has said its program reads by that rule (`ready`'s
+//!   `rules`): a program from before it folds such a copy as standing, and
+//!   a takeover from it, so until then the fold reads it as it did, and
+//!   every keeper program reads the group's record alike. From there on
+//!   the record reads by it: no later `ready` turns it off.
 //! - `failed {app, over}`: the computer that keeps it says the copy it
 //!   started from did not start, so the copy before it is offered.
 //! - `offered {app, over, to}`: the person whose computer keeps it offers
@@ -88,6 +98,12 @@ pub const KEEP: usize = 3;
 /// or a copy slow to write; three is fifteen minutes of a group's game
 /// gone, and still short of a person giving up on it (GIVE.md §3 scene 4).
 pub const GONE: u64 = 3 * EVERY;
+
+/// The rules this fold reads by, which a keeper program says in its
+/// `ready`: 1, a copy as a computer had it only from the computer that
+/// kept it so, and a takeover only from a copy listed (`copied`, `taken`,
+/// above).
+pub const RULES: u64 = 1;
 
 /// How an app came to its keeper.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,6 +314,9 @@ pub struct Computer {
     /// copy: a program from before that cannot carry out a stop, so none
     /// is asked of it, and it starts no stopped app again.
     pub stops: bool,
+    /// The [`RULES`] its latest `ready` says its program folds by; none
+    /// said, 0.
+    pub rules: u64,
 }
 
 /// Why an act counts nowhere.
@@ -313,7 +332,7 @@ pub enum Refusal {
     },
     Missing {
         field: &'static str,
-        kind: &'static str,
+        kind: String,
     },
     /// The writer, or the computer a move names, never said it can keep.
     CannotKeep {
@@ -386,6 +405,17 @@ pub enum Refusal {
     UnknownStep {
         step: String,
     },
+    /// A copy as a computer had it, from a computer that never kept the
+    /// app by the act it names.
+    NeverKept {
+        writer: String,
+        over: String,
+    },
+    /// A takeover from a copy the fold lists nowhere for the app: none
+    /// standing, none as a computer had it.
+    Unlisted {
+        from: String,
+    },
 }
 
 /// An act the fold refused, and why.
@@ -421,6 +451,8 @@ impl Refused {
             Refusal::OldProgram { .. } => "old_program",
             Refusal::NotThatStop { .. } => "not_that_stop",
             Refusal::UnknownStep { .. } => "unknown_step",
+            Refusal::NeverKept { .. } => "never_kept",
+            Refusal::Unlisted { .. } => "unlisted",
         }
     }
 }
@@ -448,12 +480,10 @@ impl std::fmt::Display for Refused {
                 f,
                 "{act} of {app} was written by {writer}, and {keeper} keeps it: only the computer that keeps an app moves it, copies it, or says it did not start"
             ),
-            Refusal::NotYours { writer, keeper } => {
-                write!(
-                    f,
-                    "{writer} offered {app}, which {keeper}’s computer keeps: only {keeper} offers it"
-                )
-            }
+            Refusal::NotYours { writer, keeper } => write!(
+                f,
+                "{writer} offered {app}, which {keeper}’s computer keeps: only {keeper} offers it"
+            ),
             Refusal::KeptThere { computer } => write!(f, "{act} offers {app} to {computer}, which keeps it"),
             Refusal::Moving { offer } => write!(f, "{app} is moving already: {offer} was said yes to"),
             Refusal::NotOffered { answers, waiting } => {
@@ -496,6 +526,11 @@ impl std::fmt::Display for Refused {
                 )
             }
             Refusal::UnknownStep { step } => write!(f, "{act} names the step {step}, which a stop has not"),
+            Refusal::NeverKept { writer, over } => write!(
+                f,
+                "{act} is a copy of {app} as {writer} had it, and {writer} never kept it by {over}: only the computer that kept it so copies it as it had it"
+            ),
+            Refusal::Unlisted { from } => write!(f, "{act} takes {app} over from {from}, a copy of it listed nowhere"),
         }
     }
 }
@@ -509,6 +544,11 @@ pub struct Kept {
     /// Each app's copies, in the record's order.
     pub copies: BTreeMap<String, Vec<Copy>>,
     pub refused: Vec<Refused>,
+    /// Every keeping that stood, by its app and act: the computer it named.
+    keepers: BTreeMap<(String, String), String>,
+    /// The [`RULES`] the record reads by: the most that every computer
+    /// that can keep said at once, at a `ready`, so far.
+    rules: u64,
 }
 
 /// Give's acts, in the record's order, folded.
@@ -528,66 +568,57 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
     let act = text(&op["id"]).unwrap_or_default();
     let payload = &op["payload"];
     let app = text(&payload["app"]);
-    let refuse = |refusal| Refused {
+    let bare = |refusal| Refused {
         act: act.clone(),
-        app: app.clone(),
+        app: None,
         refusal,
     };
+    let refuse = |refusal| Refused {
+        app: app.clone(),
+        ..bare(refusal)
+    };
     if op["voided"] == true {
-        return Err(Refused {
-            app: None,
-            ..refuse(Refusal::Voided)
-        });
+        return Err(bare(Refusal::Voided));
     }
     if let Some(corrects) = text(&op["corrects"]) {
-        return Err(Refused {
-            app: None,
-            ..refuse(Refusal::Correction { corrects })
-        });
+        return Err(bare(Refusal::Correction { corrects }));
     }
     let (writer, kind) = (text(&op["actor"]).unwrap_or_default(), payload["kind"].as_str());
+    let at = op["ts_unix"].as_i64().unwrap_or_default();
+    let person = (
+        text(&op["person"]).unwrap_or_default(),
+        text(&op["person_key"]).unwrap_or_default(),
+    );
     let (how, kind) = match kind {
         Some("ready") => {
-            let stops = payload["stops"] == true;
+            let (stops, rules) = (payload["stops"] == true, payload["rules"].as_u64().unwrap_or_default());
+            let (person, person_key) = person;
             let computer = Computer {
-                person: text(&op["person"]).unwrap_or_default(),
-                person_key: text(&op["person_key"]).unwrap_or_default(),
-                since: op["ts_unix"].as_i64().unwrap_or_default(),
+                person,
+                person_key,
+                since: at,
                 stops,
+                rules,
             };
             // The first says since when; the latest, what its program does.
             (kept.can_keep.entry(writer))
-                .and_modify(|c| c.stops = stops)
+                .and_modify(|c| (c.stops, c.rules) = (stops, rules))
                 .or_insert(computer);
+            let least = kept.can_keep.values().map(|c| c.rules).min().unwrap_or_default();
+            kept.rules = kept.rules.max(least);
             return Ok(());
         }
         Some("stop_asked") => {
-            let person = (
-                text(&op["person"]).unwrap_or_default(),
-                text(&op["person_key"]).unwrap_or_default(),
-            );
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return stop_asked(kept, (&act, at), payload, person).map_err(refuse);
         }
         Some(kind @ ("stop_begun" | "stop_failed" | "stopped")) => {
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return stop_said(kept, (&act, kind, at), payload, writer).map_err(refuse);
         }
         Some(kind @ ("offered" | "accepted" | "declined")) => {
-            let missing = Refusal::Missing {
-                field: "app",
-                kind: own(kind),
-            };
-            let app = text(&payload["app"]).ok_or_else(|| refuse(missing))?;
-            let person = (
-                text(&op["person"]).unwrap_or_default(),
-                text(&op["person_key"]).unwrap_or_default(),
-            );
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
+            let app = need(payload, "app", kind).map_err(refuse)?;
             return offer(kept, (&act, kind, at), (&app, payload), person).map_err(refuse);
         }
         Some(kind @ ("copied" | "failed")) => {
-            let at = op["ts_unix"].as_i64().unwrap_or_default();
             return copied(kept, (&act, kind, at), payload, writer).map_err(refuse);
         }
         Some("started") => (How::Started, "started"),
@@ -595,23 +626,16 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         Some("taken") => (How::Taken, "taken"),
         other => {
             let kind = other.unwrap_or_default().to_string();
-            return Err(Refused {
-                app: None,
-                ..refuse(Refusal::NotGives { kind })
-            });
+            return Err(bare(Refusal::NotGives { kind }));
         }
     };
-    let needs = |field: &'static str| text(&payload[field]).ok_or_else(|| refuse(Refusal::Missing { field, kind }));
+    let needs = |field| need(payload, field, kind).map_err(refuse);
     let app = needs("app")?;
     let card = needs("card")?;
     let over = text(&payload["over"]);
-    let from = match how {
-        How::Started => None,
-        How::Moved | How::Taken => Some(needs("from")?),
-    };
-    let sum = match how {
-        How::Moved | How::Taken => Some(needs("sum")?),
-        How::Started => None,
+    let (from, sum) = match how {
+        How::Started => (None, None),
+        How::Moved | How::Taken => (Some(needs("from")?), Some(needs("sum")?)),
     };
     let now = kept.apps.get(&app);
     if now.map(|k| &k.act) != over.as_ref() {
@@ -621,10 +645,10 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
     // A stopped app starts again only by a take from its last copy, on a
     // computer whose program says it stops apps; nothing follows a stop
     // pending but its computer's word on it.
+    let named = |c: &&Copy| (from.as_ref(), sum.as_ref(), &card) == (Some(&c.from), Some(&c.sum), &c.card);
     match now.map(|k| &k.state) {
         Some(State::Stopped(_, copy)) if how == How::Taken => {
-            let same = (from.as_ref(), sum.as_ref(), &card) == (Some(&copy.from), Some(&copy.sum), &copy.card);
-            if !same {
+            if !named(&copy) {
                 return Err(refuse(Refusal::NotTheCopy { copy: copy.act.clone() }));
             }
             if kept.can_keep.get(&writer).is_some_and(|c| !c.stops) {
@@ -638,6 +662,12 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         }
         None => {}
     }
+    // Once the record reads by RULES 1, a takeover starts from a copy the fold lists.
+    if how == How::Taken && kept.rules >= 1 && !kept.standing(&app).iter().chain(&kept.had(&app)).any(named) {
+        return Err(refuse(Refusal::Unlisted {
+            from: from.clone().unwrap_or_default(),
+        }));
+    }
     let (mut to, mut agreed) = (writer.clone(), payload["agreed"] == true);
     if let (How::Moved, Some(now)) = (how, now) {
         if now.keeper != writer {
@@ -650,7 +680,6 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         (to, agreed) = (yes.to.clone(), yes.agreed);
     }
     let computer = (kept.can_keep.get(&to)).ok_or_else(|| refuse(Refusal::CannotKeep { computer: to.clone() }))?;
-    let since = op["ts_unix"].as_i64().unwrap_or_default();
     if let (How::Moved, Some(now)) = (how, now) {
         // The keeper's last copy, which the next keeper starts from.
         let copy = Copy {
@@ -661,7 +690,7 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
             from: from.clone().unwrap_or_default(),
             sum: sum.clone().unwrap_or_default(),
             card: card.clone(),
-            since,
+            since: at,
             had: false,
             failed: false,
         };
@@ -677,12 +706,14 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
         sum,
         card,
         agreed,
-        since,
+        since: at,
         offer: None,
-        answered: since,
+        answered: at,
         failed: None,
         state: State::Running,
     };
+    kept.keepers
+        .insert((app.clone(), keeping.act.clone()), keeping.keeper.clone());
     kept.apps.insert(app, keeping);
     Ok(())
 }
@@ -690,12 +721,10 @@ fn step(kept: &mut Kept, op: &Value) -> Result<(), Refused> {
 /// A `copied` or a `failed` of an app, folded: `act` being the act's id,
 /// kind and time, and `writer` the computer that wrote it.
 fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, writer: String) -> Result<(), Refusal> {
-    let kind: &'static str = if kind == "copied" { "copied" } else { "failed" };
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let (app, over) = (text("app")?, text("over")?);
+    // A copy as a computer had it is that computer's, of a keeping of that app it had.
+    let kept_by_writer = kept.keepers.get(&(app.clone(), over.clone())) == Some(&writer) || kept.rules < 1;
     let Some(keeping) = kept.apps.get_mut(&app) else {
         return Err(Refusal::Stale {
             kept: None,
@@ -706,6 +735,9 @@ fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, 
     if stands && writer != keeping.keeper {
         let keeper = keeping.keeper.clone();
         return Err(Refusal::NotTheKeeper { writer, keeper });
+    }
+    if !stands && kind == "copied" && !kept_by_writer {
+        return Err(Refusal::NeverKept { writer, over });
     }
     let copies = kept.copies.entry(app).or_default();
     if kind == "failed" {
@@ -749,13 +781,12 @@ fn copied(kept: &mut Kept, (act, kind, at): (&str, &str, i64), payload: &Value, 
     Ok(())
 }
 
-/// An offer's kind, as a refusal names it.
-fn own(kind: &str) -> &'static str {
-    match kind {
-        "offered" => "offered",
-        "accepted" => "accepted",
-        _ => "declined",
-    }
+/// `field` of `payload`, which an act of `kind` needs.
+fn need(payload: &Value, field: &'static str, kind: &str) -> Result<String, Refusal> {
+    payload[field].as_str().map(String::from).ok_or(Refusal::Missing {
+        field,
+        kind: kind.into(),
+    })
 }
 
 /// An offer of `app`, or an answer to one, folded into its keeping: `act`
@@ -769,10 +800,7 @@ fn offer(
     (app, payload): (&str, &Value),
     (writer, writer_key): (String, String),
 ) -> Result<(), Refusal> {
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind: own(kind) };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let Some(keeping) = kept.apps.get_mut(app) else {
         let over = text(if kind == "offered" { "over" } else { "offer" }).ok();
         return Err(Refusal::Stale { kept: None, over });
@@ -838,25 +866,9 @@ fn stop_asked(
     payload: &Value,
     (writer, writer_key): (String, String),
 ) -> Result<(), Refusal> {
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing {
-            field,
-            kind: "stop_asked",
-        };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, "stop_asked");
     let (app, over) = (text("app")?, text("over")?);
-    let Kept { apps, can_keep, .. } = kept;
-    let Some(keeping) = apps.get_mut(&app) else {
-        return Err(Refusal::Stale {
-            kept: None,
-            over: Some(over),
-        });
-    };
-    if over != keeping.act {
-        let kept = Some(keeping.act.clone());
-        return Err(Refusal::Stale { kept, over: Some(over) });
-    }
+    let keeping = follows(&mut kept.apps, &app, over)?;
     if writer_key != keeping.person_key {
         let keeper = keeping.person.clone();
         return Err(Refusal::NotYoursToStop { writer, keeper });
@@ -867,7 +879,7 @@ fn stop_asked(
     if let Some(yes) = keeping.offer.as_ref().filter(|o| o.answer == Answer::Yes) {
         return Err(Refusal::Moving { offer: yes.act.clone() });
     }
-    if !can_keep.get(&keeping.keeper).is_some_and(|c| c.stops) {
+    if !kept.can_keep.get(&keeping.keeper).is_some_and(|c| c.stops) {
         let computer = keeping.keeper.clone();
         return Err(Refusal::OldProgram { computer });
     }
@@ -894,27 +906,10 @@ fn stop_said(
     payload: &Value,
     writer: String,
 ) -> Result<(), Refusal> {
-    let kind: &'static str = match kind {
-        "stop_begun" => "stop_begun",
-        "stop_failed" => "stop_failed",
-        _ => "stopped",
-    };
-    let text = |field: &'static str| {
-        let missing = Refusal::Missing { field, kind };
-        payload[field].as_str().map(String::from).ok_or(missing)
-    };
+    let text = |field| need(payload, field, kind);
     let (app, over, names) = (text("app")?, text("over")?, text("stop")?);
     let Kept { apps, copies, .. } = kept;
-    let Some(keeping) = apps.get_mut(&app) else {
-        return Err(Refusal::Stale {
-            kept: None,
-            over: Some(over),
-        });
-    };
-    if over != keeping.act {
-        let kept = Some(keeping.act.clone());
-        return Err(Refusal::Stale { kept, over: Some(over) });
-    }
+    let keeping = follows(apps, &app, over)?;
     if writer != keeping.keeper {
         let keeper = keeping.keeper.clone();
         return Err(Refusal::NotTheKeeper { writer, keeper });
@@ -962,6 +957,17 @@ fn stop_said(
         }
     }
     Ok(())
+}
+
+/// The keeping of `app` that an act following `over` follows, or why it is stale.
+fn follows<'a>(apps: &'a mut BTreeMap<String, Keeping>, app: &str, over: String) -> Result<&'a mut Keeping, Refusal> {
+    match apps.get_mut(app) {
+        Some(keeping) if keeping.act == over => Ok(keeping),
+        keeping => Err(Refusal::Stale {
+            kept: keeping.map(|k| k.act.clone()),
+            over: Some(over),
+        }),
+    }
 }
 
 impl Kept {

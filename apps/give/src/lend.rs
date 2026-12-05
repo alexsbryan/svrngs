@@ -34,25 +34,22 @@ struct Program(OsString);
 
 impl Runs for Program {
     fn run(&self, args: &[&str]) -> Result<(Option<i32>, String), LendError> {
-        let program = self.0.to_string_lossy().to_string();
+        let spawn = |e: std::io::Error| LendError::Spawn {
+            program: self.0.to_string_lossy().to_string(),
+            why: e.to_string(),
+        };
         let mut child = (Command::new(&self.0).args(args))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| LendError::Spawn {
-                program: program.clone(),
-                why: e.to_string(),
-            })?;
+            .map_err(spawn)?;
         // `share` asks for the password a service takes, if any: an app give
         // keeps takes none from svrngs, so the answer is an empty line.
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(b"\n");
         }
-        let out = child.wait_with_output().map_err(|e| LendError::Spawn {
-            program,
-            why: e.to_string(),
-        })?;
+        let out = child.wait_with_output().map_err(spawn)?;
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
@@ -61,6 +58,9 @@ impl Runs for Program {
         Ok((out.status.code(), said))
     }
 }
+
+/// Whether the lend svrngs names as made from a port is Give's own to move.
+pub type Ours<'a> = &'a dyn Fn(u16) -> bool;
 
 /// svrngs's command: `svrngs` on the PATH, as a person runs it, or what a
 /// test gives it.
@@ -96,8 +96,12 @@ impl Svrngs {
 
     /// Lend what listens on this computer's `port` as `name` to `group`, by
     /// its id, the one group that keeps it: a page for an HTTP door, a port
-    /// as it is for a TCP or UDP one.
-    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str) -> Result<(), LendError> {
+    /// as it is for a TCP or UDP one. svrngs refusing the name as lent from
+    /// another port of the same kind, which svrngs names (crates/svrngs-node/
+    /// src/share.rs `Taken`), the lend is moved here with `--replace` only
+    /// where `ours` says that port's lend is Give's own (keep.rs `start`).
+    /// Any other stays refused: it may be the person's.
+    pub fn share(&self, port: u16, name: &str, door: Protocol, group: &str, ours: Ours) -> Result<(), LendError> {
         let port = port.to_string();
         let mut args = vec![
             "share",
@@ -109,12 +113,26 @@ impl Svrngs {
             "--group",
             group,
         ];
-        match door {
-            Protocol::Http => {}
-            Protocol::Tcp => args.push("--tcp"),
-            Protocol::Udp => args.push("--udp"),
+        let (kind, flag) = match door {
+            Protocol::Http => ("", None),
+            Protocol::Tcp => ("TCP ", Some("--tcp")),
+            Protocol::Udp => ("UDP ", Some("--udp")),
+        };
+        args.extend(flag);
+        let lent = self.run(&args);
+        let Err(LendError::Failed { code: 1, said, .. }) = &lent else {
+            return lent.map(drop);
+        };
+        let from = format!("{name} is already shared from {kind}port ");
+        let at = said.split_once(&from).and_then(|(_, rest)| rest.split_once(": "));
+        let at = at.and_then(|(at, _)| at.parse::<u16>().ok());
+        let mine = at.is_some_and(ours);
+        tracing::debug!(name, ?at, mine, "svrngs: refused; moved only if Give's own");
+        if mine {
+            args.push("--replace");
+            return self.run(&args).map(drop);
         }
-        self.run(&args).map(drop)
+        lent.map(drop)
     }
 
     /// Stop lending `name`.

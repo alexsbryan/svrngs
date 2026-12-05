@@ -101,8 +101,9 @@ impl Computer {
         );
     }
 
-    /// One round at `now`.
+    /// One round at `now`, the record's clock too.
     fn round(&mut self, now: u64) {
+        self.record.clock(now);
         assert_eq!(self.keeper.round(now).unwrap(), self.who.0);
     }
 
@@ -357,8 +358,61 @@ fn a_keeper_keeps_only_what_the_record_names_it_for() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Asked to stop, the keeper stops cleanly: it unlends what it keeps, copies
-/// its state to the group a last time, and stops it.
+/// Podman as root keeps nothing for a group: the keeper does not say this
+/// computer can keep, so nothing is started there, and says why with how
+/// to make it rootless. Rootless again, it says it can keep.
+#[test]
+fn a_computer_whose_podman_runs_as_root_does_not_say_it_can_keep() {
+    let root = root("rootful");
+    let record = Arc::new(fake::Record::default());
+    let mut cy = Computer::new(&record, CY, &root);
+    cy.podman.rootful(true);
+    let ((), traced) = fake::traced(|| cy.round(T0));
+    assert!(record.of("ready", "a1").is_empty(), "no ready from Podman as root");
+    assert!(traced.contains("keep: not ready, so not said"), "{traced}");
+    assert!(
+        traced.contains("Run it as your own user, not as root or with sudo."),
+        "{traced}"
+    );
+    cy.podman.rootful(false);
+    cy.round(T0 + ROUND.as_secs());
+    assert_eq!(record.of("ready", "a1").len(), 1, "rootless, it says it can keep");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Podman turned to root after this computer said it can keep: a start
+/// is refused before it pulls, stops or removes anything, so the app's pod
+/// and volumes stay as they were, here a start from fresh state whose old
+/// volumes it would otherwise remove.
+#[test]
+fn a_start_on_podman_turned_root_touches_nothing() {
+    let (root, card) = (root("turned-root"), standin());
+    let record = Arc::new(fake::Record::default());
+    let mut cy = Computer::new(&record, CY, &root);
+    cy.round(T0);
+    record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.round(T0 + ROUND.as_secs());
+    assert!(cy.runs());
+    let (pods, volumes) = (cy.podman.pods(), cy.podman.volumes());
+    cy.restarted();
+    std::fs::remove_file(cy.dir.join("standin.act")).unwrap();
+    cy.podman.rootful(true);
+    let said = cy.podman.said().len();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.podman.said()[said..].to_string();
+    let touches = |l: &&str| ["image", "pull", "pod", "volume"].iter().any(|w| l.starts_with(w));
+    assert!(!asked.lines().any(|l| touches(&l)), "{asked}");
+    assert_eq!((cy.podman.pods(), cy.podman.volumes()), (pods, volumes));
+    assert!(cy.lends.shares().len() == 1, "{:?}", cy.lends.asked());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Asked to stop, the keeper stops cleanly: it unlends what it keeps, stops
+/// it, and copies its state to the group a last time, with what the app
+/// wrote as it stopped.
 #[test]
 fn a_clean_stop_copies_the_state_and_unlends() {
     let (root, card) = (root("clean"), standin());
@@ -374,11 +428,17 @@ fn a_clean_stop_copies_the_state_and_unlends() {
     cy.rounds(&mut now, 1, EVERY.as_secs());
     let before = cy.snapshots().pop().expect("a copy while it runs");
 
+    cy.podman.saves("saved", "as it stopped\n");
     cy.keeper.stop_all("a1");
     assert_eq!(cy.lends.asked().last().unwrap(), "unshare standin", "unlent");
     let last = cy.snapshots().pop().expect("a last copy as it stopped");
     assert!(last > before, "{last:?} after {before:?}");
     assert_eq!(std::fs::read_to_string(last.join("card")).unwrap(), card.version);
+    assert_eq!(
+        file_in(&last, "saved").as_deref(),
+        Some("as it stopped\n"),
+        "the last copy is of its stopped state"
+    );
     assert_eq!(record.of("copied", "a1").len(), 2, "the last copy said");
     assert!(!cy.runs(), "stopped");
     let _ = std::fs::remove_dir_all(&root);
@@ -424,11 +484,12 @@ fn a_keeper_asked_to_stop_exits_0() {
 /// Moving it to another computer (give-app-move; GIVE.md §3 scene 3): Cy
 /// offers the stand-in to Bo's computer. Bo's no leaves everything as it
 /// was: Cy's computer still keeps and lends it, Bo's starts nothing. On
-/// Bo's yes, Cy's computer unlends it, takes a last snapshot, stops it and
-/// writes the move naming that snapshot and its sum; Bo's computer starts
-/// only from exactly that snapshot, waiting while its copy is still torn,
-/// and the stand-in's state there is its state before the move, with the
-/// one start Bo's computer gave it.
+/// Bo's yes, Cy's computer unlends it, stops it, takes a last snapshot of
+/// its stopped state, with what it wrote as it stopped, and writes the
+/// move naming that snapshot and its sum; Bo's computer starts only from
+/// exactly that snapshot, waiting while its copy is still torn, and the
+/// stand-in's state there is its state before the move, with the one start
+/// Bo's computer gave it.
 #[test]
 fn a_move_starts_the_computer_offered_from_the_last_copy() {
     let (root, card) = (root("move"), standin());
@@ -472,7 +533,8 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
     assert!(record.of("moved", "a1").is_empty(), "a no: nothing moves");
     assert!(cy.runs() && cy.starts() == before, "a no: the app runs on, untouched");
 
-    // Bo says yes.
+    // Bo says yes. The stand-in writes as it stops, as a game saves.
+    cy.podman.saves("saved", "as it stopped\n");
     let o2 = offer();
     record.act(
         BO,
@@ -489,6 +551,11 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
     let from = moved["payload"]["from"].as_str().unwrap().to_string();
     let last = cy.snapshots().pop().unwrap();
     assert_eq!(cy.folder.join(&from), last, "the move names the last copy");
+    assert_eq!(
+        file_in(&last, "saved").as_deref(),
+        Some("as it stopped\n"),
+        "the last copy is of its stopped state"
+    );
     assert_eq!(moved["payload"]["sum"], json!(give::runtime::sum(&last).unwrap()));
     assert_eq!(moved["payload"]["over"], json!(started));
     assert_eq!(moved["payload"]["card"], json!(card.version));
@@ -516,6 +583,11 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
         Some("later\n"),
         "every file of it"
     );
+    assert_eq!(
+        bo.podman.file(&bo.volume(), "saved").as_deref(),
+        Some("as it stopped\n"),
+        "what it wrote as it stopped too"
+    );
     cy.rounds(&mut now, 2, ROUND.as_secs());
     assert_eq!(
         cy.lends.shares().len(),
@@ -523,6 +595,143 @@ fn a_move_starts_the_computer_offered_from_the_last_copy() {
         "cy's computer lends it no more: {:?}",
         cy.lends.asked()
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A move that fails before it is written leaves the app as it was: Cy's
+/// computer stopped it for its last copy, so it starts it again from its
+/// own volumes, on its own port, and lends it again. Bo's computer starts
+/// nothing. The move is tried again after RETRY, and goes.
+#[test]
+fn a_move_that_fails_starts_the_app_again_where_it_was() {
+    let (root, card) = (root("move-fails"), standin());
+    let record = Arc::new(fake::Record::default());
+    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
+    let mut now = T0;
+    cy.round(now);
+    bo.round(now);
+    let started = record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let port = cy.lent();
+    cy.podman.write(&cy.volume(), "later", "later\n");
+    cy.podman.saves("saved", "as it stopped\n");
+    let offer = record.act(
+        CY,
+        json!({ "kind": "offered", "app": "standin", "over": started, "to": "b1" }),
+    );
+    record.act(
+        BO,
+        json!({ "kind": "accepted", "app": "standin", "offer": offer, "agreed": true }),
+    );
+    record.refuse(&["give/moved"]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(record.of("moved", "a1").is_empty(), "the move was not written");
+    assert!(cy.runs(), "started again here");
+    assert_eq!(cy.lent(), port, "lent again on its own port");
+    assert_eq!(cy.lends.shares().len(), 2, "{:?}", cy.lends.asked());
+    assert_eq!(cy.starts().lines().count(), 2, "one start more: {}", cy.starts());
+    assert_eq!(
+        cy.podman.file(&cy.volume(), "later").as_deref(),
+        Some("later\n"),
+        "from its own volumes"
+    );
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(
+        !bo.runs() && bo.lends.asked().is_empty(),
+        "bo's computer starts nothing"
+    );
+
+    record.refuse(&[]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(record.of("moved", "a1").is_empty(), "not tried again before RETRY");
+    cy.rounds(&mut now, 1, give::keep::RETRY.as_secs());
+    let moved = record.of("moved", "a1").pop().expect("tried again, it moves");
+    let last = cy.folder.join(moved["payload"]["from"].as_str().unwrap());
+    assert_eq!(starts_in(&last).lines().count(), 2, "{}", starts_in(&last));
+    assert!(!cy.runs(), "stopped, once moved");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A move whose unlend fails runs the app on, lent from its port: Cy's
+/// computer starts it again as a restart does, and svrngs's lend, which
+/// it could not withdraw, stands. Bo's computer starts nothing. Planted,
+/// watched failing: keep.rs `hand`'s `failed` starting nothing (its
+/// `keeper.start(..)` made an `Err`), "kept here".
+#[test]
+fn a_move_that_can_not_unlend_runs_the_app_on_lent_from_its_port() {
+    let (root, record, mut cy) = lent_standin("move-unlend");
+    let mut bo = Computer::new(&record, BO, &root);
+    bo.round(T0);
+    let started = record.kept().apps["standin"].act.clone();
+    let offer = record.act(
+        CY,
+        json!({ "kind": "offered", "app": "standin", "over": started, "to": "b1" }),
+    );
+    record.act(
+        BO,
+        json!({ "kind": "accepted", "app": "standin", "offer": offer, "agreed": true }),
+    );
+    cy.lends.unshare_fails(Some("svrngs: the lend could not be withdrawn"));
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert!(record.of("moved", "a1").is_empty(), "not moved: {asked:?}");
+    assert!(
+        cy.runs() && cy.keeper.running.contains_key("standin"),
+        "kept here: {asked:?}"
+    );
+    assert_eq!(cy.starts().lines().count(), 2, "started again: {}", cy.starts());
+    assert_eq!(cy.lends.lent("standin").as_deref(), Some("port 40000"), "{asked:?}");
+    assert_eq!(cy.lent(), 40000, "{asked:?}");
+    bo.round(T0 + 3 * ROUND.as_secs());
+    assert!(
+        !bo.runs() && bo.lends.asked().is_empty(),
+        "bo's computer starts nothing"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A move written whose answer is lost is a move: Cy's computer, its
+/// record answering 500 after it wrote the move, starts and lends the app
+/// no more, and back after a crash it copies nothing as it had it, since
+/// its last copy is the move's. Bo's computer starts it from that copy.
+#[test]
+fn a_move_written_whose_answer_is_lost_hands_the_app_on() {
+    let (root, card) = (root("move-lost"), standin());
+    let record = Arc::new(fake::Record::default());
+    let (mut cy, mut bo) = (Computer::new(&record, CY, &root), Computer::new(&record, BO, &root));
+    let mut now = T0;
+    cy.round(now);
+    bo.round(now);
+    let started = record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let offer = record.act(
+        CY,
+        json!({ "kind": "offered", "app": "standin", "over": started, "to": "b1" }),
+    );
+    record.act(
+        BO,
+        json!({ "kind": "accepted", "app": "standin", "offer": offer, "agreed": true }),
+    );
+    record.lose(&["give/moved"]);
+    cy.rounds(&mut now, 1, ROUND.as_secs());
+    let moved = record.of("moved", "a1").pop().expect("the move is written");
+    assert!(!cy.runs(), "not started again here");
+    assert_eq!(cy.lends.shares().len(), 1, "nor lent again: {:?}", cy.lends.asked());
+
+    record.refuse(&[]);
+    cy.restarted();
+    cy.rounds(&mut now, 2, give::keep::RETRY.as_secs());
+    assert!(!cy.runs() && cy.lends.shares().len() == 1, "{:?}", cy.lends.asked());
+    assert!(cy.had().is_empty(), "its last copy is the move's: {:?}", cy.had());
+    carry(&cy, &bo, moved["payload"]["from"].as_str().unwrap(), true);
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(bo.runs() && bo.lends.shares().len() == 1, "bo's computer keeps it");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -580,6 +789,8 @@ fn the_keeper_gone_then_back() {
     for c in cy.snapshots() {
         carry(&cy, &bo, &rel(&cy, &c), true);
     }
+    // Cy's computer answers no more, and is gone once GONE has passed.
+    bo.rounds(&mut now, 1, give_fold::GONE);
 
     // Bo keeps it there, from the newest copy: it does not start.
     let next = record.kept().next("standin").unwrap().clone();
@@ -686,6 +897,333 @@ fn the_keeper_gone_then_back() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The port a stand-in was lent from, free still; asked for a free one,
+/// the computer hands out another than the first stand-in's.
+fn another(_: give::card::Transport, held: Option<u16>) -> std::io::Result<u16> {
+    Ok(held.unwrap_or(40001))
+}
+
+/// The port a stand-in was lent from, taken by something else now.
+fn taken(_: give::card::Transport, _: Option<u16>) -> std::io::Result<u16> {
+    Ok(40001)
+}
+
+/// Cy's stand-in started and lent, from port 40000.
+fn lent_standin(test: &str) -> (PathBuf, Arc<fake::Record>, Computer) {
+    let (root, card) = (root(test), standin());
+    let record = Arc::new(fake::Record::default());
+    let mut cy = Computer::new(&record, CY, &root);
+    cy.round(T0);
+    record.act(
+        CY,
+        json!({ "kind": "started", "app": "standin", "card": card.version, "agreed": true }),
+    );
+    cy.round(T0 + ROUND.as_secs());
+    assert_eq!(cy.lends.lent("standin").as_deref(), Some("port 40000"));
+    (root, record, cy)
+}
+
+/// Give's program started again while it keeps the stand-in, as its
+/// service does after a crash (G-CRASH-02), and the computer booted again
+/// after a power cut, its pod gone (G-CRASH-03): either way its state is
+/// held here and svrngs still lends the stand-in from its port, which the
+/// computer would now hand out another of. Give starts it again from its
+/// own volumes on the port it was lent from, so the lend stands as it was:
+/// nothing refused, nothing replaced. Planted, watched failing: keep.rs
+/// `start` asking for a port as if none were held (`own` made `None` in
+/// `(self.port)(..)`), the lend moved to port 40001. Before Give wrote its
+/// port down, against this fake, svrngs refused that share and the
+/// stand-in did not run again: "runs again".
+#[test]
+fn a_keeper_restarted_or_booted_runs_the_app_again_lent_from_its_port() {
+    for boot in [false, true] {
+        let (root, record, mut cy) = lent_standin(if boot { "boot" } else { "restart" });
+        let port = cy.lent();
+        cy.podman.write(&cy.volume(), "later", "later\n");
+        if boot {
+            cy.podman(&["pod", "stop", "--time", "0", &cy.pod()]);
+            cy.podman(&["pod", "rm", &cy.pod()]);
+        }
+        cy.restarted();
+        cy.keeper.port = another;
+        cy.round(T0 + 2 * ROUND.as_secs());
+        let asked = cy.lends.asked();
+        assert!(cy.runs(), "boot {boot}: runs again: {asked:?}");
+        assert_eq!(
+            cy.lends.lent("standin"),
+            Some(format!("port {port}")),
+            "boot {boot}: {asked:?}"
+        );
+        assert_eq!(
+            (cy.lent(), cy.lends.shares().len()),
+            (port, 2),
+            "boot {boot}: {asked:?}"
+        );
+        assert!(!asked.iter().any(|l| l.contains("--replace")), "boot {boot}: {asked:?}");
+        assert_eq!(cy.podman.file(&cy.volume(), "later").as_deref(), Some("later\n"));
+        assert_eq!(cy.starts().lines().count(), 2, "boot {boot}: {}", cy.starts());
+        assert!(record.of("failed", "a1").is_empty(), "boot {boot}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// Back after a restart with the port its stand-in was lent from taken by
+/// something else, Give starts it on another, and svrngs refuses the name
+/// there, lent from the port Give's own record names: Give's own lend,
+/// which alone it moves to the new port (`--replace`), and writes down.
+/// Started again, it keeps that one.
+#[test]
+fn a_keeper_whose_port_is_taken_moves_its_own_lend() {
+    let (root, record, mut cy) = lent_standin("port-taken");
+    cy.restarted();
+    cy.keeper.port = taken;
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert!(cy.runs(), "{asked:?}");
+    assert_eq!(cy.lends.lent("standin").as_deref(), Some("port 40001"), "{asked:?}");
+    assert_eq!(
+        asked[1..],
+        [
+            "share 40001 --name standin --program standin --group g1",
+            "share 40001 --name standin --program standin --group g1 --replace",
+        ],
+        "refused first, then its own lend moved"
+    );
+    cy.restarted();
+    cy.round(T0 + 3 * ROUND.as_secs());
+    assert_eq!(cy.lends.shares().last().unwrap(), &asked[1], "the port written down");
+    assert!(cy.runs() && record.of("failed", "a1").is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The person shares a program of their own as the stand-in's name, after
+/// Give lent it: Give, started again, is refused the name, lent from a
+/// port its record does not name, and never takes it. The stand-in stays
+/// stopped, and the person's lend stands. Planted, watched failing: lend.rs
+/// `share` moving any name refused (`mine` made `true`), "the person's
+/// lend stands".
+#[test]
+fn a_keeper_never_takes_a_name_the_person_shares() {
+    let (root, _, mut cy) = lent_standin("theirs");
+    let theirs = ["share", "5000", "--name", "standin", "--replace"];
+    give::lend::Runs::run(&*cy.lends, &theirs).unwrap();
+    for taken in [false, true] {
+        cy.restarted();
+        if taken {
+            cy.keeper.port = self::taken;
+        }
+        cy.round(T0 + (2 + taken as u64) * give::keep::RETRY.as_secs());
+        let asked = cy.lends.asked();
+        assert_eq!(
+            cy.lends.lent("standin").as_deref(),
+            Some("port 5000"),
+            "the person's lend stands: {asked:?}"
+        );
+        assert!(!asked.iter().skip(2).any(|l| l.contains("--replace")), "{asked:?}");
+        assert!(!cy.runs(), "taken {taken}: not run unlent: {asked:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// svrngs's refusal of a TCP or UDP door's name names its kind and port:
+/// Give moves a lend of one only from a port it calls its own, and not a
+/// lend of another kind or port.
+#[test]
+fn give_moves_only_its_own_lend_of_each_kind() {
+    use give::card::Protocol;
+    for door in [Protocol::Tcp, Protocol::Udp] {
+        let lends = Arc::new(fake::Lends::default());
+        let svrngs = Svrngs::by(lends.clone());
+        let from = |at: u16| move |p| p == at;
+        svrngs.share(40000, "app", door, "g1", &from(0)).unwrap();
+        assert!(
+            svrngs.share(40001, "app", door, "g1", &from(39999)).is_err(),
+            "{door:?}"
+        );
+        assert!(
+            svrngs.share(40001, "app", Protocol::Http, "g1", &from(40000)).is_err(),
+            "{door:?}"
+        );
+        svrngs.share(40001, "app", door, "g1", &from(40000)).unwrap();
+        assert!(
+            lends.lent("app").unwrap().ends_with("port 40001"),
+            "{:?}",
+            lends.asked()
+        );
+    }
+}
+
+/// Cy's stand-in lent from `from` by svrngs, its state held here written
+/// before Give wrote down the port it lent from, if `before`.
+fn lent_from(cy: &Computer, from: u16, before: bool) {
+    let held = cy.dir.join("standin.act");
+    if before {
+        let lines: Vec<String> = std::fs::read_to_string(&held)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect();
+        std::fs::write(&held, format!("{}\n{}\n", lines[0], lines[1])).unwrap();
+    }
+    let from = from.to_string();
+    give::lend::Runs::run(&*cy.lends, &["share", &from, "--name", "standin", "--replace"]).unwrap();
+}
+
+/// A port nothing listens on now.
+fn dead_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+/// Give's state held from before it wrote ports down, its lend made from a
+/// port nothing answers on now: back after a restart, Give moves that lend
+/// to the stand-in's port (`--replace`) and writes the port down, so the
+/// next start keeps it unasked. Planted, watched failing: keep.rs `start`
+/// calling only the recorded port its own (`ours` as `own == Some(p)`),
+/// "runs again, lent".
+#[test]
+fn a_keeper_from_before_ports_were_written_moves_a_lend_nothing_answers() {
+    let (root, record, mut cy) = lent_standin("before-dead");
+    lent_from(&cy, dead_port(), true);
+    cy.restarted();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert!(cy.runs(), "runs again, lent: {asked:?}");
+    assert_eq!(cy.lends.lent("standin").as_deref(), Some("port 40000"), "{asked:?}");
+    assert!(asked.last().unwrap().ends_with("--replace"), "{asked:?}");
+    let held = std::fs::read_to_string(cy.dir.join("standin.act")).unwrap();
+    assert_eq!(held.lines().nth(3), Some("40000"), "the port written down: {held:?}");
+    cy.restarted();
+    cy.round(T0 + 3 * ROUND.as_secs());
+    let again = &cy.lends.asked()[asked.len()..];
+    assert_eq!(
+        again,
+        ["share 40000 --name standin --program standin --group g1"],
+        "unasked"
+    );
+    assert!(cy.runs() && record.of("failed", "a1").is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Give's state held from before it wrote ports down, its name lent from
+/// a port something answers on: that may be the person's own share, so
+/// Give never takes it. The stand-in does not run unlent, and Give's log
+/// says the refusal and the port. Planted, watched failing: keep.rs
+/// `start` taking such a lend without asking the port (`free(..)` made
+/// `true`), "the live lend stands".
+#[test]
+fn a_keeper_from_before_ports_were_written_never_takes_a_lend_that_answers() {
+    let (root, _, mut cy) = lent_standin("before-live");
+    let live = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = live.local_addr().unwrap().port();
+    lent_from(&cy, port, true);
+    cy.restarted();
+    let ((), said) = fake::traced(|| cy.round(T0 + 2 * ROUND.as_secs()));
+    let asked = cy.lends.asked();
+    let lent = Some(format!("port {port}"));
+    assert_eq!(cy.lends.lent("standin"), lent, "the live lend stands: {asked:?}");
+    assert!(!asked.iter().skip(2).any(|l| l.contains("--replace")), "{asked:?}");
+    assert!(!cy.runs(), "not run unlent: {asked:?}");
+    assert!(said.contains(&format!("at=Some({port}) mine=false")), "{said}");
+    drop(live);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Give's state held with the port it lent from, its name lent from
+/// another port nothing answers on: the rule for a recorded port holds,
+/// and Give never takes a lend from a port it did not write down.
+/// Planted, watched failing: keep.rs `start` asking the port for a held
+/// state with a port too (`own.is_none()` dropped), "not taken".
+#[test]
+fn a_keeper_with_its_port_written_takes_no_other_lend() {
+    let (root, _, mut cy) = lent_standin("written-dead");
+    let dead = dead_port();
+    lent_from(&cy, dead, false);
+    cy.restarted();
+    cy.round(T0 + 2 * ROUND.as_secs());
+    let asked = cy.lends.asked();
+    assert_eq!(
+        cy.lends.lent("standin"),
+        Some(format!("port {dead}")),
+        "not taken: {asked:?}"
+    );
+    assert!(!asked.iter().skip(2).any(|l| l.contains("--replace")), "{asked:?}");
+    assert!(!cy.runs(), "{asked:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// An app Bo's computer took over from Cy's copy, started again over its
+/// own state after Give's program restarted, that exits within a minute
+/// of that restart is stopped and tried again here: it ran from its own
+/// volumes, not the copy, so the group is never told the copy did not
+/// start. Planted, watched failing: keep.rs `start` naming the keeping's
+/// copy for a restart too (`from: k.from.clone()`), "the copy is not
+/// blamed".
+#[test]
+fn an_app_restarted_over_its_own_state_never_blames_the_copy() {
+    let (root, record, mut cy) = lent_standin("restart-copy");
+    let mut bo = Computer::new(&record, BO, &root);
+    let mut now = T0 + ROUND.as_secs();
+    bo.round(now);
+    cy.rounds(&mut now, 1, EVERY.as_secs());
+    let copy = cy.snapshots().pop().expect("a copy of Cy's");
+    let (from, sum) = (rel(&cy, &copy), give::runtime::sum(&copy).unwrap());
+    let over = record.kept().apps["standin"].act.clone();
+    record.act(
+        BO,
+        json!({ "kind": "taken", "app": "standin", "card": standin().version, "over": over, "from": from, "sum": sum, "agreed": true }),
+    );
+    carry(&cy, &bo, &from, true);
+    bo.rounds(&mut now, 2, ROUND.as_secs());
+    assert!(
+        bo.runs() && record.of("failed", "b1").is_empty(),
+        "bo keeps it from the copy"
+    );
+    bo.restarted();
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(bo.runs(), "started again over its own state");
+    bo.podman.exit(&format!("{}-web", bo.pod()), 137);
+    bo.rounds(&mut now, 1, ROUND.as_secs());
+    assert!(!bo.keeper.running.contains_key("standin"), "stopped here");
+    assert!(record.of("failed", "b1").is_empty(), "the copy is not blamed");
+    assert!(record.kept().apps["standin"].failed.is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The port a door was lent from is used again while nothing holds it,
+/// and another while something does.
+#[test]
+fn a_held_port_is_used_again_only_while_free() {
+    use give::card::Transport;
+    // Below every system's ephemeral range (Linux 32768, the gate and macOS
+    // 49152), so no test's `:0` bind takes the port between its drop and
+    // the ask: one did, "free: the same" (`cargo test -p give` at 79547bc42
+    // in the gate image on Fedora).
+    let (tcp, at) = (20_000..30_000)
+        .find_map(|p| std::net::TcpListener::bind(("127.0.0.1", p)).ok().map(|l| (l, p)))
+        .unwrap();
+    assert_ne!(give::keep::port(Transport::Tcp, Some(at)).unwrap(), at, "held: another");
+    drop(tcp);
+    assert_eq!(
+        give::keep::port(Transport::Tcp, Some(at)).unwrap(),
+        at,
+        "free: the same"
+    );
+    let (udp, at) = (20_000..30_000)
+        .find_map(|p| std::net::UdpSocket::bind(("127.0.0.1", p)).ok().map(|l| (l, p)))
+        .unwrap();
+    assert_ne!(give::keep::port(Transport::Udp, Some(at)).unwrap(), at, "held: another");
+    drop(udp);
+    assert_eq!(
+        give::keep::port(Transport::Udp, Some(at)).unwrap(),
+        at,
+        "free: the same"
+    );
+}
+
 /// A computer back after another took its app over (GIVE.md §3 scene 5),
 /// its svrngs just up: the record there is as it was when the computer
 /// went, naming it for the stand-in, and svrngs has not heard from the
@@ -718,6 +1256,7 @@ fn a_keeper_back_starts_nothing_until_svrngs_has_heard_from_the_group() {
     for c in cy.snapshots() {
         carry(&cy, &bo, &rel(&cy, &c), true);
     }
+    bo.rounds(&mut now, 1, give_fold::GONE);
     let next = record.kept().next("standin").unwrap().clone();
     record.act(
         BO,

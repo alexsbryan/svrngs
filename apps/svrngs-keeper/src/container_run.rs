@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, bail, ensure};
+use anyhow::{Context, bail};
 use svrngs_keeper::{
     card::{Card, Protocol},
     kept::{self, Kept, Places},
@@ -88,10 +88,7 @@ pub fn serve(args: &[&str]) -> anyhow::Result<()> {
         bail!("The stored card changed. Remove its setup before running a changed card.");
     }
     let podman = Podman::local();
-    ensure!(
-        podman.run(&["info", "--format", "{{.Host.Security.Rootless}}"])? == "true",
-        "The service needs rootless Podman."
-    );
+    svrngs_keeper::runtime::rootless(&podman)?;
     let app = App::new(&podman, &card, name.clone());
     // Stop and launch cannot interleave, and the lock is not held while waiting.
     let lock = std::fs::File::create(path.with_extension("lock"))?;

@@ -57,6 +57,8 @@ struct Container {
     pod: String,
     run: Run,
     health: Option<String>,
+    /// The volume at its `/data`.
+    data: Option<String>,
 }
 
 #[derive(Debug)]
@@ -76,6 +78,11 @@ struct State {
     failing: Vec<(String, String)>,
     /// Every healthcheck fails.
     unhealthy: bool,
+    /// It runs as root.
+    rootful: bool,
+    /// A file, and its text, each running stand-in writes to its state as
+    /// it is stopped, as a game saves its world.
+    saves: Option<(String, String)>,
     starts: u32,
     /// What `machine list` and `machine inspect` answer.
     list: String,
@@ -138,6 +145,17 @@ impl Podman {
     /// Every healthcheck fails from now.
     pub fn unhealthy(&self) {
         self.state().unhealthy = true;
+    }
+
+    /// It runs as root, or rootless, from now.
+    pub fn rootful(&self, root: bool) {
+        self.state().rootful = root;
+    }
+
+    /// Each running stand-in writes `text` to `path` in its state as it is
+    /// stopped, from now, as a game saves its world on SIGTERM.
+    pub fn saves(&self, path: &str, text: &str) {
+        self.state().saves = Some((path.into(), text.into()));
     }
 
     /// `text` written to `path` in `volume`, as `podman exec` would.
@@ -206,7 +224,7 @@ fn refused(why: &str) -> Answer {
 impl State {
     fn answer(&mut self, args: &[&str]) -> Answer {
         match args {
-            ["info", "--format", f] if f.contains("ServiceIsRemote") => ok("false true"),
+            ["info", "--format", f] if f.contains("ServiceIsRemote") => ok(&format!("false {}", !self.rootful)),
             // No slice here: the pod is made where it always was, and no
             // file of this computer's is written (runtime.rs `slice`).
             ["info", "--format", f] if f.contains("CgroupManager") => ok("cgroupfs"),
@@ -266,6 +284,10 @@ impl State {
                     .filter(|c| c.pod == *n && c.run == Run::Running)
                 {
                     c.run = Run::Exited(0);
+                    if let (Some((path, text)), Some(v)) = (&self.saves, &c.data) {
+                        let volume = self.volumes.entry(v.clone()).or_default();
+                        volume.files.insert(path.clone(), Some(text.as_bytes().to_vec()));
+                    }
                 }
                 ok(n)
             }
@@ -391,6 +413,7 @@ impl State {
             pod: pod.into(),
             run,
             health,
+            data: data.map(String::from),
         };
         self.containers.insert(name.into(), container);
         ok(name)
@@ -483,11 +506,18 @@ impl State {
     }
 }
 
-/// svrngs's command: each line it was asked, and `unshare` failing when
-/// told to, exit 2, as svrngs does when a lend can't be withdrawn.
+/// svrngs's command on one computer, as svrngs answers it: each line it was
+/// asked, and what it lends, by name, from where, which it keeps across
+/// Give's restarts as svrngs keeps `lends/<name>.json`. A `share` of a name
+/// lent from another port is refused, exit 1, in svrngs's words, unless
+/// `--replace` (crates/svrngs-node/src/share.rs `renamed`, `Taken`); an
+/// `unshare` of a name not lent is exit 1 (crates/svrngs/src/refusal.rs
+/// `NotLent`), and, told to, of any name exit 2, as svrngs does when a lend
+/// can't be withdrawn.
 #[derive(Debug, Default)]
 pub struct Lends {
     asked: Mutex<Vec<String>>,
+    lent: Mutex<BTreeMap<String, String>>,
     unshare_fails: Mutex<Option<String>>,
 }
 
@@ -500,6 +530,11 @@ impl Lends {
         self.asked().into_iter().filter(|l| l.starts_with("share ")).collect()
     }
 
+    /// What lends `name` now, as svrngs words it ("port 40000"), if any.
+    pub fn lent(&self, name: &str) -> Option<String> {
+        self.lent.lock().unwrap().get(name).cloned()
+    }
+
     /// `unshare` fails saying `why` from now, or, none, succeeds.
     pub fn unshare_fails(&self, why: Option<&str>) {
         *self.unshare_fails.lock().unwrap() = why.map(String::from);
@@ -509,17 +544,46 @@ impl Lends {
 impl give::lend::Runs for Lends {
     fn run(&self, args: &[&str]) -> Result<(Option<i32>, String), LendError> {
         self.asked.lock().unwrap().push(args.join(" "));
-        match (args.first(), self.unshare_fails.lock().unwrap().as_ref()) {
-            (Some(&"unshare"), Some(why)) => Ok((Some(2), why.clone())),
-            _ => Ok((Some(0), String::new())),
+        let mut lent = self.lent.lock().unwrap();
+        let answer = |code: i32, said: String| Ok((Some(code), said));
+        match (args, self.unshare_fails.lock().unwrap().as_ref()) {
+            (["unshare", ..], Some(why)) => answer(2, why.clone()),
+            (["unshare", name], None) => match lent.remove(*name) {
+                Some(_) => answer(0, String::new()),
+                None => answer(
+                    1,
+                    format!("svrngs: you lend nothing called {name} from this computer\n"),
+                ),
+            },
+            (["share", port, rest @ ..], _) => {
+                let name = rest.windows(2).find(|w| w[0] == "--name").map(|w| w[1]).unwrap();
+                let kind = [("--tcp", "TCP "), ("--udp", "UDP ")]
+                    .into_iter()
+                    .find(|(f, _)| rest.contains(f));
+                let from = format!("{}port {port}", kind.map_or("", |(_, k)| k));
+                match lent.get(name) {
+                    Some(had) if *had != from && !rest.contains(&"--replace") => answer(
+                        1,
+                        format!(
+                            "svrngs: {name} is already shared from {had}: give this one another name, or add --replace to share {name} from here instead.\n"
+                        ),
+                    ),
+                    _ => {
+                        lent.insert(name.into(), from);
+                        answer(0, String::new())
+                    }
+                }
+            }
+            _ => answer(0, String::new()),
         }
     }
 }
 
 /// The record of the one group, `g1`, as svrngs's API on each member's
-/// computer gives it: one log, written by any of them.
+/// computer gives it: one log, written by any of them, each act stamped at
+/// the clock the test set, or, none set, at its place in the log.
 #[derive(Debug, Default)]
-pub struct Record(Mutex<(Vec<Value>, Vec<String>)>);
+pub struct Record(Mutex<(Vec<Value>, Vec<String>, bool)>, Mutex<Option<i64>>);
 
 /// A computer by its key, its person and their key.
 pub type Who = (&'static str, &'static str, &'static str);
@@ -541,16 +605,34 @@ impl Record {
         payload["kind"] = format!("give/{}", payload["kind"].as_str().unwrap()).into();
         let mut log = self.0.lock().unwrap();
         let id = format!("op{}", log.0.len() + 1);
-        let ts = log.0.len() as i64 + 1;
+        let ts = self.stamp(log.0.len());
         let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": payload });
         log.0.push(op);
         id
     }
 
+    /// Every act written from now is stamped `now`, in seconds.
+    pub fn clock(&self, now: u64) {
+        *self.1.lock().unwrap() = Some(now as i64);
+    }
+
+    /// The stamp of an act written after `held` others.
+    fn stamp(&self, held: usize) -> i64 {
+        self.1.lock().unwrap().unwrap_or(held as i64 + 1)
+    }
+
     /// A write of each of `kinds` answered 500 from now, as a record that
     /// could not write it.
     pub fn refuse(&self, kinds: &[&str]) {
-        self.0.lock().unwrap().1 = kinds.iter().map(|k| k.to_string()).collect();
+        let mut log = self.0.lock().unwrap();
+        (log.1, log.2) = (kinds.iter().map(|k| k.to_string()).collect(), false);
+    }
+
+    /// A write of each of `kinds` written from now, and answered 500, as
+    /// a record whose answer was lost after it wrote it.
+    pub fn lose(&self, kinds: &[&str]) {
+        self.refuse(kinds);
+        self.0.lock().unwrap().2 = true;
     }
 
     /// Give's fold of the record now.
@@ -613,13 +695,17 @@ impl give::record::Answers for Computer {
                 json!({ "ops": ops })
             }
             ("/v1/rail/append?namespace=g1", Some(body)) => {
-                if log.1.iter().any(|k| body["payload"]["kind"] == k.as_str()) {
+                let fails = log.1.iter().any(|k| body["payload"]["kind"] == k.as_str());
+                if fails && !log.2 {
                     return Ok((500, json!({ "error": "the record could not be written" }).to_string()));
                 }
                 let id = format!("op{}", log.0.len() + 1);
-                let ts = log.0.len() as i64 + 1;
+                let ts = self.record.stamp(log.0.len());
                 let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": body["payload"] });
                 log.0.push(op);
+                if fails {
+                    return Ok((500, json!({ "error": "the answer was lost" }).to_string()));
+                }
                 json!({ "id": id })
             }
             _ => return Ok((404, json!({ "error": route }).to_string())),
@@ -635,32 +721,44 @@ pub fn stamp() -> u128 {
     NEXT.fetch_add(1, Ordering::SeqCst) as u128
 }
 
-/// The port every test's app is said to listen on: nothing listens.
-pub fn port() -> std::io::Result<u16> {
-    Ok(40000)
+/// The port every test's app is said to listen on, the one it was lent
+/// from being free still: nothing listens.
+pub fn port(_: give::card::Transport, held: Option<u16>) -> std::io::Result<u16> {
+    Ok(held.unwrap_or(40000))
 }
 
-/// What give traced at debug while `f` ran, on this thread.
+/// What give traced at debug while `f` ran, on this thread. One global
+/// subscriber writes into this thread's capture: a scoped subscriber per
+/// test raced tracing's callsite interest cache with the tests running
+/// beside it, so a line could go unwritten (keeper.rs's
+/// `a_keeper_from_before_ports_were_written_never_takes_a_lend_that_answers`,
+/// its "svrngs: refused" line missing, 1 of 3 runs of `cargo test -p give
+/// --test keeper` at 7cb18a333 in the gate image on Fedora).
 pub fn traced<T>(f: impl FnOnce() -> T) -> (T, String) {
-    #[derive(Clone)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for Sink {
+    thread_local! {
+        static INTO: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
+    }
+    struct Here;
+    impl std::io::Write for Here {
         fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
+            INTO.with_borrow_mut(|into| into.as_mut().map(|v| v.extend_from_slice(b)));
             Ok(b.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
     }
-    let into = Sink(Arc::default());
-    let to = into.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_ansi(false)
-        .with_writer(move || to.clone())
-        .finish();
-    let out = tracing::subscriber::with_default(subscriber, f);
-    let text = String::from_utf8_lossy(&into.0.lock().unwrap()).into_owned();
-    (out, text)
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .with_writer(|| Here)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("one subscriber for give's tests");
+    });
+    INTO.with_borrow_mut(|into| *into = Some(Vec::new()));
+    let out = f();
+    let text = INTO.with_borrow_mut(Option::take).unwrap_or_default();
+    (out, String::from_utf8_lossy(&text).into_owned())
 }

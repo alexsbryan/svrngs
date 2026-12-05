@@ -53,8 +53,9 @@ start it and say to turn it on.
 
 ## Keeping an app
 
-A computer keeps apps for its groups when it has Podman and runs Give's
-program beside svrngs. svrngs's own line gets the program with `--give`,
+A computer keeps apps for its groups when it has rootless Podman and runs
+Give's program beside svrngs. Where Podman runs as root, `give keep` says
+so and how to make it rootless, and starts nothing. svrngs's own line gets the program with `--give`,
 and it is the line Give's page gives a computer that can't keep yet, from
 the page your group's links are on, ours where it keeps none:
 
@@ -83,9 +84,11 @@ lends the app through svrngs (`svrngs share`) once it is healthy, copies
 its state into the group's folder every 5 minutes and as it stops, and
 keeps this computer's 3 newest copies of each app. Each copy is said in
 the group's record, so everyone can see when the app was last copied.
-When the record names another computer, it stops lending the app, copies
-it one last time and stops it. That last copy is kept apart and never
-removed. Ctrl-C stops everything it keeps, each with a last copy.
+When the record names another computer, it stops lending the app, stops
+it and copies it one last time. That last copy is kept apart and never
+removed. Ctrl-C stops everything it keeps, each with a last copy. Each
+last copy is taken once the app has stopped, so whatever it saves as it
+stops is in it.
 
 **Open.** A card whose door is a page has **Open <its title>** while it
 is kept. It opens the app in a tab of its own on the computer keeping it now, as you,
@@ -99,9 +102,11 @@ keeps its own instructions.
 **Move it to…** on an app your computer keeps offers it to another computer
 that runs `give keep`. That computer's person is asked what the app's makers
 ask of whoever runs it, and nothing moves without their yes. On the yes,
-your computer stops lending the app, copies it to the group one last time,
-writes the move and stops it. The other computer starts it from that copy,
-and only once its own copy of it is whole.
+your computer stops lending the app, stops it, copies it to the group one
+last time and writes the move. The other computer starts it from that
+copy, and only once its own copy of it is whole. If a step fails before
+the move is written, your computer starts the app again where it stopped,
+lends it again, and tries the move again a minute later.
 
 **Stop running and keep a copy.** The person whose computer keeps an app
 has this on its card, from any of their computers, with "Stops this app
@@ -140,6 +145,15 @@ become healthy, or stops within a minute, their computer stops it and
 says so. The page then offers the copy before it. A copy that didn't
 start is never tried again unless a person chooses it.
 
+**Back after a restart.** When `give keep` starts again, or the computer
+comes back after losing power, and the record still names it for an app,
+it starts the app from its own data on the port it lent it from, so the
+lend stands as it was. If something else holds that port now, it starts
+the app on another port and moves its own lend there. It never takes a
+name lent from anywhere else, such as one you share yourself. A Give from
+before it wrote that port down moves its lend only from a port nothing
+answers on, so a share of yours that is running stays yours.
+
 **Start instead.** When a computer that kept an app comes back after
 another took it over, it starts nothing and lends nothing: svrngs keeps a
 lend across its own restart, so Give unlends the app there first. It
@@ -148,6 +162,15 @@ as Cy’s computer had it at 14:10". Anyone whose computer can keep may
 start that copy instead, which is the same yes as above. Nothing is
 merged and nothing is thrown away: the state the app had before is
 copied too, and listed the same way.
+
+Only the computer that kept an app lists a copy as it had it, and an app
+is kept elsewhere only from a copy listed: the record holds every
+computer to that, not only the page. Each Give says in its `ready` that
+it reads the record so; until every computer that can keep in a group
+has said it, an older Give there reads those copies and takeovers as it
+always did, and so does every other, so all of them agree on who keeps
+each app. Once every one has said it, the group's record reads so from
+then on, whatever a later `ready` says.
 
 Any member's computer that runs `give keep` may keep an app (the operator,
 2026-10-26, on `demo/runs/give/2026-10-26-keep/QUESTION.md`: "The first is

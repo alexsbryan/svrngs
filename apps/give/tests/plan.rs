@@ -274,6 +274,7 @@ fn held(group: &str, act: &str, copied: bool) -> BTreeMap<String, Held> {
         group: group.into(),
         act: act.into(),
         copied,
+        at: None,
     };
     BTreeMap::from([("mine".to_string(), h)])
 }
@@ -577,7 +578,7 @@ fn the_later_of_two_takeovers_stops_with_a_copy_of_what_it_had() {
 #[test]
 fn what_a_computer_cannot_run_is_said_again_only_when_it_changes() {
     let ready = |actor: &str, cannot: Option<Value>| {
-        let mut payload = json!({ "kind": "ready", "stops": true });
+        let mut payload = json!({ "kind": "ready", "stops": true, "rules": give_fold::RULES });
         if let Some(c) = cannot {
             payload["cannot"] = c;
         }
@@ -605,6 +606,20 @@ fn a_ready_from_a_program_before_stops_is_said_again_saying_it_stops() {
     let now = [json!({ "actor": "a1", "payload": give::keep::readiness(json!({})) })];
     assert!(!resay(&now, "a1", &json!({})), "and once said, not again");
     assert_eq!(now[0]["payload"]["stops"], json!(true));
+}
+
+/// A program says the rules its fold reads by in its `ready`
+/// (give_fold::RULES): a `ready` from a program before them, which says
+/// `stops` and no `rules`, is said again, so the group's folds hold a
+/// takeover and a copy as had to them once every computer says so.
+/// Planted, watched failing: `resay` reading `cannot` and `stops` alone.
+#[test]
+fn a_ready_from_a_program_before_its_rules_is_said_again_saying_them() {
+    let old = [json!({ "actor": "a1", "payload": { "kind": "ready", "cannot": {}, "stops": true } })];
+    assert!(resay(&old, "a1", &json!({})), "a ready from before rules is said again");
+    let now = [json!({ "actor": "a1", "payload": give::keep::readiness(json!({})) })];
+    assert!(!resay(&now, "a1", &json!({})), "and once said, not again");
+    assert_eq!(now[0]["payload"]["rules"], json!(give_fold::RULES));
 }
 
 /// A computer that says it can keep, and that its program stops apps.
