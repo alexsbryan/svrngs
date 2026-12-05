@@ -135,13 +135,46 @@ pub struct Scene {
 type Env = Vec<(String, String)>;
 
 /// How many scenes this process has made ([`Scene::nth`]).
+/// `dir` gone, an earlier run's people and all they kept with it, or the
+/// scene fails here: never run over what an earlier run left. A Linux
+/// person's podman (vfs) keeps an image's root at 0555 under their home,
+/// which no one may empty until it is made writable, as acceptance's
+/// computer.rs `writable` found; ignored, the removal left Bo's stand-in
+/// volume, and give_gone read an earlier run's start in Bo's copy (the
+/// gate container, 2026-12-05: Bo's starts 21:35:25 and 22:08:30).
+fn emptied(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(at) = stack.pop() {
+            for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+                let (path, is_dir) = (entry.path(), entry.file_type().is_ok_and(|t| t.is_dir()));
+                if is_dir {
+                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700));
+                    stack.push(path);
+                }
+            }
+        }
+    }
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            panic!(
+                "{}, left by an earlier run, could not be removed: {e}",
+                dir.display()
+            )
+        }
+        _ => {}
+    }
+}
+
 static SCENES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 impl Scene {
     /// The scene `name` in `engine`, its place emptied first.
     pub async fn new(name: &str, engine: Engine) -> Scene {
         let dir = repo().join(format!("target/scenes/{name}-{}", engine.as_str()));
-        let _ = std::fs::remove_dir_all(&dir);
+        emptied(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Its people's homes with no `..` in them, as acceptance's are
         // (computer.rs `repo`): under the repo's `crates/svrngs/../..`, a

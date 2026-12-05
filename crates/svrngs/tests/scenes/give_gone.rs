@@ -247,8 +247,8 @@ async fn give_gone(engine: Engine) {
     let dee_had = starts(&mut browsers, "dee", &on_dees).await;
     eprintln!("Dee keeps the stand-in from Bo's copy: {dee_had:?}");
     assert_eq!(
-        dee_had[..1],
-        bo_had[..],
+        dee_had.get(..bo_had.len()),
+        Some(&bo_had[..]),
         "Dee's computer starts from Bo's copy: {dee_had:?}, Bo's {bo_had:?}"
     );
     lenders(&dee, &elm, &["Dee"]).await;
