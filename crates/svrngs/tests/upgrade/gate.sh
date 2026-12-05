@@ -20,10 +20,7 @@ if [ "${1:-}" = --touched ]; then
     exit 0
 fi
 sh crates/svrngs/tests/scenes/last-release.sh >/dev/null
-# The last release before this commit: HEAD^'s, so a release's own tagged
-# commit is updated to from the one before it, not from itself.
-baseline=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 HEAD^)
-SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh "$baseline")
+SVRNGS_TEST_PREVIOUS=$(sh crates/svrngs/tests/scenes/last-release.sh last)
 export SVRNGS_TEST_PREVIOUS
 SVRNGS_RELEASE_KEY=$(cat crates/svrngs/tests/upgrade/release-key)
 CARGO_TARGET_DIR=$root/target/upgrade

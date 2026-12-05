@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::computer::{until, Computer, Give, World};
+use crate::computer::{until, Computer, Give, Release, World};
 
 /// Which Give the scenarios run against: today's program beside svrngs.
 pub(crate) const GIVE: Give = Give::Today;
@@ -110,17 +110,120 @@ pub(crate) struct Elm {
 /// turned on on each computer `on` names; or none, the scenario said
 /// never-ran or could-not-judge.
 pub(crate) async fn elm_with(world: &World, on: &[&str], text: Option<String>) -> Option<Elm> {
+    elm_seamed(world, on, text, &[]).await
+}
+
+/// A seam a scenario asks of the Give on one computer, before it is
+/// turned on there (computer.rs `give_clock`, `give_faults`).
+pub(crate) enum Seam {
+    /// Its realtime clock, read this many seconds from the wall's, and
+    /// moved by the scenario.
+    Clock(i64),
+    /// The podman and svrngs it runs, failing what the scenario plants.
+    Faults,
+}
+
+/// [`elm_with`], each of `seams` asked of the computer it names first.
+pub(crate) async fn elm_seamed(
+    world: &World,
+    on: &[&str],
+    text: Option<String>,
+    seams: &[(&str, Seam)],
+) -> Option<Elm> {
+    elm_of(world, on, text, seams, None).await
+}
+
+/// [`elm_seamed`], both computers running `release`'s svrngs and Give
+/// where one is named ([`World::computer_of`]).
+pub(crate) async fn elm_of(
+    world: &World,
+    on: &[&str],
+    text: Option<String>,
+    seams: &[(&str, Seam)],
+    release: Option<&Release>,
+) -> Option<Elm> {
     let image = can_give(world)?;
-    let (cy, bo, id) = members(world).await?;
+    let (cy, bo, id) = members_of(world, release).await?;
     let text = text.unwrap_or_else(|| card_text(&image, &[], (1, 10)));
     let card = card_at(&cy, APP, &text);
     card_at(&bo, APP, &text);
     cy.give_brought("elm", &[&card], GIVE).await;
+    let at = |who: &str| if who == "cy" { &cy } else { &bo };
+    for (who, seam) in seams {
+        match seam {
+            Seam::Clock(offset) => clocked(world, at(who), *offset)?,
+            Seam::Faults => at(who).give_faults(),
+        }
+    }
     for who in on {
-        let at = if *who == "cy" { &cy } else { &bo };
-        at.give_on(&[&card_of(at)], GIVE);
+        at(who).give_on(&[&card_of(at(who))], GIVE);
+    }
+    for (who, _) in seams.iter().filter(|(_, s)| matches!(s, Seam::Clock(_))) {
+        clock_taken(world, at(who)).await?;
     }
     Some(Elm { cy, bo, id, image })
+}
+
+/// `at`'s Give clock set `offset` seconds from the wall's, to be moved by
+/// the scenario; or none, the scenario `world` said never-ran.
+pub(crate) fn clocked(world: &World, at: &Computer, offset: i64) -> Option<()> {
+    match at.give_clock(offset) {
+        Ok(()) => Some(()),
+        Err(crate::computer::Unready::NeverRan(why)) => {
+            crate::unjudged::never_ran(&format!("{}: {why}", world.name()));
+            None
+        }
+        Err(crate::computer::Unready::CouldNotJudge(why)) => {
+            crate::unjudged::unjudged(&format!("{}: {why}", world.name()));
+            None
+        }
+    }
+}
+
+/// Once `at`'s Give runs reading the clock the scenario moves; or none,
+/// the scenario `world` said never-ran with why.
+pub(crate) async fn clock_taken(world: &World, at: &Computer) -> Option<()> {
+    match at.give_clock_taken().await {
+        Ok(()) => Some(()),
+        Err(why) => {
+            crate::unjudged::never_ran(&format!("{}: {why}", world.name()));
+            None
+        }
+    }
+}
+
+/// The stand-in `at` runs of `image` crashed, as an app ends on a fault of
+/// its own: SIGUSR1 to it, which it exits 1 on (scripts/gate/standin.sh),
+/// by the person's podman; once their podman says it runs no more.
+pub(crate) async fn crashes(at: &Computer, image: &str) {
+    let running = at.running(image);
+    assert_eq!(
+        running.len(),
+        1,
+        "one stand-in runs on {}: {running:?}",
+        at.name
+    );
+    let id = running[0]["Id"].as_str().unwrap();
+    let said = at.podman(&["kill", "--signal", "USR1", id]);
+    assert_eq!(said.code, 0, "podman kill on {}: {said:?}", at.name);
+    until(&format!("the stand-in on {} ends", at.name), || async {
+        (runs(at, image) == 0).then_some(())
+    })
+    .await;
+}
+
+/// The host port `at`'s running stand-in of `image` is published on.
+pub(crate) fn published(at: &Computer, image: &str) -> u64 {
+    let running = at.running(image);
+    assert_eq!(
+        running.len(),
+        1,
+        "one stand-in runs on {}: {running:?}",
+        at.name
+    );
+    running[0]["Ports"][0]["host_port"]
+        .as_u64()
+        .expect("a published port")
 }
 
 /// The stand-in's image, where this computer can run Give's pods; else
@@ -137,8 +240,16 @@ pub(crate) fn can_give(world: &World) -> Option<String> {
 
 /// Cy's computer and Bo's, and Elm, made by Cy and joined by Bo.
 pub(crate) async fn members(world: &World) -> Option<(Computer, Computer, String)> {
-    let cy = world.computer("cy").await?;
-    let bo = world.computer("bo").await?;
+    members_of(world, None).await
+}
+
+/// [`members`], running `release`'s svrngs where one is named.
+async fn members_of(
+    world: &World,
+    release: Option<&Release>,
+) -> Option<(Computer, Computer, String)> {
+    let cy = world.computer_of("cy", release).await?;
+    let bo = world.computer_of("bo", release).await?;
     let id = cy.founds("elm").await;
     bo.joins(&cy.invites(&id).await, "elm").await;
     Some((cy, bo, id))

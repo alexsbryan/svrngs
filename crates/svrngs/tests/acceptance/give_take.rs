@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::computer::{until, World};
 use crate::give::{
-    elm, keeping, lines, next_copy, opened, presses, ready, runs, starts, view, Elm, APP,
+    carried, elm, keeping, lines, next_copy, opened, presses, ready, runs, starts, view, Elm, APP,
 };
 
 /// The page's GONE, in seconds: three copies missed (give_fold::GONE).
@@ -39,12 +39,17 @@ async fn g_take_02_before_gone_no_takeover_is_offered() {
 /// page, read at GONE past Cy's last answer, offers to keep it here from
 /// its newest copy, and Bo's person says yes. Its lines before the cut,
 /// and the copy Bo keeps it from.
-async fn taken_over(elm: &mut Elm) -> (usize, Value) {
+pub(crate) async fn taken_over(elm: &mut Elm) -> (usize, Value) {
     let (bo, id) = (&elm.bo, &elm.id);
     starts(&elm.cy, id).await;
     ready(bo, id).await;
     let before = lines(&opened(bo, id, "cy", |s| lines(s) >= 1).await);
-    next_copy(bo, id).await;
+    // The copy the page names, carried whole to Bo before Cy is gone: a
+    // copy named but not yet here is one Bo waits for with no one to send
+    // it (keep.rs "waits for the copy it starts from", G-TAKE-05's run of
+    // 2026-12-04 under load).
+    let named = next_copy(bo, id).await;
+    carried(&elm.cy, bo, id, named["from"].as_str().unwrap()).await;
     elm.cy.cut_power();
     let now = keeping(bo, id, "Bo's page reads it kept", |_| true).await;
     let later = now["answered"].as_i64().unwrap() + GONE;

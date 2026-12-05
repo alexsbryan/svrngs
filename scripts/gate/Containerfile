@@ -58,9 +58,13 @@ RUN npx -y playwright@1.59.1 install --with-deps chromium webkit \
 # as podman's own image has them: setuid, writing a nested uid_map was
 # refused ("write to uid_map failed: Operation not permitted"). gate's
 # subordinate ids are below, with the user. containers.d/gate.conf says why
-# it sets what it sets; README.md the run flags it needs.
+# it sets what it sets; README.md the run flags it needs. catatonit, which
+# podman 4.9 builds a pod's pause image from and only recommends: without
+# it no pod starts, "finding pause binary: exec: \"catatonit\": executable
+# file not found in $PATH", so every Give scenario says never-ran
+# (crates/svrngs/tests/acceptance/give.rs `pods`).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      podman uidmap slirp4netns libcap2-bin \
+      podman catatonit uidmap slirp4netns libcap2-bin \
  && rm -rf /var/lib/apt/lists/* \
  && chmod 0755 /usr/bin/newuidmap /usr/bin/newgidmap \
  && setcap cap_setuid=ep /usr/bin/newuidmap && setcap cap_setgid=ep /usr/bin/newgidmap
@@ -144,8 +148,12 @@ USER root
 # (crates/svrngs-node/tests/keeper_gate.py `user_manager`): systemd --user,
 # its D-Bus, and journald, which delegate.sh starts, so a unit's result reads
 # back from `journalctl --user` as on a computer. Named here, not left to
-# what another package happens to bring.
-RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon \
+# what another package happens to bring. libfaketime, which moves one
+# program's realtime clock as a laptop's suspend moves it: Give's, whose
+# 60 s RETRY and EARLY have no setting (apps/give/src/keep.rs), so a
+# scenario moves its clock by an event, never a minute's wait
+# (crates/svrngs/tests/acceptance/linux.rs `clock_from`).
+RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon libfaketime \
  && rm -rf /var/lib/apt/lists/*
 # The stand-in program a case keeps (standin.sh; README.md, "A computer in
 # the gate"), on PATH as `standin`, with busybox, Ubuntu's from the snapshot

@@ -9,7 +9,7 @@ use crate::give::{elm, lines, opened, said_by, starts, GIVE};
 /// keeps: two copies said past the `n` it had said (two, so neither is one
 /// a program cut short had in flight), as the keeper says each while the
 /// app runs there (keep.rs `Snapshot`).
-async fn copies_again(at: &crate::computer::Computer, id: &str, key: &str, n: usize) {
+pub(crate) async fn copies_again(at: &crate::computer::Computer, id: &str, key: &str, n: usize) {
     until("the keeper says copies again", || async {
         (said_by(at, id, "copied", key).await.len() >= n + 2).then_some(())
     })
