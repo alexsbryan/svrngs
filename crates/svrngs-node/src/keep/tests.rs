@@ -70,6 +70,11 @@ pub(super) struct Held {
 #[derive(Debug, Clone)]
 pub(super) struct Model {
     mac: bool,
+    /// A Mac's Podman machine: running, or why not; its processor; and
+    /// whether the machine runs an Intel build, or why not.
+    machine: Result<(), String>,
+    arch: &'static str,
+    rosetta: Result<(), String>,
     pub(super) slice: Option<String>,
     pub(super) slice_read: bool,
     pub(super) programs: BTreeMap<Name, Held>,
@@ -82,6 +87,9 @@ impl Model {
     pub(super) fn systemd() -> Model {
         Model {
             mac: false,
+            machine: Ok(()),
+            arch: "aarch64",
+            rosetta: Ok(()),
             slice: None,
             slice_read: false,
             programs: BTreeMap::new(),
@@ -105,6 +113,9 @@ impl Model {
                 path: "/usr/bin:/bin".into(),
                 labels: "test.".into(),
                 logs: "/Users/a/logs".into(),
+                podman: (self.machine.clone()).map(|()| "/opt/podman/bin/podman".into()),
+                arch: self.arch.into(),
+                rosetta: self.rosetta.clone(),
             }),
             false => Host::Systemd {
                 containers: Ok(()),
@@ -578,14 +589,128 @@ fn a_card_that_cannot_run_here_is_refused_in_words() {
         Native::of(images_card()),
         Err(Refused::NotNative(_))
     ));
-    let mac = Model::mac();
+}
+
+/// A program of images on a Mac is an agent running `podman run`, its
+/// container in Podman's machine: written, its image fetched, started, and
+/// stopped as a native agent is. With no machine running it waits, said
+/// why, and nothing is done. Planted, watched failing: a Mac refusing
+/// images as before (it waited, ImagesOnMac); asking nothing of the
+/// machine (it planned a start with the machine stopped).
+#[test]
+fn a_program_of_images_on_a_mac_runs_in_podman_s_machine() {
+    let mut mac = Model::mac();
     let intent = one("a", images(RUN));
-    let none = BTreeMap::new();
-    assert_eq!(plan(&intent, &mac.observe(&intent, &none), &none), []);
+    let mut applied = BTreeMap::new();
+    mac.settle(&intent, &mut applied, 3);
+    let starts = |done: &[Effect]| {
+        let kinds = done.iter().filter_map(|e| match e {
+            Effect::Render { kind, .. } | Effect::Start { kind, .. } => Some(*kind),
+            _ => None,
+        });
+        kinds.collect::<Vec<_>>()
+    };
     assert_eq!(
-        status(&intent, &mac.observe(&intent, &none), &none)[&name("a")],
-        Status::Waits(Waits::ImagesOnMac)
+        starts(&mac.done),
+        [Kind::Agent, Kind::Agent],
+        "{:?}",
+        mac.done
     );
+    assert!(mac.done.iter().any(|e| matches!(e, Effect::Pull { .. })));
+    let observed = mac.observe(&intent, &applied);
+    assert_eq!(
+        status(&intent, &observed, &applied)[&name("a")],
+        Status::Running
+    );
+
+    mac.done.clear();
+    mac.settle(&one("a", images(Want::Stopped)), &mut applied, 3);
+    assert!(
+        matches!(
+            mac.done[..],
+            [
+                Effect::Stop {
+                    kind: Kind::Agent,
+                    ..
+                },
+                ..
+            ]
+        ),
+        "{:?}",
+        mac.done
+    );
+
+    let stopped = "Podman's machine m is stopped";
+    let mut mac = Model::mac();
+    mac.machine = Err(stopped.into());
+    let none = BTreeMap::new();
+    let observed = mac.observe(&intent, &none);
+    assert_eq!(plan(&intent, &observed, &none), []);
+    assert_eq!(
+        status(&intent, &observed, &none)[&name("a")],
+        Status::Waits(Waits::NoContainers(stopped.into()))
+    );
+}
+
+/// An image's Intel build runs on a Mac with Apple silicon only where
+/// Podman's machine has Rosetta on (Give's machine.rs `ensure`): otherwise
+/// it waits, said why; one built for the Mac's own processor, or any on an
+/// Intel Mac, asks nothing of Rosetta. Planted, watched failing: the
+/// machine's Rosetta not asked (an Intel build was started with it off).
+#[test]
+fn an_intel_build_on_apple_silicon_waits_for_rosetta() {
+    let intel = |want| {
+        let card = images_card()
+            .text
+            .replace("    ports:", "    platform: linux/amd64\n    ports:");
+        let images = Images::of(Card::parse(&card).unwrap(), 9000, false).unwrap();
+        Program {
+            source: Source::Images {
+                images,
+                from: None,
+                when_stopped: None,
+            },
+            ..native(want)
+        }
+    };
+    let off = "Podman's machine has Rosetta off";
+    let mut mac = Model::mac();
+    mac.rosetta = Err(off.into());
+    let none = BTreeMap::new();
+    let asked = one("a", intel(RUN));
+    let observed = mac.observe(&asked, &none);
+    assert_eq!(plan(&asked, &observed, &none), []);
+    assert_eq!(
+        status(&asked, &observed, &none)[&name("a")],
+        Status::Waits(Waits::NoContainers(off.into()))
+    );
+    let own = one("a", images(RUN));
+    assert_ne!(plan(&own, &mac.observe(&own, &none), &none), []);
+    mac.arch = "x86_64";
+    assert_ne!(plan(&asked, &mac.observe(&asked, &none), &none), []);
+}
+
+/// What `podman machine list` says, as whether a program of images can
+/// run: the default machine, else the first, running; or why not, with
+/// the fix. Planted, watched failing: the first machine read in place of
+/// the default (a stopped default was said running).
+#[test]
+fn podman_s_machine_is_read_as_its_person_is_told() {
+    let row = |name: &str, default: bool, running: bool| {
+        format!(
+            r#"{{"Name":"{name}","Default":{default},"Running":{running},"Memory":"2147483648"}}"#
+        )
+    };
+    assert_eq!(os::machine_runs("[]"), Err(os::NO_MACHINE.into()));
+    let listed = format!("[{},{}]", row("other", false, true), row("m", true, false));
+    let said = os::machine_runs(&listed).unwrap_err();
+    assert!(said.starts_with("Podman's machine m is stopped"), "{said}");
+    assert!(said.contains("`podman machine start`"), "{said}");
+    assert_eq!(
+        os::machine_runs(&format!("[{}]", row("m", true, true))),
+        Ok(())
+    );
+    assert!(os::machine_runs("not json").is_err());
 }
 
 /// Every combination of what is asked, what the OS holds and what was

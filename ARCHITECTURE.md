@@ -1133,7 +1133,10 @@ renders to `svrngs-keeper-<name>.service` in `src/unit.rs`. There is no
 the node's one controller (`crates/svrngs-node/src/keep.rs`, its plan;
 `keep/control.rs`, its loop; `keep/systemd.rs` and `keep/launchd.rs`, the
 service managers at its edge; `keep/mine.rs`, Run, Start, Stop, Remove and
-rules as its person's intent). `src/kept.rs` reads where an earlier Keeper
+rules as its person's intent). On a Mac a program of images is a launch
+agent running `podman run` attached, its container in Podman's machine
+(`keep/render.rs` `images_agent`); with no machine running, or an Intel
+build and the machine's Rosetta off, it waits and says why and the fix. `src/kept.rs` reads where an earlier Keeper
 kept a card, its rules and its unit's seal, and the slice what is kept
 runs in; `keep/adopt.rs` takes each such card into the controller's intent
 as svrngs starts, a native unit as it runs, a program of images moved off

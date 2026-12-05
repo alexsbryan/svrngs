@@ -63,7 +63,10 @@ failed=0
 # it: svrngs-node's lib tests built after the workspace's, about 25 s as
 # linux host's were, then busybox pulled the first time and two containers
 # each waited on up to 10 s, about 60 s; twice that for a colder build, 120.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+# `mac images`, new on 2026-12-05, is a guess as podman forwarder's is:
+# the same build, then busybox pulled and its agent started, answering,
+# stopped and removed, each waited on up to two minutes; 120.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -280,6 +283,14 @@ step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -
 # with why and the fix, and so is the touched tier's, which runs no fragile
 # test (SVRNGS_RUN). A name that runs no test is never-ran.
 step "podman forwarder" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "Podman'\''s gvproxy forwarder is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no container is behind gvproxy: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture uid::tests::a_new_container_behind_podman_s_forwarder_is_held 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be uid_tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
+# A program of images on a Mac, kept by the controller's own executor
+# (keep/launchd.rs): an agent that runs `podman run` attached, its
+# container in Podman's machine, answering through gvproxy, stopped and
+# removed through the plan (keep/launchd/tests.rs). Its agent has a label
+# of its own and a scratch folder; its container is busybox's, removed as
+# it ends. Could-not-judge on Linux, on a Mac with no Podman machine
+# running, and in the touched tier, as podman forwarder's.
+step "mac images" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "launchd is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no program of images runs: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture keep::launchd::tests::a_program_of_images_is_kept_by_its_agent_in_podman_s_machine 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be keep/launchd/tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
 # The pages' types (jsconfig.json, and the service workers' in
 # jsconfig.workers.json, by scripts/types.mjs), checked against the wasm
 # glue's declaration built here, target/web/site/wasm/: the browser step

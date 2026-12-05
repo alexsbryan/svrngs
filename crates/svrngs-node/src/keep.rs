@@ -38,6 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 pub use svrngs_keeper::card::Card;
+use svrngs_keeper::machine::needs_rosetta;
 pub use svrngs_keeper::rules::Rules;
 pub use svrngs_keeper::runtime::Name;
 
@@ -215,6 +216,16 @@ pub struct Agents {
     pub path: String,
     pub labels: String,
     pub logs: String,
+    /// The `podman` an agent of images runs, its containers in Podman's
+    /// machine; or why none can run now, in its person's words: observed
+    /// once a round, gating every program of images.
+    pub podman: Result<String, String>,
+    /// This Mac's processor, as Rust names it (`aarch64`, `x86_64`).
+    pub arch: String,
+    /// Whether Podman's machine runs an image's Intel build, through its
+    /// Rosetta (Give's machine.rs `needs_rosetta`, `rosetta_off`), or why
+    /// not: asked only where a program asked for here names that build.
+    pub rosetta: Result<(), String>,
 }
 
 /// One program as its manager and its file say it.
@@ -416,10 +427,8 @@ pub enum Waits {
     NotOurs,
     /// Its file was changed since this controller wrote it.
     Edited,
-    /// This computer runs no program of images, and why.
+    /// This computer runs no program of images now, and why.
     NoContainers(String),
-    /// A program of images on a Mac: not kept by svrngs yet.
-    ImagesOnMac,
     /// The slice its person's work comes first by is not weighted yet.
     Slice,
     /// It comes back before login only once its person has the account
@@ -549,7 +558,15 @@ fn kind(program: &Program, host: &Host) -> Result<Kind, Waits> {
             },
         ) => Err(Waits::NoContainers(why.clone())),
         (Source::Native(_), Host::Launchd(_)) => Ok(Kind::Agent),
-        (Source::Images { .. }, Host::Launchd(_)) => Err(Waits::ImagesOnMac),
+        // An agent that runs `podman run` attached: launchd keeps it as it
+        // keeps a native one, its container in Podman's machine.
+        (Source::Images { images, .. }, Host::Launchd(agents)) => {
+            let rosetta = needs_rosetta(images.card(), "macos", &agents.arch);
+            match (&agents.podman, rosetta, &agents.rosetta) {
+                (Err(why), ..) | (Ok(_), true, Err(why)) => Err(Waits::NoContainers(why.clone())),
+                _ => Ok(Kind::Agent),
+            }
+        }
     }
 }
 

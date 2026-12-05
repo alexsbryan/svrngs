@@ -9,7 +9,7 @@ use crate::promote::{Listen, listens};
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::{busy, listeners, owns};
+pub use mac::{busy, listeners, owns, program};
 #[cfg(target_os = "linux")]
 pub use ss as listeners;
 

@@ -17,15 +17,19 @@ use super::{Agents, Host, Images, Kind, Name, Program, Source, State, Want};
 /// comes first on the processor and the disk.
 pub const SLICE: &str = unit::SLICE_FILE;
 
-/// `program`'s file under `name`, as `host`'s manager reads it. A program
-/// of images on a Mac has none: [`super::kind`] refuses it first.
+/// `program`'s file under `name`, as `host`'s manager reads it.
 pub fn text(name: &Name, program: &Program, host: &Host) -> String {
     match (&program.source, host) {
         (Source::Native(native), Host::Systemd { .. }) => {
             unit::native(name, native.card(), native.native(), &program.rules)
         }
         (Source::Native(native), Host::Launchd(agents)) => agent(name, native.native(), agents),
-        (Source::Images { images, .. }, _) => container(name, images, &program.rules, program.want),
+        (Source::Images { images, .. }, Host::Systemd { .. }) => {
+            container(name, images, &program.rules, program.want)
+        }
+        (Source::Images { images, .. }, Host::Launchd(agents)) => {
+            images_agent(name, images, &program.rules, agents)
+        }
     }
 }
 
@@ -92,23 +96,139 @@ fn agent(name: &Name, native: &Given, agents: &Agents) -> String {
         Some(tail) if tail.starts_with('/') => format!("{home}{tail}"),
         _ => s.to_owned(),
     };
-    let string = |s: &str| format!("<string>{}</string>", xml_escape(s));
     let mut words = native.command.iter();
     let program = path(words.next().map(String::as_str).unwrap_or_default());
-    let args: String = std::iter::once(string(native.argv0.as_deref().unwrap_or(&program)))
-        .chain(words.map(|word| string(&path(word))))
+    let argv0 = native.argv0.clone().unwrap_or_else(|| program.clone());
+    let args: Vec<String> = std::iter::once(argv0)
+        .chain(words.map(|word| path(word)))
         .collect();
+    plist(name, &program, &args, &path(&native.folder), agents, "")
+}
+
+/// Keeper's plist (its launchd.plist, the one home of what an agent says)
+/// for `name`, running `program` with `args` in `folder`, its output
+/// beside its card as Keeper's.
+/// `exit`, after `KeepAlive`, is what a native agent leaves out, so its
+/// plist stays Keeper's byte for byte.
+fn plist(
+    name: &Name,
+    program: &str,
+    args: &[String],
+    folder: &str,
+    agents: &Agents,
+    exit: &str,
+) -> String {
+    let string = |s: &str| format!("<string>{}</string>", xml_escape(s));
     let log = format!("{}/{}/program.log", agents.logs, name.as_str());
     format!(
         include_str!("../../../../apps/svrngs-keeper/src/launchd.plist"),
         label = string(&format!("{}{}", agents.labels, name.as_str())),
-        program = string(&program),
-        args = args,
-        folder = string(&path(&native.folder)),
+        program = string(program),
+        args = args.iter().map(|a| string(a)).collect::<String>(),
+        folder = string(folder),
         log = string(&log),
         path = string(&agents.path),
+        exit = exit,
     )
 }
+
+/// What a stop is given past the card's own grace before its manager kills
+/// what runs it: Podman's stop of the container, its removal, the client's
+/// exit.
+const STOP_MARGIN: u64 = 30;
+
+/// A Mac's launch agent for a program of images: Keeper's plist, its
+/// program `podman run` attached, so launchd keeps the container as it
+/// keeps a native program, starts it at login and again when it ends, and
+/// its stop reaches the container (`--sig-proxy`, Podman's default). The
+/// container is the one a Quadlet file names on Linux ([`container`]),
+/// made as Keeper's pod made one (runtime.rs `start`, `run_args`): its
+/// name and volumes the program's, its door on 127.0.0.1, the most its
+/// rules give it bounding it inside Podman's machine, and its label the
+/// program's name, by which [`super::launchd`] finds it.
+fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) -> String {
+    let card = images.card();
+    let service = &card.services[0];
+    let (n, door) = (name.as_str(), card.door);
+    let podman = agents.podman.as_deref().unwrap_or("podman");
+    let mut args: Vec<String> = ["podman", "run", "--rm", "--replace", "--name"]
+        .map(String::from)
+        .into();
+    args.extend([
+        format!("{n}-{}", service.name),
+        format!("--label={LABEL}={n}"),
+        format!(
+            "--publish=127.0.0.1:{}:{}/{}",
+            images.at(),
+            door.port,
+            door.protocol.transport().as_str()
+        ),
+        format!("--add-host={}:127.0.0.1", service.name),
+        format!("--stop-timeout={}", service.stop_grace.as_secs()),
+    ]);
+    for m in &service.mounts {
+        let ro = if m.read_only { ":ro" } else { "" };
+        let source = m.volume.as_ref().map(|v| format!("{n}-{v}:"));
+        let target = m.target.as_str();
+        args.push(format!(
+            "--volume={}{target}{ro}",
+            source.unwrap_or_default()
+        ));
+    }
+    let asked = card.asks.iter().flat_map(|a| a.sets.iter());
+    for (key, value) in service.environment.iter().chain(asked) {
+        args.push(format!("--env={key}={value}"));
+    }
+    if let Some(h) = &service.health {
+        let test = match &h.test {
+            HealthTest::Exec(words) => {
+                serde_json::to_string(words).expect("a list of strings is JSON")
+            }
+            HealthTest::Shell(line) => line.clone(),
+        };
+        args.extend([
+            format!("--health-cmd={test}"),
+            format!("--health-interval={}ms", h.interval.as_millis()),
+            format!("--health-timeout={}ms", h.timeout.as_millis()),
+            format!("--health-start-period={}ms", h.start_period.as_millis()),
+            format!("--health-retries={}", h.retries),
+        ]);
+    }
+    // Its person's most memory, with no swap, else its card's own.
+    let memory = rules.memory.map(|m| m.bytes()).or(service.memory);
+    if let Some(bytes) = memory {
+        args.extend([
+            format!("--memory={bytes}"),
+            format!("--memory-swap={bytes}"),
+        ]);
+    }
+    if let Some(cores) = rules.cores {
+        args.push(format!("--cpus={cores}"));
+    }
+    let given = [
+        ("--user", service.user.clone()),
+        ("--workdir", service.working_dir.clone()),
+        ("--platform", service.platform.clone()),
+        (
+            "--entrypoint",
+            (service.entrypoint.as_ref())
+                .map(|e| serde_json::to_string(e).expect("a list of strings is JSON")),
+        ),
+    ];
+    for (flag, value) in given {
+        args.extend(value.map(|v| format!("{flag}={v}")));
+    }
+    args.extend(["--".into(), service.image.as_str().into()]);
+    args.extend(service.command.iter().flatten().cloned());
+    // launchd kills what it stops after ExitTimeOut, 20 s unless told: a
+    // longer grace would see Podman's client killed mid-stop.
+    let stop = service.stop_grace.as_secs() + STOP_MARGIN;
+    let exit = format!("\n  <key>ExitTimeOut</key><integer>{stop}</integer>");
+    plist(name, podman, &args, &agents.home, agents, &exit)
+}
+
+/// The label a Mac's container of images carries, its program's name.
+pub const LABEL: &str = "svrngs.keep";
 
 /// Keeper's escape of a plist's string (svrngs-keeper launchd.rs).
 fn xml_escape(s: &str) -> String {
@@ -220,7 +340,7 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want) -> String 
          {install}",
         version = card.version,
         lines = lines.join("\n"),
-        stop = service.stop_grace.as_secs() + 30,
+        stop = service.stop_grace.as_secs() + STOP_MARGIN,
     );
     unit::ruled(&text, rules).expect("a container's text has Keeper's [Service] head")
 }

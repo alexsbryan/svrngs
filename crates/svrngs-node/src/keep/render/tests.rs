@@ -95,14 +95,65 @@ fn a_mac_agent_is_keeper_s_plist_with_its_home_written_out() {
         path: "/usr/bin".into(),
         labels: "t.".into(),
         logs: "/Users/a/k".into(),
+        podman: Ok("/opt/podman/bin/podman".into()),
+        arch: "aarch64".into(),
+        rosetta: Ok(()),
     };
     let text = agent(&Name::new("a").unwrap(), &native, &agents);
+    // Keeper's own, byte for byte: nothing where an agent of images says
+    // how long a stop may take.
+    assert!(
+        text.contains("<key>KeepAlive</key><true/>\n  <key>Nice</key>"),
+        "{text}"
+    );
     for part in [
         "<key>Label</key><string>t.a</string>",
         "<key>Program</key><string>/Users/a/bin/run</string>",
         "<string>&lt;x&gt;</string>",
         "<key>WorkingDirectory</key><string>/Users/a</string>",
         "<string>/Users/a/k/a/program.log</string>",
+    ] {
+        assert!(text.contains(part), "{part} in\n{text}");
+    }
+}
+
+/// A Mac's agent of images runs `podman run` attached, each word its own
+/// argument (no shell reads them), the container named, labelled and
+/// bounded as its program, and launchd waits out its stop: the card's grace
+/// and the margin (10 s, compose's default, and 30). Planted, each watched
+/// failing: the door published on every address (no `127.0.0.1:`); the
+/// grace alone as ExitTimeOut, so Podman's client is killed mid-stop.
+#[test]
+fn a_mac_agent_of_images_runs_its_container_attached_in_podman() {
+    let card = Card::parse(
+        "services:\n  web:\n    image: docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776\n    ports: [80:80/tcp]\n    volumes: [data:/srv]\n    environment: { GREETING: '<hi>' }\n    command: [nginx, -g, 'daemon off;']\nvolumes:\n  data: {}\nx-svrngs:\n  title: a\n  about: A page\n  door: { port: 80, protocol: http }\n  state: [data]\n",
+    )
+    .unwrap();
+    let images = Images::of(card, 9000, false).unwrap();
+    let rules = Rules {
+        memory: Some(Memory::parse("1g").unwrap()),
+        ..Rules::default()
+    };
+    let agents = Agents {
+        home: "/Users/a".into(),
+        path: "/usr/bin".into(),
+        labels: "t.".into(),
+        logs: "/Users/a/k".into(),
+        podman: Ok("/opt/podman/bin/podman".into()),
+        arch: "aarch64".into(),
+        rosetta: Ok(()),
+    };
+    let text = images_agent(&Name::new("a").unwrap(), &images, &rules, &agents);
+    let args = "<string>podman</string><string>run</string><string>--rm</string><string>--replace</string><string>--name</string><string>a-web</string><string>--label=svrngs.keep=a</string><string>--publish=127.0.0.1:9000:80/tcp</string>";
+    for part in [
+        "<key>Label</key><string>t.a</string>",
+        "<key>Program</key><string>/opt/podman/bin/podman</string>",
+        args,
+        "<string>--volume=a-data:/srv</string>",
+        "<string>--env=GREETING=&lt;hi&gt;</string>",
+        "<string>--memory=1073741824</string><string>--memory-swap=1073741824</string>",
+        "<string>--</string><string>docker.io/library/nginx:1@sha256:d12aed7e35981dfe259b60fbfee77d23a19b5898a7a31dca298d18b47b7b5776</string><string>nginx</string><string>-g</string><string>daemon off;</string>",
+        "<key>KeepAlive</key><true/>\n  <key>ExitTimeOut</key><integer>40</integer>\n",
     ] {
         assert!(text.contains(part), "{part} in\n{text}");
     }

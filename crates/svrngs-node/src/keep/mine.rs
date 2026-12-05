@@ -414,7 +414,6 @@ fn waiting(n: &str, waits: &Waits) -> String {
     match waits {
         Waits::NotOurs | Waits::Edited => format!("{n}'s setup here was changed by hand, so svrngs leaves it as it is. Remove {n} and run it again to have svrngs keep it."),
         Waits::NoContainers(why) => format!("{n} can't run here: {why}."),
-        Waits::ImagesOnMac => format!("{n} runs from an image, and svrngs doesn't keep one on a Mac yet."),
         Waits::Slice => format!("{n} waits for svrngs to put your own work first on this computer. Check it from your terminal, then press Start {n}."),
         Waits::Linger => "Run by svrngs. It comes back when you log in: this account doesn't start programs before login.".into(),
         Waits::Changing => format!("svrngs is still changing {n}. Look again in a moment."),

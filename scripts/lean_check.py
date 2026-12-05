@@ -1791,11 +1791,16 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # controller (keep/mine.rs, home/keeping.rs) and Keeper's program went
 # (its main.rs, native_run.rs, container_run.rs, rules_verb.rs and
 # launchd.rs, kept.rs's verbs, plan/run.rs's spawn and words, update.rs's
-# Keeper completion): 41,515 -> 40,002, under main's 40,080. Cap one past.
+# Keeper completion): 41,515 -> 40,002, under main's 40,080. Then a Mac's
+# executor runs programs of images through Podman's machine (keep/launchd.rs,
+# render.rs `images_agent`, os.rs `machine_runs`): 40,002 -> 40,219, cap
+# one past, under the same branch-only raise (canon can-93a5a105dd6d, up to
+# 41,516); the next slice deletes Give's daemon loop and brings the count
+# back under main's cap before this branch merges.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40003,
+    ".": 40220,
 
     "js": 9637,
 

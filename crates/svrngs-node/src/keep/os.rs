@@ -95,6 +95,33 @@ pub fn tail(text: &str) -> Option<String> {
     (!last.is_empty()).then_some(last)
 }
 
+/// Whether Podman's machine runs, from `podman machine list --format json`
+/// (Give's reader, machine.rs `read`): the default one, else the first, as
+/// Podman picks it. Where none runs, why, in its person's words, with the
+/// fix; nothing here makes or starts one.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn machine_runs(listed: &str) -> Result<(), String> {
+    let machines = svrngs_keeper::machine::read(listed).map_err(|e| e.to_string())?;
+    let chosen = machines.iter().find(|m| m.default).or(machines.first());
+    tracing::debug!(target: "keep", ?chosen, "keep: Podman's machine, which a program of images runs in on a Mac");
+    match chosen {
+        None => Err(NO_MACHINE.into()),
+        Some(m) if !m.running => Err(format!("Podman's machine {} is stopped, and a program from an image runs in it. Start it in Podman Desktop, or with `podman machine start`", m.name)),
+        Some(_) => Ok(()),
+    }
+}
+
+/// Why an image's Intel build doesn't run on a Mac with Apple silicon now.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const NO_ROSETTA: &str = "it runs the Intel build of its image, which this Mac runs only through Rosetta, and Podman's machine has Rosetta off. Turn on Rosetta in Podman Desktop's settings, then start Podman's machine again";
+
+/// Why no program of images runs on a Mac with no Podman machine.
+pub const NO_MACHINE: &str = "Podman has no machine on this computer, and a program from an image runs in one. Make it in Podman Desktop, or with `podman machine init --now`";
+
+/// Why none runs on a Mac with no Podman.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const NO_PODMAN: &str = "Podman isn't installed on this computer, and a program from an image runs in its machine. Install Podman Desktop from podman-desktop.io, then start its machine";
+
 /// The text of the file at `path`; none where there is none, and why where
 /// it can't be read.
 pub fn read(path: &Path) -> Result<Option<String>, String> {
