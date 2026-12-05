@@ -559,10 +559,10 @@ async fn play_reaches_the_lend_and_none_of_svrngs_s_own_addresses_at_it() {
 
 /// **curl and Node reach a lend's address with Play on**, each resolving
 /// `<label>.localhost` as it does on this computer: getaddrinfo names ::1
-/// first on a Mac and on Linux, and curl names both itself. By hand: the
-/// programs on PATH.
+/// first on a Mac and on Linux, and curl names both itself. The programs
+/// on PATH, as the gate image has them.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "by hand: curl and node on PATH"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
     let (address, _heads, _nodes, _dirs) = played_at_an_address("talk").await;
     let url = format!("{address}v1/models");
@@ -602,11 +602,11 @@ async fn curl_and_node_reach_a_lend_s_address_with_play_on() {
 /// **Another account's program is refused at a lend's address with Play
 /// on**, on a real socket of another uid: a uid of this account's own
 /// subordinate range (/etc/subuid), as `unshare --map-auto` gives it
-/// without root, read by sock_diag. By hand on Linux: it needs
-/// newuidmap and a range in /etc/subuid.
+/// without root, read by sock_diag: newuidmap and a range in /etc/subuid,
+/// as the gate image has them (scripts/gate/Containerfile).
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "by hand on Linux: unshare --map-auto and a range in /etc/subuid"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn another_account_s_program_is_refused_at_a_lend_s_address() {
     let (address, heads, [_sam, alex], _dirs) = played_at_an_address("fond").await;
     let host = address

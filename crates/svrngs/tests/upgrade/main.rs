@@ -45,7 +45,7 @@ use svrngs_node::update::{signed::RELEASE_KEYS, RELEASE_FILE};
 
 /// svrngs itself, as each svrngs this test installs runs it.
 #[test]
-#[ignore = "run by the svrngs this test installs, in a process of its own, as svrngs"]
+#[ignore = "a process of its own: the svrngs this test installs runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }

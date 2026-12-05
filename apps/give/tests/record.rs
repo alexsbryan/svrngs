@@ -115,16 +115,16 @@ fn an_endless_answer_is_read_no_further_than_a_proof() {
     }
 }
 
-/// **Another account's program at svrngs's address is sent none of the
+/// **Give sends another account's program at svrngs's address none of the
 /// token**, on a real socket of another uid: a uid of this account's own
 /// subordinate range (/etc/subuid), as `unshare --map-auto` gives it
-/// without root. By hand on Linux: it needs newuidmap and a range in
-/// /etc/subuid. Planted, watched failing: V1.13.3's candidate (588b0abc)
-/// sent it `GET /v1/groups` with the token.
+/// without root: newuidmap and a range in /etc/subuid, as the gate image
+/// has them (scripts/gate/Containerfile). Planted, watched failing:
+/// V1.13.3's candidate (588b0abc) sent it `GET /v1/groups` with the token.
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "by hand on Linux: unshare --map-auto and a range in /etc/subuid"]
-fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token() {
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
+fn give_sends_another_account_s_program_at_svrngs_s_address_none_of_the_token() {
     use std::io::{BufRead, BufReader};
     let script = "import socket\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nc, _ = s.accept()\nc.settimeout(2)\ngot = b''\ntry:\n    while b'\\r\\n\\r\\n' not in got:\n        b = c.recv(65536)\n        if not b: break\n        got += b\n    c.sendall(b'HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\n{}')\n    while True:\n        b = c.recv(65536)\n        if not b: break\n        got += b\nexcept OSError: pass\nprint(got.decode('latin-1'), flush=True)";
     let theirs = [

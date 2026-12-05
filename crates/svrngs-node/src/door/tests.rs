@@ -2002,7 +2002,7 @@ async fn a_udp_answer_read_while_its_check_is_cut_short_is_carried_at_the_next()
 /// came back, and this process's processor time. Printed, not asserted: run
 /// in release with `--ignored --nocapture`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "measures for ten seconds: run by hand, in release, with --nocapture"]
+#[ignore = "an instrument: measures for ten seconds; run in release with --nocapture"]
 async fn what_a_udp_flow_s_checks_cost_each_way() {
     let cpu = || {
         let pid = std::process::id().to_string();

@@ -31,8 +31,8 @@
 //! v1.17.1 runs as mixed.rs runs its last release: its own test binary as
 //! its src/main.rs's `main`, made by `sh crates/svrngs/tests/scenes/
 //! last-release.sh v1.17.1`, at the scenes' build relay on 127.0.0.1
-//! (mixed.rs `last_release`). The scene runs by name, out of the gate
-//! (`mixed_record::chromium`).
+//! (mixed.rs `last_release`). The scene runs by name in the whole check's
+//! `mixed releases` step (`mixed_record::chromium`, scripts/check.sh).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -124,7 +124,7 @@ fn restate(home: &Path, group: &str, restated: &BTreeMap<String, u64>) -> usize 
 )]
 mod mixed_record {
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "a release's recorded run (docs/DESIGN.md §7): last-release.sh v1.17.1, then this by name with --ignored"]
+    #[ignore = "run by name by scripts/check.sh: mixed releases, after last-release.sh v1.17.1"]
     async fn chromium() {
         super::mixed_record(crate::harness::Engine::Chromium).await
     }

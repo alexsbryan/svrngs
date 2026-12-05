@@ -466,7 +466,7 @@ async fn llama(model: &crate::model::Model, log: &std::path::Path) -> Result<Pro
 }
 
 #[tokio::test]
-#[ignore = "a real llama-server and its model; by hand"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn the_club_lends_a_real_model() {
     let bars = [
         "C1 · One model, two agreements",
@@ -518,11 +518,14 @@ async fn the_club_lends_a_real_model() {
     for (bar, verdict) in bars.iter().zip(&verdicts) {
         eprintln!("{bar}: {verdict}");
     }
-    let judged = verdicts[..3].iter().all(|v| matches!(v, Verdict::Passed));
-    if matches!(verdicts[0], Verdict::NeverRan(_)) {
-        eprintln!("CLUB_MODEL=never-ran");
-        return;
+    // No llama-server or model is never-ran, said where check.sh fails on it
+    // (common/unjudged.rs), never a pass. Started, the model's three bars
+    // must each pass: one the backend left unjudged fails here, since the
+    // gate image holds the backend. C4 is not this test's to judge (above).
+    if let Verdict::NeverRan(why) = &verdicts[0] {
+        return crate::unjudged::never_ran(&format!("{}: {why}", bars[0]));
     }
+    let judged = verdicts[..3].iter().all(|v| matches!(v, Verdict::Passed));
     assert!(judged, "a bar the model judges did not pass");
     eprintln!("CLUB_MODEL=passed");
 }

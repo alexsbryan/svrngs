@@ -65,4 +65,25 @@ Chrome and point a group at it. Safari can't save there.
 - [Plan](docs/PLAN.md): the order of work.
 - [Agent instructions](AGENTS.md): what coding agents here are held to.
 
-svrngs is licensed under [AGPL-3.0-or-later](LICENSE).
+## Licensing
+
+svrngs is free software under [AGPL-3.0-or-later](LICENSE), and it stays
+that way: every contribution is always available under the license the
+project uses on the day you submit it, or another OSI-approved open-source
+license. The contributor agreement writes that promise down.
+
+Contributions are covered by a Contributor License Agreement
+([CLA.md](CLA.md)), the standard Harmony agreement (v1.0). You keep your
+copyright. You grant the maintainer a broad license, including the right to
+offer svrngs under other licenses alongside the AGPL, and in return svrngs
+stays open source. Everyone signs the same document.
+
+You sign once, the first time you open a pull request: a bot comments on it,
+and you reply with exactly
+
+> I have read the CLA Document and I hereby sign the CLA
+
+It records your signature against your GitHub account and covers all your
+later pull requests. If you contribute as part of your job, your employer may
+own the work: use the Entity agreement in the same file, or have your
+employer sign it.

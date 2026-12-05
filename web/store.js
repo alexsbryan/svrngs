@@ -498,17 +498,15 @@ export function reloadsOnUpdate(workers, location) {
 }
 
 // The module's `Response`, for wasm-bindgen's `init({ module_or_path })`:
-// from the version's cache, else fetched and kept there. A page a worker
-// serves asks the worker, which answers from its cache: an older worker,
-// before it is replaced, answers with its own version's module, which must
-// not be kept under this version's URL. Where the browser gives no cache
-// (an origin that is not https), fetched each time.
+// from the version's cache, else fetched and kept there by whichever load
+// misses it, a page a worker serves too: web/sw.js keeps no module, and a
+// page its worker serves is every load after the first and the one each
+// update reloads (`reloadsOnUpdate`), so a first load cut before its keep
+// ended left the group's page unable to open with its site gone. An older
+// worker cannot answer this version's URL with its own module: sw.js
+// `answered` matches the URL exactly. Where the browser gives no cache (an
+// origin that is not https, where `caches` is absent), fetched each time.
 export async function runtime() {
-  // Both are absent where the origin is not secure: a service worker and the
-  // cache are `[SecureContext]` (Service Workers, "navigator.serviceWorker"
-  // and "caches").
-  const workers = /** @type {ServiceWorkerContainer | undefined} */ (self.navigator.serviceWorker);
-  if (workers?.controller) return fetch(RUNTIME);
   const cacheStorage = /** @type {CacheStorage | undefined} */ (self.caches);
   const cache = await cacheStorage?.open(CACHE).catch(() => null);
   const hit = await cache?.match(RUNTIME);

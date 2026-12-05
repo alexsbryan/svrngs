@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+# A whole check's verdict, noted on the commit it ran on, and what a release
+# needs of those notes (docs/DESIGN.md §7, "A computer updates only from a
+# signed release"). The one home of the note's form:
+#
+#     <system> <host> <began> exit <exit>[; <verdict> <step>]...
+#
+# a line of the commit's note in refs/notes/checks, each step one the run's
+# rows on the board (target/scoreboard/runs.tsv, scripts/scoreboard.py's
+# form) say did not pass: could-not-judge, failed or never-ran.
+#
+# `note <commit> <began> <exit>`, scripts/check.sh's last act on a whole run:
+# <commit> is HEAD as the run began, empty where its tree had changes to
+# tracked files then. The line is added only where HEAD is that commit still
+# and its tracked files unchanged, else it says none was. The note's author
+# is named here, so a computer or a container with no git identity of its
+# own notes too.
+#
+# `judge <commit>`, scripts/release.sh build's: exit 0 where the notes on
+# <commit>, every refs/notes/checks* ref's, hold a whole check from macOS that
+# exited 0 and one from Linux that exited 0, with no step that could not be
+# judged on both. Else it says what is missing, and the command that makes
+# it, and exits 1. Its laws: scripts/tests/test_verdicts.py.
+#
+# A release script (scripts/lean_check.py `release_scripts`), so it names no
+# other script in its code, which would count that one as making the
+# release: its words name the check as check.sh in scripts/.
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REF = "refs/notes/checks"
+SYSTEMS = {"Darwin": "macOS", "Linux": "Linux"}
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+
+
+def note(commit, began, exit):
+    head = git("rev-parse", "HEAD").stdout.strip()
+    if head != commit or git("diff", "--quiet", "HEAD").returncode:
+        return print(f"note       no verdict noted on {head[:8]}: a whole run notes one only on the commit it began on, with no tracked file changed from its start to its end")
+    board = ROOT / "target/scoreboard/runs.tsv"
+    rows = [r.split("\t") for r in board.read_text().splitlines()] if board.is_file() else []
+    line = f"{SYSTEMS.get(os.uname().sysname, os.uname().sysname)} {os.uname().nodename.split('.')[0]} {began} exit {exit}"
+    line += "".join(f"; {r[5]} {r[4]}" for r in rows if r[0] == began and r[5:6] != ["passed"])
+    added = git("-c", "user.name=check.sh", "-c", "user.email=check@svrngs.invalid", "notes", "--ref", REF, "append", "-m", line, head)
+    print(f"note       noted on {head[:8]} in {REF}: {line}" if added.returncode == 0 else
+          f"note       no verdict noted on {head[:8]}: git notes said {added.stderr.strip()}")
+
+
+def judge(commit):
+    refs = git("for-each-ref", "--format=%(refname)", f"{REF}*").stdout.split()
+    lines = [l for ref in refs for l in git("notes", "--ref", ref, "show", commit).stdout.splitlines() if " exit " in l]
+    # Each system's whole checks that exited 0, as the steps each could not judge.
+    passed = {s: [{p.split(" ", 1)[1] for p in l.split("; ")[1:] if p.startswith("could-not-judge ")}
+                  for l in lines if l.startswith(f"{s} ") and l.split("; ")[0].endswith(" exit 0")] for s in SYSTEMS.values()}
+    if any(not mac & linux for mac in passed["macOS"] for linux in passed["Linux"]):
+        return 0
+    print(f"verdicts: {commit[:8]}'s notes, {', '.join(refs) or f'no {REF}* ref here'}:", *(f"  {l}" for l in lines), sep="\n")
+    if not passed["macOS"]:
+        print(f"verdicts: no whole check from macOS that exited 0: run check.sh in scripts/, with no arguments, on a Mac in a checkout at {commit[:8]} "
+              "with no changes to tracked files")
+    if not passed["Linux"]:
+        print(f"verdicts: no whole check from Linux that exited 0: run the gate image in a clone at {commit[:8]} (the README in scripts/gate/), "
+              f"then bring its note here: git fetch <that clone> {REF}:{REF}-<its name>")
+    if passed["macOS"] and passed["Linux"]:
+        both = set.union(*(mac & linux for mac in passed["macOS"] for linux in passed["Linux"]))
+        print(f"verdicts: each Mac and Linux pair could judge neither of {', '.join(sorted(both))}: run the whole check again where they can be judged")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(note(*sys.argv[2:5]) if sys.argv[1:2] == ["note"] else judge(sys.argv[2]))

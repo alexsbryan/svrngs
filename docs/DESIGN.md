@@ -2843,7 +2843,12 @@ held where it could slip: no product code names `scripts/`, a release script
 finds others only from the root, and `scripts/release.sh build` takes every
 file of `scripts/` and `apps/` that neither ships nor makes the release out
 of the tree it builds, so a build that reaches one fails. A recorded run's
-driver is what ran, kept byte for byte so its data reads against it; a
+driver is what ran, kept byte for byte so its data reads against it, with
+one exception: the phone tunnel's crate
+(`demo/runs/phone-tunnel/2026-10-26/tunnel/`) builds on svrngs-node as it
+is, so it changes with it, held to build by the check's `phone tunnel`
+step. The phone dialer's crate beside it has no path into this tree and is
+kept as it ran, held to build by `phone dialer`. A
 helper a check runs lives outside `demo/runs/` (`web/tests/serve.mjs`,
 `web/tests/control.mjs`), and code elsewhere under `demo/` counts.
 `ARCHITECTURE.md` maps what exists and changes in the commit that changes
@@ -3515,13 +3520,26 @@ page gives that line, from the page its group's https links are on, ours
 where the computer keeps none, to a computer that cannot keep yet, with
 the one other install it needs, Podman (`apps/give/page/index.js`).
 
+A release begins as a commit: its RELEASES.md section and Cargo.toml's
+version, pushed. The whole `scripts/check.sh` then runs on that commit on a
+Mac and in Linux's gate image (`scripts/gate/README.md`), and each notes
+its verdict on it: a whole run, on a tree with no tracked file changed,
+appends a line to the commit's note under `refs/notes/checks`, with the
+system, the host, the run's start, its exit and each step it did not pass
+(`scripts/verdicts.py`). The gate image's note reaches the Mac by `git fetch
+<its clone> refs/notes/checks:refs/notes/checks-<name>`.
+
 Publishing the binaries with the page is the operator's, in three commands
 typed as they are, each ending with the next, so the page carries its
 release's signature (`scripts/release.sh`):
 1. `scripts/release.sh build` builds the commit that set Cargo.toml's
    version, though main has moved on (`build <commit>` names another), by
    that commit's own build scripts under the gate lock, in one worktree kept
-   from release to release, `../svrngs-release`. It refuses a tree with
+   from release to release, `../svrngs-release`. It refuses a commit whose
+   notes (every `refs/notes/checks*`) hold no whole check from macOS and
+   none from Linux that exited 0, or whose two could each judge only what
+   the other could not judge either, naming what is missing and the command
+   that makes it. It refuses a tree with
    changes of its own, deploys nothing, and saves the tag, commit and site
    the next two read;
 2. `scripts/release.sh sign`, the operator's, refuses a commit not on
@@ -3546,21 +3564,20 @@ never-ran.
 - Each with the open-files limit raised as `scripts/check.sh` raises it,
   since W1's seeds open more than a login's 1,024 at once.
 
-Beside them, each release records the mixed scene
-(`crates/svrngs/tests/scenes/mixed.rs`): one group where a computer runs
-v1.13.3, the last release with no app databases, beside two that run the
-release's commit, until it upgrades to it. It compares a release with the
-last one, so it runs once a release and not in every check, where it is
-ignored. It is recorded under `demo/runs/<version>/mixed/`, with its
-command and its verdict.
-1. `sh crates/svrngs/tests/scenes/last-release.sh` makes v1.13.3's binary
-   in `target/last-release/`, built once a computer: it is kept by the
-   tag's commit and the tests' key under the user's cache
-   (`XDG_CACHE_HOME`, else `~/.cache`), which a fresh `target/` or another
-   worktree copies; or `SCENES_LAST_RELEASE` names one already made.
-2. `cargo test -p svrngs --test scenes mixed::mixed::chromium -- --ignored
-   --nocapture`, under the gate lock. Without the binary the scene is
-   never-ran, and says which command makes it.
+The mixed scenes run in every whole check, in its `mixed releases` step,
+so the commit a release builds carries their verdict in its note. Each is
+one group where computers run an earlier release beside this build:
+`mixed.rs`, v1.13.3, the last release with no app databases, until it
+upgrades to this build; `mixed_record.rs`, v1.17.1, which reads a line's
+version. The step first runs `sh crates/svrngs/tests/scenes/last-release.sh
+<tag>` for each, which makes the tag's binary in `target/last-release/`,
+built once a computer: it is kept by the tag's commit and the tests' key
+under the user's cache (`XDG_CACHE_HOME`, else `~/.cache`), which a fresh
+`target/` or another worktree copies. Then `cargo test -p svrngs --test
+scenes -- --ignored --exact mixed::mixed::chromium
+mixed_record::mixed_record::chromium`. A scene without its binary is
+never-ran, says which command makes it, and fails the check; so does a
+run in which the two scenes did not both run.
 
 sign and page read the commit's `cli::SHIPPED` (§3, "Where a computer meets
 its groups"): a build at n0's relays they go on with and say so; a build at

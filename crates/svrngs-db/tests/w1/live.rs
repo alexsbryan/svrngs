@@ -592,7 +592,7 @@ fn model(site: Site) -> ModelCopy {
 /// copy of these seeds at every step, and fails where this would.
 /// Its plant, still in the gate: `the_gate_s_seeds_catch_a_live_prune_that_drops_a_set_still_standing`.
 #[test]
-#[ignore = "the pairs' test on the same seeds holds it, at every step"]
+#[ignore = "beside `the_live_copy_and_the_model_copy_agree_at_every_step_on_the_gate_s_seeds`, which the gate runs and which holds it at every step"]
 fn every_live_copy_ends_on_the_reference_on_the_gate_s_seeds() {
     let failed: Vec<String> = GATE.filter_map(|seed| sim::one(seed, &LiveCopy::new).err()).collect();
     assert!(
@@ -679,7 +679,7 @@ struct Soaked {
 /// cores, the Fedora box: `cargo test --release -p svrngs-db --test w1 --
 /// --ignored live_engine_s_soak --nocapture`.
 #[test]
-#[ignore = "100,000 runs each of model copies, live copies and pairs, not the gate's"]
+#[ignore = "beside `the_live_copy_and_the_model_copy_agree_at_every_step_on_the_gate_s_seeds`, which the gate runs: 100,000 runs each of model copies, live copies and pairs"]
 #[expect(clippy::disallowed_methods, reason = "the soak's time, said")]
 fn the_live_engine_s_soak() {
     let seeds = std::env::var("W1_SEEDS").unwrap_or_else(|_| "0..100000".into());

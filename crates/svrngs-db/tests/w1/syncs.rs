@@ -726,7 +726,7 @@ pub fn range(var: &str, default: &str) -> std::ops::Range<u64> {
 /// svrngs-db --test w1 -- --ignored each_sync_on_the_gate --nocapture`,
 /// `W1_SYNCS` and `W1_CARRIES` to name them.
 #[test]
-#[ignore = "the spike's rules fail seeds; the gate runs the base on these seeds"]
+#[ignore = "an instrument: each sync on the gate's seeds, where the spike's rules fail; the gate runs the base on them"]
 fn each_sync_on_the_gate_s_seeds() {
     held(chosen().into_iter().map(|(v, c)| (v, runs(v, c, GATE))).collect());
 }
@@ -736,7 +736,7 @@ fn each_sync_on_the_gate_s_seeds() {
 /// --release -p svrngs-db --test w1 -- --ignored each_sync_s_soak
 /// --nocapture`.
 #[test]
-#[ignore = "the soak: 100,000 runs under each variant, not the gate's"]
+#[ignore = "an instrument: 100,000 runs under each variant"]
 fn each_sync_s_soak() {
     let seeds = range("W1_SEEDS", "0..100000");
     held(
@@ -775,7 +775,7 @@ fn held(tallies: Vec<(Variant, Tally)>) {
 /// Run `cargo test -p svrngs-db --test w1 -- --ignored
 /// the_seeds_that_part_on_live --nocapture`.
 #[test]
-#[ignore = "live copies on the seeds each variant parts, not the gate's"]
+#[ignore = "an instrument: live copies on the seeds each variant parts"]
 #[expect(clippy::disallowed_methods, reason = "each variant's time over its seeds, said")]
 fn the_seeds_that_part_on_live_copies() {
     let seeds = range("W1_SEEDS", "0..1000");
@@ -852,7 +852,7 @@ fn the_seeds_that_part_on_live_copies() {
 /// the meet and the judge still fail, said with what failed. A seed's run
 /// cut short is the same run up to the cut, so this is its smallest prefix.
 #[test]
-#[ignore = "a probe of the seeds a variant fails, named by W1_SYNC_SEEDS"]
+#[ignore = "an instrument: a probe of the seeds a variant fails, named by W1_SYNC_SEEDS"]
 fn the_shortest_run_that_still_parts() {
     let seeds: Vec<u64> = std::env::var("W1_SYNC_SEEDS")
         .expect("W1_SYNC_SEEDS")

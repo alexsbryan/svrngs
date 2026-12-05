@@ -107,7 +107,7 @@ mod newcomer;
 
 /// svrngs itself, as each person's computer runs it ([`svrngs`]).
 #[test]
-#[ignore = "run by a scene's people, each in a process of its own, as svrngs"]
+#[ignore = "a process of its own: each of a scene's people runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }

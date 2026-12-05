@@ -21,9 +21,20 @@ it, set the same two, or the tests say never-ran with what is missing, and
 the check fails on it.
 
 `keeper e2e` starts a private systemd user manager and D-Bus for each case
-inside the container, with a scratch home and a delegated cgroup. Its two
-WebKit cases use the built keeper beside the test binary. The third case
-restarts a test unit and checks the kernel's fresh listener and cgroup IDs.
+inside the container, with a scratch home and a delegated cgroup, every
+controller the container's cgroup has (delegate.sh) handed on to it, as
+logind's `user@.service` is: so a unit's `CPUQuota=` and `MemoryMax=` are
+the kernel's `cpu.max` and `memory.max`. Its two WebKit cases use the built
+keeper beside the test binary. Three node cases restart a test unit and
+check the kernel's fresh listener and cgroup IDs, and run listeners in
+scopes of their own. `apps/svrngs-keeper/tests/host.sh` keeps a program on
+that systemd and reads its rules back from systemd and the kernel.
+
+`linux host` runs the rest by name: a program as another account, a uid
+of `gate`'s range in /etc/subuid (`unshare --map-auto`, by `newuidmap`, as
+podman takes it); svrngs with ::1 off, in a network namespace of the
+test's own; curl and Node at a lend's address; and llama-server, the
+model's embeddings carried for Taste and the club's bars on it.
 
 From a svrngs checkout:
 
@@ -85,6 +96,23 @@ The build takes about 10 minutes, once. Each flag is for a reason:
   build fresh by mtime, so a target shared by two checkouts could keep one
   older than its sources. Give each run a checkout of its own, or move one
   on with `git fetch` and `git checkout`.
+
+## Its verdict on the commit
+
+A whole run on a commit with no tracked file changed notes its verdict on
+that commit, in the clone at `/work`: a line under `refs/notes/checks`
+with the system, the host, its start, its exit and each step it did not
+pass (`scripts/verdicts.py`). `scripts/release.sh build` builds a commit
+only with a whole check from macOS and from Linux that exited 0 in its
+notes, so a release's commit is checked here as on a Mac, and the note
+goes to the Mac's checkout, a ref of this clone's own:
+
+    git fetch <this clone> refs/notes/checks:refs/notes/checks-<its name>
+
+`<this clone>` is a path or an ssh address (`host:path/to/clone`), and
+`<its name>` the computer's, such as `fedora`. The Mac's own note is
+`refs/notes/checks`; build reads every `refs/notes/checks*`, and
+`python3 scripts/verdicts.py judge <commit>` says what it reads there.
 
 ## Why a container
 

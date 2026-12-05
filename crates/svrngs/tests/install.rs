@@ -77,7 +77,7 @@ mod as_main;
 
 /// svrngs itself, as install.sh places and starts it (common/as_main.rs).
 #[test]
-#[ignore = "run by install.sh's svrngs, in a process of its own, as svrngs"]
+#[ignore = "a process of its own: install.sh's svrngs runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }

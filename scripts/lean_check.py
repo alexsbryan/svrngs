@@ -21,7 +21,7 @@
    (any node_modules/), demo/runs/ and the pictures' generators
    (docs/diagrams/src/, docs/brand/src/) apart. A recorded run's driver is what ran,
    kept byte for byte so its data reads against it (ralph/REVIEW_FINDINGS.md
-   #61); code elsewhere under demo/ counts.
+   #61; the phone tunnel's apart, DESIGN §5); code elsewhere under demo/ counts.
 """
 import ast
 import json
@@ -1756,6 +1756,28 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # taking out what doesn't ship and lean_check.py now making the release, -684
 # net. JavaScript 9,293 -> 9,636: Give's page +483, the tooling's -140. Each
 # cap one past.
+# The operator, 2026-12-04 ("Yes to the release refusal"): release.sh build
+# refuses a commit without a passing whole check from macOS and Linux, its
+# judge scripts/verdicts.py, now a release script: 40,039 -> 40,080, +41,
+# verdicts.py's 40 and release.sh's one. The pass before asking kept
+# scoreboard.py (73) and, through check.sh, every step's script out of
+# the closure, and cut 5 in verdicts.py; what is left is the note's form,
+# writer and judge, one home the check and the release share. Cap one past.
+# A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
+# `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
+# to one past.
+# fix/page-wasm-abort, 2026-12-04: the runtime's module kept by whichever
+# load misses it, -2: JavaScript 9,636 -> 9,634, the cap one past. And a
+# Mac's connection held by its program and a process it started carried
+# as the program's, paid by reading a Mac's process record in one place:
+# all code but JavaScript 40,080 -> 40,078, the cap one past. Merged with
+# the scan's pass-over above, the holder read named: 40,077, the cap one past.
+# The operator, 2026-12-04 ("Raise by 11"): the home page reaches its
+# recovery when WebKit fetched its own files around the session worker,
+# which it refuses: every file imported once home.js runs, its words with
+# none other, one reload an svrngs run. JavaScript 9,634 -> 9,645, +11; the
+# pass before asking found no dead locals or unused exports, and routes.js's
+# `back` can't serve a recovery that runs when files failed. Cap one past.
 # fix/keep-give-faults, 2026-12-04: the Keep/Give review's four faults
 # (rootless at ready and start, a move's copy of the stopped app, the
 # fold's takeover and had rules, `svrngs keep` approving by the grant)
@@ -1766,12 +1788,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # nothing answers, and a copy blamed only by the start that restored it:
 # 40,010 -> 40,013, +3, after the pass that merged plan's two Stop arms
 # (-4); a share's arguments stay one per line. Cap one past.
+# Merged, PR #24 on main with #28: 40,077 less its 26, 40,051; the cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40014,
+    ".": 40052,
 
-    "js": 9637,
+    "js": 9646,
 
     "swift": 1,
 }

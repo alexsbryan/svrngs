@@ -922,7 +922,7 @@ mod upload_after_seeks {
     use super::*;
 
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "u5-12's runs, by name"]
+    #[ignore = "an instrument: u5-12's rate, its tries run by name"]
     async fn with_the_wildcard() {
         tries(Way::Wildcard).await
     }

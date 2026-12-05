@@ -585,7 +585,7 @@ mod as_main;
 
 /// svrngs itself, as [`Program`] runs it (common/as_main.rs).
 #[test]
-#[ignore = "run by Program, in a process of its own, as svrngs"]
+#[ignore = "a process of its own: Program runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }

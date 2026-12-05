@@ -7,14 +7,19 @@
 #   apps/canon/build.sh --measure  also time a house of 300 acts
 #   apps/canon/build.sh --vendor   also copy the proven build into
 #                                  apps/canon/vendor/ and pin its sha256s
+#   apps/canon/build.sh --check    only hold the wrapper to rustfmt and clippy
+#                                  (scripts/check.sh `canon's page`)
 #
 # canon is read from a checkout ($CANON, else ~/dev/canon, as scripts/ports.py
-# reads commonwealth-ai's) by `git archive` of the pinned commit alone, so
-# the checkout's working tree never reaches the build. The svrngs workspace
-# never builds any of this: apps/canon/build/ is a workspace of its own.
+# reads commonwealth-ai's), or, where it has no pinned commit, from canon's
+# public repository, fetched once into target/canon/git: by `git archive` of
+# the pinned commit alone, so a working tree never reaches the build. The
+# svrngs workspace never builds any of this: apps/canon/build/ is a
+# workspace of its own, which the gate's `canon's page` step checks.
 #
 # Needs Rust 1.95.0 with wasm32-unknown-unknown (canon's rust-toolchain.toml),
-# binaryen 133 (wasm-opt, wasm2js) and node. Each is checked, not assumed.
+# binaryen 133 (wasm-opt, wasm2js) and node, but for --check only Rust. Each
+# is checked, not assumed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
@@ -25,33 +30,48 @@ ROOT=$PWD
 PIN=1b178c6840c68ee92d6c20c67261db8342decbbf
 BINARYEN=133
 CANON="${CANON:-$HOME/dev/canon}"
+REPO=https://github.com/alexsbryan/canon.git
 OUT="$ROOT/target/canon"
 VENDOR="$ROOT/apps/canon/vendor"
 
-MEASURE="" DO_VENDOR=""
+MEASURE="" DO_VENDOR="" CHECK=""
 for a in "$@"; do
   case "$a" in
     --measure) MEASURE=1 ;;
     --vendor) DO_VENDOR=1 ;;
-    *) echo "build.sh: unknown argument $a (only --measure, --vendor)" >&2; exit 2 ;;
+    --check) CHECK=1 ;;
+    *) echo "build.sh: unknown argument $a (only --measure, --vendor, --check)" >&2; exit 2 ;;
   esac
 done
 
-need() { command -v "$1" >/dev/null || { echo "build.sh: $1 is not on PATH — $2" >&2; exit 3; }; }
-need wasm2js "brew install binaryen (version $BINARYEN)"
-need wasm-opt "brew install binaryen (version $BINARYEN)"
-need node "install node 24 or later"
-for t in wasm2js wasm-opt; do
-  v=$($t --version | awk '{print $3}')
-  [ "$v" = "$BINARYEN" ] || { echo "build.sh: $t is version $v, the build pins $BINARYEN" >&2; exit 3; }
-done
-rustup target list --installed --toolchain 1.95.0 2>/dev/null | grep -q '^wasm32-unknown-unknown$' || {
-  echo "build.sh: run  rustup target add wasm32-unknown-unknown --toolchain 1.95.0" >&2; exit 3; }
-git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null || {
-  echo "build.sh: $CANON has no commit $PIN (canon 0.5.0); set CANON to a canon checkout" >&2; exit 3; }
+# What is missing: in a gate step (--check, SVRNGS_STEP), that step's
+# never-ran, the gate's word for an absence (scripts/check.sh); else exit 3.
+absent() {
+  if [ -n "$CHECK" ] && [ -n "${SVRNGS_STEP:-}" ]; then
+    mkdir -p "$ROOT/target/never-ran" && echo "$1" >"$ROOT/target/never-ran/$SVRNGS_STEP.step" && exit 0
+  fi
+  echo "build.sh: $1" >&2; exit 3
+}
+need() { command -v "$1" >/dev/null || absent "$1 is not on PATH — $2"; }
+if [ -z "$CHECK" ]; then
+  need wasm2js "brew install binaryen (version $BINARYEN)"
+  need wasm-opt "brew install binaryen (version $BINARYEN)"
+  need node "install node 24 or later"
+  for t in wasm2js wasm-opt; do
+    v=$($t --version | awk '{print $3}')
+    [ "$v" = "$BINARYEN" ] || { echo "build.sh: $t is version $v, the build pins $BINARYEN" >&2; exit 3; }
+  done
+fi
+rustup target list --installed --toolchain 1.95.0 2>/dev/null | grep -q '^wasm32-unknown-unknown$' \
+  || absent "Rust 1.95.0 has no wasm32-unknown-unknown: run  rustup target add wasm32-unknown-unknown --toolchain 1.95.0"
 
-echo "canon at $PIN, from $CANON"
 if [ "$(cat "$OUT/src/.commit" 2>/dev/null)" != "$PIN" ]; then
+  if ! git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null; then
+    CANON="$OUT/git"
+    git -C "$CANON" cat-file -e "$PIN^{commit}" 2>/dev/null || { git init -q --bare "$CANON" && git -C "$CANON" fetch -q --depth 1 "$REPO" "$PIN"; } \
+      || absent "no canon checkout here has $PIN (canon 0.5.0), and $REPO did not give it: set CANON to a canon checkout that has it"
+  fi
+  echo "canon at $PIN, from $CANON"
   rm -rf "$OUT/src" && mkdir -p "$OUT/src"
   git -C "$CANON" archive "$PIN" | tar -x -C "$OUT/src"
   echo "$PIN" >"$OUT/src/.commit"
@@ -63,8 +83,9 @@ echo "the wrapper, for wasm32-unknown-unknown (release), held to rustfmt and cli
   export CARGO_TARGET_DIR="$OUT/cargo"
   cargo fmt --check
   cargo clippy --quiet --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
-  cargo build --quiet --locked --release --target wasm32-unknown-unknown
+  [ -n "$CHECK" ] || cargo build --quiet --locked --release --target wasm32-unknown-unknown
 )
+[ -z "$CHECK" ] || { echo "the wrapper holds to rustfmt and clippy against canon at $PIN"; exit 0; }
 WASM="$OUT/cargo/wasm32-unknown-unknown/release/canon_page.wasm"
 
 # wasm2js reads MVP wasm, and Rust 1.95 writes bulk memory, sign extension

@@ -30,7 +30,7 @@ mod timing;
 /// svrngs itself, as [`Program`] runs it (common/as_main.rs). `open` and a
 /// second bare command, which start no node, are the shipped binary's.
 #[test]
-#[ignore = "run by Program, in a process of its own, as svrngs"]
+#[ignore = "a process of its own: Program runs it as svrngs"]
 fn svrngs_here() {
     as_main::main()
 }
@@ -814,12 +814,12 @@ async fn svrngs_starting_is_never_refused() {
 /// **Another account's program at svrngs's address is sent none of the
 /// token**, on a real socket of another uid: a uid of this account's own
 /// subordinate range (/etc/subuid), as `unshare --map-auto` gives it
-/// without root. By hand on Linux: it needs newuidmap and a range in
-/// /etc/subuid. Planted, watched failing: V1.13.3's first candidate sent it
-/// `POST /v1/open` with the token.
+/// without root: newuidmap and a range in /etc/subuid, as the gate image
+/// has them (scripts/gate/Containerfile). Planted, watched failing:
+/// V1.13.3's first candidate sent it `POST /v1/open` with the token.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "by hand on Linux: unshare --map-auto and a range in /etc/subuid"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token() {
     let theirs = [
         "unshare",

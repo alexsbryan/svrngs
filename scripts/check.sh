@@ -28,6 +28,10 @@ ulimit -Sn 10240 2>/dev/null || ulimit -Sn "$(ulimit -Hn)"
 [ -n "$one" ] || ! command -v caffeinate >/dev/null || { caffeinate -i -w $$ & echo "note       kept awake while this runs (caffeinate, pid $!)"; }
 failed=0
 [ -n "$one" ] || unset SVRNGS_STEPS SVRNGS_TESTS SVRNGS_RUN  # set only by --touched, below
+# A whole run notes its verdict on its commit as it ends (scripts/verdicts.py
+# `note`; DESIGN §7, "A computer updates only from a signed release"): HEAD
+# as it begins, where no tracked file has changed.
+[ -n "$one" ] || [ -n "${1:-}" ] || ! git diff --quiet HEAD || whole=$(git rev-parse HEAD)
 # Each step's time limit, so a hung step fails in minutes, not when the
 # loop's budget ends (capability-step-limit: `app laws` held 2h35m, its
 # runner kept open by a page test's server). The limit is 5 times the step's
@@ -48,7 +52,18 @@ failed=0
 # a gate's runs set it. A limit covers the step's build in a fresh checkout:
 # 2026-12-01 on the Mac three ended at theirs still building (the release
 # build, the stock relay, v1.15.0), so 240, 240 and 480 for those.
-slowest() { case $1 in tests) echo 307 ;; upgrade) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25") echo 120 ;; *) echo 60 ;; esac; }
+# `mixed releases`, new on 2026-12-04, builds v1.17.1 from cold as upgrade
+# builds v1.13.3, then plays two scenes, so upgrade's 480 until a gate's
+# runs set it.
+# `linux host`, new on 2026-12-04: in the gate image on the Fedora box it
+# passed in 48 s, and 88 s with svrngs-node built again; its `-p` builds
+# after the workspace's tests were built took 98 s that day (svrngs 60 s,
+# svrngs-node 25 s, give 9 s, carried 4 s), so 140.
+# `podman forwarder`, new on 2026-12-04, is a guess until a gate's runs set
+# it: svrngs-node's lib tests built after the workspace's, about 25 s as
+# linux host's were, then busybox pulled the first time and two containers
+# each waited on up to 10 s, about 60 s; twice that for a colder build, 120.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -137,6 +152,10 @@ step "interface"          python3 scripts/interface_check.py
 step "advisories"         python3 scripts/advisories.py
 step "app nouns gate"   python3 scripts/vocab_check.py --self-test
 step "app nouns"        python3 scripts/vocab_check.py
+# Each ignored test run by what its reason says, or ignored for a reason
+# its rule holds, and each crate and package built by a step
+# (scripts/reach.py; docs/CHECKS.md, "What the gate reaches").
+step "reach"            python3 scripts/reach.py
 # Every JavaScript file but what is vendored or recorded, as .oxlintrc.json
 # says, by oxlint as web/package.json pins it: a page that does not parse
 # fails here in a second, not minutes on as a browser's timeout (keys-names:
@@ -152,8 +171,9 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
-# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler).
-step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule
+# one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
+# what the gate reaches; a whole run's verdict on its commit).
+step "script laws" python3 -m unittest scripts.tests.test_advisories scripts.tests.test_touched scripts.tests.test_node scripts.tests.test_interface_check scripts.tests.test_scoreboard scripts.tests.test_schedule scripts.tests.test_reach scripts.tests.test_verdicts
 # All of the above takes under a minute. A failure there is one the rest cannot
 # change, so it ends the run; `--fast` stops here always (.githooks/pre-commit).
 if [ "$failed" != 0 ] || [ "${1:-}" = --fast ]; then exit "$failed"; fi
@@ -201,6 +221,18 @@ step "group of 25" cargo test --release --quiet -p svrngs-node --test scale -- -
 ! reached "group of 25" || { [ "$(grep -c 'RING {' /tmp/svrngs-check.$$)" = 5 ] && grep -ho 'RING {.*' /tmp/svrngs-check.$$ | cut -c1-400 | sed 's/^/           /'; } || { echo "never-ran  group of 25: not five RING readings, so not every test of its names ran"; failed=1; }
 # The page (PLAN §4, U4): its crate is a workspace of its own, for wasm.
 step "web rustfmt and clippy" scripts/build-web.sh --lint
+# The other crates and the package that are workspaces of their own, which
+# nothing else builds, each in a target of its own under target/: a target
+# two checkouts share runs the first one's binaries. The phone spikes'
+# crates, the tunnel's built against svrngs-node as it is (e1ce2353); House
+# rules' wrapper of canon-core, held to rustfmt and clippy for its wasm
+# against canon at its pin (apps/canon/build.sh, its target/canon/); and
+# Doc's bundle, built apart from its pins and held to the bytes vendored
+# (apps/doc/bundle/build.sh).
+step "phone tunnel" env CARGO_TARGET_DIR=target/phone-tunnel cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-tunnel/2026-10-26/tunnel/Cargo.toml
+step "phone dialer" env CARGO_TARGET_DIR=target/phone-dialer cargo check --locked --quiet --all-targets --manifest-path demo/runs/phone-replica/2026-10-27/dialer/Cargo.toml
+step "canon's page" bash apps/canon/build.sh --check
+step "doc bundle" sh apps/doc/bundle/build.sh --check
 # The page in a browser, by name: it builds the page, runs a relay
 # and a node on 127.0.0.1 and drives Playwright, each test in the engine
 # its page stands for, a computer's page in Chromium and a phone's in
@@ -211,8 +243,26 @@ step "web rustfmt and clippy" scripts/build-web.sh --lint
 # it never skips. A lent film here is its bytes through the lend's worker
 # (main.rs `film_answered`); its playing is the `playback` step's, below.
 step "browser" cargo test --quiet --workspace --test browser -- --skip playback::
-# The ignored keeper cases need WebKit, the built keeper and private user managers.
-step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts
+# What only a real systemd judges, in the gate image, each case by name in a
+# private user manager of its own (crates/svrngs-node/tests/keeper_gate.py):
+# Keeper's WebKit cases with the built keeper; a unit's program renewed, and
+# listeners in scopes of their own (uid_tests.rs); and Keeper on that
+# systemd, restarted, owed a start, and its rules read back from systemd
+# and from the kernel (apps/svrngs-keeper/tests/host.sh).
+step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# What else only the gate image's Linux holds, each test by name: another
+# account (a range in /etc/subuid, `unshare --map-auto`), a network
+# namespace whose ::1 is off, curl and Node on PATH, and llama-server with
+# its model (scripts/gate/Containerfile).
+step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p give --test record give_sends_another_account_s_program_at_svrngs_s_address_none_of_the_token -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
+# What only a Mac's Podman holds, by name: a new container behind gvproxy,
+# the one forwarder a Mac's Podman puts in front of every published port, is
+# held (uid_tests.rs). Its containers are busybox's, on a free port, removed
+# as it ends. On Linux no gvproxy stands in front of a container, and on a
+# Mac with no Podman machine running nothing does: each is could-not-judge,
+# with why and the fix, and so is the touched tier's, which runs no fragile
+# test (SVRNGS_RUN). A name that runs no test is never-ran.
+step "podman forwarder" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "Podman'\''s gvproxy forwarder is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no container is behind gvproxy: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture uid::tests::a_new_container_behind_podman_s_forwarder_is_held 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be uid_tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
 # The pages' types (jsconfig.json, and the service workers' in
 # jsconfig.workers.json, by scripts/types.mjs), checked against the wasm
 # glue's declaration built here, target/web/site/wasm/: the browser step
@@ -305,6 +355,18 @@ step "internet" cargo test -p svrngs --test internet
 # First use on the candidate; the previous release's browser update with
 # real group data and a friend still on it; and the V1.13.3 Keeper migration.
 step "upgrade" sh crates/svrngs/tests/upgrade/gate.sh ${SVRNGS_RUN:+--touched}
+# The mixed scenes (DESIGN §7, "A computer updates only from a signed
+# release"): one group where computers run this build beside an earlier
+# release, that release's own test binary as svrngs, made by
+# last-release.sh once a computer: v1.13.3, the last with no app databases
+# (mixed.rs), and v1.17.1, which reads a line's version (mixed_record.rs).
+# A scene with no binary writes never-ran in its place,
+# moved to the step's, as is a run where the two did not both pass, and the
+# gate fails. After upgrade, which builds v1.13.3 in the same
+# target/last-release/, and scenes, which reads every scene's place.
+after "mixed releases" upgrade
+after "mixed releases" scenes
+step "mixed releases" sh -c 'for tag in v1.13.3 v1.17.1; do sh crates/svrngs/tests/scenes/last-release.sh $tag >/dev/null; done; log=target/mixed-releases.log; cargo test -p svrngs --test scenes -- --ignored --exact mixed::mixed::chromium mixed_record::mixed_record::chromium >$log 2>&1; s=$?; cat $log; mkdir -p target/never-ran; { cat target/scenes/mixed*-chromium/never-ran.txt; grep -q "^test result: ok. 2 passed" $log || echo "not both of its scenes ran: each must be at the name this step gives it"; } >"target/never-ran/$SVRNGS_STEP.step" 2>/dev/null; rm -f target/scenes/mixed*-chromium/never-ran.txt; exit $s'
 step "app laws" ${SVRNGS_RUN:-} node web/tests/run.mjs apps
 # A step's own check.sh leaves no scratch behind, its samples the largest.
 [ -z "$one" ] || { rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; exit "$failed"; }
@@ -316,4 +378,6 @@ wait $running || failed=1
 rm -f /tmp/svrngs-check.$$ /tmp/svrngs-check.$$.*; echo "note       took $SECONDS s in all"
 # This run beside this host's earlier ones; a warning there fails nothing.
 python3 scripts/scoreboard.py
+# The verdict, on the commit a whole run began on (above).
+[ -n "${1:-}" ] || python3 scripts/verdicts.py note "${whole:-}" "$run_began" "$failed"
 exit $failed
