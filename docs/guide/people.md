@@ -49,8 +49,8 @@ name, and stays that way. If people are joining by an invitation right
 now, the first press says this link ends it and makes nothing; press again
 to go ahead.
 
-To see which of your devices are in a group, open **What can act for you** on
-your home page, then **Your devices**.
+To see which of your devices are in a group, open **Security** on **This
+computer**, on your home page, then **Your devices**.
 
 ## Have a guest
 

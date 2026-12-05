@@ -2409,7 +2409,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
-    "Lend it first on your home page (`svrngs open`), under Apps on this computer, then run this again.";
+    "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
 
 /// What answers on a port, as its lender is told it: each program in its
 /// folder, or the account another's runs as, "and" between them. An

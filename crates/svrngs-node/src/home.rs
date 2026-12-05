@@ -50,7 +50,7 @@
 //! /v1/play`, [`crate::play`]); and **an app
 //! opened by its button, which is the person's yes to it reaching their
 //! friends' lends as them** (`POST /reaching`, a form; capability-open),
-//! **or that yes stopped**, each listed under "What can act for you" (`GET
+//! **or that yes stopped**, each listed under "Security" (`GET
 //! /reaching`; capability-what-acts).
 //! The person's yes and stop are
 //! kept by this computer's door for its own lend, else dialled to the
@@ -269,7 +269,7 @@ async fn choose(State(at): State<Asking>, Json(c): Json<Choosing>) -> Response {
 }
 
 /// The app the person opens from its button on this page, or stops from
-/// "What can act for you", `said` stop.
+/// "Security", `said` stop.
 #[derive(Deserialize)]
 struct Opening {
     app: Label,
@@ -286,8 +286,9 @@ struct Opening {
 /// `POST /reaching`, a form the open button posts in a tab of its own:
 /// the person's yes to the app reaching others' lends as them, kept
 /// ([`crate::door::choices::own_reaching`]), then the app's own page; or
-/// its Stop, then this page again, the stop held from the app's next
-/// request ([`crate::surface::reaches`]).
+/// its Stop, then This computer again, its Security open on the row the
+/// stop changed (`stopped`, home/page/acting.js), the stop held from the
+/// app's next request ([`crate::surface::reaches`]).
 async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response {
     let said = o.said.unwrap_or(Said::Yes);
     // A word no label parses (a tab from before a yes named lends, posting
@@ -308,7 +309,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     }
     let to = match said {
         Said::Yes => at.sessions.open(o.app.as_str(), None),
-        Said::Stop => "/".into(),
+        Said::Stop => "/?view=computer&stopped".into(),
     };
     Redirect::to(&to).into_response()
 }
@@ -328,7 +329,7 @@ async fn to(State(at): State<Asking>, Query(t): Query<To>) -> Redirect {
 }
 
 /// `GET /reaching`: what the person said of each app reaching others'
-/// lends as them, and when, for "What can act for you"; nothing on a computer
+/// lends as them, and when, for "Security"; nothing on a computer
 /// in no group, which has no person to say it.
 async fn reached(State(at): State<Asking>) -> Response {
     let answered = match crate::door::choices::reachings(&at.door) {

@@ -136,7 +136,7 @@ front of what it refuses.
 - **The terminal waits after `svrngs share`**, its last line asking about a
   password. Press Enter if the program takes none.
 - ***"No other apps found. Start one, then look again."***
-  Start the program you want to lend, then press **Find apps to share** again.
+  Start the program you want to lend, then press **Lend an app** again.
 - ***"You already lend something called jellyfin: give it another name."***
   Use `--name` with `svrngs share`, or stop lending the other one first.
 - ***"Give it a name and say which program it is first: svrngs does not know what runs there."***
@@ -155,7 +155,7 @@ front of what it refuses.
 - **"Not shared; svrngs couldn't verify coder is answering."**
   It didn't answer on its port. Check the port, then the command, folder
   and paths you gave it: it runs without your terminal's settings. To stop it,
-  choose **Stop coder** under **Apps on this computer** on your home page.
+  choose **Stop coder** under **What you lend** on your home page.
   This leaves its setup in place.
 - **"Running here; not shared."**
   svrngs runs it, but the lend couldn't be saved. Fix the reason shown and

@@ -14,8 +14,8 @@ import { Badge } from '../ui/badge.js?v=__VERSION__';
 
 /** @type {Record<string, readonly string[]>} */
 const VIEWS = {
-  groups: ['borrowed'],
-  computer: ['acts', 'running', 'lent', 'connection'],
+  groups: [],
+  computer: ['lent', 'borrowed', 'network', 'acts', 'connection'],
   open: ['open'],
   join: ['join', 'borrowed'],
   make: ['make'],
@@ -29,7 +29,8 @@ export function address(view = 'groups', group = '') {
 }
 
 // In no group yet, All your groups leads with joining, then making, what
-// a newcomer came to do, and the destinations follow them (home-page.js):
+// a newcomer came to do, then what they borrowed by a link, and the
+// destinations follow them (home-page.js):
 // June's first look starts at the box for the link someone sent her (the
 // operator, 2026-10-26; browser::the_home_page_says_what_it_is_for). Once
 // joined or made, the address says so (`?joined=`, `?made=`) and the
@@ -41,7 +42,7 @@ export const newcomer = (state) =>
 /** @param {State} state @param {string} place */
 export function exposes(state, place) {
   const view = state.q.view ?? 'groups';
-  if (newcomer(state) && (place === 'join' || place === 'make')) return true;
+  if (newcomer(state) && ['join', 'make', 'borrowed'].includes(place)) return true;
   return !state.q.group && Object.hasOwn(VIEWS, view) && VIEWS[view]?.includes(place) === true;
 }
 

@@ -210,14 +210,6 @@ export const once = (lent) =>
       lent.findIndex((other) => other.group === lend.group && other.kind === lend.kind) === i,
   );
 
-// The apps a group carries, by name, once each: both pages' row under
-// "Saves things for you" (#25: names, not a sentence each).
-/** @param {Lend[]} lent */
-export const carried = (lent) =>
-  once(lent)
-    .filter((lend) => lend.group)
-    .map(named);
-
 // svrngs's question: may the app lent as `app` use the lend `lend`?
 /**
  * @param {Lend} app

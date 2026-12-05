@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What can act for you" on the phone, once the tab holds a group:
-// ui/acts.js `Acts` in #acts, each part derived from state. The apps the
-// group carries, by name, and their new versions (ui/changes.js); the apps
-// using your access (opens-as-you.js), then what apps use
-// (what-apps-use.js); that every app you open sees your name; and your
-// devices, of the people by this phone's key, `me`.
+// "Security" on the phone, once the tab holds a group: ui/acts.js `Acts`
+// in #acts, each part derived from state. The apps using your access
+// (opens-as-you.js), then what apps use (what-apps-use.js); your devices,
+// of the people by this phone's key, `me`; and the new versions of the
+// apps the group carries (ui/changes.js).
 //
 // Lines a carry left unsent are carried again on each read that holds
 // them: refused, a carry asks no read again (acts.js `answered`), so it is
@@ -12,7 +11,7 @@
 import { html, useEffect } from '../ui/view.js?v=__VERSION__';
 import { Acts } from '../ui/acts.js?v=__VERSION__';
 import { Changes } from '../ui/changes.js?v=__VERSION__';
-import { carried, deciders } from '../question.js?v=__VERSION__';
+import { deciders } from '../question.js?v=__VERSION__';
 import { OpensAsYou } from './opens-as-you.js?v=__VERSION__';
 import { WhatAppsUse } from './what-apps-use.js?v=__VERSION__';
 /** @import { Said } from '../store.js?v=__VERSION__' */
@@ -54,8 +53,6 @@ const doneChanges = (state) => {
  */
 const partsOf = (state, send) => {
   const lent = /** @type {Lent[]} */ (state.lent);
-  const apps = carried(lent);
-  const row = apps.length > 0 ? [html`<p>${apps.join(', ')}</p>`] : [];
   const yeses = Object.keys(state.acted ?? {}).filter((key) => key.startsWith('yes '));
   const changes = Changes({
     g: state.group,
@@ -79,10 +76,9 @@ const partsOf = (state, send) => {
   const asks = lent.some((lend) => lend.asks);
   const used = asks ? [html`<${WhatAppsUse} s=${state} send=${send} />`] : [];
   return {
-    reads: [...row, ...changes],
     opens: [...opens, ...used],
-    knows: [html`<p>Every app you open</p>`],
     decides: [html`<p>${deciders(state.people, state.me, 'browser')}</p>`],
+    changes,
   };
 };
 

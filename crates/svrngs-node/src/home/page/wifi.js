@@ -4,8 +4,8 @@
 // /v1/room says it (room.rs `Served::said`). ROOM is the page's one read
 // of /v1/room, asked as this file loads, beside HOME's read of the groups,
 // so a lend's cell has it to draw. It feeds two lists: each lend's cell in
-// the index (`Address`, `ul.wifi`), and "Apps exposed to devices on your
-// WiFi" under "What can act for you" (`part`, for acting.js, `ul#room`). Each read is counted, so an older
+// the index (`Address`, `ul.wifi`), and the rows of "On your network"
+// (`part`, for page/acts.js `Network`, in `ul#room`). Each read is counted, so an older
 // answer is refused by name, and is asked again on each of the groups'
 // rounds, once a round however many cells ask. What is open that
 // cannot be read is said once, in `part`, never read as none; a press in a
@@ -14,7 +14,6 @@ import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
 import { day, named } from '../question.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Keep } from '../ui/parts.js?v=__VERSION__';
-import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
@@ -151,35 +150,32 @@ const on = (state, lend) => (state.at.room === 'unread' ? undefined : state.room
  * @typedef {{ l: Which, words: string }} LineProps
  */
 
-// One lend's row, in either list, drawn from ROOM alone: the lend, then its
-// state, a badge, Exposed where it is served and Not exposed once a press here
-// closed it, then where it is served or why not, and why a turn was
-// refused (#25: a name, a state, a button). What exposing one does is
-// said once, in its cell (`OPEN_IT`), and by the part's heading.
+// One lend's row, in either list, drawn from ROOM alone: the lend, then
+// where it is served, "on your WiFi" at its address, or why not, or that a
+// press here stopped it, its Stop or Expose, and why a turn was refused
+// (#25: a name, a state, a button). What exposing one does is said once,
+// in its cell (`OPEN_IT`).
 // It stays beside ROOM, whose store it reads, as `rooms` draws it, and
 // web/tests/pages/rooms.test.mjs imports ROOM and `rooms` from this file.
 /** @param {LineProps} props */
 export function Line({ l: lend, words }) {
   const state = useStore(room);
   const open = on(state, lend);
-  const served = typeof open?.served === 'object';
-  const closed = !open && state.closed.some(same(lend));
-  const badge = (served || closed) && html`<${Badge}>${served ? 'Exposed' : 'Not exposed'}<//> `;
+  const where = whereSaid(open, !open && state.closed.some(same(lend)));
   const doing = { state: state.at.room === 'turning' ? 'busy' : 'idle' };
   const turn = {
     type: 'turn',
     l: open ?? { key: lend.key, name: lend.name },
     off: Boolean(open),
   };
-  const act = open ? 'Stop exposing' : 'Expose';
+  const act = open ? 'Stop' : 'Expose';
   return html`
     <li>
-      ${`${words} `}
+      ${`${words}${where && ` · ${where}`} `}
       <span>
-        ${badge}${open && `${open.said} `}
         <${Act}
           words=${act}
-          aria=${{ 'aria-label': `${act} ${words} to devices on your WiFi` }}
+          aria=${{ 'aria-label': `${act} ${words} on your WiFi` }}
           doing=${doing}
           on=${turn}
           send=${room.dispatch}
@@ -248,10 +244,17 @@ export function Address({ l: lend, id, round, me }) {
 /** @param {Which} lend */
 const lineWords = (lend) => `${lend.person ? `${lend.person}’s ` : ''}${lend.name}`;
 
-// "Apps exposed to devices on your WiFi", for acting.js: what ROOM read
-// and what a press here closed, each with its row, or why it cannot be
-// read; none when nothing is exposed. Who can open them is the heading's
-// to say (#25: no note).
+// Where a lend open to this WiFi is: at its address, else why not; one a
+// press here closed, stopped; '' for one not open.
+/** @param {InRoom | undefined} open @param {boolean} closed */
+const whereSaid = (open, closed) => {
+  if (!open) return closed ? 'stopped' : '';
+  return typeof open.served === 'object' ? `on your WiFi: http://${open.served.at}/` : open.said;
+};
+
+// The WiFi's rows of "On your network" (page/acts.js `Network`): what ROOM
+// read and what a press here closed, each a row, or why it cannot be read;
+// none when nothing is exposed.
 /**
  * @param {State} state
  * @returns {Drawn[]}
@@ -260,13 +263,11 @@ export function rooms(state) {
   const unread = state.at.room === 'unread';
   const open = unread ? [] : (state.room ?? []);
   const all = [...open, ...state.closed.filter((closed) => !on(state, closed))];
-  if (!unread && all.length === 0) return [];
-  const lines = all.map(
-    (lend) => html`<${Line} key=${keyOf(lend)} l=${lend} words=${lineWords(lend)} />`,
-  );
-  return [unread && html`<p>${state.why}</p>`, html`<ul id="room">${lines}</ul>`];
+  const line = (/** @type {Which} */ lend) =>
+    html`<${Line} key=${keyOf(lend)} l=${lend} words=${lineWords(lend)} />`;
+  return [unread && html`<li>${state.why}</li>`, ...all.map(line)];
 }
 
-// A hook: acting.js calls it on each of its draws, so the list is drawn
+// A hook: page/acts.js `Network` calls it on each of its draws, so the list is drawn
 // again with each read.
 export const part = () => rooms(useStore(room));

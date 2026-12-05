@@ -19,8 +19,8 @@ computer answers again.
    ```
    node apps/doc/server.mjs --port 4318 --keep ~/doc
    ```
-2. Lend it from your home page: under **Apps on this computer**, press
-   **Find apps to share**, and open the line at
+2. Lend it from your home page: on **This computer**, press
+   **Lend an app**, and open the line at
    `localhost:4318`. Fill in **Its name:** `doc` and **Which program:**
    `doc`, tick the group, and press **Lend it to** your group. Or in a
    second terminal:

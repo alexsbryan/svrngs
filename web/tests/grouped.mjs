@@ -451,7 +451,7 @@ try {
   await visit('?view=computer');
   await page.getByRole('button', { name: 'Check the connection', exact: true }).click();
   await page.waitForURL(`${origin}/?view=computer`);
-  const answer = page.locator('#connection [role="status"]');
+  const answer = page.locator('#network [role="status"]');
   // Its answer is a state, in a badge (#25); case aside, as a badge is drawn
   // in capitals.
   await answer.getByText(/^(connected|reconnected|backup|not connected)/i).waitFor();

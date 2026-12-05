@@ -93,7 +93,7 @@ const home = (answers) => open(`${AT}/`, answers);
 // The model's row, and its groups' lines.
 const row = (page) =>
   page
-    .all('#lent li')
+    .all('#lent > ul > li')
     .find((li) => li.childNodes.some((kid) => kid.attributes?.['aria-label'] === 'model'));
 const lines = (page) =>
   row(page)
@@ -165,11 +165,11 @@ test('each group’s line says its use and never whose; Stop asks once, then say
     boxes.map((box) => box.value),
     ['', '2'],
   );
-  await page.type('#lent li li input', 'two');
-  await page.press('#lent li li button', 'Set');
+  await page.type('#lent > ul > li li input', 'two');
+  await page.press('#lent > ul > li li button', 'Set');
   assert.ok(words(row(page)).includes('Say how many computers: 1 or more, or none for no limit.'));
-  await page.type('#lent li li input', '3');
-  await page.press('#lent li li button', 'Set');
+  await page.type('#lent > ul > li li input', '3');
+  await page.press('#lent > ul > li li button', 'Set');
   // Stop is asked inside its own fold, and only Yes sends it.
   const [stop] = lines(page)[0].childNodes.filter((kid) => kid.localName === 'details');
   assert.equal(words(stop.querySelector('summary')), 'Stop lending');
@@ -178,7 +178,7 @@ test('each group’s line says its use and never whose; Stop asks once, then say
       'Stop lending model to Film Club? Their link stops working, and any answer open under it ends.',
     ),
   );
-  await page.press('#lent li li details button', 'Yes, stop lending');
+  await page.press('#lent > ul > li li details button', 'Yes, stop lending');
   assert.deepEqual(posted(page), [
     { 'at-once': ['Film Club', 3] },
     { borrow: ['Film Club', null, true] },
@@ -194,7 +194,7 @@ test('each group’s line says its use and never whose; Stop asks once, then say
     ['Waller Block'],
   );
   await page.type('input[name=library]', 'Elm Street Library');
-  await page.press('#lent li li button', 'New link');
+  await page.press('#lent > ul > li li button', 'New link');
   assert.deepEqual(posted(page)[2], { borrow: ['Waller Block', 'Elm Street Library', true] });
   assert.ok(
     words(row(page)).includes(
@@ -234,7 +234,7 @@ test('every control of a group’s line is named, and names its group', async ()
   ]);
   // Each box is inside its words, the form's two and each line's.
   const boxes = page
-    .all('#lent li input')
+    .all('#lent > ul > li input')
     .filter((box) => within(box, row(page)) && box.attributes.type !== 'checkbox');
   assert.ok(boxes.length >= 4, `${boxes.length} boxes`);
   for (const box of boxes)

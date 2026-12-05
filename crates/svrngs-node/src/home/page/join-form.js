@@ -9,6 +9,9 @@ import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { BORROWED, FIRST, JOIN, lent, who } from './join.js?v=__VERSION__';
+import { once } from '../question.js?v=__VERSION__';
+import { Badge } from '../ui/badge.js?v=__VERSION__';
+import { address } from './grouped.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
 
@@ -52,18 +55,29 @@ function JoinForm({ home }) {
 }
 
 // "Lent to your group": each lend a library's link kept here opens, its
-// Open described by what the link says it is, read again on each of HOME's
-// rounds; one its library stopped says so in Open's place, and is not asked
-// again. Each has Remove, named with what it removes, with no dialog: the
-// link is still where it was sent. Nothing is drawn while no link is kept.
+// "What you can use" on This computer: each group a cell, its badge beside
+// the link to its page, never in it, and how many apps it shares as its
+// card says (grouped.js `Live`), nothing before its read; then each lend a
+// library's link lent you, Open described by what the link says it is,
+// read again on each of HOME's rounds; one its library stopped says so in
+// Open's place, and is not asked again. Each has Remove, named with what
+// it removes, with no dialog: the link is still where it was sent. Nothing
+// is drawn with no group and no link kept. Joining, its links alone.
 /** @param {PlaceProps} props */
-function Lent({ s: { round } }) {
+function Using({ s: { round, groups, reads, q } }) {
   const [state, send] = useMachine(() =>
     machine('BORROWED', BORROWED, { at: { borrowed: 'reading' } }),
   );
   useEffect(() => send({ type: 'read' }), [round]);
   const rows = state.rows ?? [];
-  if (state.at.borrowed !== 'unread' && !rows.length) return null;
+  // The groups on This computer alone: joining shows a library's links.
+  const held = q.view === 'computer' ? (groups ?? []).filter((group) => !group.left) : [];
+  if (state.at.borrowed !== 'unread' && !rows.length && !held.length) return null;
+  const cells = held.map((group) => {
+    const { fresh, lends } = reads[group.id]?.told ?? {};
+    const apps = fresh && lends ? once(lends.lent).length : null;
+    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps} ${apps === 1 ? 'app' : 'apps'}`}</li>`;
+  });
   const each = rows.map((row) => {
     const [label, lend, , to, stopped] = row;
     const open = html` <a href=${`/to?${new URLSearchParams({ lend: label })}`} target="_blank" aria-describedby=${`lent-${label}`}>Open ${lend}</a>`;
@@ -74,9 +88,9 @@ function Lent({ s: { round } }) {
   const list =
     state.at.borrowed === 'unread'
       ? html`<p>This computer cannot read the links a library sent you: ${state.why}</p>`
-      : html`<ul>${each}</ul><p>${state.unremoved}</p>`;
-  return html`<section id="borrowed"><h2>Lent to your group</h2>${list}</section>`;
+      : html`<ul id="borrowed">${each}</ul><p>${state.unremoved}</p>`;
+  return html`<section id="using"><h2>What you can use</h2><ul class="cells">${cells}</ul>${list}</section>`;
 }
 
 /** @type {{ join: (props: PlaceProps) => Drawn, borrowed: (props: PlaceProps) => Drawn }} */
-export const view = { join: JoinForm, borrowed: Lent };
+export const view = { join: JoinForm, borrowed: Using };

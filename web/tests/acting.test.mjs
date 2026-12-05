@@ -9,8 +9,8 @@ const { awaited } =
 
 // A group an older svrngs made draws only what is said of it (group.js
 // `below`), so nothing of it is read and it never tells. Awaited, it held
-// "What can act for you" unread, and "What you lend" behind it, forever.
-test('"What can act for you" waits only for groups whose section tells it', () => {
+// "Security" unread, and the page's foot behind it, forever.
+test('"Security" waits only for groups whose section tells it', () => {
   const group = (id, more) => ({ id, name: id, left: false, removed: false, ...more });
   const groups = [
     group('in'),

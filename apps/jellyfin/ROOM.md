@@ -13,8 +13,8 @@ terminal, `svrngs room jellyfin` does the same.) On the TV, install
 Jellyfin's own app from its store and type that address into it, once.
 While it's on, anyone on this WiFi can open Jellyfin there as you. It
 stays on whenever svrngs runs on this computer and it is on this WiFi,
-also after a restart; on another WiFi it is off. **Close** on the same line turns it off. "What can act for you", on your home
-page, lists it under "Apps exposed to devices on your WiFi".
+also after a restart; on another WiFi it is off. **Stop** on the same line turns it off. Your home
+page lists it under "On your network", on This computer.
 
 **The TV signed in, with nothing typed on its remote.** On the TV, "Use
 Quick Connect": it shows a code. On your phone, open the group's link,

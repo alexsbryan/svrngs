@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What can act for you", both pages' (svrn-docs WHAT_CAN_ACT_AS_YOU §9):
-// one section, folded under its heading, a list to look at when you want
-// to check or stop something, never in the way. A part for each thing an
-// app or a device can do for you, in PARTS' order, each an empty `div`
-// until it has a row, then headed, then its rows: names, states and
-// buttons, not sentences (#25; the operator, canon can-ee0b60ac0f13). Each
-// page gives `parts`, part -> its rows, derived from its own state; the
-// fold's open is the page's, `fold acts` (ui/parts.js `Fold`).
+// "Security", both pages' (svrn-docs WHAT_CAN_ACT_AS_YOU §9): one section,
+// folded under its heading, last, a list to look at when you want to check
+// or stop something, never in the way. A part for each thing an app or a
+// device can do as you, in PARTS' order, each an empty `div` until it has
+// a row, then headed, then its rows: names, states and buttons, not
+// sentences (#25; the operator, canon can-ee0b60ac0f13). Each page gives
+// `parts`, part -> its rows, derived from its own state; the fold's open
+// is the page's, `fold acts` (ui/parts.js `Fold`). That every app you open
+// sees your name is the guide's to say once (docs/guide/apps.md).
 import { html } from './view.js?v=__VERSION__';
 import { Fold } from './parts.js?v=__VERSION__';
 /** @import { Drawn } from './view.js?v=__VERSION__' */
 
 const PARTS = {
-  reads: 'Saves things for you',
   opens: 'Apps using your access',
-  knows: 'Sees your name',
-  wifi: 'Apps exposed to devices on your WiFi',
-  play: 'Apps exposed to programs on this computer',
   // Only your own devices hold your key, added by a device link (svrn-docs
   // WHAT_CAN_ACT_AS_YOU §9; question.js `deciders`), each row by group.
   decides: 'Your devices',
+  // New versions of the apps a group carries, each run as you once you say
+  // yes (ui/changes.js).
+  changes: 'New versions to review',
 };
 
 /** @typedef {keyof typeof PARTS} Part a part of the section, by its name */
@@ -44,7 +44,7 @@ export function Acts({ parts, open, send }) {
   });
   return html`
     <section id="acts">
-      <${Fold} summary="What can act for you" heading=${true} fold="acts" open=${open} send=${send}>
+      <${Fold} summary="Security" heading=${true} fold="acts" open=${open} send=${send}>
         ${drawn}
       <//>
     </section>

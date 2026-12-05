@@ -1,4 +1,4 @@
-// "What can act for you" on the group's page, on a phone (web/page/
+// "Security" on the group's page, on a phone (web/page/
 // what-acts-as-you.js, opens-as-you.js), drawn by Preact from the state
 // the phone's PAGE leaves once its group is read, with no browser: the
 // claims of browser::acts::the_group_page_says_what_acts_as_you_and_its_
@@ -92,7 +92,11 @@ const read = () =>
     parts.first({ fine: false }),
   );
 
-test('the group’s page on a phone says what can act for you, folded, and its Remove access says when it holds', async () => {
+// The phone's Security says what the computer's does, from ui/acts.js:
+// apps using your access and your devices; what sees your name is
+// docs/guide/apps.md's to say once (#25). Planted, watched failing on
+// what-acts-as-you.js at b8ab81c87: its "Sees your name" part.
+test('the group’s page on a phone says its security, folded, and its Remove access says when it holds', async () => {
   // The twin's document, for Preact to draw into.
   const home = await open('http://svrngs.localhost:4000/', {});
   const at = home.document.createElement('div');
@@ -108,15 +112,15 @@ test('the group’s page on a phone says what can act for you, folded, and its R
   assert.ok(details && !('open' in details.attributes), 'folded under its heading');
   const before = words(at);
   for (const part of [
-    'What can act for you',
+    'Security',
     'Apps using your access',
     `ada’s page (k) → the k you chose · since ${q.day(AT)}`,
-    'Sees your name',
-    'Every app you open',
     'Your devices',
     'This phone',
   ])
     assert.ok(before.includes(part), `${part}: ${before}`);
+  for (const gone of ['Sees your name', 'Every app you open'])
+    assert.ok(!before.includes(gone), `${gone}: ${before}`);
   assert.ok(!before.includes('your other'), `only this phone decides for bo: ${before}`);
 
   assert.deepEqual(

@@ -723,7 +723,7 @@ async fn says_yes(node: &Node, app: &str, reads: &[&str], left: &[&str]) -> u16 
 }
 
 /// `form` posted to `POST /reaching` as the home page's form posts it: a
-/// yes ([`says_yes`]), or `said=stop`, the Stop under "What can act for you"
+/// yes ([`says_yes`]), or `said=stop`, the Stop under "Security"
 /// (home/page/reach.js `Reach`).
 async fn says(node: &Node, form: String) -> u16 {
     let own = format!("svrngs.localhost:{}", node.api_addr().port());

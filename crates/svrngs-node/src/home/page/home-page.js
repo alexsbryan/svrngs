@@ -4,25 +4,24 @@
 // group on a screen alone, when the address names one; else what was just
 // done here, each group's section (group.js), each place after them
 // (PLACES), and the page's address last.
-import { html, useEffect, useRef, useStore } from '../ui/view.js?v=__VERSION__';
+import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
 import { day } from '../question.js?v=__VERSION__';
 import { Group } from './group.js?v=__VERSION__';
 import { Folder } from './group-folder.js?v=__VERSION__';
 import { ArrivalLinks, Choices, Later, Notice, exposes } from './grouped.js?v=__VERSION__';
 import { CHECKED } from './home-reading.js?v=__VERSION__';
-import { Line as Direct } from './direct.js?v=__VERSION__';
-import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Group as Held } from './group.js?v=__VERSION__' */
 /** @import { Checked, Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
 
-// The page's places after the groups, in the order they are drawn.
-const PLACES = ['acts', 'left', 'borrowed', 'open', 'join', 'make', 'running', 'lent'];
+// The page's places after the groups, in the order they are drawn: This
+// computer's What you lend, What you can use, On your network, Security.
+const PLACES = ['left', 'open', 'join', 'make', 'lent', 'borrowed', 'network', 'acts'];
 // The places drawn only once the person is in a group: in none, the page
-// offers joining, then making, alone.
-// `running` is not a member place: Stop and Start are there before a
-// group (running-here.js `Running`; its group-free test in home.test.mjs).
-const MEMBERS = ['acts', 'open', 'lent'];
+// offers joining, then making, alone. `lent` is not a member place: the
+// programs svrngs runs, Stop and Start, are there before a group
+// (what-you-lend.js `Lending`; its group-free test in home.test.mjs).
+const MEMBERS = ['acts', 'open', 'network'];
 
 /** @type {Record<Exclude<State['at']['said'], Checked>, (q: Said, u: string) => string>} */
 const SAID = {
@@ -37,7 +36,7 @@ const SAID = {
 
 // What was done here, said once, and the folder that could not be made
 // when one could not: at the page's top (`SAID`), or, the connection's
-// check, beside its button (`CHECKED`).
+// check, beside its button (`CHECKED`, page/acts.js `Network`).
 /** @param {State} state @returns {[top: string, checked: string]} */
 export const placed = (state) => {
   const said = state.at.said;
@@ -107,34 +106,15 @@ function Arrival({ state }) {
   `;
 }
 
-// The page's foot. The connection, a section of its own (#25), once in a
-// group, as in none nothing is lent to reach: direct connections on this
-// WiFi (direct.js), then, for someone who cannot wait for this computer to
-// find out on its own (KEEP_GOING_AT_HOME 7), a form, as ./reach.js is,
-// whose answer, `said` (`placed`), a state in a badge, and for none what
-// to do, is said beside its button and takes the focus once nothing above
-// it is still drawing (`held`), as the page opens again at its top. Its
-// button is not yellow (look.css): not the page's thing to do, but a check
-// for when something is wrong. Then the page's address, drawn last, once
-// no feature's file `holds` it while it reads: a driver reads the whole
-// page once it is there (web/tests/home.mjs `all`).
-/** @param {{ s: State, held: boolean, said: string, member: boolean }} props */
-function Foot({ s: state, held, said, member }) {
-  const answer = useRef(/** @type {HTMLSpanElement | null} */ (null));
-  useEffect(() => {
-    if (said && !held) answer.current?.focus();
-  }, [held]);
-  return html`
-    ${
-      member &&
-      html`<section id="connection">
-      <h2>Connection</h2>
-      <${Direct} />
-      <form method="post" action="/connection"><p><button>Check the connection</button> <span role="status" tabindex="-1" ref=${answer}>${said && html`<${Badge}>${said}<//>`}${said === CHECKED.nowhere && ' Check this computer is online.'}</span></p></form>
-    </section>`
-    }
-    ${!held && html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`}
-  `;
+// The page's foot: its address, drawn last, once no feature's file `holds`
+// it while it reads: a driver reads the whole page once it is there
+// (web/tests/home.mjs `all`).
+/** @param {{ s: State, held: boolean }} props */
+function Foot({ s: state, held }) {
+  return (
+    !held &&
+    html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`
+  );
 }
 
 /** @param {HomeProps} props */
@@ -158,7 +138,7 @@ export function Home({ store, flows, places }) {
   // section again: its reads, then the section's own, began anew, and its
   // places were gone until read again (web/tests/pages/home.test.mjs,
   // house kept as a group is made).
-  const [said, checked] = placed(state);
+  const [said] = placed(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
   const sections = groups
@@ -178,12 +158,8 @@ export function Home({ store, flows, places }) {
         />
       `,
     );
-  const member = groups.length > 0;
-  // "What you lend" waits until "What can act for you" is read, which draws
-  // above it, so the two never trade places as they load.
   const after = PLACES.map((place) => {
-    const waiting = place === 'lent' && flows.acts.holds(state);
-    const drawn = !waiting && (member || !MEMBERS.includes(place)) && Place(place);
+    const drawn = (groups.length > 0 || !MEMBERS.includes(place)) && Place(place);
     return html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`;
   });
   const held = Object.values(flows).some((flow) => flow.holds?.(state));
@@ -196,6 +172,6 @@ export function Home({ store, flows, places }) {
     ${sections}
     ${after}
     <${Later} s=${state} />
-    ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} said=${checked} member=${member} />`}
+    ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} />`}
   `;
 }

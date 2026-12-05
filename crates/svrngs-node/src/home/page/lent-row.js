@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A lend in "What you lend", one line: its name, who can open it, paused
-// when lent to no group and no link's key, in the words it had before links, and a choice to make when legacy (`null`), and how
-// many use it now, of how many it lets in at once when that is limited;
-// where friends can't open it, Closed or Not running first, marked (`line`).
-// Folded under that line, since five lends' forms were two screens before
-// anything was asked, and open at first only where apps cannot read it
-// until its lender does something (`undone`): who can open it, one box a
-// group of HOME's, each by its stable id, Keep sharing it when it is held,
-// whether it is for programs, so friends see its address first, the apps'
-// account, and Stop lending, a button for each change
-// (lend-change.js CHANGE). What is seldom changed is folded again under
-// More settings: how many at once, a header, and signing people in with
-// svrngs, with the app form's fill once that is turned on (`SigningOn`).
-// Under the fold, never in it, the offer to keep its program running,
-// where it is shared only while that runs (keep-running.js). Just lent from
-// its found row, whose line still holds the focus (running-here.js
-// `Found`), it opens and takes the focus, in view with that offer under it.
+// A lend in "What you lend", one line (`line`): its name, Closed or Not
+// running first where friends can't open it, marked, a GROUP badge for
+// each group it is lent to, and how many use it now, of how many it lets
+// in at once when that is limited; then Change, a fold that holds the rest
+// (the operator, 2026-12-04: what a person opens This computer for, the
+// rest a press away). Open at first only where apps cannot read it until
+// its lender does something (`undone`): why friends can't open it, its
+// activity, who can open it, one box a group of HOME's, each by its stable
+// id, Keep sharing it when it is held, whether it is for programs, so
+// friends see its address first, and the apps' account, a button for each
+// change (lend-change.js CHANGE). What is seldom changed
+// is folded again under More settings: how many at once, a header, and
+// signing people in with svrngs, with the app form's fill once that is
+// turned on (`SigningOn`). Then Stop lending, the offer to keep its
+// program running, where it is shared only while that runs
+// (keep-running.js), and, where svrngs runs it, its Start or Stop and
+// rules (running-here.js `Run`). Just lent from its found row, whose line
+// still holds the focus (running-here.js `Found`), it opens and takes the
+// focus, in view with that offer in it. Beside Change, on the line, I'm
+// using it (`Mine`).
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
 import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
@@ -25,6 +28,8 @@ import { clock, nextAt, notRunning } from '../question.js?v=__VERSION__';
 import { answered } from './running-look.js?v=__VERSION__';
 import { KeepRunning } from './keep-running.js?v=__VERSION__';
 import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
+import { Run } from './running-here.js?v=__VERSION__';
+import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Lend } from '../question.js?v=__VERSION__' */
 /** @import { AppsAccount } from './lent-read.js?v=__VERSION__' */
 /** @import { State, Message } from './lend-change.js?v=__VERSION__' */
@@ -43,6 +48,8 @@ import { Borrowing, many } from './lent-borrow.js?v=__VERSION__';
  * @property {string[]} [headers]
  * @property {Choice[]} groups
  * @property {HOME.PlaceProps['home']} home
+ * @property {import('./running-here.js?v=__VERSION__').RunRow} [run] svrngs's run of it
+ * @property {import('./running-here.js?v=__VERSION__').Runs} runs
  */
 
 /** @import { Signed } from './lend-change.js?v=__VERSION__' */
@@ -67,14 +74,13 @@ function SigningOn({ c: fill }) {
  * @param {Choice[]} groups
  */
 const groupNames = (lend, groups) =>
-  (lend.groups ?? [])
-    .map((id) => {
-      const group = groups.find((held) => held.id === id);
-      return group
-        ? called(group, groups)
-        : `a group this computer does not hold (${id.slice(0, 8)})`;
-    })
-    .join(' and ');
+  (lend.groups ?? []).map((id) => nameOf(id, groups)).join(' and ');
+
+/** @param {string} id @param {Choice[]} groups */
+const nameOf = (id, groups) => {
+  const group = groups.find((held) => held.id === id);
+  return group ? called(group, groups) : `a group this computer does not hold (${id.slice(0, 8)})`;
+};
 
 // Whoever a lend's trusted keys let in, by its lender's words for each
 // (`Lend.trusts`), as `svrngs share` says it (cli.rs `open_to`); '' for none.
@@ -192,23 +198,38 @@ const answering = ({ answers = [], unread }) => {
   return now ? `Now answering: ${now}.` : 'Nothing answers on its port now.';
 };
 
-// A lend's line. One friends can't open leads with that, marked and in
-// words, so the color is not the only sign: Closed when it is held, with
-// why and what answers now, else Not running (question.js `notRunning`),
-// then who it is lent to, and no count of who uses it. An open one says who
-// can open it and how many use it now.
+// A lend's line: where friends can't open it, Closed when it is held, else
+// Not running (question.js `notRunning`), marked and in words, so the color
+// is not the only sign; who can open it, a group's badge each, or the
+// words for none (`lentTo`); and, open, how many use it now. Why friends
+// can't open it is said under Change (`why`).
 /**
  * @param {Lend} lend
- * @param {string} to who can open it (`lentTo`)
+ * @param {Choice[]} groups
  * @param {number | string | undefined} using
  */
-const line = (lend, to, using) => {
-  const [state, why] = lend.held
-    ? ['Closed', `${HELD[lend.held]} ${answering(lend)}`]
-    : ['Not running', notRunning(lend, 'Start it, and who you chose can open it again.')];
-  if (!why) return `${lend.name}: ${to}, ${using} using it now.`;
-  return html`${lend.name}: <strong class="bad">${state}</strong>. ${why} ${to.charAt(0).toUpperCase()}${to.slice(1)}.`;
+const line = (lend, groups, using) => {
+  const state = (lend.held && 'Closed') || (why(lend) && 'Not running');
+  return html`${lend.name}${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}`;
 };
+
+// Who can open a lend, for its line: a group's badge each, and whoever its
+// keys let in; or, lent to no group, `lentTo`'s words.
+/** @param {Lend} lend @param {Choice[]} groups */
+const whoOf = (lend, groups) => {
+  const ids = lend.groups ?? [];
+  if (ids.length === 0) return ` · ${lentTo(lend, groups)}`;
+  const badges = ids.map((id) => html` · <${Badge}>Group<//> ${nameOf(id, groups)}`);
+  return [...badges, passes(lend) && ` · and ${passes(lend)}`];
+};
+
+// Why friends can't open a lend: held, what it is held for and what answers
+// now; not answering, how to start it; '' when they can.
+/** @param {Lend} lend */
+const why = (lend) =>
+  lend.held
+    ? `${HELD[lend.held]} ${answering(lend)}`
+    : notRunning(lend, 'Start it, and who you chose can open it again.');
 
 // Keep sharing it, offered by the token alone: svrngs lists one only where
 // approving it would be taken (share.rs `approve`), so the page doesn't
@@ -301,9 +322,6 @@ function Asking({ state: { asking }, doing, send }) {
 const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend} */ lend) =>
   (account !== undefined && !account.kept) || Boolean(lend.held);
 
-const activitySummary = (/** @type {LentProps['l']['activity']} */ activity) =>
-  activity ? ` ${many(activity.requests, 'shared request')} recorded.` : '';
-
 const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
   if (activity === null) return html`<p>Shared HTTP activity cannot be read.</p>`;
   if (!activity) return null;
@@ -313,7 +331,7 @@ const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
 };
 
 /** @param {LentProps} props */
-export function Lent({ l: lend, signs, account, headers, groups, home }) {
+export function Lent({ l: lend, signs, account, headers, groups, home, run, runs }) {
   /** @type {() => State} */
   const first = () => ({ at: { change: 'idle' }, said: '', groups: lend.groups ?? [] });
   const [state, send] = useMachine(() => machine('CHANGE', CHANGE(lend.name, home), first()));
@@ -340,8 +358,10 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
     : html`<${Act} words="Sign people in with svrngs" doing=${doing} on=${sign} send=${send} />`;
   return html`
     <li>
+      ${line(lend, groups, using)}
       <details ref=${fold} open=${undone(account, lend)} aria-label=${lend.name}>
-        <summary>${line(lend, lentTo(lend, groups), using)}${activitySummary(activity)}</summary>
+        <summary aria-label=${`Change ${lend.name}`}>Change</summary>
+        <p hidden=${!why(lend)}>${why(lend)}</p>
         ${activityDetail(activity)}
         <${Keep} lend=${lend} doing=${doing} send=${send} />
         <p>Who can open it:</p>
@@ -372,9 +392,10 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
         </details>
         <${Act} words="Stop lending" doing=${doing} on=${{ type: 'change', to: 'stop' }} send=${send} />
         ${state.said}
+        <${KeepRunning} lend=${lend} who=${groupNames(lend, groups)} home=${home} />
+        <${Run} row=${run} runs=${runs} home=${home} />
       </details>
       <${Mine} lend=${lend} state=${state} doing=${doing} send=${send} />
-      <${KeepRunning} lend=${lend} who=${groupNames(lend, groups)} home=${home} />
     </li>
   `;
 }

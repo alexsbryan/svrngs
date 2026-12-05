@@ -121,18 +121,18 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
       },
     }),
   );
-  const first = () => page.text('#lent li')[0] ?? '';
+  const first = () => page.text('#lent > ul > li')[0] ?? '';
   // Its group as HOME reads it: a node with no seed reads no name.
-  const to = 'shelf: lent to a group whose name this computer cannot read';
-  assert.ok(first().startsWith(`${to}, 0 of 1 using it now.`), first());
-  await page.type('#lent li input[type=number]', '4');
-  await page.press('#lent li button', 'Let in this many');
-  assert.ok(first().startsWith(`${to}, 0 of 4 using it now.`), first());
-  await page.press('#lent li button', 'Let everyone in');
-  assert.ok(first().startsWith(`${to}, 0 using it now.`), first());
-  await page.press('#lent li button', 'Stop lending');
-  assert.deepEqual(page.text('#lent li'), []);
-  assert.deepEqual(page.text('#lent p'), ['Nothing yet. Find apps to share']);
+  const to = 'shelf · Group a group whose name this computer cannot read';
+  assert.ok(first().startsWith(`${to} · 0 of 1 usingChange`), first());
+  await page.type('#lent > ul > li input[type=number]', '4');
+  await page.press('#lent > ul > li button', 'Let in this many');
+  assert.ok(first().startsWith(`${to} · 0 of 4 usingChange`), first());
+  await page.press('#lent > ul > li button', 'Let everyone in');
+  assert.ok(first().startsWith(`${to} · 0 usingChange`), first());
+  await page.press('#lent > ul > li button', 'Stop lending');
+  assert.deepEqual(page.text('#lent > ul > li'), []);
+  assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
   assert.deepEqual(posted, [
     { lend: 'shelf', to: { limit: 4 } },
     { lend: 'shelf', to: { limit: null } },
@@ -141,8 +141,11 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
-// The owner reads one generic ledger for every HTTP lend. A request body
-// must count without the page knowing whether the lend is a model or media.
+// The owner reads one generic ledger for every HTTP lend, under its row's
+// Change, never on the line (#25). A request body must count without the
+// page knowing whether the lend is a model or media. Planted, watched
+// failing on the page at b8ab81c87: its line's "3 shared requests
+// recorded".
 test('the owner sees recorded requests and bytes on a lend’s row', async () => {
   const shelf = lend('shelf');
   const pipe = lend('pipe', { raw: 'tcp' });
@@ -168,11 +171,11 @@ test('the owner sees recorded requests and bytes on a lend’s row', async () =>
       },
     }),
   );
-  const row = page.text('#lent li')[0] ?? '';
-  assert.match(row, /3 shared requests recorded/);
-  assert.match(row, /3 requests, 1 error or unanswered/);
+  const row = page.text('#lent > ul > li')[0] ?? '';
+  assert.doesNotMatch(row.split('Change')[0], /requests/);
+  assert.match(page.text('#lent > ul > li > details')[0], /3 requests, 1 error or unanswered/);
   assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
-  const raw = page.text('#lent li').find((text) => text.startsWith('pipe:')) ?? '';
+  const raw = page.text('#lent > ul > li').find((text) => text.startsWith('pipe ·')) ?? '';
   assert.ok(raw, 'the raw lend has a row');
   assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
   assert.deepEqual([page.went, page.unanswered], [[], []]);
@@ -182,7 +185,7 @@ test('the owner sees recorded requests and bytes on a lend’s row', async () =>
       'GET /lent': { lent: [shelf], signing: [], readers: {}, usage: null },
     }),
   );
-  assert.match(unread.text('#lent li')[0] ?? '', /Shared HTTP activity cannot be read/);
+  assert.match(unread.text('#lent > ul > li')[0] ?? '', /Shared HTTP activity cannot be read/);
 });
 
 // browser::the_home_page_turns_on_signing_people_in_with_svrngs, the
@@ -210,9 +213,9 @@ test('signing people in is turned on once: the secret shown on the page alone, t
     'POST /lent': (body) => (body.to === 'sign-in' ? answered : { status: 400, body: {} }),
   });
   const page = await home(answers);
-  const row = () => page.text('#lent li')[0] ?? '';
+  const row = () => page.text('#lent > ul > li')[0] ?? '';
   assert.ok(row().includes('Sign people in with svrngs'), row());
-  await page.press('#lent li button', 'Sign people in with svrngs');
+  await page.press('#lent > ul > li button', 'Sign people in with svrngs');
   const said = row();
   for (const shown of [
     `issuer ${answered.issuer}`,
@@ -244,7 +247,7 @@ test('signing people in is turned on once: the secret shown on the page alone, t
     ...answers,
     'GET /lent': { lent: [shelf], signing: ['shelf'], readers: {} },
   });
-  const reread = again.text('#lent li')[0] ?? '';
+  const reread = again.text('#lent > ul > li')[0] ?? '';
   assert.ok(!reread.includes(secret), reread);
   assert.ok(!reread.includes('Sign people in with svrngs'), reread);
   assert.ok(reread.includes('Sign-in credentials created; app setup still required.'), reread);
@@ -449,10 +452,10 @@ test('a link for your own device, made, shown and copied, said first to end an o
 // browser::the_home_page_opens_a_lend_to_this_wifi_and_closes_it, the
 // page's half: ada's shelf's line, below her group's index, says what its
 // button does and whom it lets in before it is pressed; pressed, it turns
-// the room on (POST /v1/room) and says the address to type, in the node's
-// words (room.rs `Served::said`), beside its state; opened again, the line
-// says it is exposed, under "Apps exposed to devices on your WiFi", which
-// says who can open it, with no note (#25); pressed again, it is closed. That the room serves the shelf at that address on this
+// the room on (POST /v1/room) and says where it is on the WiFi, at the
+// address it is served at (room.rs `Served`), then Stop; opened again, the
+// line says so, and so does its row of "On your network" (#25); pressed
+// again, it is stopped. That the room serves the shelf at that address on this
 // host's network, and refuses once off, is room.rs's: tests/room.rs
 // a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off.
 test('a lend opened to this WiFi says the address, and closed says so', async () => {
@@ -478,7 +481,7 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
   // Its button is named whole for a screen reader.
   assert.deepEqual(
     page.all(`${line} button`).map((b) => b.attributes['aria-label']),
-    ['Expose your shelf (k) to devices on your WiFi'],
+    ['Expose your shelf (k) on your WiFi'],
   );
   // What exposing it does is said in its popover, over the line it is about.
   const does =
@@ -486,17 +489,15 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
   assert.equal(page.text('#home section p').filter((p) => p === does).length, 1);
   assert.ok(!offered.includes('anyone on it'), offered);
   await page.press(`${line} button`, 'Expose');
-  assert.equal(page.text(line)[0], `your shelf (k) Exposed ${open[0].said} Stop exposing`);
+  const on = `your shelf (k) · on your WiFi: http://${at}/ Stop`;
+  assert.equal(page.text(line)[0], on);
 
   const again = await home(ada({ lent: [shelf], 'GET /v1/room': open, 'POST /v1/room': turn }));
-  assert.ok(again.text(line)[0].includes(open[0].said), again.text(line)[0]);
-  await again.press(`${line} button`, 'Stop exposing');
-  assert.equal(again.text(line)[0], 'your shelf (k) Not exposed Expose');
-  assert.deepEqual(again.text('#room li'), ['ada’s shelf Not exposed Expose']);
-  assert.ok(
-    again.text('#home h3').includes('Apps exposed to devices on your WiFi'),
-    again.text('#home h3').join(),
-  );
+  assert.equal(again.text(line)[0], on);
+  assert.deepEqual(again.text('#room li'), [`ada’s shelf · on your WiFi: http://${at}/ Stop`]);
+  await again.press(`${line} button`, 'Stop');
+  assert.equal(again.text(line)[0], 'your shelf (k) · stopped Expose');
+  assert.deepEqual(again.text('#room li'), ['ada’s shelf · stopped Expose']);
   assert.deepEqual(turns, [
     { on: { key: ADA, name: 'shelf' } },
     { off: { key: ADA, name: 'shelf' } },

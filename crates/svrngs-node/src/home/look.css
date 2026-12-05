@@ -50,7 +50,7 @@ a:hover, button:hover { background: var(--ink); color: var(--paper); }
 button { margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.35rem 0.8rem; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
 /* A form's own button is the one to press; the connection's check is not
    (home-page.js `Foot`), being for when something is wrong. */
-form button:not([type="button"], #connection *) { background: var(--lit); color: var(--on-colour); }
+form button:not([type="button"], #network *) { background: var(--lit); color: var(--on-colour); }
 /* A badge (ui/badge.js): a word in a thin box, in the ink around it, so
    it reads on a group's banner as on the page. */
 .badge { display: inline-block; padding: 0 0.3em; border: 1px solid currentColor; font-size: 0.7em; font-weight: 700; letter-spacing: 0.06em; line-height: 1.4; text-transform: uppercase; vertical-align: 0.15em; }
@@ -81,7 +81,7 @@ pre:empty { display: none; }
 blockquote { margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.5rem solid var(--ink); font-size: 1.25rem; font-style: italic; }
 
 details > summary { font-weight: 700; cursor: pointer; }
-/* A heading folded under its own summary ("What can act for you"), on its line. */
+/* A heading folded under its own summary ("Security"), on its line. */
 summary > h2 { display: inline; }
 
 /* A group's colour, derived from its id by the page (home.js `section`; the
@@ -121,6 +121,14 @@ ul.door > li.phone { border-style: dotted; }
 body:not(.screen) #home ul.door { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.35rem; }
 body:not(.screen) #home ul.door > li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
 body:not(.screen) #home ul.door > li > small { display: inline; }
+/* What you can use: each group a cell as the door's, so nine groups wrap
+   in rows, never a line that grows (the operator, 2026-11-16). */
+#home ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.35rem; border: 0; }
+#home ul.cells > li { padding: 0.15rem 0.4rem; border: var(--hair); overflow-wrap: anywhere; }
+/* What you lend: Lend an app beside the heading; each lend one line, its
+   Change on it while closed, the rest under it once opened. */
+#lent > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
+#lent li > details:not([open]) { display: inline; }
 /* "did not answer" in the page's own ink: the system's gray on the page is
    under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
    words already say it. */
@@ -199,7 +207,7 @@ body.screen mark { padding: 0 0.3em; background: hotpink; color: var(--on-colour
 body.screen footer { grid-area: foot; display: flex; justify-content: space-between; gap: 2vw; padding: 0.6vw 2vw; border-top: var(--rule); }
 body.screen footer p { max-width: none; margin: 0; }
 
-/* "What can act for you": a Stop beside its line (home.js `reach`). */
+/* Security: a Remove access beside its line (reach.js `Reach`). */
 #acts form { display: inline; }
 
 /* The address to keep (question.js `keeping`): its own line, in the

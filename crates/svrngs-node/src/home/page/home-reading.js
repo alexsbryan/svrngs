@@ -87,8 +87,8 @@ import * as group from './group-reading.js?v=__VERSION__';
  */
 
 /**
- * The features by their file's name (FILES); "What can act for you" holds
- * "What you lend" while it reads.
+ * The features by their file's name (FILES); "Security" holds the page's
+ * foot while it reads.
  * @typedef {Record<(typeof FILES)[number], Flow> & { acts: { holds(s: State): boolean } }} Flows
  */
 
@@ -108,7 +108,6 @@ import * as group from './group-reading.js?v=__VERSION__';
 export const FILES = /** @type {const} */ ([
   'shelf',
   'index',
-  'running-here',
   'lending',
   'door',
   'visits',

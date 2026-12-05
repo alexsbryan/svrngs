@@ -451,7 +451,7 @@ svrngs share 4500 --program notes --ask "your notes" --group <group>
 An app lent with `--reads notes` finds yours at `/svrngs-reads` on its own
 address, with an `ask` address. It sends the person there, adding
 `&back=<its path>`. Their home page, or the group's page on their phone, asks them,
-and sends them back. Each yes is listed under **What can act for you**, with a
+and sends them back. Each yes is listed under **Security**, with a
 Stop. Your own pages are never held back. Without a yes, svrngs refuses the
 app with `x-svrngs-refused: unasked`; after a stop, `stopped`.
 

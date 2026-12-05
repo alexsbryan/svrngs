@@ -169,7 +169,7 @@ test('a Stop on what apps use is read again in place, with no reload', async () 
     },
   });
   const at = await home(answers);
-  await at.press('#acts summary', 'What can act for you');
+  await at.press('#acts summary', 'Security');
   assert.deepEqual(uses(at), ['ada’s page (k) uses ada’s shelf (k). Stop']);
   const groups = at.asked.filter(([, path]) => path === '/v1/groups').length;
   await at.press('#acts p button', 'Stop');
@@ -194,7 +194,7 @@ test('a refused Stop on what apps use is said beside it', async () => {
       'POST /choices': refused(500, why, 'fault'),
     }),
   );
-  await at.press('#acts summary', 'What can act for you');
+  await at.press('#acts summary', 'Security');
   await at.press('#acts p button', 'Stop');
   assert.equal(traced(at, 'ACTS: unstopped'), 1, at.lines().join('\n'));
   const [line] = uses(at);
@@ -218,7 +218,7 @@ test('a yes in another tab is shown when the page is shown again', async () => {
       [`GET /choices?lend=${q.label(shelf)}`]: { choices: {} },
     }),
   );
-  await at.press('#acts summary', 'What can act for you');
+  await at.press('#acts summary', 'Security');
   const said = 'ada’s page (k) → nothing yet';
   assert.ok(!at.text('#acts').join().includes(said), at.text('#acts').join());
   reaching.said = { [q.label(page)]: yes };
@@ -297,12 +297,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       },
     ),
   });
-  // Before a look and after one that found something, the button and
-  // the lines say it all: no words beside them (#25).
-  const look = ['Find apps to share'];
-  assert.deepEqual(at.text('#running > p'), look);
-  await at.press('#running button', 'Find apps to share');
-  assert.deepEqual(at.text('#running > p'), look);
+  // Before a look and after one that found something, the button beside
+  // What you lend and the lines say it all: no words under it (#25).
+  assert.deepEqual(at.text('#lent > header button'), ['Lend an app']);
+  assert.deepEqual(at.text('#running > p'), ['']);
+  await at.press('#lent > header button', 'Lend an app');
+  assert.deepEqual(at.text('#running > p'), ['']);
   // What it found, one line, its form folded under it until she opens it.
   const row = `#running li`;
   assert.deepEqual(at.text(`${row} summary`), [`Something at localhost:${port}`]);
@@ -328,7 +328,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     'Your group’s terms, as ben wrote in house’s programs/notes.txt: readers: key x-notes-key.',
   ]);
   assert.equal(posted.length, 1);
-  assert.deepEqual(at.text('#lent > p'), ['Nothing yet. Find apps to share']);
+  assert.deepEqual(at.text('#lent > p'), ['Nothing yet.']);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
     { port, name: 'notes', kind: 'notes', groups: ['house'], terms: null, pid: null, start: null },
@@ -345,7 +345,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);
   assert.deepEqual(at.text(row), ['Lent to house.']);
-  const [fold] = at.all('#lent li details');
+  const [fold] = at.all('#lent > ul > li details');
   // Compared by identity, said by words: the twin's elements are circular.
   const focused = at.document.activeElement;
   assert.ok(
@@ -355,8 +355,8 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   assert.equal(fold.open, true, 'opened, in view as its summary takes the focus');
   assert.ok(at.text('#home .index').join().includes('your notes'), at.text('#home .index').join());
   assert.ok(
-    at.text('#lent li')[0].startsWith('notes: lent to house, 0 using it now.'),
-    at.text('#lent li').join('\n'),
+    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingChange'),
+    at.text('#lent > ul > li').join('\n'),
   );
   const lent = first(at, 'LEND: lent');
   assert.ok(lent >= 0 && lent < first(at, 'HOME: again: '), at.lines().join('\n'));
@@ -386,7 +386,7 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
       named: ['kokoro', 'llama-server'],
     },
   });
-  await at.press('#running button', 'Find apps to share');
+  await at.press('#lent > header button', 'Lend an app');
   assert.deepEqual(at.text('#running li summary'), [
     'llama-server, at localhost:21001',
     'python3, at localhost:21002',
@@ -448,26 +448,26 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
       },
     ),
   });
-  const row = () => at.text('#lent li')[0];
+  const row = () => at.text('#lent > ul > li')[0];
   const offer =
     'house can open it only while it’s running. svrngs can keep it running, even after a restart.';
   const terminal = ` Stop your copy. In the terminal you started it in, press Up to bring its command back and Ctrl+A to go to its start, paste this, and press Enter:svrngs keep ${port} -- Copy`;
-  assert.deepEqual(at.text('#lent li [role=group]'), [
+  assert.deepEqual(at.text('#lent > ul > li [role=group]'), [
     `${offer}${terminal}Didn’t start it in a terminal? Keep it running`,
   ]);
-  assert.deepEqual(at.text('#lent li [role=group] code'), [`svrngs keep ${port} --`]);
+  assert.deepEqual(at.text('#lent > ul > li [role=group] code'), [`svrngs keep ${port} --`]);
   // The offer is a group named by its lend, so its Copy and Keep it
   // running say which lend they keep. Planted, watched failing:
   // keep-running.js's `role="group"` with no aria-label.
   assert.deepEqual(
-    at.all('#lent li [role=group]').map((part) => part.attributes['aria-label']),
+    at.all('#lent > ul > li [role=group]').map((part) => part.attributes['aria-label']),
     ['notes'],
   );
-  await at.press('#lent li [role=group] button', 'Copy');
+  await at.press('#lent > ul > li [role=group] button', 'Copy');
   assert.deepEqual(at.copied, [`svrngs keep ${port} -- `]);
   globalThis.navigator.platform = 'Linux x86_64';
-  await at.press('#lent li button', 'Keep it running');
-  const inputs = () => at.all('#lent li [role=group] input');
+  await at.press('#lent > ul > li button', 'Keep it running');
+  const inputs = () => at.all('#lent > ul > li [role=group] input');
   assert.deepEqual(
     inputs().map((input) => [input.value, input.getAttribute('placeholder')]),
     [
@@ -476,14 +476,14 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     ],
     'nothing is filled in',
   );
-  await at.type('#lent li [role=group] input[name=command]', command);
-  await at.type('#lent li [role=group] input[name=folder]', '/Users/ada/models');
-  const boot = '#lent li [role=group] select[name=boot]';
+  await at.type('#lent > ul > li [role=group] input[name=command]', command);
+  await at.type('#lent > ul > li [role=group] input[name=folder]', '/Users/ada/models');
+  const boot = '#lent > ul > li [role=group] select[name=boot]';
   assert.equal(at.all(boot)[0].value, '', 'at login unless she chooses');
   await at.type(boot, 'yes');
   assert.ok(row().includes('Quit the copy you started, then press Start.'), row());
   assert.deepEqual(posted, [], 'nothing started before Start');
-  await at.press('#lent li [role=group] button', 'Start');
+  await at.press('#lent > ul > li [role=group] button', 'Start');
   assert.deepEqual(posted, [
     ['/run', { name: 'notes', port, folder: '/Users/ada/models', command, boot: true }],
     ['approve', { token: 'its job', keep: true }],
@@ -492,7 +492,7 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     row().endsWith('svrngs runs notes now. It comes back when this computer starts.'),
     row(),
   );
-  assert.ok(!at.text('#lent li button').includes('Keep it running'), row());
+  assert.ok(!at.text('#lent > ul > li button').includes('Keep it running'), row());
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -538,18 +538,18 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
       },
     ),
   });
-  await at.press('#lent li button', 'Keep it running');
-  const labels = at.all('#lent li [role=group] label').map(words);
+  await at.press('#lent > ul > li button', 'Keep it running');
+  const labels = at.all('#lent > ul > li [role=group] label').map(words);
   assert.deepEqual(labels, ['The command you started it with:', 'The folder you started it from:']);
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), ['Fill in both, then press Start.']);
-  await at.type('#lent li [role=group] input[name=command]', 'python3 -m http.server 21000');
-  await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), [busy]);
+  await at.press('#lent > ul > li [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent > ul > li [role=status]'), ['Fill in both, then press Start.']);
+  await at.type('#lent > ul > li [role=group] input[name=command]', 'python3 -m http.server 21000');
+  await at.type('#lent > ul > li [role=group] input[name=folder]', '/srv/notes');
+  await at.press('#lent > ul > li [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent > ul > li [role=status]'), [busy]);
   // At rest with the keeper's answer held: the twin owes no answer a law holds.
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), ['Starting…']);
+  await at.press('#lent > ul > li [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent > ul > li [role=status]'), ['Starting…']);
   answer('svrngs runs notes now. It comes back when you log in.');
   await at.settle();
   const body = {
@@ -560,9 +560,9 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
     boot: false,
   };
   assert.deepEqual(posted, [body, body, { token: 'a process', keep: true }]);
-  const row = at.text('#lent li')[0];
+  const row = at.text('#lent > ul > li')[0];
   assert.ok(row.endsWith('svrngs runs notes now. It comes back when you log in.'), row);
-  assert.ok(!at.text('#lent li button').includes('Keep sharing it'), row);
+  assert.ok(!at.text('#lent > ul > li button').includes('Keep sharing it'), row);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -599,16 +599,16 @@ test('Start leaves Keep sharing it to press where what answers is no job svrngs 
       },
     ),
   });
-  await at.press('#lent li button', 'Keep it running');
-  await at.type('#lent li [role=group] input[name=command]', 'notes --serve');
-  await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
-  await at.press('#lent li [role=group] button', 'Start');
-  const row = at.text('#lent li')[0];
+  await at.press('#lent > ul > li button', 'Keep it running');
+  await at.type('#lent > ul > li [role=group] input[name=command]', 'notes --serve');
+  await at.type('#lent > ul > li [role=group] input[name=folder]', '/srv/notes');
+  await at.press('#lent > ul > li [role=group] button', 'Start');
+  const row = at.text('#lent > ul > li')[0];
   assert.deepEqual(posted, [{ token: 'another', keep: true }]);
   const said = `svrngs runs notes now. ${unkept} Press Keep sharing it so they can open it.`;
   assert.ok(row.endsWith(said), row);
   assert.ok(row.includes('notes-by-hand'), `what answers is shown: ${row}`);
-  assert.ok(at.text('#lent li button').includes('Keep sharing it'), row);
+  assert.ok(at.text('#lent > ul > li button').includes('Keep sharing it'), row);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -622,7 +622,7 @@ test('a lend svrngs keeps offers nothing', async () => {
     ...ada({ lent: [kept] }),
     'GET /lent': { lent: [kept], signing: [], readers: {}, sharing: {} },
   });
-  assert.equal(at.text('#lent li').length, 1);
+  assert.equal(at.text('#lent > ul > li').length, 1);
   assert.ok(!at.text('#lent').join('\n').includes('Keep it running'), at.text('#lent').join('\n'));
   assert.deepEqual(at.text('#lent [role=group]'), []);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -656,7 +656,7 @@ test('three changes to a lend are each read again in place', async () => {
   const at = await home({ ...ada(), ...answers });
   // What "What you lend" lists: its rows, or that it lends nothing (the
   // twin's selectors take no comma).
-  const listed = () => [...at.text('#lent > p'), ...at.text('#lent li')];
+  const listed = () => [...at.text('#lent > p'), ...at.text('#lent > ul > li')];
   const said = [];
   const press = async (words) => {
     const read = traced(at, 'LENDING: answered');
@@ -668,9 +668,9 @@ test('three changes to a lend are each read again in place', async () => {
   await press('Let in this many');
   await press('Let everyone in');
   await press('Stop lending');
-  assert.ok(said[0].startsWith('shelf: lent to house, 0 of 4 using it now.'), said[0]);
-  assert.ok(said[1].startsWith('shelf: lent to house, 0 using it now.'), said[1]);
-  assert.deepEqual(listed(), ['Nothing yet. Find apps to share']);
+  assert.ok(said[0].startsWith('shelf · Group house · 0 of 4 usingChange'), said[0]);
+  assert.ok(said[1].startsWith('shelf · Group house · 0 usingChange'), said[1]);
+  assert.deepEqual(listed(), ['Nothing yet.']);
   assert.deepEqual(posted, [{ limit: 4 }, { limit: null }, 'stop']);
   assert.equal(traced(at, 'HOME: again: '), 3, at.lines().join('\n'));
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -698,7 +698,7 @@ test('a lend’s row ticks whether it is for programs, read again in place', asy
     },
   );
   const at = await home({ ...ada(), ...answers });
-  const BOX = '#lent li label input';
+  const BOX = '#lent > ul > li label input';
   const boxes = () => at.all(BOX).filter((box) => words(box.parentNode).includes('For programs'));
   const nth = () => at.all(BOX).indexOf(boxes()[0]);
   assert.equal(boxes().length, 1, 'the port’s row has none');
@@ -741,11 +741,11 @@ test('the secret stays shown when the page is read again, and nothing carries it
   const at = await home({ ...ada(), ...answers });
   await at.press('#lent button', 'Sign people in with svrngs');
   assert.equal(traced(at, 'CHANGE: signed'), 1, at.lines().join('\n'));
-  assert.ok(at.text('#lent li')[0].includes(secret), at.text('#lent li')[0]);
+  assert.ok(at.text('#lent > ul > li')[0].includes(secret), at.text('#lent > ul > li')[0]);
   const read = traced(at, 'LENDING: answered');
   await at.shown();
   assert.equal(traced(at, 'LENDING: answered'), read + 1, at.lines().join('\n'));
-  const [later] = at.text('#lent li');
+  const [later] = at.text('#lent > ul > li');
   assert.ok(later.includes('Sign-in credentials created; app setup still required.'), later);
   assert.ok(!later.includes('Sign people in with svrngs'), later);
   assert.ok(later.includes(secret), later);
@@ -1552,7 +1552,7 @@ const bringing = async (holds = {}) => {
 
 // pages::index::a_bring_is_in_the_phone_s_index_with_no_reload: bo ticks
 // Money and brings it; the shelf's `after` has the page read the group
-// again (`reread`, shelf.js), and #lent lists Money, drawn again in place.
+// again (`reread`, shelf.js), and #lent > ul > lists Money, drawn again in place.
 test('a bring is in the phone’s index, read again by the page', async () => {
   const { at } = await bringing();
   assert.deepEqual(rows(at.draw()), []);

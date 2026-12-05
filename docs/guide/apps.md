@@ -28,13 +28,16 @@ they’re made** leads to [Examples](examples.md).
 The app then shows up under **Shared apps** on everyone's home page, and in
 the group's list on their phone. Press its name to open it. Beside it are
 its description and who brought it, such as *"Brought by Kim on 3 Oct."*
+Every app you open sees your name. A brought app saves what you do in it
+to your group's record, as you; the line beside its name says what it
+reads and writes.
 Right after you join a group, the list of examples is folded under **Bring
 more to Elm**.
 
 A brought app lives in your group's folder on every computer in the group,
 so it opens while any of them is on. A program you lend from your own
-computer opens only while yours is on: that's under **Already running
-here** ([Lend](lend.md)).
+computer opens only while yours is on: that's under **What you lend**, on
+**This computer** ([Lend](lend.md)).
 
 Your own app goes in the same place, `apps/` in the group's folder, and
 shows up the same way ([Build an app](build.md)). Its name and description
@@ -44,9 +47,9 @@ with a `<` in it, isn't shown, and the app goes by its folder's name.
 
 **When someone changes an app.** Anyone in the group can change an app's
 files, but you keep the version you have until you choose. Your group's
-page says *"1 app has a new version you can review."* It opens **What can act
-for you** on your home page, where you can see what's new and press **Open
-the new version**.
+page says *"1 app has a new version you can review."* It opens **Security**
+on **This computer**, where you can see what's new and press **Open the new
+version**.
 
 ## Money: split a bill
 

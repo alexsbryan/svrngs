@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What can act for you" on the home page (acts-read.js ACTS), drawn by
-// ui/acts.js `Acts`: group by group, the apps it carries and their new
-// versions (ui/changes.js), and who decides for you in it, of its people
-// by this computer's key; then what opens friends' things as you, each
-// with its Stop, and what apps use of each asking lend (ui/uses.js); what
-// you open knows; and WiFi and Play. It draws each group's reads as HOME
+// "Security" on This computer (acts-read.js ACTS), drawn by ui/acts.js
+// `Acts`: what opens friends' things as you, each with Remove access, and
+// what apps use of each asking lend (ui/uses.js); who decides for you,
+// your devices, by this computer's key; and, group by group, its apps' new
+// versions (ui/changes.js). It draws each group's reads as HOME
 // keeps them (group-reading.js `Told`), and is drawn once every group has
 // told what it read and /reaching is read, and kept after. The machine is
 // the section's own (ui/view.js `useMachine`).
@@ -13,13 +12,11 @@ import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Acts } from '../ui/acts.js?v=__VERSION__';
 import { Changes } from '../ui/changes.js?v=__VERSION__';
 import { Uses } from '../ui/uses.js?v=__VERSION__';
-import { carried, deciding, label, lentBy, reading, removing } from '../question.js?v=__VERSION__';
+import { deciding, label, lentBy, reading, removing } from '../question.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
 import { ACTS } from './acts-read.js?v=__VERSION__';
 import { awaited } from './group-reading.js?v=__VERSION__';
 import { Reach } from './reach.js?v=__VERSION__';
-import * as wifi from './wifi.js?v=__VERSION__';
-import * as play from './play.js?v=__VERSION__';
 /** @import { Group, Lends } from './group.js?v=__VERSION__' */
 /** @import { Lend, PeopleRow } from '../question.js?v=__VERSION__' */
 /** @import { Asked } from '../ui/uses.js?v=__VERSION__' */
@@ -66,12 +63,15 @@ const changedIn = (id, lends, acted) => {
 
 /** @param {HOME.PlaceProps} props */
 export function Acting({ s: homeState, home }) {
+  const { q } = homeState;
   const [state, send] = useMachine(() =>
     machine('ACTS', ACTS(home), {
       at: { reaching: 'reading', doing: 'idle' },
       acted: {},
       said: {},
-      folds: homeState.q.review ? { acts: true, changes: true } : {},
+      // Open where a new version is to review (`review`) and where a
+      // Remove access's answer came back (`stopped`, home.rs `reaching`).
+      folds: { acts: 'review' in q || 'stopped' in q, changes: 'review' in q },
     }),
   );
   // HOME draws the section once the groups are read (home-page.js `Home`).
@@ -114,9 +114,8 @@ export function Acting({ s: homeState, home }) {
     return send({ ...message, g: group.id, c: change });
   };
   /** @param {Group} group */
-  const readsIn = (group) => {
-    const apps = carried(lends(group).lent);
-    const changes = Changes({
+  const changesIn = (group) => {
+    const each = Changes({
       g: group,
       changed: changedIn(group.id, lends(group), state.acted),
       rows: rows(group),
@@ -125,13 +124,13 @@ export function Acting({ s: homeState, home }) {
       open: state.folds?.changes,
       send: yes(group),
     });
-    // A group's row: the group, then the apps it carries, by name (#25:
-    // "tkreek-demo-1" alone read as a person or a device).
-    const row = html`<p><${Badge}>Group<//> ${group.name ?? 'Your group'}${apps.length > 0 && ` · ${apps.join(', ')}`}</p>`;
-    // A group with nothing carried and no new version draws no row.
-    return apps.length + changes.length > 0 ? [row, ...changes] : [];
+    // A group's new versions under its name, as each group has its own.
+    const row = html`<p><${Badge}>Group<//> ${group.name ?? 'Your group'}</p>`;
+    return each.length > 0 ? [row, ...each] : [];
   };
-  const reads = shown.filter((group) => /** @type {Told} */ (told(group)).lends).flatMap(readsIn);
+  const changes = shown
+    .filter((group) => /** @type {Told} */ (told(group)).lends)
+    .flatMap(changesIn);
   // The yeses are read, or why not, once ACTS is past 'reading'.
   const unread = /** @type {{ why?: string }} */ (state.yeses).why;
   const yeses = /** @type {Record<string, Choice>} */ (state.yeses);
@@ -165,17 +164,7 @@ export function Acting({ s: homeState, home }) {
   const decides = deciding(read, /** @type {string} */ (homeState.key), 'computer').map(
     ([names, who]) => html`<p><${Badge}>Group<//> ${names} · ${who}</p>`,
   );
-  // WiFi's and Play's parts read their stores as hooks of this section's
-  // (wifi.js and play.js `part`), so they are called here, in this order,
-  // on each draw past `reading`.
-  const parts = {
-    reads,
-    opens: [...reached, ...uses],
-    knows: [html`<p>Every app you open</p>`],
-    wifi: wifi.part(),
-    play: play.part(),
-    decides,
-  };
+  const parts = { opens: [...reached, ...uses], decides, changes };
   const rereading = !ready && html`<p class="said">Reading your groups…</p>`;
   return html`
     <${Acts} parts=${parts} open=${state.folds?.acts} send=${send} />

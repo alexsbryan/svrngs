@@ -6,7 +6,7 @@
 //! computer's home page, presses Play on the other's row, which says
 //! "Connect to 127.0.0.1:<port>." and copies it; a program there sends to
 //! that address, and the bytes cross to the other's computer and come
-//! back. Then Bo presses Stop under "What can act for you", and nothing
+//! back. Then Bo presses Stop under "On your network", and nothing
 //! listens at his address.
 //!
 //! The stand-ins are echo programs, a few lines each, standing for the
@@ -185,14 +185,14 @@ async fn ports(engine: Engine) {
     };
     assert_eq!(heard, said, "Bo's board answers Ana's program");
 
-    // Bo's "What can act for you", on This computer, names Ana's walkie;
+    // Bo's "On your network", on This computer, names Ana's walkie;
     // its Stop closes it.
-    let stop = json!(["#acts button:has-text('Stop')"]);
+    let stop = json!(["#network li button:has-text('Stop')"]);
     let computer = format!("{}?view=computer", bo.home_page());
-    let args = json!({ "ask": computer, "all": "#acts p", "do": [stop], "unfold": true });
+    let args = json!({ "ask": computer, "all": "#network li", "do": [stop] });
     let seen: Value = sees(engine, "home.mjs", args).await;
     eprintln!("Bo's home page, Stop: {seen:#}");
-    let line = "Ana’s walkie Exposed";
+    let line = "Ana’s walkie · on this computer: ";
     assert!(
         seen["all"].to_string().contains(line),
         "Bo's page lists Ana's walkie as acting as him: {seen:#}"

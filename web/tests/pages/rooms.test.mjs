@@ -1,7 +1,7 @@
 // What is open to this WiFi on the home's v2 (page-home-rooms (a);
 // crates/svrngs-node/src/home/page/wifi.js), with no browser: ROOM's steps,
-// each effect read as data, and `rooms`, the part acts.js draws under
-// "What can act for you", written out as parts.test.mjs writes a part, each
+// each effect read as data, and `rooms`, the rows page/acts.js draws under
+// "On your network", written out as parts.test.mjs writes a part, each
 // lend's line by its words.
 
 import assert from 'node:assert/strict';
@@ -85,15 +85,20 @@ test('a refused turn goes back to where it was, why kept for that lend', () => {
   );
 });
 
-// Who can open them is the part's heading's to say, with no note (#25).
-test('"Apps exposed to devices on your WiFi" lists what is exposed and what a press here closed; none when nothing is', () => {
-  assert.deepEqual(rooms(FIRST), []);
-  assert.deepEqual(rooms(step(FIRST, { type: 'answered', n: 1, room: [] }).state), []);
-  assert.equal(out(rooms(read)), '<ul id="room">[ada’s shelf]</ul>');
+// Rows of one list with Play's (page/acts.js `Network`), with no heading or
+// note of their own (#25). Planted, watched failing on wifi.js at
+// b8ab81c87: its `<ul id="room">` of its own, and why in a <p>.
+test('on your network lists what is exposed and what a press here closed; none when nothing is', () => {
+  assert.deepEqual(rooms(FIRST).filter(Boolean), []);
+  assert.deepEqual(
+    rooms(step(FIRST, { type: 'answered', n: 1, room: [] }).state).filter(Boolean),
+    [],
+  );
+  assert.equal(out(rooms(read)), '[ada’s shelf]');
   const closed = { ...read, room: [], closed: [shelf] };
-  assert.equal(out(rooms(closed)), '<ul id="room">[ada’s shelf]</ul>');
+  assert.equal(out(rooms(closed)), '[ada’s shelf]');
   const why =
     'This computer cannot read what you exposed to this WiFi (…). Expose an app to this WiFi again, and it starts over from that one.';
   const unread = step(FIRST, { type: 'unread', n: 1, why }).state;
-  assert.equal(out(rooms(unread)), `<p>${why}</p><ul id="room"></ul>`);
+  assert.equal(out(rooms(unread)), `<li>${why}</li>`);
 });

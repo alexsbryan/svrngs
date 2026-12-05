@@ -31,13 +31,15 @@ const bo = (kept, more = {}) => ({
   'GET /v1/groups': { groups: [], key: BO },
   'GET /join': () => kept.rows,
   'GET /run': { rows: [] },
+  'GET /lent': { lent: [], signing: [], readers: {} },
   'GET /running': { rows: [] },
   'GET /update': { state: 'current' },
   'GET /v1/play': [],
   'GET /v1/room': [],
   ...more,
 });
-const borrowed = (page) => page.all('#borrowed')[0];
+// "What you can use" on This computer, its links a library lent in `#borrowed`.
+const borrowed = (page) => page.all('#using')[0];
 
 test('a borrow link pasted is kept, nothing asked, and opens from the page after', async () => {
   const kept = { rows: [] };
@@ -74,8 +76,8 @@ test('a borrow link pasted is kept, nothing asked, and opens from the page after
     join,
   );
   assert.equal(page.all('input[name=link]')[0].value, '', 'the box is empty again');
-  await page.press('a', 'Groups');
-  assert.equal(words(borrowed(page).querySelector('ul')), `${SAYS} Open model Remove`);
+  await page.press('a', 'This computer');
+  assert.equal(words(borrowed(page).querySelector('#borrowed')), `${SAYS} Open model Remove`);
   await page.press('#borrowed a', 'Open model');
   assert.deepEqual(page.went.at(-1), ['link', `/to?lend=${LABEL}`, '_blank']);
   assert.deepEqual(page.unanswered, []);
@@ -85,7 +87,7 @@ test('a link its library stopped says so in its Open’s place, pasted or listed
   const stopped = [...ROW.slice(0, 4), STOPPED];
   const kept = { rows: [stopped] };
   const page = await open(`${AT}/`, bo(kept, { 'POST /join': () => stopped }));
-  assert.equal(words(borrowed(page).querySelector('ul')), `${STOPPED} Remove`);
+  assert.equal(words(borrowed(page).querySelector('#borrowed')), `${STOPPED} Remove`);
   assert.deepEqual(page.all('#borrowed a'), [], 'nothing to open');
   await page.type('input[name=link]', LINK);
   assert.equal(words(page.all('#join p')[1]), STOPPED);
@@ -118,14 +120,14 @@ test('the list names each Open, shows no key, pass, address or other group, and 
     return [
       page,
       words(all)
-        .replace(words(all.querySelector('ul')), '')
+        .replace(words(all.querySelector('#borrowed')), '')
         .trim(),
     ];
   };
   const [one] = await outside([ROW]);
   const [page, said] = await outside(many);
   assert.equal(said, (await outside([ROW]))[1]);
-  assert.equal(said, 'Lent to your group');
+  assert.equal(said, 'What you can use');
   const links = page.all('#borrowed a');
   assert.equal(links.length, 40);
   const removes = page.all('#borrowed button');
@@ -167,7 +169,7 @@ test('Remove takes a kept link off this computer, working or stopped, and the ro
     [['POST', '/join', { remove: LABEL }]],
     'nothing else asked',
   );
-  assert.equal(words(borrowed(page).querySelector('ul')), `${STOPPED} Remove`);
+  assert.equal(words(borrowed(page).querySelector('#borrowed')), `${STOPPED} Remove`);
   assert.deepEqual(kept.rows, [waller], 'its link no longer kept');
   await page.press('#borrowed button', 'Remove');
   assert.equal(borrowed(page), undefined, 'the last one removed, nothing is drawn');
@@ -183,6 +185,6 @@ test('a link that could not be removed stays listed, and why is said below the l
     bo({ rows: [ROW] }, { 'POST /join': { status: 500, body: { error: why } } }),
   );
   await page.press('#borrowed button', 'Remove');
-  assert.equal(words(borrowed(page).querySelector('ul')), `${SAYS} Open model Remove`);
-  assert.equal(words(page.all('#borrowed p')[0]), why);
+  assert.equal(words(borrowed(page).querySelector('#borrowed')), `${SAYS} Open model Remove`);
+  assert.equal(words(page.all('#using > p')[0]), why);
 });

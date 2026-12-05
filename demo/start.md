@@ -91,8 +91,8 @@ computer is on.
 
 ![The link to send](runs/start/2026-10-13-story/data/shots/sam-home-link.png)
 
-**5. Lend the model.** On the home page, under **Apps on this computer**,
-press **Find apps to share**. Looking takes a few
+**5. Lend the model.** On the home page, on **This computer**,
+press **Lend an app**. Looking takes a few
 seconds. The page lists *"llama-server, at http://localhost:18089. svrngs
 keeps these parts of it from everyone: /slots, …"*, with **Lend
 llama-server to everyone in your groups**. Press it. The row then says

@@ -9,7 +9,7 @@ In the commands below, `svrngs` means `~/.local/bin/svrngs` if your terminal doe
 ## Lend it from your home page
 
 1. Start the program as you always do. Say Sam starts Jellyfin.
-2. Open your home page (svrngs in your Applications). Under **Apps on this computer**, press **Find apps to share**.
+2. Open your home page (svrngs in your Applications) and choose **This computer**. Beside **What you lend**, press **Lend an app**.
 3. The page lists what it found, one line each: *"jellyfin, at localhost:8096"*. Press the line to open it. It says what the program needs first, such as *"It keeps its own accounts, so make each person one in it: …"*
 4. Tick the groups who can open it, then press **Lend jellyfin to House** (the button names the groups you ticked).
 
@@ -59,7 +59,7 @@ svrngs keeps it only if it answers on its port within 30 seconds. If it doesn't,
 
 Once kept, the row says *"svrngs runs coder now. It comes back when you log in."* It starts again after a crash, up to a limit. Nothing runs while the computer is asleep or off. If something other than svrngs's copy answers on its port, the row says so and the lend stays closed: check what answers, then press **Keep sharing it**.
 
-To stop it, open your home page (`svrngs open`) and press **Stop** under **Apps on this computer**. It stays stopped, even after a restart, and its setup and files stay in place. **Stop lending** does the opposite: it takes away your friends' access and leaves the program running.
+To stop it, open your home page (`svrngs open`), press **Change** on its line under **What you lend**, then **Stop**. It stays stopped, even after a restart, and its setup and files stay in place. **Stop lending** does the opposite: it takes away your friends' access and leaves the program running.
 
 On Linux you can also run one web container from a card that uses named volumes only: `svrngs run <name> --port <port> --card <compose.yaml>`, with the port in the card. A Mac can't do this; there, start the container yourself and lend it. [Models](models.md#run-coder-with-svrngs) has a terminal example with a native program.
 
@@ -196,5 +196,5 @@ It says *"You no longer lend films."* Or press **Stop lending** on its line unde
 ## Good to know
 
 - **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*.
-- **A lent program learns the name of whoever opens it.** Your friends' home pages say so, under **Sees your name**: *"Every app you open"*.
-- **What can act for you**, on your home page, lists everything that can act in your name: apps using your access to friends' things, apps exposed to your WiFi or, with **Play**, to programs on your computer, and your devices, each app with a button to stop it.
+- **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
+- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Play**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

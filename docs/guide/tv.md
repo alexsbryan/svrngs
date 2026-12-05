@@ -26,9 +26,9 @@ That opens every lend called `jellyfin` in your groups, yours or a friend's.
 
 - **It's you.** Anything on this WiFi that opens it opens it as you, so share the WiFi with people you'd lend your name to. A friend's lend counts it as one person: you.
 - **This WiFi only.** It stays open whenever svrngs runs on this computer and the computer is on that WiFi, after a restart too. On another WiFi it's closed: *"Closed for now: this computer is on another WiFi than the one where you turned it on. It opens again when you are there again."*
-- **Until you close it.** Press **Close** in the same place; there's no terminal command for it. Stopping a lend of yours closes it too.
+- **Until you stop it.** Press **Stop** in the same place; there's no terminal command for it. Stopping a lend of yours closes it too.
 - **A firewall can stop it.** svrngs never changes this computer's firewall. If it blocks the address, allow that port for your WiFi in the firewall's own settings.
-- **It's listed** under **What can act for you** on your home page, in **Apps exposed to devices on your WiFi**, with a button to close it.
+- **It's listed** under **On your network**, on **This computer**, with its **Stop**.
 
 ## Put your group on a screen
 

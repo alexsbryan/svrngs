@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// One app using your access, under "What can act for you"
+// One app using your access, under "Security"
 // (what-acts-as-you.js): the yes or stop kept with the group, the yes with
 // its Remove access. Once removed here, it says when that holds: the pass
 // the lend holds already lasts out its life.

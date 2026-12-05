@@ -404,7 +404,7 @@ async fn lends(c: &mut Cast) {
         "lin",
         json!([
             { "goto": home },
-            { "click": "Find apps to share", "until": format!("llama-server, at localhost:{port}"), "within": 60_000 },
+            { "click": "Lend an app", "until": format!("llama-server, at localhost:{port}"), "within": 60_000 },
             { "unfold": found },
             { "fill": format!("{found} input[name=name]"), "value": LEND },
             { "fill": format!("{found} input[name=kind]"), "value": "llama-server" },

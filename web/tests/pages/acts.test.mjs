@@ -1,4 +1,4 @@
-// "What can act for you", what apps use, and an app's new version, both pages'
+// "Security", what apps use, and an app's new version, both pages'
 // shared parts (page-acts (a); crates/svrngs-node/src/home/ui/{acts,
 // changes,uses}.js), with no browser: each drawing held to the question.js
 // builder it moves, `acts`, `changes` and `uses`, byte for byte, written
@@ -67,13 +67,18 @@ const rows = [
   { person: 'cy', person_key: 'pc', key: 'kc', joined: { at: 1_790_000_000 } },
 ];
 
-test('"What can act for you" drawn as question.js `acts` draws it: folded, each part headed once it has a row', () => {
+// Security keeps two of the frozen builder's parts, apps using your access
+// and your devices, then new versions to review, a part since; what an app
+// saves for you, what sees your name and what is open on your network went
+// (#25: the network has a section of its own, and docs/guide/apps.md says
+// once what every app does). Planted, watched failing on ui/acts.js at
+// b8ab81c87: its PARTS with `reads` and `knows`.
+test('Security drawn as question.js `acts` draws it: folded, each part headed once it has a row', () => {
   const p = (w) => v1.el('p', w);
   for (const lines of [
     {},
-    { knows: ['Every app you open'] },
+    { decides: ['This phone'] },
     {
-      reads: ['Money, Events', 'Quiz'],
       opens: ['cy’s notes → your friends’ films · since 1 Oct'],
       decides: ['This phone'],
     },
@@ -82,6 +87,9 @@ test('"What can act for you" drawn as question.js `acts` draws it: folded, each 
     // notes are none.
     const [section, add] = v1.acts({});
     for (const [k, ws] of Object.entries(lines)) add(k, ...ws.map(p));
+    const [details] = section.children;
+    const [summary, , opens, , , , decides] = details.children;
+    details.replaceChildren(summary, opens, decides, v1.el('div'));
     const parts = Object.fromEntries(
       Object.entries(lines).map(([k, ws]) => [
         k,
@@ -91,10 +99,8 @@ test('"What can act for you" drawn as question.js `acts` draws it: folded, each 
     // Each heading renamed after 19b63b2b (#25), each said as what a
     // person sees, not as a power: the frozen builder's, renamed.
     const renamed = [
-      ['What acts as you', 'What can act for you'],
-      ['Reads and writes for you', 'Saves things for you'],
+      ['What acts as you', 'Security'],
       ['Opens friends’ things as you', 'Apps using your access'],
-      ['Knows who you are', 'Sees your name'],
       ['Can decide for you', 'Your devices'],
     ].reduce((drawn, [was, is]) => drawn.replace(was, is), out(section));
     assert.equal(out(Acts({ parts, open: false, send })), renamed, JSON.stringify(lines));
@@ -102,7 +108,7 @@ test('"What can act for you" drawn as question.js `acts` draws it: folded, each 
   const drawing = out(Acts({ parts: {}, open: true, send }));
   assert.ok(
     drawing.startsWith(
-      '<section id="acts"><details open><summary><h2>What can act for you</h2></summary><div></div>',
+      '<section id="acts"><details open><summary><h2>Security</h2></summary><div></div>',
     ),
     drawing,
   );

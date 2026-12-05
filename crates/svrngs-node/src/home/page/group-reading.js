@@ -74,7 +74,7 @@ const ROUTES = { people: '/v1/rail/people?namespace=', lends: '/v1/lends/each?na
 // reads HOME keeps: those this computer is in and was not removed from,
 // nor cannot say whether it was. A group an older svrngs made is drawn as
 // what is said of it alone, and nothing is read of it: waited for, it held
-// "What can act for you" unread, and "What you lend" behind it, forever.
+// "Security" unread, and the page's foot behind it, forever.
 /** @param {Group[]} groups */
 export const awaited = (groups) =>
   groups.filter((group) => !group.left && !group.older && group.removed === false);

@@ -31,7 +31,9 @@ person's, and no computer writes as anyone else (§6). What can act as a
 person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
-kind of app it is. Both pages list each under "What can act for you" (§3).
+kind of app it is. Both pages list what uses the person's access, and their
+devices, under "Security"; This computer lists what is open to the network
+under "On your network" (§3).
 Sealing group entries to selected keys is not built yet (PLAN §2).
 [`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
 through examples.
@@ -163,7 +165,7 @@ member's always-on computer, when there is one, keeps the group reachable
 while the rest sleep, and is the meeting point a phone dials.
 
 **An app is a localhost service** — an *rngapp*. A member lends one from
-their home page, under "Apps on this computer", or with `svrngs share
+their home page, under "What you lend", or with `svrngs share
 <port>`. Every other member opens it through the **member door**, tunnelled
 over iroh to the lender's node, which strips any identity header the client
 sent and adds the verified ones. A lent service — Jellyfin, a svrn daemon's
@@ -309,7 +311,7 @@ is stopped at that size, with no swap). `svrngs rules <name>` shows them,
 and with `--first`, `--cores` or `--memory` sets them, through the
 keeper's `rules`, which alone reads a core count or a size and keeps what
 was set beside the program's card (apps/svrngs-keeper/README.md, "A
-program's rules"). The program's row under Apps on this computer says
+program's rules"). The program's row under What you lend says
 each one set, and when memory was why it stopped: more than the size its
 person gave it, or this computer short, and what to do. Rules, folded
 under that row, has a box for each rule its person can set there and one
@@ -568,9 +570,9 @@ seconds, whatever their own computer does (`door::udp::serve`).
   together, read every 5 s, and nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
-  as its person while Play is on: each Play on is a row under "What can act
-  for you", in "Apps exposed to programs on this computer", "<lender>’s
-  <name>" and its state, Exposed, whose Stop is the row's own.
+  as its person while Play is on: each Play on is a row under "On your
+  network", "<lender>’s <name>" and where a program here connects, whose
+  Stop is the row's own.
 - **Play at an address.** Another computer's lend at an address, an app
   on a port such as a model, has Play too, in its Address popover; a carried
   app has none. A lend its lender says is for programs (`for_programs`,
@@ -605,7 +607,7 @@ seconds, whatever their own computer does (`door::udp::serve`).
   writes no entry as its person (`origin.rs` `Unconsented::Played`). Off,
   the address is as it was. So opencode, aider or an OpenAI client uses a
   friend's model given the address and any key, and the token is never
-  pasted into an app. It is listed under "What can act for you" as a raw
+  pasted into an app. It is listed under "On your network" as a raw
   port's is.
 
 **The person's own programs are the trust boundary.** A program on this
@@ -1473,13 +1475,28 @@ computer** (`home/page/grouped.js` `GroupPlaces`, `home/ui/shelf.js`,
 `home/page/shelf.js`); **Manage this group** holds the
 presentation screen, handover and leave (`home/page/grouped.js`
 `GroupPlaces`).
-**This computer** holds what can act for you, running-program discovery, and
-lending/sign-in/limit controls,
-and, once in a group, **Connection**: direct connections for phones on
-this WiFi, on or off, and **Check the connection**, whose answer, a
-state (Connected, Reconnected, Backup, Not connected), lands beside it
-and takes the focus (`home/page/home-page.js` `Foot`, #25); then the
-page's address. Joining, making a group, opening a link and groups left
+**This computer** is what a person opens it for, in four places, the
+rest a press away or gone (the operator, 2026-12-04, #25). **What you
+lend**, with **Lend an app** beside its heading, which looks for programs
+running here and lists what it finds under it; each lend one line: its
+name, Closed or Not running where friends can't open it, a group badge
+for each group it is lent to and how many use it now, then **Change**,
+which holds the rest of it, closed at first unless it waits on its
+lender (`home/page/lent-row.js` `undone`), and beside it **I'm using
+it**; a program svrngs runs that is not lent is a line too, with its
+Lend and Stop (`home/page/what-you-lend.js`). **What you can use**: each
+group a cell linking to its page, with how many apps it shares once its
+section has read, and what was borrowed by a link (`home/page/join-form.js`
+`Using`). **On your network**: one list of each app exposed to this WiFi
+and each with Play on, each with its Stop; where to put one on a TV;
+direct connections for phones on this WiFi, on or off; and **Check the
+connection**, whose answer, a state (Connected, Reconnected, Backup, Not
+connected), lands beside it and takes the focus (`home/page/acts.js`
+`Network`). Last **Security**, closed: apps using your access, each with
+Remove access, and your devices; it opens for a version to review and
+when a Remove access's answer comes back (`home/page/acting.js`). That
+every app you open sees your name is said once, in `docs/guide/apps.md`,
+not on the page. Then the page's address. Joining, making a group, opening a link and groups left
 each have a destination from the overview. How this computer reaches a
 group the public way is said after the group's controls, under
 **Connection details**, closed at first (`home/page/group.js`);
@@ -1489,7 +1506,7 @@ so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
 workspace; current versions keep running until the existing yes. Review
-opens **This computer** with the access and changes disclosures expanded,
+opens **This computer** with **Security** and its changes expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
@@ -1506,8 +1523,8 @@ On the home page a person can:
   someone or to add their phone or another computer;
 - open the group's folder in the computer's file browser, **Open shared
   files in Finder** (docs/APP_ACCESS_AND_STOP.md A2);
-- once in a group, lend what runs on their computer, under "Apps on this computer": only when
-  they press "Find apps to share", never as the
+- once in a group, lend what runs on their computer, under "What you lend": only when
+  they press "Lend an app", never as the
   page loads, since a look is seconds of the computer's work: every port
   from 1024 to 49151 that answers on 127.0.0.1, less svrngs's own, what it
   lends already and what signs people in to a lend. A kind the
@@ -2189,17 +2206,18 @@ Seven calls:
    (`question.js`, `named` and `agreed`). Led by "It reads and writes", a
    newcomer read it as done on her behalf without her yes (the fifth xenia
    set, `demo/xenia/findings/said-too-much-the-group-s-page.md`). Each yes is
-   listed under "What can act for you", folded under its heading, a list to
+   listed under "Security", folded under its heading, a list to
    look at, never in the way,
    on both pages, with since when and a Remove access (`ui/acts.js`,
-   `Acts`, which groups what acts for the person by what it can do: saves
-   things for you, apps using your access, sees your name, apps exposed to
-   devices on your WiFi, apps exposed to programs on this computer (Play,
-   "A port, not a page"), your devices, the last only the person's own
-   devices, by key). Each part is rows, not sentences: a name, a state in
-   a badge (`ui/badge.js`: Group before a group's name, Exposed, Closed,
-   On, Off, a check's answer), and a button named whole for a screen
-   reader (#25; the operator's rule: fewer words, not more). On a computer
+   `Acts`, which groups what acts for the person by what it can do: apps
+   using your access, your devices, the last only the person's own
+   devices, by key, then new versions to review). What every app does,
+   seeing your name, and what an app saves for you are said once in
+   `docs/guide/apps.md`, never as rows (#25). Each part is rows, not
+   sentences: a name, a state in a badge (`ui/badge.js`: Group before a
+   group's name, Closed, On, Off, a check's answer), and a button named
+   whole for a screen reader (#25; the operator's rule: fewer words, not
+   more). On a computer
    the Stop is kept as the yes is, and holds from the app's next request; on
    a phone it is kept with the group, and the next pass the page signs for
    the app names nothing it reads, so it holds within 12 hours, as the
@@ -2284,9 +2302,9 @@ assume no screen, a TV one device among others.
    relay-only.
 3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
-   below its group's things on the home page ("Expose",
-   "Stop exposing"; "Apps exposed to devices on your WiFi", under "What can act
-   for you", lists what is exposed, each with its state), or opens it with `svrngs room <name>...`, which asks the svrngs running
+   below its group's things on the home page ("Expose", "Stop"; "On your
+   network", on This computer, lists what is exposed, each where it is
+   served, with its Stop), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on
    is served at a port of its own on this computer's private address,
