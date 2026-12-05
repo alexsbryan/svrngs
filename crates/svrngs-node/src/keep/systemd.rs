@@ -215,6 +215,21 @@ impl Os for Systemd {
         }
     }
 
+    fn retire(&self, name: &Name) -> Result<(), String> {
+        // Keeper's unit removed as this controller removes its own, which
+        // stops the pod while Keeper's program is here; then the pod, where
+        // that program is gone and its stop left it.
+        let kind = Kind::Unit;
+        self.apply(&Effect::Remove {
+            name: name.clone(),
+            kind,
+        })?;
+        let pod = (self.podman).run(&["pod", "rm", "--force", "--ignore", name.as_str()]);
+        tracing::debug!(target: "keep", name = name.as_str(), ?pod, "keep: Keeper's unit retired, and its pod");
+        pod.map_err(|e| format!("remove the pod {}: {e}", name.as_str()))?;
+        self.apply(&Effect::Reload)
+    }
+
     /// Keeper's witness (native_run.rs `install`): the unit active, and
     /// every socket listening on `port` in its cgroup, as the kernel says
     /// it to `ss`.

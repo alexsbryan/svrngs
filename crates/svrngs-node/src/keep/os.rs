@@ -29,6 +29,15 @@ pub trait Os: Send + Sync {
         Err("this computer can't say which program answers".into())
     }
 
+    /// Keeper's own unit for `name`, a program of images an older release
+    /// ran through Keeper's program: stopped, its pod with it, and its file
+    /// gone, so this controller writes its own (adopt.rs). Its volumes
+    /// stay. None where there is none.
+    fn retire(&self, name: &Name) -> Result<(), String> {
+        let _ = name;
+        Err("this computer runs no program of images yet".into())
+    }
+
     /// How `name`'s last run ended and the last it printed, where the OS
     /// says: for a person told why it was not kept.
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {

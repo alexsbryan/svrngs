@@ -24,6 +24,7 @@
 //! An effect names only a program [`Intent`] or [`Applied`] holds: a unit,
 //! agent or container this controller never wrote is read, never touched.
 
+pub mod adopt;
 pub mod control;
 pub mod intent;
 #[cfg(target_os = "macos")]

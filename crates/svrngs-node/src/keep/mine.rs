@@ -67,6 +67,12 @@ impl Keep {
         let os: Arc<dyn Os> = Arc::new(super::launchd::Launchd::here()?);
         #[cfg(not(target_os = "macos"))]
         let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here()?);
+        match svrngs_keeper::kept::Places::here() {
+            Ok(places) => super::adopt::keepers(&*os, &places, dir, boot(false), &mine()),
+            Err(why) => {
+                tracing::warn!(target: "keep", %why, "keep: Keeper's folders are not known, so nothing it kept is adopted")
+            }
+        }
         Keep::over(os, dir)
     }
 
@@ -126,16 +132,10 @@ impl Keep {
         then: &str,
     ) -> Result<String, String> {
         let n = name.as_str();
-        let busy = || {
-            let by = svrngs_keeper::host::busy(port)?;
-            let refused = by.map(|by| {
-                format!(
-                    "Port {port} is in use by {by}, the copy you started: stop it, then {then}."
-                )
-            });
-            refused.map_or(Ok(()), Err)
-        };
-        busy()?;
+        if let Some(by) = svrngs_keeper::host::busy(port)? {
+            let busy = "the copy you started: stop it, then";
+            return Err(format!("Port {port} is in use by {by}, {busy} {then}."));
+        }
         let (source, llama) = match asked {
             Asked::Command(given) => {
                 let llama = [Path::new(&given.argv0), &given.program]
@@ -146,28 +146,20 @@ impl Keep {
             Asked::Card(card) => {
                 let images = Images::of(card, port, false).map_err(|e| e.to_string())?;
                 let (from, when_stopped) = (None, None);
-                (
-                    Source::Images {
-                        images,
-                        from,
-                        when_stopped,
-                    },
-                    false,
-                )
+                let source = Source::Images {
+                    images,
+                    from,
+                    when_stopped,
+                };
+                (source, false)
             }
         };
         let program = Program {
             source,
             rules: Rules::default(),
-            // An account that starts programs before login starts this
-            // one then too, asked or not, as it says after.
-            boot: if at_boot || lingers() {
-                Boot::AtBoot
-            } else {
-                Boot::AtLogin
-            },
+            boot: boot(at_boot),
             want: Want::Running { starts: 1 },
-            origin: Origin(MINE.into()),
+            origin: mine(),
         };
         let already = format!("{n} already runs here, and svrngs never replaces it. To run another command as {n}, press Remove {n} under Already running here, then run this again.");
         self.control.change(
@@ -292,18 +284,12 @@ impl Keep {
     pub fn rows(&self) -> Result<Vec<Row>, String> {
         let report = self.report()?;
         let mine = report.intent.iter().filter(|(_, p)| p.origin.0 == MINE);
+        let observed = report.observed.as_ref();
         let rows = mine.map(|(name, program)| {
-            let status = report.programs.get(name);
-            let seen = report.observed.as_ref().and_then(|o| o.programs.get(name));
-            let host = report.observed.as_ref().map(|o| &o.host);
-            row(
-                name,
-                program,
-                status,
-                seen,
-                under(program, host),
-                report.failed.get(name),
-            )
+            let seen = observed.and_then(|o| o.programs.get(name));
+            let under = under(program, observed.map(|o| &o.host));
+            let (status, failed) = (report.programs.get(name), report.failed.get(name));
+            row(name, program, status, seen, under, failed)
         });
         Ok(rows.collect())
     }
@@ -368,6 +354,20 @@ pub const AT_BOOT_ASK: &str = "Start it when this computer starts, even before y
 /// starts what it keeps at login.
 pub fn asks_at_boot() -> bool {
     !lingers()
+}
+
+/// When a program of its person's comes back: before login where they
+/// asked, and where the account starts programs then already, asked or
+/// not, as a run says after.
+fn boot(asked: bool) -> Boot {
+    match asked || lingers() {
+        true => Boot::AtBoot,
+        false => Boot::AtLogin,
+    }
+}
+
+fn mine() -> Origin {
+    Origin(MINE.into())
 }
 
 /// Whether this account's programs start before anyone logs in.

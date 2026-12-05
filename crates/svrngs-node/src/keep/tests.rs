@@ -15,14 +15,14 @@ pub(super) fn name(n: &str) -> Name {
     Name::new(n).unwrap()
 }
 
-fn native_card(command: &str) -> Card {
+pub(super) fn native_card(command: &str) -> Card {
     Card::parse(&format!(
         "x-svrngs:\n  title: a\n  about: Run with svrngs\n  door: {{ port: 8080, protocol: http }}\n  state: []\n  native: {{ command: [{command}], folder: /srv }}\n"
     ))
     .unwrap()
 }
 
-fn images_card() -> Card {
+pub(super) fn images_card() -> Card {
     Card::parse(&format!(
         "services:\n  web:\n    image: {IMAGE}\n    ports: [80:80/tcp]\nx-svrngs:\n  title: a\n  about: A page\n  door: {{ port: 80, protocol: http }}\n  state: []\n"
     ))
@@ -56,13 +56,13 @@ pub(super) const RUN: Want = Want::Running { starts: 1 };
 /// One program as a model manager holds it.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Held {
-    file: Option<String>,
+    pub(super) file: Option<String>,
     /// The text the manager last read of it.
-    read: Option<String>,
-    enabled: bool,
-    run: Option<u32>,
-    failed: bool,
-    image: bool,
+    pub(super) read: Option<String>,
+    pub(super) enabled: bool,
+    pub(super) run: Option<u32>,
+    pub(super) failed: bool,
+    pub(super) image: bool,
 }
 
 /// A service manager, modeled: what each effect does to it, and what an
@@ -70,12 +70,12 @@ pub(super) struct Held {
 #[derive(Debug, Clone)]
 pub(super) struct Model {
     mac: bool,
-    slice: Option<String>,
-    slice_read: bool,
-    programs: BTreeMap<Name, Held>,
+    pub(super) slice: Option<String>,
+    pub(super) slice_read: bool,
+    pub(super) programs: BTreeMap<Name, Held>,
     crash: bool,
     runs: u32,
-    done: Vec<Effect>,
+    pub(super) done: Vec<Effect>,
 }
 
 impl Model {
@@ -196,7 +196,7 @@ impl Model {
 
     /// Plans and does until nothing is left, at most `rounds` times; the
     /// rounds it took, and the record.
-    fn settle(
+    pub(super) fn settle(
         &mut self,
         intent: &Intent,
         applied: &mut BTreeMap<Name, Applied>,
@@ -235,7 +235,7 @@ fn one(n: &str, program: Program) -> Intent {
     BTreeMap::from([(name(n), program)])
 }
 
-fn starts(done: &[Effect]) -> usize {
+pub(super) fn starts(done: &[Effect]) -> usize {
     done.iter()
         .filter(|e| matches!(e, Effect::Start { .. } | Effect::Restart { .. }))
         .count()

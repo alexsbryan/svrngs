@@ -719,6 +719,26 @@ impl Computer {
         }
     }
 
+    /// `svrngs-keeper <args>`, the release's Keeper beside svrngs here
+    /// ([`Release::keeper`]), as its person ran it in a terminal-less
+    /// shell: what it said.
+    pub fn keeper(&self, args: &[&str]) -> Said {
+        let keeper = self.program.parent().unwrap().join("svrngs-keeper");
+        let out = std::process::Command::new(&keeper)
+            .args(args)
+            .env_clear()
+            .envs(self.os.env())
+            .current_dir(&self.home)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap_or_else(|e| panic!("{} runs: {e}", keeper.display()));
+        Said {
+            code: out.status.code().unwrap_or(-1),
+            out: String::from_utf8_lossy(&out.stdout).into_owned(),
+            err: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }
+    }
+
     /// Those of [`Computer::containers`] running now.
     pub fn running(&self, image: &str) -> Vec<Value> {
         let all = self.containers(image);

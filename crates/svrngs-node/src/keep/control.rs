@@ -302,20 +302,7 @@ impl Owner {
             Record::Now(applied) => Some(applied),
             Record::Gone => None,
         };
-        let path = self.record.join(format!("{}.json", name.as_str()));
-        let saved = match &now {
-            Some(applied) => write_whole(
-                &path,
-                &serde_json::to_string(applied).expect("a record is JSON"),
-            ),
-            None => std::fs::remove_file(&path)
-                .or_else(|e| match e.kind() {
-                    std::io::ErrorKind::NotFound => Ok(()),
-                    _ => Err(e),
-                })
-                .map_err(|e| format!("remove {}: {e}", path.display())),
-        };
-        if let Err(why) = saved {
+        if let Err(why) = saved(&self.record, name, now.as_ref()) {
             // Kept in memory still: the next start reads the file, and
             // plans again from what the OS says then.
             tracing::warn!(target: "keep", name = name.as_str(), %why, "keep: its record could not be saved");
@@ -349,6 +336,23 @@ impl Owner {
             changing,
             applied: self.applied.clone(),
         }
+    }
+}
+
+/// `name`'s record in `folder` saved as `now`, or gone for none.
+pub(super) fn saved(folder: &Path, name: &Name, now: Option<&Applied>) -> Result<(), String> {
+    let path = folder.join(format!("{}.json", name.as_str()));
+    match now {
+        Some(applied) => write_whole(
+            &path,
+            &serde_json::to_string(applied).expect("a record is JSON"),
+        ),
+        None => std::fs::remove_file(&path)
+            .or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            })
+            .map_err(|e| format!("remove {}: {e}", path.display())),
     }
 }
 

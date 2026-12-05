@@ -1135,8 +1135,11 @@ the node's one controller (`crates/svrngs-node/src/keep.rs`, its plan;
 service managers at its edge; `keep/mine.rs`, Run, Start, Stop, Remove and
 rules as its person's intent). `src/kept.rs` reads where an earlier Keeper
 kept a card, its rules and its unit's seal, and the slice what is kept
-runs in. `src/given.rs` checks the command a person gives before anything
-is written; `src/host.rs` reads which program holds a port, which
+runs in; `keep/adopt.rs` takes each such card into the controller's intent
+as svrngs starts, a native unit as it runs, a program of images moved off
+Keeper's own unit once, and then removes Keeper's files of it.
+`src/given.rs` checks the command a person gives before anything is
+written; `src/host.rs` reads which program holds a port, which
 `src/promote.rs` parses; nothing reads how a program was started, so the
 person gives the command and folder. `scripts/lean_check.py` guards
 against direct process signaling (svrn-docs `KEEP_IT_RUNNING_RELEASE.md`
