@@ -8,6 +8,8 @@ import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { HANG_GUARD_MS } from '../timing.mjs';
+
 // As web/tests/page.mjs `launch`: Playwright or its browser absent exits 3
 // with the command that installs it, so a CI step fails, never skips.
 const INSTALL = 'npm ci --prefix web && npx --prefix web playwright install chromium';
@@ -316,8 +318,31 @@ await ctx.addInitScript(
       ].forEach((kind) => hosted.push(L(0, 'Alex', kind, kind, { limit: 3 })));
     }
     const json = (b) => Response.json(b);
+    // What the page has asked and not yet been answered, so the harness
+    // waits until the page has drawn what it asked for (`settled`), not for
+    // a time. Each fetch counts, the fixture's and the files passed
+    // through; `quiet` is the animation frames since one last started or
+    // was in flight, which the harness sets to 0 before it waits.
+    const asking = { asked: 0, inFlight: 0, quiet: 0 };
+    window.uiDiffAsking = asking;
+    let seen = 0;
+    const frame = () => {
+      asking.quiet = asking.inFlight || asking.asked !== seen ? 0 : asking.quiet + 1;
+      seen = asking.asked;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
     const original = window.fetch;
     window.fetch = async (input, init) => {
+      asking.asked++;
+      asking.inFlight++;
+      try {
+        return await answer(input, init);
+      } finally {
+        asking.inFlight--;
+      }
+    };
+    const answer = async (input, init) => {
       const url = new URL(String(input), location.href);
       const path = url.pathname;
       if (url.origin !== location.origin || /\.(js|css|svg)$/.test(path))
@@ -433,8 +458,29 @@ await ctx.addInitScript(
 const page = await ctx.newPage();
 page.on('pageerror', (e) => logs.push(`pageerror: ${e}`));
 page.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
+// Settled: the page has asked something since it loaded, nothing it asked
+// is unanswered, and nothing has started for two animation frames, so what
+// the last answer drew is on the page. A page that never settles fails
+// naming the view, after the hang guard (timing.mjs).
+const settled = async (name) => {
+  const began = Date.now();
+  await page.evaluate(() => {
+    if (window.uiDiffAsking) window.uiDiffAsking.quiet = 0;
+  });
+  await page
+    .waitForFunction(() => window.uiDiffAsking?.asked > 0 && window.uiDiffAsking.quiet >= 2, null, {
+      timeout: HANG_GUARD_MS,
+      polling: 'raf',
+    })
+    .catch(async (e) => {
+      const asking = await page.evaluate(() => JSON.stringify(window.uiDiffAsking ?? null));
+      throw new Error(`${name}: the page never settled (asking ${asking}): ${e.message}`);
+    });
+  return Date.now() - began;
+};
 const measure = async (name) => {
-  await page.waitForTimeout(1500);
+  const began = Date.now();
+  const settling = await settled(name);
   const m = await page.evaluate(() => {
     const vis = (e) => e.checkVisibility();
     const words = (t) => (t.trim().match(/\S+/g) ?? []).length;
@@ -529,16 +575,25 @@ const measure = async (name) => {
   const { text, ...rest } = m;
   counts[name] = rest;
   console.log(`\n===== ${name} =====\n${JSON.stringify(rest, null, 1)}\n--- text ---\n${text}`);
+  // A reading, never a claim: how long the page took to settle, and the view in all.
+  console.error(`${SIDE} ${name}: settled in ${settling} ms, ${Date.now() - began} ms in all`);
 };
-const openAll = () =>
-  page.evaluate(async () => {
-    for (let i = 0; i < 4; i++) {
-      document.querySelectorAll('details').forEach((d) => {
-        if (d.checkVisibility()) d.open = true;
-      });
-      await new Promise((r) => setTimeout(r, 300));
-    }
-  });
+// Every visible fold opened, then those that opening showed, as the page
+// draws them: four rounds as the study had, each settled before the next,
+// ending early when a round finds none closed.
+const openAll = async (name) => {
+  for (let round = 0; round < 4; round++) {
+    const opened = await page.evaluate(() => {
+      const closed = [...document.querySelectorAll('details')].filter(
+        (d) => !d.open && d.checkVisibility(),
+      );
+      for (const d of closed) d.open = true;
+      return closed.length;
+    });
+    if (!opened) return;
+    await settled(`${name}, round ${round + 1} of opening`);
+  }
+};
 await page.goto(base);
 await measure('1-overview');
 let i = 0;
@@ -546,12 +601,12 @@ for (const id of ['1', '2', '3']) {
   i++;
   await page.goto(`${base}?group=${id.repeat(64)}`);
   await measure(`2-group${i}-closed`);
-  await openAll();
+  await openAll(`2-group${i}-open`);
   await measure(`2-group${i}-open`);
 }
 await page.goto(`${base}?view=computer`);
 await measure('3-computer-closed');
-await openAll();
+await openAll('3-computer-open');
 await measure('3-computer-open');
 for (const v of ['join', 'make', 'open']) {
   await page.goto(`${base}?view=${v}`);
