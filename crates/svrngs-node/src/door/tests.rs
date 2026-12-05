@@ -1525,6 +1525,10 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("crates/svrngs-node/src/group.rs", "draws a group's salt"),
         ("crates/svrngs-node/src/invite.rs", "a link's life starts now"),
         ("crates/svrngs-node/src/invite.rs", "draws a link's secret"),
+        (
+            "crates/svrngs-node/src/keep/control.rs",
+            "the controller's loop is its edge, its tick kept by the clock",
+        ),
         ("crates/svrngs-node/src/ring_sync.rs", "times a round for its trace; no decision reads it"),
         ("crates/svrngs-node/src/session.rs", "the session adapter draws a boot challenge to prevent cross-restart replay"),
         ("crates/svrngs-node/src/synced.rs", "the loop is an adapter: it reads the clock for when the next sweep is due"),
