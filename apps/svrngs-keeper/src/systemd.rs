@@ -62,18 +62,6 @@ impl SystemdUser {
         Err(format!("systemctl {} failed: {}", args.join(" "), stderr.trim()))
     }
 
-    /// `systemctl --user show <name> -p <property>,…`: its `KEY=value`
-    /// lines, as it printed them.
-    pub fn show(&self, name: &str, properties: &[&str]) -> Result<String, String> {
-        let properties = properties.join(",");
-        let out = self.systemctl(&["--user", "show", name, "-p", &properties])?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("systemctl --user show {name} failed: {}", stderr.trim()));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    }
-
     /// Whether this user's manager outlives their sessions, so what it
     /// enables starts at boot: `loginctl show-user`'s `Linger`, or why it
     /// could not be read.

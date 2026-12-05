@@ -1,15 +1,15 @@
-#![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
-//! A card runs: the stand-in pulled by digest, started rootless, healthy by
-//! its own healthcheck, snapshotted, stopped, restored and healthy again,
-//! its state the same across the restore, and an app left paused stopped
-//! and removed. The runtime's decisions are judged over tests/fake's
-//! podman, so they run anywhere.
+#![allow(clippy::disallowed_methods, reason = "a test dials what it runs, and waits on it")]
+//! A card's app is snapshotted, restored and removed: its state the same
+//! across a restore, and an app left paused unpaused and removed. The
+//! runtime's decisions are judged over tests/fake's podman, so they run
+//! anywhere.
 //!
 //! One test needs podman, the contained test of give's seam with it
-//! (docs/CHECKS.md, seam D): that real podman answers the commands give
-//! runs as tests/fake answers them. Where podman does not answer, it is
-//! never-ran with its reason, a failure of the gate and never a pass. Every
-//! pod and volume it makes is named `svrngs-test-*` and removed by it.
+//! (docs/CHECKS.md, seam D): that real podman answers the commands the
+//! runtime runs as tests/fake answers them. Where podman does not answer,
+//! it is never-ran with its reason, a failure of the gate and never a
+//! pass. Every container, pod and volume it makes is named
+//! `svrngs-test-*` and removed by it.
 
 mod fake;
 
@@ -17,10 +17,11 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use svrngs_keeper::card::Card;
+use svrngs_keeper::card::{Card, HealthTest};
 use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::{Agreed, App, Name};
+use svrngs_keeper::runtime::{App, Health, Name};
 
 const STANDIN: &str = include_str!("../../give/tests/standin/compose.yaml");
 
@@ -69,14 +70,98 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// Real podman keeps the stand-in as give asks and as tests/fake answers:
-/// started, healthy, snapshotted whole (its card version named), stopped
-/// and gone, restored the same, started again from the state it had. Left
-/// paused by a keeper killed in a snapshot's pause, whole (the pod
-/// "Paused") or half, killed inside `pod pause` itself (the pod
+/// The stand-in run as svrngs's controller runs a card of images: a
+/// container of its own, `<name>-<service>`, its door on 127.0.0.1, its
+/// state the volume `<name>-<volume>`, its healthcheck the card's, the
+/// flags a Mac's launch agent gives `podman run` (svrngs-node
+/// keep/render.rs `images_agent`; a Quadlet file names the same on Linux).
+fn run_kept(podman: &Podman, card: &Card, name: &Name, at: u16) {
+    let (n, s) = (name.as_str(), &card.services[0]);
+    let mut args = vec![
+        "run".to_string(),
+        "--detach".into(),
+        format!("--name={n}-{}", s.name),
+        format!("--publish=127.0.0.1:{at}:{}/tcp", card.door.port),
+        format!("--add-host={}:127.0.0.1", s.name),
+    ];
+    for m in &s.mounts {
+        let v = m.volume.as_ref().map(|v| format!("{n}-{v}:")).unwrap_or_default();
+        args.push(format!("--volume={v}{}", m.target.as_str()));
+    }
+    args.extend(s.user.iter().map(|u| format!("--user={u}")));
+    if let Some(h) = &s.health {
+        let test = match &h.test {
+            HealthTest::Exec(words) => serde_json::to_string(words).unwrap(),
+            HealthTest::Shell(line) => line.clone(),
+        };
+        args.extend([
+            format!("--health-cmd={test}"),
+            format!("--health-interval={}ms", h.interval.as_millis()),
+            format!("--health-retries={}", h.retries),
+        ]);
+    }
+    args.extend(["--".into(), s.image.as_str().into()]);
+    args.extend(s.command.iter().flatten().cloned());
+    podman
+        .run(&args.iter().map(String::as_str).collect::<Vec<_>>())
+        .unwrap();
+}
+
+/// The stand-in as Keeper and Give ran one before the controller: a pod
+/// of its name, its door published there, its service a container in it
+/// with its state mounted. One a computer may still hold, so a snapshot
+/// pauses it and a removal unpauses it (runtime.rs `unpause`).
+fn run_in_pod(podman: &Podman, card: &Card, name: &Name, at: u16) {
+    let (n, s) = (name.as_str(), &card.services[0]);
+    let publish = format!("127.0.0.1:{at}:{}/tcp", card.door.port);
+    podman
+        .run(&["pod", "create", "--name", n, "--publish", &publish])
+        .unwrap();
+    let container = format!("{n}-{}", s.name);
+    let mut args = vec!["run", "--detach", "--pod", n, "--name", &container];
+    let mounts: Vec<String> = (s.mounts.iter())
+        .filter_map(|m| Some((m.volume.as_ref()?, m.target.as_str())))
+        .map(|(v, at)| format!("type=volume,source={n}-{v},destination={at}"))
+        .collect();
+    for m in &mounts {
+        args.extend(["--mount", m]);
+    }
+    args.extend(s.user.iter().flat_map(|u| ["--user", u.as_str()]));
+    args.extend(["--", s.image.as_str()]);
+    args.extend(s.command.iter().flatten().map(String::as_str));
+    podman.run(&args).unwrap();
+}
+
+/// Until every service is healthy, asked each second, for as long as
+/// compose would wait: its `start_period` and then `retries` intervals.
+fn healthy(app: &App, card: &Card) {
+    let patience = (card.services.iter())
+        .filter_map(|s| s.health.as_ref())
+        .map(|h| h.start_period + h.interval * h.retries)
+        .max()
+        .unwrap_or_default();
+    let began = Instant::now();
+    loop {
+        match app.health().unwrap() {
+            Health::Healthy => return,
+            Health::Exited { service, code } => panic!("{service} stopped, exit {code}"),
+            Health::Starting { service } if began.elapsed() >= patience => {
+                panic!("{service} was not healthy within {patience:?}")
+            }
+            Health::Starting { .. } => std::thread::sleep(Duration::from_secs(1)),
+        }
+    }
+}
+
+/// Real podman keeps the stand-in as the runtime asks and as tests/fake
+/// answers: run as the controller runs it and healthy, snapshotted whole
+/// (its card version named), stopped and gone, restored the same, run
+/// again from the state it had, its own folder still its user's. Run in a
+/// pod as Keeper and Give ran one, a snapshot pauses it and leaves it
+/// running; left paused by a keeper killed in a snapshot's pause, whole
+/// (the pod "Paused") or half, killed inside `pod pause` itself (the pod
 /// "Degraded"), podman's `pod rm` refuses it ("cannot remove container …
-/// as it is paused", podman 6.0.1), and give still stops it, and removes
-/// it.
+/// as it is paused", podman 6.0.1), and the runtime still removes it.
 #[test]
 fn the_stand_in_keeps_its_state_across_a_restore() {
     let podman = podman_here();
@@ -84,9 +169,10 @@ fn the_stand_in_keeps_its_state_across_a_restore() {
     let app = App::new(&podman, &card, name("keep"));
     let _removed = Removed(&app);
     let (dir, at) = (scratch("keep"), free_port());
-    app.pull().unwrap();
-    app.start(at, &Agreed::to(&card.asks)).unwrap();
-    app.wait_healthy().unwrap();
+    let web = format!("{}-web", name("keep").as_str());
+    podman.run(&["pull", card.services[0].image.as_str()]).unwrap();
+    run_kept(&podman, &card, &name("keep"), at);
+    healthy(&app, &card);
     let first = get(at, "/starts");
     assert_eq!(first.lines().count(), 1, "{first}");
 
@@ -101,36 +187,32 @@ fn the_stand_in_keeps_its_state_across_a_restore() {
     assert_eq!(left.len(), 1, "only the whole snapshot, no partial one: {left:?}");
     println!("snapshot: {:?}, paused {:?}", snapshot.copies, snapshot.paused);
 
-    app.stop().unwrap();
+    // Stopped as its unit stops it: the container goes with the stop.
+    podman.run(&["stop", "--time", "10", &web]).unwrap();
+    podman.run(&["rm", &web]).unwrap();
     assert!(
-        !podman.answers(&["pod", "exists", name("keep").as_str()]).unwrap(),
+        !podman.answers(&["container", "exists", &web]).unwrap(),
         "stopped is gone"
     );
     app.restore(&snapshot.dir).unwrap();
-    assert_eq!(app.differs(&snapshot.dir, &dir).unwrap(), Vec::<String>::new());
-    app.start(at, &Agreed::to(&card.asks)).unwrap();
-    app.wait_healthy().unwrap();
+    run_kept(&podman, &card, &name("keep"), at);
+    healthy(&app, &card);
     let again = get(at, "/starts");
     assert_eq!(
         again.lines().count(),
         2,
-        "the first start's line kept, the second's added: {again}"
+        "the first start's line kept, the second's added, by its own user: {again}"
     );
     assert!(again.starts_with(&first), "{first} then {again}");
-    let _ = std::fs::remove_dir_all(&dir);
+    app.remove().unwrap();
 
-    let (pod, web) = (name("keep"), format!("{}-web", name("keep").as_str()));
-    for (pause, end) in [
-        ("pod", "stops"),
-        ("web", "stops"),
-        ("pod", "is removed"),
-        ("web", "is removed"),
-    ] {
-        if !podman.answers(&["pod", "exists", pod.as_str()]).unwrap() {
-            app.start(free_port(), &Agreed::to(&card.asks)).unwrap();
-            app.wait_healthy().unwrap();
-        }
+    let pod = name("keep");
+    for pause in ["pod", "web"] {
+        run_in_pod(&podman, &card, &pod, free_port());
         if pause == "pod" {
+            app.snapshot_at(&dir, svrngs_keeper::runtime::stamp).unwrap();
+            let state = podman.run(&["pod", "inspect", "--format", "{{.State}}", pod.as_str()]);
+            assert_eq!(state.unwrap(), "Running", "a snapshot's pause is undone");
             podman.run(&["pod", "pause", pod.as_str()]).unwrap();
         } else {
             podman.run(&["pause", &web]).unwrap();
@@ -143,10 +225,10 @@ fn the_stand_in_keeps_its_state_across_a_restore() {
             refused.is_err(),
             "podman refuses the app paused by {pause}, as tests/fake does"
         );
-        let ended = if end == "stops" { app.stop() } else { app.remove() };
-        ended.unwrap_or_else(|e| panic!("an app paused by {pause} {end}: {e}"));
+        (app.remove()).unwrap_or_else(|e| panic!("an app paused by {pause} is removed: {e}"));
+        gone(&podman, &pod);
     }
-    gone(&podman, &pod);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn gone(podman: &Podman, name: &Name) {
@@ -167,36 +249,15 @@ fn gone(podman: &Podman, name: &Name) {
     assert_eq!(volumes, "", "{} left volumes", name.as_str());
 }
 
-/// The stand-in, started and healthy over a podman that answers as podman
-/// does, and its snapshot.
+/// The stand-in, run in a pod over a podman that answers as podman does,
+/// and its snapshot.
 fn kept<'a>(podman: &'a Podman, card: &'a Card, test: &str) -> (App<'a>, svrngs_keeper::runtime::Snapshot, PathBuf) {
     let app = App::new(podman, card, name(test));
     let dir = scratch(test);
-    app.pull().unwrap();
-    app.start(40000, &Agreed::to(&card.asks)).unwrap();
-    app.wait_healthy().unwrap();
+    run_in_pod(podman, card, &name(test), 40000);
+    healthy(&app, card);
     let snapshot = app.snapshot_at(&dir, fake::stamp).unwrap();
     (app, snapshot, dir)
-}
-
-/// What a restore brings back is compared with its snapshot file by file,
-/// not judged by the app's health: the same state is none different; the
-/// state changed after the snapshot, as a broken restore would leave it, is
-/// told by its path.
-#[test]
-fn a_restore_unlike_its_snapshot_is_told() {
-    let (fake, card) = (Arc::new(fake::Podman::default()), Card::parse(STANDIN).unwrap());
-    let podman = Podman::by(fake.clone());
-    let (app, snapshot, dir) = kept(&podman, &card, "differs-fake");
-    app.stop().unwrap();
-    app.restore(&snapshot.dir).unwrap();
-    assert_eq!(app.differs(&snapshot.dir, &dir).unwrap(), Vec::<String>::new());
-    app.start(40000, &Agreed::to(&card.asks)).unwrap();
-    app.wait_healthy().unwrap();
-    app.stop().unwrap();
-    assert_eq!(app.differs(&snapshot.dir, &dir).unwrap(), ["data/starts changed"]);
-    app.remove().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A copy is started only by the card version that wrote it (GIVE.md §4):
@@ -207,7 +268,6 @@ fn a_copy_another_card_version_wrote_is_refused() {
     let (fake, card) = (Arc::new(fake::Podman::default()), Card::parse(STANDIN).unwrap());
     let podman = Podman::by(fake.clone());
     let (app, snapshot, dir) = kept(&podman, &card, "version-fake");
-    app.stop().unwrap();
     let named = std::fs::read_to_string(snapshot.dir.join("card")).unwrap();
     assert_eq!(named, card.version, "the snapshot names the card version that wrote it");
     std::fs::write(snapshot.dir.join("card"), "another").unwrap();
@@ -217,35 +277,25 @@ fn a_copy_another_card_version_wrote_is_refused() {
         refused.contains("another version of its card wrote it") && refused.contains(&card.version),
         "{refused}"
     );
-    assert_eq!(fake.said(), asked, "podman asked nothing");
-    assert_eq!(
-        app.differs(&snapshot.dir, &dir).unwrap(),
-        Vec::<String>::new(),
-        "the state untouched"
-    );
+    assert_eq!(fake.said(), asked, "podman asked nothing, so the state is untouched");
     app.remove().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// An app a keeper left paused, whole (killed in a snapshot's pause) or
 /// half (killed inside `pod pause`, the pod "Degraded"), is unpaused, then
-/// stopped or removed: podman's `pod stop` leaves a paused container
-/// paused and `pod rm` refuses it (tests/fake answers so, and
+/// removed: podman's `pod rm` refuses a pod with a paused container
+/// (tests/fake answers so, and
 /// `the_stand_in_keeps_its_state_across_a_restore` holds podman to it).
 #[test]
-fn a_paused_app_is_unpaused_then_stopped_and_removed() {
+fn a_paused_app_is_unpaused_then_removed() {
     let (fake, card) = (Arc::new(fake::Podman::default()), Card::parse(STANDIN).unwrap());
     let podman = Podman::by(fake.clone());
     let app = App::new(&podman, &card, name("paused-fake"));
     let pod = name("paused-fake").as_str().to_string();
     let web = format!("{pod}-web");
-    for (pause, end) in [
-        ("pod", "stops"),
-        ("pod", "is removed"),
-        ("web", "stops"),
-        ("web", "is removed"),
-    ] {
-        app.start(40000, &Agreed::to(&card.asks)).unwrap();
+    for pause in ["pod", "web"] {
+        run_in_pod(&podman, &card, &name("paused-fake"), 40000);
         match pause {
             "pod" => podman.run(&["pod", "pause", &pod]).unwrap(),
             _ => podman.run(&["pause", &web]).unwrap(),
@@ -253,13 +303,11 @@ fn a_paused_app_is_unpaused_then_stopped_and_removed() {
         let state = podman.run(&["pod", "inspect", "--format", "{{.State}}", &pod]).unwrap();
         assert_eq!(state, if pause == "pod" { "Paused" } else { "Degraded" });
         let asked = fake.said().len();
-        let ended = if end == "stops" { app.stop() } else { app.remove() };
-        ended.unwrap_or_else(|e| panic!("an app paused by {pause} {end}: {e}"));
+        (app.remove()).unwrap_or_else(|e| panic!("an app paused by {pause} is removed: {e}"));
         let said = &fake.said()[asked..];
         assert!(said.contains(&format!("unpause {web}\n")), "unpaused first: {said}");
-        assert!(!podman.answers(&["pod", "exists", &pod]).unwrap(), "{end}: {said}");
+        assert!(!podman.answers(&["pod", "exists", &pod]).unwrap(), "removed: {said}");
     }
-    app.remove().unwrap();
     assert_eq!(fake.pods(), Vec::<String>::new());
     assert_eq!(fake.volumes(), Vec::<String>::new());
 }

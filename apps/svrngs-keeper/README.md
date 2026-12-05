@@ -271,17 +271,11 @@ for others goes first, so it was left stopped", and "Start it again when
 this computer has room: svrngs-keeper start coder". A program running
 again says it by its count: "3 restarts, the last for memory".
 
-`tests/kept.rs` drives it through a stand-in `systemctl`, `loginctl` and
-`journalctl`;
-`tests/rules.rs` runs the `rules` command itself, with `tests/podman.sh`
-for Podman, and `tests/refresh.rs` the `refresh` command with nothing kept;
-`tests/systemctl.sh` is the user manager a pod's start asks
-(`src/runtime/tests.rs`).
-`tests/host.sh target/debug/svrngs-keeper` proves it on a Linux host with
-linger on, under the real user manager: kill -9 brings it back, `stop`
-stays stopped, `remove` leaves its data, and `keep` twice resets nothing.
-
-`tests/promote.rs` checks the listener parser.
+Its tests now read cards (`tests/card.rs`, `cards.rs`, `native.rs`),
+what a person gives Keep it running (`given.rs`), Podman's machine
+(`machine.rs`), the listener parser (`promote.rs`), that it links no
+svrngs crate (`surface.rs`), and the runtime over tests/fake's Podman and
+once against real Podman (`runtime.rs`).
 
 Give's tests exercise its runtime through Give's names (`../give/tests`).
 The queue that grows it is `ralph/next/keeper/STATE.md`.

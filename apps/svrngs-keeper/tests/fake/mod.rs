@@ -206,9 +206,6 @@ impl State {
     fn answer(&mut self, args: &[&str]) -> Answer {
         match args {
             ["info", "--format", f] if f.contains("ServiceIsRemote") => ok("false true"),
-            // No slice here: the pod is made where it always was, and no
-            // file of this computer's is written (runtime.rs `slice`).
-            ["info", "--format", f] if f.contains("CgroupManager") => ok("cgroupfs"),
             ["info", "--format", _] => ok("true"),
             ["machine", "list", ..] => ok(&self.list.clone()),
             ["machine", "inspect", _] => ok(&self.inspect.clone()),
@@ -256,7 +253,7 @@ impl State {
             }
             // `pod stop` stops what runs, exit 0, and leaves a paused
             // container paused; `pod rm` refuses a pod with one (podman
-            // 6.0.1, 2026-11-12; tests/check.rs's podman test holds podman
+            // 6.0.1, 2026-11-12; tests/runtime.rs's podman test holds podman
             // to it).
             ["pod", "stop", "--time", _, n] => {
                 for c in self

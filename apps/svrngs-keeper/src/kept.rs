@@ -1,17 +1,14 @@
 //! Where Keeper kept a card, its rules and its unit's seal, read by
-//! svrngs when it takes over what Keeper kept, and by a pod Give starts
-//! (runtime.rs): `<data>/svrngs-keeper/<name>/compose.yaml`, `rules.json`
-//! and `unit.hash`. Every file here can hold the command, and a command
-//! can hold a key, so each is its person's alone ([`private`]); and the
-//! slice what is kept runs in, read before a pod starts in it.
+//! svrngs when it takes over what Keeper kept:
+//! `<data>/svrngs-keeper/<name>/compose.yaml`, `rules.json` and
+//! `unit.hash`. Every file here can hold the command, and a command can
+//! hold a key, so each is its person's alone ([`private`]).
 
 use std::path::{Path, PathBuf};
 
 use crate::card::Refused;
 use crate::rules::{Refusal, Rules};
 use crate::runtime::Name;
-use crate::systemd::SystemdUser;
-use crate::unit::{SLICE, SLICE_FILE, SLICE_WEIGHT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
@@ -20,18 +17,7 @@ pub enum KeptError {
     #[error("{path}: {why}")]
     File { path: PathBuf, why: String },
     #[error("{0}")]
-    Systemd(String),
-    #[error("{0}")]
     Rule(#[from] Refusal),
-    /// The slice does not have its weight, by systemd's own answer after a
-    /// reload: what is started in it would not step back, so nothing is.
-    #[error(
-        "{slice} should have {weight}, and after reading its file again systemd says {said}, so nothing was started: \
-         what is kept would not step back for your own work. See what else sets it with: systemctl --user cat {slice}",
-        slice = SLICE,
-        weight = SLICE_WEIGHT
-    )]
-    Slice { said: String },
     /// A rules file that is there and not read is never the defaults.
     #[error(
         "{path} holds {name}'s rules and could not be read ({why}), so nothing was started or changed: \
@@ -168,62 +154,6 @@ const RULES: &str = "rules.json";
 /// ([`saved_unit`]), a line each. One name, but while the unit is being
 /// changed ([`sealed`]).
 pub const SEAL: &str = "unit.hash";
-
-/// The file of the slice every kept unit names, as Keeper writes it, before
-/// anything is started in it: one gone or changed is written again. With
-/// no file systemd makes the slice all the same, at its default weight,
-/// and says nothing: what is kept would step back no longer (Fedora,
-/// systemd 262, 2026-12-03: the file deleted, `restart` exited 0 with the
-/// unit active in `kept.slice` and `CPUWeight=[not set]`).
-fn slice_file(places: &Places) -> Result<(), KeptError> {
-    let slice = places.units.join(SLICE);
-    let written = regular_text(&slice)?.as_deref() != Some(SLICE_FILE);
-    tracing::debug!(slice = %slice.display(), written, "kept: the slice every kept unit runs in");
-    if written {
-        std::fs::create_dir_all(&places.units).map_err(file(&places.units))?;
-        private(&slice, SLICE_FILE.as_bytes()).map_err(file(&slice))?;
-    }
-    Ok(())
-}
-
-/// The slice at its weight before anything starts in it, judged by what
-/// systemd says and not by the file: [`slice_file`], then the manager is
-/// asked the slice's weight, told to read its files again when the answer
-/// is not [`SLICE_WEIGHT`], and asked once more. A file written whose
-/// reload then failed, or one the manager never read, is caught by the
-/// answer, where "reload if this wrote it" would pass it for good. Still
-/// wrong after a reload is a refusal ([`KeptError::Slice`]): something
-/// else sets it, and a start would put what is kept beside its person's
-/// own work, unsaid. A reload is enough, with nothing kept started again
-/// for it: a weight changed in the file showed on the running slice after
-/// one (`CPUWeight=50`, the same Fedora run).
-pub fn slice_read(systemd: &SystemdUser, places: &Places) -> Result<(), KeptError> {
-    slice_file(places)?;
-    for reloaded in [false, true] {
-        let said = systemd.show(SLICE, &["CPUWeight"]).map_err(KeptError::Systemd)?;
-        let (said, right) = (said.trim(), said.trim() == SLICE_WEIGHT);
-        tracing::debug!(said, right, reloaded, "kept: the slice's weight, as systemd says it");
-        if right {
-            return Ok(());
-        }
-        if reloaded {
-            let said = if said.is_empty() { "nothing" } else { said }.to_string();
-            return Err(KeptError::Slice { said });
-        }
-        systemd.ctl(&["--user", "daemon-reload"]).map_err(KeptError::Systemd)?;
-    }
-    unreachable!("the second answer returns")
-}
-
-/// [`slice_read`] for whoever runs this, through their own user manager
-/// and the units folder their environment names. A kept container card
-/// asks it each time its unit starts (`serve-card`), since systemd starts
-/// that at a boot and after a crash with no verb of Keeper's before it;
-/// and every start of a pod asks it before the pod is made in the slice
-/// (runtime.rs `slice`), Give's too, which keeps no unit of its own.
-pub fn slice_here() -> Result<(), KeptError> {
-    slice_read(&SystemdUser::system(), &Places::here()?)
-}
 
 /// The rules of the program or pod named `name`. No file is the defaults:
 /// nothing was set. A file that is there and cannot be read, or says a

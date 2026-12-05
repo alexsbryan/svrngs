@@ -141,9 +141,8 @@ const STOP_MARGIN: u64 = 30;
 /// program `podman run` attached, so launchd keeps the container as it
 /// keeps a native program, starts it at login and again when it ends, and
 /// its stop reaches the container (`--sig-proxy`, Podman's default). The
-/// container is the one a Quadlet file names on Linux ([`container`]),
-/// made as Keeper's pod made one (runtime.rs `start`, `run_args`): its
-/// name and volumes the program's, its door on 127.0.0.1, the most its
+/// container is the one a Quadlet file names on Linux ([`container`]):
+/// its name and volumes the program's, its door on 127.0.0.1, the most its
 /// rules give it bounding it inside Podman's machine, and its label the
 /// program's name, by which [`super::launchd`] finds it.
 fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) -> String {
@@ -258,8 +257,8 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
             door.port,
             door.protocol.transport().as_str()
         ),
-        // The card's services reach each other by name, as Keeper's pod
-        // made them (runtime.rs `launch`).
+        // The card's service reaches itself by its name, as it did in
+        // the pod Keeper and Give made.
         format!("PodmanArgs=--add-host={}:127.0.0.1", service.name),
         format!("PodmanArgs=--stop-timeout={}", service.stop_grace.as_secs()),
     ];

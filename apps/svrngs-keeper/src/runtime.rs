@@ -1,29 +1,22 @@
-//! The runtime: one card, kept on one computer, in rootless podman. It
-//! starts the app, says whether it is healthy, snapshots its state into a
-//! directory, restores it from one, and stops it. It knows no group and
-//! names no svrngs type (GIVE.md §7a, decision 1), so it changes when podman
-//! does and is tested without a group.
+//! The runtime: one card's app on one computer, in rootless podman. It
+//! says whether the app is healthy, snapshots its state into a directory,
+//! restores it from one, and removes it. It knows no group and names no
+//! svrngs type (GIVE.md §7a, decision 1), so it changes when podman does
+//! and is tested without a group. What starts and stops an app is svrngs's
+//! controller (svrngs-node keep/render.rs: a Quadlet container, or on a Mac
+//! a launch agent's `podman run`).
 //!
-//! An app is one pod named for it, its door published on this computer's
-//! loopback alone; each service is a container in that pod, and each named
-//! volume `<name>-<volume>`. Services reach each other by name, as under
-//! compose, through the pod's hosts file.
+//! Each service is a container `<name>-<service>`, and each named volume
+//! `<name>-<volume>`, its door published on this computer's loopback alone.
+//! A pod of the app's name is one Keeper or Give made before the
+//! controller: it is paused while a snapshot copies, and unpaused and
+//! removed with the app.
 
-use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::card::{Ask, Card, HealthTest, Service, Transport};
-use crate::kept::{self, Places};
+use crate::card::{Card, Service, Transport};
 use crate::podman::{Podman, PodmanError};
-use crate::rules::{First, Rules};
-use crate::systemd::SystemdUser;
-#[cfg(any(target_os = "linux", test))]
-use crate::{
-    kept::KeptError,
-    unit::{OOM_SCORE, SLICE, SLICE_WEIGHT},
-};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {
@@ -31,8 +24,6 @@ pub enum RunError {
     Podman(#[from] PodmanError),
     #[error("{0} is not a name give runs an app under: lowercase letters, digits and -, at most 40")]
     Name(String),
-    #[error("{0} runs a program installed on this computer: svrngs-keeper keeps it here, and give cannot run it")]
-    Native(String),
     /// Podman runs as root on this computer, or in its machine on a Mac
     /// (`RootfulMachine`): nothing is started, copied or restored there
     /// ([`rootless`]).
@@ -44,21 +35,8 @@ pub enum RunError {
         "Podman's machine runs as root, and apps are kept only in rootless Podman. Make it rootless: podman machine stop, then podman machine set --rootful=false, then podman machine start."
     )]
     RootfulMachine,
-    #[error("{service} stopped, exit {code}. Its last lines:\n{logs}")]
-    Exited { service: String, code: i32, logs: String },
-    #[error("{service} was not healthy within {after:?}. Its last lines:\n{logs}")]
-    Unhealthy {
-        service: String,
-        after: Duration,
-        logs: String,
-    },
     #[error("{path}: {why}")]
     File { path: PathBuf, why: String },
-    /// Its rules could not be read, or its card asks for more than they
-    /// give, in the words of what refused (kept.rs `rules_of`, rules.rs
-    /// `fits`): nothing was started.
-    #[error("{0}")]
-    Rules(String),
     #[error(
         "{snapshot}: another version of its card wrote it ({wrote}), and this is {runs}; a copy is started only by the version that wrote it"
     )]
@@ -91,18 +69,6 @@ impl Name {
 
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-
-/// The yes of whoever runs the app to each of its card's asks: the
-/// environment those yeses set. A game's terms bind the person who runs it,
-/// so the keeper's program builds this only from that person's answer.
-#[derive(Debug, Clone)]
-pub struct Agreed(Vec<(String, String)>);
-
-impl Agreed {
-    pub fn to(asks: &[Ask]) -> Agreed {
-        Agreed(asks.iter().flat_map(|a| a.sets.iter().cloned()).collect())
     }
 }
 
@@ -147,156 +113,11 @@ pub struct App<'a> {
     podman: &'a Podman,
     card: &'a Card,
     name: Name,
-    /// The user manager the slice's file is put right through, and the
-    /// places its rules are read from, when they are not this account's
-    /// own ([`App::in_account`]).
-    account: Option<(SystemdUser, Places)>,
-}
-
-/// Why a pod is made where Podman puts it and not in the slice, a closed
-/// set: its containers then do not step back for their person's own work,
-/// which is said, and the start goes on as it always did.
-#[cfg(any(target_os = "linux", test))]
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Outside {
-    /// Podman's cgroup manager is not systemd, by the name Podman gave
-    /// (`cgroupfs`): it refuses a slice as a pod's parent.
-    #[error("Podman's cgroup manager here is {0}, not systemd")]
-    Manager(String),
-    /// Podman could not be asked which it is, and why.
-    #[error("Podman could not be asked for its cgroup manager ({0})")]
-    Unasked(String),
-    /// The slice's file could not be put right, and why: a slice with no
-    /// file is systemd's own, at a weight that ranks nothing.
-    #[error("the file of {slice} could not be put right ({0})", slice = SLICE)]
-    Unwritten(String),
-    /// The file is right and systemd has not given the slice its weight,
-    /// by what it says after a reload ([`kept::slice_read`]): a pod in it
-    /// would run at whatever weight that is, unsaid.
-    #[error(
-        "systemd has not given {slice} its weight, {weight}: it says {0}",
-        slice = SLICE,
-        weight = SLICE_WEIGHT
-    )]
-    Unweighted(String),
-}
-
-#[cfg(any(target_os = "linux", test))]
-impl Outside {
-    /// The one line `name`'s person reads of it.
-    pub fn said(&self, name: &str) -> String {
-        format!(
-            "{name}: {self}, so its containers are not in {SLICE}: they will not step back for your own work on this computer."
-        )
-    }
 }
 
 impl<'a> App<'a> {
     pub fn new(podman: &'a Podman, card: &'a Card, name: Name) -> App<'a> {
-        App {
-            podman,
-            card,
-            name,
-            account: None,
-        }
-    }
-
-    /// The same app, its slice's file put right through `systemd` and its
-    /// rules read from `places`, in place of this account's own: a test's
-    /// stand-ins.
-    pub fn in_account(mut self, systemd: SystemdUser, places: Places) -> App<'a> {
-        self.account = Some((systemd, places));
-        self
-    }
-
-    /// The rules its person set for the pod of this name, whoever starts
-    /// it: a kept card's unit, Give for a group, an author's check. One
-    /// reader, here, so nothing that starts a pod can forget them: the
-    /// file beside a kept card's card, `<Keeper's folder>/<name>/rules.json`
-    /// (kept.rs `rules_of`), which `svrngs-keeper rules <name>` writes for
-    /// an app Keeper keeps no card for too. Keeper's folder is found as
-    /// its command finds it, from this process's `HOME` and
-    /// `XDG_DATA_HOME` ([`Places::here`]). No file is the defaults; one
-    /// that cannot be read refuses the start. With no `HOME` there is no
-    /// folder a rule could have been written in, and the defaults stand.
-    ///
-    /// Unix's: Keeper writes nothing on Windows yet (kept.rs `private`),
-    /// so there are no rules to read there.
-    fn rules(&self) -> Result<Rules, RunError> {
-        let places = match &self.account {
-            Some((_, places)) => Ok(places.clone()),
-            None => Places::here(),
-        };
-        let rules = match places {
-            Ok(places) if cfg!(unix) => kept::rules_of(&places, &self.name).and_then(|rules| {
-                rules.fits(self.name.as_str(), self.card)?;
-                Ok(rules)
-            }),
-            Ok(_) | Err(_) => Ok(Rules::default()),
-        };
-        tracing::debug!(
-            app = self.name.as_str(),
-            ?rules,
-            "start: the rules its pod is made under"
-        );
-        rules.map_err(|why| RunError::Rules(why.to_string()))
-    }
-
-    /// The slice a pod started on this computer is made in, with every
-    /// container in it, whatever starts it: a kept card, an app Give keeps
-    /// for a group, an author's check. All that a person's computer runs
-    /// for others steps back for their own work, and none of it is a
-    /// setting. Left to Podman a pod ran in the user manager's
-    /// `user.slice`, where a kept card's unit stepped back and its program
-    /// did not. Fedora, Podman 6.2.1, rootless, the systemd cgroup manager,
-    /// 2026-12-03, a container's `/proc/<pid>/cgroup`:
-    ///
-    /// ```text
-    /// before: /user.slice/user-1000.slice/user@1000.service/user.slice/user-libpod_pod_<id>.slice/libpod-<id>.scope/container
-    /// in it:  /user.slice/user-1000.slice/user@1000.service/kept.slice/kept-libpod_pod_<id>.slice/libpod-<id>.scope/container
-    /// ```
-    ///
-    /// Only where Podman's cgroup manager is systemd, and with the slice's
-    /// file put right and systemd saying its weight first
-    /// ([`kept::slice_read`]), so the slice has its weight before the pod
-    /// is in it. Elsewhere ([`Outside`]) the pod is
-    /// made where Podman puts it, as before, which is said on stderr: this
-    /// library's log is silent below error unless it is asked (main.rs).
-    /// The start is never failed for it, since what ran before this starts
-    /// through this too.
-    ///
-    /// Linux's alone: on a Mac the containers run in Podman's machine,
-    /// which has no such slice. And only while its person is first
-    /// (`first`, of its rules): turned off for this pod, it is made where
-    /// Podman puts it, by their choice, and nothing is asked or said.
-    #[cfg(any(target_os = "linux", test))]
-    fn slice(&self, first: First) -> Option<&'static str> {
-        if first == First::Off {
-            tracing::debug!(app = self.name.as_str(), "start: its person is not first, so no slice");
-            return None;
-        }
-        let asked = self.podman.run(&["info", "--format", "{{.Host.CgroupManager}}"]);
-        let slice = match asked {
-            Ok(said) if said == "systemd" => match &self.account {
-                Some((systemd, places)) => kept::slice_read(systemd, places),
-                None => kept::slice_here(),
-            }
-            .map_err(|why| match why {
-                KeptError::Slice { said } => Outside::Unweighted(said),
-                why => Outside::Unwritten(why.to_string()),
-            }),
-            Ok(said) => Err(Outside::Manager(said)),
-            Err(why) => Err(Outside::Unasked(why.to_string())),
-        };
-        tracing::debug!(
-            app = self.name.as_str(),
-            ?slice,
-            "start: whether the pod is made in the slice"
-        );
-        if let Err(outside) = &slice {
-            eprintln!("{}", outside.said(self.name.as_str()));
-        }
-        slice.ok().map(|()| SLICE)
+        App { podman, card, name }
     }
 
     fn container(&self, service: &Service) -> String {
@@ -305,168 +126,6 @@ impl<'a> App<'a> {
 
     fn volume(&self, volume: &str) -> String {
         format!("{}-{volume}", self.name.0)
-    }
-
-    /// Each image, by its digest, unless this computer has it already, in
-    /// the build its card names if it names one.
-    pub fn pull(&self) -> Result<(), RunError> {
-        for s in &self.card.services {
-            let image = s.image.as_str();
-            let here = match self.podman.answers(&["image", "exists", image])? {
-                false => None,
-                true => Some(
-                    self.podman
-                        .run(&["image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image])?,
-                ),
-            };
-            match (&here, &s.platform) {
-                (Some(here), Some(wants)) if here != wants => {}
-                (Some(here), _) => {
-                    tracing::debug!(image, here, "already here");
-                    continue;
-                }
-                (None, _) => {}
-            }
-            let mut pull = vec!["pull", "--quiet"];
-            pull.extend(s.platform.iter().flat_map(|p| ["--platform", p.as_str()]));
-            self.podman.run(&[pull.as_slice(), &[image]].concat())?;
-            tracing::debug!(image, platform = s.platform, ?here, "pulled");
-        }
-        Ok(())
-    }
-
-    /// Start the app with its door on `127.0.0.1:<at>`. Its volumes are made
-    /// if they are not here, and kept as they are if they are.
-    pub fn start(&self, at: u16, agreed: &Agreed) -> Result<(), RunError> {
-        if self.card.native.is_some() {
-            tracing::debug!(title = self.card.title, "refused: a native card is not run in podman");
-            return Err(RunError::Native(self.card.title.clone()));
-        }
-        let (name, door) = (self.name.as_str(), self.card.door);
-        // Before anything is made: rules that cannot be read start nothing,
-        // and neither does Podman as root.
-        let rules = self.rules()?;
-        rootless(self.podman)?;
-        for v in &self.card.volumes {
-            let v = self.volume(v);
-            if !self.podman.answers(&["volume", "exists", &v])? {
-                self.podman.run(&["volume", "create", &v])?;
-            }
-        }
-        let publish = format!("127.0.0.1:{at}:{}/{}", door.port, door.protocol.transport().as_str());
-        let mut pod = vec![
-            "pod".to_string(),
-            "create".into(),
-            "--name".into(),
-            name.into(),
-            "--publish".into(),
-            publish,
-        ];
-        for s in &self.card.services {
-            pod.extend(["--add-host".into(), format!("{}:127.0.0.1", s.name)]);
-        }
-        #[cfg(any(target_os = "linux", test))]
-        if let Some(slice) = self.slice(rules.first) {
-            pod.extend(["--cgroup-parent".into(), slice.into()]);
-        }
-        // The most the whole pod may take, where its person set one, on
-        // any system: on a Mac it bounds the pod inside Podman's machine.
-        // A pod's bounds are fixed when it is made, so a changed rule
-        // reaches it at its next start. Memory with no swap, as a unit's
-        // (unit.rs `settings`, with the run): Podman counts `--memory-swap` as
-        // memory and swap together, so the same number leaves none.
-        if let Some(cores) = rules.cores {
-            pod.extend(["--cpus".into(), cores.to_string()]);
-        }
-        if let Some(memory) = rules.memory {
-            let bytes = memory.bytes().to_string();
-            pod.extend(["--memory".into(), bytes.clone(), "--memory-swap".into(), bytes]);
-        }
-        self.podman.run(&pod.iter().map(String::as_str).collect::<Vec<_>>())?;
-        for s in &self.card.services {
-            let args = self.run_args(name, s, agreed, rules.first);
-            self.podman.run(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
-            tracing::debug!(service = s.name, app = name, "started");
-        }
-        Ok(())
-    }
-
-    #[cfg_attr(
-        not(any(target_os = "linux", test)),
-        expect(unused_variables, reason = "who is first reaches a container on Linux alone")
-    )]
-    fn run_args(&self, pod: &str, s: &Service, agreed: &Agreed, first: First) -> Vec<String> {
-        let mut a: Vec<String> = ["run", "--detach", "--pod", pod, "--name", &self.container(s)]
-            .map(String::from)
-            .into();
-        for (k, v) in s.environment.iter().chain(&agreed.0) {
-            a.extend(["--env".into(), format!("{k}={v}")]);
-        }
-        for m in &s.mounts {
-            let source = m
-                .volume
-                .as_ref()
-                .map(|v| format!(",source={}", self.volume(v)))
-                .unwrap_or_default();
-            a.extend([
-                "--mount".into(),
-                format!(
-                    "type=volume{source},destination={}{}",
-                    m.target.as_str(),
-                    if m.read_only { ",readonly" } else { "" }
-                ),
-            ]);
-        }
-        if let Some(h) = &s.health {
-            let test = match &h.test {
-                HealthTest::Exec(words) => serde_json::to_string(words).expect("a list of strings is JSON"),
-                HealthTest::Shell(line) => line.clone(),
-            };
-            a.extend(["--health-cmd".into(), test]);
-            for (flag, d) in [
-                ("--health-interval", h.interval),
-                ("--health-timeout", h.timeout),
-                ("--health-start-period", h.start_period),
-            ] {
-                a.extend([flag.into(), format!("{}ms", d.as_millis())]);
-            }
-            a.extend(["--health-retries".into(), h.retries.to_string()]);
-        }
-        if let Some(bytes) = s.memory {
-            a.extend(["--memory".into(), bytes.to_string()]);
-        }
-        // Its person first, in memory too: each container is given to the
-        // kernel as its unit is (unit.rs `OOM_SCORE`, with the run it rests
-        // on), since a container is no child of the unit's cgroup. Rootless
-        // Podman takes it: one may always raise one's own score, and a
-        // value below this process's is clamped to it, not refused
-        // (podman-run(1), --oom-score-adj). The runtime writes it for the
-        // container's process, so no cgroup manager has a say. Linux's
-        // alone, as `slice` is: a Mac's containers run in Podman's machine,
-        // whose kernel is not the one their person works on. And only
-        // while its person is first, as its unit's lines are.
-        #[cfg(any(target_os = "linux", test))]
-        if first == First::On {
-            a.extend(["--oom-score-adj".into(), OOM_SCORE.into()]);
-        }
-        if let Some(u) = &s.user {
-            a.extend(["--user".into(), u.clone()]);
-        }
-        if let Some(w) = &s.working_dir {
-            a.extend(["--workdir".into(), w.clone()]);
-        }
-        if let Some(e) = &s.entrypoint {
-            a.extend([
-                "--entrypoint".into(),
-                serde_json::to_string(e).expect("a list of strings is JSON"),
-            ]);
-        }
-        if let Some(p) = &s.platform {
-            a.extend(["--platform".into(), p.clone()]);
-        }
-        a.extend(["--".into(), s.image.as_str().into()]);
-        a.extend(s.command.iter().flatten().cloned());
-        a
     }
 
     /// Whether each service is running and, where it has a healthcheck,
@@ -512,49 +171,6 @@ impl<'a> App<'a> {
             }
         }
         Ok(Health::Healthy)
-    }
-
-    /// Wait until every service is healthy, for as long as compose would:
-    /// its `start_period` and then `retries` intervals. Asked each second.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the runtime is podman's adapter: it waits on the clock"
-    )]
-    pub fn wait_healthy(&self) -> Result<(), RunError> {
-        let patience = self
-            .card
-            .services
-            .iter()
-            .filter_map(|s| s.health.as_ref())
-            .map(|h| h.start_period + h.interval * h.retries)
-            .max()
-            .unwrap_or_default();
-        let began = Instant::now();
-        loop {
-            match self.health()? {
-                Health::Healthy => return Ok(()),
-                Health::Exited { service, code } => {
-                    let logs = self.logs(&service);
-                    return Err(RunError::Exited { service, code, logs });
-                }
-                Health::Starting { service } if began.elapsed() >= patience => {
-                    let logs = self.logs(&service);
-                    return Err(RunError::Unhealthy {
-                        service,
-                        after: patience,
-                        logs,
-                    });
-                }
-                Health::Starting { .. } => std::thread::sleep(Duration::from_secs(1)),
-            }
-        }
-    }
-
-    fn logs(&self, service: &str) -> String {
-        let c = format!("{}-{service}", self.name.0);
-        self.podman
-            .run(&["logs", "--tail", "20", &c])
-            .unwrap_or_else(|e| format!("(no logs: {e})"))
     }
 
     /// Snapshot the state volumes into a new directory under `into`, named
@@ -664,9 +280,9 @@ impl<'a> App<'a> {
     /// Killed inside `pod pause` itself, it leaves some containers paused
     /// and the pod's own running, and the pod reads "Degraded", so each
     /// paused container is asked for and unpaused, whatever the pod's
-    /// state says. Real podman is held to both in tests/check.rs
+    /// state says. Real podman is held to both in tests/runtime.rs
     /// `the_stand_in_keeps_its_state_across_a_restore`; this, over
-    /// tests/fake, in `a_paused_app_is_unpaused_then_stopped_and_removed`.
+    /// tests/fake, in `a_paused_app_is_unpaused_then_removed`.
     fn unpause(&self, target: &str) -> Result<(), RunError> {
         let pod = format!("pod={target}");
         let args = [
@@ -684,31 +300,6 @@ impl<'a> App<'a> {
         for c in paused.lines().filter(|c| !c.is_empty()) {
             self.podman.run(&["unpause", c])?;
         }
-        Ok(())
-    }
-
-    /// Stop the app and remove its pod and containers. Its volumes stay.
-    pub fn stop(&self) -> Result<(), RunError> {
-        let name = self.name.as_str();
-        if !self.podman.answers(&["pod", "exists", name])? {
-            tracing::debug!(app = name, "not running, so nothing to stop");
-            return Ok(());
-        }
-        self.stop_pod(name)
-    }
-
-    fn stop_pod(&self, target: &str) -> Result<(), RunError> {
-        self.unpause(target)?;
-        let grace = self
-            .card
-            .services
-            .iter()
-            .map(|s| s.stop_grace)
-            .max()
-            .unwrap_or_default();
-        self.podman
-            .run(&["pod", "stop", "--time", &grace.as_secs().to_string(), target])?;
-        self.podman.run(&["pod", "rm", target])?;
         Ok(())
     }
 
@@ -760,34 +351,6 @@ impl<'a> App<'a> {
             tracing::debug!(volume, snapshot = %snapshot.display(), "restored");
         }
         Ok(())
-    }
-
-    /// Where the state volumes differ from a snapshot, file by file: what
-    /// each holds, its owner, mode and bytes. Empty when they match.
-    pub fn differs(&self, snapshot: &Path, scratch: &Path) -> Result<Vec<String>, RunError> {
-        let (shell, mut out) = (rootless(self.podman)?, Vec::new());
-        for v in &self.card.state {
-            let at = snapshot.join(format!("{v}.root"));
-            let was = std::fs::read_to_string(&at).map_err(|e| file(&at, e))?;
-            let is = self.root_of(&shell, &self.volume(v))?;
-            if was.trim() != is {
-                out.push(format!("{v}'s own folder was {} and is {is}", was.trim()));
-            }
-            let now = scratch.join(format!("{v}.now.tar"));
-            self.podman
-                .run(&["volume", "export", "--output", &now.to_string_lossy(), &self.volume(v)])?;
-            let (was, is) = (contents(&snapshot.join(format!("{v}.tar")))?, contents(&now)?);
-            let _ = std::fs::remove_file(&now);
-            for path in was.keys().chain(is.keys()).collect::<std::collections::BTreeSet<_>>() {
-                match (was.get(path), is.get(path)) {
-                    (Some(a), Some(b)) if a == b => {}
-                    (Some(_), Some(_)) => out.push(format!("{v}/{path} changed")),
-                    (Some(_), None) => out.push(format!("{v}/{path} is missing")),
-                    _ => out.push(format!("{v}/{path} was not in the snapshot")),
-                }
-            }
-        }
-        Ok(out)
     }
 
     /// Remove the app: its pod, containers and every volume, state included.
@@ -880,44 +443,6 @@ pub fn sum(snapshot: &Path) -> Result<String, RunError> {
         std::io::copy(&mut f, &mut hasher).map_err(|e| file(&at, e))?;
     }
     Ok(hasher.finalize().to_hex().to_string())
-}
-
-/// A volume's tar, read as path → kind, owner, mode and a hash of the bytes.
-/// Times are left out: a restored directory is touched as it is made.
-fn contents(tar: &Path) -> Result<BTreeMap<String, String>, RunError> {
-    let f = std::fs::File::open(tar).map_err(|e| file(tar, e))?;
-    let mut archive = tar::Archive::new(f);
-    let mut out = BTreeMap::new();
-    for entry in archive.entries().map_err(|e| file(tar, e))? {
-        let mut entry = entry.map_err(|e| file(tar, e))?;
-        let h = entry.header().clone();
-        let path = entry
-            .path()
-            .map_err(|e| file(tar, e))?
-            .to_string_lossy()
-            .trim_start_matches("./")
-            .to_string();
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|e| file(tar, e))?;
-        let link = h
-            .link_name()
-            .ok()
-            .flatten()
-            .map(|l| l.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let seen = format!(
-            "{:?} {} {} {:o} {link} {}",
-            h.entry_type(),
-            h.uid().unwrap_or(0),
-            h.gid().unwrap_or(0),
-            h.mode().unwrap_or(0),
-            blake3::hash(&bytes)
-        );
-        if !path.is_empty() {
-            out.insert(path, seen);
-        }
-    }
-    Ok(out)
 }
 
 /// A file's failure, named by its path: `{path}: {why}`.

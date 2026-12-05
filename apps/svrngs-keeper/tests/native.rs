@@ -3,8 +3,6 @@
 //! refusal names its field. No systemd and no podman here: these read text.
 
 use svrngs_keeper::card::{Card, Native, Protocol, Refused};
-use svrngs_keeper::podman::Podman;
-use svrngs_keeper::runtime::{Agreed, App, Name, RunError};
 
 const CODER: &str = r#"
 x-svrngs:
@@ -154,17 +152,4 @@ fn a_card_with_neither_services_nor_native_is_refused_as_before() {
         "",
     );
     assert_eq!(refused(&none), ("the card".into(), "has no services".into()));
-}
-
-/// Give runs a card in podman, and a native card's program is this
-/// computer's own: the runtime refuses it before podman is asked anything.
-#[test]
-fn give_s_runtime_refuses_a_native_card() {
-    let card = Card::parse(CODER).unwrap();
-    let podman = Podman::at("/nonexistent/podman");
-    let app = App::new(&podman, &card, Name::new("svrngs-test-native").unwrap());
-    match app.start(18101, &Agreed::to(&[])) {
-        Err(RunError::Native(title)) => assert_eq!(title, "coder"),
-        other => panic!("expected the native refusal, got {other:?}"),
-    }
 }

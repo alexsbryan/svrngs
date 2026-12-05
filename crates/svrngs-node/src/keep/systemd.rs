@@ -118,7 +118,8 @@ impl Os for Systemd {
         };
         let slice = shown.get(SLICE);
         let host = Host::Systemd {
-            weighted: slice.and_then(|s| s.get("CPUWeight")).map(String::as_str) == Some("1"),
+            weighted: slice.and_then(|s| s.get("CPUWeight")).map(String::as_str)
+                == Some(svrngs_keeper::unit::SLICE_WEIGHT),
             // A slice stays active with nothing in it: what runs there is
             // its tasks, a pod's included; unknown, it is held occupied.
             occupied: slice
