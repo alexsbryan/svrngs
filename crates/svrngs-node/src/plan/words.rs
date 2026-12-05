@@ -22,8 +22,14 @@ pub struct Review {
 pub const REVIEW_AGAIN: &str = "Something changed since you reviewed this.";
 pub(crate) const SHARED_WHILE: &str = "Shared while you run it.";
 /// No Keeper runs on Windows yet (issue #6), so none is asked.
+#[cfg(windows)]
 pub(crate) const RUN_NOT_HERE: &str =
     "Keep it running isn’t on Windows yet, so nothing was started: svrngs shares a program here while you run it.";
+/// Elsewhere the command starts the controller beside the node, and says
+/// in its log why one did not start (cli.rs, `Keep::start`).
+#[cfg(not(windows))]
+pub(crate) const RUN_NOT_HERE: &str =
+    "Keep it running didn’t start with svrngs on this computer, so nothing was started: quit svrngs and open it again, and its log says why if it still won’t.";
 
 /// The port of a lend shared only while its program runs, which the home
 /// page offers to have svrngs keep running (lent-row.js `Lent`): one
