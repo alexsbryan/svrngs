@@ -63,7 +63,9 @@ journal stream, as `user@.service`'s is. What the image gives each one:
   beside one read-only store built into the image, which holds the
   stand-in as an image, `localhost/svrngs-standin` (its folder `/data`),
   so no case pulls. Its reference, digest and all, is in
-  `/usr/lib/svrngs-gate/standin.ref`, for a card to pin.
+  `/usr/lib/svrngs-gate/standin.ref`, for a card to pin. Its pods start:
+  catatonit is there, the pause program podman builds a pod's infra
+  image from.
 - **Linger.** The gate has no logind, so `/usr/local/bin/loginctl` stands
   in: `show-user`, `enable-linger` and `disable-linger` for `gate`, its
   linger the file `$HOME/.svrngs-gate/linger`, and refused, as a distro's
