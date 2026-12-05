@@ -858,15 +858,18 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
             (None, read)
         }
     };
-    let held = match bound::judged((net, &door.data_dir, lend), read).await {
+    let judgment = bound::judged((net, &door.data_dir, lend), read).await;
+    let held = match judgment {
         Err(Unsent::Held(held)) => Some(held),
         _ => approved.is_none().then_some(Hold::Unapproved),
     };
-    tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
-    let checked = match (held, took) {
-        (Some(held), _) => Err(Unsent::Held(held)),
-        (None, Some(false)) => Err(Unsent::Away),
-        (None, _) => Ok(()),
+    tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
+    // Its verdict is the one its requests are judged by: nothing on a UDP
+    // port, which no connection tries, is away too.
+    let checked = match (held, judgment, took) {
+        (Some(held), ..) => Err(Unsent::Held(held)),
+        (None, Err(Unsent::Away), _) | (None, _, Some(false)) => Err(Unsent::Away),
+        (None, ..) => Ok(()),
     };
     judged(door, lend, checked);
     (took, held)

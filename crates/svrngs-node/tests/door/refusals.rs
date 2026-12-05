@@ -1012,6 +1012,46 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     assert_eq!(serde_json::json!(read), lends["lends"]);
 }
 
+/// **A UDP lend with nothing on its port is listed as its requests judge
+/// it, away, never open**: ada's radio, approved, nothing bound on its
+/// port; bo lists ada's lends, and ada's events.jsonl keeps its verdict
+/// `away`, as `bound::judged` says, not `open` because no connection was
+/// tried. Planted, watched failing: `answering` taking every judgment but
+/// a hold as open (the kept verdict `open`).
+#[tokio::test]
+async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = svrngs_node::node::approved();
+        let body = format!(
+            r#"{{"port":9001,"raw":"udp","kind":"k","groups":["{NS}"],"approved":{approved}}}"#
+        );
+        std::fs::write(lends.join("radio.json"), body).unwrap();
+    })
+    .await;
+    let (mut nothing, _) = on_wire::socket(1).unwrap();
+    nothing.sockets.clear();
+    on_wire::reads(
+        &world.a,
+        9001,
+        Ok((nothing, svrngs_node::binding::Took::Datagram)),
+    );
+    let bo = world.as_key(2, Alpn::Member).await;
+    let (status, lends) = listed(bo, "x-svrngs-version: 5\r\n").await;
+    assert_eq!(status, 200, "{lends:#}");
+    // Read once ada's node is gone, its count's thread, which keeps it, joined.
+    let World { a, dir, .. } = world;
+    drop(a);
+    let kept = std::fs::read_to_string(dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let verdicts: Vec<serde_json::Value> = (kept.lines())
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e["event"] == "verdict" && e["lend"] == "radio")
+        .map(|e| e["state"].clone())
+        .collect();
+    assert_eq!(verdicts, ["away"], "{kept}");
+}
+
 /// The socket `id` alone on a share's port, made in `cgroup`, which took
 /// the door's connection: a unit's program, as a test says it.
 fn in_unit(id: u64, cgroup: u64) -> svrngs_node::iroh::PortRead {
