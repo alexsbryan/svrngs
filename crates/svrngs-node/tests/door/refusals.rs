@@ -966,7 +966,7 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     .unwrap();
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let reply = ask(bo, "GET", "/lend/old/whoami", "").await;
-    let words = "ada’s old is closed for now: ada hasn’t chosen which program it shares. Try again once ada chooses what it shares.";
+    let words = "ada’s old is closed for now: svrngs on ada’s computer has no record of which program it shares. ada can open it again from their home page.";
     refused(&reply, 502, "away", words);
     let old = lend::read(world.dir.path(), &LendName::parse("old").unwrap());
     assert_eq!(

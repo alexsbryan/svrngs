@@ -2334,7 +2334,8 @@ pub(crate) fn held_words(lender: Option<&str>, name: &LendName, held: Hold) -> S
     match held {
         Hold::Another => format!("{opens} {name} is closed for now: a program {who} didn’t choose was on its port on {lends} computer. {fix}"),
         Hold::Unjudged => format!("{opens} {name} is closed for now: {lends} computer can’t tell which program is answering for it. Try again later."),
-        Hold::Unapproved => format!("{opens} {name} is closed for now: {who} hasn’t chosen which program it shares. {fix}"),
+        // No approval kept, which an svrngs from before approvals left, or one taken away.
+        Hold::Unapproved => format!("{opens} {name} is closed for now: svrngs on {lends} computer has no record of which program it shares. {} can open it again from their home page.", lender.unwrap_or("Its lender")),
         Hold::Changed => format!("{opens} {name} is closed for now: what runs it changed since {who} chose it. {fix}"),
     }
 }
