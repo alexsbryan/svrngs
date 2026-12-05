@@ -119,13 +119,15 @@ function Live({ told }) {
 function GroupLinks({ s: state }) {
   const groups = (state.groups ?? []).filter((group) => !group.left);
   const who = groups[0]?.person ?? null;
-  const same = who !== null && groups.every((group) => group.person === who);
+  // A group an older svrngs made has nobody in it (group.js `older`), so its
+  // card says that, and it never splits who the person is elsewhere.
+  const same = who !== null && groups.every((group) => group.older || group.person === who);
   const cards = groups.map((group) => {
     const made = group.made ? ` (${whose(group.made)})` : '';
     const here = group.person
       ? `You are ${group.person} here.`
-      : 'This computer cannot say who you are here.';
-    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${named(group)}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+      : (group.older ?? 'This computer cannot say who you are here.');
+    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${named(group)}${made}</a>${(!same || group.older) && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
