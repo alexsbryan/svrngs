@@ -1430,7 +1430,11 @@ destination; a join, a make or a leave lands on the overview, and the
 address with it, replaced in place, not added (`home.js`), so refresh keeps
 that too. No browser preference or membership is changed. The overview is
 the heading, the one privacy line, the group cards and one row of actions:
-Join a group, Make a group, Open a link and Groups you left. Who the person
+Join a group, Make a group, Open a link and Groups you left. In no group
+yet, the overview leads with what a newcomer came to do: joining from the
+link someone sent them, then making a group, the destinations after them
+(`home/page/grouped.js` `newcomer`; the operator, 2026-10-26: a first look
+starts at the link's box). Who the person
 is in their groups is said once above the cards when it is the same in
 every one, and on a card only where it differs or cannot be read
 (`home/page/grouped.js` `GroupLinks`). A card says, from what the group's

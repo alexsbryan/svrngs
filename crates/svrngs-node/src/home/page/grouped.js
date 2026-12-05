@@ -28,9 +28,20 @@ export function address(view = 'groups', group = '') {
   return view && view !== 'groups' ? `/?${new URLSearchParams({ view })}` : '/';
 }
 
+// In no group yet, All your groups leads with joining, then making, what
+// a newcomer came to do, and the destinations follow them (home-page.js):
+// June's first look starts at the box for the link someone sent her (the
+// operator, 2026-10-26; browser::the_home_page_says_what_it_is_for). Once
+// joined or made, the address says so (`?joined=`, `?made=`) and the
+// groups read hold one, so the overview is as it always is.
+/** @param {State} state */
+export const newcomer = (state) =>
+  !state.q.group && (state.q.view ?? 'groups') === 'groups' && state.groups?.length === 0;
+
 /** @param {State} state @param {string} place */
 export function exposes(state, place) {
   const view = state.q.view ?? 'groups';
+  if (newcomer(state) && (place === 'join' || place === 'make')) return true;
   return !state.q.group && Object.hasOwn(VIEWS, view) && VIEWS[view]?.includes(place) === true;
 }
 
@@ -119,13 +130,19 @@ export function Navigation({ s: state }) {
   `;
 }
 
+// The destinations, but a newcomer's (`Later`), then, in no group, that
+// it is so: where joining and making are, their own headings say.
 /** @param {{ s: State }} props */
 export function Choices({ s: state }) {
   return html`
-    <${Navigation} s=${state} />
-    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet. Join one above from the link someone sent you, or make your own.</p>`}
+    ${!newcomer(state) && html`<${Navigation} s=${state} />`}
+    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet.</p>`}
   `;
 }
+
+// A newcomer's destinations, after joining and making (`newcomer`).
+/** @param {{ s: State }} props */
+export const Later = ({ s: state }) => newcomer(state) && html`<${Navigation} s=${state} />`;
 
 /** @param {{ g?: Group }} props */
 export function ArrivalLinks({ g: group }) {

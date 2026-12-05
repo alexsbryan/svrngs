@@ -666,9 +666,22 @@ test('the page says what it is for, and in no group offers joining, then making,
     'Reopen svrngs from Start on Windows, Applications on Mac, or the applications menu on Linux. You can also run svrngs open in a terminal. A bookmark opens it in this browser while svrngs is running.',
   ]);
   const page = await home(ada({ groups: [] }));
-  assert.deepEqual(page.text('#home > p.none'), [
-    'You’re in no group yet. Join one above from the link someone sent you, or make your own.',
-  ]);
+  assert.deepEqual(page.text('#home > p.none'), ['You’re in no group yet.']);
+  // What is shown leads with joining, then making, the destinations after
+  // them (grouped.js `newcomer`), as June's first look starts at the link's
+  // box (browser::the_home_page_says_what_it_is_for). What she borrowed is
+  // shown, and empty. Planted, watched failing: grouped.js and
+  // home-page.js as 6e14c5fcf left them, the nav first and both forms
+  // hidden.
+  const shown = page
+    .all('#home > *')
+    .filter((e) => !e.attributes.hidden)
+    .map((e) => e.attributes['data-home-place'] ?? e.localName);
+  assert.deepEqual(shown, ['p', 'borrowed', 'join', 'make', 'nav']);
+  assert.deepEqual(page.text('[data-home-place=borrowed]'), ['']);
+  // In a group, the destinations lead, as ever.
+  const member = await home(ada());
+  assert.equal(member.all('#home > *')[0]?.localName, 'nav');
   assert.deepEqual(page.text('#home h2'), ['Join a group from a link', 'Make a group']);
   // Each field is labelled as the guide names it (docs/guide/start.md,
   // "Make a group"), each saying it is for good, as nothing renames them.

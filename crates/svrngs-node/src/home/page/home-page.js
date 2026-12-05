@@ -8,7 +8,7 @@ import { html, useEffect, useRef, useStore } from '../ui/view.js?v=__VERSION__';
 import { day } from '../question.js?v=__VERSION__';
 import { Group } from './group.js?v=__VERSION__';
 import { Folder } from './group-folder.js?v=__VERSION__';
-import { ArrivalLinks, Choices, Notice, exposes } from './grouped.js?v=__VERSION__';
+import { ArrivalLinks, Choices, Later, Notice, exposes } from './grouped.js?v=__VERSION__';
 import { CHECKED } from './home-reading.js?v=__VERSION__';
 import { Line as Direct } from './direct.js?v=__VERSION__';
 import { Badge } from '../ui/badge.js?v=__VERSION__';
@@ -195,6 +195,7 @@ export function Home({ store, flows, places }) {
     <${Choices} s=${state} />
     ${sections}
     ${after}
+    <${Later} s=${state} />
     ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} said=${checked} member=${member} />`}
   `;
 }
