@@ -989,11 +989,15 @@ impl Here<'_> {
             .folder(group, memo)
             .map_err(|why| (StopStep::Copy, why))?;
         let into = folder.join("give").join(app).join(&self.me).join("stopped");
-        let running = self.program(app).is_some_and(|(name, _)| {
-            matches!(
-                self.report.programs.get(&name),
-                Some(Status::Running | Status::Starting)
-            )
+        // As Podman says it, never as the controller's report does: that
+        // reads a program asked to stop as Stopped while it still runs
+        // (keep.rs `Want::Stopped`), so a stop whose file could not be
+        // written was said a failed copy (G-STOP-03's first run on the node).
+        let running = self.program(app).is_some_and(|(name, program)| {
+            let card = images_of(program).map(Images::card);
+            let health = card.map(|card| App::new(&self.podman, card, name).health());
+            tracing::debug!(target: "custody", app, ?health, "custody: whether it still runs, as the stop's failed step is named by");
+            matches!(health, Some(Ok(Health::Healthy | Health::Starting { .. })))
         });
         let step = if running {
             StopStep::Stop
