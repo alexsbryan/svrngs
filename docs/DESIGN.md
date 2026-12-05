@@ -2108,7 +2108,12 @@ Seven calls:
    keeps every file it needs (`SAVED`, the away page among them), whole or
    its install fails and an older worker goes on, under this build's cache,
    and answers a file only when its `?v=` is this build's, so no worker
-   answers a newer build's request. The script's address is one whatever
+   answers a newer build's request. Any request at its origin stamped with
+   this build's `?v=` is the page's own file, answered from that cache or
+   the page's host, never the lend: no lend's address carries the stamp,
+   and the group's page, loaded there from its host when the browser takes
+   a navigation past the worker, then runs and sends the tab on to the
+   lend (`among.js` `cold`). The script's address is one whatever
    the build, so the browser finds a new worker itself. Activation drops
    older builds' caches by their name alone, since an app keeps its own on
    this origin, and reloads no page, since that page is someone's app at
@@ -2835,8 +2840,11 @@ never spent but by the operator's choice. The budget counts the source we
 maintain that ships, or that builds and releases what ships, wherever it
 lives and whatever it is written in: each package the release builds and the
 path dependencies it is built with (Keeper and Give among them, though they
-sit in `apps/`), each file a binary bundles, the page, the installers, the
-packages' files, and the scripts that make the release. `apps/`'s example
+sit in `apps/`), each file a binary bundles (as the compiler records what
+it read to build them, never as their source is read), the page, the
+installers, the packages' files, and the scripts that make the release.
+A record missing or older than what it names counts nothing: the check
+says it could not judge. `apps/`'s example
 apps never ship, and the community may take them on: they are not counted,
 nor the check's tooling in `scripts/`, tests or `demo/runs/`. The line is
 held where it could slip: no product code names `scripts/`, a release script
