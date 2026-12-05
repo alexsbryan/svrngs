@@ -83,17 +83,16 @@ pub trait Os: Send + Sync {
     /// on Linux, no cpu or memory controller handed to its manager.
     fn cannot_bound(&self) -> Option<String>;
 
-    /// What a job's environment adds so that the program named `program`,
-    /// and no other, reads its realtime clock moved by the offset `file`
-    /// holds (`+61`, `-3600`, in seconds), its monotonic clock untouched,
-    /// as a laptop's suspend moves only the first: on Linux, libfaketime.
-    /// Or why this computer can't.
-    fn clock_from(&self, file: &Path, program: &str) -> Result<Vec<(String, String)>, Unready>;
+    /// How a job runs `program` so that it, and nothing it runs, reads its
+    /// realtime clock moved by the offset `file` holds (`+61`, `-3600`, in
+    /// seconds), its monotonic clock untouched, as a laptop's suspend
+    /// moves only the first: on Linux, libfaketime. Or why this computer
+    /// can't.
+    fn clock_from(&self, file: &Path, program: &Path) -> Result<Clocked, Unready>;
 
-    /// Whether the process `pid` reads its clock as [`Os::clock_from`]
-    /// moves it: a program built static loads no preload, and would read
-    /// the wall's.
-    fn clock_moves(&self, pid: u32) -> bool;
+    /// Once the process `pid` reads its clock as [`Os::clock_from`] moves
+    /// it, and hands that clock to nothing it runs; else why not.
+    fn clock_moves(&self, pid: u32) -> Result<(), String>;
 
     /// The job `name` told `what`, as the person's own tool tells it
     /// (`systemctl --user`; `launchctl`): once it has, or why not.
@@ -183,8 +182,14 @@ pub fn repo() -> PathBuf {
 impl World {
     pub fn new(name: &str) -> World {
         let dir = repo().join("target/acceptance").join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        writable(&dir);
+        match std::fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => panic!(
+                "{}, left by an earlier run, could not be removed: {e}",
+                dir.display()
+            ),
+            _ => std::fs::create_dir_all(&dir).unwrap(),
+        }
         World {
             name: name.into(),
             dir,
@@ -258,12 +263,19 @@ pub struct Computer {
 }
 
 /// A scenario's seams into the Give a computer keeps: its realtime clock's
-/// offset from the wall's, in seconds, and the environment that moves it;
-/// the folder of the programs it runs through, faults planted there.
+/// offset from the wall's, in seconds, and how Give runs to read it; the
+/// folder of the programs it runs through, faults planted there.
 #[derive(Default)]
 struct Seams {
-    clock: Option<(i64, Vec<(String, String)>)>,
+    clock: Option<(i64, Clocked)>,
     faults: Option<PathBuf>,
+}
+
+/// How a job runs its program on a clock a file moves ([`Os::clock_from`]):
+/// what runs it, before its own command, and what its environment adds.
+pub struct Clocked {
+    pub before: Vec<String>,
+    pub env: Vec<(String, String)>,
 }
 
 /// Where a computer's seams keep their files, in its home.
@@ -914,7 +926,13 @@ impl Computer {
             return;
         }
         let give = self.give_program();
-        let mut run = vec![give.display().to_string(), "keep".into()];
+        let seams = self.seams.lock().unwrap();
+        let mut run: Vec<String> = seams
+            .clock
+            .iter()
+            .flat_map(|(_, c)| c.before.clone())
+            .collect();
+        run.extend([give.display().to_string(), "keep".into()]);
         for card in cards {
             run.extend(["--card".into(), card.display().to_string()]);
         }
@@ -924,7 +942,6 @@ impl Computer {
         // directory", the second run of g_start_01).
         let path = self.os.env().into_iter().find(|(k, _)| k == "PATH");
         let mut path = path.map(|(_, v)| v).unwrap_or_default();
-        let seams = self.seams.lock().unwrap();
         // The scenario's seams, where it asked for them: the folder of the
         // programs Give runs through first on its PATH, and its clock.
         if let Some(faults) = &seams.faults {
@@ -939,7 +956,7 @@ impl Computer {
             ("GIVE_TEST_EVERY", GIVE_EVERY.to_string()),
             ("RUST_LOG", "give=debug".to_string()),
         ];
-        let clock = seams.clock.iter().flat_map(|(_, env)| env);
+        let clock = seams.clock.iter().flat_map(|(_, c)| &c.env);
         env.extend(clock.map(|(k, v)| (k.as_str(), v.clone())));
         self.os
             .keeps("give", &run, &env, &self.home.join("give.log"))
@@ -957,9 +974,9 @@ impl Computer {
     pub fn give_clock(&self, offset: i64) -> Result<(), Unready> {
         let file = self.home.join(SEAMS).join("give-clock");
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let env = self.os.clock_from(&file, "give")?;
+        let clocked = self.os.clock_from(&file, &self.give_program())?;
         clock_written(&file, offset);
-        self.seams.lock().unwrap().clock = Some((offset, env));
+        self.seams.lock().unwrap().clock = Some((offset, clocked));
         Ok(())
     }
 
@@ -974,18 +991,13 @@ impl Computer {
     }
 
     /// Once Give runs here reading its clock as [`Computer::give_clock`]
-    /// sets it; else why not: a Give built static loads no preload, and
-    /// would read the wall's, so a scenario moving it would judge nothing.
+    /// sets it; else why not, since a scenario moving a clock Give does
+    /// not read would judge nothing.
     pub async fn give_clock_taken(&self) -> Result<(), String> {
         let what = format!("Give runs on {}", self.name);
         let pid = until(&what, || async { self.os.job("give.service").pid }).await;
-        match self.os.clock_moves(pid) {
-            true => Ok(()),
-            false => Err(format!(
-                "Give on {} (pid {pid}) does not read the clock the scenario moves: built static, it loads no libfaketime; build it for the system's own C library",
-                self.name
-            )),
-        }
+        (self.os.clock_moves(pid))
+            .map_err(|why| format!("Give on {} (pid {pid}): {why}", self.name))
     }
 
     /// `podman` and `svrngs`, as Give runs them here, each a program in
@@ -1289,10 +1301,35 @@ fn clock_written(file: &Path, offset: i64) {
 }
 
 /// `from` at `to`, linked where both are on one disk, else copied: each
-/// computer's own program files, as an install puts them.
+/// computer's own program files, as an install puts them. Never over a
+/// file already at `to`: a copy onto a link of `from` truncates `from`
+/// itself, as one left by an earlier run emptied the build's
+/// svrngs-keeper for every computer after it.
 fn linked(from: &Path, to: &Path) {
-    if std::fs::hard_link(from, to).is_err() {
-        std::fs::copy(from, to).unwrap();
+    match std::fs::hard_link(from, to) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            std::fs::copy(from, to).unwrap();
+        }
+        Err(e) => panic!("{} at {}: {e}", from.display(), to.display()),
+    }
+}
+
+/// Every folder below `dir` writable by its owner, so an earlier run's
+/// can be removed: a computer's podman (vfs) keeps an image's root at
+/// 0555, which no one may empty (`.local/share/containers/storage/vfs/dir/
+/// <layer>`, after one run of G-STOP-01 on the arm64 runner).
+fn writable(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let path = entry.path();
+            if let Ok(meta) = entry.metadata() {
+                let mode = meta.permissions().mode() | 0o700;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode));
+            }
+            writable(&path);
+        }
     }
 }
 
