@@ -29,6 +29,7 @@ async fn i_m_using_it_says_what_it_does_then_holds_and_is_done(engine: Engine) {
         engine,
         &ada,
         json!({
+            "at": COMPUTER,
             "all": "#lent li",
             "do": [
                 [format!("{row} details:has(> summary:text-is('I’m using it')) > summary"), null, "opens"],
@@ -58,7 +59,7 @@ async fn i_m_using_it_says_what_it_does_then_holds_and_is_done(engine: Engine) {
     let done = home_page(
         engine,
         &ada,
-        json!({ "all": "#lent li", "do": [act(&format!("{row} button:text-is('I’m done')"), "I’m using it")] }),
+        json!({ "at": COMPUTER, "all": "#lent li", "do": [act(&format!("{row} button:text-is('I’m done')"), "I’m using it")] }),
     )
     .await;
     let held = svrngs_node::lend::mine(dir.path(), &name, svrngs_node::door::unix_now()).unwrap();

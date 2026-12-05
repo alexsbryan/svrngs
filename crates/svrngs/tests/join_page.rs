@@ -313,14 +313,16 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
         "{seen:#}"
     );
     // One look, in Ana's twenty words (demo/xenia/people/ana.md) and in
-    // xenia's order, things to tap first, takes in the open and the line
-    // beside it saying what it does: the fifth set's Ana read 60-70 words
+    // xenia's order, things to tap first, takes in the open and the start
+    // of the line beside it saying what it does, cut at the twentieth word
+    // since the fold became "What can act for you", a word longer than
+    // "What acts as you" (#25): the fifth set's Ana read 60-70 words
     // before her first tap there, 6 of 6 accounts (demo/xenia/findings/
     // wordy-the-group-s-page.md). Planted, watched failing: the page as
     // 5c6e3b0d left it, its heading naming the maker (`in_house` above).
     assert_eq!(
         first["look"],
-        "Sam’s shelf Bring more to house What can act for you You’re in house, as Pia Opening it lets it write",
+        "Sam’s shelf Bring more to house What can act for you You’re in house, as Pia Opening it lets it",
         "{seen:#}"
     );
 

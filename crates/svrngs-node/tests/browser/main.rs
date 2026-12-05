@@ -271,10 +271,27 @@ fn token(issuer: &SigningKey, relay: &Server) -> String {
     .encode()
 }
 
-/// Drive `home.mjs` in `engine` at `at`'s home page, as `args` say.
+/// Drive `home.mjs` in `engine` at `at`'s home page, as `args` say: on the
+/// view `args["at"]` names as the page's own links do (grouped.js
+/// `address`: [`COMPUTER`], [`group_page`]), else on the overview. The one
+/// layout shows each thing on one view only: what this computer lends,
+/// runs and its address on This computer, a group's things on its page.
 async fn home_page(engine: Engine, at: &Node, mut args: Value) -> Value {
-    args["ask"] = json!(format!("http://svrngs.localhost:{}/", at.api_addr().port()));
+    let view = args["at"].as_str().unwrap_or_default().to_string();
+    args["ask"] = json!(format!(
+        "http://svrngs.localhost:{}/{view}",
+        at.api_addr().port()
+    ));
     drive(engine, "home.mjs", args, None).await
+}
+
+/// This computer, the home page's view of what this computer lends and runs.
+const COMPUTER: &str = "?view=computer";
+
+/// The page of the group `id`, its things and its people.
+fn group_page(id: &str) -> String {
+    // A group's id is letters and digits ("house", or 64 hex): nothing to escape.
+    format!("?group={id}")
 }
 
 /// `folder` kept as group `NS`'s on `at`, as `share --folder` asks it.
@@ -1847,7 +1864,7 @@ async fn the_home_page_opens_the_group_s_folder(engine: Engine) {
     let seen = home_page(
         engine,
         &ada,
-        json!({ "all": "#home section p", "labelled": "your shelf (k)" }),
+        json!({ "at": group_page(NS), "all": "#home section p", "labelled": "your shelf (k)" }),
     )
     .await;
     eprintln!("the home page's run: {seen:#}");
@@ -2138,7 +2155,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
         Engine::Webkit,
         "run-prefill.mjs",
         json!({
-            "ask": format!("http://svrngs.localhost:{}/", ada.api_addr().port()),
+            "ask": format!("http://svrngs.localhost:{}/{COMPUTER}", ada.api_addr().port()),
             "port": port, "folder": dir.path(), "command": command,
             "plant": std::env::var("SVRNGS_PREFILL_PLANT").ok(),
         }),
@@ -2158,7 +2175,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 
 // The isolated user manager and packaged keeper are supplied by the demo
 // driver. No test in the standard browser suite touches a login manager.
-/// Ada starts a page by hand, finds it under Already running here and lends
+/// Ada starts a page by hand, finds it under Apps on this computer and lends
 /// it to house; its lend's row offers to keep it running. Keep it running
 /// asks the command and folder, empty though her copy runs; she types them,
 /// and Start is refused while her copy holds the port, leaving it alone.
@@ -2166,7 +2183,7 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 /// it as the lend's name and port. What answers then is
 /// svrngs's job for the lend, so the page approves it at once (keep-running.js
 /// `carry`): the lend is kept to that unit, through restarts. Stop and
-/// Start under Already running here write no lend, and Bo then opens it,
+/// Start under Apps on this computer write no lend, and Bo then opens it,
 /// the share renewed for the restarted job. Plant: `SVRNGS_RUN_PAGE_PLANT`
 /// unbalances the command's quotes, so Start is refused.
 #[cfg(target_os = "linux")]
@@ -2229,6 +2246,7 @@ async fn share_then_keep_it_running_in_webkit() {
         engine,
         &ada,
         json!({
+            "at": COMPUTER,
             "all": "#running li, #lent li",
             "do": [
                 act("#running button:has-text('Find apps to share')", &format!("localhost:{port}")),
@@ -2261,6 +2279,7 @@ async fn share_then_keep_it_running_in_webkit() {
         engine,
         &ada,
         json!({
+            "at": COMPUTER,
             "all": "#lent li, #runs",
             "do": [
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
@@ -2302,7 +2321,12 @@ async fn share_then_keep_it_running_in_webkit() {
         .unwrap();
     bo.host().keep_group(&seed, None, &[]).unwrap();
     sync_standing(&bo, &ns, &ada, "bo").await;
-    let opened = home_page(engine, &bo, json!({ "open": "test-page-coder" })).await;
+    let opened = home_page(
+        engine,
+        &bo,
+        json!({ "at": group_page(&ns), "open": "test-page-coder" }),
+    )
+    .await;
     assert_eq!(opened["opened"]["title"], "Run page witness", "{opened:#}");
     println!("WebKit Alex opened: {}", opened["opened"]);
 }
@@ -2342,7 +2366,7 @@ in_chromium!(
     /// 3.2 bar). On ada's computer a stand-in for Jellyfin listens on
     /// 8096 and something svrngs does not know on a port of its own. Her
     /// home page looks for them only once she asks, its look knocking at
-    /// every address here; then, under "Already running here", each on a
+    /// every address here; then, under "Apps on this computer", each on a
     /// line she opens, it names the first by the table with what it needs
     /// first (its own accounts, and how to make one) and lends it after
     /// review; the second it lends only once she has
@@ -2409,6 +2433,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         engine,
         &ada,
         json!({
+            "at": COMPUTER,
             "read": "#lent h2",
             "timed": ["#lent h2", "#running li"],
             "all": "#running li, #running p",
@@ -2530,7 +2555,12 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let house = svrngs_node::lend::Audience::Selected(vec![NS.to_string()]);
     assert_eq!(lent_to.terms.audience, house, "lent to the group ticked");
 
-    let opened = home_page(engine, &bo, json!({ "open": "ada’s jellyfin" })).await;
+    let opened = home_page(
+        engine,
+        &bo,
+        json!({ "at": group_page(NS), "open": "ada’s jellyfin" }),
+    )
+    .await;
     eprintln!("bo's home page: {opened:#}");
     let tab = &opened["opened"];
     assert!(
