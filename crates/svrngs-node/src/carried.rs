@@ -52,7 +52,7 @@
 //! a frame and a worker load only there.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::body::{to_bytes, Body};
@@ -70,6 +70,7 @@ use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
 use crate::door::LendRefusal::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
 use crate::node::Asking;
@@ -297,15 +298,12 @@ pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: T
 fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     let stands = at.host.rail.standing(group).is_ok_and(|s| s.names(asker));
     stands.then_some(()).ok_or(NOT_IN)?;
-    let dirs =
-        dirs_of(&at.door.folders.data_dir, group).map_err(|e| traced(group, NO_FOLDER, &e))?;
-    let own = crate::surface::seed_of(at, group).map(|s| crate::group::folder_name(&s));
-    let dir = dirs
-        .iter()
-        .find(|d| own == Some(super::synced::folder_of(d, group)));
-    tracing::debug!(target: "folder", group, ?own, ?dir, kept = dirs.len(), "shelf: brought into the group's own folder, never another it shares; refused when this computer keeps none of its own");
-    let dir = dir.ok_or(NO_FOLDER)?;
-    let root = super::confined::Root::open(dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
+    let seed = crate::surface::seed_of(at, group);
+    let dir = own_folder(&at.door.folders.data_dir, group, seed.as_ref());
+    let dir = dir
+        .map_err(|e| traced(group, NO_FOLDER, &e))?
+        .ok_or(NO_FOLDER)?;
+    let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
     let mut said = Vec::new();
     for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
         let at = Path::new("apps").join(name);
@@ -316,6 +314,21 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
         said.push(json!({ "app": name, "already": there }));
     }
     Ok(Json(said).into_response())
+}
+
+/// `group`'s own folder of those this computer keeps in step with it under
+/// `data_dir`: the one its name (`seed`'s) places, never another folder it
+/// shares; none where it keeps none of its own.
+fn own_folder(
+    data_dir: &Path,
+    group: &str,
+    seed: Option<&Seed>,
+) -> Result<Option<PathBuf>, String> {
+    let dirs = dirs_of(data_dir, group)?;
+    let own = seed.map(crate::group::folder_name);
+    let dir = (dirs.iter()).find(|d| own.as_ref() == Some(&super::synced::folder_of(d, group)));
+    tracing::debug!(target: "folder", group, ?own, ?dir, kept = dirs.len(), "shelf: brought into the group's own folder, never another it shares; refused when this computer keeps none of its own");
+    Ok(dir.cloned())
 }
 
 /// What a page says yes to: the group's id, and the app by its kind.

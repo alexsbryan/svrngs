@@ -1895,10 +1895,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # record through shelf.txt, and SHIPS_WITH gives way to BUILT_FROM, which
 # names only what the record can't see: the cards' compose files, 46
 # lines (BUILT_FROM emptied: 40,198). -> 40,244, cap one past.
+# Then the shelf's rule for a group's own folder named for a second reader
+# (carried.rs `own_folder`): -> 40,253, cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40245,
+    ".": 40254,
 
     "js": 11859,
 
