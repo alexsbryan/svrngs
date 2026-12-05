@@ -452,8 +452,9 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
   // time alone.
   made.context.setDefaultTimeout(HANG_GUARD_MS);
   made.context.setDefaultNavigationTimeout(HANG_GUARD_MS);
-  made.context.pages().forEach(landing);
-  made.context.on('page', landing);
+  made.context.pages().forEach(watched);
+  made.context.on('page', watched);
+  if (process.env.SVRNGS_PLANT_WEBKIT && engine === 'webkit') planted(made.context);
   if (!b) await made.context.addInitScript(longPage);
   if (!unopened) await opened(made.context);
   return made;
@@ -468,7 +469,7 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
 // at once when it never was at an open.
 // Answered: the response its last whole-tab navigation got, the page it
 // arrived at's own, where `page.goto`'s is the bootstrap's (each page of
-// a context `launch` made, `landing`).
+// a context `launch` made, `watched`).
 export async function arrived(page, timeout = HANG_GUARD_MS) {
   await page.waitForURL((u) => u.pathname !== '/svrngs-open', { timeout });
   return landed.get(page) ?? null;
@@ -476,12 +477,40 @@ export async function arrived(page, timeout = HANG_GUARD_MS) {
 // Each page's last response to a navigation of its own tab, a redirect's
 // included, kept as it comes.
 const landed = new WeakMap();
-function landing(page) {
+// That and its web process ending under it, said: Playwright's `crash`
+// (playwright-core lib/server/webkit/wkPage.js `_onTargetDestroyed`,
+// `crashed`), the one report of a browser's process ending it gives a
+// driver. A service worker's process ending it reports nowhere: its WebKit
+// protocol has no service worker domain, so only the page's own errors
+// say it, "Service Worker context closed".
+function watched(page) {
   page.on(
     'response',
     (r) =>
       r.request().isNavigationRequest() && r.frame() === page.mainFrame() && landed.set(page, r),
   );
+  page.on('crash', () =>
+    console.error(`the page's web process ended under this driver (crash): ${page.url()}`),
+  );
+}
+// The plant of `watched` and browsers.mjs `ended`, for WebKit on Linux in a
+// run of one test (SVRNGS_PLANT_WEBKIT=1): once, as a lend's worker first
+// runs (open.js `handedOn`), every WebKit web process is killed, the page's
+// and the worker's among them.
+function planted(context) {
+  let done = false;
+  context.on('console', (m) => {
+    if (done || !m.text().includes('the lend’s worker runs')) return;
+    done = true;
+    let pids = 'none';
+    try {
+      pids = execFileSync('pgrep', ['-f', 'WPEWebProcess'], { encoding: 'utf8' }).trim();
+      execFileSync('pkill', ['-KILL', '-f', 'WPEWebProcess']);
+    } catch (e) {
+      pids += ` (${e})`;
+    }
+    console.error(`plant: kill -9 every WPEWebProcess: ${pids.split('\n').join(' ')}`);
+  });
 }
 
 // Every address off this computer refused, as with n0 unreachable

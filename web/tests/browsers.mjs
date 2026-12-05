@@ -52,7 +52,10 @@ async function serve(name, at) {
 // WebKit tests failed together with no line saying why, "Service Worker
 // context closed" in one. Each line of the browser's own output that names
 // a process ending is said here, with WebKit's process log on Linux
-// (page.mjs `starting`), so the next such failure names what ended.
+// (page.mjs `starting`). Whether WebKit writes one there for a worker's
+// process is not yet seen: a web process killed 45 s into the step, by
+// `pgrep -n`, printed nothing. A page's process ending its driver says
+// (page.mjs `watched`); the plant of both is page.mjs `planted`.
 const ENDED = /terminat|unresponsive|\b(crash(ed|es)?|killed)\b/i;
 /** @param {string} name @param {import('node:stream').Readable | null} output */
 function ended(name, output) {
