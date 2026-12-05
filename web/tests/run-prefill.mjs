@@ -1,7 +1,7 @@
 // Browser half of run_prefill_waits_for_confirmation_in_webkit: a stand-in
 // llama-server, started by hand, is found and lent, its fields filled with
-// the name svrngs's table knows it by; its lend's row offers to keep it
-// running, first as the line to put in front of her command in its
+// the name svrngs's table knows it by; its lend's page, through its
+// line's Change, which then has the focus, offers to keep it running, first as the line to put in front of her command in its
 // terminal, `svrngs keep <port> --`, then Keep it running, which asks its
 // command and folder, both empty while the copy runs, and, on Linux, when
 // it comes back, at login unless she chooses: svrngs reads nothing of how
@@ -24,7 +24,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto(ask);
-  await page.getByRole('button', { name: 'Look for programs running on this computer' }).click();
+  await page.getByRole('button', { name: 'Lend an app' }).click();
   // A program found is a line, its port's digits last, its form folded under it.
   const row = page.locator('#running li', { hasText: new RegExp(`localhost:${port}(?!\\d)`) });
   await row.locator('summary').click();
@@ -48,6 +48,13 @@ try {
   }
   assert.match(await lit.textContent(), /^Lent to /);
 
+  // Lent, its line's Change takes the focus (lent-row.js `Lent`): pressed,
+  // the lend's own page, where the offer is (`LendPage`).
+  const change = page.getByRole('link', { name: 'Change llama-server' });
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('aria-label') === 'Change llama-server',
+  );
+  await Promise.all([page.waitForURL(/[?&]lend=llama-server/), change.press('Enter')]);
   const offer = page.locator("#lent [role=group][aria-label='llama-server']");
   assert.equal(await offer.locator('code').textContent(), `svrngs keep ${port} -- `);
   await offer.getByRole('button', { name: 'Copy' }).waitFor();

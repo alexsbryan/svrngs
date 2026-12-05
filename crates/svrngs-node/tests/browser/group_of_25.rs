@@ -82,7 +82,7 @@ async fn group_of(n: usize, relay: &Server) -> (Vec<tempfile::TempDir>, Vec<Node
 }
 
 /// Where member `at`'s home page opens on the group's own page, as a
-/// person has it now (layout B, grouped.js `address`).
+/// person has it now (grouped.js `address`).
 fn group_page(at: &Node, id: &str) -> String {
     format!(
         "http://svrngs.localhost:{}/?group={id}",

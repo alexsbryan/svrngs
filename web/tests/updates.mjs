@@ -77,7 +77,7 @@ async function scenario(name) {
   rebuild(site, original, A);
   const server = await serve(site);
   const at = `${pageAt(server)}#an-invitation`;
-  const { context, close } = await launch(args.engine, { unopened: true, b: true });
+  const { context, close } = await launch(args.engine, { unopened: true });
   const logs = [];
   context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
   const loads = new Map();

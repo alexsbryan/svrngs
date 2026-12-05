@@ -109,7 +109,7 @@ const ticks = (page) => {
 // neither tickable nor posted; the Open posts the form to /reaching in a
 // tab of its own; and the last yes, `sending`, ticks it when drawn again.
 test('the send’s tick is drawn under its read’s, posted only while its read is, and the last yes ticks it', async () => {
-  const page = await open(`${AT}/?ui=a`, answers(false));
+  const page = await open(`${AT}/`, answers(false));
   assert.deepEqual(page.unanswered, []);
   assert.deepEqual(ticks(page), {
     line: 'Sends to Sam’s llama-server at /v1/embeddings. Sam can see what it sends.',
@@ -129,7 +129,7 @@ test('the send’s tick is drawn under its read’s, posted only while its read 
   const form = page.all('#home .index form')[0];
   assert.deepEqual(page.went, [['submit', '/reaching']]);
   assert.equal(form.attributes.target, '_blank', 'the Open goes on to the app in a tab of its own');
-  const again = await open(`${AT}/?ui=a`, answers(true));
+  const again = await open(`${AT}/`, answers(true));
   const kept = ticks(again);
   assert.deepEqual([kept.checked, kept.sends], [[true, true], LLAMA], 'the last yes ticks it');
 });
@@ -147,7 +147,7 @@ test('a carried app the policy blanks is told why on its card', async () => {
   ];
   const blank = { ...probe(false), name: 'Blank', kind: 'Blank', reads: [], check: said.join(' ') };
   delete blank.reading;
-  const page = await open(`${AT}/?ui=a`, answers(false, [blank]));
+  const page = await open(`${AT}/`, answers(false, [blank]));
   assert.deepEqual(page.unanswered, []);
   const row = page.text('#home .index li')[0];
   for (const words of said) assert.ok(row.includes(words), `the card lacks ${words}: ${row}`);

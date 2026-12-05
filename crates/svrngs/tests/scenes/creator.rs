@@ -51,7 +51,7 @@ async fn opened(who: &Person, group: &str, name: &str) -> Value {
             "ask": format!("{}?group={group}", who.home_page()),
             // The group's index once it lists `name`: its caption and cells,
             // and its open there, as both of Jo's groups carry the rota.
-            "heading": false, "b": true, "after": [format!("#group-{group} .index"), name],
+            "heading": false, "after": [format!("#group-{group} .index"), name],
             "open": [format!("#group-{group} .index"), name],
         }),
     )
@@ -179,14 +179,6 @@ async fn creator(engine: Engine) {
 
     let computer = opened(&jo, &garden, "Garden rota").await;
     let origin = computer["opened"]["url"].as_str().unwrap().to_string();
-    assert!(
-        computer["lines"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|line| line == "HOME: layout b"),
-        "the creator scene must use the current grouped layout"
-    );
     assert!(
         computer["later"][0]
             .as_str()
@@ -323,7 +315,7 @@ async fn creator(engine: Engine) {
         "kim",
         json!([
             { "goto": phone }, { "wait": "Garden rota" },
-            { "summary": "What acts as you" }, { "summary": "See what’s new" }, { "read": true }
+            { "summary": "Security" }, { "summary": "See what’s new" }, { "read": true }
         ]),
     )
     .await;

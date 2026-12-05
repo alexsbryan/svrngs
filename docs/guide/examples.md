@@ -47,8 +47,8 @@ svrngs's source at your version.
    ```
 3. Start the one you want: its README's **Run it** has the line. Leave that
    terminal open; closing it stops the example.
-4. For a lent one: on your home page, under **Already running here**, press
-   **Look for programs running on this computer**. Open the line naming
+4. For a lent one: on your home page, under **This computer**, press
+   **Lend an app**. Open the line naming
    your example's port (*node, at localhost:8090*), fill in **Its name:**
    and **Which program:**, tick your group, press the **Lend** button, then
    **Yes, lend it**. More in [Lend](lend.md).

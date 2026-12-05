@@ -1,36 +1,98 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// B is the home page's layout. It changes presentation only. Hidden groups and
-// home places stay mounted: their reads still supply the computer-wide access
-// and lending controls.
+// The home page's one layout (the operator, 2026-12-04: the frozen `/?ui=a`
+// went): a destination at a time. Hidden groups and home places stay
+// mounted: their reads still supply the computer-wide access and lending
+// controls.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { once, whose } from '../question.js?v=__VERSION__';
 import { counted } from '../ui/door.js?v=__VERSION__';
+import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { State } from './home-reading.js?v=__VERSION__' */
 /** @import { Group, PlaceName } from './group.js?v=__VERSION__' */
 /** @import { Told } from './group-reading.js?v=__VERSION__' */
 
-/** @type {Record<string, readonly string[]>} */
+// Each destination by the address's `view`: its name, as its link and
+// the trail (`trail`) say it, and the places it shows (`exposes`).
+/** @type {Record<string, { name: string, shows: readonly string[] }>} */
 const VIEWS = {
-  groups: ['borrowed'],
-  computer: ['acts', 'running', 'lent', 'connection'],
-  open: ['open'],
-  join: ['join', 'borrowed'],
-  make: ['make'],
-  left: ['left'],
+  groups: { name: 'All your groups', shows: [] },
+  computer: { name: 'This computer', shows: ['lent', 'borrowed', 'network', 'acts', 'connection'] },
+  open: { name: 'Open a link', shows: ['open'] },
+  join: { name: 'Join a group', shows: ['join', 'borrowed'] },
+  make: { name: 'Make a group', shows: ['make'] },
+  left: { name: 'Groups you left', shows: ['left'] },
 };
+// The two destinations every page links to; each other view is under the first.
+const ROOTS = ['groups', 'computer'];
+// A view's name, '' for an address's `view` that names none.
+/** @param {string} view */
+const titled = (view) => (Object.hasOwn(VIEWS, view) && VIEWS[view]?.name) || '';
 
-/** @param {string | null} [view] @param {string | null} [group] */
-export function address(view = 'groups', group = '') {
+// A page's address: a group's, a lend's on This computer
+// (`?view=computer&lend=`), or a view's.
+/** @param {string | null} [view] @param {string | null} [group] @param {string | null} [lend] */
+export function address(view = 'groups', group = '', lend = '') {
   if (group) return `/?${new URLSearchParams({ group })}`;
+  if (lend) return `/?${new URLSearchParams({ view: 'computer', lend })}`;
   return view && view !== 'groups' ? `/?${new URLSearchParams({ view })}` : '/';
 }
+
+// The lend whose own page the address opens, drawn by what-you-lend.js
+// `Lending` with only What you lend shown, and the page's foot; '' on
+// any other page. Each lend has a page, as each group has, so This
+// computer stays a short overview (the operator, 2026-12-05).
+/** @param {State} state */
+export const lendShown = (state) =>
+  (!state.q.group && state.q.view === 'computer' && state.q.lend) || '';
+
+// In no group yet, All your groups leads with joining, then making, what
+// a newcomer came to do, then what they borrowed by a link, and the
+// destinations follow them (home-page.js):
+// June's first look starts at the box for the link someone sent her (the
+// operator, 2026-10-26; browser::the_home_page_says_what_it_is_for). Once
+// joined or made, the address says so (`?joined=`, `?made=`) and the
+// groups read hold one, so the overview is as it always is.
+/** @param {State} state */
+export const newcomer = (state) =>
+  !state.q.group && (state.q.view ?? 'groups') === 'groups' && state.groups?.length === 0;
 
 /** @param {State} state @param {string} place */
 export function exposes(state, place) {
   const view = state.q.view ?? 'groups';
-  if (!state.grouped) return true;
-  return !state.q.group && Object.hasOwn(VIEWS, view) && VIEWS[view]?.includes(place) === true;
+  if (newcomer(state) && ['join', 'make', 'borrowed'].includes(place)) return true;
+  if (lendShown(state)) return place === 'lent' || place === 'connection';
+  if (state.q.group || !Object.hasOwn(VIEWS, view)) return false;
+  return VIEWS[view]?.shows.includes(place) === true;
+}
+
+/** @param {Group} group */
+const named = (group) => group.name ?? 'A group whose name cannot be read';
+
+// Where the page the address opens sits: under which root, All your
+// groups or This computer, and its own name; none for a root, nor for a
+// page not available here, as one step is no path. No page here is
+// deeper than one under a root.
+/** @param {State} state @returns {[root: string, here: string] | null} */
+export function trail(state) {
+  const { group, view } = state.q;
+  const lend = lendShown(state);
+  if (lend) return ['computer', lend];
+  if (group) {
+    const found = state.groups?.find((one) => one.id === group && !one.left);
+    return found ? ['groups', named(found)] : null;
+  }
+  const name = view && !ROOTS.includes(view) ? titled(view) : '';
+  return name === '' ? null : ['groups', name];
+}
+
+// The trail as a breadcrumb under the navigation: its root a link back
+// up, then the page it is on. Its separators are look.css's, never read.
+/** @param {{ s: State }} props */
+function Trail({ s: state }) {
+  const [root, here] = trail(state) ?? [];
+  if (!root) return null;
+  return html`<nav class="trail" aria-label="Breadcrumb"><ol><li><a href=${address(root)}>${titled(root)}</a></li><li aria-current="page">${here}</li></ol></nav>`;
 }
 
 // A group's card says what a person opens its page to learn, from what its
@@ -48,9 +110,11 @@ function Live({ told }) {
   return html`<small>On now: ${on} of ${all}. Shared apps: ${once(lends.lent).length}.${changed > 0 && ` New versions to review: ${changed}.`}</small>`;
 }
 
-// The overview's cards. Who the person is in a group is said once above
-// the cards when it is the same in every one, as it mostly is, and on a
-// card only when it differs or cannot be read there.
+// The overview's cards, each marked a group's by a badge beside its link,
+// never in it, so a link is named by its group alone (#25, as #26 had it).
+// Who the person is in a group is said once above the cards when it is the
+// same in every one, as it mostly is, and on a card only when it differs
+// or cannot be read there.
 /** @param {{ s: State }} props */
 function GroupLinks({ s: state }) {
   const groups = (state.groups ?? []).filter((group) => !group.left);
@@ -61,7 +125,7 @@ function GroupLinks({ s: state }) {
     const here = group.person
       ? `You are ${group.person} here.`
       : 'This computer cannot say who you are here.';
-    return html`<li><a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${group.name ?? 'A group whose name cannot be read'}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
+    return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)} aria-current=${group.id === state.q.group ? 'page' : undefined}>${named(group)}${made}</a>${!same && html`<small>${here}</small>`}<${Live} told=${state.reads[group.id]?.told} /></li>`;
   });
   return html`${same && html`<p>You are ${who} here.</p>`}<ul class="group-list">${cards}</ul>`;
 }
@@ -91,8 +155,8 @@ function Context({ s: state }) {
   const view = state.q.view ?? 'groups';
   if (!Object.hasOwn(VIEWS, view))
     return html`<p class="bad">This page is not available. Choose a destination above.</p>`;
-  if (view === 'computer')
-    return html`<h1>This computer</h1><p>What you share, and what can act as you, across your groups.</p>`;
+  // A lend's page is headed by its line, which `Lending` draws.
+  if (view === 'computer') return !lendShown(state) && html`<h1>This computer</h1>`;
   if (view === 'left' && !groups.some((group) => group.left))
     return html`<p>You have no groups you left on this computer.</p>`;
   return null;
@@ -100,35 +164,45 @@ function Context({ s: state }) {
 
 /** @param {{ s: State }} props */
 export function Navigation({ s: state }) {
-  const view = state.q.view ?? 'groups';
-  const overview = !state.q.group && view === 'groups';
+  // The page the address opens: a group's, a lend's, or a view's.
+  const at =
+    (state.q.group && 'group') || (lendShown(state) && 'lend') || (state.q.view ?? 'groups');
+  /** @param {string} view */
+  const link = (view) =>
+    html`<a href=${address(view)} aria-current=${at === view ? 'page' : undefined}>${titled(view)}</a> `;
   return html`
-    <nav class="grouped-nav" aria-label="Your groups" data-view=${state.q.group ? 'group' : view}>
-      <p><a href=${address()} aria-current=${overview ? 'page' : undefined}>All your groups</a> <a href=${address('computer')} aria-current=${!state.q.group && view === 'computer' ? 'page' : undefined}>This computer</a></p>
+    <nav class="grouped-nav" aria-label="Your groups" data-view=${at}>
+      <p>${ROOTS.map(link)}</p>
       ${
-        overview &&
+        at === 'groups' &&
         html`
         <${GroupLinks} s=${state} />
-        <p><a href=${address('join')}>Join a group</a> <a href=${address('make')}>Make a group</a> <a href=${address('open')}>Open a link</a> <a href=${address('left')}>Groups you left</a></p>
+        <p>${['join', 'make', 'open', 'left'].map(link)}</p>
       `
       }
     </nav>
+    <${Trail} s=${state} />
     <${Context} s=${state} />
   `;
 }
 
+// The destinations, but a newcomer's (`Later`), then, in no group, that
+// it is so: where joining and making are, their own headings say.
 /** @param {{ s: State }} props */
 export function Choices({ s: state }) {
-  const where = state.grouped ? 'above' : 'below';
   return html`
-    ${state.grouped && html`<${Navigation} s=${state} />`}
-    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet. Join one ${where} from the link someone sent you, or make your own.</p>`}
+    ${!newcomer(state) && html`<${Navigation} s=${state} />`}
+    ${state.groups?.length === 0 && html`<p class="none">You’re in no group yet.</p>`}
   `;
 }
 
-/** @param {{ s: State, g?: Group }} props */
-export function ArrivalLinks({ s: state, g: group }) {
-  return html`<p>${state.grouped && group && html`<a href=${address('groups', group.id)}>Continue to ${group.name ?? 'your group'}</a> `}<a href="/">All your groups</a></p>`;
+// A newcomer's destinations, after joining and making (`newcomer`).
+/** @param {{ s: State }} props */
+export const Later = ({ s: state }) => newcomer(state) && html`<${Navigation} s=${state} />`;
+
+/** @param {{ g?: Group }} props */
+export function ArrivalLinks({ g: group }) {
+  return html`<p>${group && html`<a href=${address('groups', group.id)}>Continue to ${group.name ?? 'your group'}</a> `}<a href="/">All your groups</a></p>`;
 }
 
 // A group's page, what is before what is done: what they share, which is

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The pages' eight primitives, both pages' (ralph/next/page/CHARTER.md,
+// The pages' primitives, both pages' (ralph/next/page/CHARTER.md,
 // "The parts"). Each is a pure view: props in, vnodes out, and `send` for
 // what it asks. Their words, ids, classes and element kinds are pinned byte
 // for byte (web/tests/parts.test.mjs).
@@ -102,6 +102,23 @@ export function Tick({ on, disabled, change, children }) {
         ${children}
       </label>
     </p>
+  `;
+}
+
+// A button that opens the browser's own popover (Address, a person in the
+// door, a "?"): the button and the popover named alike, the popover taking
+// the focus and ending with the browser's own Close, which gives the focus
+// back to the button. Pressed, never hovered, so a keyboard, a finger and
+// a screen reader each reach it (WCAG 2.2, 1.4.13). `?` is a short line's
+// longer why (docs/DESIGN.md §1, rule 4).
+/** @param {{ id: string, name: string, words?: Drawn, kind?: string, children: Drawn }} props */
+export function Pop({ id, name, words = '?', kind, children }) {
+  return html`
+    <button type="button" class=${words === '?' ? 'more' : undefined} popovertarget=${id} aria-label=${name}>${words}</button>
+    <div popover="auto" id=${id} class=${kind} role="dialog" aria-label=${name} tabindex="-1" autofocus>
+      ${children}
+      <button type="button" popovertarget=${id} popovertargetaction="hide" aria-label=${`Close: ${name}`}>Close</button>
+    </div>
   `;
 }
 

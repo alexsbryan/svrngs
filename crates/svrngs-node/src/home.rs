@@ -50,7 +50,7 @@
 //! /v1/play`, [`crate::play`]); and **an app
 //! opened by its button, which is the person's yes to it reaching their
 //! friends' lends as them** (`POST /reaching`, a form; capability-open),
-//! **or that yes stopped**, each listed under "What acts as you" (`GET
+//! **or that yes stopped**, each listed under "Security" (`GET
 //! /reaching`; capability-what-acts).
 //! The person's yes and stop are
 //! kept by this computer's door for its own lend, else dialled to the
@@ -159,7 +159,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
         "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
-        "/ui/" "home/ui/" ["acts" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
+        "/ui/" "home/ui/" ["acts" "badge" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
     }
     .route("/", get(page))
@@ -240,7 +240,7 @@ async fn only_itself(State(at): State<Asking>, mut req: Request, next: Next) -> 
     (HEADS, answer).into_response()
 }
 
-/// `POST /connection`, the form of "Check the connection now": this
+/// `POST /connection`, the form of "Check the connection": this
 /// computer's fallback asked now ([`crate::node::Host::check_now`]), a round
 /// fired, and This computer, where the button is, its address saying what
 /// happened.
@@ -265,7 +265,7 @@ async fn choose(State(at): State<Asking>, Json(c): Json<Choosing>) -> Response {
 }
 
 /// The app the person opens from its button on this page, or stops from
-/// "What acts as you", `said` stop.
+/// "Security", `said` stop.
 #[derive(Deserialize)]
 struct Opening {
     app: Label,
@@ -282,8 +282,9 @@ struct Opening {
 /// `POST /reaching`, a form the open button posts in a tab of its own:
 /// the person's yes to the app reaching others' lends as them, kept
 /// ([`crate::door::choices::own_reaching`]), then the app's own page; or
-/// its Stop, then this page again, the stop held from the app's next
-/// request ([`crate::surface::reaches`]).
+/// its Stop, then This computer again, its Security open on the row the
+/// stop changed (`stopped`, home/page/acting.js), the stop held from the
+/// app's next request ([`crate::surface::reaches`]).
 async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response {
     let said = o.said.unwrap_or(Said::Yes);
     // A word no label parses (a tab from before a yes named lends, posting
@@ -304,7 +305,7 @@ async fn reaching(State(at): State<Asking>, Form(o): Form<Opening>) -> Response 
     }
     let to = match said {
         Said::Yes => at.sessions.open(o.app.as_str(), None),
-        Said::Stop => "/".into(),
+        Said::Stop => "/?view=computer&stopped".into(),
     };
     Redirect::to(&to).into_response()
 }
@@ -324,7 +325,7 @@ async fn to(State(at): State<Asking>, Query(t): Query<To>) -> Redirect {
 }
 
 /// `GET /reaching`: what the person said of each app reaching others'
-/// lends as them, and when, for "What acts as you"; nothing on a computer
+/// lends as them, and when, for "Security"; nothing on a computer
 /// in no group, which has no person to say it.
 async fn reached(State(at): State<Asking>) -> Response {
     let answered = match crate::door::choices::reachings(&at.door) {

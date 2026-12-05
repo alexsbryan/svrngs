@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What acts as you" on the phone, drawn in #acts once the group is read
+// "Security" on the phone, drawn in #acts once the group is read
 // (what-acts-as-you.js), and the acts it takes: a yes to an app's new
 // version, a Stop of what a lend opens as you, and the carry of lines
 // unsent.

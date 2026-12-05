@@ -3,8 +3,8 @@
 // one root (ralph/next/page/CHARTER.md, settled 4).
 // Each flow module (web/page/<flow>.js) exports `owns` (its fields),
 // `states` (its regions), `takes` (message type -> step), `io`, `view`
-// (place -> part), and `heading` and `response` (slot -> words of state)
-// and `acts` (state -> {part: vnodes}). Flows talk only by messages: a take
+// (place -> part), and `heading` and `response` (slot -> words of state).
+// Flows talk only by messages: a take
 // answers `{run: 'send', m}`, which the frame's io dispatches. Kept apart
 // from app.js, the edge, so node holds it to its laws with no browser
 // (web/tests/pages/frame.test.mjs).
@@ -105,7 +105,6 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
  * @typedef {object} Props
  * @property {State} s
  * @property {(message: Message) => void} send
- * @property {[string, Drawn[]][]} acts what acts as you, by part (`PARTS`)
  */
 
 /**
@@ -118,7 +117,6 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
  * @property {Record<string, (props: Props) => Drawn>} [view]
  * @property {Record<string, (s: State) => Said | Nothing>} [heading]
  * @property {Record<string, (s: State) => string[] | Nothing>} [response]
- * @property {(s: State) => Record<string, Drawn[]>} [acts]
  */
 
 /**
@@ -128,7 +126,6 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
  *   first: (fields: FrameFields) => State,
  *   heading: (s: State) => Said,
  *   response: (s: State) => string,
- *   acts: (s: State) => [string, Drawn[]][],
  *   places: ((props: Props) => Drawn)[],
  * }} Parts
  */
@@ -136,8 +133,6 @@ import { Heading } from '../ui/parts.js?v=__VERSION__';
 // The heading is the first a slot gives, in this order, and the response
 // every slot's lines in it, so no flow's words write over another's.
 export const ORDER = ['failed', 'visit', 'ask', 'among', 'elsewhere', 'join', 'enter'];
-// "What acts as you", its parts in question.js's PARTS order (:237).
-const PARTS = ['reads', 'opens', 'knows', 'wifi', 'play', 'decides'];
 // web/index.html's body, :63-97, each place one flow's part.
 const PLACES = [
   'computer',
@@ -211,7 +206,6 @@ const filled = (name, flow) => ({
   view: {},
   heading: {},
   response: {},
-  acts: () => ({}),
   takes: {},
   ...flow,
 });
@@ -317,20 +311,6 @@ export function compose(flows) {
    */
   const each = (pick, state) =>
     ORDER.flatMap((slot) => all.map((flow) => flow[pick][slot]?.(state)).filter(Boolean));
-  // What acts as you, each part's from every flow, in PARTS order; a part
-  // with nothing drawn is left out.
-  /**
-   * @param {State} state
-   * @returns {[string, Drawn[]][]}
-   */
-  const acts = (state) => {
-    /** @type {[string, Drawn[]][]} */
-    const parts = PARTS.map((place) => [
-      place,
-      all.flatMap((flow) => flow.acts(state)[place] ?? []),
-    ]);
-    return parts.filter(([, drawn]) => drawn.length > 0);
-  };
   return {
     states,
     step,
@@ -348,7 +328,6 @@ export function compose(flows) {
       return first ?? ['Opening…'];
     },
     response: (state) => each('response', state).flat().join('\n'),
-    acts,
     places: /** @type {Parts['places']} */ (
       PLACES.map((place) => claimed[`place ${place}`]?.view[place]).filter(Boolean)
     ),
@@ -367,15 +346,12 @@ export function compose(flows) {
 export function Page({ parts, store }) {
   const state = useStore(store);
   const [words, tone] = parts.heading(state);
-  const acts = parts.acts(state);
   // Absent until a group is held (`first`).
   const group = /** @type {Partial<State>} */ (state).group;
   useEffect(() => {
     if (group) document.title = group.name;
   }, [group?.name]);
-  const places = parts.places.map(
-    (Place) => html`<${Place} s=${state} send=${store.dispatch} acts=${acts} />`,
-  );
+  const places = parts.places.map((Place) => html`<${Place} s=${state} send=${store.dispatch} />`);
   return html`
     <${Heading} words=${words} tone=${tone} />
     ${places}

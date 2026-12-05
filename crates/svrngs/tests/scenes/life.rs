@@ -125,10 +125,12 @@ async fn lends(scene: &Scene, who: &Person, name: &str) -> tokio::process::Child
     served
 }
 
-/// `who`'s home page, which reads its groups again each second, once it
-/// says `words`, within people.mjs's hang guard: what it says.
-async fn home_says(browsers: &mut Browsers, who: &Person, words: &str) -> String {
-    let url = who.home_page();
+/// `who`'s page of `group` on their home page, which reads its groups
+/// again each second, once it says `words`, within people.mjs's hang
+/// guard: what it says. A group's things, its folder and who did not answer
+/// are on its page, as is its line once you are removed (group.js `below`).
+async fn home_says(browsers: &mut Browsers, who: &Person, group: &str, words: &str) -> String {
+    let url = who.group_page(group);
     let got = browsers
         .tell(json!({ "do": "goto", "who": who.name.to_lowercase(), "url": url, "wait": words }))
         .await;
@@ -148,7 +150,7 @@ async fn newcomer(browsers: &mut Browsers, who: &Person, group: &str, trip: &[(S
     // second, and at a load of 155 it listed Sam's films before the
     // group's folder.
     for words in ["Sam’s films", GROUP, OPEN_FILES, "Ana’s music"] {
-        home_says(browsers, who, words).await;
+        home_says(browsers, who, group, words).await;
     }
     let got = browsers
         .tell(json!({ "do": "follow", "who": who.name.to_lowercase(), "link": OPEN_FILMS_HERE }))
@@ -313,7 +315,13 @@ async fn life(engine: Engine) {
             "{got:#}"
         );
     }
-    home_says(&mut browsers, &bo, "You are no longer in lake-trip.").await;
+    home_says(
+        &mut browsers,
+        &bo,
+        &group,
+        "You are no longer in lake-trip.",
+    )
+    .await;
 
     // Nothing new reaches Bo: a photo Sam puts in after reaches every
     // member's disk but his.
@@ -337,7 +345,7 @@ async fn life(engine: Engine) {
     let took = on_disk(&eve, &group, &photos, crate::timing::HANG_GUARD).await;
     crate::timing::timing("eve-held-the-trip", took, None);
     let asleep = "Ana’s computer did not answer";
-    home_says(&mut browsers, &eve, asleep).await;
+    home_says(&mut browsers, &eve, &group, asleep).await;
     let got = browsers
         .tell(json!({ "do": "follow", "who": "eve", "link": OPEN_FILMS_HERE }))
         .await;

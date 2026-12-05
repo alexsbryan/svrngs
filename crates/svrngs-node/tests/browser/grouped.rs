@@ -1,4 +1,4 @@
-//! The home layout keeps every control of frozen layout A reachable across its places.
+//! The home page's one layout: each place draws its controls, and a group keeps its identity.
 use super::*;
 
 in_chromium!(grouped_home_keeps_capabilities_and_group_identity);

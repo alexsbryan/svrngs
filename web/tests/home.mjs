@@ -22,8 +22,7 @@ import { arrived, firstLook, launch } from './page.mjs';
 import { HANG_GUARD_MS } from './timing.mjs';
 
 const args = JSON.parse(process.argv[2]);
-// A new scene can exercise today's grouped layout; legacy halves retain A.
-const { context, close } = await launch(args.engine, { b: args.b });
+const { context, close } = await launch(args.engine);
 // Chromium reads its clipboard only when granted it (start-home: a lend's
 // address copied for a program).
 if (args.engine === 'chromium')
@@ -60,41 +59,6 @@ try {
   const read = args.read
     ? await page.locator(args.read).first().textContent({ timeout: HANG_GUARD_MS })
     : null;
-  // With `all`, every match's words, once the page has drawn all it draws
-  // as it loads, its address last (home.js), each group's index with it
-  // (v1-keeper-office (b): the removals; REVIEW-audit-v1ui-auto-1: a group's
-  // section is drawn before its index, which a loaded host read empty).
-  if (args.all) await page.locator('#home p.address').waitFor({ timeout: HANG_GUARD_MS });
-  // With `unfold`, every <details> opened, as a person opens "2 apps
-  // changed. See what’s new" (capability-what-acts).
-  if (args.unfold)
-    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
-  const all = args.all ? await page.locator(args.all).allTextContents() : null;
-  // With `look`, a number of words: what one look of the first screen
-  // takes in, as page.mjs `firstLook` reads it, once `all` has waited for
-  // the page to draw.
-  const look = args.look ? await firstLook(page, args.look) : null;
-  // With `do`, each [selector, value?, stays?] in turn: filled with the
-  // value, else clicked, and `all`'s words read once the page it reloads
-  // has listed what this computer lends (bash-limit (b)); with `stays`, a
-  // click that reloads nothing, read once the page has said what happened
-  // (start-home) — not while it says it is still asking, "…" (v1ui-lend
-  // (b): what runs here) — and in Chromium the clipboard then. Either is
-  // read once the page is at rest (`atRest`, below).
-  const after = [];
-  const values = [];
-  let clipboard = null;
-  // `all`'s words changed from `b` and no longer "…": what a press says.
-  const settled = ([s, b]) =>
-    ((t) => t !== b && !t.includes('…'))(
-      [...document.querySelectorAll(s)].map((e) => e.textContent).join('\n'),
-    );
-  const holds = ([s, w]) =>
-    [...document.querySelectorAll(s)]
-      .map((e) => e.textContent)
-      .join('\n')
-      .includes(w);
-  const until = (s, w) => w && page.waitForFunction(holds, [s, w], { timeout: HANG_GUARD_MS });
   // `all`'s words once the page is at rest, judged in the frame they are
   // read in (js-webkit (d)): they hold `w`, if given, and no "…", and no
   // machine is still at work by its trace, `window.__lines`. A frame
@@ -125,6 +89,54 @@ try {
   };
   const atRest = async (s, w) =>
     (await page.waitForFunction(rest, [s, w], { timeout: HANG_GUARD_MS })).jsonValue();
+  // The page drawn as it loads, on whichever view `ask` opens (grouped.js
+  // `address`): each view draws every place and shows its own (`exposes`).
+  // On This computer its address is drawn last, once no feature holds it
+  // (home-page.js `Foot`), what it lends listed. On every view, what it
+  // shows says no "…", from index.html's "Reading your groups…" on, and
+  // each machine is at rest by its trace (`rest`): its groups and each
+  // group's index read (v1-keeper-office (b): the removals;
+  // REVIEW-audit-v1ui-auto-1: a group's section is drawn before its index,
+  // which a loaded host read empty). Layout A drew one page whose address
+  // came last; the one layout draws the address on This computer alone.
+  const drawn = async () => {
+    if (new URL(page.url()).searchParams.get('view') === 'computer')
+      await page.locator('#home p.address').waitFor({ timeout: HANG_GUARD_MS });
+    await atRest('#home > :not([hidden])');
+  };
+  // With `all`, every match's words, once the page has drawn all it draws
+  // as it loads.
+  if (args.all) await drawn();
+  // With `unfold`, every <details> opened, as a person opens "2 apps
+  // changed. See what’s new" (capability-what-acts).
+  if (args.unfold)
+    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+  const all = args.all ? await page.locator(args.all).allTextContents() : null;
+  // With `look`, a number of words: what one look of the first screen
+  // takes in, as page.mjs `firstLook` reads it, once `all` has waited for
+  // the page to draw.
+  const look = args.look ? await firstLook(page, args.look) : null;
+  // With `do`, each [selector, value?, stays?] in turn: filled with the
+  // value, else clicked, and `all`'s words read once the page it reloads
+  // has listed what this computer lends (bash-limit (b)); with `stays`, a
+  // click that reloads nothing, read once the page has said what happened
+  // (start-home) — not while it says it is still asking, "…" (v1ui-lend
+  // (b): what runs here) — and in Chromium the clipboard then. Either is
+  // read once the page is at rest (`atRest`, below).
+  const after = [];
+  const values = [];
+  let clipboard = null;
+  // `all`'s words changed from `b` and no longer "…": what a press says.
+  const settled = ([s, b]) =>
+    ((t) => t !== b && !t.includes('…'))(
+      [...document.querySelectorAll(s)].map((e) => e.textContent).join('\n'),
+    );
+  const holds = ([s, w]) =>
+    [...document.querySelectorAll(s)]
+      .map((e) => e.textContent)
+      .join('\n')
+      .includes(w);
+  const until = (s, w) => w && page.waitForFunction(holds, [s, w], { timeout: HANG_GUARD_MS });
   for (const [selector, value, stays, words] of args.do ?? []) {
     // `stays` 'opens': a fold's summary clicked open, as a person opens a
     // program found to lend it. It changes no words, so none is waited for.
@@ -177,14 +189,8 @@ try {
       Promise.race([page.waitForEvent('load'), changed]),
       page.locator(selector).first().click(),
     ]);
-    await page
-      .locator('#lent h2, #home p.none ~ p.address')
-      .first()
-      .waitFor({ timeout: HANG_GUARD_MS });
-    await page
-      .locator('#lent li, #lent p, #home p.none ~ p.address')
-      .first()
-      .waitFor({ timeout: HANG_GUARD_MS });
+    // The page it reloads drawn, what this computer lends listed.
+    await drawn();
     after.push(await atRest(args.all, words));
   }
   // As spike run.mjs shows a page again: hidden, then visible, each said.
@@ -229,15 +235,9 @@ try {
     labelled.push({ how, url: tab.url(), words: await tab.locator('body').innerText() });
   }
   // With `text`, the page's words as a person reads them, each cell apart,
-  // once what this computer lends is drawn below its heading: a lend made
-  // by `do` draws it again (REVIEW-audit-v1ui-auto-1: read loaded, between).
-  // In no group there is no "What you lend" (home.js): the page's address,
-  // drawn last, then.
-  if (args.text)
-    await page
-      .locator('#lent h2 ~ *, #home p.none ~ p.address')
-      .first()
-      .waitFor({ timeout: HANG_GUARD_MS });
+  // once the page is drawn: a lend made by `do` draws it again
+  // (REVIEW-audit-v1ui-auto-1: read loaded, between).
+  if (args.text) await drawn();
   // Opened again, as a press above may have drawn the page again.
   if (args.unfold)
     await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));

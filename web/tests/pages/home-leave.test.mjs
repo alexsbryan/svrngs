@@ -80,7 +80,7 @@ const parts = (page) =>
 test('the keeper is offered to hand the order on to a person with a computer, and told what leaving without it does', async () => {
   const posted = [];
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/`,
     house({ vacates: true }, { 'POST /v1/handovers': (body) => (posted.push(body), {}) }),
   );
   const [handOn, leave] = parts(page);
@@ -113,7 +113,7 @@ test('a group left is said with what rejoining takes', async () => {
   const groups = answers['GET /v1/groups'];
   answers['GET /v1/groups'] = () =>
     gone ? { ...groups, groups: [{ ...groups.groups[0], left: true }] } : groups;
-  const page = await open(`${AT}/?ui=a`, answers);
+  const page = await open(`${AT}/`, answers);
   await page.press('#home section button', 'Leave house');
   assert.ok(
     page
@@ -128,7 +128,7 @@ test('a group left is said with what rejoining takes', async () => {
 test('a hand-on waiting for this person says whose, with Accept it', async () => {
   const posted = [];
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/`,
     house(
       { keeps: false, offered: { to_you: true, person: 'bo' } },
       { 'POST /v1/accepts': (body) => (posted.push(body), {}) },

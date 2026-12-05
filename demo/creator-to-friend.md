@@ -28,8 +28,7 @@ the actual phone signer provide the world. No fake authority evaluator is used.
 | C4 | Jo edits the app; her own copy updates immediately. Kim's chosen version keeps working. The group's page names Jo's change; **Open the new version** changes Kim's version and retains the rota. | Before the yes, actual HTML served to Kim remains the old version; after the phone's signed yes it is the new one. No backend acceptance is inserted by the scene. |
 | C5 | Jo removes the published app folder. It disappears from the group's list and its old address no longer offers the app. | Removing availability leaves Kim's existing contribution in the group's journal. Removing files is not erasing already shared information or an unimplemented Stop button. |
 
-Computer: Chromium in the current grouped layout (the scene asserts layout B;
-legacy browser helpers otherwise opt into A). Phone: Playwright WebKit with an iPhone profile, through the
+Computer: Chromium on the home page's one layout. Phone: Playwright WebKit with an iPhone profile, through the
 hosted group page and service worker. All processes run on one host, each with an
 isolated HOME; this is a transport/browser workflow check, not a physical-phone or
 cross-home measurement. Ordinary waits use the existing scene bounds.

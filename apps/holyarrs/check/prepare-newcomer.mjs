@@ -2,7 +2,7 @@
 // verbatim: a wrong origin must be observed, never repaired backstage.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { arrived, launch } from '../../../web/tests/page.mjs';
+import { arrived, launch, openGroup } from '../../../web/tests/page.mjs';
 
 const args = JSON.parse(process.argv[2]);
 const state = JSON.parse(readFileSync(args.state));
@@ -17,6 +17,7 @@ try {
   } else {
     await home.goto(args.home);
     await arrived(home, 90_000);
+    await openGroup(home, 90_000);
     [page] = await Promise.all([
       context.waitForEvent('page'),
       home.getByRole('link', { name: /holyarrs$/ }).click(),

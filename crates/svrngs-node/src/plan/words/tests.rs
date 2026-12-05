@@ -13,7 +13,7 @@ fn a_run_says_it_runs_and_when_it_comes_back() {
     );
 }
 
-/// A program svrngs runs is one row of the page's Already running here,
+/// A program svrngs runs is one row of the page's What you lend,
 /// its button its action and its name: Stop while it runs or starts,
 /// Start once stopped or failed. Planted, watched failing: the button said
 /// by `Action::verb`, "stop coder".
@@ -43,7 +43,7 @@ fn a_run_row_s_button_names_its_action_and_the_program() {
     );
 }
 
-/// One row of Already running here, of what the keeper's `list --json`
+/// One row of What you lend, of what the keeper's `list --json`
 /// says of a program: its `status`, and the `rest` of its row.
 fn row(status: &str, rest: &str) -> serde_json::Value {
     let kept = format!(r#"{{"name":"coder","port":8101,"status":{status}{rest}}}"#);

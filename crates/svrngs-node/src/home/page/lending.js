@@ -5,12 +5,10 @@
 // while its list is empty. A driver takes the address as the page loaded
 // (web/tests/home.mjs, `#home p.address`), and drawn sooner it read the
 // list empty.
-import { html } from '../ui/view.js?v=__VERSION__';
 import { go } from '../ui/machine.js?v=__VERSION__';
 import { Lending } from './what-you-lend.js?v=__VERSION__';
 /** @import { Step } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
-/** @import { Choice } from './group-choice.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
 /**
@@ -36,14 +34,6 @@ export const take = (state) => go(state, {}, { lentRead: true });
 /** @param {HOME.State} state */
 export const holds = (state) => /** @type {Groups} */ (state.groups).length > 0 && !state.lentRead;
 
-// Drawn once the person is in a group (home-page.js `MEMBERS`).
-/** @param {HOME.PlaceProps} props */
-function LendingPlace({ s: state, home }) {
-  const groups = /** @type {Choice[]} */ (state.groups);
-  return html`
-    <${Lending} round=${state.round} groups=${groups} home=${home} told=${state.lentRead} />
-  `;
-}
-
+// Drawn whenever This computer is (home-page.js `MEMBERS`).
 /** @type {{ lent: (props: HOME.PlaceProps) => Drawn }} */
-export const view = { lent: LendingPlace };
+export const view = { lent: Lending };

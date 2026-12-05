@@ -9,7 +9,7 @@
 // with none, by name. `doing[app]` is the page's answer to its yes, as
 // ui/parts.js `Act` draws it: once `done`, its line says so in its place; a
 // refusal is said beside the button, after any before it. The fold's open
-// is the page's, `fold changes`. Lines, for "Reads and writes for you"
+// is the page's, `fold changes`. Lines, for "New versions to review"
 // (ui/acts.js).
 import { html } from './view.js?v=__VERSION__';
 import { Act, Fold } from './parts.js?v=__VERSION__';

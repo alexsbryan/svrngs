@@ -61,7 +61,7 @@ async function until(page, test, ms, arg) {
   return false;
 }
 
-const { context, close } = await launch(args.engine, { unopened: true, b: true });
+const { context, close } = await launch(args.engine, { unopened: true });
 const logs = [];
 context.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
 try {

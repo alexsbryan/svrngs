@@ -133,6 +133,8 @@ fn an_offer_is_refused_while_the_network_is_unread() {
     };
     let refused = binds_at(&file, &unread).unwrap_err();
     assert!(refused.contains("cannot tell which WiFi"), "{refused}");
+    // The home page offers no turn there, as `turn` would refuse it (#25).
+    assert!(!setting(&file, &unread).turns);
     let here = Here {
         network: Ok(home),
         address: unread.address,
@@ -164,7 +166,7 @@ fn the_setting_is_kept_whole_and_read_back() {
     assert_eq!(turned(&file, home, true), vec![home]);
     assert_eq!(turned(&file, cafe, true), vec![home, cafe]);
     assert_eq!(kept(&file), Ok(vec![home, cafe]));
-    assert!(setting(&file, &at(home)).on);
+    assert!(setting(&file, &at(home)).on && setting(&file, &at(home)).turns);
     assert_eq!(turned(&file, home, false), vec![cafe]);
     assert!(!setting(&file, &at(home)).on);
     std::fs::write(&file, b"not json").unwrap();
@@ -174,7 +176,7 @@ fn the_setting_is_kept_whole_and_read_back() {
 
 /// **Attempts past the cap are refused** (the operator's UDP decision:
 /// "cap outstanding attempts"): four peers being set up fill it, and the
-/// fifth offer waits for the public way. Planted, watched red: no cap,
+/// fifth offer stays on the relay. Planted, watched red: no cap,
 /// and the fifth was answered.
 #[tokio::test(flavor = "multi_thread")]
 async fn attempts_past_the_cap_are_refused() {

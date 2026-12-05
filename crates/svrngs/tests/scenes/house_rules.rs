@@ -118,18 +118,20 @@ async fn house_rules(engine: Engine) {
     let cy = scene.joins("Cy", &ana.invites(&elm).await, "Elm").await;
     // House rules in the index, by its name and, beside it in quotes, the
     // line its own page says of itself (apps/canon/index.html's
-    // <meta name="description">, carried.rs `own`).
-    let open_it = |who: &Person| json!({ "poll": who.home_page(), "re": "House rules “The rules your house agrees on\\.”", "within": 60_000, "every": 2_000 });
+    // <meta name="description">, carried.rs `own`), on Elm's page.
+    let open_it = |who: &Person| json!({ "poll": who.group_page(&elm), "re": "House rules “The rules your house agrees on\\.”", "within": 60_000, "every": 2_000 });
 
     // 5. Ana brings House rules, its box ticked; none starts ticked (the
     // operator, 2026-10-26; demo/xenia/findings/after-join-reads-as-permissions.md).
+    // The shelf is under Elm's "Add an app" (grouped.js `GroupPlaces`).
     let label = |app: &str| format!("#home label:has-text('{app}') input");
     let ticked = |app: &str| format!("#home label:has-text('{app}') input:checked");
     let done = steps(
         &mut browsers,
         "ana",
         json!([
-            { "goto": ana.home_page() },
+            { "goto": ana.group_page(&elm) },
+            { "summary": "Add an app" },
             { "wait": "Bring the ticked ones to Elm" },
             { "count": ticked("Money") },
             { "count": ticked("Events") },
@@ -140,7 +142,7 @@ async fn house_rules(engine: Engine) {
         ]),
     )
     .await;
-    let ticked: Vec<_> = done[2..5].iter().map(|d| d["value"].clone()).collect();
+    let ticked: Vec<_> = done[3..6].iter().map(|d| d["value"].clone()).collect();
     assert_eq!(
         ticked,
         [0, 0, 0],
@@ -229,7 +231,8 @@ async fn house_rules(engine: Engine) {
         &mut browsers,
         "bo",
         json!([
-            { "goto": bo.home_page() },
+            { "goto": bo.group_page(&elm) },
+            { "summary": "Manage this group" },
             { "wait": "Leave Elm" },
             { "click": "Leave Elm", "until": r"You left Elm\." },
         ]),

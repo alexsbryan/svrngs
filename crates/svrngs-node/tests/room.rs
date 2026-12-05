@@ -315,7 +315,7 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
     // carries this host's traffic, as Mullvad's did here (2026-11-14).
     let tunnel = svrngs_node::network::here().tunnel;
     let said = room::Served::At(at).said_beside(tunnel.as_deref());
-    assert!(said.starts_with(&format!("Open to this WiFi: type http://{at}/ into an app or a browser on a device here, such as your TV, a phone or another computer. Anyone on this WiFi can open it there as you.")));
+    assert!(said.starts_with(&format!("Type http://{at}/ into an app or a browser on a device on this WiFi, such as your TV, a phone or another computer.")));
     assert_eq!(turned[0]["said"], said);
     assert_eq!(bare(&on(&alex).await), want);
     let loopback = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), at.port());
@@ -607,8 +607,8 @@ async fn a_room_that_cannot_be_read_is_said_until_a_lend_is_turned_on_again() {
     let said: Value = serde_json::from_str(&unread).unwrap();
     let words = said["error"].as_str().unwrap_or_default();
     assert!(
-        words.starts_with("This computer cannot read what you opened to this WiFi (")
-            && words.ends_with("), so nothing is open to it now. Open a lend to this WiFi again, and it starts over from that one."),
+        words.starts_with("This computer cannot read what you exposed to this WiFi (")
+            && words.ends_with("), so nothing is exposed to it now. Expose an app to this WiFi again, and it starts over from that one."),
         "{said}"
     );
     assert!(!listens(at).await, "served from a guess: {at}");

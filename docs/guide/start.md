@@ -51,8 +51,9 @@ in `%USERPROFILE%\.svrngs`.
 
 ## Make a group
 
-On your home page, choose **Make a group**. Type a name in *A name for the
-group* (`Lab`) and your own in *Your name in it* (`Sam`), then press
+On your home page, choose **Make a group**. Type a name in *Group name
+(can’t be changed later)* (`Lab`) and your own in *Your name in it (can’t
+be changed later)* (`Sam`), then press
 **Make a group**. When the page says *"You made Lab"*, open **All your groups**
 and choose **Lab**.
 

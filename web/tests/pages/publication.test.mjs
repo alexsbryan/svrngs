@@ -91,7 +91,7 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
   // the invitation's link and QR code work without it.
   let held = { now: null };
   let at = ada(held, () => ((held.now = receipt('pending')), UNAVAILABLE));
-  let page = await open(`${AT}/?ui=a`, at.answers);
+  let page = await open(`${AT}/`, at.answers);
   assert.ok(controls(page).includes('Invite people'), controls(page));
   await pressed(page, 'Invite people');
   assert.deepEqual(at.asked, [['publish', { group: 'house' }]]);
@@ -109,14 +109,14 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
     page.all('.publication button').some((b) => words(b) === 'Retry the short address'),
     said,
   );
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   assert.ok(controls(page).includes('Retry the short address'), 'drawn again from the receipt');
 
   // open: the pending receipt retried by its id, and the invitation shown
   // three ways: the link, the address, and the link's QR code.
   held = { now: receipt('pending') };
   at = ada(held, () => (held.now = receipt('open')));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   await pressed(page, 'Retry the short address');
   assert.deepEqual(at.asked, [['publish', { group: 'house', id: 'p1' }]]);
   assert.deepEqual(page.all('.publication code').map(words), [LINK, ADDRESS]);
@@ -127,7 +127,7 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
   assert.equal(qr.attributes.viewbox, '0 0 29 29');
   assert.equal(page.all('.publication svg.qr path')[0].attributes.d, QR.path);
   assert.equal(page.all('.publication')[0].attributes['aria-live'], 'polite');
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   assert.deepEqual(page.all('.publication code').map(words), [LINK, ADDRESS], 'drawn again');
 
   // closing: the address large, each copied by its button, how long it
@@ -135,7 +135,7 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
   // while joining is being closed.
   held = { now: receipt('open') };
   at = ada(held, () => ((held.now = receipt('closing')), UNAVAILABLE));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   const code = page.all('.publication code')[1];
   assert.equal(words(code), ADDRESS);
   assert.match(code.style.cssText, /font-size:\s*1\.4em/);
@@ -153,17 +153,17 @@ test('the host’s controls: each phase drawn from its receipt, one post a press
     page.all('.publication button').some((b) => words(b) === 'Retry closing'),
     said,
   );
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   assert.ok(controls(page).includes('Retry closing'), 'drawn again');
 
   // closed: the close retried, and joining said closed.
   held = { now: receipt('closing') };
   at = ada(held, () => (held.now = receipt('closed')));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   await pressed(page, 'Retry closing');
   assert.deepEqual(at.asked, [['close', { group: 'house', id: 'p1' }]]);
   assert.ok(controls(page).includes('Joining is closed'), controls(page));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
 
   // inspect: closed, drawn as closed, nothing posted.
   assert.ok(controls(page).includes('Joining is closed'), controls(page));
@@ -186,14 +186,14 @@ test('the answer to a press takes the focus its button lost', async () => {
   const focused = (page) => words(page.document.activeElement);
   let held = { now: null };
   let at = ada(held, () => (held.now = receipt('open')));
-  let page = await open(`${AT}/?ui=a`, at.answers);
+  let page = await open(`${AT}/`, at.answers);
   assert.equal(page.document.activeElement, page.document.body, 'nothing taken on a look');
   await pressed(page, 'Invite people');
   assert.equal(focused(page), 'Copy the link');
 
   held = { now: receipt('open') };
   at = ada(held, () => (held.now = receipt('closed')));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   assert.equal(page.document.activeElement, page.document.body, 'nothing taken on a look');
   await pressed(page, 'Close joining');
   assert.equal(focused(page), 'Joining is closed');
@@ -201,7 +201,7 @@ test('the answer to a press takes the focus its button lost', async () => {
   at = ada({ now: null }, () => ({}));
   let made;
   at.answers['POST /link'] = () => new Promise((give) => (made = give));
-  page = await open(`${AT}/?ui=a`, at.answers);
+  page = await open(`${AT}/`, at.answers);
   await page.press('#home section button', 'Add your phone or another computer');
   const [device] = page
     .all('#home section button')

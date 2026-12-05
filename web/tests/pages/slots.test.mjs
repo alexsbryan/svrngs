@@ -55,7 +55,7 @@ const ada = (groups, more = {}) => ({
   ...more,
 });
 
-const home = (answers) => open(`${AT}/?ui=a`, answers);
+const home = (answers) => open(`${AT}/`, answers);
 const row = (page) => page.text('#home p.slots');
 
 test('a member who does not keep the group reads how many, and changes nothing', async () => {

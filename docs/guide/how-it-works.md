@@ -32,8 +32,8 @@ On a computer, it shows the one line that installs svrngs and joins you.
 
 Anything that answers at an address on your computer can be lent:
 Jellyfin at `http://localhost:8096`, llama-server, Navidrome, a game
-server. On the home page, under **Already running here**, Sam presses
-**Look for programs running on this computer**, ticks who can open
+server. On the home page, under **This computer**, Sam presses
+**Lend an app**, ticks who can open
 Jellyfin, and presses **Lend jellyfin to Lab**. Or, in a terminal:
 
 ```
@@ -108,8 +108,10 @@ and you can [host your own](self-host.md) in their place:
 | Your name | Everyone in the group, and each app you open. |
 | A guest | What their host lends, for up to 48 hours. Never the group's record. See [People](people.md#have-a-guest). |
 
-Your home page lists, under **What acts as you**, every app and device that
-can do something as you, each with its Stop.
+Your home page lists, under **This computer**, every app and device that
+can do something as you, each with its Stop: what is open to your WiFi or
+to programs here under **On your network**, and apps using your access and
+your devices under **Security**.
 
 ## When someone's computer is asleep
 

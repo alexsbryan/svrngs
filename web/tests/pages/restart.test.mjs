@@ -53,7 +53,7 @@ test('a page whose files a restart cut off reloads by itself once svrngs is back
   try {
     const epochs = [{ status: 503, body: undefined }, 'e2'];
     const answers = alone({ 'GET /svrngs-session-epoch': () => epochs.shift() ?? 'e2' });
-    const at = await open(`${AT}/?ui=a`, answers, 'play');
+    const at = await open(`${AT}/`, answers, 'play');
     assert.ok(text(at).startsWith(CUT), text(at));
     clock.run();
     await at.settle();
@@ -78,13 +78,13 @@ test('a page whose first files WebKit asked with no worker reloads once under th
     const tab = new Map();
     const answers = alone({ 'GET /svrngs-session-epoch': 'e1' });
     const turn = async (at) => (clock.run(), at.settle());
-    let at = await open(`${AT}/?ui=a`, answers, 'home-page', tab);
+    let at = await open(`${AT}/`, answers, 'home-page', tab);
     assert.ok(text(at).startsWith(`${CUT.split(':')[0]}:`), text(at));
     assert.deepEqual((await turn(at)).went, [['reload']], 'loaded again under e1');
-    at = await open(`${AT}/?ui=a`, answers, 'home-page', tab);
+    at = await open(`${AT}/`, answers, 'home-page', tab);
     assert.deepEqual([(await turn(at)).went, clock.held()], [[], 0], 'failed again under e1');
-    await open(`${AT}/?ui=a`, answers, '', tab);
-    at = await open(`${AT}/?ui=a`, answers, 'home-page', tab);
+    await open(`${AT}/`, answers, '', tab);
+    at = await open(`${AT}/`, answers, 'home-page', tab);
     assert.deepEqual((await turn(at)).went, [['reload']], 'loaded whole in between');
   } finally {
     clock.restore();
@@ -97,7 +97,7 @@ test('a page whose files fail while svrngs never answers keeps its words, then s
   const clock = held();
   try {
     const answers = alone({ 'GET /svrngs-session-epoch': { status: 503, body: undefined } });
-    const at = await open(`${AT}/?ui=a`, answers, 'play');
+    const at = await open(`${AT}/`, answers, 'play');
     for (let turn = 0; turn < 120; turn++) {
       clock.run();
       await at.settle();
@@ -123,7 +123,7 @@ test('an update reloads under the new svrngs, never on the old one’s last answ
       'POST /update': { state: 'updated' },
       'GET /svrngs-session-epoch': () => epoch,
     });
-    const at = await open(`${AT}/?ui=a`, answers);
+    const at = await open(`${AT}/`, answers);
     await at.press('#update button', 'Update and restart');
     for (let turn = 0; turn < 3; turn++) {
       clock.run();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A lend's offer to have svrngs keep its program running (lent-row.js
-// `Lent`), and KEEP, its machine. It is made where /lent says the lend is
+// `LendPage`), and KEEP, its machine. It is made where /lent says the lend is
 // shared only while its program runs, by its port (plan/words.rs
 // `shared_while`: a lend kept to no job's restarts, so not one whose
 // approval follows svrngs's copy). svrngs never reads how a program was
@@ -152,7 +152,7 @@ function Ask({ state, doing, send, lend }) {
 }
 
 /**
- * The offer, drawn under a lend's fold: who can open it (`who`, the names
+ * The offer, drawn on a lend's page: who can open it (`who`, the names
  * of its groups, or '' for none), and HOME's `dispatch`, told to read
  * again once it starts.
  * @param {{ lend: Lend & { sharing?: number }, who: string, home: HOME.PlaceProps['home'] }} props

@@ -1,8 +1,7 @@
 // What the pages step (crates/svrngs/tests/pages/) held of each page read
 // again, with no browser. The home page over its twin (twin.mjs, harness
 // 5), each route answered from a recording in the shape its writer makes,
-// named beside it; layout A (`/?ui=a`), as those tests' drivers opened it
-// (web/tests/page.mjs `longPage`). The phone's page composed from its flows
+// named beside it; the home page as a person has it, at `/`. The phone's page composed from its flows
 // and drawn by them (`phone` below), each effect that leaves the page
 // answered by the law. Each law names the pages test whose claim it holds.
 // "No reload" is the twin's `went`, a reload, a form or a link followed
@@ -104,7 +103,9 @@ const ada = ({
   ...more,
 });
 
-const home = (answers, path = '/?ui=a') => open(`${AT}${path}`, answers);
+const home = (answers, path = '/') => open(`${AT}${path}`, answers);
+// A lend's own page, where its settings are (grouped.js `lendShown`).
+const own = (/** @type {string} */ name) => `/?view=computer&lend=${name}`;
 // The trace lines that start with `start`, and where the first does.
 const traced = (page, start) => page.lines().filter((line) => line.startsWith(start)).length;
 const first = (page, start) => page.lines().findIndex((line) => line.startsWith(start));
@@ -138,7 +139,7 @@ const clock = (ms = 500) => {
   };
 };
 
-// ---- What acts as you (pages/acts.rs) ----
+// ---- What can act for you (pages/acts.rs) ----
 
 // Ada's page, which reads kind `k`, and her shelf, which asks (acts.rs
 // `ada`); her yes to her page using the shelf, as /choices?lend= answers
@@ -152,8 +153,8 @@ const using = (said) => ({ choices: { [q.label(page)]: { ...yes, said } } });
 const uses = (at) =>
   at.text('#acts p').filter((p) => p.includes(' uses ') || p.includes(' was stopped using '));
 
-// pages::acts::a_stop_on_what_apps_use_is_read_again_in_place: "What acts
-// as you" says ada's page uses her shelf, with Stop; pressed, its stop is
+// pages::acts::a_stop_on_what_apps_use_is_read_again_in_place: "What can act
+// for you" says ada's page uses her shelf, with Stop; pressed, its stop is
 // posted (home.rs `choose`), the groups and the section read again, and
 // the line says the page was stopped using the shelf, with no reload
 // (home.js@19b63b2b:221 reloaded).
@@ -170,7 +171,7 @@ test('a Stop on what apps use is read again in place, with no reload', async () 
     },
   });
   const at = await home(answers);
-  await at.press('#acts summary', 'What acts as you');
+  await at.press('#acts summary', 'Security');
   assert.deepEqual(uses(at), ['ada’s page (k) uses ada’s shelf (k). Stop']);
   const groups = at.asked.filter(([, path]) => path === '/v1/groups').length;
   await at.press('#acts p button', 'Stop');
@@ -195,7 +196,7 @@ test('a refused Stop on what apps use is said beside it', async () => {
       'POST /choices': refused(500, why, 'fault'),
     }),
   );
-  await at.press('#acts summary', 'What acts as you');
+  await at.press('#acts summary', 'Security');
   await at.press('#acts p button', 'Stop');
   assert.equal(traced(at, 'ACTS: unstopped'), 1, at.lines().join('\n'));
   const [line] = uses(at);
@@ -208,7 +209,7 @@ test('a refused Stop on what apps use is said beside it', async () => {
 // ada's page said yes to nowhere; she says yes to it in another tab, and
 // /reaching, read again as the page is shown again, answers it as the
 // door keeps it (door/choices.rs `reachings`, a yes whose file named no
-// lend read as `lends: []`, :61-75); "What acts as you" says her page
+// lend read as `lends: []`, :61-75); "What can act for you" says her page
 // opens nothing yet, with no reload (v1 read /reaching once a load).
 test('a yes in another tab is shown when the page is shown again', async () => {
   const reaching = { said: {} };
@@ -219,8 +220,8 @@ test('a yes in another tab is shown when the page is shown again', async () => {
       [`GET /choices?lend=${q.label(shelf)}`]: { choices: {} },
     }),
   );
-  await at.press('#acts summary', 'What acts as you');
-  const said = 'ada’s page (k) opens nothing of your friends’ as you.';
+  await at.press('#acts summary', 'Security');
+  const said = 'ada’s page (k) → nothing yet';
   assert.ok(!at.text('#acts').join().includes(said), at.text('#acts').join());
   reaching.said = { [q.label(page)]: yes };
   await at.shown();
@@ -241,7 +242,7 @@ const changing = (held, routes) =>
   );
 
 // pages::index::a_lend_from_what_runs_here_is_in_the_index_at_once:
-// "Already running here" looked at, saying nothing beside its button
+// "Apps on this computer" looked at, saying nothing beside its button
 // before or after, something unknown on a port, one line (home.rs
 // `running`, each row `shown`, :632-638), named notes and said notes, its
 // group ticked, and lent (home.rs `lend_one`, answered `shown` with its
@@ -298,12 +299,12 @@ test('a lend from what runs here is in the index and in What you lend at once', 
       },
     ),
   });
-  // Before a look and after one that found something, the button and the
-  // lines say it all: no words beside them.
-  const look = ['Look for programs running on this computer'];
-  assert.deepEqual(at.text('#running > p'), look);
-  await at.press('#running button', 'Look for programs');
-  assert.deepEqual(at.text('#running > p'), look);
+  // Before a look and after one that found something, the button beside
+  // What you lend and the lines say it all: no words under it (#25).
+  assert.deepEqual(at.text('#lent > header button'), ['Lend an app']);
+  assert.deepEqual(at.text('#running > p'), ['']);
+  await at.press('#lent > header button', 'Lend an app');
+  assert.deepEqual(at.text('#running > p'), ['']);
   // What it found, one line, its form folded under it until she opens it.
   const row = `#running li`;
   assert.deepEqual(at.text(`${row} summary`), [`Something at localhost:${port}`]);
@@ -329,7 +330,7 @@ test('a lend from what runs here is in the index and in What you lend at once', 
     'Your group’s terms, as ben wrote in house’s programs/notes.txt: readers: key x-notes-key.',
   ]);
   assert.equal(posted.length, 1);
-  assert.deepEqual(at.text('#lent > p'), ['You lend nothing yet.']);
+  assert.deepEqual(at.text('#lent > p'), ['Nothing yet.']);
   await at.press(`${row} button`, 'Yes, lend it');
   assert.deepEqual(posted, [
     { port, name: 'notes', kind: 'notes', groups: ['house'], terms: null, pid: null, start: null },
@@ -346,18 +347,16 @@ test('a lend from what runs here is in the index and in What you lend at once', 
   ]);
   assert.deepEqual(at.text(`${row} p.lit`), ['Lent to house.']);
   assert.deepEqual(at.text(row), ['Lent to house.']);
-  const [fold] = at.all('#lent li details');
-  // Compared by identity, said by words: the twin's elements are circular.
+  // Its line's Change takes the focus, the way to its settings (lent-row.js
+  // `Lent`). Compared by identity, said by words: the twin's elements are
+  // circular.
+  const [change] = at.all('#lent > ul > li > a');
   const focused = at.document.activeElement;
-  assert.ok(
-    focused === fold.querySelector('summary'),
-    `the focus at its row, not ${words(focused)}`,
-  );
-  assert.equal(fold.open, true, 'opened, in view as its summary takes the focus');
+  assert.ok(focused === change, `the focus at its line’s Change, not ${words(focused)}`);
   assert.ok(at.text('#home .index').join().includes('your notes'), at.text('#home .index').join());
   assert.ok(
-    at.text('#lent li')[0].startsWith('notes: lent to house, 0 using it now.'),
-    at.text('#lent li').join('\n'),
+    at.text('#lent > ul > li')[0].startsWith('notes · Group house · 0 usingChange'),
+    at.text('#lent > ul > li').join('\n'),
   );
   const lent = first(at, 'LEND: lent');
   assert.ok(lent >= 0 && lent < first(at, 'HOME: again: '), at.lines().join('\n'));
@@ -387,7 +386,7 @@ test('a program found that svrngs knows by name has its fields filled, and lendi
       named: ['kokoro', 'llama-server'],
     },
   });
-  await at.press('#running button', 'Look for programs');
+  await at.press('#lent > header button', 'Lend an app');
   assert.deepEqual(at.text('#running li summary'), [
     'llama-server, at localhost:21001',
     'python3, at localhost:21002',
@@ -425,50 +424,53 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
   const command = `llama-server --model m.gguf --host 127.0.0.1 --port ${port}`;
   const job = { unit: 'svrngs-keeper-notes.service', description: 'notes, kept by svrngs-keeper' };
   const posted = [];
-  const at = await home({
-    ...ada({ lent: [notes] }),
-    ...changing(
-      { lent: [notes], sharing: { notes: port } },
-      {
-        'GET /lent': (held) => ({
-          lent: held.lent,
-          signing: [],
-          readers: {},
-          sharing: held.sharing,
-        }),
-        'POST /run': (held, body) => {
-          posted.push(['/run', body]);
-          held.lent = [{ ...notes, held: 'another', token: 'its job', answers: [job] }];
-          return 'svrngs runs notes now. It comes back when this computer starts.';
+  const at = await home(
+    {
+      ...ada({ lent: [notes] }),
+      ...changing(
+        { lent: [notes], sharing: { notes: port } },
+        {
+          'GET /lent': (held) => ({
+            lent: held.lent,
+            signing: [],
+            readers: {},
+            sharing: held.sharing,
+          }),
+          'POST /run': (held, body) => {
+            posted.push(['/run', body]);
+            held.lent = [{ ...notes, held: 'another', token: 'its job', answers: [job] }];
+            return 'svrngs runs notes now. It comes back when this computer starts.';
+          },
+          'POST /v1/lends/notes/approve': (held, body) => {
+            posted.push(['approve', body]);
+            [held.lent, held.sharing] = [[notes], {}];
+            return { name: 'notes', answers: [job] };
+          },
         },
-        'POST /v1/lends/notes/approve': (held, body) => {
-          posted.push(['approve', body]);
-          [held.lent, held.sharing] = [[notes], {}];
-          return { name: 'notes', answers: [job] };
-        },
-      },
-    ),
-  });
-  const row = () => at.text('#lent li')[0];
+      ),
+    },
+    own('notes'),
+  );
+  const row = () => at.text('#lent')[0];
   const offer =
     'house can open it only while it’s running. svrngs can keep it running, even after a restart.';
   const terminal = ` Stop your copy. In the terminal you started it in, press Up to bring its command back and Ctrl+A to go to its start, paste this, and press Enter:svrngs keep ${port} -- Copy`;
-  assert.deepEqual(at.text('#lent li [role=group]'), [
+  assert.deepEqual(at.text('#lent [role=group]'), [
     `${offer}${terminal}Didn’t start it in a terminal? Keep it running`,
   ]);
-  assert.deepEqual(at.text('#lent li [role=group] code'), [`svrngs keep ${port} --`]);
+  assert.deepEqual(at.text('#lent [role=group] code'), [`svrngs keep ${port} --`]);
   // The offer is a group named by its lend, so its Copy and Keep it
   // running say which lend they keep. Planted, watched failing:
   // keep-running.js's `role="group"` with no aria-label.
   assert.deepEqual(
-    at.all('#lent li [role=group]').map((part) => part.attributes['aria-label']),
+    at.all('#lent [role=group]').map((part) => part.attributes['aria-label']),
     ['notes'],
   );
-  await at.press('#lent li [role=group] button', 'Copy');
+  await at.press('#lent [role=group] button', 'Copy');
   assert.deepEqual(at.copied, [`svrngs keep ${port} -- `]);
   globalThis.navigator.platform = 'Linux x86_64';
-  await at.press('#lent li button', 'Keep it running');
-  const inputs = () => at.all('#lent li [role=group] input');
+  await at.press('#lent button', 'Keep it running');
+  const inputs = () => at.all('#lent [role=group] input');
   assert.deepEqual(
     inputs().map((input) => [input.value, input.getAttribute('placeholder')]),
     [
@@ -477,14 +479,14 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     ],
     'nothing is filled in',
   );
-  await at.type('#lent li [role=group] input[name=command]', command);
-  await at.type('#lent li [role=group] input[name=folder]', '/Users/ada/models');
-  const boot = '#lent li [role=group] select[name=boot]';
+  await at.type('#lent [role=group] input[name=command]', command);
+  await at.type('#lent [role=group] input[name=folder]', '/Users/ada/models');
+  const boot = '#lent [role=group] select[name=boot]';
   assert.equal(at.all(boot)[0].value, '', 'at login unless she chooses');
   await at.type(boot, 'yes');
   assert.ok(row().includes('Quit the copy you started, then press Start.'), row());
   assert.deepEqual(posted, [], 'nothing started before Start');
-  await at.press('#lent li [role=group] button', 'Start');
+  await at.press('#lent [role=group] button', 'Start');
   assert.deepEqual(posted, [
     ['/run', { name: 'notes', port, folder: '/Users/ada/models', command, boot: true }],
     ['approve', { token: 'its job', keep: true }],
@@ -493,7 +495,7 @@ test('a lend shared while it runs offers to keep it running, and Start carries i
     row().endsWith('svrngs runs notes now. It comes back when this computer starts.'),
     row(),
   );
-  assert.ok(!at.text('#lent li button').includes('Keep it running'), row());
+  assert.ok(!at.text('#lent button').includes('Keep it running'), row());
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -514,43 +516,46 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
   const posted = [];
   /** @type {(said: string) => void} */
   let answer = () => {};
-  const at = await home({
-    ...ada({ lent: [notes] }),
-    ...changing(
-      { lent: [notes], sharing: { notes: port }, tries: 0 },
-      {
-        'GET /lent': (held) => ({
-          lent: held.lent,
-          signing: [],
-          readers: {},
-          sharing: held.sharing,
-        }),
-        'POST /run': (held, body) => {
-          posted.push(body);
-          if (held.tries++ === 0) return refused(400, busy, 'closed');
-          held.lent = [{ ...notes, held: 'another', token: 'a process', answers: [process] }];
-          return new Promise((resolve) => (answer = resolve));
+  const at = await home(
+    {
+      ...ada({ lent: [notes] }),
+      ...changing(
+        { lent: [notes], sharing: { notes: port }, tries: 0 },
+        {
+          'GET /lent': (held) => ({
+            lent: held.lent,
+            signing: [],
+            readers: {},
+            sharing: held.sharing,
+          }),
+          'POST /run': (held, body) => {
+            posted.push(body);
+            if (held.tries++ === 0) return refused(400, busy, 'closed');
+            held.lent = [{ ...notes, held: 'another', token: 'a process', answers: [process] }];
+            return new Promise((resolve) => (answer = resolve));
+          },
+          'POST /v1/lends/notes/approve': (held, body) => {
+            posted.push(body);
+            [held.lent, held.sharing] = [[notes], {}];
+            return { name: 'notes', answers: [process] };
+          },
         },
-        'POST /v1/lends/notes/approve': (held, body) => {
-          posted.push(body);
-          [held.lent, held.sharing] = [[notes], {}];
-          return { name: 'notes', answers: [process] };
-        },
-      },
-    ),
-  });
-  await at.press('#lent li button', 'Keep it running');
-  const labels = at.all('#lent li [role=group] label').map(words);
+      ),
+    },
+    own('notes'),
+  );
+  await at.press('#lent button', 'Keep it running');
+  const labels = at.all('#lent [role=group] label').map(words);
   assert.deepEqual(labels, ['The command you started it with:', 'The folder you started it from:']);
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), ['Fill in both, then press Start.']);
-  await at.type('#lent li [role=group] input[name=command]', 'python3 -m http.server 21000');
-  await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), [busy]);
+  await at.press('#lent [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent [role=status]'), ['Fill in both, then press Start.']);
+  await at.type('#lent [role=group] input[name=command]', 'python3 -m http.server 21000');
+  await at.type('#lent [role=group] input[name=folder]', '/srv/notes');
+  await at.press('#lent [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent [role=status]'), [busy]);
   // At rest with the keeper's answer held: the twin owes no answer a law holds.
-  await at.press('#lent li [role=group] button', 'Start');
-  assert.deepEqual(at.text('#lent li [role=status]'), ['Starting…']);
+  await at.press('#lent [role=group] button', 'Start');
+  assert.deepEqual(at.text('#lent [role=status]'), ['Starting…']);
   answer('svrngs runs notes now. It comes back when you log in.');
   await at.settle();
   const body = {
@@ -561,9 +566,9 @@ test('Start with typed fields carries over a Mac job’s process', async () => {
     boot: false,
   };
   assert.deepEqual(posted, [body, body, { token: 'a process', keep: true }]);
-  const row = at.text('#lent li')[0];
+  const row = at.text('#lent')[0];
   assert.ok(row.endsWith('svrngs runs notes now. It comes back when you log in.'), row);
-  assert.ok(!at.text('#lent li button').includes('Keep sharing it'), row);
+  assert.ok(!at.text('#lent button').includes('Keep sharing it'), row);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -578,38 +583,41 @@ test('Start leaves Keep sharing it to press where what answers is no job svrngs 
   const unkept =
     "svrngs doesn't run what answers on notes's port, so it wasn't approved. Check what answers there, then approve it.";
   const posted = [];
-  const at = await home({
-    ...ada({ lent: [notes] }),
-    ...changing(
-      { lent: [notes], sharing: { notes: port } },
-      {
-        'GET /lent': (held) => ({
-          lent: held.lent,
-          signing: [],
-          readers: {},
-          sharing: held.sharing,
-        }),
-        'POST /run': (held) => {
-          held.lent = [{ ...notes, held: 'another', token: 'another', answers: [other] }];
-          return 'svrngs runs notes now.';
+  const at = await home(
+    {
+      ...ada({ lent: [notes] }),
+      ...changing(
+        { lent: [notes], sharing: { notes: port } },
+        {
+          'GET /lent': (held) => ({
+            lent: held.lent,
+            signing: [],
+            readers: {},
+            sharing: held.sharing,
+          }),
+          'POST /run': (held) => {
+            held.lent = [{ ...notes, held: 'another', token: 'another', answers: [other] }];
+            return 'svrngs runs notes now.';
+          },
+          'POST /v1/lends/notes/approve': (_, body) => {
+            posted.push(body);
+            return refused(403, unkept, 'closed');
+          },
         },
-        'POST /v1/lends/notes/approve': (_, body) => {
-          posted.push(body);
-          return refused(403, unkept, 'closed');
-        },
-      },
-    ),
-  });
-  await at.press('#lent li button', 'Keep it running');
-  await at.type('#lent li [role=group] input[name=command]', 'notes --serve');
-  await at.type('#lent li [role=group] input[name=folder]', '/srv/notes');
-  await at.press('#lent li [role=group] button', 'Start');
-  const row = at.text('#lent li')[0];
+      ),
+    },
+    own('notes'),
+  );
+  await at.press('#lent button', 'Keep it running');
+  await at.type('#lent [role=group] input[name=command]', 'notes --serve');
+  await at.type('#lent [role=group] input[name=folder]', '/srv/notes');
+  await at.press('#lent [role=group] button', 'Start');
+  const row = at.text('#lent')[0];
   assert.deepEqual(posted, [{ token: 'another', keep: true }]);
   const said = `svrngs runs notes now. ${unkept} Press Keep sharing it so they can open it.`;
   assert.ok(row.endsWith(said), row);
   assert.ok(row.includes('notes-by-hand'), `what answers is shown: ${row}`);
-  assert.ok(at.text('#lent li button').includes('Keep sharing it'), row);
+  assert.ok(at.text('#lent button').includes('Keep sharing it'), row);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
 });
 
@@ -619,11 +627,14 @@ test('Start leaves Keep sharing it to press where what answers is no job svrngs 
 // nothing asked of svrngs's programs to say so, as /lent alone does.
 test('a lend svrngs keeps offers nothing', async () => {
   const kept = lend('kept');
-  const at = await home({
-    ...ada({ lent: [kept] }),
-    'GET /lent': { lent: [kept], signing: [], readers: {}, sharing: {} },
-  });
-  assert.equal(at.text('#lent li').length, 1);
+  const at = await home(
+    {
+      ...ada({ lent: [kept] }),
+      'GET /lent': { lent: [kept], signing: [], readers: {}, sharing: {} },
+    },
+    own('kept'),
+  );
+  assert.equal(at.text('#lent > h1').length, 1);
   assert.ok(!at.text('#lent').join('\n').includes('Keep it running'), at.text('#lent').join('\n'));
   assert.deepEqual(at.text('#lent [role=group]'), []);
   assert.deepEqual([at.went, at.unanswered], [[], []]);
@@ -637,7 +648,8 @@ const NONE = { status: 204, body: undefined };
 // shelf to one at once; she sets four, then everyone, then stops lending
 // it; each change posted, CHANGE answered, and "What you lend" read again
 // by LENDING through HOME's `again`, never a load of the page
-// (home.js@19b63b2b:283 loaded it again after each).
+// (home.js@19b63b2b:283 loaded it again after each). The stop opens This
+// computer by that `again`, its address put in place, and says so once.
 test('three changes to a lend are each read again in place', async () => {
   const posted = [];
   const answers = changing(
@@ -654,10 +666,10 @@ test('three changes to a lend are each read again in place', async () => {
       },
     },
   );
-  const at = await home({ ...ada(), ...answers });
-  // What "What you lend" lists: its rows, or that it lends nothing (the
+  const at = await home({ ...ada(), ...answers }, own('shelf'));
+  // What its page is headed by, or, stopped, that it is not lent (the
   // twin's selectors take no comma).
-  const listed = () => [...at.text('#lent > p'), ...at.text('#lent li')];
+  const listed = () => [...at.text('#lent > p.bad'), ...at.text('#lent > h1')];
   const said = [];
   const press = async (words) => {
     const read = traced(at, 'LENDING: answered');
@@ -669,12 +681,15 @@ test('three changes to a lend are each read again in place', async () => {
   await press('Let in this many');
   await press('Let everyone in');
   await press('Stop lending');
-  assert.ok(said[0].startsWith('shelf: lent to house, 0 of 4 using it now.'), said[0]);
-  assert.ok(said[1].startsWith('shelf: lent to house, 0 using it now.'), said[1]);
-  assert.deepEqual(listed(), ['You lend nothing yet.']);
+  assert.equal(said[0], 'shelf · Group house · 0 of 4 using');
+  assert.equal(said[1], 'shelf · Group house · 0 using');
+  assert.deepEqual(listed(), []);
+  assert.equal(at.text('#home > p')[0], 'You stopped lending shelf.');
+  assert.equal(traced(at, 'CHANGE: changed (stopped, This computer opened)'), 1);
+  assert.equal(traced(at, 'HOME: stopped said, once, so the address is /?view=computer'), 1);
   assert.deepEqual(posted, [{ limit: 4 }, { limit: null }, 'stop']);
   assert.equal(traced(at, 'HOME: again: '), 3, at.lines().join('\n'));
-  assert.deepEqual([at.went, at.unanswered], [[], []]);
+  assert.deepEqual([at.went, at.unanswered], [[['replace', '/?view=computer']], []]);
 });
 
 // A lend's row says whether it is for programs, a tick its lender changes
@@ -698,13 +713,16 @@ test('a lend’s row ticks whether it is for programs, read again in place', asy
       },
     },
   );
-  const at = await home({ ...ada(), ...answers });
-  const BOX = '#lent li label input';
-  const boxes = () => at.all(BOX).filter((box) => words(box.parentNode).includes('For programs'));
-  const nth = () => at.all(BOX).indexOf(boxes()[0]);
-  assert.equal(boxes().length, 1, 'the port’s row has none');
+  const BOX = '#lent label input';
+  const boxes = (/** @type {any} */ page) =>
+    page.all(BOX).filter((box) => words(box.parentNode).includes('For programs'));
+  const game = await home({ ...ada(), ...answers }, own('game'));
+  assert.equal(boxes(game).length, 0, 'the port’s lend has none');
+  const at = await home({ ...ada(), ...answers }, own('coder'));
+  const nth = () => at.all(BOX).indexOf(boxes(at)[0]);
+  assert.equal(boxes(at).length, 1);
   await at.tick(BOX, nth());
-  assert.equal(boxes()[0].checked, true, 'ticked, read again');
+  assert.equal(boxes(at)[0].checked, true, 'ticked, read again');
   await at.tick(BOX, nth());
   assert.deepEqual(posted, [{ 'for-programs': true }, { 'for-programs': false }]);
   assert.equal(traced(at, 'HOME: again: '), 2, at.lines().join('\n'));
@@ -739,14 +757,14 @@ test('the secret stays shown when the page is read again, and nothing carries it
       },
     },
   );
-  const at = await home({ ...ada(), ...answers });
+  const at = await home({ ...ada(), ...answers }, own('shelf'));
   await at.press('#lent button', 'Sign people in with svrngs');
   assert.equal(traced(at, 'CHANGE: signed'), 1, at.lines().join('\n'));
-  assert.ok(at.text('#lent li')[0].includes(secret), at.text('#lent li')[0]);
+  assert.ok(at.text('#lent')[0].includes(secret), at.text('#lent')[0]);
   const read = traced(at, 'LENDING: answered');
   await at.shown();
   assert.equal(traced(at, 'LENDING: answered'), read + 1, at.lines().join('\n'));
-  const [later] = at.text('#lent li');
+  const [later] = at.text('#lent');
   assert.ok(later.includes('Sign-in credentials created; app setup still required.'), later);
   assert.ok(!later.includes('Sign people in with svrngs'), later);
   assert.ok(later.includes(secret), later);
@@ -863,7 +881,7 @@ test('a group joined by the running svrngs is on the page when it is shown again
   const answers = ada({ groups: [group(), trip] });
   answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
   const at = await home(answers);
-  const heads = () => at.text('#home section h2');
+  const heads = () => at.text('#home section[data-colour] > h1');
   assert.ok(
     heads().some((h) => h.includes('house')),
     heads().join('\n'),
@@ -895,7 +913,7 @@ test('a group joined from the line is on the page when its window is in front ag
   const answers = ada({ groups: [group(), trip] });
   answers['GET /v1/groups'] = () => ({ groups: held.groups, key: ADA });
   const at = await home(answers);
-  const heads = () => at.text('#home section h2');
+  const heads = () => at.text('#home section[data-colour] > h1');
   assert.ok(!heads().some((h) => h.includes('Trip')), heads().join('\n'));
   held.groups = [group(), trip];
   await at.focused();
@@ -1186,7 +1204,7 @@ test('ten screen ticks never read asking again, each read out or landed', async 
 // draw nothing and send from an effect, rendered by Preact for real into a
 // parent of their own; the shelf, ui/shelf.js `drawn` over a SHELF kept
 // here as `Shelf` keeps its own (ui/shelf.js:201-210), its `bring` the
-// law's, as dial.js `through` would answer it; and "What acts as you" and
+// law's, as dial.js `through` would answer it; and "What can act for you" and
 // a Copy, which no law here reads.
 const PHONE = ['enter', 'computer', 'join', 'ask', 'index', 'door', 'shelf'];
 const parts = (await import('../../page/page.js?v=__VERSION__')).compose(
@@ -1297,10 +1315,7 @@ function phone(state, answers = {}) {
     undrawn?.();
     undrawn = null;
     return tree(
-      parts.places.map(
-        (Place) =>
-          html`<${Place} s=${page.get()} send=${page.dispatch} acts=${parts.acts(page.get())} />`,
-      ),
+      parts.places.map((Place) => html`<${Place} s=${page.get()} send=${page.dispatch} />`),
       hooked,
     );
   };
@@ -1553,7 +1568,7 @@ const bringing = async (holds = {}) => {
 
 // pages::index::a_bring_is_in_the_phone_s_index_with_no_reload: bo ticks
 // Money and brings it; the shelf's `after` has the page read the group
-// again (`reread`, shelf.js), and #lent lists Money, drawn again in place.
+// again (`reread`, shelf.js), and #lent > ul > lists Money, drawn again in place.
 test('a bring is in the phone’s index, read again by the page', async () => {
   const { at } = await bringing();
   assert.deepEqual(rows(at.draw()), []);

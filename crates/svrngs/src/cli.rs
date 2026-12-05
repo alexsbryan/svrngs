@@ -2176,7 +2176,7 @@ impl std::fmt::Display for Said {
                 _ => writeln!(f, "{group} cannot be changed on this computer (RUST_LOG=debug says why)"),
             },
             Said::Room(on) => {
-                writeln!(f, "Whenever svrngs runs here, anyone on this computer's WiFi can open these as you; nobody off it can. Each stays on the WiFi where you turned it on, until you close it to this WiFi on your home page.")?;
+                writeln!(f, "Whenever svrngs runs here, these are exposed to this computer's WiFi: anyone on it can open them as you; nobody off it can. Each stays on the WiFi where you exposed it, until you close it on your home page.")?;
                 for l in on {
                     let whose = l.person.as_ref().map_or(String::new(), |p| format!("{p}'s "));
                     writeln!(f, "{whose}{}: {}", l.name, l.said)?;
@@ -2402,7 +2402,7 @@ async fn keep(here: &impl Here, port: &str, args: &[String]) -> Result<String, R
     Ok(format!("{said}\n{approved}"))
 }
 const UNLENT: &str =
-    "Lend it first on your home page (`svrngs open`), under Already running here, then run this again.";
+    "Lend it first on your home page (`svrngs open`), with Lend an app, then run this again.";
 
 /// What answers on a port, as its lender is told it: each program in its
 /// folder, or the account another's runs as, "and" between them. An
