@@ -3,6 +3,8 @@
 //! program of images kept, answering, stopped and removed through the plan,
 //! as the loop does it. Run by name by check.sh's `mac images`, never in
 //! the tests step: it makes a launch agent of its own label and a container.
+//! Beside it, run in the tests step, what a stand-in `podman` that runs as
+//! root leaves running: nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -118,4 +120,33 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
         .run(&["ps", "--all", "--quiet", "--filter", &label])
         .unwrap();
     assert_eq!(left.trim(), "", "its container is gone");
+}
+
+/// **Podman's machine as root runs no program of images**: a stand-in
+/// `podman` that answers, its machine remote and not rootless (`true
+/// false`), leaves every program of images waiting, saying how to make it
+/// rootless (svrngs-keeper's `runtime::rootless`); rootless (`true true`),
+/// they run. Planted, watched failing: `containers` not asking
+/// `rootless` (the rootful machine taken).
+#[test]
+fn podman_s_machine_as_root_runs_no_program_of_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut os = Launchd::here().unwrap();
+    for (rootless, runs) in [("false", false), ("true", true)] {
+        let podman = dir.path().join(format!("podman-{rootless}"));
+        let answers = format!("#!/bin/sh\ncase \"$*\" in\n  *Rootless*) echo 'true {rootless}' ;;\n  *) echo arm64 ;;\nesac\n");
+        std::fs::write(&podman, answers).unwrap();
+        let made = std::process::Command::new("chmod")
+            .arg("755")
+            .arg(&podman)
+            .status();
+        assert!(made.unwrap().success());
+        os.podman = Some(podman.to_string_lossy().into_owned());
+        let said = os.containers();
+        assert_eq!(said.is_ok(), runs, "{rootless}: {said:?}");
+        if !runs {
+            let words = "podman machine set --rootful=false";
+            assert!(said.unwrap_err().contains(words), "{rootless}");
+        }
+    }
 }
