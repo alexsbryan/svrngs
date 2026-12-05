@@ -754,9 +754,12 @@ pub struct Offered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
     /// The release of svrngs its lender's computer runs, as `svrngs
-    /// version` says it; absent from an svrngs from before this.
+    /// version` says it; absent from an svrngs from before this. Never
+    /// `version`: a member's [`crate::node::Lending`] flattens this beside
+    /// its own `version`, the protocol a page dials by, and two keys of one
+    /// name in one object leave a page reading the last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub release: Option<String>,
     /// What answers on its port now, as its lender approves it
     /// (SHARE_BINDING §5.4): in its lender's own list alone, never a
     /// member's; absent where it isn't read, and where it couldn't be

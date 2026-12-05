@@ -893,7 +893,7 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
 /// approves again. A lend from V1.12.2, its program kept as then, is held
 /// until she approves, in words that say so, and nothing is recorded from
 /// its traffic. A member's listing says why a lend is held, when ada's
-/// door first judged it so, and ada's release (`closed`, `version`), and nothing only its lender reads:
+/// door first judged it so, and ada's release (`closed`, `release`), and nothing only its lender reads:
 /// what answers, its token, keys, holds. Planted, each watched failing: the
 /// held connection carried anyway (200, the service asked); the old
 /// `Record` arm put back (the V1.12.2 lend carried, and its approval
@@ -993,10 +993,10 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
             .is_some_and(|s| s > 0),
         "{old:#}"
     );
-    assert_eq!(old["version"], svrngs_node::api::build());
+    assert_eq!(old["release"], svrngs_node::api::build());
     assert_eq!(
-        (shelf.get("closed"), &shelf["version"]),
-        (None, &old["version"])
+        (shelf.get("closed"), &shelf["release"]),
+        (None, &old["release"])
     );
     for lenders in [
         "held", "answers", "unread", "token", "trusts", "mine", "holds",

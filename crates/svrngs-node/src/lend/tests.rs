@@ -517,7 +517,7 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         answering: None,
         held: None,
         closed: None,
-        version: None,
+        release: None,
         answers: None,
         unread: None,
     };
@@ -533,6 +533,27 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     );
     assert!(offered(Some(vec!["house".into()]), Some("house")).listed(house));
     assert!(!offered(Some(vec!["house".into()]), Some("house")).listed(|g| g == "trip"));
+    // A member's lend flattens the lend beside its own `version`, the
+    // protocol a page dials by: no field of the lend may share a name with
+    // it, or a page reads the last of two (web/page/hand.js `raw`) and an
+    // svrngs refuses the whole list as a duplicate field. Planted, watched
+    // failing: the lender's release named `version`.
+    let mut lend = offered(Some(vec!["house".into()]), None);
+    lend.release = Some("1.18.0".into());
+    let lending = crate::node::Lending {
+        person: crate::Person::parse("ada").unwrap(),
+        key: "k".into(),
+        relay: None,
+        version: 6,
+        offered: lend,
+    };
+    let said = serde_json::to_string(&lending).unwrap();
+    assert_eq!(said.matches("\"version\"").count(), 1, "{said}");
+    let read: crate::node::Lending = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        (read.version, read.offered.release.as_deref()),
+        (6, Some("1.18.0"))
+    );
     // Listed, it tells only the groups the asker shares, never the rest of
     // its audience. Planted: the whole selection disclosed.
     let mut both = offered(Some(vec!["house".into(), "trip".into()]), None);

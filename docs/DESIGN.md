@@ -1218,7 +1218,7 @@ asked (`closed`, `{"held": "unapproved", "first_judged": <unix>}`, absent
 while it opens;
 a field of its own, as an svrngs before V1.14.0 fails a whole list on a
 `held` it doesn't know), the release its lender's computer runs
-(`version`), and its `origin`,
+(`release`; never `version`, the protocol a page dials by, beside it), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
 (`crates/svrngs-node/src/surface.rs`). `GET

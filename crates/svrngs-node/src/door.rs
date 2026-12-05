@@ -814,7 +814,7 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             answering,
             held: held.filter(|_| lender),
             closed,
-            version: Some(crate::api::build()),
+            release: Some(crate::api::build()),
             answers,
             unread,
             token,
