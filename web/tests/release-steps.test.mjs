@@ -8,9 +8,9 @@
 //
 // Each test makes a repository of its own, svrngs's files release.sh reads
 // and two build scripts that say whose they are, with an origin of its own.
-// lockf, npm, curl (a relay answering), vercel and gh are stand-ins on PATH
-// that keep what they were asked, so nothing is built, locked, published or
-// asked of the internet. gpg is real, its home an empty folder, so no key
+// lockf, npm, cargo, curl (a relay answering), vercel and gh are stand-ins
+// on PATH that keep what they were asked, so nothing is built, locked,
+// fetched, published or asked of the internet. gpg is real, its home an empty folder, so no key
 // this computer keeps can sign; the signing test makes a throwaway key
 // there. The signed site is v1.11.2's own sums and signature
 // (crates/svrngs-node/tests/fixtures/).
@@ -21,6 +21,7 @@
 // Planted, each watched failing: the default commit taken as HEAD, or as the
 // last to change Cargo.toml; the build scripts run from the checkout, not
 // the release tree; the build run without the gate lock; target/debug kept;
+// cr-sqlite's crates not fetched before the size budget's list;
 // a commit with no whole check from macOS and Linux built, or one with a
 // failed step, or a step neither could judge;
 // the tree's own changes not refused; state that is missing not refused; a
@@ -64,6 +65,7 @@ const RELEASES =
 const STANDS_IN = {
   lockf: 'shift 2\nexec "$@"',
   npm: '',
+  cargo: '',
   curl: '',
   // Each argument apart, since the notes are lines of their own.
   gh: 'printf "%s\\0" "$@" >"$0.args"',
@@ -197,6 +199,10 @@ test('build builds the commit that set the version, by its own scripts, in the k
   assert.equal(readFileSync(join(f.work, 'apps/example/app.js'), 'utf8'), 'an example\n');
   assert.equal(f.git('-C', f.work, 'status', '--porcelain'), '');
   assert.deepEqual(built.asked('npm'), ['npm ci --prefix web']);
+  // cr-sqlite's crates, which the size budget's check of what ships builds.
+  assert.deepEqual(built.asked('cargo'), [
+    'cargo fetch --quiet --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml',
+  ]);
   assert.equal(built.asked('lockf').length, 1);
   assert.match(built.asked('lockf')[0], /^lockf -k \/tmp\/svrngs-gate\.lock bash -c /);
 
