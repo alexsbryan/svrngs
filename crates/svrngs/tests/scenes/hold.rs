@@ -434,7 +434,9 @@ async fn lends(c: &mut Cast) {
     )
     .await;
     c.link = link_for(&text(&done), FILM);
-    eprintln!("B1: Lin lends {LEND} to {HOUSE} and to {FILM} by a link; I’m using it shows on its line");
+    eprintln!(
+        "B1: Lin lends {LEND} to {HOUSE} and to {FILM} by a link; I’m using it shows on its line"
+    );
 
     let kept = format!("{LEND}, lent to “{FILM}” by “{LIBRARY}”. Open it below.");
     steps(
