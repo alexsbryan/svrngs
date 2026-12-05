@@ -240,11 +240,18 @@ export const IGNORING = ['--ignore-certificate-errors'];
 // leaves errno at EINTR, and WebRTC's number parser, reading errno, then
 // refused a valid ICE candidate and WebKit aborted, "Page crashed" on a
 // lent page (iroh's wasm beside shim.js's RTCPeerConnection) one whole
-// check in a few. Anything else starts as Playwright starts it.
+// check in a few. Its process log is on (WEBKIT_DEBUG=Process), so a
+// process of it that ends while it goes on is said (browsers.mjs `ended`).
+// Anything else starts as Playwright starts it.
 export function starting(type) {
   if (type.name() === 'webkit' && process.platform === 'linux')
     return {
-      env: { ...process.env, WPE_SHELL_DISABLE_MEDIA_DISK_CACHE: '1', JSC_useConcurrentJIT: '0' },
+      env: {
+        ...process.env,
+        WPE_SHELL_DISABLE_MEDIA_DISK_CACHE: '1',
+        JSC_useConcurrentJIT: '0',
+        WEBKIT_DEBUG: 'Process',
+      },
     };
   if (type.name() !== 'webkit' || process.platform !== 'darwin') return {};
   return {
