@@ -1798,11 +1798,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # 41,516); the next slice deletes Give's daemon loop and brings the count
 # back under main's cap before this branch merges. Give's fold took the
 # rules from fix/give-restart-share (the fold's own commits, cherry-picked
-# whole): 40,219 -> 40,198, the cap lowered to one past.
+# whole): 40,219 -> 40,198, the cap lowered to one past. Then Give's plan
+# moved beside its fold (fold/src/plan.rs), for the keeper program and the
+# node alike: 40,198 -> 40,205, cap one past, the same raise.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40199,
+    ".": 40206,
 
     "js": 9637,
 

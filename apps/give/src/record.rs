@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub use give_fold::plan::Heard;
 use serde_json::{Value, json};
 
 /// Give's part of the record, and of what a carried app called `give` reads.
@@ -52,41 +53,23 @@ pub struct Group {
     pub heard: Heard,
 }
 
-/// Whether the svrngs here has heard from its groups since it came up, as
-/// `/v1/groups` says it (`answered`): `null` until its first round over
-/// their records has ended, then how many exchanges a member answered
-/// since. Until then the record here is as this computer last had it, which
-/// may be from before it was away; once a round has ended, it holds what
-/// every computer that answered held, or nobody was there to ask. A closed
-/// set, read once ([`Heard::said`]); keep.rs `plan` is the one place that
-/// acts on it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Heard {
-    /// `null`: no round has ended since svrngs came up.
-    NotYet,
-    /// A round ended, and members answered this many exchanges since.
-    From(NonZeroU64),
-    /// `0`: a round ended and none answered. This computer is alone in its
-    /// groups, or reaches nobody in them now.
-    FromNone,
-}
-
-impl Heard {
-    /// What `said`, `/v1/groups`'s `answered`, says. None, where svrngs says
-    /// nothing of it, is a svrngs from before it did, never read as heard;
-    /// what is neither `null` nor a count is unreadable.
-    fn said(said: Option<&Value>) -> Result<Heard, RecordError> {
-        let count = match said {
-            None => return Err(RecordError::Behind),
-            Some(Value::Null) => return Ok(Heard::NotYet),
-            Some(count) => count,
-        };
-        let answered = count.as_u64().ok_or_else(|| RecordError::Unreadable {
-            route: "/v1/groups".into(),
-            why: format!("answered is {count}, neither null nor a count"),
-        })?;
-        Ok(NonZeroU64::new(answered).map_or(Heard::FromNone, Heard::From))
-    }
+/// Whether the svrngs here has heard from its groups since it came up
+/// ([`Heard`]), as `/v1/groups` says it (`answered`): `null` until its
+/// first round over their records has ended, then how many exchanges a
+/// member answered since. None, where svrngs says nothing of it, is a
+/// svrngs from before it did, never read as heard; what is neither `null`
+/// nor a count is unreadable.
+fn heard(said: Option<&Value>) -> Result<Heard, RecordError> {
+    let count = match said {
+        None => return Err(RecordError::Behind),
+        Some(Value::Null) => return Ok(Heard::NotYet),
+        Some(count) => count,
+    };
+    let answered = count.as_u64().ok_or_else(|| RecordError::Unreadable {
+        route: "/v1/groups".into(),
+        why: format!("answered is {count}, neither null nor a count"),
+    })?;
+    Ok(NonZeroU64::new(answered).map_or(Heard::FromNone, Heard::From))
 }
 
 /// This computer's key, and the groups it holds.
@@ -389,7 +372,7 @@ impl Record {
         };
         let key = read["key"].as_str().ok_or_else(|| unreadable("no key"))?.to_string();
         let held = (read["groups"].as_array()).ok_or_else(|| unreadable("no groups"))?;
-        let heard = Heard::said(read.get("answered"))?;
+        let heard = heard(read.get("answered"))?;
         tracing::debug!(
             ?heard,
             "record: whether svrngs has heard from its groups since it came up"

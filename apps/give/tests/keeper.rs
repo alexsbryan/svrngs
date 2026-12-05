@@ -9,7 +9,7 @@
 //! test sets, over what answers as podman, svrngs's command and its record
 //! do (tests/fake): nothing runs, listens or waits, and a crash is the
 //! keeper dropped and another started over the same files. What `plan`
-//! decides is tests/plan.rs's; here is what the keeper does with it: the
+//! decides is fold/tests/plan.rs's; here is what the keeper does with it: the
 //! copies it writes and says, what it lends and stops, and the state it
 //! keeps. That podman answers as the fake does is tests/check.rs's one
 //! podman test; that give keeps an app in real podman, beside a real
@@ -698,7 +698,7 @@ fn the_keeper_gone_then_back() {
 /// Bo's: Cy's unlends what its svrngs kept lent and copies the state it
 /// had, with not one start more in it. Then a computer that reaches nobody
 /// in its group: its round ended with no answer, and it starts what the
-/// record it has names it for. Planted, watched failing: keep.rs `plan`
+/// record it has names it for. Planted, watched failing: fold/src/plan.rs `plan`
 /// starting in a group not heard from (`unheard` made `false`), "nothing
 /// is started on the record it had".
 #[test]

@@ -222,7 +222,7 @@ pub(crate) async fn give_at(who: &Person, group: &str) -> String {
 
 scene!(
     /// Planted, watched failing: the program lends what the record names
-    /// another computer for (apps/give/src/keep.rs `plan`, its `k.keeper
+    /// another computer for (apps/give/fold/src/plan.rs `plan`, its `k.keeper
     /// == me` dropped), and Bo's computer, which keeps nothing, lends the
     /// stand-in too.
     give

@@ -1,13 +1,12 @@
 //! What the keeper program does each round, decided apart from doing it
-//! (keep.rs `plan`): pure over the groups' folds and what runs here, so
+//! (plan.rs `plan`): pure over the groups' folds and what runs here, so
 //! each choice is tested without podman or svrngs.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use give::keep::{EARLY, EVERY, Held, RETRY, Running, Step, plan, resay};
-use give::record::Heard;
 use give_fold::fold;
+use give_fold::plan::{EARLY, EVERY, Heard, Held, RETRY, Running, Step, plan, resay};
 use serde_json::{Value, json};
 
 fn op(id: &str, actor: &str, payload: Value) -> Value {
@@ -602,7 +601,7 @@ fn what_a_computer_cannot_run_is_said_again_only_when_it_changes() {
 fn a_ready_from_a_program_before_stops_is_said_again_saying_it_stops() {
     let old = [json!({ "actor": "a1", "payload": { "kind": "ready", "cannot": {} } })];
     assert!(resay(&old, "a1", &json!({})), "a ready from before stops is said again");
-    let now = [json!({ "actor": "a1", "payload": give::keep::readiness(json!({})) })];
+    let now = [json!({ "actor": "a1", "payload": give_fold::plan::readiness(json!({})) })];
     assert!(!resay(&now, "a1", &json!({})), "and once said, not again");
     assert_eq!(now[0]["payload"]["stops"], json!(true));
 }
@@ -616,7 +615,7 @@ fn a_ready_from_a_program_before_stops_is_said_again_saying_it_stops() {
 fn a_ready_from_a_program_before_its_rules_is_said_again_saying_them() {
     let old = [json!({ "actor": "a1", "payload": { "kind": "ready", "cannot": {}, "stops": true } })];
     assert!(resay(&old, "a1", &json!({})), "a ready from before rules is said again");
-    let now = [json!({ "actor": "a1", "payload": give::keep::readiness(json!({})) })];
+    let now = [json!({ "actor": "a1", "payload": give_fold::plan::readiness(json!({})) })];
     assert!(!resay(&now, "a1", &json!({})), "and once said, not again");
     assert_eq!(now[0]["payload"]["rules"], json!(give_fold::RULES));
 }
