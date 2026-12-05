@@ -198,17 +198,13 @@ pub async fn apply_at(
         let why = format!("the release could not unpack {PROGRAM}");
         return Err(UpdateError::Refused(why));
     }
+    let file = temp.path().join(PROGRAM);
+    let read = fs::symlink_metadata(&file).map_err(refused("the new release cannot be read"))?;
+    if !read.is_file() {
+        let why = format!("the new {PROGRAM} is not a regular file");
+        return Err(UpdateError::Refused(why));
+    }
     {
-        let name = PROGRAM;
-        let file = temp.path().join(name);
-        if !fs::symlink_metadata(&file)
-            .map_err(refused("the new release cannot be read"))?
-            .is_file()
-        {
-            return Err(UpdateError::Refused(format!(
-                "the new {name} is not a regular file"
-            )));
-        }
         #[cfg(unix)]
         let runnable =
             fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755));
@@ -237,7 +233,7 @@ pub async fn apply_at(
         tracing::warn!(target: "update", back = back.is_ok(), "update: the new svrngs did not go in, so this one was put back");
     }
     placed.map_err(refused(
-        "the new svrngs cannot replace this one; run the verified installer to repair the pair",
+        "the new svrngs cannot replace this one; run the verified installer to repair it",
     ))?;
     // Keep the hash of the release now in place, and when its signature was
     // made, the floor the next is held to. A failure here is said and not

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai shared/crates/host-kit/src/service.rs@8ed8d99b0
-//! The per-user systemd unit writer: what a program's binary does to have the
-//! OS start it at boot (FIVE_PROGRAMS §2c, §12 3a rung 4). Moved from
-//! sovereign-service, whose svrn unit is its first caller; `svrn mesh up`'s
-//! cw-rails unit is its second (pb-mesh-exit-transport). The caller supplies
-//! the unit's name, path and text, and the words its warnings speak in, so
-//! the kit names no program.
+//! A person's own systemd user manager, as svrngs and Give ask it: a
+//! `systemctl --user` verb or `show`, and whether the account lingers
+//! (FIVE_PROGRAMS §2c). Its unit-writing verbs went with Keeper's program;
+//! svrngs's controller writes and drives units itself (svrngs-node
+//! keep/systemd.rs).
 //!
 //! A user unit lives inside `user@<uid>.service`, and systemd stops that
 //! manager when the user's last session ends. So `WantedBy=default.target`
@@ -20,58 +19,27 @@
 //! The argv deciders and output parses are pure and compiled on every
 //! platform, so a string is checkable from whatever host the suite runs on.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-/// The two programs a user-unit install drives, and the one that reads the
-/// journal the user manager writes. [`Self::system`] is the host's; a test
-/// points each at a stand-in.
+/// The two programs a user-unit install drives. [`Self::system`] is the
+/// host's; a test points each at a stand-in.
 #[derive(Debug, Clone)]
 pub struct SystemdUser {
     systemctl: PathBuf,
     loginctl: PathBuf,
-    journalctl: PathBuf,
-}
-
-/// How many of the journal's last entries about a unit [`SystemdUser::results`]
-/// reads. Only some hold a result, and the one wanted is among the newest:
-/// on Fedora (systemd 262, 2026-12-03) the last 40 about a unit stopped
-/// four times for memory and then left stopped held all five results.
-pub const JOURNAL_LAST: u32 = 40;
-
-/// Whose journal entries say why a unit stopped: the user manager's own.
-const JOURNAL_BY: &str = "_SYSTEMD_USER_UNIT=init.scope";
-
-/// Whether the unit is started at boot, per `systemctl --user is-enabled`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UnitState {
-    /// `enabled` (or `enabled-runtime`, `linked`, `alias`): the manager
-    /// starts it.
-    Enabled,
-    /// A unit file the manager knows and will not start at boot, with the
-    /// state it named (`disabled`, `masked`, `static`, …).
-    Disabled(String),
-    /// No unit file by this name.
-    NotInstalled,
-    /// The probe did not run or answered nothing readable; the text says why.
-    Unknown(String),
 }
 
 impl SystemdUser {
-    /// The host's `systemctl`, `loginctl` and `journalctl`, resolved on `PATH`.
+    /// The host's `systemctl` and `loginctl`, resolved on `PATH`.
     pub fn system() -> Self {
-        Self::at("systemctl", "loginctl", "journalctl")
+        Self::at("systemctl", "loginctl")
     }
 
     /// Named programs, for a test's stand-ins.
-    pub fn at(
-        systemctl: impl Into<PathBuf>,
-        loginctl: impl Into<PathBuf>,
-        journalctl: impl Into<PathBuf>,
-    ) -> Self {
+    pub fn at(systemctl: impl Into<PathBuf>, loginctl: impl Into<PathBuf>) -> Self {
         Self {
             systemctl: systemctl.into(),
             loginctl: loginctl.into(),
-            journalctl: journalctl.into(),
         }
     }
 
@@ -80,49 +48,6 @@ impl SystemdUser {
             .args(args)
             .output()
             .map_err(|e| format!("systemctl {}: {e}", args.join(" ")))
-    }
-
-    /// Reload the user manager for the unit `name`, written at `path`,
-    /// and enable it (and start it now when `start_now`). The file is
-    /// its caller's to write, with its seal, before this (kept.rs
-    /// `sealed`). Linger is the caller's to ask for too
-    /// ([`Self::ensure_linger`]): it changes the whole account, so the
-    /// keeper asks first (kept.rs `boot`).
-    pub fn enable(&self, name: &str, path: &Path, start_now: bool) -> Result<(), String> {
-        let out = self.systemctl(&["--user", "daemon-reload"])?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("systemctl daemon-reload failed: {}", stderr.trim()));
-        }
-        self.owns(name, path)?;
-        let out = self.systemctl(&enable_argv(name, start_now))?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let verb = if start_now { "enable --now" } else { "enable" };
-            return Err(format!("systemctl {verb} failed: {}", stderr.trim()));
-        }
-        Ok(())
-    }
-
-    /// Disable, stop and remove the unit. Idempotent: no file is `Ok`.
-    pub fn uninstall(&self, name: &str, path: &Path) -> Result<(), String> {
-        if !path.exists() {
-            return Ok(());
-        }
-        self.ctl(&["--user", "disable", "--now", name])?;
-        std::fs::remove_file(path).map_err(|e| format!("remove {}: {e}", path.display()))?;
-        self.ctl(&["--user", "daemon-reload"])
-    }
-
-    /// Whether the manager starts `name` at boot.
-    pub fn state(&self, name: &str) -> UnitState {
-        match self.systemctl(&["--user", "is-enabled", name]) {
-            Ok(out) => parse_is_enabled(
-                &String::from_utf8_lossy(&out.stdout),
-                &String::from_utf8_lossy(&out.stderr),
-            ),
-            Err(e) => UnitState::Unknown(e),
-        }
     }
 
     /// `systemctl --user <verb> <name>`, and what it said if it failed:
@@ -147,75 +72,6 @@ impl SystemdUser {
             return Err(format!("systemctl --user show {name} failed: {}", stderr.trim()));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    }
-
-    /// `systemctl --user show <name> -P <property>`: that one property's
-    /// value alone, as it printed it, less the space around it.
-    pub fn value(&self, name: &str, property: &str) -> Result<String, String> {
-        let out = self.systemctl(&["--user", "show", name, "-P", property])?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("systemctl --user show {name} -P {property} failed: {}", stderr.trim()));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    }
-
-    /// The results the user manager's journal keeps of `unit`'s stops,
-    /// oldest first, from the last [`JOURNAL_LAST`] entries about it and,
-    /// with `since` (`YYYY-MM-DD HH:MM:SS`, this computer's time), none
-    /// from before then: `journalctl --user _SYSTEMD_USER_UNIT=init.scope
-    /// USER_UNIT=<unit> -o json --output-fields=UNIT_RESULT -n <n>
-    /// [--since <since>]`. An entry is found by its fields and read as
-    /// JSON, never by a message's words, which change with systemd's
-    /// version and its person's language. Only the user manager's own
-    /// entries are read: `_SYSTEMD_USER_UNIT` is set by the journal, not
-    /// by who writes, and the manager's is `init.scope` (Fedora,
-    /// 2026-12-03: `"_PID":"1765" "_COMM":"systemd"
-    /// "_SYSTEMD_USER_UNIT":"init.scope"`, the user manager's pid). A
-    /// unit's `Result` holds only its last result, and a unit left stopped
-    /// after its restarts says `start-limit-hit` there; the journal keeps
-    /// each one. Fedora, 2026-12-03 (systemd 262), a program held to 64m
-    /// and stopped four times for memory:
-    ///
-    ///   "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"oom-kill" "UNIT_RESULT":"start-limit-hit"
-    ///
-    /// `Err` is a journal that could not be read, with why; no entry with
-    /// a result is `Ok` and empty. Neither is ever a result.
-    pub fn results(&self, unit: &str, since: Option<&str>) -> Result<Vec<String>, String> {
-        let (of, last) = (format!("USER_UNIT={unit}"), JOURNAL_LAST.to_string());
-        let mut args = vec!["--user", JOURNAL_BY, &of, "-o", "json", "--output-fields=UNIT_RESULT", "-n", &last];
-        if let Some(since) = since {
-            args.extend(["--since", since]);
-        }
-        let out = std::process::Command::new(&self.journalctl)
-            .args(&args)
-            .output()
-            .map_err(|e| format!("journalctl {}: {e}", args.join(" ")))?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("journalctl {} failed: {}", args.join(" "), stderr.trim()));
-        }
-        Ok(unit_results(&String::from_utf8_lossy(&out.stdout)))
-    }
-
-    /// The user manager must be using this fragment without app overrides.
-    pub(crate) fn owns(&self, unit: &str, path: &Path) -> Result<String, String> {
-        let shown = self.show(unit, &["LoadState", "FragmentPath", "DropInPaths", "NeedDaemonReload", "ActiveState"])?;
-        let field = |key| shown.lines().filter_map(|line| line.split_once('=')).find_map(|(k, v)| (k == key).then_some(v));
-        let matches = || {
-            let actual = Path::new(field("FragmentPath")?).canonicalize().ok()?;
-            Some(actual == path.canonicalize().ok()?)
-        };
-        let drop_ins = field("DropInPaths").unwrap_or_default();
-        let ours = field("LoadState") == Some("loaded")
-            && field("NeedDaemonReload") == Some("no")
-            && drop_ins.split_whitespace().all(stock_timeout)
-            && matches() == Some(true);
-        tracing::debug!(unit, ours, fragment = field("FragmentPath"), drop_ins, "systemd: judged the loaded setup before a lifecycle change");
-        if !ours {
-            return Err(format!("{unit} is not loaded from the saved setup without overrides; nothing started or stopped"));
-        }
-        Ok(field("ActiveState").unwrap_or_default().into())
     }
 
     /// Whether this user's manager outlives their sessions, so what it
@@ -283,59 +139,6 @@ impl SystemdUser {
                 linger_refusal_warning(prefix, what, &user, &format!("spawn loginctl: {e}"))
             ),
         }
-    }
-}
-
-fn stock_timeout(file: &str) -> bool {
-    // Fedora's systemd package applies this stop-timeout default to all
-    // user services. It has no say over the command or its environment.
-    file == "/usr/lib/systemd/user/service.d/10-timeout-abort.conf"
-        && std::fs::symlink_metadata(file).is_ok_and(|m| m.is_file())
-        && std::fs::read_to_string(file).is_ok_and(|text| {
-            text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
-                .eq(["[Service]", "TimeoutStopFailureMode=abort"])
-        })
-}
-
-/// Each `UNIT_RESULT` in `journalctl -o json` output, a JSON object a line,
-/// in the order given. A line that is no object, or an entry without the
-/// field as one string, holds no result and is passed over: the journal
-/// prints entries about a unit that are no stop, and a line of its own
-/// when it has none.
-pub fn unit_results(journal: &str) -> Vec<String> {
-    journal
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter_map(|entry| entry.get("UNIT_RESULT")?.as_str().map(str::to_owned))
-        .collect()
-}
-
-/// `systemctl --user enable [--now] <name>`.
-pub fn enable_argv(name: &str, start_now: bool) -> Vec<&str> {
-    let mut argv = vec!["--user", "enable"];
-    if start_now {
-        argv.push("--now");
-    }
-    argv.push(name);
-    argv
-}
-
-/// Read `systemctl --user is-enabled` output. The state word is the first
-/// line of stdout; a unit file systemd cannot find prints `not-found` on
-/// newer versions and names the missing file on stderr on older ones.
-pub fn parse_is_enabled(stdout: &str, stderr: &str) -> UnitState {
-    let word = stdout.lines().next().unwrap_or("").trim();
-    match word {
-        "enabled" | "enabled-runtime" | "linked" | "linked-runtime" | "alias" => UnitState::Enabled,
-        "not-found" => UnitState::NotInstalled,
-        "" if stderr.contains("No such file") || stderr.contains("not found") => {
-            UnitState::NotInstalled
-        }
-        "" => UnitState::Unknown(format!(
-            "is-enabled answered nothing on stdout: {}",
-            stderr.trim()
-        )),
-        other => UnitState::Disabled(other.to_string()),
     }
 }
 

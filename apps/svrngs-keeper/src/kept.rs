@@ -9,26 +9,20 @@ use std::path::{Path, PathBuf};
 
 use crate::card::Refused;
 use crate::rules::{Refusal, Rules};
-use crate::runtime::{Name, RunError};
+use crate::runtime::Name;
 use crate::systemd::SystemdUser;
-use crate::unit::{SLICE, SLICE_FILE, SLICE_WEIGHT, unit_name};
+use crate::unit::{SLICE, SLICE_FILE, SLICE_WEIGHT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeptError {
     #[error("{0}")]
     Card(#[from] Refused),
-    #[error(
-        "{0} runs services from images, and svrngs-keeper keeps only a native card today (x-svrngs.native); give runs a card of images"
-    )]
-    NotNative(String),
-    #[error("{0}; name it with --name")]
-    Name(#[from] RunError),
-    #[error("svrngs-keeper keeps no card named {0} here (svrngs-keeper list shows them)")]
-    NotKept(String),
     #[error("{path}: {why}")]
     File { path: PathBuf, why: String },
     #[error("{0}")]
     Systemd(String),
+    #[error("{0}")]
+    Rule(#[from] Refusal),
     /// The slice does not have its weight, by systemd's own answer after a
     /// reload: what is started in it would not step back, so nothing is.
     #[error(
@@ -38,30 +32,14 @@ pub enum KeptError {
         weight = SLICE_WEIGHT
     )]
     Slice { said: String },
-    #[error("{0}")]
-    Rule(#[from] Refusal),
     /// A rules file that is there and not read is never the defaults.
     #[error(
         "{path} holds {name}'s rules and could not be read ({why}), so nothing was started or changed: \
          rules are never guessed. Put the file right, or delete it to go back to the defaults."
     )]
     Rules { name: String, path: PathBuf, why: String },
-    #[error(
-        "svrngs-keeper keeps no program named {0} here, and Podman runs no app under that name, so there are no \
-         rules to read or set. svrngs-keeper list shows what is kept; an app given to a group can have rules \
-         once it has started."
-    )]
-    Unknown(String),
-    #[error(
-        "svrngs-keeper keeps no program named {name} here, and Podman could not be asked whether it runs an app \
-         under that name ({why}), so nothing was read or set."
-    )]
-    Unasked { name: String, why: String },
     #[error("HOME is not set, so Keeper's folders are not known")]
     NoHome,
-    #[cfg(target_os = "macos")]
-    #[error("{0}")]
-    Manager(String),
 }
 
 fn file(path: &Path) -> impl FnOnce(std::io::Error) -> KeptError + '_ {
@@ -128,10 +106,6 @@ impl Places {
     pub fn rules_path(&self, name: &Name) -> PathBuf {
         self.card_dir(name).join(RULES)
     }
-
-    pub fn unit_path(&self, name: &Name) -> PathBuf {
-        self.units.join(unit_name(name))
-    }
 }
 
 /// Write `bytes` at `path` for its owner alone, whole or not at all: they
@@ -174,17 +148,8 @@ pub fn private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
-/// Make `dir` and any folder above it that is missing 0700, and `dir`
-/// itself so if it was there already: a folder of Keeper's own.
-#[cfg(unix)]
-pub fn private_dir(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-}
-
 /// Keeper keeps nothing on Windows yet (issue #6): no file is written there
-/// for its owner alone until it is, so [`private`] and [`private_dir`] refuse.
+/// for its owner alone until it is, so [`private`] refuses.
 #[cfg(not(unix))]
 fn not_here() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::Unsupported, "Keeper keeps nothing on Windows yet")
@@ -192,11 +157,6 @@ fn not_here() -> std::io::Error {
 
 #[cfg(not(unix))]
 pub fn private(_path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
-    Err(not_here())
-}
-
-#[cfg(not(unix))]
-pub fn private_dir(_dir: &Path) -> std::io::Result<()> {
     Err(not_here())
 }
 
@@ -208,11 +168,6 @@ const RULES: &str = "rules.json";
 /// ([`saved_unit`]), a line each. One name, but while the unit is being
 /// changed ([`sealed`]).
 pub const SEAL: &str = "unit.hash";
-
-/// The name a seal gives a unit's text: its hash.
-pub fn sealed_as(text: &str) -> String {
-    blake3::hash(text.as_bytes()).to_hex().to_string()
-}
 
 /// The file of the slice every kept unit names, as Keeper writes it, before
 /// anything is started in it: one gone or changed is written again. With

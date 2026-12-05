@@ -157,12 +157,6 @@ pub fn ruled(unit: &str, rules: &Rules) -> Option<String> {
     Some(held(above, below, rules))
 }
 
-/// Whether `unit` is a card of images' or a program run directly
-/// ([`under`]); none where it is laid out as neither.
-pub fn runs(unit: &str) -> Option<Under> {
-    Some(under(unit.split_once(SERVICE)?.1))
-}
-
 /// The weight [`SLICE`] has on the processor and the disk: 1, the least
 /// systemd gives. One home: [`SLICE_FILE`] is built from it, and it is the
 /// answer systemd is asked for before anything starts in the slice

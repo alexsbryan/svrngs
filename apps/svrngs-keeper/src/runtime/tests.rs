@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
-use super::{Agreed, App, Name, OWNER, Outside, RunError};
+use super::{Agreed, App, Name, Outside, RunError};
 use crate::card::Card;
 use crate::kept::Places;
 use crate::podman::{Podman, Runs};
@@ -71,7 +71,7 @@ fn account(home: &Path) -> (SystemdUser, Places) {
         data: home.join("data"),
         units: home.join("units"),
     };
-    (SystemdUser::at(systemctl, "true", "true"), places)
+    (SystemdUser::at(systemctl, "true"), places)
 }
 
 /// Everything a start of `card` as `recipes` tells Podman on the computer
@@ -110,16 +110,12 @@ fn ruled(home: &Path, rules: &str) {
     std::fs::write(dir.join("rules.json"), rules).unwrap();
 }
 
-/// Give's start and the author's check's, and a kept card's.
+/// Give's start and the author's check's.
 fn given(app: &App) {
     app.start(8101, &Agreed::to(&[])).unwrap()
 }
 
-fn kept(app: &App) {
-    drop(app.start_owned(8101, "its-owner").unwrap())
-}
-
-/// Whatever starts a pod, Give for a group as much as a kept card: where
+/// Whatever starts a pod, Give for a group or an author's check: where
 /// Podman's cgroup manager is systemd it is made in the slice, the slice's
 /// file put right and its weight said by systemd first, so its containers
 /// step back for their person's own work. Under another manager, or with
@@ -127,9 +123,9 @@ fn kept(app: &App) {
 /// user manager is not asked, and the start is not failed.
 #[test]
 fn every_pod_is_made_in_the_slice_where_systemd_makes_its_cgroup() {
-    let owned = format!("{POD} --label {OWNER}=its-owner");
     let dir = tempfile::tempdir().unwrap();
-    for (who, start, pod) in [("given", given as fn(&App), POD), ("kept", kept, &owned)] {
+    {
+        let (who, start, pod) = ("given", given as fn(&App), POD);
         for (case, manager) in [("cgroupfs", Ok("cgroupfs")), ("unasked", Err("no runtime"))] {
             let home = dir.path().join(who).join(case);
             let (podman, systemd) = started(manager, &home, start);
@@ -169,7 +165,8 @@ fn every_pod_is_made_in_the_slice_where_systemd_makes_its_cgroup() {
 #[test]
 fn every_container_goes_first_when_memory_runs_short() {
     let dir = tempfile::tempdir().unwrap();
-    for (who, start) in [("given", given as fn(&App)), ("kept", kept)] {
+    {
+        let (who, start) = ("given", given as fn(&App));
         for manager in [Ok("systemd"), Ok("cgroupfs"), Err("no runtime")] {
             let (calls, called) = mpsc::channel();
             let (systemd, places) = account(&dir.path().join(who).join(format!("{manager:?}")));
@@ -208,7 +205,8 @@ fn a_slice_whose_file_cannot_be_written_holds_no_pod() {
 fn a_slice_without_its_weight_after_a_reload_holds_no_pod() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("deaf"), "").unwrap();
-    for start in [given as fn(&App), kept] {
+    {
+        let start = given as fn(&App);
         let (podman, systemd) = started(Ok("systemd"), dir.path(), start);
         assert_eq!(podman.len(), 2, "{podman:?}");
         assert!(!podman[1].contains("--cgroup-parent"), "{podman:?}");
@@ -224,7 +222,8 @@ fn a_slice_without_its_weight_after_a_reload_holds_no_pod() {
 #[test]
 fn a_pod_is_made_under_the_rules_set_for_its_name_whoever_starts_it() {
     let dir = tempfile::tempdir().unwrap();
-    for (who, start) in [("given", given as fn(&App)), ("kept", kept)] {
+    {
+        let (who, start) = ("given", given as fn(&App));
         let pod = |calls: &[String]| {
             let made: Vec<&String> = calls.iter().filter(|c| c.starts_with("pod create ")).collect();
             let runs: Vec<&String> = calls.iter().filter(|c| c.starts_with("run ")).collect();
