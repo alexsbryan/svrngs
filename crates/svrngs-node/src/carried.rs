@@ -379,6 +379,24 @@ fn runs_as(read: &super::Layout, (people, key): Who, app: &str) -> Option<Files>
     Some(if own { now } else { said.clone() })
 }
 
+/// Whether the file at `path` now is neither one the person of `asker`
+/// said yes to nor one a device of theirs placed, as [`Folders::yes_at`]
+/// reads it.
+#[cfg(unix)]
+fn unsaid(read: &super::Layout, (people, key): Who, path: &str) -> bool {
+    let first = |k: &str| Some(people.get(k)?.person_key.as_str());
+    let Some(now) = (read.placed.iter()).find(|p| p.path.as_str() == path && !p.beside) else {
+        return false;
+    };
+    let app = path.strip_prefix("apps/").and_then(|p| p.split('/').next());
+    let said = (first(key).zip(app))
+        .and_then(|(me, app)| read.runs.said.get(&(app.into(), me.into())))
+        .and_then(|files| files.get(&now.path));
+    let own = first(&now.entry.key).is_some() && first(&now.entry.key) == first(key);
+    tracing::debug!(target: "folder", path, said = said.is_some(), own, "carried: a file programs are kept by, said yes to as it is now by the asker, or placed by them");
+    said != Some(&now.hash) && !own
+}
+
 /// The kind of the app whose page `placed` is, `apps/<kind>/index.html`;
 /// none for any other file, or one beside it as a conflict.
 fn app_of(placed: &Placed) -> Option<&str> {
@@ -529,7 +547,19 @@ impl Folders {
             let Ok(read) = self.layout(group).map_err(|e| traced(group, UNREAD, &e)) else {
                 return Value::Null;
             };
-            let new = |k: &&str| runs_as(&read, (people, asker), k) != Some(now(&read.placed, k));
+            // A file this computer keeps programs by waits for its
+            // person's own yes, never runs as brought (custody/cards.rs).
+            #[cfg(unix)]
+            let waits = |k: &str| {
+                k == crate::custody::APP
+                    && crate::custody::run::lending(&self.data_dir)
+                    && unsaid(&read, (people, asker), crate::custody::cards::SHELF)
+            };
+            #[cfg(not(unix))]
+            let waits = |_: &str| false;
+            let new = |k: &&str| {
+                runs_as(&read, (people, asker), k) != Some(now(&read.placed, k)) || waits(k)
+            };
             for kind in read.placed.iter().filter_map(app_of).filter(new) {
                 let (key, by, at) = &read.runs.changed[kind];
                 out.push(json!({ "group": group, "app": kind, "by": by, "by_key": key, "at": at }));
@@ -662,7 +692,8 @@ impl Folders {
         let mine = |p: &&Placed| p.path == at && !p.beside && first(&p.entry.key) == Some(me);
         let placed = read.placed.iter().find(mine).map(|p| &p.hash);
         tracing::debug!(target: "folder", group, app, path, said = said.is_some(), placed = placed.is_some(), "carried: the file as its person said yes to it or placed it, or none");
-        let Some(at) = said.or(placed) else {
+        // Their own placing is their yes to it as it is now.
+        let Some(at) = placed.or(said) else {
             return Ok(None);
         };
         self.bytes(group, path, *at).await.map(Some)

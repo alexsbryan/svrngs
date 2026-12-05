@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Keep's routes: the home page's Keep it running, Start, Stop, Remove and
-//! Rules, and the same asked by the `svrngs` command over the record API.
+//! Rules, and the same asked by the `svrngs` command over the record API;
+//! and the home page's Lend from this computer, what lets a group's apps
+//! be kept here ([`crate::custody`]).
 //! Each edits its person's intent through the one controller
 //! ([`crate::keep::mine`]) off the async runtime, since a change waits for
 //! the loop to make it; what a word may be is the readers' there to say.
@@ -27,7 +29,8 @@ pub(crate) fn router(page: bool) -> Router<Asking> {
         true => Router::new()
             .route("/run", get(rows).post(run_page))
             .route("/run/action", post(act))
-            .route("/run/rules", post(rules_page)),
+            .route("/run/rules", post(rules_page))
+            .route("/run/lending", post(lending)),
         false => Router::new()
             .route(plan::KEEP_ROUTE, post(run_asked))
             .route(plan::RULES_ROUTE, post(rules_asked)),
@@ -166,7 +169,25 @@ async fn rules_asked(
     rules(&at, asked).await
 }
 
+/// What svrngs keeps running here, and whether its person lends from this
+/// computer, so the page draws the switch as it is.
 async fn rows(State(at): State<Asking>) -> Result<Json<serde_json::Value>, Response> {
     let rows = with_keep(&at, |keep| keep.rows()).await?;
-    Ok(Json(serde_json::json!({ "rows": rows.0 })))
+    let lending = crate::custody::run::lending(&at.door.data_dir);
+    Ok(Json(
+        serde_json::json!({ "rows": rows.0, "lending": lending }),
+    ))
+}
+
+/// `true` or `false`: Lend from this computer turned on or off, as the
+/// person's own intent, which the custody rounds read; refused, the page
+/// says why and what to do.
+async fn lending(State(at): State<Asking>, Json(on): Json<bool>) -> Result<Json<()>, Response> {
+    let done = crate::custody::run::lend_from_here(&at.door.data_dir, on);
+    done.map(Json).map_err(|why| {
+        LendRefusal::fault(format!(
+            "Lending from this computer was not turned {}: svrngs could not write {why}. Check that svrngs can write to its own folder, then try again.",
+            if on { "on" } else { "off" }
+        ))
+    })
 }

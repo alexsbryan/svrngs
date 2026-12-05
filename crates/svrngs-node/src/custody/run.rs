@@ -86,6 +86,21 @@ pub fn lending(data_dir: &Path) -> bool {
     dir(data_dir).join("lending").is_file()
 }
 
+/// "Lend from this computer" turned `on` or off, as its person asked on
+/// their home page; why where it could not be written.
+pub fn lend_from_here(data_dir: &Path, on: bool) -> Result<(), String> {
+    let at = dir(data_dir).join("lending");
+    let done = match on {
+        true => std::fs::create_dir_all(dir(data_dir)).and_then(|()| std::fs::write(&at, "")),
+        false => std::fs::remove_file(&at).or_else(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => Ok(()),
+            _ => Err(e),
+        }),
+    };
+    tracing::debug!(target: "custody", on, error = ?done.as_ref().err(), "custody: lending from this computer turned on or off by its person");
+    done.map_err(|e| format!("{}: {e}", at.display()))
+}
+
 /// The program a kept app runs as.
 pub fn name(app: &str) -> Option<Name> {
     Name::new(&format!("give-{app}")).ok()
@@ -108,9 +123,7 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let Some(keep) = at.keep.get() else {
         return tracing::trace!(target: "custody", "custody: no controller runs here, so nothing is kept for a group");
     };
-    if !lending(data_dir) {
-        return tracing::trace!(target: "custody", "custody: its person does not lend from this computer");
-    }
+    let lends = lending(data_dir);
     let Some(report) = keep.control().report() else {
         return tracing::warn!(target: "custody", "custody: the controller has stopped, so nothing is kept for a group");
     };
@@ -124,6 +137,10 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
         podman: Podman::local(),
         now: now.unwrap_or_default(),
     };
+    if !lends {
+        tracing::trace!(target: "custody", "custody: its person does not lend from this computer, so what it keeps is put to rest");
+        return here.rest(memo);
+    }
     // Heard before the acts: a round that ends between the two only adds
     // to them, so acts read as heard from are never older than that.
     let rounds = *at.door.ring.rounds.borrow();
@@ -997,6 +1014,46 @@ impl Here<'_> {
             Ok(()) => drop(memo.said_stop.insert(stop.into(), said)),
             Err(e) => {
                 tracing::warn!(target: "custody", "Could not tell the group {app}'s stop failed: {e}")
+            }
+        }
+    }
+
+    /// Its person lends from this computer no more: each app kept here
+    /// unlent, stopped, its state copied to its group and said, as `give
+    /// keep` did as it stopped (apps/give/src/keep.rs:757 `stop_all`), level
+    /// across rounds. Lent from again, each starts from its state here.
+    fn rest(&self, memo: &mut Memo) {
+        for (app, r) in self.running(&self.held(), memo) {
+            let copied = (self.unlend(&app))
+                .map_err(|why| format!("it could not be unlent: {why}"))
+                .and_then(|()| self.folder(&r.group, memo))
+                .and_then(|folder| {
+                    let into = folder.join("give").join(&app).join(&self.me);
+                    if !self.stopped_into(&app, &r.act, &into)? {
+                        return Ok(false);
+                    }
+                    let card = self.card_of(&app).map(|c| c.version.clone());
+                    let copy = newest(&folder, &into)?;
+                    self.say_copy(&r.group, &app, &r.act, &card.unwrap_or_default(), copy)?;
+                    prune(&into, KEEP);
+                    Ok(true)
+                });
+            tracing::debug!(target: "custody", app, act = r.act, ?copied, "custody: put to rest, its state copied to the group, or under way, or why not");
+            match copied {
+                Ok(false) => {}
+                Ok(true) => {
+                    let rested = Held {
+                        group: r.group,
+                        act: r.act,
+                        copied: true,
+                    };
+                    write_held(&self.held_at(&app), &rested);
+                    tracing::info!(target: "custody", "Stopped keeping {app}, its last state copied to the group.");
+                }
+                Err(why) if memo.told.insert(format!("{app} rest {}", r.act)) => {
+                    tracing::warn!(target: "custody", "{app} was not stopped and copied to the group: {why}");
+                }
+                Err(_) => {}
             }
         }
     }

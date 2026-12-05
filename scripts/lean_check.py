@@ -1804,11 +1804,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # node's custody layer (custody/run.rs), not yet switched on: 40,205 ->
 # 41,275, cap one past, the same raise. Then Give on svrngs's shelf, its
 # cards' entries made by the node (custody/cards.rs `entry`): 41,275 ->
-# 41,297, cap one past, the same raise.
+# 41,297, cap one past, the same raise. Then Lend from this computer, its
+# route and its rest, and the yes Give's cards wait for: 41,297 -> 41,380,
+# cap one past, the same raise.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41298,
+    ".": 41381,
 
     "js": 9637,
 
