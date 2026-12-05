@@ -1041,6 +1041,67 @@ test('a page file this phone never saved, offline, says to open it once while on
   assert.equal(await res.text(), 'This phone has not saved this app. Open it once while online.');
 });
 
+// The group's page loaded at a lend's address from the page's host, as
+// WebKit loads a navigation when it stops the worker before it answers,
+// under the worker still in control: its own files, stamped with this
+// build's version, come from the page's host, so its app.js runs and sends
+// the tab on (among.js `cold`). The lend answered them with its own page
+// before, and the tab stayed at "Opening…". A lend's own file of the same
+// name, at its own version, is the lend's.
+test('a file stamped with this build is the page’s from its host, never the lend’s', async () => {
+  const listeners = {};
+  const to = { page: [], lend: [] };
+  const at = (url) => `${url.pathname}${url.search}`;
+  runInNewContext(
+    [
+      ...['PLAIN', 'REFUSED', 'say', 'shellAt'].map((name) => constant(LEND, name)),
+      defined(LEND, 'saved'),
+      defined(LEND, 'ownAnswer'),
+      listener('fetch'),
+    ].join(''),
+    {
+      scope: { addEventListener: (type, listened) => (listeners[type] = listened) },
+      self: { location: { origin: ORIGIN } },
+      SITE: '/',
+      TRACE: '/svrngs-trace',
+      READS: '/svrngs-reads',
+      ASK: '/svrngs-ask',
+      STOP: /^$/,
+      store: {
+        CACHE: 'c',
+        SAVED: ['open.html', 'open.js'],
+        savedAt: (file) => `${ORIGIN}/${file}?v=__VERSION__`,
+      },
+      caches: { open: async () => ({ match: async () => undefined }) },
+      fetch: async (request) => (to.page.push(at(new URL(request.url))), new Response('page')),
+      whereOf: (url) => ({ label: OWN, path: at(url) }),
+      answered: async (_, url) => (to.lend.push(at(url)), new Response('lend')),
+      trace: () => {},
+      URL,
+      String,
+      Response,
+    },
+  );
+  const asked = async (path) => {
+    let answer;
+    listeners.fetch({
+      request: new Request(`${ORIGIN}${path}`),
+      respondWith: (given) => (answer = given),
+    });
+    return (await answer).text();
+  };
+  for (const path of [
+    '/app.js?v=__VERSION__',
+    '/look.css?v=__VERSION__',
+    '/page/enter.js?v=__VERSION__',
+  ])
+    assert.equal(await asked(path), 'page', path);
+  for (const path of ['/', '/app.js?v=2', '/look.css', '/app.js?v=__VERSION__x'])
+    assert.equal(await asked(path), 'lend', path);
+  assert.equal(await asked('/open.js?v=older'), 'page', 'a saved file, any version');
+  assert.deepEqual(to.lend, ['/', '/app.js?v=2', '/look.css', '/app.js?v=__VERSION__x']);
+});
+
 // The shim carries a page's WebSocket to the worker (shim.js), which asks
 // the lend's door to switch a socket over a dial (`switched`). One that
 // fails lets go of its dial, as `lent` does, so the next dials afresh once
