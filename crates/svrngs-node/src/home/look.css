@@ -98,6 +98,83 @@ section[data-colour="11"] { --group: lightskyblue; }
 section[data-colour] > h2 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
 :is(h1, h2) small { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 
+/* A tile's color (door/tile.rs): one its lender or its program chose, by a
+   name this file draws, the set's one home, a rule each here, held to the
+   set's rule by a law (door/tile/tests.rs), so a name outside it draws
+   nothing. A cell or a line names it (`data-tile`), and no value from
+   outside is ever a style. */
+[data-tile="indianred"] { --tile: indianred; }
+[data-tile="lightcoral"] { --tile: lightcoral; }
+[data-tile="rosybrown"] { --tile: rosybrown; }
+[data-tile="salmon"] { --tile: salmon; }
+[data-tile="darksalmon"] { --tile: darksalmon; }
+[data-tile="coral"] { --tile: coral; }
+[data-tile="lightsalmon"] { --tile: lightsalmon; }
+[data-tile="chocolate"] { --tile: chocolate; }
+[data-tile="peachpuff"] { --tile: peachpuff; }
+[data-tile="sandybrown"] { --tile: sandybrown; }
+[data-tile="peru"] { --tile: peru; }
+[data-tile="bisque"] { --tile: bisque; }
+[data-tile="darkorange"] { --tile: darkorange; }
+[data-tile="antiquewhite"] { --tile: antiquewhite; }
+[data-tile="burlywood"] { --tile: burlywood; }
+[data-tile="tan"] { --tile: tan; }
+[data-tile="blanchedalmond"] { --tile: blanchedalmond; }
+[data-tile="navajowhite"] { --tile: navajowhite; }
+[data-tile="papayawhip"] { --tile: papayawhip; }
+[data-tile="moccasin"] { --tile: moccasin; }
+[data-tile="orange"] { --tile: orange; }
+[data-tile="wheat"] { --tile: wheat; }
+[data-tile="olivedrab"] { --tile: olivedrab; }
+[data-tile="yellowgreen"] { --tile: yellowgreen; }
+[data-tile="greenyellow"] { --tile: greenyellow; }
+[data-tile="chartreuse"] { --tile: chartreuse; }
+[data-tile="lawngreen"] { --tile: lawngreen; }
+[data-tile="forestgreen"] { --tile: forestgreen; }
+[data-tile="darkseagreen"] { --tile: darkseagreen; }
+[data-tile="lightgreen"] { --tile: lightgreen; }
+[data-tile="lime"] { --tile: lime; }
+[data-tile="limegreen"] { --tile: limegreen; }
+[data-tile="palegreen"] { --tile: palegreen; }
+[data-tile="seagreen"] { --tile: seagreen; }
+[data-tile="mediumseagreen"] { --tile: mediumseagreen; }
+[data-tile="springgreen"] { --tile: springgreen; }
+[data-tile="mediumspringgreen"] { --tile: mediumspringgreen; }
+[data-tile="aquamarine"] { --tile: aquamarine; }
+[data-tile="mediumaquamarine"] { --tile: mediumaquamarine; }
+[data-tile="turquoise"] { --tile: turquoise; }
+[data-tile="lightseagreen"] { --tile: lightseagreen; }
+[data-tile="mediumturquoise"] { --tile: mediumturquoise; }
+[data-tile="cyan"] { --tile: cyan; }
+[data-tile="darkcyan"] { --tile: darkcyan; }
+[data-tile="lightcyan"] { --tile: lightcyan; }
+[data-tile="paleturquoise"] { --tile: paleturquoise; }
+[data-tile="darkturquoise"] { --tile: darkturquoise; }
+[data-tile="cadetblue"] { --tile: cadetblue; }
+[data-tile="powderblue"] { --tile: powderblue; }
+[data-tile="deepskyblue"] { --tile: deepskyblue; }
+[data-tile="lightblue"] { --tile: lightblue; }
+[data-tile="skyblue"] { --tile: skyblue; }
+[data-tile="lightskyblue"] { --tile: lightskyblue; }
+[data-tile="steelblue"] { --tile: steelblue; }
+[data-tile="slategray"] { --tile: slategray; }
+[data-tile="dodgerblue"] { --tile: dodgerblue; }
+[data-tile="lightslategray"] { --tile: lightslategray; }
+[data-tile="lightsteelblue"] { --tile: lightsteelblue; }
+[data-tile="cornflowerblue"] { --tile: cornflowerblue; }
+[data-tile="mediumslateblue"] { --tile: mediumslateblue; }
+[data-tile="mediumpurple"] { --tile: mediumpurple; }
+[data-tile="mediumorchid"] { --tile: mediumorchid; }
+[data-tile="magenta"] { --tile: magenta; }
+[data-tile="plum"] { --tile: plum; }
+[data-tile="violet"] { --tile: violet; }
+[data-tile="orchid"] { --tile: orchid; }
+[data-tile="deeppink"] { --tile: deeppink; }
+[data-tile="hotpink"] { --tile: hotpink; }
+[data-tile="palevioletred"] { --tile: palevioletred; }
+[data-tile="pink"] { --tile: pink; }
+[data-tile="lightpink"] { --tile: lightpink; }
+
 /* The door: each person a cell, a doorbell on a building's panel, lit while
    their computer answers, drawn off when it did not, a phone's marked; the
    words say each, not the colour. */
@@ -132,6 +209,25 @@ div.index > ul > li { overflow-wrap: anywhere; }
 /* A cell's name is its one way in (lend-name.js), drawn heaviest. */
 div.index > ul > li > a[id^="at-"] { font-weight: 800; }
 div.index > ul > li > :is(span, form) button { margin: 0; }
+/* A lend's tile (door/tile.rs) in the index, on both pages: its color a
+   stripe down its cell's edge, with a rule of ink inside it, so the palest
+   still reads on the paper; on the phone a lend is a line, whose span is a
+   block for the stripe to run down. Its line (ui/tile-line.js) is quoted in
+   a block of its own under its name, smaller and italic as a quotation
+   is, broken anywhere and clipped at its edges, so no word however long,
+   nor marks stacked however high, draw outside it (the tile looks security
+   read, L4). */
+:is(div.index > ul > li, tbody#lent td > span)[data-tile] { padding-left: calc(1rem + 1px); box-shadow: inset 0.6rem 0 var(--tile), inset calc(0.6rem + 1px) 0 var(--ink); }
+tbody#lent td > span[data-tile] { display: block; }
+:is(div.index > ul > li, tbody#lent td > span) > q { display: block; font-size: 0.85rem; font-style: italic; overflow-wrap: anywhere; overflow: hidden; }
+/* Its title, said in place of its name, is held as its line is: in a span
+   of its own on the home page (ui/tile-line.js `CellName`), else in the
+   button that opens it, on either page; each broken anywhere and clipped at
+   its edges, so marks stacked however high draw nothing over the cells
+   beside it (SN1 of the tile looks small security read). A button clips
+   nothing that fits in it, so a cell with no title draws as before. */
+div.index > ul > li span.title { display: inline-block; max-width: 100%; overflow-wrap: anywhere; overflow: hidden; vertical-align: top; }
+div.index > ul > li :is(form, span) button, tbody#lent td > span > button { overflow-wrap: anywhere; overflow: hidden; }
 /* Forty things are a screen of cells, so a cell is as tight as the door's:
    a line of words and little around it, its Play no taller than the line. */
 div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }

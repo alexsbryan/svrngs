@@ -26,20 +26,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::hash::ContentHash;
 
-/// What a tenant must declare to get a journal: where its lines live, which
-/// line format the current writer emits, and the prefix its ids wear.
+/// What a tenant must declare to get a journal: where its lines live and
+/// which line format the current writer emits. (The prefix the ids of the
+/// journal's own tests wear is theirs: `tests_support::Prefixed`.)
 ///
-/// A trait rather than three constructor arguments so the three facts cannot
+/// A trait rather than constructor arguments so the facts cannot
 /// be supplied inconsistently at two call sites of the same log (ARCH §10.6),
 /// and so `Oplog::<K>::new(dir)` needs nothing but the directory.
 pub trait Journaled: Serialize + DeserializeOwned {
     /// Basename of the JSONL file, joined onto the directory given to
     /// `Oplog::new`.
     const FILE: &'static str;
-    /// Short, stable id prefix — `"gov"`, `"recon"`, `"bridge"`. Part of the
-    /// hashed input, so ids from two tenants can never collide even if the
-    /// same body were written at the same second by the same actor.
-    const ID_PREFIX: &'static str;
     /// Line format version this build writes for entries in the base
     /// format. Bump only when a reader must opt in to new semantics: a
     /// reader names a line it cannot parse, declaring a higher `v`, newer

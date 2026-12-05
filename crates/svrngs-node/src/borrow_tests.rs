@@ -88,6 +88,58 @@ fn a_links_names_are_names_and_hide_nothing() {
     assert!(said(&"L".repeat(64)) && said("Elm Street Library"));
 }
 
+/// **A name holds no line break, nor a character drawn as nothing**
+/// (borrow.rs `hides`; the tile looks security reads, L1 and S3): a line
+/// or paragraph separator, a soft hyphen, the combining grapheme joiner,
+/// the Mongolian vowel separator, an invisible operator, a deprecated
+/// format control, an interlinear annotation mark, a tag, a Hangul filler,
+/// the blank Braille pattern, a variation selector, a Mongolian free
+/// variation selector, a musical format control and a Khmer inherent vowel
+/// each refuse a link's name, as they refuse a tile's line and title;
+/// U+FE0F, which makes ❤ an emoji, is a name's. Planted, each watched
+/// failing: `hides` without U+2028; without the tags; without the
+/// variation selectors from U+E0100; refusing U+FE0F.
+#[test]
+fn a_name_holds_no_line_break_nor_a_character_drawn_as_nothing() {
+    let hidden = [
+        '\u{2028}',
+        '\u{2029}',
+        '\u{ad}',
+        '\u{34f}',
+        '\u{180e}',
+        '\u{2061}',
+        '\u{206a}',
+        '\u{206f}',
+        '\u{fff9}',
+        '\u{fffb}',
+        '\u{e0000}',
+        '\u{e0041}',
+        '\u{e007f}',
+        '\u{115f}',
+        '\u{1160}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{2800}',
+        '\u{fe00}',
+        '\u{fe0e}',
+        '\u{e0100}',
+        '\u{e01ef}',
+        '\u{180b}',
+        '\u{180f}',
+        '\u{1d173}',
+        '\u{1d17a}',
+        '\u{17b4}',
+        '\u{17b5}',
+    ];
+    for mark in hidden {
+        assert!(!said(&format!("Elm{mark}Street")), "{mark:?}");
+    }
+    assert!(
+        said("Elm Street \u{2764}\u{fe0f}"),
+        "an emoji's selector is no mark"
+    );
+}
+
 /// A link kept for a lend that does not read back is said, never taken
 /// for no link: none kept is none, and a file there that is not the
 /// link for that lend is a fault. Planted: `kept` as it was, which

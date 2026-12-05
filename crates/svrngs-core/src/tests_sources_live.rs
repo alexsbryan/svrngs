@@ -5,10 +5,10 @@
 //! consent, a phone, data, a cut, a hand-on with its Accept, a withdrawal,
 //! a holder's fork freezing the office while data and exits still count,
 //! and a recovery out of a hand-on nobody accepted.
-use crate::authority::{AuthorityChange, AuthorityRef, GroupPolicy, OfficeDispute};
-use crate::authority::{PeopleSnapshot, RecoveryChoice};
+use crate::authority::{AuthorityChange, AuthorityRef, GroupPolicy};
 use crate::seed::Seed;
 use crate::tests_support::{key, p, record, Fixture, Memory};
+use crate::tests_support::{OfficeDispute, PeopleSnapshot, RecoveryChoice};
 use crate::*;
 use alloc::{collections::BTreeSet, string::String};
 

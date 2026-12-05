@@ -19,6 +19,13 @@ use alloc::vec::Vec;
 
 use crate::*;
 
+/// The authority's wire types only tests name, beside the ones it reads
+/// (`authority/sources.rs`).
+pub type PeopleSnapshot = eudoxia_community::PeopleSnapshot<OpId, Person>;
+pub type OfficeDispute = eudoxia_community::OfficeDispute<OpId>;
+pub type RecoveryChoice = eudoxia_community::RecoveryChoice<OpId, Person>;
+pub type OfficeConflict = eudoxia_community::OfficeConflict<OpId>;
+
 pub const NS: &str = "house-things";
 
 pub fn key(seed: u8) -> SigningKey {
@@ -330,9 +337,18 @@ impl crate::Command for Batch {
     }
 }
 
+/// What a tenant of the journal's tests declares beside [`crate::Journaled`]
+/// for [`crate::Op::new`]: its short, stable id prefix — `"probe"`,
+/// `"other"`. Part of the hashed input, so ids from two tenants can never
+/// collide even if the same body were written at the same second by the same
+/// actor. Here, out of `Journaled`, as nothing outside tests mints an id so.
+pub trait Prefixed: crate::Journaled {
+    const ID_PREFIX: &'static str;
+}
+
 // Op::new ported from commonwealth-ai oplog-types/src/lib.rs@e1a43bcd2, out of op.rs
 // so the budget counts no test code.
-impl<K: crate::Journaled> crate::Op<K> {
+impl<K: Prefixed> crate::Op<K> {
     /// Build an op, deriving its content-addressed [`OpId`] from the
     /// (prefix, ts, actor, body) tuple.
     ///

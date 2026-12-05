@@ -1,5 +1,6 @@
 //! The native source interpreter uses actual signed native envelopes and roots.
 use crate::authority::*;
+use crate::tests_support::OfficeConflict;
 use crate::*;
 use alloc::{string::String, vec, vec::Vec};
 

@@ -1,6 +1,7 @@
 //! Exact original proposal/vote/commit evidence for the installed recovery rule.
 use crate::authority::*;
 use crate::tests_source_graph::{accept, actor, cut, handover, link, redeem, roots, signed, GROUP};
+use crate::tests_support::{OfficeConflict, OfficeDispute, PeopleSnapshot, RecoveryChoice};
 use crate::*;
 use alloc::{collections::BTreeSet, vec, vec::Vec};
 

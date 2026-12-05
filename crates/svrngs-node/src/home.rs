@@ -159,7 +159,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
         "/favicon.svg" "image/svg+xml" "../../../docs/brand/favicon.svg";
         "/page/" "home/page/" ["acting" "acts" "acts-read" "asked" "asking" "direct" "door" "folder" "folders" "group" "group-choice" "group-folder" "group-link" "group-links" "group-reading" "group-screen" "groups-left" "home-page" "home-reading" "index" "join" "join-form" "keep-running" "leave" "leave-group" "leaving" "lend-change" "lend-found" "lend-key" "lend-name" "lending" "lent-borrow" "lent-read" "lent-row" "link-box" "make" "make-form" "on-screen" "open-link" "people" "play" "reach" "routes" "running-here" "running-look" "shelf" "update" "update-line" "visit" "visits" "what-you-lend" "wifi"];
         "/page/" "home/page/" ["grouped"];
-        "/ui/" "home/ui/" ["acts" "changes" "copy" "door" "machine" "parts" "shelf" "trace" "uses" "view" "visitors"];
+        "/ui/" "home/ui/" ["acts" "changes" "copy" "door" "machine" "parts" "shelf" "tile-line" "trace" "uses" "view" "visitors"];
         "/vendor/" "../../../web/vendor/" ["hooks" "htm" "preact"]
     }
     .route("/", get(page))
@@ -458,6 +458,10 @@ enum LendChange {
     AtOnce(String, Option<NonZeroU16>),
     /// Its lender using it themselves until then, or done ([`lend::Mine`]).
     Mine(Option<lend::Back>),
+    /// What its cell in its groups' lists says in place of its name, an
+    /// empty one taking that away ([`crate::door::tile::retitle`]): in its
+    /// tile's file, never its terms.
+    Title(String),
 }
 
 /// `GET /lent`: what this computer lends, each with how many it lets in at
@@ -465,7 +469,7 @@ enum LendChange {
 /// lends that sign people in with svrngs: their secret is never in this
 /// answer (SIGN_IN_WITH_SVRNGS §5, "Turning it on").
 async fn lent(State(at): State<Asking>) -> Response {
-    let (lent, all) = match (
+    let (mut lent, all) = match (
         crate::door::offered(&at.door, true).await,
         lend::all(&at.door.data_dir),
     ) {
@@ -473,6 +477,11 @@ async fn lent(State(at): State<Asking>) -> Response {
         (Err(refused), _) => return refused,
         (_, Err(e)) => return unread("it cannot read what you lend already", &e),
     };
+    // Each with the tile its lender's file says, what its row renames; no
+    // program is asked, as a row draws no tile (door/tile.rs `filed`).
+    for o in &mut lent {
+        o.tile = crate::door::tile::filed(&at.door.data_dir, &o.name);
+    }
     let all: Vec<_> = all.into_iter().flatten().collect();
     let signing: Vec<_> = (all.iter().filter(|l| l.terms.sign_in_with_svrngs.is_some()))
         .map(|l| l.name.to_string())
@@ -551,6 +560,15 @@ async fn change(State(at): State<Asking>, Json(c): Json<Changing>) -> Result<Res
                 return Ok(Json(serde_json::json!({ "confirm": words })).into_response())
             }
             done => done.map(|l| l == lend::Limited::Set),
+        },
+        // Its name in its groups' lists, refused in words where the title
+        // isn't one a cell draws or its file can't be kept whole.
+        LendChange::Title(title) => match crate::door::tile::retitle(dir, &c.lend, &title) {
+            Ok(declared) => Ok(declared),
+            Err(crate::door::tile::Unrenamed::Lend(e)) => Err(e),
+            Err(refused) => {
+                return Err(LendRefusal::Closed.say(StatusCode::BAD_REQUEST, refused.to_string()))
+            }
         },
         LendChange::Mine(back) => {
             let now = crate::door::unix_now().ok_or_else(|| LendRefusal::fault(UNCHANGED))?;
@@ -682,6 +700,7 @@ fn kind_of(change: &LendChange) -> &'static str {
         LendChange::Borrow(..) => "borrow",
         LendChange::AtOnce(..) => "at-once",
         LendChange::Mine(_) => "mine",
+        LendChange::Title(_) => "title",
     }
 }
 

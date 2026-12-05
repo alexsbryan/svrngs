@@ -285,6 +285,27 @@ function Mine({ lend: { name, mine, holds }, state, doing, send }) {
   `;
 }
 
+// Its name in its groups' lists: the field starts from the title its
+// tile's file says (home.rs `lent`), empty where it says none, as an empty
+// one sent takes the file's away (door/tile.rs `retitle`); the words under
+// it, which it is described by, say what its cell says then.
+/** @param {{ lend: Lend, state: State, doing: { state: string }, send: (message: Message) => void }} props */
+function Rename({ lend, state, doing, send }) {
+  const title = state.title ?? lend.tile?.title ?? '';
+  const said = `title-${lend.name}`;
+  return html`
+    <${Field}
+      words="Its name in your groups’ lists: "
+      name="title"
+      value=${title}
+      attrs=${{ maxlength: 32, 'aria-describedby': said }}
+      send=${send}
+    />
+    <${Act} words="Rename" doing=${doing} on=${{ type: 'change', to: { title } }} send=${send} />
+    <p id=${said}>Leave it empty for the name its program gives it, or its own.</p>
+  `;
+}
+
 // What a change the node asked about first says (home.rs `change`): its
 // words, Pause sharing, and Cancel.
 /** @param {{ state: State, doing: { state: string }, send: (message: Message) => void }} props */
@@ -357,6 +378,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home }) {
         <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
         <details>
           <summary>More settings</summary>
+          <${Rename} lend=${lend} state=${state} doing=${doing} send=${send} />
           <${Field}
             words="How many people at once: "
             value=${value}

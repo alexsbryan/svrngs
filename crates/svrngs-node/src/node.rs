@@ -65,7 +65,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use svrngs_core::relay::{Meeting, Url};
 
-use crate::door::LENDS_ROUTE;
+use crate::door::{DRAWN_ROUTE, LENDS_ROUTE};
 use crate::iroh::{
     actor_key, key_actor, Admit, Alpn, Contact, Dialer, EndpointAddr, Fetch, IrohAcceptor,
     IrohTransport, Net, PublicKey, RelayConfig, SecretKey, Unsent,
@@ -923,7 +923,7 @@ impl Host {
     /// once, each for at most [`ANSWER_WITHIN`], and where this computer
     /// reaches each lend. Nothing is kept between asks.
     pub(crate) async fn lends_in(&self, groups: &[Group], asker: Option<&str>) -> Lends {
-        let answers = self.asked_lends(groups, asker).await;
+        let answers = self.asked_lends(groups, asker, false).await;
         self.lends_from(groups, asker, &answers)
     }
 
@@ -932,10 +932,13 @@ impl Host {
     /// `groups` it stands in, now and all at once, each for at most
     /// [`ANSWER_WITHIN`]. A computer answers by the asker's standing alone,
     /// never by a group (door.rs `lends`), so its one answer is each group's.
+    /// Asked for a list that is `drawn`, each wears its lends' tiles
+    /// ([`DRAWN_ROUTE`]); for one only read, no program is asked its look.
     pub(crate) async fn asked_lends(
         &self,
         groups: &[Group],
         asker: Option<&str>,
+        drawn: bool,
     ) -> BTreeMap<String, Answered> {
         let mut peers = self.standing_peers(groups);
         peers.retain(|(actor, _, _)| Some(actor.as_str()) != asker);
@@ -945,7 +948,7 @@ impl Host {
         for (actor, _, contact) in peers {
             let transport = self.transport.clone();
             asks.push((actor.clone(), tokio::spawn(async move {
-                let asked = tokio::time::timeout(ANSWER_WITHIN, ask_lends(&*transport, &actor, contact));
+                let asked = tokio::time::timeout(ANSWER_WITHIN, ask_lends(&*transport, &actor, contact, drawn));
                 asked.await.unwrap_or_else(|_| {
                     tracing::debug!(target: "node", actor, within_ms = ANSWER_WITHIN.as_millis() as u64,
                         "node: lends — the computer did not answer in time, so it is named unanswered");
@@ -1074,13 +1077,19 @@ pub(crate) enum Answered {
     Older,
 }
 
-/// Ask the computer `key` what it lends. One that has not heard of this
+/// Ask the computer `key` what it lends, at [`DRAWN_ROUTE`] for a list that
+/// is `drawn`. One that has not heard of this
 /// one closes the connection as not admitted, read from that same dial
 /// (`demo/runs/first-minute/2026-10-12/`; arch-peer (c), where a second
 /// dial asked it once a request through the bridge had failed).
-pub(crate) async fn ask_lends(transport: &dyn Fetch, actor: &str, contact: Contact) -> Answered {
+pub(crate) async fn ask_lends(
+    transport: &dyn Fetch,
+    actor: &str,
+    contact: Contact,
+    drawn: bool,
+) -> Answered {
     let asked = axum::http::Request::builder()
-        .uri(LENDS_ROUTE)
+        .uri(if drawn { DRAWN_ROUTE } else { LENDS_ROUTE })
         .header(SCOPE_HEADER, VERSION.to_string())
         .body(Default::default())
         .expect("a fixed route and a plain header");
@@ -1117,8 +1126,18 @@ fn answered(actor: &str, body: &[u8]) -> Answered {
             tracing::debug!(target: "node", actor, version = ?version.flatten(), "node: lends — the computer runs an older svrngs, so what it lends is not read");
             Answered::Older
         }
-        Ok(lends) => {
+        Ok(mut lends) => {
             tracing::debug!(target: "node", actor, lends = lends.len(), "node: lends — the computer answered");
+            // A carried app wears no tile: its own computer wears one only
+            // on a lend it declares (door/tile.rs `wear`), and another
+            // computer's svrngs is never trusted to hold to that, so a
+            // member can't put words in the cell of an app another brought
+            // (S1 of the tile looks small security read).
+            let tiled = |o: &&mut Offered| o.group.is_some() && o.tile.is_some();
+            for carried in lends.iter_mut().filter(tiled) {
+                tracing::debug!(target: "node", actor, lend = %carried.name, "node: lends — a carried app's tile, which no svrngs wears, dropped");
+                carried.tile = None;
+            }
             Answered::Lends(lends, version.flatten().unwrap_or_default())
         }
         Err(e) => {
@@ -1223,7 +1242,11 @@ async fn people_lends(
         tracing::debug!(target: "node", asker, "node: people's lends refused — the dialer stands in no group this computer stands in");
         return Err(err(StatusCode::FORBIDDEN, crate::door::LENDS_NOTHING));
     };
-    let (lent, unlisted) = at.lent(&groups, &own, Some(&asker), false).await?;
+    let (mut lent, unlisted) = at.lent(&groups, &own, Some(&asker), false, true).await?;
+    // This computer's own lends wear their tiles once listed to the asker
+    // (door/tile.rs `wear`); another's come worn from its computer.
+    let mine = lent.iter_mut().filter(|l| l.key == at.host.actor);
+    crate::door::tile::wear(&at.door, mine.map(|l| &mut l.offered)).await;
     let registers = groups
         .iter()
         .map(|(namespace, _)| {
@@ -1273,16 +1296,20 @@ impl Asking {
     /// `a_lent_page_is_not_held_by_a_computer_that_never_answers`). `biased`
     /// polls `offered` first: its refusal comes before its first await, so
     /// a refused listing asks no other computer, as when it ran alone.
+    /// A list that is `drawn` has the others wear their lends' tiles
+    /// ([`Host::asked_lends`]); its own wear theirs where it is drawn.
     pub(crate) async fn lent(
         &self,
         groups: &[Group],
         own: &Person,
         asker: Option<&str>,
         lender: bool,
+        drawn: bool,
     ) -> Result<(Vec<Lending>, Unlisted), Response> {
-        let others = async { Ok(self.host.lends_in(groups, asker).await) };
+        let others = async { Ok(self.host.asked_lends(groups, asker, drawn).await) };
         let (offered, others) =
             tokio::try_join!(biased; crate::door::offered(&self.door, lender), others)?;
+        let others = self.host.lends_from(groups, asker, &others);
         Ok(self.lent_from(groups, own, offered, others))
     }
 

@@ -56,6 +56,9 @@
  *   placed a carried app's files, by first key, and when, in seconds
  * @property {number} [since] when a lend was first lent, in seconds, where
  *   its lender's declaration says (lend.rs `Terms::since`)
+ * @property {{ color?: string, line?: string, title?: string }} [tile] how
+ *   its cell looks, its lender's or its program's (door/tile.rs): a color
+ *   look.css draws, a line, and a title said in place of its name
  * @property {boolean} [for_programs] its lender's choice that it is for
  *   programs: its cell leads with Play and the address it copies
  * @property {'udp' | 'tcp' | null} [raw] a port's own bytes, not a page's
@@ -111,9 +114,24 @@
 // "Money", its lend name holding the group's id (lend.rs `carried`) and
 // its copies everyone's, a `-` in it said as a space: a kind is one word
 // (declared.rs `valid_header_name`), and "House-rules" reads "House rules". On your own page yours is "your
-// navidrome", by key (`lentBy`), never by a name anyone can take.
+// navidrome", by key (`lentBy`), never by a name anyone can take. Every
+// sentence svrngs says names a lend so, the consent question first; the
+// title its tile says is said only in its cell (`cellNamed`; S4 of the
+// tile looks small security read).
 /** @param {string} kind */
 export const spoken = (kind) => kind.replaceAll('-', ' ');
+// Words a person chose, a person's name or a tile's title, between U+2068
+// FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE, so neither turns
+// the other around, nor svrngs's words beside them (UAX #9 §2.4; S2 of the
+// tile looks small security read). Neither mark is drawn or spoken.
+/** @param {string} words */
+export const isolated = (words) => `\u2068${words}\u2069`;
+// Whose a titled lend is, before its title (`cellNamed`): "your", or its
+// person's name, isolated, and "’s", so a name can't turn the title after
+// it around and draw the lend as another person's.
+/** @param {Pick<Lend, 'person' | 'called' | 'yours'>} lend */
+export const possessive = (lend) =>
+  lend.yours ? 'your' : `${isolated(lend.called ?? lend.person)}’s`;
 // A lend's label, the first name of its origin here: what /to, /choices
 // and /reaching name it by. A split answers one part at least, so its
 // first is there.
@@ -127,6 +145,20 @@ export const named = (lend) => {
   if (lend.group) return lend.title ?? spoken(lend.kind);
   const name = lend.name === lend.kind ? lend.name : `${lend.name} (${lend.kind})`;
   return `${lend.yours ? 'your' : `${lend.called ?? lend.person}’s`} ${name}`;
+};
+// The title a lend's tile says, its lender's or its program's
+// (door/tile.rs), said in its cell alone; none for an app the group
+// carries, which wears no tile.
+/** @param {Pick<Lend, 'group' | 'tile'>} lend */
+export const tileTitle = (lend) => (lend.group ? undefined : lend.tile?.title);
+// A lend as its cell in the group's index names it: its tile's title in
+// place of its name and kind, after whose it is, which no title says, each
+// isolated, the one run where a person's name and a title meet; with none,
+// as `named` says it.
+/** @param {Pick<Lend, 'name' | 'kind' | 'person' | 'group' | 'called' | 'yours' | 'title' | 'tile'>} lend */
+export const cellNamed = (lend) => {
+  const title = tileTitle(lend);
+  return title ? `${possessive(lend)} ${isolated(title)}` : named(lend);
 };
 
 // What opening `lend` in `group` agrees to, said beside its open on

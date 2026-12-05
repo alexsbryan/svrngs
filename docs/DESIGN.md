@@ -1312,7 +1312,27 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   own apps are few however much its people lend, and a friend's name is how
   one is found without a notification. A lent thing's name says whose
   already, so when it was first lent is in its Address, which keeps the
-  forty cells of a large house their length. The app that also opens your friends' things its
+  forty cells of a large house their length. A lent thing's cell may also
+  wear a tile its lender chooses, as data and never code (`door/tile.rs`;
+  canon can-914cfff6861b): a color, by a name `look.css` draws, the set's
+  one home, as a stripe down its edge; a line of at most 40 characters, in
+  quotes, a block of its own outside the cell's `aria-describedby`, so it
+  never reads as svrngs's; and a title of at most 32, said in its cell in
+  place of its name, the name still saying whose, each between U+2068 and
+  U+2069 so neither turns the other around, and its address unchanged.
+  Everywhere svrngs speaks for itself, the consent question first, a lend
+  is named by its name and kind, never its title. Its lender's file,
+  `<data dir>/tile/<lend>`, speaks for every key it says, none where it says
+  one empty or one svrngs can't draw; a key it doesn't say is what its
+  program answers at `/.well-known/svrngs-tile`, asked as nobody, once by
+  each list that draws it, after that list's own filter. A value that isn't
+  one is dropped and traced, never cut and never shown. Only the computer
+  lending a lend wears its tile: an app a group carries wears none, from
+  any computer. Its lender renames it on its row under What you lend,
+  which writes that file's `title` line alone, under the lend's lock, and
+  refuses, in words, a title a cell wouldn't draw and a file it can't keep
+  whole (`door/tile.rs` `retitle`); Stop lending removes the file.
+  The app that also opens your friends' things its
   sentence on a row of its own, with "Open" on its button, since that press
   is the yes (`home/page/index.js`, `lend-name.js`; the law that draws 8
   things and 40 and holds the words outside the cells equal is

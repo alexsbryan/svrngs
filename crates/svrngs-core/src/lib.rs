@@ -780,7 +780,6 @@ pub const GUESTS_LINE_VERSION: u32 = 16;
 
 impl Journaled for SignedOp {
     const FILE: &'static str = "ring_oplog.jsonl";
-    const ID_PREFIX: &'static str = "ring";
     const LABEL: &'static str = "ring_rail";
     /// This build reads the membership cohort's, the link's, a browser's
     /// redemption's, a folder's, removal's, a device link's, a relay's, a

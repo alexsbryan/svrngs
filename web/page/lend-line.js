@@ -5,11 +5,12 @@
 // to keep.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Keep } from '../ui/parts.js?v=__VERSION__';
+import { TileLine } from '../ui/tile-line.js?v=__VERSION__';
 import {
   agreed,
   alias,
   aliased,
-  named,
+  cellNamed,
   notRunning,
   opens,
   readLine,
@@ -53,8 +54,9 @@ export function LendLine({ state, lend, send }) {
   const agrees = `${line} ${agreed({ ...lend, reading }, state.group)}${full}`;
   const keep = state.fine && html`${' '}<${Keep} at=${kept(state, lend)} />`;
   return html`
-    <span>
-      <button onClick=${() => send({ type: 'open', label: lend.label })}>${named(lend)}</button>
+    <span data-tile=${lend.tile?.color}>
+      <button onClick=${() => send({ type: 'open', label: lend.label })}>${cellNamed(lend)}</button>
+      <${TileLine} lend=${lend} />
       ${agrees}
       ${keep}
     </span>

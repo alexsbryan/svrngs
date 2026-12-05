@@ -274,3 +274,48 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
     }
     pair.close().await;
 }
+
+/// **A drawn list asks a lend's program for its tile as nobody, and a
+/// person's request to that same path names them** (door.rs `lends`,
+/// door/tile.rs `said`; origins.rs `tile_ask`, by which a stand-in keeps
+/// svrngs's own ask apart from what people asked): Bo draws what A lends,
+/// so A asks shelf's program for `/.well-known/svrngs-tile` itself; then Bo
+/// asks shelf for that same path through the door. `tile_ask` knows A's ask
+/// alone, `Host` its only header, and Bo's request is kept apart from it,
+/// naming his key. On sockets, not the wire: a list asks only a program
+/// that takes a connection on its port (door.rs `answering`). Planted, each
+/// watched failing: the door dropping the key from Bo's request; the door
+/// telling the program no one asked (`person_headers` naming no one);
+/// `tile_ask` knowing the ask by its path alone; A's ask naming a key.
+#[tokio::test]
+async fn a_tile_is_asked_as_nobody_and_a_person_at_its_path_is_named() {
+    let (pair, heads) = lending_heads(false).await;
+    let drawn = pair.get(svrngs_node::door::DRAWN_ROUTE, "x-svrngs-version: 5\r\n");
+    let drawn = drawn.await;
+    assert_eq!(drawn.status, 200, "{}", drawn.text);
+    let bo = pair.get("/lend/shelf/.well-known/svrngs-tile", "").await;
+    assert_eq!(bo.status, 200, "{}", bo.text);
+
+    let heads = heads.lock().unwrap().clone();
+    let (asked, people): (Vec<_>, Vec<_>) = heads.iter().partition(|h| origins::tile_ask(h));
+    assert_eq!(asked.len(), 1, "A asked shelf's program once: {heads:#?}");
+    let told: Vec<_> = (asked[0].trim_end().lines().skip(1))
+        .map(str::to_ascii_lowercase)
+        .collect();
+    assert!(
+        told.len() == 1 && told[0].starts_with("host: "),
+        "A asked as nobody: {told:?}"
+    );
+    assert_eq!(people.len(), 1, "Bo's request is kept: {heads:#?}");
+    let head = people[0];
+    assert!(
+        head.starts_with("GET /.well-known/svrngs-tile HTTP/1.1\r\n"),
+        "{head}"
+    );
+    assert_eq!(
+        header_values(head, "x-svrngs-key"),
+        vec![actor_of(&signing(2))],
+        "{head}"
+    );
+    pair.close().await;
+}

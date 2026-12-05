@@ -37,12 +37,34 @@ pub struct Borrow {
 /// Whether `words` are a name a person typed, as a name is anywhere here
 /// ([`svrngs_core::Name::parse`]: something, at most 64 bytes, and no
 /// control character, which would break the line it is said on), with no
-/// character that hides text or turns it around, which could make one
-/// name read as another.
+/// character that [`hides`] text.
 pub fn said(words: &str) -> bool {
-    let hides = |c| matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
-    let hides = |c: char| c.is_control() || hides(c);
     svrngs_core::Name::parse(words).is_ok() && !words.chars().any(hides)
+}
+
+/// Whether `c` hides text or turns it around, which could make one name
+/// read as another, or say what a person never sees but a program reading
+/// the page does. One set, so whatever is held to it is held to the same.
+/// U+FE0F, which makes ❤ an emoji, is none of these; U+200D, the joiner,
+/// is, so an emoji joined of several is refused.
+pub(crate) fn hides(c: char) -> bool {
+    c.is_control()
+        || matches!(c,
+            // A line or paragraph separator, which breaks the line it is said on.
+            '\u{2028}' | '\u{2029}'
+            // A mark that turns what is around it: ALM, LRM and RLM, an embedding or override, an isolate.
+            | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            // Drawn as nothing: zero-width ones and the BOM; a soft hyphen; the combining grapheme joiner; the
+            // Mongolian vowel separator; invisible operators and deprecated format controls; interlinear
+            // annotation marks; tags; and blank letters, the Hangul fillers and the blank Braille pattern.
+            | '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2065}' | '\u{feff}' | '\u{ad}' | '\u{34f}' | '\u{180e}'
+            | '\u{206a}'..='\u{206f}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}'
+            | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{2800}'
+            // Drawn as nothing too: variation selectors but U+FE0F, the Mongolian free variation
+            // selectors, the musical format controls and the Khmer inherent vowels.
+            | '\u{fe00}'..='\u{fe0e}' | '\u{e0100}'..='\u{e01ef}' | '\u{180b}'..='\u{180d}' | '\u{180f}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{17b4}' | '\u{17b5}'
+        )
 }
 
 impl Borrow {

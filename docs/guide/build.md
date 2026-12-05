@@ -471,6 +471,72 @@ Whenever svrngs answers in your server's place, its answer carries
 The loopback API (`svrngs ask`) answers programs only, never a page in a
 browser.
 
+### Say how its cell looks
+
+Your server can give its cell in the group's list a color, a line and a
+title. Each time someone's list is drawn, svrngs asks every server it lends
+for `/.well-known/svrngs-tile`, yours too if it says no look. It asks as
+nobody: the request carries `Host` and no `x-svrngs-` header, so never read
+it as anyone's. svrngs follows no redirect and waits at most 300 ms. Answer
+`404` and the cell takes no look from your server. To give it one, answer
+`200` with `Content-Type: text/plain`, at most 1 KiB, a key and its value
+on each line:
+
+```
+# hello's look
+color papayawhip
+line Now playing: Stereolab, Dots and Loops
+title record shop
+```
+
+- `color` (or `colour`): a CSS color name, drawn as a stripe down the
+  cell's edge. svrngs draws the names that have a rule in
+  [look.css](../../crates/svrngs-node/src/home/look.css), the ones that
+  read on its paper; any other draws nothing.
+- `line`: 1 to 40 characters, in quotes under the name.
+- `title`: 1 to 32 characters, said in its cell in place of its name.
+  svrngs still says whose it is, **Ana’s record shop**, and its address
+  stays the same. Everywhere else svrngs names it, asking someone's yes
+  among them, it says its name and kind, as before. Its lender can rename
+  it on their home page ([lend.md](lend.md#rename-its-cell)), which wins
+  over yours.
+
+svrngs passes over a key it doesn't know, so later keys won't break it. It
+drops a key said twice, and a value that doesn't fit, which it never cuts to
+fit. A line starting with `#` is a comment.
+
+What your server says goes to everyone in every group you lend it to. Never
+name or describe the people using it.
+
+You can say the same in a file, from your own scripts: `~/.svrngs/tile/`
+and the lend's name. Each key the file says wins over your server's. A key
+it says with no value, or with one svrngs can't draw, means none, never
+your server's. A key it doesn't say is your server's. Stop lending it, and
+its file goes with it.
+
+```
+mkdir -p ~/.svrngs/tile && printf 'color darkcyan\nline Back at nine\n' > ~/.svrngs/tile/hello
+```
+
+This script puts what mpd is playing in hello's line. Run it each minute
+from cron:
+
+```sh
+#!/bin/sh
+# now-playing.sh: what mpd plays, as hello's line.
+tile=~/.svrngs/tile/hello
+song=$(mpc current | tr -d '\r\n')
+mkdir -p ~/.svrngs/tile && touch "$tile"
+# Keeps the file's other keys, such as a title you gave it.
+grep -v '^line[[:space:]]' "$tile" > "$tile.new"
+# svrngs drops a line past 40 characters. ${#song} counts characters, or
+# bytes in a C locale, never fewer, so this never writes one too long.
+if [ -n "$song" ] && [ ${#song} -le 40 ]; then
+  printf 'line %s\n' "$song" >> "$tile.new"
+fi
+mv "$tile.new" "$tile"
+```
+
 ## Copy one to start
 
 [Examples](examples.md) shows how to open one up, or run one, first.

@@ -20,13 +20,14 @@ import { html } from '../ui/view.js?v=__VERSION__';
 import {
   agreed,
   brought,
+  cellNamed,
   label,
   may,
-  named,
   notRunning,
   inUse,
   opens,
 } from '../question.js?v=__VERSION__';
+import { CellName, TileLine } from '../ui/tile-line.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
 import { Address } from './wifi.js?v=__VERSION__';
 import { Opening, Reach } from './reach.js?v=__VERSION__';
@@ -46,7 +47,7 @@ function Played({ l: lend, by, id, round, address }) {
   const how = by
     ? html`<${Turn} l=${lend} round=${round} by=${by} id=${`at-${id}`} />`
     : 'A port this computer lends.';
-  return html`${named(lend)} ${how}${!lend.raw && html` ${address}`}`;
+  return html`<${CellName} lend=${lend} /><${TileLine} lend=${lend} /> ${how}${!lend.raw && html` ${address}`}`;
 }
 
 /** @param {LendNameProps} props */
@@ -66,11 +67,11 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // above it, still hears what opening it lets it do.
   const said = `${by} said-${id}`;
   const to = `/to?${new URLSearchParams({ lend: label(lend) })}`;
-  const words = `Open ${named(lend)}`;
+  const words = `Open ${cellNamed(lend)}`;
   const plain =
     lend.reads && lend.reads.length > 0
       ? html`<${Reach} app=${label(lend)} words=${words} aria-describedby=${said} id=${`at-${id}`} />`
-      : html`<a id=${`at-${id}`} href=${to} target="_blank" aria-describedby=${said}>${named(lend)}</a>`;
+      : html`<a id=${`at-${id}`} href=${to} target="_blank" aria-describedby=${said}><${CellName} lend=${lend} /></a>`;
   const opener = lend.reading
     ? html`<${Opening} app=${label(lend)} words=${words} reading=${lend.reading} kinds=${lend.reads ?? []} by=${said} id=${`at-${id}`} />`
     : plain;
@@ -80,5 +81,5 @@ export function LendName({ l: lend, by, g: group, s: state, me }) {
   // using it, is said.
   const full = `${opens(lend) === 'full' ? ' Full now.' : ''}${notRunning(lend)}${inUse(lend)}`;
   const bringer = brought(lend, state.people, me);
-  return html`${opener}${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${address}`;
+  return html`${opener}<${TileLine} lend=${lend} />${' '}<span id=${`said-${id}`}>${agreed(lend, group, [may(lend, group)])}${bringer}${full}</span>${' '}${address}`;
 }

@@ -778,6 +778,14 @@ pub struct Offered {
     /// before it is pressed: in its lender's own list alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Held>,
+    /// How its cell looks in its group's index (door/tile.rs), absent when
+    /// it wears nothing: worn only where a route draws it, its lender's
+    /// file over what its program says. Read from another computer's
+    /// answer as this one reads its own, so a key that isn't one is left
+    /// out and never refuses the answer.
+    #[serde(default, deserialize_with = "crate::door::tile::lenient")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile: Option<crate::door::tile::Tile>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).
@@ -1299,7 +1307,11 @@ fn advance(path: &Path, rev: u64) -> Result<u64, LendError> {
 /// standard library's file locks, as `cli::claim` uses them: no new
 /// lock crate (LENDING_SCOPE). A held lock is a visible busy, never a lost
 /// update. A read never creates a lock; absence precedes all versioned writes.
-fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<Locked>, LendError> {
+pub(crate) fn lock_lend(
+    data_dir: &Path,
+    name: &LendName,
+    writing: bool,
+) -> Result<Option<Locked>, LendError> {
     let path = lock_path(data_dir, name, "lock");
     let file = if writing {
         let dir = path.parent().expect("lock has a folder");
@@ -1339,7 +1351,7 @@ fn lock_lend(data_dir: &Path, name: &LendName, writing: bool) -> Result<Option<L
 /// that program runs, so closing alone left the lock held a moment, and
 /// the next change refused busy (lend/tests.rs
 /// `a_change_let_go_is_never_held_by_a_program_starting_at_the_time`).
-struct Locked(std::fs::File);
+pub(crate) struct Locked(std::fs::File);
 
 impl Drop for Locked {
     fn drop(&mut self) {
@@ -1400,9 +1412,15 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     write.map_err(|(path, source)| LendError::Unwritable { path, source })
 }
 
+/// Where the lender of the lend `name` says how its cell looks, by hand or
+/// from a script: `<data dir>/tile/<lend>` (door/tile.rs).
+pub fn tile_path(data_dir: &Path, name: &LendName) -> PathBuf {
+    data_dir.join("tile").join(name.as_str())
+}
+
 /// Take back the lend `name`: its declaration, then its choices, then its
-/// secret, then that its lender is using it, so a lend shared again asks
-/// again. `false`
+/// secret, then that its lender is using it, then its tile's file, so a
+/// lend shared again asks again and wears none of this one's look. `false`
 /// when this computer lends nothing by that name. Held under its lock like
 /// every change ([`mutate`]), so a change read before it cannot write the
 /// lend back; busy while another holds it. svrngs takes a lend back through
@@ -1418,7 +1436,9 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
     mine::forget_if(data_dir, name, true)?;
-    tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn");
+    let look = tile_path(data_dir, name);
+    let tile = removed(std::fs::remove_file(&look), &look)?;
+    tracing::debug!(target: "lend", lend = %name, declared, tile, "lend: withdrawn, with its tile's file where it had one");
     Ok(declared)
 }
 

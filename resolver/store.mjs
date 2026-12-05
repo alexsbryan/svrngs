@@ -20,8 +20,9 @@
 // counters alone, so a refusal says nothing about which phrases exist. Every
 // lookup and status also counts per network (30 a minute, 300 a day) and
 // toward a month's 30,000, which keeps accepted commands inside Upstash
-// Free's 500,000 (ONBOARDING.md §5). With handler.mjs's SPACE these bound a
-// guesser's chance a month at MISSES x OPEN / SPACE (resolver-contracts.test.mjs).
+// Free's 500,000 (ONBOARDING.md §5). With the space of the phrases handler.mjs
+// issues, these bound a guesser's chance a month at MISSES x OPEN / SPACE
+// (resolver-contracts.test.mjs).
 export const MISSES = 20000;
 export const OPEN = 100;
 export const GENERATION = 'onboarding-2026-11-04-v1';

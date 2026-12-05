@@ -44,7 +44,10 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * computers at once (lent-borrow.js). An audience-only change preserves
  * every other setting (SCOPE_PARALLEL.md, `POST /lent`).
  * Or its lender using it until a Unix second, until done, or done (`null`).
+ * Or what its cell in its groups' lists says in place of its name, an
+ * empty one taking that away (door/tile.rs `retitle`).
  * @typedef {{ limit: number | null } | { groups: string[] } | 'stop' | 'sends'
+ *   | { title: string }
  *   | { mine: { at: number } | 'done' | null }
  *   | { readers: { name: string, password: string } } | { key: string }
  *   | { header: { name: string, value: string } } | { 'for-programs': boolean }
@@ -82,6 +85,7 @@ const HOW_MANY = 'Say how many computers: 1 or more, or none for no limit.';
  * @property {string} [library] the library's, kept for each link after
  * @property {Partial<Borrowed>} [borrowed] what its last borrow change answered
  * @property {string} [until] the time typed for I'm using it, as `<input type=time>` gives it
+ * @property {string} [title] the name typed for its cell in its groups' lists
  * @property {{ words: string, to: To }} [asking] a change the node asked about first
  */
 
@@ -125,6 +129,7 @@ const CLEARED = {
   header: undefined,
   secret: undefined,
   until: undefined,
+  title: undefined,
   asking: undefined,
   said: '',
 };
