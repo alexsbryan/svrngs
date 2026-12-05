@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "What acts as you" on the phone, once the tab holds a group: ui/acts.js
-// `Acts` in #acts, each part derived from state. The apps the group
-// carries and their new versions (ui/changes.js); what opens friends'
-// things as you (opens-as-you.js), then what apps use (what-apps-use.js);
-// what you open knowing your name; and who decides for you, of the people
-// by this phone's key, `me`.
+// "Security" on the phone, once the tab holds a group: ui/acts.js `Acts`
+// in #acts, each part derived from state. The apps using your access
+// (opens-as-you.js), then what apps use (what-apps-use.js); your devices,
+// of the people by this phone's key, `me`; and the new versions of the
+// apps the group carries (ui/changes.js).
 //
 // Lines a carry left unsent are carried again on each read that holds
 // them: refused, a carry asks no read again (acts.js `answered`), so it is
@@ -12,8 +11,7 @@
 import { html, useEffect } from '../ui/view.js?v=__VERSION__';
 import { Acts } from '../ui/acts.js?v=__VERSION__';
 import { Changes } from '../ui/changes.js?v=__VERSION__';
-import { carrying, deciders, once } from '../question.js?v=__VERSION__';
-import { PASS_LIFE } from './hand.js?v=__VERSION__';
+import { deciders } from '../question.js?v=__VERSION__';
 import { OpensAsYou } from './opens-as-you.js?v=__VERSION__';
 import { WhatAppsUse } from './what-apps-use.js?v=__VERSION__';
 /** @import { Said } from '../store.js?v=__VERSION__' */
@@ -21,10 +19,6 @@ import { WhatAppsUse } from './what-apps-use.js?v=__VERSION__';
 /** @import { Lent } from './enter.js?v=__VERSION__' */
 /** @import { Acted } from './acts.js?v=__VERSION__' */
 /** @import { Props, State } from './page.js?v=__VERSION__' */
-
-const NOTES = {
-  opens: `A Stop here holds from the next pass this phone signs for the app, within ${PASS_LIFE / 3600} hours.`,
-};
 
 /**
  * The answer of the act keyed `key`: busy while it is under way, else as
@@ -59,9 +53,6 @@ const doneChanges = (state) => {
  */
 const partsOf = (state, send) => {
   const lent = /** @type {Lent[]} */ (state.lent);
-  const carried = once(lent)
-    .filter((lend) => lend.group)
-    .map((lend) => html`<p>${carrying(lend)}</p>`);
   const yeses = Object.keys(state.acted ?? {}).filter((key) => key.startsWith('yes '));
   const changes = Changes({
     g: state.group,
@@ -85,10 +76,9 @@ const partsOf = (state, send) => {
   const asks = lent.some((lend) => lend.asks);
   const used = asks ? [html`<${WhatAppsUse} s=${state} send=${send} />`] : [];
   return {
-    reads: [...carried, ...changes],
     opens: [...opens, ...used],
-    knows: [html`<p>What you open knows your name.</p>`],
-    decides: [html`<p>${deciders(state.people, state.me, 'browser')}.</p>`],
+    decides: [html`<p>${deciders(state.people, state.me, 'browser')}</p>`],
+    changes,
   };
 };
 
@@ -109,5 +99,5 @@ export function WhatActsAsYou({ s: state, send }) {
   }, [state.lent]);
   if (!state.lent) return html`<section id="acts"></section>`;
   const parts = partsOf(state, send);
-  return html`<${Acts} parts=${parts} notes=${NOTES} open=${state.folds?.acts} send=${send} />`;
+  return html`<${Acts} parts=${parts} open=${state.folds?.acts} send=${send} />`;
 }

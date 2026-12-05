@@ -72,7 +72,7 @@ const controls = (page) => words(page.all('.publication')[0]);
 test('a guest’s link is asked for as a guest’s, for the hours chosen, and said as one', async () => {
   const posted = [];
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/`,
     ada({
       'POST /link': (body) => (
         posted.push(body),
@@ -96,7 +96,7 @@ test('a guest’s link is asked for as a guest’s, for the hours chosen, and sa
 // the people it let in are out. Planted, watched failing: group-links.js
 // `publicationInfo` saying "This invitation ended." alone.
 test('an ended invitation says everyone already in stays, and offers inviting again', async () => {
-  const page = await open(`${AT}/?ui=a`, ada({ 'GET /publication?group=house': receipt('ended') }));
+  const page = await open(`${AT}/`, ada({ 'GET /publication?group=house': receipt('ended') }));
   const said = controls(page);
   assert.ok(said.includes('This invitation ended. Everyone already in stays.'), said);
   assert.ok(
@@ -110,10 +110,7 @@ test('an ended invitation says everyone already in stays, and offers inviting ag
 // from this computer). Planted, watched failing: group-links.js
 // `publicationInfo` without its last sentence.
 test('a short address not ready says what, why and how to retry', async () => {
-  const page = await open(
-    `${AT}/?ui=a`,
-    ada({ 'GET /publication?group=house': receipt('pending') }),
-  );
+  const page = await open(`${AT}/`, ada({ 'GET /publication?group=house': receipt('pending') }));
   assert.ok(
     controls(page).includes(
       'The short address isn’t ready: the service that makes it didn’t answer. Retry it in a minute from this computer.',

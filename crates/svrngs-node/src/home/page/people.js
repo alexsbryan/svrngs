@@ -8,6 +8,7 @@
 // read, `null`, which it says as not known now.
 import { html, useEffect, useMachine, useState } from '../ui/view.js?v=__VERSION__';
 import { Door } from '../ui/door.js?v=__VERSION__';
+import { Pop } from '../ui/parts.js?v=__VERSION__';
 import { LEAVE, unasked } from './leaving.js?v=__VERSION__';
 import { computers, joinedSaid, label, personOf, removal } from '../question.js?v=__VERSION__';
 /** @import { Lends, PlaceProps } from './group.js?v=__VERSION__' */
@@ -80,11 +81,9 @@ function Person({ p: person, name, drawn, words, g: group, s: state, me, home, g
     <p role="status">${asking.said.map(([, answer]) => answer)}</p>
   `;
   return html`
-    <button type="button" popovertarget=${id} aria-label=${said}><strong>${name}</strong></button>
-    <div popover="auto" id=${id} class="person" role="dialog" aria-label=${said} tabindex="-1" autofocus>
+    <${Pop} id=${id} name=${said} words=${html`<strong>${name}</strong>`} kind="person">
       ${whose(me) === person.person_key ? html`<p>This is you.</p>` : theirs}
-      <button type="button" popovertarget=${id} popovertargetaction="hide" aria-label=${`Close: ${said}`}>Close</button>
-    </div>
+    <//>
   `;
 }
 

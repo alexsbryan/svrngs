@@ -17,8 +17,10 @@ const AT = 'http://svrngs.localhost:4000';
 const [ADA, BO] = ['a1', 'b2'].map((k) => k.repeat(32));
 const LINK = 'svrngs://borrow/tok3n?lend=model&from=Elm+Street+Library&to=Film+Club';
 const FRESH = 'svrngs://borrow/fr3sh?lend=model&from=Elm+Street+Library&to=Waller+Block';
-const BEFORE =
-  'They can use model as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.';
+// The short of it, then, behind its "?", the example (ui/parts.js `More`).
+const BEFORE = 'Anyone with the link can use model, on your terms.';
+const EXAMPLE =
+  'Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time.';
 
 // A lend as /lent lists it (home.rs `lent`, door.rs `offered`), as
 // again.test.mjs `lend` records it, lent from a port here.
@@ -89,12 +91,10 @@ const ada = (held, { lent = [lend('model')], people = [person('ada', ADA)], ...m
   'GET /update': { state: 'current' },
   ...more,
 });
-const home = (answers) => open(`${AT}/?ui=a`, answers);
-// The model's row, and its groups' lines.
-const row = (page) =>
-  page
-    .all('#lent li')
-    .find((li) => li.childNodes.some((kid) => kid.attributes?.['aria-label'] === 'model'));
+// The model's own page (grouped.js `lendShown`), where its settings are,
+// and its groups' lines.
+const home = (answers) => open(`${AT}/?view=computer&lend=model`, answers);
+const row = (page) => page.all('#lent')[0];
 const lines = (page) =>
   row(page)
     .querySelector('ul')
@@ -115,7 +115,11 @@ test('Lend to a group says what they can and cannot do first, then gives the lin
     }),
   );
   const before = words(row(page));
-  assert.ok(before.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), before);
+  assert.ok(before.includes(BEFORE), before);
+  // Planted, watched failing: lent-borrow.js at 75697d7c5, the whole
+  // example in the line.
+  const more = page.all('[popover]').find((box) => box.attributes.id === 'link-model');
+  assert.equal(words(more), `${EXAMPLE}Close`);
   assert.ok(!before.includes('svrngs://'), 'no link before anything is lent');
   await page.type('input[name=group]', 'Film Club');
   await page.type('input[name=library]', 'Elm Street Library');
@@ -165,11 +169,11 @@ test('each group’s line says its use and never whose; Stop asks once, then say
     boxes.map((box) => box.value),
     ['', '2'],
   );
-  await page.type('#lent li li input', 'two');
-  await page.press('#lent li li button', 'Set');
+  await page.type('#lent .links li input', 'two');
+  await page.press('#lent .links li button', 'Set');
   assert.ok(words(row(page)).includes('Say how many computers: 1 or more, or none for no limit.'));
-  await page.type('#lent li li input', '3');
-  await page.press('#lent li li button', 'Set');
+  await page.type('#lent .links li input', '3');
+  await page.press('#lent .links li button', 'Set');
   // Stop is asked inside its own fold, and only Yes sends it.
   const [stop] = lines(page)[0].childNodes.filter((kid) => kid.localName === 'details');
   assert.equal(words(stop.querySelector('summary')), 'Stop lending');
@@ -178,7 +182,7 @@ test('each group’s line says its use and never whose; Stop asks once, then say
       'Stop lending model to Film Club? Their link stops working, and any answer open under it ends.',
     ),
   );
-  await page.press('#lent li li details button', 'Yes, stop lending');
+  await page.press('#lent .links li details button', 'Yes, stop lending');
   assert.deepEqual(posted(page), [
     { 'at-once': ['Film Club', 3] },
     { borrow: ['Film Club', null, true] },
@@ -194,7 +198,7 @@ test('each group’s line says its use and never whose; Stop asks once, then say
     ['Waller Block'],
   );
   await page.type('input[name=library]', 'Elm Street Library');
-  await page.press('#lent li li button', 'New link');
+  await page.press('#lent .links li button', 'New link');
   assert.deepEqual(posted(page)[2], { borrow: ['Waller Block', 'Elm Street Library', true] });
   assert.ok(
     words(row(page)).includes(
@@ -222,23 +226,31 @@ test('every control of a group’s line is named, and names its group', async ()
       'Yes, stop lending',
       'New link for Film Club',
       'Stop lending to Film Club',
-      'Computers Film Club may use it from at once:',
+      'At once:',
     ],
     [
       'Set how many computers Waller Block may use it from at once',
       'Yes, stop lending',
       'New link for Waller Block',
       'Stop lending to Waller Block',
-      'Computers Waller Block may use it from at once:',
+      'At once:',
     ],
   ]);
   // Each box is inside its words, the form's two and each line's.
   const boxes = page
-    .all('#lent li input')
+    .all('#lent input')
     .filter((box) => within(box, row(page)) && box.attributes.type !== 'checkbox');
   assert.ok(boxes.length >= 4, `${boxes.length} boxes`);
   for (const box of boxes)
     assert.ok(box.parentNode.localName === 'label' && words(box.parentNode), named(box));
+  // A line's box says At once, short, as twelve lines are read down the
+  // page; its name says whose (the operator, 2026-12-05: flex to scale).
+  // Planted, watched failing: lent-borrow.js at 75697d7c5.
+  const atOnce = boxes.filter((box) => lines(page).some((li) => within(box, li))).map(named);
+  assert.deepEqual(atOnce, [
+    'Computers Film Club may use it from at once',
+    'Computers Waller Block may use it from at once',
+  ]);
   const form = boxes.slice(0, 2).map((box) => words(box.parentNode));
   assert.deepEqual(form, [
     'The group’s name:',
@@ -306,6 +318,6 @@ test('at the large fixture, the row’s words outside its list of groups do not 
   const many = await outside(
     Array.from({ length: 28 }, (_, i) => line(`Group ${i}`, [i, 0, 60 * i])),
   );
-  assert.ok(one.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), one);
+  assert.ok(one.includes(BEFORE), one);
   assert.equal(many, one);
 });

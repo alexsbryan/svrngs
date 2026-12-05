@@ -6,8 +6,8 @@
 // beside it; the node's half, what the route does on disk or on the wire,
 // is held under crates/svrngs-node/tests, named beside it too. The
 // recorded-answer builders are home.test.mjs's, copied, not imported:
-// importing a test file runs its tests again here. Layout A (`/?ui=a`), as
-// those tests' driver opened it (web/tests/page.mjs `longPage`).
+// importing a test file runs its tests again here. The page as a person
+// has it, at `/`.
 //
 // Plants, each watched failing in the page's own module, then put back:
 // named in the commit that brought these laws.
@@ -99,15 +99,21 @@ const ada = ({
   ...more,
 });
 
-const home = (answers, path = '/?ui=a') => open(`${AT}${path}`, answers);
+const home = (answers, path = '/') => open(`${AT}${path}`, answers);
+// A lend's own page, where its settings are (grouped.js `lendShown`).
+const own = (/** @type {string} */ name) => `/?view=computer&lend=${name}`;
 
 // browser::the_home_page_changes_a_lend_s_limit_in_place, the page's half:
 // ada's shelf lets one in at once; her row says so, and four, then
 // everyone, then Stop lending, each posted to /lent (home.rs `change`,
-// 204) and read back from /lent as the next read answers it. That the
+// 204) and read back from /lent as the next read answers it. Stopped, its
+// page is gone, so This computer opens, its address put in place, and
+// says once what was done (lend-change.js `change`, home-page.js `SAID`),
+// never that shelf is not lent here. Planted, watched failing: Stop
+// lending read again in place, as the other changes are. That the
 // declaration takes each and is gone once stopped is home.rs's:
 // tests/home.rs a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it.
-test('a lend’s limit is changed in place: four, everyone, then stopped, each read back', async () => {
+test('a lend’s limit is changed in place: four, everyone, then stopped, which opens This computer', async () => {
   let shelf = lend('shelf', { limit: 1 });
   const posted = [];
   const page = await home(
@@ -120,69 +126,84 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
         return { status: 204 };
       },
     }),
+    own('shelf'),
   );
-  const first = () => page.text('#lent li')[0] ?? '';
+  const first = () => page.text('#lent > h1')[0] ?? '';
   // Its group as HOME reads it: a node with no seed reads no name.
-  const to = 'shelf: lent to a group whose name this computer cannot read';
-  assert.ok(first().startsWith(`${to}, 0 of 1 using it now.`), first());
-  await page.type('#lent li input[type=number]', '4');
-  await page.press('#lent li button', 'Let in this many');
-  assert.ok(first().startsWith(`${to}, 0 of 4 using it now.`), first());
-  await page.press('#lent li button', 'Let everyone in');
-  assert.ok(first().startsWith(`${to}, 0 using it now.`), first());
-  await page.press('#lent li button', 'Stop lending');
-  assert.deepEqual(page.text('#lent li'), []);
-  assert.deepEqual(page.text('#lent p'), ['You lend nothing yet.']);
+  const to = 'shelf · Group a group whose name this computer cannot read';
+  assert.equal(first(), `${to} · 0 of 1 using`);
+  await page.type('#lent input[type=number]', '4');
+  await page.press('#lent button', 'Let in this many');
+  assert.equal(first(), `${to} · 0 of 4 using`);
+  await page.press('#lent button', 'Let everyone in');
+  assert.equal(first(), `${to} · 0 using`);
+  await page.press('#lent button', 'Stop lending');
+  assert.deepEqual(page.text('#lent > h1'), []);
+  assert.deepEqual(page.text('#home > h1'), ['This computer']);
+  assert.equal(page.text('#home > p')[0], 'You stopped lending shelf.');
+  assert.deepEqual(page.all('#lent p.bad'), []);
   assert.deepEqual(posted, [
     { lend: 'shelf', to: { limit: 4 } },
     { lend: 'shelf', to: { limit: null } },
     { lend: 'shelf', to: 'stop' },
   ]);
-  assert.deepEqual([page.went, page.unanswered], [[], []]);
+  assert.deepEqual([page.went, page.unanswered], [[['replace', '/?view=computer']], []]);
 });
 
-// The owner reads one generic ledger for every HTTP lend. A request body
-// must count without the page knowing whether the lend is a model or media.
-test('the owner sees recorded requests and bytes on a lend’s row', async () => {
+// The owner reads one generic ledger for every HTTP lend, on its page,
+// never on its line (#25). A request body must count without the
+// page knowing whether the lend is a model or media. Planted, watched
+// failing on the page at b8ab81c87: its line's "3 shared requests
+// recorded".
+test('the owner sees recorded requests and bytes on a lend’s page', async () => {
   const shelf = lend('shelf');
   const pipe = lend('pipe', { raw: 'tcp' });
-  const page = await home(
-    ada({
+  const answers = ada({
+    lent: [shelf, pipe],
+    'GET /lent': {
       lent: [shelf, pipe],
-      'GET /lent': {
-        lent: [shelf, pipe],
-        signing: [],
-        readers: {},
-        usage: {
-          since: 1_791_000_000,
-          lends: {
-            shelf: {
-              requests: 3,
-              errors: 1,
-              in_bytes: 2_500_000,
-              out_bytes: 4_000_000,
-              last_at: 1_791_000_060,
-            },
+      signing: [],
+      readers: {},
+      usage: {
+        since: 1_791_000_000,
+        lends: {
+          shelf: {
+            requests: 3,
+            errors: 1,
+            in_bytes: 2_500_000,
+            out_bytes: 4_000_000,
+            last_at: 1_791_000_060,
           },
         },
       },
-    }),
-  );
-  const row = page.text('#lent li')[0] ?? '';
-  assert.match(row, /3 shared requests recorded/);
+    },
+  });
+  const line = (await home(answers, '/?view=computer')).text('#lent > ul > li')[0] ?? '';
+  assert.doesNotMatch(line, /requests/);
+  const page = await home(answers, own('shelf'));
+  const row = page.text('#lent')[0] ?? '';
   assert.match(row, /3 requests, 1 error or unanswered/);
+  // Its activity is read after what changes it, its page's last line (the
+  // operator, 2026-12-05). Planted, watched failing: lent-row.js at
+  // 230cf165a, the activity first under Change.
+  const last = page
+    .all('#lent')[0]
+    .childNodes.filter((node) => node.localName)
+    .at(-1);
+  assert.match(words(last), /^Shared HTTP activity since/);
   assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
-  const raw = page.text('#lent li').find((text) => text.startsWith('pipe:')) ?? '';
-  assert.ok(raw, 'the raw lend has a row');
-  assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
   assert.deepEqual([page.went, page.unanswered], [[], []]);
+  const raw = (await home(answers, own('pipe'))).text('#lent')[0] ?? '';
+  assert.ok(raw.startsWith('pipe ·'), 'the raw lend has a page');
+  assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
   const unread = await home(
     ada({
       lent: [shelf],
       'GET /lent': { lent: [shelf], signing: [], readers: {}, usage: null },
     }),
+    own('shelf'),
   );
-  assert.match(unread.text('#lent li')[0] ?? '', /Shared HTTP activity cannot be read/);
+  assert.match(unread.text('#lent')[0] ?? '', /Shared HTTP activity cannot be read/);
 });
 
 // browser::the_home_page_turns_on_signing_people_in_with_svrngs, the
@@ -209,10 +230,10 @@ test('signing people in is turned on once: the secret shown on the page alone, t
     lent: [shelf],
     'POST /lent': (body) => (body.to === 'sign-in' ? answered : { status: 400, body: {} }),
   });
-  const page = await home(answers);
-  const row = () => page.text('#lent li')[0] ?? '';
+  const page = await home(answers, own('shelf'));
+  const row = () => page.text('#lent')[0] ?? '';
   assert.ok(row().includes('Sign people in with svrngs'), row());
-  await page.press('#lent li button', 'Sign people in with svrngs');
+  await page.press('#lent button', 'Sign people in with svrngs');
   const said = row();
   for (const shown of [
     `issuer ${answered.issuer}`,
@@ -240,11 +261,11 @@ test('signing people in is turned on once: the secret shown on the page alone, t
   ]);
   assert.ok(!left.includes(secret), left);
 
-  const again = await home({
-    ...answers,
-    'GET /lent': { lent: [shelf], signing: ['shelf'], readers: {} },
-  });
-  const reread = again.text('#lent li')[0] ?? '';
+  const again = await home(
+    { ...answers, 'GET /lent': { lent: [shelf], signing: ['shelf'], readers: {} } },
+    own('shelf'),
+  );
+  const reread = again.text('#lent')[0] ?? '';
   assert.ok(!reread.includes(secret), reread);
   assert.ok(!reread.includes('Sign people in with svrngs'), reread);
   assert.ok(reread.includes('Sign-in credentials created; app setup still required.'), reread);
@@ -373,9 +394,9 @@ test('the door draws who is on now: lit, off once answered, and in from a phone'
     ['on', 'you on now'],
   ]);
   // The page as the browser's `innerText` read it: home/index.html's body
-  // as served around #home, and what the page drew into it. "What acts as
-  // you" is the verb, the heading capability-what-acts names; "act"
-  // guarded below is the record's noun, said nowhere else.
+  // as served around #home, and what the page drew into it. "What can act
+  // for you" is the verb, the heading capability-what-acts names (#25);
+  // "act" guarded below is the record's noun, said nowhere else.
   const served = readFileSync(new URL('index.html', HOME), 'utf8')
     .split(/<\/?body[^>]*>/)[1]
     .replace(/<main id="home">.*?<\/main>/s, '')
@@ -384,7 +405,7 @@ test('the door draws who is on now: lit, off once answered, and in from a phone'
     [served, ...page.text()]
       .join(' ')
       .toLowerCase()
-      .replace('what acts as you', '')
+      .replace('what can act for you', '')
       .split(/[^\p{L}\p{N}]+/u),
   );
   const looked = ['key', 'member', 'record', 'act', 'hash', 'origin', 'port', 'relay'].filter(
@@ -449,10 +470,10 @@ test('a link for your own device, made, shown and copied, said first to end an o
 // browser::the_home_page_opens_a_lend_to_this_wifi_and_closes_it, the
 // page's half: ada's shelf's line, below her group's index, says what its
 // button does and whom it lets in before it is pressed; pressed, it turns
-// the room on (POST /v1/room) and says the address to type, in the node's
-// words (room.rs `Served::said`); opened again, the line says it is open,
-// and "Open to this WiFi" says who can open it; pressed again, it says it
-// is closed. That the room serves the shelf at that address on this
+// the room on (POST /v1/room) and says where it is on the WiFi, at the
+// address it is served at (room.rs `Served`), then Stop; opened again, the
+// line says so, and so does its row of "On your network" (#25); pressed
+// again, it is stopped. That the room serves the shelf at that address on this
 // host's network, and refuses once off, is room.rs's: tests/room.rs
 // a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off.
 test('a lend opened to this WiFi says the address, and closed says so', async () => {
@@ -464,7 +485,7 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
       key: ADA,
       name: 'shelf',
       served: { at },
-      said: `Open to this WiFi: type http://${at}/ into an app or a browser on a device here, such as your TV, a phone or another computer. Anyone on this WiFi can open it there as you.`,
+      said: `Type http://${at}/ into an app or a browser on a device on this WiFi, such as your TV, a phone or another computer.`,
     },
   ];
   const turns = [];
@@ -474,24 +495,27 @@ test('a lend opened to this WiFi says the address, and closed says so', async ()
   const [wifi] = page.all('#home section ul.wifi');
   assert.equal(wifi.parentNode.attributes.popover, 'auto', 'in its cell’s popover');
   const [offered] = page.text(line);
-  assert.ok(offered.startsWith('your shelf (k):'), offered);
-  // What opening it does is said in its popover, over the line it is about.
+  assert.equal(offered, 'your shelf (k) Expose');
+  // Its button is named whole for a screen reader.
+  assert.deepEqual(
+    page.all(`${line} button`).map((b) => b.attributes['aria-label']),
+    ['Expose your shelf (k) on your WiFi'],
+  );
+  // What exposing it does is said in its popover, over the line it is about.
   const does =
-    'For a TV or phone on this WiFi: open it to the WiFi, and anyone on it can open it as you while svrngs runs.';
+    'For a TV or phone on this WiFi: expose it to the WiFi, and anyone on it can open it as you while svrngs runs.';
   assert.equal(page.text('#home section p').filter((p) => p === does).length, 1);
   assert.ok(!offered.includes('anyone on it'), offered);
-  await page.press(`${line} button`, 'Open it to this WiFi');
-  assert.ok(page.text(line)[0].includes(open[0].said), page.text(line)[0]);
+  await page.press(`${line} button`, 'Expose');
+  const on = `your shelf (k) · on your WiFi: http://${at}/ Stop`;
+  assert.equal(page.text(line)[0], on);
 
   const again = await home(ada({ lent: [shelf], 'GET /v1/room': open, 'POST /v1/room': turn }));
-  assert.ok(again.text(line)[0].includes(open[0].said), again.text(line)[0]);
-  await again.press(`${line} button`, 'Close it to this WiFi');
-  const shut = 'Closed to this WiFi: nobody on it can open it through this computer now.';
-  assert.ok(again.text(line)[0].includes(shut), again.text(line)[0]);
-  assert.ok(again.text('#home h3').includes('Open to this WiFi'), again.text('#home h3').join());
-  const who =
-    'Anyone on this WiFi can open these as you while svrngs runs: your TV, a phone, another computer. Each stays on the WiFi where you turned it on.';
-  assert.ok(again.text('#home p').includes(who), again.text('#home p').join('\n'));
+  assert.equal(again.text(line)[0], on);
+  assert.deepEqual(again.text('#room li'), [`ada’s shelf · on your WiFi: http://${at}/ Stop`]);
+  await again.press(`${line} button`, 'Stop');
+  assert.equal(again.text(line)[0], 'your shelf (k) · stopped Expose');
+  assert.deepEqual(again.text('#room li'), ['ada’s shelf · stopped Expose']);
   assert.deepEqual(turns, [
     { on: { key: ADA, name: 'shelf' } },
     { off: { key: ADA, name: 'shelf' } },

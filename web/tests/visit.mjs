@@ -64,7 +64,9 @@ async function opens(context, link, name) {
 try {
   watch('kim', kim.context);
   const page = await kim.context.newPage();
-  await page.goto(home);
+  // The group's own page, where Have a guest is (grouped.js `address`):
+  // the overview shows each group's card alone.
+  await page.goto(new URL(`/?${new URLSearchParams({ group })}`, home).href);
   // The group's section, held by its place: its button goes once tapped.
   await page
     .locator('#home section button', { hasText: 'Have a guest' })

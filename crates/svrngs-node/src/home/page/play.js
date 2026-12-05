@@ -6,8 +6,8 @@
 // the page's one read of /v1/play, asked as this file loads and again once
 // a round of the groups' reads. Each read is counted, so an older answer
 // is refused by name. It feeds two lists: the index's cell for each port
-// (lend-name.js), and each Play on with its Stop under "What acts as you"
-// (`part`, for acting.js). What has Play on that cannot be read is said
+// (lend-name.js), and each Play on with its Stop under "On your network"
+// (`part`, for page/acts.js `Network`). What has Play on that cannot be read is said
 // once, in `part`, never read as none; Play then writes it over.
 import { html, useEffect, useRef, useStore } from '../ui/view.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
@@ -134,10 +134,10 @@ export const PLAYS = 'Play opens one on this computer, for a program here to con
 const active = (state) => (state.at.play === 'unread' ? [] : (state.plays ?? []));
 
 /**
- * A port's Play or Stop: the port; in "What acts as you", what is said of
+ * A port's Play or Stop: the port; in "On your network", what is said of
  * it before its Stop; in the index, the round of its group's reads, and
  * the id of the caption that says what Play does.
- * @typedef {{ l: Port, words?: (l: Port) => string, round?: number, by?: string, id?: string }} TurnProps
+ * @typedef {{ l: Port, words?: (l: Port) => Drawn, round?: number, by?: string, id?: string }} TurnProps
  */
 
 // A port's Play or Stop, in either list, drawn from PLAY alone: what has
@@ -184,23 +184,27 @@ export function Turn({ l: lend, words, round, by, id }) {
   `;
 }
 
+// A row of "On your network": whose, where a program on this computer
+// connects or why it cannot, and its Stop (#25: a name, a state, a button).
 /** @param {Port} port */
 const stop = (port) => {
-  const whose = port.person ? ` (${port.person}’s)` : '';
-  return `Open on this computer: ${port.name}${whose}, while Play is on. `;
+  const { open, at, said } = /** @type {Playing} */ (port);
+  return `${port.person ? `${port.person}’s ` : ''}${port.name} · ${open.is === 'at' ? `on this computer: ${at}` : said} `;
 };
 
-// Each Play on, for acting.js, with its Stop, or why what has Play on
-// cannot be read; none when nothing has.
+// Each Play on, for "On your network" (page/acts.js `Network`), a row with
+// its Stop, or why what has Play on cannot be read; none when nothing has.
 /**
  * @param {State} state
  * @returns {Drawn[]}
  */
 export function plays(state) {
-  if (state.at.play === 'unread') return [html`<p>${state.why}</p>`];
-  return active(state).map((port) => html`<${Turn} key=${keyOf(port)} l=${port} words=${stop} />`);
+  if (state.at.play === 'unread') return [html`<li>${state.why}</li>`];
+  return active(state).map(
+    (port) => html`<li key=${keyOf(port)}><${Turn} l=${port} words=${stop} /></li>`,
+  );
 }
 
-// A hook: acting.js calls it on each of its draws, so the list is drawn
+// A hook: page/acts.js `Network` calls it on each of its draws, so the list is drawn
 // again with each read.
 export const part = () => plays(useStore(play));

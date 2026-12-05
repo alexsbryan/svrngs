@@ -11,6 +11,7 @@ import { html } from '../ui/view.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { unasked } from './group-reading.js?v=__VERSION__';
 import { GroupPlaces } from './grouped.js?v=__VERSION__';
+import { Badge } from '../ui/badge.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
 /** @import { Lend, Named, Removal, PeopleRow, Shelved } from '../question.js?v=__VERSION__' */
 /** @import { Visitor } from '../ui/visitors.js?v=__VERSION__' */
@@ -73,16 +74,17 @@ import { GroupPlaces } from './grouped.js?v=__VERSION__';
  * @property {Change[] | null} changed
  */
 
-// Why this computer reaches a group the backup way, by surface.rs's
-// `fallback` (relay fallbacks; n0-emergency; self-host).
+// That this computer reaches a group the backup way, by surface.rs's
+// `fallback` (relay fallbacks; n0-emergency; self-host), and that there is
+// nothing to do; which way is the trace's (tiers.rs), never a person's
+// (#25).
 /** @type {Record<NonNullable<Group['fallback']>, (name: string) => string>} */
 const BACKUP = {
   unanswered: (name) =>
-    `This computer can’t reach the place ${name} usually meets, so it’s reaching ${name} through the public way for now. There’s nothing to do: it switches back by itself once that place answers.`,
-  fallback: (name) =>
-    `This computer is reachable through the public way for now, so a phone can open ${name} too. It goes back to the place ${name} usually meets once the public way stops answering.`,
+    `Reaching ${name} another way for now. Nothing to do: it switches back by itself.`,
+  fallback: (name) => `Phones reach ${name} another way for now. Nothing to do.`,
   emergency: (name) =>
-    `This computer can’t reach the public way or anywhere else ${name} usually meets, so it’s reachable through its backup for now. There’s nothing to do: it switches back by itself once one of them answers.`,
+    `Reaching ${name} through the backup for now. Nothing to do: it switches back by itself.`,
 };
 
 /**
@@ -114,7 +116,6 @@ const BACKUP = {
  * @property {Home} home
  * @property {string} me
  * @property {string} [joined]
- * @property {boolean} [grouped]
  * @property {boolean} [hidden]
  * @property {Drawn} [notice] what needs the person, said under the heading (grouped.js `Notice`)
  */
@@ -151,7 +152,7 @@ export const PLACES = /** @type {const} */ ([
 // should show as loading until they're loaded"; demo/runs/webkit-wall/
 // 2026-11-03/home-group-gate-2.txt). Read again, it keeps what it drew.
 /** @param {GroupProps & { s: State }} props */
-function GroupRead({ g: group, s: state, places, home, me, joined, grouped }) {
+function GroupRead({ g: group, s: state, places, home, me, joined }) {
   const name = group.name ?? 'this group';
   const first = state.at.people === 'reading' && !state.people;
   const unread = state.at.people === 'unread' || state.at.lends === 'unread';
@@ -166,7 +167,7 @@ function GroupRead({ g: group, s: state, places, home, me, joined, grouped }) {
     });
   return html`
     ${first && html`<p class="said">Reading ${name}…</p>`}
-    ${grouped ? html`<${GroupPlaces} draw=${drawn} />` : drawn(PLACES)}
+    <${GroupPlaces} draw=${drawn} />
     ${unread && html`<p>This computer cannot read what ${name} lends: ${state.why}</p>`}
   `;
 }
@@ -189,8 +190,8 @@ function below(group, name, props) {
 }
 
 // The section, in its group's colour (look.css `data-colour`), headed by
-// its name and whose it is, with what needs the person under it. On layout
-// B a group's page shows no other heading above it (`#intro` is hidden
+// its name and whose it is, with what needs the person under it. A
+// group's page shows no other heading above it (`#intro` is hidden
 // there), so its banner is the page's first heading, an h1, and the
 // headings under it step from h2 (grouped.js `GroupPlaces`); look.css
 // draws each as it was drawn. When this computer meets the group at its
@@ -205,7 +206,7 @@ export function Group({ g: group, notice, ...props }) {
   const made = group.made && html`<small> (${whose(group.made)})</small>`;
   return html`
     <section id=${`group-${group.id}`} data-colour=${colour(group.id)} hidden=${props.hidden}>
-      <${props.grouped ? 'h1' : 'h2'}>${heading}${made}<//>
+      <h1><${Badge}>Group<//> ${heading}${made}</h1>
       ${notice}
       ${below(group, name, props)}
       ${group.fallback && html`<details class="said"><summary>Connection details</summary><p>${BACKUP[group.fallback](name)}</p></details>`}

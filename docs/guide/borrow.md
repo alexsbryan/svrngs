@@ -17,16 +17,16 @@ Below, Elm Street Library lends its `model` to Film Club and to Waller Block.
 ## Lend to a group (the library)
 
 1. Lend the program first, as [Lend something you run](lend.md) says.
-2. On your home page, under **What you lend**, press its line to open it. It says: *"Lend model to a group you’re not in, by a link. They can use model as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it."*
+2. On This computer, under **What you lend**, press **Change** on its line. Under **Lend by link** it says: *"Anyone with the link can use model, on your terms."* Its **?** says more: *"Like a library: say a book club you’re not in wants model. Type Book club below, send them the link, and they use it as you lend it, never your files, your other programs, or who else borrows it. Stop it here any time."*
 3. Type **The group’s name:** `Film Club`, and **Your name or your library’s, as they will see it:** `Elm Street Library`. Press **Lend to a group**.
 4. Press **Copy the link** and send it to someone in Film Club, who posts it where the group talks.
 
 Each group gets a link of its own; your name stays filled in for the next. For a group you're in yourself, tick it under **Who can open it** instead: the page makes no link for it.
 
-Each group then has its own line on the row, such as *"used from 6 computers, last used 3 minutes ago"*. It never names a person.
+Each group then has its own line on model's page, under **Groups with a link to model**, such as *"used from 6 computers, last used 3 minutes ago"*. It never names a person.
 
-- **Limit how many at once.** Type a number in **Computers Film Club may use it from at once:** and press **Set**. It counts computers, not requests. Empty means no limit.
-- **Stop lending.** Press **Stop lending**, then **Yes, stop lending**. Film Club's open answers end within about a second; Waller Block's go on. The row says *"Film Club can no longer use model. 1 answer was stopped. Waller Block is unaffected."* The old link stays stopped for good. Until then, a long download or a model's long answer is never cut off part way.
+- **Limit how many at once.** Type a number in **At once:** on Film Club's line and press **Set**. It counts computers, not requests. Empty means no limit.
+- **Stop lending.** Press **Stop lending**, then **Yes, stop lending**. Film Club's open answers end within about a second; Waller Block's go on. The page says *"Film Club can no longer use model. 1 answer was stopped. Waller Block is unaffected."* The old link stays stopped for good. Until then, a long download or a model's long answer is never cut off part way.
 - **New link.** It stops the old link and makes a fresh one in one press: *"Film Club’s old link no longer works."*, then *"Send Film Club this link: …"*
 
 ## Borrow (each member of the group)

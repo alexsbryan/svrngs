@@ -335,17 +335,6 @@ async function opened(context) {
   return context;
 }
 
-// Layout A's seam, gone with A (home-reading.js `first`): each load of the
-// home page, a redirect or a reload too, at `/?ui=a` before its scripts read
-// the address, so a driver written for one long page stays on it.
-function longPage() {
-  const query = new URLSearchParams(location.search);
-  if (location.hostname !== 'svrngs.localhost' || location.pathname !== '/' || query.has('ui'))
-    return;
-  query.set('ui', 'a');
-  history.replaceState(null, '', `/?${query}${location.hash}`);
-}
-
 // A browser of `engine` and a context in it, as a phone or a desktop
 // opens the page, and how to close it. With `profile`, a directory, the
 // context keeps what the page stores there, so a browser closed and
@@ -355,9 +344,7 @@ function longPage() {
 // (Demo B's Android phones: Chromium as a Pixel 7). With `args`, the
 // browser's own flags (arch-peer (a): Chromium told a page is public).
 // `unopened`: a context svrngs opened no host in, as a browser no open
-// reached (give-session). With `b`, the home page as a person now has it; without
-// it, a driver that reads one long page: `longPage`, the sunset's worklist.
-// With `own`, a browser of its own, never the run's shared one: for a
+// reached (give-session). With `own`, a browser of its own, never the run's shared one: for a
 // driver whose run can crash Playwright's server, so the crash ends this
 // driver alone (harness.rs `browsers`; navigate.mjs).
 // A context in `browser`.
@@ -386,7 +373,7 @@ async function reach(type, at, options, waited = 0) {
   }
 }
 
-export async function launch(engine, { profile, device: as, args, unopened, b, own } = {}) {
+export async function launch(engine, { profile, device: as, args, unopened, own } = {}) {
   if (!(engine in ENGINES)) {
     console.error(`no engine ${JSON.stringify(engine)}: one of ${Object.keys(ENGINES).join(', ')}`);
     process.exit(1);
@@ -448,7 +435,6 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
   made.context.pages().forEach(watched);
   made.context.on('page', watched);
   if (process.env.SVRNGS_PLANT_WEBKIT && engine === 'webkit') planted(made.context);
-  if (!b) await made.context.addInitScript(longPage);
   if (!unopened) await opened(made.context);
   return made;
 }
@@ -466,6 +452,18 @@ export async function launch(engine, { profile, device: as, args, unopened, b, o
 export async function arrived(page, timeout = HANG_GUARD_MS) {
   await page.waitForURL((u) => u.pathname !== '/svrngs-open', { timeout });
   return landed.get(page) ?? null;
+}
+// The home page's one group opened by its card, as a person presses it:
+// the overview shows each group as a card, and a group's things, its
+// lends' links and its apps' Open buttons, are on its own page (grouped.js
+// `GroupLinks`, `address`). For a driver handed an opened home page whose
+// person is in one group; with more, which to open is the driver's to say.
+export async function openGroup(page, timeout = HANG_GUARD_MS) {
+  const cards = page.locator('.group-list a');
+  await cards.first().waitFor({ timeout });
+  if ((await cards.count()) !== 1) throw new Error(`openGroup: ${await cards.count()} groups`);
+  await cards.click();
+  await page.waitForURL((u) => u.searchParams.has('group'), { timeout });
 }
 // Each page's last response to a navigation of its own tab, a redirect's
 // included, kept as it comes.
@@ -512,7 +510,7 @@ function planted(context) {
 // n0's lookup, n0's relays, any host — aborted, and its URL kept in the
 // list answered. Ours run on 127.0.0.1, names under localhost and the page's
 // (`PAGE_HOST`).
-// "What acts as you" opened by its heading, as a person opens it: on both
+// "Security" opened by its heading, as a person opens it: on both
 // pages it is folded under it (question.js `acts`). Once open, left so.
 export async function unfold(page) {
   const acts = page.locator('#acts > details');

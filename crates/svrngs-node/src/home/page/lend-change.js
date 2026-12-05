@@ -6,7 +6,8 @@
 // ids; or its lending stopped. The door takes a change at its next
 // request. A second press while one change is under way is refused. A
 // change is answered by HOME's `again`, the groups and the list read
-// again, and the typed number and what was said are cleared with it. Why a
+// again, and the typed number and what was said are cleared with it; a stop
+// by HOME opening This computer, as the lend's page has gone. Why a
 // change or the number is refused is said once, beside the buttons, the
 // last in place of the one before.
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
@@ -167,11 +168,14 @@ export const CHANGE = (lend, home) => ({
     // A limit that would pause sharing while its lender uses it is asked
     // about first: the node's words, kept until Pause sharing (home.rs `change`).
     change: ({ to, pauses }) =>
-      post('/lent', { lend, to, pauses }).then((answer) =>
-        typeof answer?.confirm === 'string'
-          ? { type: 'ask', words: answer.confirm, to }
-          : again(home, changed('the groups read again'))(answer),
-      ),
+      post('/lent', { lend, to, pauses }).then((answer) => {
+        if (typeof answer?.confirm === 'string') return { type: 'ask', words: answer.confirm, to };
+        if (to !== 'stop') return again(home, changed('the groups read again'))(answer);
+        // Stopped, its page has nothing left to show: HOME opens This
+        // computer, which says so once (home-page.js `SAID`, `?stopped=`).
+        home({ type: 'again', q: { view: 'computer', stopped: lend } });
+        return changed('stopped, This computer opened')(answer);
+      }),
     // Keep sharing it: what answers now approved only as it was listed, by
     // its token, with the process shown and its start (SHARE_BINDING §5.4),
     // and nothing else of it changed. A pid and start left undefined are

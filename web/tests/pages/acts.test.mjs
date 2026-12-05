@@ -1,4 +1,4 @@
-// "What acts as you", what apps use, and an app's new version, both pages'
+// "Security", what apps use, and an app's new version, both pages'
 // shared parts (page-acts (a); crates/svrngs-node/src/home/ui/{acts,
 // changes,uses}.js), with no browser: each drawing held to the question.js
 // builder it moves, `acts`, `changes` and `uses`, byte for byte, written
@@ -67,46 +67,48 @@ const rows = [
   { person: 'cy', person_key: 'pc', key: 'kc', joined: { at: 1_790_000_000 } },
 ];
 
-test('"What acts as you" drawn as question.js `acts` draws it: folded, each part headed once it has a line, its note after', () => {
+// Security keeps two of the frozen builder's parts, apps using your access
+// and your devices, then new versions to review, a part since; what an app
+// saves for you, what sees your name and what is open on your network went
+// (#25: the network has a section of its own, and docs/guide/apps.md says
+// once what every app does). Planted, watched failing on ui/acts.js at
+// b8ab81c87: its PARTS with `reads` and `knows`.
+test('Security drawn as question.js `acts` draws it: folded, each part headed once it has a row', () => {
   const p = (w) => v1.el('p', w);
-  for (const [notes, lines] of [
-    [{}, {}],
-    [
-      { opens: 'Each Stop holds from the app’s next request.' },
-      { knows: ['What you open knows your name.'] },
-    ],
-    [
-      { opens: 'A Stop here holds within 12 hours.', play: 'Any program reaches these.' },
-      {
-        reads: ['Money reads and writes who owes whom, when you open it.', 'Events too.'],
-        opens: ['cy’s notes opens your friends’ films as you.'],
-        decides: ['This phone.'],
-      },
-    ],
+  for (const lines of [
+    {},
+    { decides: ['This phone'] },
+    {
+      opens: ['cy’s notes → your friends’ films · since 1 Oct'],
+      decides: ['This phone'],
+    },
   ]) {
-    const [section, add] = v1.acts(notes);
-    // "Direct connections" landed after 19b63b2b (webrtc-network), so the
-    // frozen builder draws no div for it: the empty one the page draws now
-    // is inserted where PARTS' order puts it, after wifi (kids: summary,
-    // its words, then the parts' divs).
-    section.children[0].kids.splice(6, 0, v1.el('div'));
+    // No part has a note since #25 (fewer words): the frozen builder's
+    // notes are none.
+    const [section, add] = v1.acts({});
     for (const [k, ws] of Object.entries(lines)) add(k, ...ws.map(p));
+    const [details] = section.children;
+    const [summary, , opens, , , , decides] = details.children;
+    details.replaceChildren(summary, opens, decides, v1.el('div'));
     const parts = Object.fromEntries(
       Object.entries(lines).map(([k, ws]) => [
         k,
         ws.map((w) => ({ type: 'p', props: { children: w } })),
       ]),
     );
-    assert.equal(
-      out(Acts({ parts, notes, open: false, send })),
-      out(section),
-      JSON.stringify(lines),
-    );
+    // Each heading renamed after 19b63b2b (#25), each said as what a
+    // person sees, not as a power: the frozen builder's, renamed.
+    const renamed = [
+      ['What acts as you', 'Security'],
+      ['Opens friends’ things as you', 'Apps using your access'],
+      ['Can decide for you', 'Your devices'],
+    ].reduce((drawn, [was, is]) => drawn.replace(was, is), out(section));
+    assert.equal(out(Acts({ parts, open: false, send })), renamed, JSON.stringify(lines));
   }
   const drawing = out(Acts({ parts: {}, open: true, send }));
   assert.ok(
     drawing.startsWith(
-      '<section id="acts"><details open><summary><h2>What acts as you</h2></summary><div></div>',
+      '<section id="acts"><details open><summary><h2>Security</h2></summary><div></div>',
     ),
     drawing,
   );

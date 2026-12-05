@@ -2,7 +2,7 @@
 // HOME, the home page's machine: it reads the person's groups from
 // /v1/groups, and the address once (`first`): the ask (/ask), a group on a
 // screen (?screen=), or the page, with what was just done here (?made=,
-// ?joined=, ?left=). It takes `again` after a write, with the address that
+// ?joined=, ?left=, ?stopped=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
 // screen, and each reads the groups again, but `visible` while a group's
 // read is under way, so coming back to the page again and again stacks no
@@ -41,7 +41,6 @@ import * as group from './group-reading.js?v=__VERSION__';
  * @property {Record<string, number>} [asked]
  * @property {boolean} ask whether the address is /ask
  * @property {Said} q
- * @property {boolean} grouped layout B, `first` decides
  * @property {string} origin
  * @property {Held[]} [groups]
  * @property {string} [key]
@@ -56,10 +55,10 @@ import * as group from './group-reading.js?v=__VERSION__';
 
 /**
  * HOME's messages: a round of reading begun here (`again`, after a write,
- * `q` the address that says what it did: join.js, make.js, leaving.js;
- * `visible`), the groups read or unread, a group's read answered
- * (group-reading.js), and each message a feature's `take` takes, which
- * names its file (`flow`).
+ * `q` the address that says what it did: join.js, make.js, leaving.js,
+ * lend-change.js; `visible`), the groups read or unread, a group's read
+ * answered (group-reading.js), and each message a feature's `take` takes,
+ * which names its file (`flow`).
  * @typedef {{ type: 'again', q?: Said }
  *   | { type: 'visible' }
  *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, why: string }
@@ -88,8 +87,8 @@ import * as group from './group-reading.js?v=__VERSION__';
  */
 
 /**
- * The features by their file's name (FILES); "What acts as you" holds
- * "What you lend" while it reads.
+ * The features by their file's name (FILES); "Security" holds the page's
+ * foot while it reads.
  * @typedef {Record<(typeof FILES)[number], Flow> & { acts: { holds(s: State): boolean } }} Flows
  */
 
@@ -109,7 +108,6 @@ import * as group from './group-reading.js?v=__VERSION__';
 export const FILES = /** @type {const} */ ([
   'shelf',
   'index',
-  'running-here',
   'lending',
   'door',
   'visits',
@@ -128,17 +126,27 @@ export const FILES = /** @type {const} */ ([
   'update-line',
 ]);
 
-// What the address says was done here (home-page.js `SAID`).
+// What checking the connection did (home.rs `connection`), by the address's
+// word: a state, said beside its button (home-page.js `Foot`), never at the
+// page's top (#25). Which way this computer is reached is the trace's
+// (tiers.rs `check_now`), never a person's (#25: "the public way" needed
+// explaining).
+export const CHECKED = /** @type {const} */ ({
+  stayed: 'Connected',
+  'stayed-own': 'Connected',
+  moved: 'Reconnected',
+  'moved-public': 'Reconnected',
+  backup: 'Backup',
+  nowhere: 'Not connected',
+});
+/** @typedef {keyof typeof CHECKED} Checked */
+// What the address says was done here (home-page.js `SAID`, or `CHECKED`).
 const DONE = /** @type {const} */ ([
   'made',
   'joined',
   'left',
-  'stayed',
-  'stayed-own',
-  'moved',
-  'moved-public',
-  'backup',
-  'nowhere',
+  'stopped',
+  .../** @type {Checked[]} */ (Object.keys(CHECKED)),
 ]);
 /** @typedef {'none' | typeof DONE[number]} Done */
 /** @param {Said} query @returns {Done} */
@@ -148,8 +156,8 @@ const done = (query) => DONE.find((said) => said in query) ?? 'none';
 // until they are: "You made Trip." over the groups as they were looked
 // done before the new one was there. A write that says what it did gives
 // the address that says it (`q`, `?left=Trip`), and the page is as that
-// address opens it (`first`), with no reload: in B, All your groups, not
-// the group just left (`?group=`).
+// address opens it (`first`), with no reload: All your groups, not the
+// group just left (`?group=`).
 /**
  * @param {State} state
  * @param {{ type: 'again', q?: Said } | { type: 'visible' }} message
@@ -185,9 +193,6 @@ export const first = ({ pathname, search, origin, hash }) => {
     reads: {},
     ask: pathname === '/ask',
     q: query,
-    // The layout's one decider: `/` is B. A, `/?ui=a`, is frozen, nothing links
-    // to it, and it goes within a couple of weeks of 2026-11-06.
-    grouped: query.ui !== 'a',
     origin,
   };
 };

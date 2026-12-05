@@ -76,7 +76,7 @@ svrngs crate and no Give (`tests/surface.rs`).
 
 There is no `svrngs-keeper` command now: svrngs keeps a person's programs
 itself (`svrngs run`, `svrngs keep`, `svrngs rules`, and the home page's
-Already running here), by the node's one controller
+What you lend), by the node's one controller
 (`crates/svrngs-node/src/keep.rs`). What follows of the command is how it
 behaved, which the controller keeps to.
 

@@ -9,7 +9,7 @@ In the commands below, `svrngs` means `~/.local/bin/svrngs` if your terminal doe
 ## Lend it from your home page
 
 1. Start the program as you always do. Say Sam starts Jellyfin.
-2. Open your home page (svrngs in your Applications). Under **Already running here**, press **Look for programs running on this computer**.
+2. Open your home page (svrngs in your Applications) and choose **This computer**. Beside **What you lend**, press **Lend an app**.
 3. The page lists what it found, one line each: *"jellyfin, at localhost:8096"*. Press the line to open it. It says what the program needs first, such as *"It keeps its own accounts, so make each person one in it: …"*
 4. Tick the groups who can open it, then press **Lend jellyfin to House** (the button names the groups you ticked).
 
@@ -19,7 +19,7 @@ If svrngs doesn't know the program, fill in **Its name:** and **Which program:**
 
 For a program apps may also send to, such as llama-server, the review adds *"Apps your friends open can also send it requests, each after that friend says yes."* ([models.md](models.md#lend-your-llama-server)).
 
-If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** says *"Apps can’t read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it that way, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives back, not the password. The row then says *"Apps your friends open can read your jellyfin with the account you made. They can’t change anything."*
+If apps read the program, as Movie Night reads Jellyfin, its line under **What you lend** says **Needs you**. Press **Change** on it: its page says *"Apps can’t read your jellyfin yet. To let them, make one account for your group."* Unfold **How to make the account**, make it that way, type its name and password, and press **Save the account**. svrngs signs in once and keeps only what the program gives back, not the password. The page then says *"Apps your friends open can read your jellyfin with the account you made. They can’t change anything."*
 
 ## Lend it from a terminal
 
@@ -43,7 +43,7 @@ If svrngs isn't running yet, `share` starts it and says *"Leave this running; Ct
 
 ## Keep it running
 
-A program you started yourself is lent only while it runs. Its line under **What you lend** says so: *"House can open it only while it’s running. svrngs can keep it running, even after a restart."*
+A program you started yourself is lent only while it runs. Its page (press **Change** on its line under **What you lend**) says so: *"House can open it only while it’s running. svrngs can keep it running, even after a restart."*
 
 svrngs doesn't read how you started it: you give it the command. The easiest way is from the terminal you started it in.
 
@@ -57,9 +57,9 @@ Didn't start it in a terminal? Press **Keep it running**, type the command and t
 
 svrngs keeps it only if it answers on its port within 30 seconds. If it doesn't, svrngs stops it and shows what it last printed, so you can fix the command and try again. It also refuses a program or folder inside a folder your group syncs, or one another account on this computer could change, and says how to fix it.
 
-Once kept, the row says *"svrngs runs coder now. It comes back when you log in."* It starts again after a crash, up to a limit. Nothing runs while the computer is asleep or off. If something other than svrngs's copy answers on its port, the row says so and the lend stays closed: check what answers, then press **Keep sharing it**.
+Once kept, its page says *"svrngs runs coder now. It comes back when you log in."* It starts again after a crash, up to a limit. Nothing runs while the computer is asleep or off. If something other than svrngs's copy answers on its port, its page says so and the lend stays closed: check what answers, then press **Keep sharing it**.
 
-To stop it, open your home page (`svrngs open`) and press **Stop** under **Already running here**. It stays stopped, even after a restart, and its setup and files stay in place. **Stop lending** does the opposite: it takes away your friends' access and leaves the program running.
+To stop it, open your home page (`svrngs open`), press **Change** on its line under **What you lend**, then **Stop**. It stays stopped, even after a restart, and its setup and files stay in place. **Stop lending** does the opposite: it takes away your friends' access and leaves the program running.
 
 On Linux you can also run one web container from a card that uses named volumes only: `svrngs run <name> --port <port> --card <compose.yaml>`, with the port in the card. A Mac can't do this; there, start the container yourself and lend it. [Models](models.md#run-coder-with-svrngs) has a terminal example with a native program.
 
@@ -116,7 +116,7 @@ If actual takes a password on each request, paste what it takes in its Authoriza
 
 Most programs with a sign-in page don't need this: press Enter. Paste something only if the program wants a header on every request, such as llama-server started with `--api-key abc123`: paste `Bearer abc123`. What you type isn't shown. svrngs says *"Its password stays on this computer; nobody you lend it to receives it."* The trade: to the program, all your friends arrive as that one password, so it can't tell them apart.
 
-**From your home page:** under **What you lend**, open its line, then **More settings**. **Header:** already says `Authorization`; type `Bearer abc123` in **What it says:** and press **Add this header**. The line then says *"svrngs adds authorization to each request your friends make to coder. They never receive what it says."* It takes effect on the next request. A program that wants another header, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop adding authorization** takes it off.
+**From your home page:** under **What you lend**, press **Change** on its line, then **More settings**. **Header:** already says `Authorization`; type `Bearer abc123` in **What it says:** and press **Add this header**. The page then says *"svrngs adds authorization to each request your friends make to coder. They never receive what it says."* It takes effect on the next request. A program that wants another header, such as `X-API-Key`, gets it the same way, and you can add more than one. **Stop adding authorization** takes it off.
 
 svrngs replaces any header of that name a friend sends, so nobody can swap in theirs. It won't add `Host`, `Cookie`, `Content-Length`, its own `X-Svrngs-` headers or the ones that frame a request. It doesn't try the header first, so if your friends are told it was refused, check it and add it again. A program that signs each person in itself, such as Jellyfin or Immich, takes none.
 
@@ -134,7 +134,7 @@ Your friends see **Sam’s films (jellyfin)**. Without `--name`, it's **Sam’s 
 svrngs share 8096 --limit 3 --group <group>
 ```
 
-Or open its line under **What you lend**, then **More settings**, type a number in **How many people at once:** and press **Let in this many**; **Let everyone in** takes the limit off. Someone counts as using it while a request of theirs runs and for 30 seconds after. The fourth person sees *"jellyfin is lent to 3 people at once, and 3 are using it now: try again when one stops. That number is the choice of the person who lends it, and they can change it."*
+Or press **Change** on its line under **What you lend**, then **More settings**, type a number in **How many people at once:** and press **Let in this many**; **Let everyone in** takes the limit off. Someone counts as using it while a request of theirs runs and for 30 seconds after. The fourth person sees *"jellyfin is lent to 3 people at once, and 3 are using it now: try again when one stops. That number is the choice of the person who lends it, and they can change it."*
 
 ## Keep part of it back
 
@@ -154,7 +154,7 @@ For an app that speaks OpenID Connect, such as Jellyfin with its SSO plugin, svr
 svrngs share 8096 --sign-in-with-svrngs --group <group>
 ```
 
-Or open its line under **What you lend**, then **More settings** and **Sign people in with svrngs**. Either way you get an issuer address, a client id and a client secret to copy into the app's settings. Copy the secret then: it isn't shown again.
+Or press **Change** on its line under **What you lend**, then **More settings** and **Sign people in with svrngs**. Either way you get an issuer address, a client id and a client secret to copy into the app's settings. Copy the secret then: it isn't shown again.
 
 For Jellyfin: install its SSO plugin and add an OpenID provider with those three values. In the plugin's settings, allow plain http (`DisableHttps`) and turn off its endpoint check (`DoNotValidateEndpoints`). In Jellyfin's networking settings, set the known proxies (`KnownProxies`) to `127.0.0.1`. Each friend then signs in with one press, on a computer or a phone.
 
@@ -183,7 +183,7 @@ With no limit on how many at once, sharing pauses: your friends are told you're 
 svrngs unshare films
 ```
 
-It says *"You no longer lend films."* Or press **Stop lending** on its line under **What you lend**. If you opened films to your WiFi ([tv.md](tv.md)), that closes too. If svrngs runs films for you, it keeps running.
+It says *"You no longer lend films."* Or press **Change** on its line under **What you lend**, then **Stop lending**: the page goes back to **This computer** and says *"You stopped lending films."* If you opened films to your WiFi ([tv.md](tv.md)), that closes too. If svrngs runs films for you, it keeps running.
 
 ## How your friends open it
 
@@ -196,5 +196,5 @@ It says *"You no longer lend films."* Or press **Stop lending** on its line unde
 ## Good to know
 
 - **Your computer has to be on**, with svrngs and the program running. When it isn't, friends see *"Sam’s window is dark"*. When the program isn't running, they're told *"Sam’s jellyfin is not answering now: try again later"*.
-- **A lent program learns the name of whoever opens it.** Your friends' home pages say so: *"What you open knows your name."*
-- **What acts as you**, on your home page, lists everything that can act in your name: apps that open friends' things as you, what's open to your WiFi, ports open with **Play**, and your devices, each with a button to stop it.
+- **A lent program learns the name of whoever opens it**, as every app does ([Apps](apps.md#bring-an-app-to-your-group)).
+- **This computer**, on your home page, lists everything that can act in your name: apps exposed to your WiFi or, with **Play**, to programs on your computer, under **On your network**; apps using your access to friends' things, and your devices, under **Security**; each app with a button to stop it.

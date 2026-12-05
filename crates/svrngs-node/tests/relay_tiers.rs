@@ -284,7 +284,7 @@ async fn the_own_https_relay_s_silence_is_said_as_its_own_and_the_press_says_whi
     assert_eq!(
         pressed_on(&node).await,
         "/?view=computer&moved-public",
-        "the button says she moved to the public way"
+        "the button says she moved to the build's relay"
     );
 }
 
@@ -523,7 +523,7 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
     .await
     .expect("the range over the spent relay was refused");
     assert!(refused.contains("x-svrngs-refused: share"), "{refused}");
-    assert!(refused.contains("has used its share of the public way for now"));
+    assert!(refused.contains("hit its sharing limit for now"));
     let small = ask(&conn, &label, "").await;
     assert!(
         small.starts_with("HTTP/1.1 200") && small.ends_with("ok"),
@@ -802,7 +802,7 @@ async fn homed_on(node: &Node, want: &str) -> u128 {
     panic!("not homed at {want} within {by:?}");
 }
 
-/// "Check the connection now" pressed on `node`'s home page, its routes
+/// "Check the connection" pressed on `node`'s home page, its routes
 /// asked in this process: where the page is sent, `/?` and what happened.
 async fn pressed_on(node: &Node) -> String {
     let (browser, home) = (

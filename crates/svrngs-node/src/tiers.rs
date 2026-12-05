@@ -78,7 +78,7 @@ pub enum Away {
     Unanswered,
     /// The group names no relay a phone may take — a plain-HTTP one stays
     /// behind the build's, since a page cannot use it (self-host) — so the
-    /// public way is the way in while it answers.
+    /// build's is the way in while it answers.
     Fallback,
     /// Neither the build's nor a group's own answers: n0's public relays,
     /// the emergency behind ours.

@@ -11,7 +11,7 @@
 //   node movie_night.mjs '{"engine", "home", "at", "opener", "film", "landed", "dump"}'
 //
 // Prints one JSON line: what each page said, or where it stopped and why.
-import { arrived, launch } from '../../../../web/tests/page.mjs';
+import { arrived, launch, openGroup } from '../../../../web/tests/page.mjs';
 import { HANG_GUARD_MS } from '../../../../web/tests/timing.mjs';
 import { record } from '../../../../apps/jellyfin/check/person.mjs';
 
@@ -28,6 +28,8 @@ try {
   page.on('pageerror', (e) => seen.errors.push(String(e).slice(0, 300)));
   await page.goto(args.home);
   await arrived(page, HANG_GUARD_MS);
+  // House's page, where its apps' Open buttons are.
+  await openGroup(page);
 
   at = 'Movie Night, by its address';
   const typed = await context.newPage();

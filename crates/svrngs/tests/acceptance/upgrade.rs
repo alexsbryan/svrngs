@@ -26,7 +26,7 @@ fn release_with_keeper(scenario: &str) -> Option<Release> {
     }
 }
 
-/// A press on `name`'s row under Already running here.
+/// A press on `name`'s row under What you lend.
 async fn press(at: &Computer, name: &str, action: &str) -> (u16, Value) {
     at.home_page("POST", "/run/action", Some(json!([name, action])))
         .await

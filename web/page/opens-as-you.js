@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// One lend that opens friends' things as you, under "What acts as you"
+// One app using your access, under "Security"
 // (what-acts-as-you.js): the yes or stop kept with the group, the yes with
-// its Stop. Once stopped here, it says when the stop holds: the pass the
-// lend holds already lasts out its life.
+// its Remove access. Once removed here, it says when that holds: the pass
+// the lend holds already lasts out its life.
 import { html } from '../ui/view.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
-import { named, reading, spoken } from '../question.js?v=__VERSION__';
+import { named, reading, removing, spoken } from '../question.js?v=__VERSION__';
 import { PASS_LIFE } from './hand.js?v=__VERSION__';
 /** @import { Said } from '../store.js?v=__VERSION__' */
 /** @import { Lent } from './enter.js?v=__VERSION__' */
@@ -25,10 +25,12 @@ export function OpensAsYou({ lend, said, act, send }) {
   if (act.state === 'done') {
     const reads = lend.reads.map(spoken).join(' and ');
     const hours = PASS_LIFE / 3600;
-    return html`<p>${named(lend)} stops opening your friends’ ${reads} as you within ${hours} hours, when the pass it holds ends.</p>`;
+    return html`<p>${named(lend)} → your friends’ ${reads} · access ends within ${hours} hours, as its pass does</p>`;
   }
   const stop = { type: 'stop reads', label: lend.label };
+  const aria = { 'aria-label': removing(lend, said) };
   const button =
-    said.said === 'yes' && html`<${Act} words="Stop" doing=${act} on=${stop} send=${send} />`;
+    said.said === 'yes' &&
+    html`<${Act} words="Remove access" doing=${act} on=${stop} send=${send} aria=${aria} />`;
   return html`<p>${reading(lend, said)}${button}</p>`;
 }

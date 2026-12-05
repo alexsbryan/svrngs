@@ -166,7 +166,7 @@ impl Keep {
             want: Want::Running { starts: 1 },
             origin: mine(),
         };
-        let already = format!("{n} already runs here, and svrngs never replaces it. To run another command as {n}, press Remove {n} under Already running here, then run this again.");
+        let already = format!("{n} already runs here, and svrngs never replaces it. To run another command as {n}, press Remove {n} under What you lend, then run this again.");
         self.control.change(
             name,
             Box::new(move |was| match was {
@@ -285,7 +285,7 @@ impl Keep {
     }
 
     /// Each program its person keeps here, as a row of the home page's
-    /// Already running here.
+    /// What you lend.
     pub fn rows(&self) -> Result<Vec<Row>, String> {
         let report = self.report()?;
         let mine = report.intent.iter().filter(|(_, p)| p.origin.0 == MINE);
@@ -464,8 +464,8 @@ fn said(n: &str, rules: &Rules, took: Took) -> (String, String) {
     (said, after)
 }
 
-/// A program svrngs runs, as a row of the page's Already running here
-/// (running-here.js `Runs`): its words; its presses, Start or Stop as it
+/// A program svrngs runs, as a row of the page's What you lend
+/// (running-here.js `Run`): its words; its presses, Start or Stop as it
 /// stands and then Remove, each with its button's words, the first of
 /// which is `button`; and its rules.
 #[derive(Debug, Serialize)]

@@ -53,10 +53,9 @@ The address stays the same for that lend, so the game's saved server keeps
 working. Press **Play** again after a restart if it's off.
 
 **While Play is on, any program on your computer can reach the game as
-you.** So it's listed on your home page under **What acts as you**, in
-**Open to programs on this computer**, as *Open on this computer:
-minecraft (Sam’s), while Play is on.*, with its own **Stop**. Nothing
-listens once it's off.
+you.** So it's listed on your home page under **This computer**, in **On
+your network**, as *Sam’s minecraft · on this computer: localhost:25565*,
+with its own **Stop**. Nothing listens once it's off.
 
 To stop lending, Sam runs `svrngs unshare minecraft`.
 
@@ -82,10 +81,11 @@ computer can keep it can pick it up.
 
 - [Podman](https://podman.io/docs/installation), free, which runs the game
   in a container. Give's page links to it as **Get Podman**.
-- **Lend from this computer** switched on, on its home page. The home
-  page then lists Give under what changed in each group: press **Open the
-  new version** to say yes to Give's games. It asks again whenever they
-  change, and keeps nothing new before you say yes.
+- **Lend from this computer** switched on, on its home page, under
+  **What you lend**. The home page then lists Give under what changed in
+  each group: press **Open the new version** to say yes to Give's games.
+  It asks again whenever they change, and keeps nothing new before you
+  say yes.
 - For Factorio on a Mac with Apple silicon, Rosetta turned on in Podman
   Desktop's settings. Give's page says so if it's off.
 

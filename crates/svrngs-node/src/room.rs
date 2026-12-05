@@ -93,9 +93,12 @@ pub enum Served {
 
 impl Served {
     /// What the home page and `svrngs room` say of it, the one wording.
+    /// Served, it says where alone: that it is exposed, and to whom, is
+    /// said beside it, a badge on the page and the heading over `svrngs
+    /// room`'s list (#25: a state, not a sentence, each time).
     pub fn said(&self) -> String {
         match self {
-            Served::At(at) => format!("Open to this WiFi: type http://{at}/ into an app or a browser on a device here, such as your TV, a phone or another computer. Anyone on this WiFi can open it there as you."),
+            Served::At(at) => format!("Type http://{at}/ into an app or a browser on a device on this WiFi, such as your TV, a phone or another computer."),
             Served::Elsewhere => "Closed for now: this computer is on another WiFi than the one where you turned it on. It opens again when you are there again.".into(),
             Served::Unread => "Closed for now: this computer cannot tell which WiFi it is on, so it opens it to nobody.".into(),
             Served::NoAddress => "Closed for now: this computer is on no WiFi or home network. Join one, or plug it in.".into(),

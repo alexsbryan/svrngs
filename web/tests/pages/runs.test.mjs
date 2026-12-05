@@ -100,7 +100,7 @@ test('a new version is asked of the home page, and its yes posts /runs and is sa
     'GET /update': { state: 'current' },
     'POST /runs': {},
   };
-  const page = await open(`${AT}/?ui=a`, answers);
+  const page = await open(`${AT}/`, answers);
   assert.deepEqual(page.unanswered, []);
   const asked = page.text('#acts')[0];
   assert.ok(asked.includes('1 app changed. See what’s new'), asked);

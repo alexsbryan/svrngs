@@ -434,15 +434,6 @@ export const namesakes = (same, name, verb) => {
   return `You’re already in ${groups}. ${verb} ${which} group called ${name}.`;
 };
 
-// An app the group carries, as "What acts as you" says it: what it reads,
-// the kinds it declares, or what it reads and writes, its own entries
-// (CARRIED_APP_READS §5.5), and no Stop, as it runs only when opened.
-/** @param {Lend} lend */
-export const carrying = (lend) => {
-  const reads = (lend.reads ?? []).map(spoken).join(' and ');
-  return `${lend.title ?? spoken(lend.kind)} ${reads ? `reads your friends’ ${reads}` : 'reads and writes its own entries'}, when you open it.`;
-};
-
 // Who brought a carried app, and on which day: "Brought by you on 3 Oct.",
 // by first key, as `called` names a person of the people `read` holds, "you"
 // to the person of `me`, this device's key; the day alone where nobody in
@@ -459,23 +450,44 @@ export const brought = ({ brought: by }, read, me) => {
   return ` Brought${who ? ` by ${who}` : ''} on ${day(by.at)}.`;
 };
 
-// What the person said, `said`, of `lend` opening their friends' lends as
-// them, since or on its day; `lend` undefined when it is not lent now. A
-// yes names its lends, so it says what they chose, and a yes from before
-// that named none reads as nothing until the next open.
+// What `lend` opens of friends' lends with your access, by what the
+// person said, `said`: what they chose, or every friend's of its kinds;
+// `lend` undefined when it is not lent now.
+/**
+ * @param {(Lend & { reads: string[] }) | undefined} lend
+ * @param {{ lends?: string[] }} said
+ */
+const opened = (lend, said) => {
+  if (!lend) return 'things friends share with you';
+  const kinds = lend.reads.map(spoken).join(' and ');
+  return said.lends ? `the ${kinds} you chose` : `your friends’ ${kinds}`;
+};
+
+/** @param {(Lend & { reads: string[] }) | undefined} lend */
+const app = (lend) => (lend ? named(lend) : 'An app not lent now');
+
+// Both pages' row under "Apps using your access", from what the person
+// said of `lend`: the app, then what it opens, since or on its day (#25:
+// the "apps with access" row a person knows from their phone). A yes from
+// before yeses named lends reads as nothing until the next open.
 /**
  * @param {(Lend & { reads: string[] }) | undefined} lend
  * @param {{ said: string, at: number, lends?: string[] }} said
  */
 export const reading = (lend, said) => {
-  const who = lend ? named(lend) : 'An app not lent now';
-  const kinds = lend ? lend.reads.map(spoken).join(' and ') : 'things';
   if (said.said === 'yes' && said.lends?.length === 0)
-    return `${who} opens nothing of your friends’ as you. Open it again to choose what it can. `;
-  const chosen = said.lends ? `the ${kinds} you chose,` : `your friends’ ${kinds}`;
-  if (said.said === 'yes') return `${who} opens ${chosen} as you. Since ${day(said.at)}. `;
-  return `${who} stopped opening your friends’ ${kinds} as you on ${day(said.at)}. Opening it again says yes again.`;
+    return `${app(lend)} → nothing yet · open it to choose `;
+  const since = said.said === 'yes' ? `since ${day(said.at)} ` : `access removed ${day(said.at)}`;
+  return `${app(lend)} → ${opened(lend, said)} · ${since}`;
 };
+
+// The Remove access button's name, for a screen reader, beside `reading`:
+// given what `reading` is given, a choice whether or not it named lends.
+/**
+ * @param {(Lend & { reads: string[] }) | undefined} lend
+ * @param {{ said: string, at: number, lends?: string[] }} said
+ */
+export const removing = (lend, said) => `Remove ${app(lend)}’s access to ${opened(lend, said)}`;
 
 // What the line beside a reading app's Open says: who it names, by person,
 // or by how many past a handful (`HANDFUL`, within the 20-word budget a
@@ -574,16 +586,20 @@ export const deciders = (rows, me, here) => {
 };
 
 // Who can decide for you in each of `groups`, by name and people rows, a
-// line: groups with the same deciders share theirs, each named.
+// row: groups with the same deciders share theirs, the groups named, then
+// who, "House and Trip", "this computer, and your phone" (#25: "House:"
+// alone read as a person or a device; the page marks the names a group's).
 /**
  * @param {[name: string, rows: PeopleRow[]][]} groups
  * @param {string} me
  * @param {'computer' | 'browser'} here
+ * @returns {[names: string, who: string][]}
  */
 export const deciding = (groups, me, here) =>
-  shared(groups.map(([name, rows]) => [deciders(rows, me, here), name])).map(
-    ([who, names]) => `${names}: ${who}.`,
-  );
+  shared(groups.map(([name, rows]) => [deciders(rows, me, here), name])).map(([who, names]) => [
+    names,
+    who.replace(/^This/, 'this'),
+  ]);
 
 // Whether `lend` is full now: the index's row
 // as both pages judge it, so a change to either lands on both (#158).

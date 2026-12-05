@@ -183,15 +183,14 @@ try {
 
   await homes.get('Jo').reload();
   await homes.get('Jo').getByRole('link', { name: 'This computer', exact: true }).click();
-  const stop = homes
+  // Its settings are on the lend's own page, through Change on its line
+  // (lent-row.js `Lent`, `LendPage`).
+  await homes
     .get('Jo')
-    .locator('li')
-    .filter({ hasText: /notebook:/ })
-    .getByRole('button', { name: 'Stop lending', exact: true });
-  for (const detail of await stop.locator('xpath=ancestor::details').all()) {
-    if ((await detail.getAttribute('open')) === null)
-      await detail.locator(':scope > summary').click();
-  }
+    .getByRole('link', { name: /^Change .*notebook/i })
+    .first()
+    .click();
+  const stop = homes.get('Jo').getByRole('button', { name: 'Stop lending', exact: true });
   await stop.click();
   const unshared = await until(
     latest,

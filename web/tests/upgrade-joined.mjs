@@ -141,7 +141,6 @@ async function copiedBy(page, button) {
 
 const { context, close } = await launch(engine, {
   unopened: true,
-  b: true,
   device: DESKTOP[engine],
 });
 const seen = {};
@@ -177,16 +176,25 @@ try {
   for (const page of [before]) page.on('load', () => loads.set(page, (loads.get(page) ?? 0) + 1));
 
   // Sam, on this build, makes the group and lends the menu first.
-  const pizza = (page) => page.getByRole('link', { name: /^Pizza night(?: \(|$)/ });
+  // The previous release's words or this one's, as either draws this first
+  // run (#25: a Group badge on each card, the names said to be for good, the
+  // look's button renamed).
+  const pizza = (page) => page.getByRole('link', { name: /^(?:group )?Pizza night(?: \(|$)/i });
   const menu = (page) => page.getByRole('link', { name: /Sam.s menu/i });
   await host.getByRole('link', { name: 'Make a group', exact: true }).click();
   const make = host.locator('#make');
-  await make.getByLabel('A name for the group:').fill('Pizza night');
-  await make.getByLabel('Your name in it:').fill('Sam');
+  await make
+    .getByLabel(/^(A name for the group|Group name \(can’t be changed later\)):/)
+    .fill('Pizza night');
+  await make.getByLabel(/^Your name in it(?: \(can’t be changed later\))?:/).fill('Sam');
   await make.getByRole('button', { name: 'Make a group' }).click();
   await host.getByText(/You made Pizza night/).waitFor();
   await host.getByRole('link', { name: 'This computer', exact: true }).click();
-  await host.getByRole('button', { name: 'Look for programs running on this computer' }).click();
+  await host
+    .getByRole('button', {
+      name: /^(Look for programs running on this computer|Find apps to share|Lend an app)$/,
+    })
+    .click();
   const row = host.locator('#running details').filter({
     has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
   });
@@ -227,7 +235,7 @@ try {
     await before.getByRole('link', { name: 'Join a group', exact: true }).click();
     const joining = before.locator('#join');
     await joining.getByLabel('The link someone sent you:').fill(invitation);
-    await joining.getByLabel('Your name in it:').fill('Bo');
+    await joining.getByLabel(/^Your name in it(?: \(can’t be changed later\))?:/).fill('Bo');
     await joining.getByRole('button', { name: 'Join Pizza night as Bo' }).click();
     await before
       .getByText(/You joined Pizza night|Pizza night/)

@@ -1,4 +1,4 @@
-// "What acts as you" on the group's page, on a phone (web/page/
+// "Security" on the group's page, on a phone (web/page/
 // what-acts-as-you.js, opens-as-you.js), drawn by Preact from the state
 // the phone's PAGE leaves once its group is read, with no browser: the
 // claims of browser::acts::the_group_page_says_what_acts_as_you_and_its_
@@ -92,7 +92,11 @@ const read = () =>
     parts.first({ fine: false }),
   );
 
-test('the group’s page on a phone says what acts as you, folded, and its Stop says when it holds', async () => {
+// The phone's Security says what the computer's does, from ui/acts.js:
+// apps using your access and your devices; what sees your name is
+// docs/guide/apps.md's to say once (#25). Planted, watched failing on
+// what-acts-as-you.js at b8ab81c87: its "Sees your name" part.
+test('the group’s page on a phone says its security, folded, and its Remove access says when it holds', async () => {
   // The twin's document, for Preact to draw into.
   const home = await open('http://svrngs.localhost:4000/', {});
   const at = home.document.createElement('div');
@@ -108,19 +112,22 @@ test('the group’s page on a phone says what acts as you, folded, and its Stop 
   assert.ok(details && !('open' in details.attributes), 'folded under its heading');
   const before = words(at);
   for (const part of [
-    'What acts as you',
-    'Opens friends’ things as you',
-    'A Stop here holds from the next pass this phone signs for the app, within 12 hours.',
-    `ada’s page (k) opens the k you chose, as you. Since ${q.day(AT)}.`,
-    'Knows who you are',
-    'What you open knows your name.',
-    'Can decide for you',
-    'This phone.',
+    'Security',
+    'Apps using your access',
+    `ada’s page (k) → the k you chose · since ${q.day(AT)}`,
+    'Your devices',
+    'This phone',
   ])
     assert.ok(before.includes(part), `${part}: ${before}`);
+  for (const gone of ['Sees your name', 'Every app you open'])
+    assert.ok(!before.includes(gone), `${gone}: ${before}`);
   assert.ok(!before.includes('your other'), `only this phone decides for bo: ${before}`);
 
-  await home.press('#acts button', 'Stop');
+  assert.deepEqual(
+    home.all('#acts p button').map((b) => b.attributes['aria-label']),
+    ['Remove ada’s page (k)’s access to the k you chose'],
+  );
+  await home.press('#acts button', 'Remove access');
   assert.deepEqual(sent, [{ type: 'stop reads', label: page.label }]);
   const stopping = parts.step(state, sent[0]);
   assert.deepEqual(
@@ -134,7 +141,7 @@ test('the group’s page on a phone says what acts as you, folded, and its Stop 
   const stopped = words(at);
   assert.ok(
     stopped.includes(
-      'ada’s page (k) stops opening your friends’ k as you within 12 hours, when the pass it holds ends.',
+      'ada’s page (k) → your friends’ k · access ends within 12 hours, as its pass does',
     ),
     stopped,
   );

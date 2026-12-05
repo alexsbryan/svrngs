@@ -155,7 +155,7 @@ be a larger signed-context/origin design, not an extra checkbox.
    reconfiguration or signing-key rotation just to remove a group.
 7. **WiFi/Play:** these already carry requests as the local person through
    the door (`room/owner.rs:162-166`, `play.rs`). Keep the lender-side check
-   authoritative. A person's separate "Open to this WiFi" choice remains
+   authoritative. A person's separate "Expose" to this WiFi choice remains
    an additional network delegation and must be described as such.
 8. **Give:** done. svrngs's node keeps Give's apps itself, and lends each
    to the one group that keeps it (`crates/svrngs-node/src/custody/run.rs`

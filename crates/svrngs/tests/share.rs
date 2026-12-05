@@ -830,7 +830,7 @@ fn room_asks_svrngs_running_here_and_keeps_it_across_a_restart() {
     let argv = ["share", port.as_str(), "--kind", "pad", "--group", "Lab"];
     let mut running = Program::start(dir.path(), &logs.path().join("share"), &argv, "pads\n");
     running.until("Leave this running");
-    let told = "Whenever svrngs runs here, anyone on this computer's WiFi can open these as you; nobody off it can. Each stays on the WiFi where you turned it on, until you close it to this WiFi on your home page.";
+    let told = "Whenever svrngs runs here, these are exposed to this computer's WiFi: anyone on it can open them as you; nobody off it can. Each stays on the WiFi where you exposed it, until you close it on your home page.";
 
     let (code, said) =
         Program::start(dir.path(), &logs.path().join("room"), &["room", "pad"], "").ends();

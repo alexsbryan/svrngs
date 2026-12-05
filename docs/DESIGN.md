@@ -31,7 +31,9 @@ person's, and no computer writes as anyone else (§6). What can act as a
 person is what they or their group chose, said by what it can do: know who
 they are, reach an endpoint as them, read or append entries, or decide for
 them (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md` §2), never by what
-kind of app it is. Both pages list each under "What acts as you" (§3).
+kind of app it is. Both pages list what uses the person's access, and their
+devices, under "Security"; This computer lists what is open to the network
+under "On your network" (§3).
 Sealing group entries to selected keys is not built yet (PLAN §2).
 [`MODEL.md`](MODEL.md) explains the authority, state and serving contracts
 through examples.
@@ -99,7 +101,7 @@ app. "The iOS of groups" is an analogy for
 being the thing others build on. The iPhone app is a door beside the
 group's page, never the way in: it adds only what a page can't (§7).
 
-**Three rules for anything a person reads.**
+**Four rules for anything a person reads.**
 1. *No universe to explain.* A person sees their group's name, people's
    names, apps' names, and *computer*, *phone*, *the chat* — never ring,
    member, key, sync, journal, node or relay. Whoever runs a relay is the
@@ -112,6 +114,33 @@ group's page, never the way in: it adds only what a page can't (§7).
    and its warmth is colour, by the names the browser knows, never paper, a
    hand or a stamp. Both pages wear one look,
    `crates/svrngs-node/src/home/look.css`.
+4. *Each line earns its look; the page stays clean.* A line a person reads
+   to act is the short of it; the why and the example are one press away,
+   behind a "?" (`Pop`, `ui/parts.js`); the rest is held in `look.css`.
+   Rough edges are fine; a mess is not.
+   - *Less, but better.* Every extra word competes with the one that
+     counts, so a long explanation becomes a one-line tl;dr (Nielsen, *10
+     Usability Heuristics*, no. 8, NN/g 1994; Rams, *Ten principles for
+     good design*, no. 10).
+   - *Depth on request.* The "?" opens the browser's own popover: pressed,
+     never hovered; named; it takes the focus and ends with **Close**
+     (Nielsen, *Progressive Disclosure*, NN/g 2006; WCAG 2.2, 1.4.13).
+   - *Show, don't tell.* What the "?" holds leads with an example, not a
+     definition (Stanford d.school, *Bootcamp Bootleg*).
+   - *A place is a box.* Each place on a page sits in a heavy frame, so a
+     page reads as places, not one long document (Palmer, "Common region",
+     *Cognitive Psychology* 1992).
+   - *One grid, one step.* Two columns from 60rem, one spacing step, one
+     width for every name box, a number box as wide as its number
+     (Müller-Brockmann, *Grid Systems in Graphic Design*, 1981).
+   - *Words sit where they act.* A field's label over its box, its button
+     on the same line; a tick box beside its words, in regular weight
+     (Norman, *The Design of Everyday Things*, 2013, signifiers and
+     mapping; WCAG 2.2, 3.3.2).
+   - *Build for the edge.* Judge a page at the large fixture (28 people,
+     40 things), by keyboard and by screen reader, every target 24px at
+     least (IDEO.org, *Design Kit*, "Extremes and Mainstreams"; WCAG 2.2,
+     2.5.8).
 
 ## 2. How we build — and the missteps that taught it
 
@@ -163,7 +192,7 @@ member's always-on computer, when there is one, keeps the group reachable
 while the rest sleep, and is the meeting point a phone dials.
 
 **An app is a localhost service** — an *rngapp*. A member lends one from
-their home page, under "Already running here", or with `svrngs share
+their home page, under "What you lend", or with `svrngs share
 <port>`. Every other member opens it through the **member door**, tunnelled
 over iroh to the lender's node, which strips any identity header the client
 sent and adds the verified ones. A lent service — Jellyfin, a svrn daemon's
@@ -317,7 +346,7 @@ is stopped at that size, with no swap). `svrngs rules <name>` shows them,
 and with `--first`, `--cores` or `--memory` sets them, through the
 keeper's `rules`, which alone reads a core count or a size and keeps what
 was set beside the program's card (apps/svrngs-keeper/README.md, "A
-program's rules"). The program's row under Already running here says
+program's rules"). The program's row under What you lend says
 each one set, and when memory was why it stopped: more than the size its
 person gave it, or this computer short, and what to do. Rules, folded
 under that row, has a box for each rule its person can set there and one
@@ -569,13 +598,13 @@ seconds, whatever their own computer does (`door::udp::serve`).
   together, read every 5 s, and nothing listens while it is off
   (`crates/svrngs-node/src/play.rs`, its owner on the room's model). A raw
   port carries no token, so any program on that computer reaches the lend
-  as its person while Play is on: each Play on is a line under "What acts
-  as you", "Open on this computer: <name> (<lender>’s), while Play is
-  on.", whose Stop is the row's own.
+  as its person while Play is on: each Play on is a row under "On your
+  network", "<lender>’s <name>" and where a program here connects, whose
+  Stop is the row's own.
 - **Play at an address.** Another computer's lend at an address, an app
   on a port such as a model, has Play too, in its Address popover; a carried
   app has none. A lend its lender says is for programs (`for_programs`,
-  ticked in its row under What you lend) is drawn as a port is: its name,
+  ticked on its page under What you lend) is drawn as a port is: its name,
   then its Play, under the caption that says what Play does, and its
   Address after; its name opens no tab. What it is for is the lender's to
   say, never read from its kind: a model's own chat page answers at its
@@ -606,7 +635,7 @@ seconds, whatever their own computer does (`door::udp::serve`).
   writes no entry as its person (`origin.rs` `Unconsented::Played`). Off,
   the address is as it was. So opencode, aider or an OpenAI client uses a
   friend's model given the address and any key, and the token is never
-  pasted into an app. It is listed under "What acts as you" as a raw
+  pasted into an app. It is listed under "On your network" as a raw
   port's is.
 
 **The person's own programs are the trust boundary.** A program on this
@@ -1009,8 +1038,8 @@ name their hashes, and each path under `apps/<kind>/` as the record first
 placed it is the app as it was brought (`svrngs_core::Runs`, folded in
 `crates/svrngs-core/src/synced.rs` alike on every copy). A member's change
 to its files is a new version, by its files' hashes, and runs as nobody
-until they say yes. Both pages ask without interrupting, under "What acts
-as you": one line, "1 app changed. See what’s new", opening to "Money: kim
+until they say yes. Both pages ask without interrupting, under "What can act
+for you": one line, "1 app changed. See what’s new", opening to "Money: kim
 changed its files on 16 Oct." and "Open the new version". The yes (`POST
 /runs`) records a `RailAct::Runs` naming the app's files, signed by the
 person's own device: the home page's by this computer, and a phone's by
@@ -1255,10 +1284,13 @@ someone a bit afraid technically, in §1's words
 (`crates/svrngs-node/src/home.rs`). It says at its top whose it is and who
 sees it, and no more: what a link lasts is said where one is made. With no
 group yet it shows joining from a link first, then making a group, and
-nothing else: what acts as you, a link from a group, lending and the
+nothing else: what can act for you, a link from a group, lending and the
 terminal's line wait for a group (the fifth xenia set: June read 80-119
 words of her 40 there, and pasted Kim's link into the other box,
-`demo/xenia/findings/wordy-home.md`). Each group is shown as soon as its people are read, and what they lend
+`demo/xenia/findings/wordy-home.md`). A group's name and a person's name
+in it are for good, as nothing renames them, so each form's label says
+so, inside the label, read with its field (`home/page/make-form.js`,
+`join-form.js`). Each group is shown as soon as its people are read, and what they lend
 is added once each computer has answered or not, so a computer asleep holds
 back only that list. After a write of its own, and when it comes back on
 screen, a tab shown again or the browser's window in front again (the
@@ -1373,7 +1405,7 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   links, "Kim’s navidrome" still says what opening it lets it do, which is
   the consent wording said without sight. Each button is named with what it
   acts on ("Address of Kim’s navidrome", "Play Sam’s minecraft"), and each
-  lend's form under **What you lend** is a group named by its lend, so no
+  lend's form on its page is a group named by its lend, so no
   list of buttons reads one word forty times. A popover is named, takes the
   focus as it opens, ends with a **Close** of the browser's own
   (`popovertargetaction="hide"`), and the browser gives the focus back to
@@ -1393,7 +1425,7 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   running an older svrngs, whose answer is not read field by field
   (`crates/svrngs-node/src/version.rs`).
 
-Under **What you lend**, each HTTP lend's row shows the shared requests its
+On its page, each HTTP lend shows the shared requests its
 door has recorded since this computer began keeping usage, the errors or
 unanswered requests, and request and response body bytes as decimal MB.
 The count is local to the lender, kept across restarts, and independent of
@@ -1426,28 +1458,35 @@ that door marked its answer with, read back from the one spelling a kind
 is said in; a mark that is no kind this svrngs knows stays `answered`
 with its status, never a guessed kind.
 
-The home page's layout, **B**, at `/`, gives the capabilities three places:
+The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
-destination; a join, a make or a leave lands on the overview, and the
-address with it, replaced in place, not added (`home.js`), so refresh keeps
-that too. No browser preference or membership is changed. The overview is
+destination; a join, a make or a leave lands on the overview, and Stop
+lending on a lend's page lands on **This computer**, each saying once what
+was done, and the address with it, replaced in place, not added
+(`home.js`), so refresh keeps that too. No browser preference or membership is changed. The overview is
 the heading, the one privacy line, the group cards and one row of actions:
-Join a group, Make a group, Open a link and Groups you left. Who the person
+Join a group, Make a group, Open a link and Groups you left. In no group
+yet, the overview leads with what a newcomer came to do: joining from the
+link someone sent them, then making a group, the destinations after them
+(`home/page/grouped.js` `newcomer`; the operator, 2026-10-26: a first look
+starts at the link's box). Who the person
 is in their groups is said once above the cards when it is the same in
 every one, and on a card only where it differs or cannot be read
 (`home/page/grouped.js` `GroupLinks`). A card says, from what the group's
 hidden section last read, one line: how many are on now, how many apps are shared, and
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
-navigation is only **All your groups** and **This computer**, and a group's own
-banner is its page's heading. The first layout, **A**, the groups on one page,
-is frozen at `/?ui=a`, linked from nowhere, and goes within a couple of weeks
-of 2026-11-06 (the operator). An old `/?ui=b` bookmark opens B
-(`home/page/home-reading.js` `first`, `home/page/grouped.js`).
+navigation is only **All your groups** and **This computer**, the two roots,
+and under them a breadcrumb says which root the page is under and the
+page's own name, the root a link back (`home/page/grouped.js` `trail`); a
+group's own banner is its page's heading. The first layout, **A**, the groups on one
+page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
+bookmark opens this one (`home/page/home-reading.js` `first`,
+`home/page/grouped.js`).
 
-B's workspace is what is, then what is done. Under the banner, first what
+A group's workspace is what is, then what is done. Under the banner, first what
 needs the person: a new version to review (`home/page/grouped.js`
 `Notice`). Then what a person opens the page for: **Shared apps**, the app
 index. Then **People**, the door and any removals, drawn whole at any
@@ -1473,30 +1512,50 @@ computer** (`home/page/grouped.js` `GroupPlaces`, `home/ui/shelf.js`,
 `home/page/shelf.js`); **Manage this group** holds the
 presentation screen, handover and leave (`home/page/grouped.js`
 `GroupPlaces`).
-**This computer** holds what acts as you, running-program discovery, and
-lending/sign-in/limit controls,
-with **Check the connection now**, whose answer lands on that page, and
-the page's address. Joining, making a group, opening a link and groups left
+**This computer** is what a person opens it for, in four places, the
+rest a press away or gone (the operator, 2026-12-04, #25). **What you
+lend**, with **Lend an app** beside its heading, which looks for programs
+running here and lists what it finds under it; each lend one line: its
+name, Closed or Not running where friends can't open it, a group badge
+for each group it is lent to and how many use it now, **Needs you**
+where it waits on its lender (`home/page/lent-row.js` `undone`), then
+**Change**, a link to the lend's own page, and beside it **I'm using
+it**; a program svrngs runs that is not lent is a line too, with its
+Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
+each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
+`lendShown`), so This computer stays four short lists however many
+settings a lend has: headed by its line, it holds every setting
+unfolded, one wide column, and says so plainly when the name is not lent
+here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`). **What you can use**: each
+group a cell linking to its page, with how many apps it shares once its
+section has read, and what was borrowed by a link (`home/page/join-form.js`
+`Using`). **On your network**: one list of each app exposed to this WiFi
+and each with Play on, each with its Stop; where to put one on a TV;
+direct connections for phones on this WiFi, on or off; and **Check the
+connection**, whose answer, a state (Connected, Reconnected, Backup, Not
+connected), lands beside it and takes the focus (`home/page/acts.js`
+`Network`). Last **Security**, closed: apps using your access, each with
+Remove access, and your devices; it opens for a version to review and
+when a Remove access's answer comes back (`home/page/acting.js`). That
+every app you open sees your name is said once, in `docs/guide/apps.md`,
+not on the page. Then the page's address. Joining, making a group, opening a link and groups left
 each have a destination from the overview. How this computer reaches a
 group the public way is said after the group's controls, under
-**Connection details**, closed at first, on both layouts (`home/page/group.js`);
+**Connection details**, closed at first (`home/page/group.js`);
 a group that cannot be read is said under its heading, where it stops the
-person. App-opening consent and every command remain the
-same components and routes as A. Hidden groups and home places stay mounted,
+person. Hidden groups and home places stay mounted,
 so the computer-wide access view still receives every group's reads.
 
 A group's available app versions get a factual review link beside that
 workspace; current versions keep running until the existing yes. Review
-opens **This computer** with the access and changes disclosures expanded,
+opens **This computer** with **Security** and its changes expanded,
 labelled by group. A focused native welcome offers **Continue to
 <group>** as well as **All your groups**; management and
 terminal instructions are absent from the welcome. The phone page is unchanged.
-The control-inventory and navigation proof is
-`web/tests/grouped.mjs`, run by `browser/grouped.rs`, A its live baseline. A
-driver written for one long page is held on A by `web/tests/page.mjs`
-`longPage`; those are what A's removal still has to move.
+The navigation proof is `web/tests/grouped.mjs`, run by
+`browser/grouped.rs`.
 
-On either layout a person can:
+On the home page a person can:
 - open each thing lent ("Sam’s llama-server"), in a tab of its own, or
   copy its address for a program, such as a chat program pointed at a
   friend's model;
@@ -1506,9 +1565,8 @@ On either layout a person can:
   someone or to add their phone or another computer;
 - open the group's folder in the computer's file browser, **Open shared
   files in Finder** (docs/APP_ACCESS_AND_STOP.md A2);
-- once in a group, lend what runs on their computer, under "Already running
-  here": only when
-  they press "Look for programs running on this computer", never as the
+- once in a group, lend what runs on their computer, under "What you lend": only when
+  they press "Lend an app", never as the
   page loads, since a look is seconds of the computer's work: every port
   from 1024 to 49151 that answers on 127.0.0.1, less svrngs's own, what it
   lends already and what signs people in to a lend. A kind the
@@ -1607,7 +1665,7 @@ and `stop`, where it posts its own stop. Either page asks "Let Sam’s night
 use Ana’s taste?" around the lender's words, in one wording both load
 (`question.js`), posts the yes to the lender's door as the person, and sends
 them back to the app at its path. Both pages list each yes under "What
-acts as you", with its Stop ("Lent apps", call 6).
+can act for you", with its Remove access ("Lent apps", call 6).
 
 **Joining: the client first, the browser a door a group opens.** `svrngs new
 <name>` makes a group and prints its link, `svrngs://join/<token>`. On a
@@ -2195,13 +2253,18 @@ Seven calls:
    (`question.js`, `named` and `agreed`). Led by "It reads and writes", a
    newcomer read it as done on her behalf without her yes (the fifth xenia
    set, `demo/xenia/findings/said-too-much-the-group-s-page.md`). Each yes is
-   listed under "What acts as you", folded under its heading, a list to
+   listed under "Security", folded under its heading, a list to
    look at, never in the way,
-   on both pages, with since when and a Stop (`ui/acts.js`, `Acts`, which
-   groups what acts as the person by what it can do: reads and writes,
-   opens friends' things, knows who you are, open to this WiFi, open to
-   programs on this computer (Play, "A port, not a page"), can decide
-   for you, the last only the person's own devices, by key). On a computer
+   on both pages, with since when and a Remove access (`ui/acts.js`,
+   `Acts`, which groups what acts for the person by what it can do: apps
+   using your access, your devices, the last only the person's own
+   devices, by key, then new versions to review). What every app does,
+   seeing your name, and what an app saves for you are said once in
+   `docs/guide/apps.md`, never as rows (#25). Each part is rows, not
+   sentences: a name, a state in a badge (`ui/badge.js`: Group before a
+   group's name, Closed, On, Off, a check's answer), and a button named
+   whole for a screen reader (#25; the operator's rule: fewer words, not
+   more). On a computer
    the Stop is kept as the yes is, and holds from the app's next request; on
    a phone it is kept with the group, and the next pass the page signs for
    the app names nothing it reads, so it holds within 12 hours, as the
@@ -2284,11 +2347,11 @@ assume no screen, a TV one device among others.
    and not from a public address per lend. Its hop to the library is
    computer to computer over iroh, which can go direct, where a browser's is
    relay-only.
-3. *The room is the running node's, turned on per lend.* Its person opens
+3. *The room is the running node's, turned on per lend.* Its person exposes
    a lend to this WiFi or closes it with the button in that lend's line
-   below its group's things on the home page ("Open it to this WiFi",
-   "Close it to this WiFi"; "Open to this WiFi", under "What acts as you",
-   lists what is open), or opens it with `svrngs room <name>...`, which asks the svrngs running
+   below its group's things on the home page ("Expose", "Stop"; "On your
+   network", on This computer, lists what is exposed, each where it is
+   served, with its Stop), or opens it with `svrngs room <name>...`, which asks the svrngs running
    here, else the one it starts, at the same loopback route (`/v1/room`):
    the room has one decider (`crates/svrngs-node/src/room.rs`). Each lend on
    is served at a port of its own on this computer's private address,
@@ -2518,7 +2581,7 @@ never registered at is left at the first ask that finds it so, the next
 move there held off 1, 2, 4 asks and on, to `HELD_AT_MOST`, 30, until one
 registers; one reached, once `LEFT_AFTER`, 3, asks in a row do, so a tier
 that blinked is not left while iroh waits to dial it again.
-"Check the connection now" on the home page is for someone who cannot wait:
+"Check the connection" on the home page is for someone who cannot wait:
 `POST /connection` asks the first tier once, leaves it at once when it does
 not answer, fires a round and says on This computer what happened — which
 tier answered, or which this computer moved to, once this endpoint is
@@ -3336,11 +3399,11 @@ patches:
 The app lives in `phone/`, its own Cargo workspace as `web/` is, since it
 holds libc at 0.2.189 for iOS; the Xcode project is under `phone/ios/`.
 
-Its words follow §1's three rules: never VPN, tunnel, key, relay or node,
+Its words follow §1's rules: never VPN, tunnel, key, relay or node,
 iOS's own prompt the one place "VPN" appears. It has two screens and a
 sheet in iOS's own controls (ROAD_TO_IOS_GA §2.3):
 - **House**, the lends;
-- **This phone**, what acts as you, with the page's words and Stop;
+- **This phone**, what can act for you, with the page's words and Stop;
 - **the sheet** before iOS's prompt, the first time a lend is opened or
   copied.
 

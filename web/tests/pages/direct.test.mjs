@@ -11,6 +11,7 @@ register('./layout.mjs', import.meta.url);
 const { words } = await import('../../../crates/svrngs-node/src/home/page/direct.js?v=__VERSION__');
 
 test('the button says what its press does', () => {
-  assert.equal(words(false), 'Turn direct connections on');
-  assert.equal(words(true), 'Turn direct connections off');
+  // Beside its state, On or Off, the press turns it (#25).
+  assert.equal(words(false), 'Turn on');
+  assert.equal(words(true), 'Turn off');
 });

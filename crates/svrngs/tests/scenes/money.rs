@@ -47,16 +47,17 @@ const BOTH: [&str; 2] = [
 
 /// The words `who`'s Money says, opened from their home page (fence 2:
 /// a lend opened from the home page), after `steps` on Money's page.
-async fn opened(engine: Engine, who: &Person, steps: Value) -> Value {
-    let url = money_at(engine, who).await;
+async fn opened(engine: Engine, who: &Person, group: &str, steps: Value) -> Value {
+    let url = money_at(engine, who, group).await;
     let seen = sees(engine, "carried.mjs", json!({ "url": url, "do": steps })).await;
     eprintln!("{}'s Money: {seen:#}", who.name);
     seen
 }
 
-/// Where `who`'s Money opens from their home page.
-async fn money_at(engine: Engine, who: &Person) -> String {
-    let page = who.home_page();
+/// Where `who`'s Money opens from their home page: from `group`'s page,
+/// whose index lists it (grouped.js `GroupPlaces`).
+async fn money_at(engine: Engine, who: &Person, group: &str) -> String {
+    let page = who.group_page(group);
     let opened = sees(
         engine,
         "home.mjs",
@@ -108,13 +109,19 @@ async fn money(engine: Engine) {
     let scene = Scene::new("money", engine).await;
     let (ada, house) = scene.founds("Ada", "house").await;
 
-    // Ada brings Money from her home page.
-    // Ticked first: the shelf's boxes start unticked (the operator, 2026-10-26).
+    // Ada brings Money from her home page: house's, under its "Add an app"
+    // (grouped.js `GroupPlaces`). Ticked first: the shelf's boxes start
+    // unticked (the operator, 2026-10-26).
     let bring = json!([
+        [
+            "#home section:not([hidden]) summary:has-text('Add an app')",
+            null,
+            "opens"
+        ],
         ["#home label:has-text('Money') input", true],
         ["button:has-text('Bring the ticked ones')", null, true]
     ]);
-    let brought = sees(engine, "home.mjs", json!({ "ask": ada.home_page(), "heading": false, "all": "#home section h3 ~ p", "do": bring })).await;
+    let brought = sees(engine, "home.mjs", json!({ "ask": ada.group_page(&house), "heading": false, "all": "#home section h3 ~ p", "do": bring })).await;
     assert!(
         brought["after"][0]
             .to_string()
@@ -130,7 +137,7 @@ async fn money(engine: Engine) {
         ["#amount", "30"],
         ["#add", null, "You paid $30.00 for the groceries"]
     ]);
-    let seen = opened(engine, &ada, steps).await;
+    let seen = opened(engine, &ada, &house, steps).await;
     let after = seen["after"][0].as_str().unwrap_or_default();
     assert!(
         after.contains("You paid $30.00 for the groceries, split between Ada."),
@@ -155,7 +162,7 @@ async fn money(engine: Engine) {
             "You’re square with everyone."
         ]
     ]);
-    let seen = opened(engine, &bo, steps).await;
+    let seen = opened(engine, &bo, &house, steps).await;
     let shared = seen["after"][0].as_str().unwrap_or_default();
     assert!(
         shared.contains("You owe $15.00.") && shared.contains(BOTH[0]),
@@ -186,7 +193,7 @@ async fn money(engine: Engine) {
     );
     for (who, both) in [(&bo, BOTH[0]), (&ada, BOTH[1])] {
         kept(who, &house, "the groceries").await;
-        let seen = opened(engine, who, json!([])).await;
+        let seen = opened(engine, who, &house, json!([])).await;
         let said = seen["said"].as_str().unwrap_or_default();
         assert!(
             said.contains(both) && said.contains("You’re square with everyone."),
@@ -201,14 +208,14 @@ async fn money(engine: Engine) {
         ["#amount", "12"],
         ["#add", null, "You paid $12.00 for a lamp"]
     ]);
-    opened(engine, &ada, steps).await;
+    opened(engine, &ada, &house, steps).await;
     let lamp = held(&ada, &house, |o| o["payload"]["description"] == "a lamp").await;
     let undo = json!({ "op": "correct", "corrects": lamp["id"], "replacement": null });
     let (status, said) = ada
         .post(&format!("/v1/rail/append?namespace={house}"), &undo)
         .await;
     assert!(status < 300, "{status} {said}");
-    let seen = opened(engine, &ada, json!([])).await;
+    let seen = opened(engine, &ada, &house, json!([])).await;
     let said = seen["said"].as_str().unwrap_or_default();
     assert!(
         !said.contains("a lamp"),
@@ -223,7 +230,7 @@ async fn money(engine: Engine) {
     // 5c6e3b0d left it, drawn once at load, and "waiting on Bo".
     let drawn = tempfile::tempdir().unwrap();
     let ready = drawn.path().join("bo-money-drawn");
-    let url = money_at(engine, &bo).await;
+    let url = money_at(engine, &bo, &house).await;
     let ask = "Ada says you were in on dinner. Confirming puts $10.00 on your balance now.";
     let watching = sees(
         engine,
@@ -240,7 +247,7 @@ async fn money(engine: Engine) {
         while !ready.exists() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        opened(engine, &ada, steps).await
+        opened(engine, &ada, &house, steps).await
     };
     let (watched, seen) = tokio::join!(watching, adding);
     eprintln!("Bo's Money, open as Ada adds dinner: {watched:#}");
@@ -259,6 +266,7 @@ async fn money(engine: Engine) {
     let seen = opened(
         engine,
         &bo,
+        &house,
         json!([["text=Yes, I was in on dinner", null, "You owe $10.00."]]),
     )
     .await;

@@ -60,7 +60,7 @@ use crate::network::{Here, Network, Unread};
 use wire::{PeerKey, Wire};
 
 /// The most peers one computer sets up at once: a few phones around one
-/// lender; past it, an offer waits for the public way (the operator,
+/// lender; past it, an offer stays on the relay it came over (the operator,
 /// 2026-11-19: "cap outstanding attempts").
 const MAX_ATTEMPTS: usize = 4;
 
@@ -91,7 +91,7 @@ pub struct WebRtc {
     /// offer is answered only on one.
     direct: PathBuf,
     /// How many peers are being set up or running now: [`MAX_ATTEMPTS`],
-    /// past which an offer waits for the public way. One thread starts
+    /// past which an offer stays on the relay. One thread starts
     /// and one ends per peer, so an atomic is the one count.
     open: Arc<AtomicUsize>,
 }
@@ -150,7 +150,7 @@ impl WebRtc {
         let offer: SdpOffer =
             serde_json::from_slice(offer).map_err(|e| format!("not an offer: {e}"))?;
         if self.open.load(Ordering::Relaxed) >= MAX_ATTEMPTS {
-            return Err(format!("{MAX_ATTEMPTS} direct connections are already being set up here; this one waits for the public way"));
+            return Err(format!("{MAX_ATTEMPTS} direct connections are already being set up here; this one stays on the relay it came over"));
         }
         let (network, address) = direct::binds_at(&self.direct, here)?;
         let mut rtc = RtcConfig::new().build(Instant::now());

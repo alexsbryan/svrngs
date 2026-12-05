@@ -63,7 +63,7 @@ const house = (more) =>
     'GET /publication?group=house': { published: false },
     ...more,
   });
-const page = (answers) => open(`${AT}/?ui=a`, answers);
+const page = (answers) => open(`${AT}/`, answers);
 const text = (at) => at.text().join('\n');
 
 // A read refused for a lapsed session is said as how to open the page
@@ -166,20 +166,14 @@ test('while svrngs updates the line says the page restarts it, then that it is r
 
 // A look that finds nothing says so and what to do; one that cannot be
 // read says why in the node's words. Planted, watched failing:
-// running-here.js `SAID.looked` without "Start a program, then look
-// again."
+// running-here.js `SAID.looked` without "Start one, then look again."
 test('a look that finds nothing says to start a program and look again', async () => {
   const at = await page(house({ 'GET /running': { running: [], named: [] } }));
-  assert.deepEqual(at.text('#running h2'), ['Already running here']);
-  await at.press('#running button', 'Look for programs running on this computer');
+  await at.press('#lent > header button', 'Lend an app');
   assert.ok(
     at
       .text('#running p')
-      .some((p) =>
-        p.startsWith(
-          'Nothing else on this computer is running at an address. Start a program, then look again.',
-        ),
-      ),
+      .some((p) => p.startsWith('No other apps found. Start one, then look again.')),
     at.text('#running p').join('\n'),
   );
 });
@@ -195,14 +189,14 @@ test('What you lend is headed so, and a list that cannot be read says why', asyn
     at.text('#lent p').includes(`This computer cannot read what you lend: ${why}`),
     at.text('#lent').join('\n'),
   );
-  assert.ok(!at.text('#lent').join().includes('You lend nothing yet.'));
+  assert.ok(!at.text('#lent').join().includes('Nothing yet.'));
 });
 
 // A program svrngs runs is listed with its Stop; while a Stop is answered
 // no second press is taken, and a refusal is said in the node's words.
-// Planted, watched failing: running-here.js `Runs` saying '' for a
+// Planted, watched failing: running-here.js `useRuns` saying '' for a
 // refusal; its button without `disabled=${busy}`.
-test('a Stop under Already running here is held while answered, and a refusal is said', async () => {
+test('a Stop under What you lend is held while answered, and a refusal is said', async () => {
   const why = 'coder could not be stopped: launchctl did not answer';
   let answer;
   const posted = [];
@@ -215,14 +209,14 @@ test('a Stop under Already running here is held while answered, and a refusal is
       'POST /run/action': (body) => (posted.push(body), new Promise((give) => (answer = give))),
     }),
   );
-  assert.deepEqual(at.text('#runs button'), ['Stop coder']);
-  await at.press('#runs button', 'Stop coder');
+  assert.deepEqual(at.text('#lent > ul button'), ['Stop coder']);
+  await at.press('#lent > ul button', 'Stop coder');
   assert.deepEqual(posted, [['coder', 'stop']]);
-  const [stop] = at.all('#runs button');
+  const [stop] = at.all('#lent > ul button');
   assert.ok('disabled' in stop.attributes && stop.attributes.disabled !== false, 'held');
   answer({ status: 409, body: { error: why } });
   await at.settle();
-  assert.deepEqual(at.text('#runs p[role=status]'), [why]);
+  assert.deepEqual(at.text('#running > p[role=status]'), [why]);
 });
 
 // A program svrngs runs has its rules folded under its row, a box for each
@@ -255,9 +249,9 @@ test('a program’s rules are set under its row, and a refusal is said', async (
       'POST /run/rules': (body) => (posted.push(body), new Promise((give) => (answer = give))),
     }),
   );
-  assert.deepEqual(at.text('#runs summary'), ['Rules for coder', 'Rules for recipes']);
-  assert.ok(at.text('#runs details p').includes('Most memory: An empty box is no limit.'));
-  const boxes = at.all('#runs details input').map((box) => [box.attributes.name, box.value]);
+  assert.deepEqual(at.text('#lent > ul summary'), ['Rules for coder', 'Rules for recipes']);
+  assert.ok(at.text('#lent > ul details p').includes('Most memory: An empty box is no limit.'));
+  const boxes = at.all('#lent > ul details input').map((box) => [box.attributes.name, box.value]);
   assert.deepEqual(
     [boxes.slice(1, 3), boxes.slice(3)],
     [
@@ -272,42 +266,43 @@ test('a program’s rules are set under its row, and a refusal is said', async (
     ],
     'recipes, inside Podman’s machine on a Mac, has no box for first',
   );
-  const [first] = at.all('#runs details input[type=checkbox]');
+  const [first] = at.all('#lent > ul details input[type=checkbox]');
   assert.ok(
     first.checked ?? first.attributes.checked,
     'your own work comes first until turned off',
   );
-  assert.match(at.text('#runs details label')[0], /^Your own work comes first It steps back/);
+  assert.match(at.text('#lent > ul details label')[0], /^Your own work comes first It steps back/);
   // A number box hands a page '' for letters, which would save as no limit:
   // what is typed goes to the keeper as typed, which alone reads a count.
-  const [cores] = at.all('#runs details input[name=cores]');
+  const [cores] = at.all('#lent > ul details input[name=cores]');
   assert.notEqual(cores.attributes.type, 'number', 'what is typed in cores is sent as typed');
-  await at.tick('#runs details input[type=checkbox]');
-  await at.type('#runs details input[name=cores]', '');
-  await at.type('#runs details input[name=memory]', '4g');
+  await at.tick('#lent > ul details input[type=checkbox]');
+  await at.type('#lent > ul details input[name=cores]', '');
+  await at.type('#lent > ul details input[name=memory]', '4g');
   const set = { first: 'off', memory: '4g' };
   rows[0] = run('coder', 'Run by svrngs. At most 4g of memory.', set, any);
-  await at.press('#runs details button', 'Save rules');
+  await at.press('#lent > ul details button', 'Save rules');
   assert.deepEqual(posted, [['coder', { first: 'off', cores: 'none', memory: '4g' }]]);
-  const [save] = at.all('#runs details button');
+  const [save] = at.all('#lent > ul details button');
   assert.ok('disabled' in save.attributes && save.attributes.disabled !== false, 'held');
-  await at.press('#runs details button', 'Save rules');
+  await at.press('#lent > ul details button', 'Save rules');
   assert.equal(posted.length, 1, 'no second press while it is answered');
   answer(after);
   await at.settle();
-  assert.deepEqual(at.text('#runs details [role=status]'), [after, '']);
-  assert.match(at.text('#runs p')[1], /^coder 8080 · Run by svrngs\. At most 4g of memory\./);
-  await at.type('#runs details input[name=memory]', 'lots');
-  await at.press('#runs details button', 'Save rules');
+  assert.deepEqual(at.text('#lent > ul details [role=status]'), [after, '']);
+  const reads = at.asked.filter(([method, path]) => method === 'GET' && path === '/run');
+  assert.ok(reads.length > 1, 'the rows are read again once rules are saved');
+  await at.type('#lent > ul details input[name=memory]', 'lots');
+  await at.press('#lent > ul details button', 'Save rules');
   answer({ status: 403, body: { error: why } });
   await at.settle();
-  assert.deepEqual(at.text('#runs details [role=status]'), [why, '']);
+  assert.deepEqual(at.text('#lent > ul details [role=status]'), [why, '']);
 });
 
 test('a look that cannot be read says why, in the node’s words', async () => {
   const why = 'the ports could not be listed';
   const at = await page(house({ 'GET /running': { status: 500, body: { error: why } } }));
-  await at.press('#running button', 'Look for programs running on this computer');
+  await at.press('#lent > header button', 'Lend an app');
   assert.ok(
     at
       .text('#running p')
@@ -318,7 +313,7 @@ test('a look that cannot be read says why, in the node’s words', async () => {
   );
 });
 
-// Lend from this computer is a box under "Already running here", drawn as
+// Lend from this computer is a box under "What you lend", drawn as
 // GET /run's `lending` says, its words tied to it by aria-describedby. A
 // tick posts `true`, an untick `false`; while one is answered the box is
 // said busy and a second tick posts nothing; a refusal is said beside it in
@@ -364,7 +359,7 @@ test('Lend from this computer is drawn from GET /run, posts its tick, and a refu
 });
 
 // A computer that lends already draws its box ticked. Planted, watched
-// failing: running-here.js `Lending` without its `read` of `on`.
+// failing: running-here.js `LendHere` without its `read` of `on`.
 test('a computer that lends draws Lend from this computer ticked', async () => {
   const at = await page(house({ 'GET /run': { rows: [], lending: true } }));
   assert.equal(at.all('#lending input[type=checkbox]')[0].checked, true);

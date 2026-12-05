@@ -290,7 +290,7 @@ lend_refusals! {
     /// (`crate::folder::carried::WRITES_AN_HOUR`), or read a lend as often
     /// as its rate allows ([`limit::READS_A_MINUTE`]).
     Limit = "limit",
-    /// The lender's computer has spent its share of the public way, so a
+    /// The lender's computer has spent its share of our relay, so a
     /// large answer over it waits (share-refusal; RELAY_COMMONS design 3).
     Share = "share",
     /// Its lender is using it whole for now ([`mine`]).
@@ -2226,19 +2226,19 @@ type Told = (
 pub const OVER_SHARE: u32 = 8 * 1024 * 1024;
 
 /// The words of a share refusal, in the lender's name (RELAY_COMMONS
-/// design 3, "The words"; its "shared relay" said "the public way", the
-/// home page's own words, since a person's words never say "relay",
+/// design 3, "The words"; its "shared relay" said as a sharing limit, the
+/// home page's own words (#25), since a person's words never say "relay",
 /// DESIGN §1 rule 1, the operator, 2026-11-18: be0a6c1c): what the phone's
 /// worker shows as svrngs's page for a navigation and its shim as a banner
-/// for a subresource. The design's "Films play" is said "Play it", since
+/// for a subresource. The design's "Films play" is said "It plays", since
 /// the infra may not name Jellyfin's nouns (scripts/vocab_check.py,
 /// apps/jellyfin/nouns.txt).
 fn spent_words(lender: Option<Person>) -> String {
     let (by, wifi) = match lender {
-        Some(p) => (format!("{p}’s computer"), format!("as {p}’s computer")),
-        None => ("This computer".into(), "as this computer".into()),
+        Some(p) => (format!("{p}’s computer"), format!("{p}’s WiFi")),
+        None => ("This computer".into(), "this computer’s WiFi".into()),
     };
-    format!("{by} has used its share of the public way for now. Play it at full speed on the same Wi-Fi {wifi}, or in the svrngs app, soon.")
+    format!("{by} hit its sharing limit for now. It plays at full speed on {wifi}, or in the svrngs app, soon.")
 }
 
 /// Whether an answer is refused while the share is spent (share-refusal;

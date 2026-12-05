@@ -1,8 +1,8 @@
 // Play on the home's v2 (page-home-rooms (b);
 // crates/svrngs-node/src/home/page/play.js), with no browser: PLAY's steps,
 // each effect read as data, every turn PLAY's whichever list it was pressed
-// in, and `plays`, the part acts.js draws under "What acts as you", written
-// out as rooms.test.mjs writes a part, each Play on by its words.
+// in, and `plays`, the rows page/acts.js draws under "On your network",
+// written out as rooms.test.mjs writes a part, each Play on by its words.
 
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -16,7 +16,8 @@ const out = (v) => {
   if (v == null || typeof v === 'boolean') return '';
   if (Array.isArray(v)) return v.map(out).join('');
   if (typeof v !== 'object') return String(v);
-  if (v.type.name === 'Turn') return `[${v.props.words(v.props.l)}]`;
+  if (v.type.name === 'Turn') return `[${out(v.props.words(v.props.l))}]`;
+  if (v.type.name === 'Badge') return `{${out(v.props.children)}}`;
   return `<${v.type}>${out(v.props.children)}</${v.type}>`;
 };
 const { step } = PLAY;
@@ -25,9 +26,9 @@ const played = {
   person: 'cy',
   key: 'k2',
   name: 'played',
-  port: 41000,
+  at: '127.0.0.1:41000',
   said: 'Connect to 127.0.0.1:41000.',
-  open: { is: 'at' },
+  open: { is: 'at', words: null },
 };
 const l = { key: 'k2', name: 'played' };
 const read = step(FIRST, { type: 'answered', n: 1, plays: [] }).state;
@@ -103,11 +104,19 @@ test('a refused turn goes back to where it was, each refusal kept for that lend'
   assert.equal(twice.said['k2:played'], ' played is not lent here now still not');
 });
 
-test('"What acts as you" lists each Play on with its Stop, or why none can be read; none when nothing is on', () => {
+// Whose, then where a program here connects, as a row of the list; none
+// is a badge since #25. Planted, watched failing on play.js at b8ab81c87:
+// its row "cy’s played {Exposed} ", outside any <li>.
+test('on your network lists each Play on with its Stop, or why none can be read; none when nothing is on', () => {
   assert.deepEqual(plays(FIRST), []);
   assert.deepEqual(plays(read), []);
   const on = { ...read, plays: [played] };
-  assert.equal(out(plays(on)), '[Open on this computer: played (cy’s), while Play is on. ]');
+  assert.equal(out(plays(on)), '<li>[cy’s played · on this computer: 127.0.0.1:41000 ]</li>');
+  const unopened = { ...played, open: { is: 'taken' }, said: 'Something else took its port.' };
+  assert.equal(
+    out(plays({ ...read, plays: [unopened] })),
+    '<li>[cy’s played · Something else took its port. ]</li>',
+  );
   const why = 'This computer cannot read what has Play on (…).';
-  assert.equal(out(plays(step(FIRST, { type: 'unread', n: 1, why }).state)), `<p>${why}</p>`);
+  assert.equal(out(plays(step(FIRST, { type: 'unread', n: 1, why }).state)), `<li>${why}</li>`);
 });

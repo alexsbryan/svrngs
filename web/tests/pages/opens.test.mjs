@@ -98,12 +98,12 @@ const ada = ({
 // address for a program, a raw port being no page. Pressed, its cell says
 // where a program connects, as /v1/play answers it (play.rs `Playing`, its
 // `said` play.rs:78 `Open::said`), and that address is copied (play.js
-// `copy`). Opened again with Play on, "What acts as you" lists it with its
+// `copy`). Opened again with Play on, "On your network" lists it with its
 // Stop; that Stop is the row's own: off posted, the row offers Play again
 // and the line is gone. That the port is `room::port_of` of the lend's
 // label, a program is answered there, and nothing listens once it is off
 // are the node's: crates/svrngs/tests/play.rs.
-test('Play says where to connect and copies it, and its Stop under what acts as you is the row’s own', async () => {
+test('Play says where to connect and copies it, and its Stop on your network is the row’s own', async () => {
   const played = lend('played', { key: CY, person: 'cy', kind: 'echo', raw: 'udp' });
   const port = 9296;
   const on = [
@@ -126,7 +126,7 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
     });
   const cells = (page) => page.text('#home .index li').join('\n');
 
-  const page = await open(`${AT}/?ui=a`, answers([]));
+  const page = await open(`${AT}/`, answers([]));
   assert.ok(cells(page).includes('Play'), cells(page));
   assert.ok(!cells(page).includes('Copy its address for a program'), cells(page));
   assert.ok(!cells(page).includes('Connect to'), cells(page));
@@ -138,13 +138,13 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
   assert.ok(cells(page).includes(`Connect to 127.0.0.1:${port}`), cells(page));
   assert.deepEqual(page.copied, [`127.0.0.1:${port}`]);
 
-  const again = await open(`${AT}/?ui=a`, answers(on));
+  const again = await open(`${AT}/`, answers(on));
   assert.ok(cells(again).includes(`Connect to 127.0.0.1:${port}`), cells(again));
-  const line = 'Open on this computer: played (cy’s), while Play is on. Stop';
-  assert.ok(again.text('#acts p').includes(line), again.text('#acts p').join('\n'));
-  await again.press('#acts p button', 'Stop');
+  const line = `cy’s played · on this computer: 127.0.0.1:${port} Stop`;
+  assert.ok(again.text('#network li').includes(line), again.text('#network li').join('\n'));
+  await again.press('#network li button', 'Stop');
   assert.ok(!cells(again).includes('Connect to') && cells(again).includes('Play'), cells(again));
-  assert.ok(!again.text('#acts p').includes(line), again.text('#acts p').join('\n'));
+  assert.ok(!again.text('#network li').includes(line), again.text('#network li').join('\n'));
   assert.deepEqual(turns, [
     { on: { key: CY, name: 'played', local_port: port } },
     { off: { key: CY, name: 'played' } },
@@ -155,7 +155,7 @@ test('Play says where to connect and copies it, and its Stop under what acts as 
 // The same of a lend at an address (play.rs `shown`): cy lends `model`, a
 // page's, and ada's index gives it Play after its Address. Pressed, its cell
 // says the lend's address here, as /v1/play answers it (play.rs `Playing`'s
-// `at`), copies it, and "What acts as you" lists it with its Stop, as a
+// `at`), copies it, and "On your network" lists it with its Stop, as a
 // port's. That a program of this account is let in there with no key, and
 // nothing else is, is the node's: crates/svrngs-node/tests/lend_origin.rs
 // `play_lets_a_program_of_this_account_in_at_a_lend_s_address`.
@@ -182,16 +182,16 @@ test('Play on a lend at an address says its address, copies it, and is listed wi
     });
   const cells = (page) => page.text('#home .index li').join('\n');
 
-  const page = await open(`${AT}/?ui=a`, answers([]));
+  const page = await open(`${AT}/`, answers([]));
   const plays = /^(Play|Stop)$/;
   const buttons = () => page.text('#home .index li button').filter((b) => plays.test(b));
   assert.deepEqual(buttons(), ['Play'], cells(page));
   await page.press('#home .index li button', 'Play');
   assert.ok(cells(page).includes(`Connect to ${at}. Copied.`), cells(page));
   assert.deepEqual(page.copied, [at]);
-  const line = 'Open on this computer: model (cy’s), while Play is on. Stop';
-  assert.ok(page.text('#acts p').includes(line), page.text('#acts p').join('\n'));
-  await page.press('#acts p button', 'Stop');
+  const line = `cy’s model · on this computer: ${at} Stop`;
+  assert.ok(page.text('#network li').includes(line), page.text('#network li').join('\n'));
+  await page.press('#network li button', 'Stop');
   assert.ok(!cells(page).includes('Connect to'), cells(page));
   assert.deepEqual(buttons(), ['Play'], cells(page));
   assert.deepEqual(turns, [
@@ -230,7 +230,7 @@ const holding = (page, secret) =>
     .filter(([, path, body]) => `${path} ${JSON.stringify(body ?? '')}`.includes(secret))
     .map(([method, path]) => `${method} ${path}`);
 
-// browser::opens::the_apps_account_is_made_from_the_home_page: the row
+// browser::opens::the_apps_account_is_made_from_the_home_page: its page
 // says apps can't read jellyfin and how to make the account, from its
 // program's file; the name and password typed and saved, it says what the
 // account does; the password is sent once, to this computer's /lent alone.
@@ -238,8 +238,11 @@ const holding = (page, secret) =>
 // the password kept nowhere: tests/home.rs
 // the_apps_account_is_given_on_the_home_page.
 test('the apps’ account is made on the home page, and its password sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/?ui=a`, reading('jellyfin', 'jellyfin', false));
-  const before = page.text('#lent li').join('\n');
+  const page = await open(
+    `${AT}/?view=computer&lend=jellyfin`,
+    reading('jellyfin', 'jellyfin', false),
+  );
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'Apps can’t read your jellyfin yet. To let them, make one account for your group.',
@@ -247,10 +250,10 @@ test('the apps’ account is made on the home page, and its password sent once, 
     before,
   );
   assert.ok(before.includes('Dashboard, Users'), before);
-  await page.type('#lent li input[name=account]', 'films-group');
-  await page.type('#lent li input[name=password]', 'pw-1');
-  await page.press('#lent li button', 'Save the account');
-  const after = page.text('#lent li').join('\n');
+  await page.type('#lent input[name=account]', 'films-group');
+  await page.type('#lent input[name=password]', 'pw-1');
+  await page.press('#lent button', 'Save the account');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'Apps your friends open can read your jellyfin with the account you made. They can’t change anything.',
@@ -266,15 +269,15 @@ test('the apps’ account is made on the home page, and its password sent once, 
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
-// browser::opens::a_readers_key_is_pasted_on_the_home_page: the row says
+// browser::opens::a_readers_key_is_pasted_on_the_home_page: its page says
 // apps can't read immich and how to make a key, "New API Key" from its
 // program's file; pasted and saved, it says what the key does; the key is
 // sent once, to /lent alone. That it is tried, kept as
 // secrets/lends/immich/readers/x-api-key and never told:
 // tests/home.rs a_readers_key_is_pasted_on_the_home_page_and_never_told.
 test('a readers’ key is pasted on the home page, and sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/?ui=a`, reading('immich', 'immich', true));
-  const before = page.text('#lent li').join('\n');
+  const page = await open(`${AT}/?view=computer&lend=immich`, reading('immich', 'immich', true));
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'Apps can’t read your immich yet. To let them, make a key in immich and paste it here.',
@@ -282,9 +285,9 @@ test('a readers’ key is pasted on the home page, and sent once, to /lent alone
     before,
   );
   assert.ok(before.includes('New API Key'), before);
-  await page.type('#lent li input[name=password]', 'pasted-key-1');
-  await page.press('#lent li button', 'Save the key');
-  const after = page.text('#lent li').join('\n');
+  await page.type('#lent input[name=password]', 'pasted-key-1');
+  await page.press('#lent button', 'Save the key');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'Apps your friends open can read your immich with the key you made. They can’t change anything.',
@@ -297,17 +300,17 @@ test('a readers’ key is pasted on the home page, and sent once, to /lent alone
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
-// A lend's row takes headers the door adds to each request: it says none
+// A lend's page takes headers the door adds to each request: it says none
 // is kept, with llama-server's --api-key as the example; Authorization by
 // default, the value typed and added, it names the header kept, never what
 // it says; the value is sent once, to /lent alone; Stop adding sends an
 // empty value. That it is kept, sent by the door in place of the friend's
 // and never told: tests/home.rs a_header_the_door_adds_is_given_on_the_home_page.
-test('a header the door adds is given in a lend’s row, and its value sent once, to /lent alone', async () => {
+test('a header the door adds is given on a lend’s page, and its value sent once, to /lent alone', async () => {
   const lent = lend('coder', { kind: 'llama-server', limit: null });
   const kept = { now: [] };
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/?view=computer&lend=coder`,
     ada({
       lent: [lent],
       'GET /lent': () => ({ lent: [lent], signing: [], readers: {}, headers: { coder: kept.now } }),
@@ -318,16 +321,16 @@ test('a header the door adds is given in a lend’s row, and its value sent once
       },
     }),
   );
-  const before = page.text('#lent li').join('\n');
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'If coder wants a header on each request, add it here: for llama-server started with --api-key abc123, Authorization with Bearer abc123.',
     ),
     before,
   );
-  await page.type('#lent li input[name=secret]', 'Bearer typed-1');
-  await page.press('#lent li button', 'Add this header');
-  const after = page.text('#lent li').join('\n');
+  await page.type('#lent input[name=secret]', 'Bearer typed-1');
+  await page.press('#lent button', 'Add this header');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'svrngs adds authorization to each request your friends make to coder. They never receive what it says.',
@@ -341,7 +344,7 @@ test('a header the door adds is given in a lend’s row, and its value sent once
     lend: 'coder',
     to: { header: { name: 'Authorization', value: 'Bearer typed-1' } },
   });
-  await page.press('#lent li button', 'Stop adding authorization');
+  await page.press('#lent button', 'Stop adding authorization');
   const posts = page.asked.filter(([method]) => method === 'POST');
   assert.deepEqual(posts.at(-1)[2], {
     lend: 'coder',
@@ -523,15 +526,17 @@ test('a native arrival says why it cannot welcome, and never shows a group of it
 // cy lends notes, reading films, and films; ada's computer carries Money;
 // ada opened the notes, her yes, today, as /reaching answers it (home.rs
 // `reached`, door/choices.rs `Choice`: said, at, the lends it named).
-// "What acts as you" is folded under its heading, and says, part by part,
-// what Money does, the notes opening the films she chose since today with
-// a Stop and that a Stop holds from the app's next request, that what she
-// opens knows her name, and that only this computer decides for her. Its
-// Stop is the home page's form, posting the notes' label and `stop` to
-// /reaching; opened again, the line says the notes stopped. That the Stop
+// "Security" is folded under its heading, and says, part by part, a row
+// each (#25): the notes and the films she chose, since today, with Remove
+// access; and that only this computer is her device there. What Money
+// saves for her and that every app sees her name are not said (#25:
+// docs/guide/apps.md says it once). Planted, watched failing on the page
+// at b8ab81c87: its "Saves things for you" and "Sees your name" parts. Its Remove access is the home page's form, posting the
+// notes' label and `stop` to /reaching; opened again, the row says its
+// access was removed. That the Stop
 // holds from the notes' next request, `unasked` in its words, is
 // tests/surface.rs a_stop_on_the_home_page_holds_from_the_app_s_next_request.
-test('what acts as you is said part by part, and its Stop is posted and said', async () => {
+test('security is said part by part, and its Remove access is posted and said', async () => {
   const q = await import('../../../crates/svrngs-node/src/home/question.js?v=__VERSION__');
   const SHELF = new URL('../../../crates/svrngs-node/src/shelf.txt', import.meta.url);
   // The shelf's words for Money, as /v1/lends's `shelf` carries them.
@@ -556,26 +561,23 @@ test('what acts as you is said part by part, and its Stop is posted and said', a
     });
     return all;
   };
-  const page = await open(`${AT}/?ui=a`, answers('yes'));
+  const page = await open(`${AT}/`, answers('yes'));
   const [details] = page.all('#acts details');
   assert.ok(details && !('open' in details.attributes), 'folded under its heading');
   const section = page.text('#acts')[0];
   const today = q.day(at);
-  for (const part of [
-    'What acts as you',
-    'Reads and writes for you',
-    'Money reads and writes its own entries, when you open it.',
-    'Opens friends’ things as you',
-    'Each Stop holds from the app’s next request.',
-    `cy’s notes opens the films you chose, as you. Since ${today}.`,
-    'Knows who you are',
-    'What you open knows your name.',
-    'Can decide for you',
-    'Your group: This computer.',
-  ])
-    assert.ok(section.includes(part), `${part}: ${section}`);
-  const line = page.all('#acts p').find((p) => p.textContent.includes('as you. Since'));
-  await page.press('#acts p form button', 'Stop');
+  assert.equal(
+    section,
+    [
+      'Security',
+      'Apps using your access',
+      `cy’s notes → the films you chose · since ${today} Remove access`,
+      'Your devices',
+      'Group Your group · this computer',
+    ].join(''),
+  );
+  const line = page.all('#acts p').find((p) => p.textContent.includes(' · since '));
+  await page.press('#acts p form button', 'Remove access');
   const [[how]] = page.went;
   assert.equal(how, 'submit');
   const form = line.childNodes.find((child) => child.localName === 'form');
@@ -586,10 +588,10 @@ test('what acts as you is said part by part, and its Stop is posted and said', a
   );
   assert.deepEqual([form.attributes.action, form.attributes.method], ['/reaching', 'post']);
   assert.deepEqual([posted.app, posted.said], [q.label(notes), 'stop']);
-  const again = await open(`${AT}/?ui=a`, answers('stop'));
+  const again = await open(`${AT}/`, answers('stop'));
   const stopped = again.text('#acts')[0];
   assert.ok(
-    stopped.includes(`cy’s notes stopped opening your friends’ films as you on ${today}.`),
+    stopped.includes(`cy’s notes → the films you chose · access removed ${today}`),
     stopped,
   );
   assert.deepEqual(again.unanswered, []);
@@ -622,7 +624,7 @@ const visited = (me, visiting, more = {}) => {
 const listed = (page) => [...page.text('#home .yours li'), ...page.text('#home .visiting li')];
 test('every home page lists Sam visiting, and Kim’s Stop posts it and lists nobody', async () => {
   const [bos, day] = sams(false);
-  const bo = await open(`${AT}/?ui=a`, visited(ADA, [bos]));
+  const bo = await open(`${AT}/`, visited(ADA, [bos]));
   const onBos = listed(bo);
   assert.equal(onBos.length, 1, onBos.join('\n'));
   assert.ok(onBos[0].startsWith(`Sam, Kim’s guest, until ${day}`), onBos[0]);
@@ -635,7 +637,7 @@ test('every home page lists Sam visiting, and Kim’s Stop posts it and lists no
   });
   const g = answers['GET /v1/groups'].groups[0];
   answers['GET /v1/groups'] = () => ({ groups: [{ ...g, visiting: listing.now }], key: KIM });
-  const kim = await open(`${AT}/?ui=a`, answers);
+  const kim = await open(`${AT}/`, answers);
   const onKims = listed(kim);
   // Her own guest is said once, with its Stop, not again as visiting.
   assert.equal(onKims.length, 1, onKims.join('\n'));
@@ -645,9 +647,9 @@ test('every home page lists Sam visiting, and Kim’s Stop posts it and lists no
   assert.deepEqual(stopped, [['house', 'v1']]);
   assert.deepEqual(listed(kim), [], 'read again, with no reload');
   assert.deepEqual(kim.went, []);
-  const again = await open(`${AT}/?ui=a`, answers);
+  const again = await open(`${AT}/`, answers);
   assert.deepEqual(listed(again), []);
-  const boAgain = await open(`${AT}/?ui=a`, visited(ADA, []));
+  const boAgain = await open(`${AT}/`, visited(ADA, []));
   assert.deepEqual(listed(boAgain), []);
 });
 

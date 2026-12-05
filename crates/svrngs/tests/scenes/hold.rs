@@ -65,12 +65,14 @@ const FILM: &str = "Film Club";
 /// How Lin's links name her, as she types it.
 const LIBRARY: &str = "Lin's house";
 const PROMPT: &str = "Describe an evening in a shared house, room by room.";
-/// Lin's model's line on her home page, and its two folds: the settings,
-/// and I'm using it, which sits beside them so it shows with the row shut.
-const ROW: &str = "#lent li:has(> details[aria-label=\"model\"])";
-const FOLD: &str = "details[aria-label=\"model\"]";
-const HOLD: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
-const CHANGE: &str = "#lent li:has(> details[aria-label=\"model\"]) > details:has(> summary:text-is(\"Change end time\"))";
+/// Lin's model's line on This computer, found by its Change, a link to
+/// the model's own page, and its I'm using it, on the line so it shows
+/// there (lent-row.js `Lent`); and that page, where its settings are
+/// (`LendPage`, at `settings`).
+const ROW: &str = "#lent li:has(> a[aria-label=\"Change model\"])";
+const PAGE: &str = "#lent.lend";
+const HOLD: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
+const CHANGE: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"Change end time\"))";
 /// What the door traces as it decides whether a use outlives a lock's
 /// grace (svrngs-node door/mine.rs `past_grace`), on every sweep: it cuts
 /// only where the trace says `own=false`, `held=Lock` and `past=true`.
@@ -383,6 +385,14 @@ async fn film_net(browsers: &mut Browsers, who: &str, film: &str) -> Vec<Value> 
     got["net"].as_array().cloned().unwrap_or_default()
 }
 
+/// Lin's model's own page (grouped.js `address`), and This computer.
+fn settings(lin: &Person) -> String {
+    format!("{}?view=computer&lend={LEND}", lin.home_page())
+}
+fn computer(lin: &Person) -> String {
+    format!("{}?view=computer", lin.home_page())
+}
+
 /// The words a borrower's tab reads while Lin holds `lend` for a time.
 fn waits_words(lend: &str) -> String {
     format!(
@@ -391,20 +401,21 @@ fn waits_words(lend: &str) -> String {
 }
 
 /// B1. Lin lends llama-server from her home page to House, then to Film
-/// Club by a link; I'm using it shows on her model's line with its
-/// settings shut. Mei pastes Film Club's link and her answer streams, one
+/// Club by a link, on the model's own page; I'm using it shows on its
+/// line on This computer. Mei pastes Film Club's link and her answer streams, one
 /// task on llama-server.
 async fn lends(c: &mut Cast) {
     let port = c.port;
     let at = format!("llama-server, at localhost:{port}");
     let found = format!("details:has(> summary:text-is(\"{at}\"))");
-    let home = format!("{}?view=computer", c.lin.home_page());
+    let home = computer(&c.lin);
+    let page = settings(&c.lin);
     let done = steps(
         &mut c.browsers,
         "lin",
         json!([
             { "goto": home },
-            { "click": "Look for programs running on this computer", "until": format!("llama-server, at localhost:{port}"), "within": 60_000 },
+            { "click": "Lend an app", "until": format!("llama-server, at localhost:{port}"), "within": 60_000 },
             { "unfold": found },
             { "fill": format!("{found} input[name=name]"), "value": LEND },
             { "fill": format!("{found} input[name=kind]"), "value": "llama-server" },
@@ -413,17 +424,19 @@ async fn lends(c: &mut Cast) {
             { "click": "Yes, lend it", "in": at, "until": exact(&format!("Lent to {HOUSE}.")) },
             { "goto": home },
             { "shown": format!("{HOLD} > summary") },
-            { "unfold": FOLD },
+            { "goto": page },
             { "see": "input[name=group]" },
             { "fill": "input[name=group]", "value": FILM },
             { "fill": "input[name=library]", "value": LIBRARY },
             { "click": "Lend to a group", "until": exact(&format!("Send {FILM} this link: svrngs://borrow/")) },
-            { "shot": "lin-lends", "say": "Lin lends her model to the house, and to Film Club by a link. On its line: I’m using it.", "at": ROW },
+            { "shot": "lin-lends", "say": "Lin lends her model to the house, and to Film Club by a link, on the model’s own page.", "at": PAGE },
         ]),
     )
     .await;
     c.link = link_for(&text(&done), FILM);
-    eprintln!("B1: Lin lends {LEND} to {HOUSE} and to {FILM} by a link; I’m using it shows with the row shut");
+    eprintln!(
+        "B1: Lin lends {LEND} to {HOUSE} and to {FILM} by a link; I’m using it shows on its line"
+    );
 
     let kept = format!("{LEND}, lent to “{FILM}” by “{LIBRARY}”. Open it below.");
     steps(
@@ -869,16 +882,16 @@ async fn expires(c: &mut Cast) {
 /// Lin's home and never counted.
 async fn one_place(c: &mut Cast) {
     // More settings' own field: Film Club's link has one of its own above it.
-    let more = format!("{FOLD} details:has(> summary:text-is(\"More settings\"))");
+    let more = format!("{PAGE} details:has(> summary:text-is(\"More settings\"))");
     let number = format!("{more} input[type=number]");
     steps(
         &mut c.browsers,
         "lin",
         json!([
-            { "unfold": FOLD },
+            { "goto": settings(&c.lin) },
             { "unfold": more },
             { "fill": number, "value": "2" },
-            { "click": "Let in this many", "at": FOLD },
+            { "click": "Let in this many", "at": PAGE },
         ]),
     )
     .await;
@@ -902,6 +915,7 @@ async fn one_place(c: &mut Cast) {
         &mut c.browsers,
         "lin",
         json!([
+            { "goto": computer(&c.lin) },
             { "unfold": HOLD },
             { "wait": exact(effect) },
             { "shot": "lin-one-place", "say": "With a limit of 2, the same button keeps Lin one place, and says so first: the house can still use it.", "at": HOLD },
@@ -980,12 +994,12 @@ async fn asks_first(c: &mut Cast) {
         &mut c.browsers,
         "lin",
         json!([
-            { "unfold": FOLD },
-            { "unfold": format!("{FOLD} details:has(> summary:text-is(\"More settings\"))") },
-            { "click": "Let everyone in", "at": FOLD, "until": exact(ask) },
-            { "shown": format!("{FOLD} button:text-is(\"Pause sharing\")") },
-            { "shown": format!("{FOLD} button:text-is(\"Cancel\")") },
-            { "shot": "lin-asks", "say": "Letting everyone in would pause sharing while Lin keeps her place, so the page asks first.", "at": format!("{FOLD} button:text-is(\"Pause sharing\")") },
+            { "goto": settings(&c.lin) },
+            { "unfold": format!("{PAGE} details:has(> summary:text-is(\"More settings\"))") },
+            { "click": "Let everyone in", "at": PAGE, "until": exact(ask) },
+            { "shown": format!("{PAGE} button:text-is(\"Pause sharing\")") },
+            { "shown": format!("{PAGE} button:text-is(\"Cancel\")") },
+            { "shot": "lin-asks", "say": "Letting everyone in would pause sharing while Lin keeps her place, so the page asks first.", "at": format!("{PAGE} button:text-is(\"Pause sharing\")") },
         ]),
     )
     .await;
@@ -996,7 +1010,7 @@ async fn asks_first(c: &mut Cast) {
     let done = steps(
         &mut c.browsers,
         "lin",
-        json!([{ "click": "Cancel", "at": FOLD }, { "gone": exact(ask) }]),
+        json!([{ "click": "Cancel", "at": PAGE }, { "gone": exact(ask) }]),
     )
     .await;
     assert!(
@@ -1015,8 +1029,8 @@ async fn asks_first(c: &mut Cast) {
         &mut c.browsers,
         "lin",
         json!([
-            { "click": "Let everyone in", "at": FOLD, "until": exact(ask) },
-            { "click": "Pause sharing", "at": FOLD, "until": "You’re using it\\. Sharing is paused until " },
+            { "click": "Let everyone in", "at": PAGE, "until": exact(ask) },
+            { "click": "Pause sharing", "at": PAGE, "until": "You’re using it\\. Sharing is paused until " },
         ]),
     )
     .await;
@@ -1047,7 +1061,11 @@ async fn asks_first(c: &mut Cast) {
     steps(
         &mut c.browsers,
         "lin",
-        json!([{ "click": "I’m done", "at": ROW }, { "shown": format!("{HOLD} > summary") }]),
+        json!([
+            { "goto": computer(&c.lin) },
+            { "click": "I’m done", "at": ROW },
+            { "shown": format!("{HOLD} > summary") },
+        ]),
     )
     .await;
     assert_eq!(held(&c.lin, LEND), None, "I’m done ends it");
@@ -1115,7 +1133,7 @@ async fn film_night(c: &mut Cast) {
     );
     eprintln!("B11: Sam's film streams: {:#}", watching["streamed"]);
 
-    let jrow = "#lent li:has(> details[aria-label=\"jellyfin\"])";
+    let jrow = "#lent li:has(> a[aria-label=\"Change jellyfin\"])";
     let jhold = format!("{jrow} > details:has(> summary:text-is(\"I’m using it\"))");
     let effect = "Sharing will pause while you use jellyfin.";
     steps(

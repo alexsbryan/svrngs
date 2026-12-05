@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
-import { arrived, launch } from '../../../web/tests/page.mjs';
+import { arrived, launch, openGroup } from '../../../web/tests/page.mjs';
 import { leaving } from '../../../web/tests/leaving.mjs';
 import { record, streamed } from '../../jellyfin/check/person.mjs';
 
@@ -131,9 +131,11 @@ try {
   } else {
     await page.goto(args.bo_home);
     await arrived(page, 90_000);
+    await openGroup(page, 90_000);
   }
   await own.goto(args.ana_home);
   await arrived(own, 90_000);
+  await openGroup(own, 90_000);
   const home = page;
   if (args.phone_link) {
     await phoneOpen(page, 'holyarrs');

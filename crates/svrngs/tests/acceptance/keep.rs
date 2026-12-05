@@ -60,7 +60,7 @@ pub(crate) async fn kept(at: &Computer, name: &str, port: u16) -> Job {
     })
 }
 
-/// The home page's row for `name` under Already running here (GET /run).
+/// The home page's row for `name` under What you lend (GET /run).
 pub(crate) async fn row(at: &Computer, name: &str) -> Value {
     let (status, rows) = at.home_page("GET", "/run", None).await;
     assert_eq!(status, 200, "GET /run: {rows}");

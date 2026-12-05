@@ -95,13 +95,16 @@ async fn keeping(engine: Engine) {
         &mut browsers,
         "sam",
         json!([
-            { "goto": sam.home_page() },
+            // On Pier's page, under Manage this group (grouped.js
+            // `GroupPlaces`), as leaving is.
+            { "goto": sam.group_page(&group) },
+            { "summary": "Manage this group" },
             { "wait": "You handed the order of removals in Pier to Ana\\. Nobody keeps it until they accept it on their computer, or you take it back", "within": 30_000 },
             { "count": "#home button:has-text('Take it back')" },
         ]),
     )
     .await;
-    assert_eq!(done[2]["value"], 1, "Sam can take it back: {done:#?}");
+    assert_eq!(done[3]["value"], 1, "Sam can take it back: {done:#?}");
 
     // 4. Ana's home page asks her, and she accepts it.
     let within = Duration::from_secs(60).as_millis() as u64;
@@ -109,7 +112,8 @@ async fn keeping(engine: Engine) {
         &mut browsers,
         "ana",
         json!([
-            { "goto": ana.home_page() },
+            { "goto": ana.group_page(&group) },
+            { "summary": "Manage this group" },
             { "wait": "Sam handed you the order of removals in Pier\\. It is yours once you accept it", "within": within },
             { "click": "Accept it", "until": "You keep the order of removals in Pier" },
             // Before she presses Leave, her page says what leaving keeping it does.

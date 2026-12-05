@@ -28,12 +28,10 @@ test('a group met at its fallback or at n0’s says why in a person’s words, a
   const section = (fallback) =>
     words(Group({ g: { id: 'ab12', name: 'House', removed: null, fallback } }));
   const said = {
-    unanswered:
-      'This computer can’t reach the place House usually meets, so it’s reaching House through the public way for now. There’s nothing to do: it switches back by itself once that place answers.',
-    fallback:
-      'This computer is reachable through the public way for now, so a phone can open House too. It goes back to the place House usually meets once the public way stops answering.',
+    unanswered: 'Reaching House another way for now. Nothing to do: it switches back by itself.',
+    fallback: 'Phones reach House another way for now. Nothing to do.',
     emergency:
-      'This computer can’t reach the public way or anywhere else House usually meets, so it’s reachable through its backup for now. There’s nothing to do: it switches back by itself once one of them answers.',
+      'Reaching House through the backup for now. Nothing to do: it switches back by itself.',
   };
   for (const [why, line] of Object.entries(said)) {
     assert.ok(section(why).includes(line), section(why));
@@ -45,39 +43,32 @@ test('a group met at its fallback or at n0’s says why in a person’s words, a
   assert.ok(!section(null).includes('backup'), section(null));
 });
 
-// The button of "Check the connection now" (KEEP_GOING_AT_HOME 7): a plain
-// form to home.rs `connection`, which sends the page back with what
-// happened in its address; each said in a person's words, once, with no
-// word §1 keeps from people, "backup" for a move to n0's while none of
-// ours answers (n0-emergency; the audit, RELAY_COMMONS 2). Planted: `SAID` without
-// `moved`, which throws.
+// The button "Check the connection" (KEEP_GOING_AT_HOME 7): a plain form to
+// home.rs `connection`, which sends the page back with what happened in
+// its address; each said as a state, once, with no word §1 keeps from
+// people, "Backup" for a move to n0's while none of ours answers
+// (n0-emergency; the audit, RELAY_COMMONS 2). Planted: `SAID` without
+// `moved`, which throws; then home-reading.js `CHECKED` without it. Where it is said, beside the button, is
+// home.test.mjs's ("the connection is a section of its own").
 test('the page says in a person’s words what pressing the button did', async () => {
   const { first } =
     await import('../../crates/svrngs-node/src/home/page/home-reading.js?v=__VERSION__');
-  const { saidOnce: said, Connection } =
+  const { placed } =
     await import('../../crates/svrngs-node/src/home/page/home-page.js?v=__VERSION__');
-  const at = (search) => said(first({ pathname: '/', search, origin: 'http://here', hash: '' }));
-  assert.equal(at('?stayed'), 'The public way answers, so nothing changed.');
-  assert.equal(at('?stayed-own'), 'Where your group usually meets answers, so nothing changed.');
-  assert.equal(
-    at('?moved'),
-    'The public way did not answer, so this computer moved to where your group usually meets.',
-  );
-  assert.equal(
-    at('?moved-public'),
-    'Where your group usually meets did not answer, so this computer moved to the public way for now.',
-  );
-  assert.equal(
-    at('?backup'),
-    'Neither the public way nor anywhere your groups usually meet answered, so this computer is reachable through its backup for now.',
-  );
-  assert.equal(
-    at('?nowhere'),
-    'The public way did not answer, and neither did anywhere else your groups meet.',
-  );
+  const at = (search) => {
+    const [top, checked] = placed(
+      first({ pathname: '/', search, origin: 'http://here', hash: '' }),
+    );
+    assert.equal(top, '', `${search} is never said at the page's top`);
+    return checked;
+  };
+  // Which way it reached is the trace's, never the person's (#25).
+  assert.equal(at('?stayed'), 'Connected');
+  assert.equal(at('?stayed-own'), 'Connected');
+  assert.equal(at('?moved'), 'Reconnected');
+  assert.equal(at('?moved-public'), 'Reconnected');
+  assert.equal(at('?backup'), 'Backup');
+  assert.equal(at('?nowhere'), 'Not connected');
   for (const search of ['?stayed', '?stayed-own', '?moved', '?moved-public', '?backup', '?nowhere'])
     assert.ok(!/relay|node|key/i.test(at(search)), at(search));
-  const form = Connection();
-  assert.deepEqual([form.props.method, form.props.action], ['post', '/connection']);
-  assert.equal(words(form), 'Check the connection now');
 });

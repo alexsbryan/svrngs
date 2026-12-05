@@ -11,11 +11,13 @@ import { FIRST, MAKE } from './make.js?v=__VERSION__';
 /** @import { PlaceProps } from './home-reading.js?v=__VERSION__' */
 
 // Each field's name is a field of MAKE's `State`, by which `state[name]`
-// reads what was typed in it.
+// reads what was typed in it. Each label says the name is for good, as
+// nothing renames a group or a person in it (the operator, 2026-12-04;
+// join-form.js says it too), inside the label, read with its field.
 /** @satisfies {['name' | 'person', string][]} */
 const FIELDS = [
-  ['name', 'A name for the group: '],
-  ['person', 'Your name in it: '],
+  ['name', 'Group name (can’t be changed later): '],
+  ['person', 'Your name in it (can’t be changed later): '],
 ];
 
 /** @param {PlaceProps} props */

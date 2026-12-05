@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// "Already running here" on the home page: the programs svrngs runs, each
-// with Start or Stop and, where it can be held to any, its rules (`Runs`,
-// `Rules`), and, once the person is in a group, the
-// look's button, after what the look says while it looks, when it found
-// nothing or when it could not look (running-look.js RUNNING), and each
-// program it found, one line of its own (`Found`). A program is set to run
-// with svrngs from its lend's row (keep-running.js), or `svrngs run`.
+// What runs on this computer, for "What you lend" (what-you-lend.js): what
+// the look says while it looks, when it found nothing or when it could not
+// look (running-look.js RUNNING, `SAID`), and each program it found, one
+// line of its own (`Found`); and the programs svrngs runs, read as they are
+// drawn and on each of HOME's rounds (`useRuns`), each with Start or Stop
+// and, where it can be held to any, its rules (`Run`, `Rules`); and the
+// box for lending from this computer (`LendHere`). A program
+// is set to run with svrngs from its lend's page (keep-running.js), or
+// `svrngs run`.
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
 import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
-import { answered, needs, RUNNING } from './running-look.js?v=__VERSION__';
+import { answered, needs } from './running-look.js?v=__VERSION__';
 import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Home } from './group.js?v=__VERSION__' */
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
@@ -21,21 +23,21 @@ import { again, get, post } from './routes.js?v=__VERSION__';
 /** @import { Machine } from '../ui/machine.js?v=__VERSION__' */
 /** @import * as HOME from './home-reading.js?v=__VERSION__' */
 
-// Said before the look's button: nothing before a look, as the button says
+// Said under the look's button: nothing before a look, as the button says
 // what it does, nor after one that found something, whose lines say it.
 /** @type {Record<State['at']['running'], (s: State) => string>} */
-const SAID = {
+export const SAID = {
   unlooked: () => '',
-  looking: () => 'Looking for programs running on this computer…',
+  looking: () => 'Looking for apps on this computer…',
   unread: (state) => `You looked, and what runs on this computer cannot be read: ${state.why}`,
   // `state.found` is the look's, which set 'looked' with it.
   looked: (state) =>
     /** @type {Shown[]} */ (state.found).length
       ? ''
-      : 'Nothing else on this computer is running at an address. Start a program, then look again.',
+      : 'No other apps found. Start one, then look again.',
 };
 
-// A program found running here, one line of "Already running here": what
+// A program found running here, one line under "What you lend": what
 // it is, the kind svrngs knows or else what the look read answering, and
 // its address. Folded under that line until the person opens it: fields
 // for the name and the program of a kind svrngs does not know by its port,
@@ -47,7 +49,7 @@ const SAID = {
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
 // row is one line that says to whom, which takes the focus until the lend's
-// own row takes it (lent-row.js `Lent`); refused, it says why.
+// own line's Change takes it (lent-row.js `Lent`); refused, it says why.
 /** @type {[field: 'name' | 'kind', words: string][]} */
 const FIELDS = [
   ['name', 'Its name: '],
@@ -94,7 +96,7 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
   </details>`;
 
 /** @param {FoundProps} props */
-function Found({ r: shown, groups, home }) {
+export function Found({ r: shown, groups, home }) {
   const program = shown.program ?? '';
   const [state, send] = useMachine('LEND', LEND(home), {
     at: { lend: 'unlent' },
@@ -178,7 +180,7 @@ function Found({ r: shown, groups, home }) {
 // The rules of the program `name`, of which its person can set `can` here.
 // Save sends each of those as typed, an empty box as `none` (POST
 // /run/rules, where the rules' one parser reads a count or a size), then has
-// HOME read again: a round, on which `Runs` reads the rows, whose words
+// HOME read again: a round, on which `useRuns` reads the rows, whose words
 // say the rules now, and each lend's row says how it stands.
 /**
  * @param {string} name
@@ -287,13 +289,13 @@ const LENDS = (home) => ({
   },
 });
 
-// The box for lending from this computer, drawn from GET /run's `lending`
-// on each read, with one line that says what turning it on does, and the
+// The box for lending from this computer, under "What you lend"
+// (what-you-lend.js), drawn from GET /run's `lending` on each read, with one line that says what turning it on does, and the
 // node's words beside it when it refuses. While a turn is answered the box
 // is said busy and a press does nothing, so it keeps the focus a disabled
 // box would drop.
 /** @param {{ on: boolean, home: Home }} props */
-function Lending({ on, home }) {
+export function LendHere({ on, home }) {
   const [state, send] = useMachine('LENDS', LENDS(home), {
     at: { lending: 'shown' },
     on,
@@ -313,12 +315,11 @@ function Lending({ on, home }) {
 }
 
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on
-// each of HOME's rounds, so one started from a lend's row is listed; each
-// with Start or Stop, and its rules where any can be set. Drawn with
-// `shares`, the look, once in a group; `home` is HOME's `dispatch`, told
-// once a program's rules are saved.
-/** @param {{ shares: Drawn | null, round: HOME.State['round'], home: Home }} props */
-function Runs({ shares, round, home }) {
+// each of HOME's rounds, so one started from a lend's page is listed: the
+// rows and whether this computer lends, what the last press said, whether
+// one is under way, and the press.
+/** @param {HOME.State['round']} round */
+export function useRuns(round) {
   const [{ rows, lending }, set] = useState(/** @type {RunView} */ ({ rows: [], lending: false }));
   const [said, say] = useState('');
   const [busy, wait] = useState(false);
@@ -335,52 +336,21 @@ function Runs({ shares, round, home }) {
       .then(() => refresh().catch(refused))
       .finally(() => wait(false));
   };
-  if (shares === null && rows.length === 0 && !lending) return null;
-  return html`<section id="running"><h2>Already running here</h2>
-  <${Lending} on=${lending} home=${home} />
-  <div id="runs">
-    <p role="status">${said}</p>
-    ${rows.map(
-      (row) => html`<div key=${row.name}>
-      <p>${row.name} ${row.port} · ${row.text}
-      ${row.presses.map(([action, words]) => html`<button disabled=${busy} onClick=${() => act(row.name, action)}>${words}</button>`)}</p>
-      ${(row.can ?? []).length > 0 && html`<${Rules} row=${row} home=${home} />`}
-    </div>`,
-    )}
-  </div>${shares}</section>`;
+  return { rows, lending, said, busy, act };
 }
 
-/** @param {HOME.PlaceProps} props */
-function Running({ s, home }) {
-  const groups = /** @type {Choice[]} */ (s.groups);
-  const [state, send] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
-  // Each row's key carries its look's number, so a look again draws each
-  // program it finds as a new row, with nothing typed or said in it.
-  const found =
-    state.at.running === 'looked' &&
-    /** @type {Shown[]} */ (state.found).map(
-      (row) =>
-        html`<${Found}
-          key=${`${state.asked?.running}:${row.port}`}
-          r=${row}
-          groups=${groups}
-          home=${home}
-        />`,
-    );
-  const look = html`
-    <p>
-      ${SAID[state.at.running](state)}
-      <${Act}
-        words="Look for programs running on this computer"
-        doing=${{ state: state.at.running === 'looking' ? 'busy' : 'idle' }}
-        on=${{ type: 'look' }}
-        send=${send}
-      />
-    </p>
-    <ul>${found}</ul>
-  `;
-  return html`<${Runs} shares=${groups.length > 0 ? look : null} round=${s.round} home=${home} />`;
-}
+/** @typedef {ReturnType<typeof useRuns>} Runs */
 
-/** @type {{ running: (props: HOME.PlaceProps) => Drawn }} */
-export const view = { running: Running };
+// A program svrngs runs: what its line says (`children`, else how it
+// runs), its Start or Stop, then Remove, and its rules where any can be set; none for
+// no row; `home` is HOME's `dispatch`, told once they are saved.
+/** @param {{ row: RunRow | undefined, runs: Runs, home: Home, children?: Drawn }} props */
+export function Run({ row, runs, home, children = row?.text }) {
+  if (!row) return null;
+  const presses = row.presses.map(
+    ([action, words]) =>
+      html`<button disabled=${runs.busy} onClick=${() => runs.act(row.name, action)}>${words}</button>`,
+  );
+  return html`<p>${children} ${presses}</p>
+    ${(row.can ?? []).length > 0 && html`<${Rules} row=${row} home=${home} />`}`;
+}

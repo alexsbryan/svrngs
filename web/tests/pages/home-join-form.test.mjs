@@ -40,7 +40,7 @@ const nameShown = (page) =>
 test('while a link is asked of the computer that sent it, the form says so', async () => {
   let answer;
   const page = await open(
-    `${AT}/?ui=a`,
+    `${AT}/`,
     alone({ [asked]: () => new Promise((give) => (answer = give)) }),
   );
   await page.type('#join input[name=link]', LINK);
@@ -57,14 +57,14 @@ test('while a link is asked of the computer that sent it, the form says so', asy
 // the button says whom. Planted, watched failing: join-form.js drawing the
 // name box `hidden=${false}`.
 test('a link that names whom it joins as asks no name, and its button says both', async () => {
-  const page = await open(`${AT}/?ui=a`, alone({ [asked]: ['Trip', 'Sam'] }));
+  const page = await open(`${AT}/`, alone({ [asked]: ['Trip', 'Sam'] }));
   await page.type('#join input[name=link]', LINK);
   assert.deepEqual(nameShown(page), [false]);
   assert.ok(page.all('#join button').map(words).includes('Join Trip as Sam'), shown(join(page)));
 });
 
 test('a link that names nobody asks a name, and the button takes it', async () => {
-  const page = await open(`${AT}/?ui=a`, alone({ [asked]: ['Trip', null] }));
+  const page = await open(`${AT}/`, alone({ [asked]: ['Trip', null] }));
   await page.type('#join input[name=link]', LINK);
   assert.deepEqual(nameShown(page), [true]);
   assert.ok(page.all('#join button').map(words).includes('Join Trip'), words(join(page)));

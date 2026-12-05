@@ -80,8 +80,8 @@ after it, and it checks that the new schema.sql only adds to that one's.
       shows what it will run and where, and keeps it once you press Enter,
       and only if it then answers on <port>. Share it separately with
       svrngs share.
-      To stop the app, choose Stop under Already running here on your home
-      page (`svrngs open`). Stop leaves its setup and files in place.
+      To stop the app, choose Stop under What you lend on your home page
+      (`svrngs open`). Stop leaves its setup and files in place.
 
   svrngs share <port> [--group <group>]... [--plan] [--name <name>] [--program <name>] [--pid <id>@<start>] [--replace] [--limit <n>] [--refuse <path>]... [--upload <Mbit/s>] [--reads <program>]... [--ask <words>] [--sign-in-with-svrngs] [--readers] [--udp | --tcp] [--ask-after-restart] [--pause]
       Lend what runs on <port> on this computer to everyone in each

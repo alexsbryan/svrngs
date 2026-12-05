@@ -2119,9 +2119,9 @@ fn a_large_answer_over_the_build_s_relay_is_refused_while_its_share_is_spent() {
     );
     assert_eq!(
         said(&refused).2,
-        Some("Sam’s computer has used its share of the public way for now. Play it at full speed on the same Wi-Fi as Sam’s computer, or in the svrngs app, soon.")
+        Some("Sam’s computer hit its sharing limit for now. It plays at full speed on Sam’s WiFi, or in the svrngs app, soon.")
     );
-    assert!(spent_words(None).starts_with("This computer has used its share"));
+    assert!(spent_words(None).starts_with("This computer hit its sharing limit"));
 }
 
 /// **What a person is shown is named by a token that changes with it**

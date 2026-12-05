@@ -8,64 +8,54 @@ import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
 import { day } from '../question.js?v=__VERSION__';
 import { Group } from './group.js?v=__VERSION__';
 import { Folder } from './group-folder.js?v=__VERSION__';
-import { ArrivalLinks, Choices, Notice, exposes } from './grouped.js?v=__VERSION__';
+import { ArrivalLinks, Choices, Later, Notice, exposes } from './grouped.js?v=__VERSION__';
+import { CHECKED } from './home-reading.js?v=__VERSION__';
 /** @import { Store } from '../ui/machine.js?v=__VERSION__' */
 /** @import { Group as Held } from './group.js?v=__VERSION__' */
-/** @import { Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
+/** @import { Checked, Flows, Message, Places, Said, State } from './home-reading.js?v=__VERSION__' */
 
-// The page's places after the groups, in the order they are drawn.
-const PLACES = ['acts', 'left', 'borrowed', 'open', 'join', 'make', 'running', 'lent'];
+// The page's places after the groups, in the order they are drawn: This
+// computer's What you lend, What you can use, On your network, Security.
+const PLACES = ['left', 'open', 'join', 'make', 'lent', 'borrowed', 'network', 'acts'];
 // The places drawn only once the person is in a group: in none, the page
-// offers joining, then making, alone.
-// `running` is not a member place: Stop and Start are there before a
-// group (running-here.js `Running`; its group-free test in home.test.mjs).
-const MEMBERS = ['acts', 'open', 'lent'];
+// offers joining, then making, alone. `lent` is not a member place: the
+// programs svrngs runs, Stop and Start, are there before a group
+// (what-you-lend.js `Lending`; its group-free test in home.test.mjs).
+const MEMBERS = ['acts', 'open', 'network'];
 
-/** @type {Record<State['at']['said'], (q: Said, u: string, grouped: boolean) => string>} */
+/** @type {Record<Exclude<State['at']['said'], Checked>, (q: Said, u: string) => string>} */
 const SAID = {
   none: () => '',
-  made: (query, invite, grouped) =>
-    `You made ${query.made}. ${query.also ? `${query.also} ` : ''}${invite}${grouped ? 'Open its group to invite someone.' : 'Invite someone to it below.'}`,
+  made: (query, invite) =>
+    `You made ${query.made}. ${query.also ? `${query.also} ` : ''}${invite}Open its group to invite someone.`,
   joined: (query, invite) =>
     `You’re in ${query.joined}${query.person ? `, as ${query.person}.` : ' already.'} ${invite}`,
   left: (query) =>
     `You left ${query.left}. Rejoining needs a new invitation, and this computer can’t rejoin yet.`,
-  // The button below, as home.rs `connection` answers it.
-  stayed: () => 'The public way answers, so nothing changed.',
-  'stayed-own': () => 'Where your group usually meets answers, so nothing changed.',
-  moved: () =>
-    'The public way did not answer, so this computer moved to where your group usually meets.',
-  'moved-public': () =>
-    'Where your group usually meets did not answer, so this computer moved to the public way for now.',
-  backup: () =>
-    'Neither the public way nor anywhere your groups usually meet answered, so this computer is reachable through its backup for now.',
-  nowhere: () => 'The public way did not answer, and neither did anywhere else your groups meet.',
+  stopped: (query) => `You stopped lending ${query.stopped}.`,
 };
 
-// What was done here, said once (`SAID`), and the folder that could not be
-// made when one could not.
-/** @param {State} state */
-export const saidOnce = (state) => {
+// What was done here, said once, and the folder that could not be made
+// when one could not: at the page's top (`SAID`), or, the connection's
+// check, beside its button (`CHECKED`, page/acts.js `Network`).
+/** @param {State} state @returns {[top: string, checked: string]} */
+export const placed = (state) => {
+  const said = state.at.said;
+  if (said in CHECKED) return ['', CHECKED[/** @type {Checked} */ (said)]];
   const unplaced = state.q.unplaced ? `Its folder could not be made: ${state.q.unplaced}. ` : '';
-  return SAID[state.at.said](state.q, unplaced, state.grouped);
+  return [SAID[/** @type {Exclude<typeof said, Checked>} */ (said)](state.q, unplaced), ''];
 };
 
-// What the lender is told while this computer's share of the public way
-// is spent (share-refusal; RELAY_COMMONS design 3, "The words"): the day
-// its door last refused a large answer over it, and that large things wait
-// until it connects afresh. Nothing while the share is not spent
-// (surface.rs says `share` then alone).
+// What the lender is told while this computer's share of our relay is
+// spent (share-refusal; RELAY_COMMONS design 3, "The words"), as its
+// sharing limit (#25): that large things wait until it connects afresh,
+// and the day its door last refused a large answer over it. Nothing while
+// the share is not spent (surface.rs says `share` then alone).
 /** @param {State} state */
 export const shareSaid = (state) =>
   state.share == null
     ? ''
-    : `This computer's share of the public way was used up on ${day(state.share)}; large things you lend wait until it connects afresh.`;
-
-// For someone who cannot wait for this computer to find out on its own
-// (KEEP_GOING_AT_HOME 7): a form, as ./reach.js is, so the answer is said
-// once by `SAID`.
-export const Connection = () =>
-  html`<form method="post" action="/connection"><button>Check the connection now</button></form>`;
+    : `Large things you lend wait until this computer reconnects (sharing limit reached on ${day(state.share)}).`;
 
 /**
  * The page: HOME's store, each feature's module, and each place's view.
@@ -96,7 +86,7 @@ function Arrival({ state }) {
         `HOME: welcome ${target}: ${state.at.groups}, ${welcome ? 'found' : 'unavailable'}`,
       );
   }, [target, state.at.groups, welcome]);
-  const back = html`<${ArrivalLinks} s=${state} g=${welcome} />`;
+  const back = html`<${ArrivalLinks} g=${welcome} />`;
   if (state.at.groups === 'reading') return html`<p class="said">Reading your groups…</p>${back}`;
   if (state.at.groups === 'unread')
     return html`<p>This computer cannot read your groups: ${state.why}. Try refreshing this page.</p>${back}`;
@@ -117,20 +107,21 @@ function Arrival({ state }) {
   `;
 }
 
-// The page's address, drawn last, once no feature's file `holds` it while it
-// reads: a driver reads the whole page once it is there (web/tests/home.mjs
-// `all`). A names `/` though it is `/?ui=a`.
+// The page's foot: its address, drawn last, once no feature's file `holds`
+// it while it reads: a driver reads the whole page once it is there
+// (web/tests/home.mjs `all`).
 /** @param {{ s: State, held: boolean }} props */
-const Foot = ({ s: state, held }) => html`
-  <${Connection} />
-  ${!held && html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`}
-`;
+function Foot({ s: state, held }) {
+  return (
+    !held &&
+    html`<p class="address">Your home page, the same address each time svrngs starts: ${state.origin}/</p>`
+  );
+}
 
 /** @param {HomeProps} props */
 export function Home({ store, flows, places }) {
   const state = useStore(store);
   const query = state.q;
-  const { grouped } = state;
   const home = store.dispatch;
   /** @param {string} place */
   const Place = (place) => places[place] && html`<${places[place]} s=${state} home=${home} />`;
@@ -148,7 +139,7 @@ export function Home({ store, flows, places }) {
   // section again: its reads, then the section's own, began anew, and its
   // places were gone until read again (web/tests/pages/home.test.mjs,
   // house kept as a group is made).
-  const said = saidOnce(state);
+  const [said] = placed(state);
   const share = shareSaid(state);
   const groups = /** @type {Held[]} */ (state.groups);
   const sections = groups
@@ -163,21 +154,14 @@ export function Home({ store, flows, places }) {
           s=${state.reads[group.id]}
           places=${places}
           home=${home}
-          grouped=${grouped}
-          hidden=${grouped && query.group !== group.id}
-          notice=${grouped && query.group === group.id && html`<${Notice} s=${state} g=${group} />`}
+          hidden=${query.group !== group.id}
+          notice=${query.group === group.id && html`<${Notice} s=${state} g=${group} />`}
         />
       `,
     );
-  const member = groups.length > 0;
-  // "What you lend" waits until "What acts as you" is read, which draws
-  // above it, so the two never trade places as they load.
   const after = PLACES.map((place) => {
-    const waiting = place === 'lent' && flows.acts.holds(state);
-    const drawn = !waiting && (member || !MEMBERS.includes(place)) && Place(place);
-    return grouped
-      ? html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`
-      : drawn;
+    const drawn = (groups.length > 0 || !MEMBERS.includes(place)) && Place(place);
+    return html`<div data-home-place=${place} hidden=${!exposes(state, place)}>${drawn}</div>`;
   });
   const held = Object.values(flows).some((flow) => flow.holds?.(state));
   return html`
@@ -188,6 +172,7 @@ export function Home({ store, flows, places }) {
     <${Choices} s=${state} />
     ${sections}
     ${after}
+    <${Later} s=${state} />
     ${exposes(state, 'connection') && html`<${Foot} s=${state} held=${held} />`}
   `;
 }

@@ -63,7 +63,7 @@ async fn turned(at: &Asking, turn: Turn) -> Response {
     tracing::debug!(target: "room", made = room.is_some(), unread = ?room.as_ref().and_then(|r| r.as_ref().err()), "room: asked of its owner: the room, why it cannot be read, or refused as it has stopped");
     match room {
         Some(Ok(room)) => Json(room).into_response(),
-        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you opened to this WiFi ({why}), so nothing is open to it now. Open a lend to this WiFi again, and it starts over from that one.")),
+        Some(Err(why)) => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, format!("This computer cannot read what you exposed to this WiFi ({why}), so nothing is exposed to it now. Expose an app to this WiFi again, and it starts over from that one.")),
         None => LendRefusal::Fault.say(StatusCode::INTERNAL_SERVER_ERROR, "the room cannot be changed on this computer now"),
     }
 }
