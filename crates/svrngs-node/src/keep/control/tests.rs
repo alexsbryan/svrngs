@@ -74,6 +74,37 @@ fn one_intent_brings_a_program_up_through_the_slice_and_a_stop_holds() {
     assert_eq!(report.intent.get(&a), Some(&native(Want::Stopped)));
 }
 
+/// Started over a program that runs and a slice nobody wrote, as an update
+/// from a release whose Keeper kept it leaves them (K-UP-01, from v1.18.0):
+/// the first report already says it runs, the slice written and read,
+/// with no message and no tick before it.
+#[test]
+fn a_start_brings_what_it_finds_to_its_intent_before_its_first_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let os = Arc::new(Modeled(Mutex::new(Model::systemd())));
+    let control = Control::start(os.clone(), dir.path(), Duration::from_secs(3600)).unwrap();
+    let a = name("a");
+    let ask = Box::new(move |_: Option<&_>| Ok(Some(native(RUN)))) as Edit;
+    control.change(&a, ask).unwrap();
+    until(&control, |r| r.programs.get(&a) == Some(&Status::Running));
+    drop(control);
+    {
+        let mut model = os.0.lock().unwrap();
+        (model.slice, model.slice_read) = (None, false);
+    }
+    let again = Control::start(os.clone(), dir.path(), Duration::from_secs(3600)).unwrap();
+    let report = again.report().unwrap();
+    assert_eq!(
+        report.programs.get(&a),
+        Some(&Status::Running),
+        "{report:?}"
+    );
+    assert!(
+        os.0.lock().unwrap().slice_read,
+        "the slice written and read"
+    );
+}
+
 /// The model, refusing every unit file it is asked to write while its flag
 /// holds, as a settings folder nobody can write refuses it.
 struct Refusing(Modeled, AtomicBool);

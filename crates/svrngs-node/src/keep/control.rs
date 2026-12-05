@@ -163,6 +163,13 @@ impl Owner {
         // would never be tried again (G-STOP-03's first runs on the node:
         // a Render refused once, then never tried again once it could be).
         let mut next = Instant::now() + tick;
+        // What a start finds is brought to its intent at once, before any
+        // report is answered: an update from a release whose Keeper ran a
+        // program, with no slice written, left it said waiting for the
+        // slice until the first tick (K-UP-01, from v1.18.0).
+        if self.round() {
+            self.round();
+        }
         loop {
             let message = inbox.recv_timeout(next.saturating_duration_since(Instant::now()));
             let ticked = Instant::now() >= next;
