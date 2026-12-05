@@ -99,10 +99,12 @@ const ada = ({
 });
 
 const home = (answers, path = '/') => open(`${AT}${path}`, answers);
-// What you lend's first line, before its Change, and why it is not open,
-// under Change (lent-row.js `line`, `why`).
-const lentLine = (page) => page.text('#lent > ul > li')[0].split('Change')[0];
-const lentWhy = (page) => page.text('#lent > ul > li > details > p')[0];
+// A lend's own page (grouped.js `lendShown`); What you lend's first line
+// on This computer (lent-row.js `line`), and why a lend is not open, on
+// its page (`why`).
+const lendPage = (answers, name = 'shelf') => home(answers, `/?view=computer&lend=${name}`);
+const lentLine = (page) => page.text('#lent > ul > li > span')[0];
+const lentWhy = (page) => page.text('#lent > p')[0];
 
 // What a person reads of the page: its words less what B hides (`hidden`,
 // grouped.js), each run of space one.
@@ -801,7 +803,8 @@ test('a lend’s link says what it opens and whose, in a tab of its own, and les
   assert.deepEqual(cells(page), ['your shelf (k) Address']);
   const [link] = page.all('#home .index > ul > li > a');
   assert.equal(link.attributes.target, '_blank');
-  const labels = page.all('#lent label').map((label) => label.textContent);
+  const own = await lendPage(ada({ lent: [shelf] }));
+  const labels = own.all('#lent label').map((label) => label.textContent);
   assert.ok(labels.includes('How many people at once: '), labels.join());
   assert.ok(!page.text('#home h2').includes('What apps use'), page.text('#home h2').join());
 });
@@ -1099,30 +1102,28 @@ test('a Remove access under What can act for you is named with the app it stops'
 });
 
 // "What you lend" is a line a lend, its name, a badge for each group it is
-// lent to and how many use it now, then Change, which unfolds its form
-// (#25); what is seldom changed is folded again, under More settings; and
+// lent to and how many use it now, then Change (#25), a link to its page,
+// where what is seldom changed is folded again, under More settings; and
 // no button there is stretched: look.css's full-width button is the phone
 // page's index's alone (`tbody#lent`, web/page/lent-index.js), where the
 // home page's section, also `#lent`, once took it. Planted, watched
 // failing: lent-row.js drawing the form with no <details>; Let in this many
 // drawn outside More settings; then, at b8ab81c87, its summary the
 // sentence "shelf: lent to …, 0 of 3 using it now." and no badge.
-test('each lend is one line with its form folded under it, and the wide button is the phone’s', async () => {
+test('each lend is one line, its settings on its page, and the wide button is the phone’s', async () => {
   const page = await home(ada({ lent: [lend('shelf')] }));
-  assert.deepEqual(page.text('#lent > ul > li > details > summary'), ['Change']);
-  const [change] = page.all('#lent > ul > li > details > summary');
-  assert.equal(change.attributes['aria-label'], 'Change shelf');
   assert.equal(
     lentLine(page),
     'shelf · Group a group whose name this computer cannot read · 0 of 3 using',
   );
   assert.deepEqual(page.text('#lent > ul > li .badge'), ['Group']);
-  const folded = page.text('#lent > ul > li details button');
+  assert.deepEqual(page.text('#lent > ul button'), [], 'no button on the line');
+  const settings = await lendPage(ada({ lent: [lend('shelf')] }));
+  const all = settings.text('#lent button');
   for (const words of ['Let in this many', 'Save who can open this', 'Stop lending'])
-    assert.ok(folded.includes(words), folded.join());
-  assert.equal(page.text('#lent > ul button').length, folded.length, 'no button outside the fold');
-  assert.deepEqual(page.text('#lent > ul > li details details > summary'), ['More settings']);
-  const more = page.text('#lent > ul > li details details button');
+    assert.ok(all.includes(words), all.join());
+  assert.deepEqual(settings.text('#lent > details > summary'), ['More settings']);
+  const more = settings.text('#lent > details button');
   for (const words of ['Let in this many', 'Sign people in with svrngs'])
     assert.ok(more.includes(words), more.join());
   for (const words of ['Save who can open this', 'Stop lending'])
@@ -1135,8 +1136,78 @@ test('each lend is one line with its form folded under it, and the wide button i
   assert.ok(phone.includes('<tbody id="lent">'));
 });
 
+// Each lend has a page of its own, as each group has (the operator,
+// 2026-12-05: an opened lend made This computer's left column thousands
+// of pixels tall at scale): on This computer it is one line, its Change a
+// link there, and a lend that waits on its lender says Needs you on it;
+// its page is its line as the heading, then all its settings, unfolded.
+// A name not lent here says so. Planted, watched failing: lent-row.js
+// drawing Change as a fold on the line (no link, no page).
+test('a lend’s Change is a link to its own page, which holds its settings', async () => {
+  const lent = [lend('shelf'), lend('films', { answering: true, held: 'unapproved' })];
+  const page = await home(ada({ lent }), '/?view=computer');
+  const links = page.all('#lent > ul > li > a');
+  assert.deepEqual(
+    links.map((a) => [words(a), a.attributes['aria-label'], a.attributes.href]),
+    [
+      ['Change', 'Change shelf', '/?view=computer&lend=shelf'],
+      ['Change', 'Change films', '/?view=computer&lend=films'],
+    ],
+  );
+  assert.deepEqual(page.all('#lent > ul > li > details'), [], 'no fold on the overview');
+  assert.deepEqual(page.text('#lent > ul > li > strong.lit'), ['Needs you']);
+  assert.ok(page.text('#lent > ul > li')[1].includes('Needs you'));
+  const shelf = await home(ada({ lent }), '/?view=computer&lend=shelf');
+  const group = 'Group a group whose name this computer cannot read';
+  assert.deepEqual(shelf.text('#lent > h1'), [`shelf · ${group} · 0 of 3 using`]);
+  assert.deepEqual(shelf.text('#lent h3'), ['Who can open it', 'Lend by link']);
+  assert.ok(shelf.text('#lent > button').includes('Stop lending'));
+  assert.deepEqual(shelf.all('#lent details[open]'), []);
+  assert.ok(!read(shelf).includes('films'), 'no other lend on its page');
+  assert.ok(!read(shelf).includes('On your network'), 'no other place on its page');
+  const gone = await home(ada({ lent }), '/?view=computer&lend=tea');
+  assert.deepEqual(gone.text('#lent > p.bad'), [
+    'tea is not lent from this computer. Open This computer to see what you lend.',
+  ]);
+});
+
+// Under the navigation, a page below a root says the way down to it, a
+// breadcrumb (grouped.js `Trail`, WAI-ARIA's pattern): a list in a
+// landmark of its own, each step but the last a link up, the last the
+// page itself, current and no link; its separators look.css's, never
+// words. A root has none. Planted, watched failing: grouped.js drawing
+// no `Trail`.
+test('a page under a root has a breadcrumb back up to it, a root none', async () => {
+  const answers = ada({ groups: [group({ name: 'Maple St house' })], lent: [lend('jellyfin')] });
+  const crumbs = async (path) => {
+    const page = await home(answers, path);
+    const trails = page.all('nav.trail');
+    assert.ok(trails.length < 2, path);
+    if (trails.length === 0) return [];
+    assert.equal(trails[0].attributes['aria-label'], 'Breadcrumb');
+    // Each step: its words, whether it is the page, and where its link goes.
+    const link = (li) => li.childNodes.find((at) => at.localName === 'a')?.attributes.href;
+    return page
+      .all('nav.trail > ol > li')
+      .map((li) => [words(li), li.attributes['aria-current'], link(li)]);
+  };
+  assert.deepEqual(await crumbs('/?view=computer&lend=jellyfin'), [
+    ['This computer', undefined, '/?view=computer'],
+    ['jellyfin', 'page', undefined],
+  ]);
+  assert.deepEqual(await crumbs('/?group=house'), [
+    ['All your groups', undefined, '/'],
+    ['Maple St house', 'page', undefined],
+  ]);
+  assert.deepEqual(await crumbs('/?view=join'), [
+    ['All your groups', undefined, '/'],
+    ['Join a group', 'page', undefined],
+  ]);
+  for (const root of ['/', '/?view=computer']) assert.deepEqual(await crumbs(root), [], root);
+});
+
 // A lend held for what answers on its port says so first on its lender's
-// line, Closed, then why and every program that answers now (door.rs
+// line, Closed, then, on its page, why and every program that answers now (door.rs
 // `answering` and `offered`, lent-row.js `HELD`; SHARE_BINDING §5.5), and
 // Keep sharing it approves what its line showed, by the token it was listed
 // with, with the first process's pid and start, at
@@ -1152,19 +1223,20 @@ test('a held lend says what answers now, and Keep sharing it approves that', asy
   ];
   const approved = [];
   const page = async (/** @type {string} */ held, token = '00c0ffee00c0ffee') =>
-    home(
+    lendPage(
       ada({
         lent: [lend('shelf', { answering: true, held, answers, token })],
         'POST /v1/lends/shelf/approve': (body) => (approved.push(body), { name: 'shelf' }),
       }),
     );
   const unapproved = await page('unapproved');
-  assert.ok(lentLine(unapproved).startsWith('shelf · Closed · Group'), lentLine(unapproved));
+  const [heading] = unapproved.text('#lent > h1');
+  assert.ok(heading.startsWith('shelf · Closed · Group'), heading);
   assert.equal(
     lentWhy(unapproved),
     'Nobody can open it until you approve what answers on its port now. Now answering: python3 in ~/dev/garden and a program of the account _resolve.',
   );
-  await unapproved.press('#lent > ul > li button', 'Keep sharing it');
+  await unapproved.press('#lent button', 'Keep sharing it');
   assert.deepEqual(approved, [{ token: '00c0ffee00c0ffee', pid: 812, start: 1_763_600_000 }]);
   const another = lentWhy(await page('another'));
   assert.ok(
@@ -1175,7 +1247,7 @@ test('a held lend says what answers now, and Keep sharing it approves that', asy
   );
   const untokened = await page('another', '');
   assert.deepEqual(
-    untokened.text('#lent > ul > li button').filter((b) => b === 'Keep sharing it'),
+    untokened.text('#lent button').filter((b) => b === 'Keep sharing it'),
     [],
   );
   const unjudged = await page('unjudged', '');
@@ -1183,7 +1255,7 @@ test('a held lend says what answers now, and Keep sharing it approves that', asy
     lentWhy(unjudged).includes('svrngs can’t tell what answers on its port. Start it again.'),
   );
   assert.deepEqual(
-    unjudged.text('#lent > ul > li button').filter((b) => b === 'Keep sharing it'),
+    unjudged.text('#lent button').filter((b) => b === 'Keep sharing it'),
     [],
   );
 });
@@ -1196,28 +1268,30 @@ test('a kept lend whose setup changed says so, and names the programs', async ()
     { unit, description: 'coder, kept by svrngs-keeper' },
     { unit: 'recipes.service' },
   ];
-  const page = await home(
+  const page = await lendPage(
     ada({
       lent: [lend('coder', { answering: true, held: 'changed', answers, token: '00c0ffee' })],
     }),
+    'coder',
   );
   assert.equal(
     lentWhy(page),
     'What runs it changed since you chose to keep sharing it when it starts again. Now answering: coder and recipes.',
   );
-  assert.ok(page.text('#lent > ul > li button').includes('Keep sharing it'));
+  assert.ok(page.text('#lent button').includes('Keep sharing it'));
 });
 
 // A lend friends can't open says that after its name, marked `.bad` and in
 // words, so the color is not the only sign: Closed where it is held, before
 // its program not running (door.rs `answering`), else Not running; then
-// who it is lent to, with no count of who uses it, and why under Change.
+// who it is lent to, with no count of who uses it, and why on its page.
 // An open lend's line is as it was. Planted, watched failing: lent-row.js
 // drawing a held lend's line without the `.bad` mark.
 test('a lend friends can’t open says Closed or Not running first, marked', async () => {
   const drawn = async (/** @type {object} */ more) => {
     const page = await home(ada({ lent: [lend('shelf', more)] }));
-    return [lentLine(page), lentWhy(page), page.text('#lent > ul > li > strong.bad')];
+    const own = await lendPage(ada({ lent: [lend('shelf', more)] }));
+    return [lentLine(page), lentWhy(own), page.text('#lent > ul > li > span > strong.bad')];
   };
   const group = 'Group a group whose name this computer cannot read';
   assert.deepEqual(await drawn({ answering: false, held: 'another', answers: [] }), [
@@ -1233,8 +1307,8 @@ test('a lend friends can’t open says Closed or Not running first, marked', asy
   assert.deepEqual(await drawn({ answering: true }), [`shelf · ${group} · 0 of 3 using`, '', []]);
 });
 
-// I'm using it is beside Change, on the lend's line, so it shows with the
-// row shut (lent-row.js `Mine`; LENDER_HOLD §3.7), and while its lender
+// I'm using it is beside Change, on the lend's line, so it shows on This
+// computer (lent-row.js `Mine`; LENDER_HOLD §3.7), and while its lender
 // uses it, what they paused and their I'm done. Planted, watched failing:
 // lent-row.js drawing `Mine` inside Change.
 test('a lend its lender is using says so beside its Change, with I’m done', async () => {
@@ -1247,16 +1321,15 @@ test('a lend its lender is using says so beside its Change, with I’m done', as
   const beside = (row) =>
     row.childNodes.filter((child) => !['span', 'strong', undefined].includes(child.localName));
   assert.deepEqual(
-    beside(films).map((fold) => words(fold.querySelector('summary'))),
+    beside(films).map((at) => words(at.querySelector('summary') ?? at)),
     ['Change', 'I’m using it'],
   );
   assert.deepEqual(
     beside(shelf).map((child) => child.localName),
-    ['details', 'p', 'button', 'details'],
+    ['a', 'p', 'button', 'details'],
   );
   assert.equal(words(beside(shelf)[1]), 'You’re using it. Sharing is paused until you’re done.');
   assert.equal(words(beside(shelf)[2]), 'I’m done');
-  assert.deepEqual(page.all('#lent > ul > li > details[open]'), [], 'Change stays folded');
 });
 
 // Keep sharing it is offered by the token alone, which svrngs lists only
@@ -1270,18 +1343,16 @@ test('a lend its lender is using says so beside its Change, with I’m done', as
 test('Keep sharing it follows the token, and a read that failed is said apart', async () => {
   const approved = [];
   const page = async (/** @type {object} */ more) =>
-    home(
+    lendPage(
       ada({
         lent: [lend('shelf', { answering: true, held: 'unjudged', ...more })],
         'POST /v1/lends/shelf/approve': (body) => (approved.push(body), { name: 'shelf' }),
       }),
     );
   const keep = (/** @type {any} */ drawn) =>
-    drawn
-      .text('#lent > ul > li button')
-      .filter((/** @type {string} */ b) => b === 'Keep sharing it');
+    drawn.text('#lent button').filter((/** @type {string} */ b) => b === 'Keep sharing it');
   const theirs = await page({ answers: [{ account: '_resolve' }], token: '00c0ffee' });
-  await theirs.press('#lent > ul > li button', 'Keep sharing it');
+  await theirs.press('#lent button', 'Keep sharing it');
   assert.deepEqual(approved, [{ token: '00c0ffee' }]);
   const nothing = await page({ answers: [] });
   assert.ok(lentWhy(nothing).includes('Start it again. Nothing answers on its port now.'));
@@ -1991,14 +2062,6 @@ test('a refusal or an answer is said once at each press, never one after another
   const nothing = 'That is not a link to something lent in your groups.';
   for (let n = 0; n < 2; n++)
     assert.equal(await pressed(page, '#open button', 'Open it', '#open p', nothing), 1);
-  await page.type('#lent input[type=number]', '0');
-  const many = 'Say how many: 1 or more.';
-  for (let n = 0; n < 2; n++)
-    assert.equal(
-      await pressed(page, '#lent button', 'Let in this many', '#lent > ul > li', many),
-      1,
-    );
-  assert.equal(page.lines().filter((line) => line.startsWith('CHANGE: many: ')).length, 2);
   // The clipboard refuses, as the pages step's browser, granted none, did.
   navigator.clipboard.writeText = async () => Promise.reject(new Error('not allowed'));
   await page.press('#home section button', 'Add your phone or another computer');
@@ -2010,6 +2073,13 @@ test('a refusal or an answer is said once at each press, never one after another
       1,
     );
   assert.deepEqual(page.went, []);
+  // A lend's limit, on its own page.
+  const shelf = await lendPage(ada({ groups: [group({ name: 'house' })], lent: [lend('shelf')] }));
+  await shelf.type('#lent input[type=number]', '0');
+  const many = 'Say how many: 1 or more.';
+  for (let n = 0; n < 2; n++)
+    assert.equal(await pressed(shelf, '#lent button', 'Let in this many', '#lent', many), 1);
+  assert.equal(shelf.lines().filter((line) => line.startsWith('CHANGE: many: ')).length, 2);
 });
 
 // pages::members::a_refused_leave_is_said_in_its_own_words and

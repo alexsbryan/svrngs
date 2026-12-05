@@ -393,8 +393,11 @@ try {
   assert.equal(await pop.evaluate((el) => el.contains(document.activeElement)), true);
   await page.keyboard.press('Escape');
 
-  // Normal links, Back, and rereads retain the selected group.
-  await page.getByRole('link', { name: 'All your groups', exact: true }).click();
+  // Normal links, Back, and rereads retain the selected group. Up by the
+  // breadcrumb's root, its own landmark on a group's page (grouped.js
+  // `Trail`), as the navigation above holds a link of the same name.
+  const crumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await crumb.getByRole('link', { name: 'All your groups', exact: true }).click();
   await page.locator(`.group-list a[href$="group=${ids[0]}"]`).click();
   await page.locator(`#group-${ids[0]}`).waitFor();
   await page.goBack();

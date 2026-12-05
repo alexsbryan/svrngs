@@ -2,7 +2,7 @@
 // HOME, the home page's machine: it reads the person's groups from
 // /v1/groups, and the address once (`first`): the ask (/ask), a group on a
 // screen (?screen=), or the page, with what was just done here (?made=,
-// ?joined=, ?left=). It takes `again` after a write, with the address that
+// ?joined=, ?left=, ?stopped=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
 // screen, and each reads the groups again, but `visible` while a group's
 // read is under way, so coming back to the page again and again stacks no
@@ -55,10 +55,10 @@ import * as group from './group-reading.js?v=__VERSION__';
 
 /**
  * HOME's messages: a round of reading begun here (`again`, after a write,
- * `q` the address that says what it did: join.js, make.js, leaving.js;
- * `visible`), the groups read or unread, a group's read answered
- * (group-reading.js), and each message a feature's `take` takes, which
- * names its file (`flow`).
+ * `q` the address that says what it did: join.js, make.js, leaving.js,
+ * lend-change.js; `visible`), the groups read or unread, a group's read
+ * answered (group-reading.js), and each message a feature's `take` takes,
+ * which names its file (`flow`).
  * @typedef {{ type: 'again', q?: Said }
  *   | { type: 'visible' }
  *   | { type: 'read', n: number, groups: Held[], key: string, share: number | null, why: string }
@@ -145,6 +145,7 @@ const DONE = /** @type {const} */ ([
   'made',
   'joined',
   'left',
+  'stopped',
   .../** @type {Checked[]} */ (Object.keys(CHECKED)),
 ]);
 /** @typedef {'none' | typeof DONE[number]} Done */

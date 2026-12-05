@@ -2110,7 +2110,7 @@ static JELLYFIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A stand-in llama-server started by hand, found and lent from the page,
 /// its fields filled with the name svrngs's table knows it by; its lend's
-/// row offers to keep it running, and Keep it running asks its command and
+/// page offers to keep it running, and Keep it running asks its command and
 /// folder, both empty while the copy runs: svrngs reads nothing of how it
 /// was started (web/tests/run-prefill.mjs). The person types them. Nothing
 /// starts until Start; Start, the hand-started copy still on the port, is
@@ -2176,14 +2176,15 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 // The isolated user manager and packaged keeper are supplied by the demo
 // driver. No test in the standard browser suite touches a login manager.
 /// Ada starts a page by hand, finds it with Lend an app and lends
-/// it to house; its lend's row offers to keep it running. Keep it running
+/// it to house; its lend's page, through Change on its line, offers to
+/// keep it running. Keep it running
 /// asks the command and folder, empty though her copy runs; she types them,
 /// and Start is refused while her copy holds the port, leaving it alone.
 /// She quits it; Keep it running asks the two fields again, and Start runs
 /// it as the lend's name and port. What answers then is
 /// svrngs's job for the lend, so the page approves it at once (keep-running.js
 /// `carry`): the lend is kept to that unit, through restarts. Stop and
-/// Start under its Change write no lend, and Bo then opens it,
+/// Start on its page write no lend, and Bo then opens it,
 /// the share renewed for the restarted job. Plant: `SVRNGS_RUN_PAGE_PLANT`
 /// unbalances the command's quotes, so Start is refused.
 #[cfg(target_os = "linux")]
@@ -2247,7 +2248,7 @@ async fn share_then_keep_it_running_in_webkit() {
         &ada,
         json!({
             "at": COMPUTER,
-            "all": "#lent li",
+            "all": "#lent",
             "do": [
                 act("#lent > header button:has-text('Lend an app')", &format!("localhost:{port}")),
                 [format!("{row} summary"), null, "opens"],
@@ -2255,6 +2256,9 @@ async fn share_then_keep_it_running_in_webkit() {
                 [format!("{row} input[type=checkbox]"), true],
                 act(&format!("{row} button"), "Yes, lend it"),
                 act(&format!("{row} button"), "Lent to"),
+                // A lend's line is one line; its Change goes to its page,
+                // where the offer is (lent-row.js `LendPage`).
+                [format!("#lent a[aria-label='Change {name}']"), null, null, "Keep it running"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
                 [format!("{offer} input"), null, "reads"],
                 fill("command", &cmd), fill("folder", site.to_str().unwrap()),
@@ -2279,16 +2283,16 @@ async fn share_then_keep_it_running_in_webkit() {
         engine,
         &ada,
         json!({
-            "at": COMPUTER,
-            "all": "#lent > ul > li",
+            // The lend's own page, where what changes it is (grouped.js
+            // `address`).
+            "at": format!("{COMPUTER}&lend={name}"),
+            "all": "#lent",
             "do": [
-                // A lend's row is one line; what changes it is under Change.
-                [format!("#lent summary[aria-label='Change {name}']"), null, "opens"],
                 act(&format!("{offer} button:has-text('Keep it running')"), "Quit the copy you started"),
                 fill("command", &cmd), fill("folder", site.to_str().unwrap()),
                 act(&format!("{offer} button:has-text('Start')"), "It comes back when"),
-                act("#lent > ul > li button:has-text('Stop test-page-coder')", "Stopped."),
-                act("#lent > ul > li button:has-text('Start test-page-coder')", "Run by svrngs"),
+                act("#lent button:has-text('Stop test-page-coder')", "Stopped."),
+                act("#lent button:has-text('Start test-page-coder')", "Run by svrngs"),
             ],
             "text": true,
         }),
@@ -2447,10 +2451,8 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
             // list still matches `#lent h2 ~ *` (grouped-home check.log).
             // Its group has no seed, so no name the page can read: who can
             // open it is held below by the lend's file. Read once chores'
-            // row, by its fold's name, offers to keep it running: lent by
-            // hand, it is shared only while it runs (plan/words.rs
-            // `shared_while`).
-            "after": ["#lent li:has(> details[aria-label='chores'])", if keeps { "Keep it running" } else { "chores · Group " }],
+            // line, by its Change's name, is listed.
+            "after": ["#lent li:has(> a[aria-label='Change chores'])", "chores · Group "],
             "text": true,
         }),
     )
@@ -2521,14 +2523,22 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     );
     assert!(
         !page.contains("Run it with svrngs"),
-        "a found row runs nothing; its lend's row offers that:\n{page}"
+        "a found row runs nothing; its lend's page offers that:\n{page}"
     );
-    let offered = seen["later"][0].as_str().unwrap_or_default();
+    // Chores' own page offers to keep it running: lent by hand, it is
+    // shared only while it runs (plan/words.rs `shared_while`).
+    let chores_page = home_page(
+        engine,
+        &ada,
+        json!({ "at": format!("{COMPUTER}&lend=chores"), "all": "#lent" }),
+    )
+    .await;
+    let offered = chores_page["all"][0].as_str().unwrap_or_default();
     let keep =
         "can open it only while it’s running. svrngs can keep it running, even after a restart.";
     assert!(
         offered.starts_with("chores · Group ") && offered.contains(keep) == keeps,
-        "chores' row offers to keep it running where a Keeper runs, and only there:\n{seen:#}"
+        "chores' page offers to keep it running where a Keeper runs, and only there:\n{chores_page:#}"
     );
     for lent in ["jellyfin", "chores"] {
         assert!(

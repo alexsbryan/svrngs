@@ -100,14 +100,20 @@ const ada = ({
 });
 
 const home = (answers, path = '/') => open(`${AT}${path}`, answers);
+// A lend's own page, where its settings are (grouped.js `lendShown`).
+const own = (/** @type {string} */ name) => `/?view=computer&lend=${name}`;
 
 // browser::the_home_page_changes_a_lend_s_limit_in_place, the page's half:
 // ada's shelf lets one in at once; her row says so, and four, then
 // everyone, then Stop lending, each posted to /lent (home.rs `change`,
-// 204) and read back from /lent as the next read answers it. That the
+// 204) and read back from /lent as the next read answers it. Stopped, its
+// page is gone, so This computer opens, its address put in place, and
+// says once what was done (lend-change.js `change`, home-page.js `SAID`),
+// never that shelf is not lent here. Planted, watched failing: Stop
+// lending read again in place, as the other changes are. That the
 // declaration takes each and is gone once stopped is home.rs's:
 // tests/home.rs a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it.
-test('a lend’s limit is changed in place: four, everyone, then stopped, each read back', async () => {
+test('a lend’s limit is changed in place: four, everyone, then stopped, which opens This computer', async () => {
   let shelf = lend('shelf', { limit: 1 });
   const posted = [];
   const page = await home(
@@ -120,78 +126,84 @@ test('a lend’s limit is changed in place: four, everyone, then stopped, each r
         return { status: 204 };
       },
     }),
+    own('shelf'),
   );
-  const first = () => page.text('#lent > ul > li')[0] ?? '';
+  const first = () => page.text('#lent > h1')[0] ?? '';
   // Its group as HOME reads it: a node with no seed reads no name.
   const to = 'shelf · Group a group whose name this computer cannot read';
-  assert.ok(first().startsWith(`${to} · 0 of 1 usingChange`), first());
-  await page.type('#lent > ul > li input[type=number]', '4');
-  await page.press('#lent > ul > li button', 'Let in this many');
-  assert.ok(first().startsWith(`${to} · 0 of 4 usingChange`), first());
-  await page.press('#lent > ul > li button', 'Let everyone in');
-  assert.ok(first().startsWith(`${to} · 0 usingChange`), first());
-  await page.press('#lent > ul > li button', 'Stop lending');
-  assert.deepEqual(page.text('#lent > ul > li'), []);
-  assert.deepEqual(page.text('#lent > p'), ['Nothing yet.']);
+  assert.equal(first(), `${to} · 0 of 1 using`);
+  await page.type('#lent input[type=number]', '4');
+  await page.press('#lent button', 'Let in this many');
+  assert.equal(first(), `${to} · 0 of 4 using`);
+  await page.press('#lent button', 'Let everyone in');
+  assert.equal(first(), `${to} · 0 using`);
+  await page.press('#lent button', 'Stop lending');
+  assert.deepEqual(page.text('#lent > h1'), []);
+  assert.deepEqual(page.text('#home > h1'), ['This computer']);
+  assert.equal(page.text('#home > p')[0], 'You stopped lending shelf.');
+  assert.deepEqual(page.all('#lent p.bad'), []);
   assert.deepEqual(posted, [
     { lend: 'shelf', to: { limit: 4 } },
     { lend: 'shelf', to: { limit: null } },
     { lend: 'shelf', to: 'stop' },
   ]);
-  assert.deepEqual([page.went, page.unanswered], [[], []]);
+  assert.deepEqual([page.went, page.unanswered], [[['replace', '/?view=computer']], []]);
 });
 
-// The owner reads one generic ledger for every HTTP lend, under its row's
-// Change, never on the line (#25). A request body must count without the
+// The owner reads one generic ledger for every HTTP lend, on its page,
+// never on its line (#25). A request body must count without the
 // page knowing whether the lend is a model or media. Planted, watched
 // failing on the page at b8ab81c87: its line's "3 shared requests
 // recorded".
-test('the owner sees recorded requests and bytes on a lend’s row', async () => {
+test('the owner sees recorded requests and bytes on a lend’s page', async () => {
   const shelf = lend('shelf');
   const pipe = lend('pipe', { raw: 'tcp' });
-  const page = await home(
-    ada({
+  const answers = ada({
+    lent: [shelf, pipe],
+    'GET /lent': {
       lent: [shelf, pipe],
-      'GET /lent': {
-        lent: [shelf, pipe],
-        signing: [],
-        readers: {},
-        usage: {
-          since: 1_791_000_000,
-          lends: {
-            shelf: {
-              requests: 3,
-              errors: 1,
-              in_bytes: 2_500_000,
-              out_bytes: 4_000_000,
-              last_at: 1_791_000_060,
-            },
+      signing: [],
+      readers: {},
+      usage: {
+        since: 1_791_000_000,
+        lends: {
+          shelf: {
+            requests: 3,
+            errors: 1,
+            in_bytes: 2_500_000,
+            out_bytes: 4_000_000,
+            last_at: 1_791_000_060,
           },
         },
       },
-    }),
-  );
-  const row = page.text('#lent > ul > li')[0] ?? '';
-  assert.doesNotMatch(row.split('Change')[0], /requests/);
-  assert.match(page.text('#lent > ul > li > details')[0], /3 requests, 1 error or unanswered/);
-  // Its activity is read after what changes it, the fold's last line (the
+    },
+  });
+  const line = (await home(answers, '/?view=computer')).text('#lent > ul > li')[0] ?? '';
+  assert.doesNotMatch(line, /requests/);
+  const page = await home(answers, own('shelf'));
+  const row = page.text('#lent')[0] ?? '';
+  assert.match(row, /3 requests, 1 error or unanswered/);
+  // Its activity is read after what changes it, its page's last line (the
   // operator, 2026-12-05). Planted, watched failing: lent-row.js at
   // 230cf165a, the activity first under Change.
-  const fold = page.all('#lent > ul > li > details')[0];
-  const last = fold.childNodes.filter((node) => node.localName).at(-1);
+  const last = page
+    .all('#lent')[0]
+    .childNodes.filter((node) => node.localName)
+    .at(-1);
   assert.match(words(last), /^Shared HTTP activity since/);
   assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
-  const raw = page.text('#lent > ul > li').find((text) => text.startsWith('pipe ·')) ?? '';
-  assert.ok(raw, 'the raw lend has a row');
-  assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
   assert.deepEqual([page.went, page.unanswered], [[], []]);
+  const raw = (await home(answers, own('pipe'))).text('#lent')[0] ?? '';
+  assert.ok(raw.startsWith('pipe ·'), 'the raw lend has a page');
+  assert.doesNotMatch(raw, /Shared HTTP activity|shared requests recorded/);
   const unread = await home(
     ada({
       lent: [shelf],
       'GET /lent': { lent: [shelf], signing: [], readers: {}, usage: null },
     }),
+    own('shelf'),
   );
-  assert.match(unread.text('#lent > ul > li')[0] ?? '', /Shared HTTP activity cannot be read/);
+  assert.match(unread.text('#lent')[0] ?? '', /Shared HTTP activity cannot be read/);
 });
 
 // browser::the_home_page_turns_on_signing_people_in_with_svrngs, the
@@ -218,10 +230,10 @@ test('signing people in is turned on once: the secret shown on the page alone, t
     lent: [shelf],
     'POST /lent': (body) => (body.to === 'sign-in' ? answered : { status: 400, body: {} }),
   });
-  const page = await home(answers);
-  const row = () => page.text('#lent > ul > li')[0] ?? '';
+  const page = await home(answers, own('shelf'));
+  const row = () => page.text('#lent')[0] ?? '';
   assert.ok(row().includes('Sign people in with svrngs'), row());
-  await page.press('#lent > ul > li button', 'Sign people in with svrngs');
+  await page.press('#lent button', 'Sign people in with svrngs');
   const said = row();
   for (const shown of [
     `issuer ${answered.issuer}`,
@@ -249,11 +261,11 @@ test('signing people in is turned on once: the secret shown on the page alone, t
   ]);
   assert.ok(!left.includes(secret), left);
 
-  const again = await home({
-    ...answers,
-    'GET /lent': { lent: [shelf], signing: ['shelf'], readers: {} },
-  });
-  const reread = again.text('#lent > ul > li')[0] ?? '';
+  const again = await home(
+    { ...answers, 'GET /lent': { lent: [shelf], signing: ['shelf'], readers: {} } },
+    own('shelf'),
+  );
+  const reread = again.text('#lent')[0] ?? '';
   assert.ok(!reread.includes(secret), reread);
   assert.ok(!reread.includes('Sign people in with svrngs'), reread);
   assert.ok(reread.includes('Sign-in credentials created; app setup still required.'), reread);

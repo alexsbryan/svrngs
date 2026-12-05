@@ -5,7 +5,7 @@
 // line of its own (`Found`); and the programs svrngs runs, read as they are
 // drawn and on each of HOME's rounds (`useRuns`), each with Start or Stop
 // and, where it can be held to any, its rules (`Run`, `Rules`). A program
-// is set to run with svrngs from its lend's row (keep-running.js), or
+// is set to run with svrngs from its lend's page (keep-running.js), or
 // `svrngs run`.
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
 import { assertNever, go, machine, no } from '../ui/machine.js?v=__VERSION__';
@@ -48,7 +48,7 @@ export const SAID = {
 // (lend-found.js LEND): pressed, it reviews it, the button then Yes, lend
 // it beside who can use it and when, and the paths under Details. Lent, the
 // row is one line that says to whom, which takes the focus until the lend's
-// own row takes it (lent-row.js `Lent`); refused, it says why.
+// own line's Change takes it (lent-row.js `Lent`); refused, it says why.
 /** @type {[field: 'name' | 'kind', words: string][]} */
 const FIELDS = [
   ['name', 'Its name: '],
@@ -234,7 +234,7 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
 }
 
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on
-// each of HOME's rounds, so one started from a lend's row is listed: the
+// each of HOME's rounds, so one started from a lend's page is listed: the
 // rows, what the last press said, whether one is under way, and the press.
 /** @param {HOME.State['round']} round */
 export function useRuns(round) {

@@ -37,7 +37,7 @@ You lend coder (port 8101) to House, as many at once as want it. …
 They cannot open /slots, /v1/stream, /v1/streams, /v1/chat/completions/control, /lora-adapters, /metrics, /tools, /cors-proxy, /models: svrngs keeps these back whenever a llama-server is lent, since they show one person's use of it to the others or change it for everyone.
 ```
 
-**Show your friends its address first.** Most friends want a model's address, to paste into a chat app or a coding tool, more than llama-server's chat page. Open coder's line under **What you lend** and tick *"For programs, such as a chat app: your friends see its address first."* Their home page then shows **Play** beside coder; the chat page is still under **Address**.
+**Show your friends its address first.** Most friends want a model's address, to paste into a chat app or a coding tool, more than llama-server's chat page. Press **Change** on coder's line under **What you lend** and tick *"For programs, such as a chat app: your friends see its address first."* Their home page then shows **Play** beside coder; the chat page is still under **Address**.
 
 ## Run coder with svrngs
 

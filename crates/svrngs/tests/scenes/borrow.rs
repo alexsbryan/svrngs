@@ -202,17 +202,18 @@ async fn lends(c: &mut Cast) {
             { "check": format!("{found} label:has-text(\"{STAFF}\") input") },
             { "click": format!("Lend it to {STAFF}"), "in": at, "until": "Yes, lend it" },
             { "click": "Yes, lend it", "in": at, "until": exact(&format!("Lent to {STAFF}.")) },
-            { "unfold": format!("details[aria-label=\"{LEND}\"]"), },
+            // Its settings are on its own page (lent-row.js `LendPage`).
+            { "goto": format!("{}?view=computer&lend={LEND}", c.lin.home_page()) },
             { "see": "input[name=group]" },
             { "shot": "lin-offer", "say": "Lin lends Elm Street Library's model from the home page. To lend it to a club the library is not in, Lin types the club's name. The page says first what the club can and cannot do.", "at": "input[name=group]" },
         ]),
     )
     .await;
     let before = text(&done);
-    let offer = format!("Lend {LEND} like a library: anyone with the link can use it, on your terms. Say a book club you’re not in wants it: type Book club below, send them the link, and they use {LEND} as you lend it. They never see your files, your other programs, or who else borrows it. You can stop it any time.");
+    let offer = format!("Anyone with the link can use {LEND}, on your terms.");
     assert!(
         before.contains(&offer),
-        "before anything is lent, the row says {offer:?}: {before}"
+        "before anything is lent, its page says {offer:?}: {before}"
     );
     eprintln!("L1: Lin's row, before lending to a group: {offer}");
 
@@ -310,8 +311,7 @@ async fn pastes(c: &mut Cast) {
         "lin",
         json!([
             // The row's lines are read as the page opens, and on a write.
-            { "goto": format!("{}?view=computer", c.lin.home_page()) },
-            { "unfold": format!("details[aria-label=\"{LEND}\"]") },
+            { "goto": format!("{}?view=computer&lend={LEND}", c.lin.home_page()) },
             { "wait": exact(&format!("{FILM}: used from 1 computer, in use now")), "within": 30_000 },
             { "wait": exact(&format!("{WALLER}: used from 1 computer, in use now")), "within": 30_000 },
             { "shot": "lin-in-use", "say": "Both clubs use the model now, each from 1 computer. The page names no one.", "at": format!("summary[aria-label=\"Stop lending to {WALLER}\"]") },
@@ -587,8 +587,7 @@ async fn usage(c: &mut Cast) {
             &mut c.browsers,
             "lin",
             json!([
-                { "goto": format!("{}?view=computer", c.lin.home_page()) },
-                { "unfold": format!("details[aria-label=\"{LEND}\"]") },
+                { "goto": format!("{}?view=computer&lend={LEND}", c.lin.home_page()) },
                 { "see": detail },
             ]),
         )

@@ -13,7 +13,7 @@
 import { html, useEffect, useStore } from '../ui/view.js?v=__VERSION__';
 import { day, named } from '../question.js?v=__VERSION__';
 import { go, machine } from '../ui/machine.js?v=__VERSION__';
-import { Act, Keep } from '../ui/parts.js?v=__VERSION__';
+import { Act, Keep, Pop } from '../ui/parts.js?v=__VERSION__';
 import { keyOf, same, turns } from './lend-key.js?v=__VERSION__';
 import { get, post } from './routes.js?v=__VERSION__';
 import { Turn } from './play.js?v=__VERSION__';
@@ -229,15 +229,13 @@ export function Address({ l: lend, id, round, me }) {
   // Escape and a press outside close it, and nobody is told so.
   const name = `Address of ${named(lend)}`;
   return html`
-    <button type="button" popovertarget=${id} aria-label=${name}>Address</button>
-    <div popover="auto" id=${id} role="dialog" aria-label=${name} tabindex="-1" autofocus>
+    <${Pop} id=${id} name=${name} words="Address">
       <p><strong>${named(lend)}</strong>${lend.since === undefined ? '' : ` Lent on ${day(lend.since)}.`}</p>
       <p>For this browser: <${Keep} at=${lend.origin} /></p>
       ${lend.key !== me && !lend.group && !lend.for_programs && html`<p>${PROGRAM} <${Turn} l=${lend} round=${round} /></p>`}
       <p>${OPEN_IT}</p>
       <ul class="wifi"><${Line} l=${lend} words=${named(lend)} /></ul>
-      <button type="button" popovertarget=${id} popovertargetaction="hide" aria-label=${`Close: ${name}`}>Close</button>
-    </div>
+    <//>
   `;
 }
 

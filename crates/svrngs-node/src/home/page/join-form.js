@@ -60,7 +60,8 @@ function JoinForm({ home }) {
 // "Lent to your group": each lend a library's link kept here opens, its
 // "What you can use" on This computer: each group a cell, its badge beside
 // the link to its page, never in it, and how many apps it shares as its
-// card says (grouped.js `Live`), nothing before its read; then each lend a
+// card says (grouped.js `Live`), the count and its word never broken
+// apart, nothing before its read; then each lend a
 // library's link lent you, Open described by what the link says it is,
 // read again on each of HOME's rounds; one its library stopped says so in
 // Open's place, and is not asked again. Each has Remove, named with what
@@ -69,7 +70,7 @@ function JoinForm({ home }) {
 /** @param {Group} group @param {Told | undefined} told */
 const cell = (group, told) => {
   const apps = told?.fresh && told.lends ? once(told.lends.lent).length : null;
-  return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps} ${apps === 1 ? 'app' : 'apps'}`}</li>`;
+  return html`<li><${Badge}>Group<//> <a href=${address('groups', group.id)}>${group.name ?? 'A group whose name cannot be read'}</a>${apps !== null && ` · ${apps}\u00a0${apps === 1 ? 'app' : 'apps'}`}</li>`;
 };
 
 /** @param {PlaceProps} props */

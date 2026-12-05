@@ -122,21 +122,66 @@ body:not(.screen) #home ul.door { grid-template-columns: repeat(auto-fill, minma
 body:not(.screen) #home ul.door > li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
 body:not(.screen) #home ul.door > li > small { display: inline; }
 /* What you can use: each group a cell as the door's, so nine groups wrap
-   in rows, never a line that grows (the operator, 2026-11-16). */
-#home ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.35rem; border: 0; }
+   in rows, never a line that grows (the operator, 2026-11-16); a cell wide
+   enough for a group's name and its count on one line, so in the right
+   column they stack one a row rather than break mid-count. */
+#home ul.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.35rem; border: 0; }
 #home ul.cells > li { padding: 0.15rem 0.4rem; border: var(--hair); overflow-wrap: anywhere; }
 /* What you lend: Lend an app beside the heading; each lend one line, its
-   Change on it while closed, the rest under it once opened. */
+   Change at its right, a column down the list, a link to the lend's own
+   page (lent-row.js `LendPage`), so twelve lends are twelve lines however
+   many settings each has (the operator, 2026-12-05). Needs you, where
+   the lend waits on its lender, is lit, as what to do is. Its I'm using
+   it, opened, takes a line of its own. */
 #lent > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
-#lent li > details:not([open]) { display: inline; }
+#lent > ul > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+#lent > ul > li > a { margin-left: auto; }
+#lent > ul > li > strong.lit { padding: 0 0.3rem; }
+#lent > ul > li > details[open] { flex-basis: 100%; }
 /* A lend's name, the one thing to find on its line, drawn heaviest. Its
-   Change, opened, is parts side by side where there is room, each under
-   its own heading in a thin frame, so each is read as one thing (lent-row.js
-   `Lent`); its activity is last, under a rule. */
-#lent li > strong:first-child { font-weight: 800; }
+   page is headed by that line, drawn as This computer's heading is; then
+   parts side by side where there is room, each under its own heading in a
+   thin frame, so each is read as one thing (lent-row.js `LendPage`); its
+   activity is last, under a rule. */
+#lent li > span > strong:first-child { font-weight: 800; }
 #lent .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; margin: 0.5rem 0; }
 #lent .parts > div { padding: 0.5rem 0.75rem; border: var(--hair); }
+/* A lend's own page (lent-row.js `LendPage`): its h1 is its line, the name
+   large and how it stands after it in the text's size and weight; no rule over it, the navigation's being there; its two parts
+   share the page's width, never a third of it each. */
+#lent:has(> h1) { border-top: 0; padding-top: 0; }
+#lent > h1 { margin: 0 0 0.75rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.1rem; font-weight: 400; line-height: 1.4; letter-spacing: 0; }
+#lent > h1 > span > strong:first-child { margin-right: 0.25rem; font-size: 1.75rem; font-weight: 900; letter-spacing: -0.03em; }
+#lent:has(> h1) .parts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); }
 #lent h3 { margin: 0 0 0.4rem; font-size: 1.05rem; font-weight: 800; }
+/* Fields, ticks and buttons on the home page, held to one rhythm (the
+   operator, 2026-12-05: "let's at least be clean"): a field's words over
+   its box, a number's beside it; every name's box one width, a number's a
+   number's; a field and the button that takes it on one line, their
+   bottoms level; a tick's
+   words hung beside its box in the text's weight, ticks in a list close.
+   More settings is framed as a lend's other parts. */
+#home label:has(> input:not([type="checkbox"]), > select) { display: inline-grid; grid-template-columns: minmax(0, 22rem); gap: 0.2rem; margin: 0 0.5rem 0.5rem 0; vertical-align: bottom; }
+#home label > input:not([type="checkbox"]) { width: 100%; min-width: 0; margin: 0; }
+#home label:has(> input[type="number"]) { display: inline-flex; align-items: center; gap: 0.5rem; }
+#home label > input[type="number"] { width: 8ch; }
+#home label:has(> input[type="checkbox"]) { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: baseline; font-weight: 400; }
+#home p:has(> label > input[type="checkbox"]) { margin: 0.35rem 0; }
+#lent li > details button, #lent.lend button { margin: 0 0.5rem 0.5rem 0; vertical-align: bottom; }
+#lent li > details > details, #lent.lend > details { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: var(--hair); }
+#lent li > details > details[open] > summary, #lent.lend > details[open] > summary { margin-bottom: 0.5rem; }
+/* The groups a lend is lent to by a link (lent-borrow.js): under both
+   parts, the page's full width, under a heading that says whose list it
+   is (so no line reads as a lend of its own), each group one line, its words then its
+   controls, so twelve groups are twelve lines, not twelve stacks in a
+   narrow part. Its Stop lending is last on it, and opened takes a line
+   of its own. */
+#lent .parts > .links { grid-column: 1 / -1; }
+#lent .links > ul > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
+#lent .links > ul > li > p { flex: 1 1 14rem; margin: 0.25rem 0; }
+#lent .links > ul > li > details { order: 1; }
+#lent .links > ul > li > details[open] { flex-basis: 100%; }
+#lent .links > ul :is(label, button) { margin: 0; }
 #lent p.activity { max-width: none; margin-bottom: 0; padding-top: 0.5rem; border-top: var(--hair); font-size: 0.9em; }
 /* "did not answer" in the page's own ink: the system's gray on the page is
    under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
@@ -221,6 +266,11 @@ body.screen footer p { max-width: none; margin: 0; }
    address's face, broken anywhere, as a label is 62 letters long. */
 small.keep { display: block; font-family: var(--mono); overflow-wrap: anywhere; }
 
+/* A "?" (ui/parts.js `More`): small, beside the line it explains, 24px
+   square at least, in the page's ink; its popover the page's own box. */
+#home [popover] > button[popovertargetaction="hide"] { display: block; margin-top: 0.5rem; }
+#home button.more { min-width: 1.5rem; min-height: 1.5rem; margin: 0 0 0 0.25rem; padding: 0 0.4rem; border: var(--hair); line-height: 1; vertical-align: 0.1em; }
+
 /* "Address" in a cell of the index (wifi.js `Address`): a small button,
    always there to be seen, pressed and spoken to, at the right of its
    cell's first line. The cell keeps that room free of words, so no name
@@ -256,7 +306,16 @@ body.layout-b section[data-colour] { border-top: 0; padding-top: 0; }
 .grouped-nav { margin: 1.5rem 0; border-block: var(--rule); padding: 0.5rem 0; }
 .grouped-nav p { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
 .grouped-nav a { display: inline-block; padding: 0.25rem 0; }
-.grouped-nav a[aria-current="page"] { font-weight: 800; text-decoration-thickness: 3px; }
+/* The page a link or the trail is on, bold. The trail (grouped.js
+   `Trail`), small, close under the navigation's rule (its -1rem and the
+   rule's 1.5rem make 0.5rem): a line of words, never the page's list rows.
+   Its separator is drawn, never words: `/ ""` leaves a screen reader
+   nothing to read; a browser that does not know that form keeps the
+   declaration before it. */
+.grouped-nav a[aria-current="page"], .trail [aria-current="page"] { font-weight: 800; text-decoration-thickness: 3px; }
+.trail ol { margin: -1rem 0 1rem; padding: 0; font-size: 0.9rem; }
+.trail li { display: inline; padding: 0; border: 0; }
+.trail li + li::before { content: "›"; content: "›" / ""; padding: 0 0.5rem; }
 .group-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; border: 0 !important; }
 .group-list li { padding: 0.75rem; border: var(--hair); }
 .group-list a { font-weight: 700; }
@@ -280,7 +339,8 @@ body.layout-b:not(:has(.grouped-nav[data-view="computer"])) #again { display: no
 body.layout-b:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
 /* With `#intro` hidden, a group's page and This computer would have no
    first heading for a screen reader to land on, so each one's own is an h1
-   (group.js `Group`, grouped.js `Context`) and a group's headings under
+   (group.js `Group`, grouped.js `Context`, a lend's its line, lent-row.js
+   `LendPage`) and a group's headings under
    its banner are h2. Each is drawn as it was while it was an h2 or an h3:
    the level is for whoever cannot see the size. */
 body.layout-b #home > h1, body.layout-b section[data-colour] > h1 { margin: 0 0 0.5rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
@@ -292,8 +352,9 @@ body.layout-b section[data-colour] > h2 { margin: 1.17rem 0; padding: 0; border:
    left and the rest down the right, read in the order drawn. A float, not
    a grid: a grid's rows would stretch the right column's places to What
    you lend's height. Only with a right column to draw (`network`, a
-   member's place, home-page.js `MEMBERS`). */
-body.layout-b:has(.grouped-nav[data-view="computer"]) { max-width: 84rem; }
+   member's place, home-page.js `MEMBERS`). A lend's own page is one
+   column as wide (grouped.js `lendShown`), its parts two up. */
+body.layout-b:has(.grouped-nav:is([data-view="computer"], [data-view="lend"])) { max-width: 84rem; }
 #home:has(> .grouped-nav[data-view="computer"]) > [data-home-place] > section { margin: 0 0 1rem; padding: 0.75rem 1rem 1rem; border: var(--rule); }
 @media (min-width: 60rem) {
   #home:has(> .grouped-nav[data-view="computer"]):has(> [data-home-place="network"] > *) > [data-home-place="lent"] { float: left; width: 58%; }

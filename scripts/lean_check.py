@@ -1766,12 +1766,23 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
 # `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
 # to one past.
+# The operator, 2026-12-05 ("Approved"): This computer by what a person
+# opens it for, clean at scale (PR #29). JavaScript 9,636 -> 9,682, +46: a
+# lend's own page (lent-row.js `LendPage`, grouped.js `lendShown`) where
+# its settings had been a fold in a list that ran thousands of pixels at
+# twelve lends, the breadcrumb (grouped.js `trail`), Stop lending's way
+# back, and a "?" for a long line's why (ui/parts.js `Pop`). All code but
+# JavaScript 40,079 -> 40,082, +3, the CSS that lays it out. The pass
+# before asking cut 15: the three popovers (Address, a person, "?") made
+# one part, the lend's settings drawn from one props builder, the fold's
+# own CSS taken out with the fold, rules that said one thing twice merged
+# (7aa2848cf). What is left is new behavior. Each cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40080,
+    ".": 40083,
 
-    "js": 9637,
+    "js": 9683,
 
     "swift": 1,
 }

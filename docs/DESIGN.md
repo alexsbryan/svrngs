@@ -101,7 +101,7 @@ app. "The iOS of groups" is an analogy for
 being the thing others build on. The iPhone app is a door beside the
 group's page, never the way in: it adds only what a page can't (§7).
 
-**Three rules for anything a person reads.**
+**Four rules for anything a person reads.**
 1. *No universe to explain.* A person sees their group's name, people's
    names, apps' names, and *computer*, *phone*, *the chat* — never ring,
    member, key, sync, journal, node or relay. Whoever runs a relay is the
@@ -114,6 +114,33 @@ group's page, never the way in: it adds only what a page can't (§7).
    and its warmth is colour, by the names the browser knows, never paper, a
    hand or a stamp. Both pages wear one look,
    `crates/svrngs-node/src/home/look.css`.
+4. *Each line earns its look; the page stays clean.* A line a person reads
+   to act is the short of it; the why and the example are one press away,
+   behind a "?" (`Pop`, `ui/parts.js`); the rest is held in `look.css`.
+   Rough edges are fine; a mess is not.
+   - *Less, but better.* Every extra word competes with the one that
+     counts, so a long explanation becomes a one-line tl;dr (Nielsen, *10
+     Usability Heuristics*, no. 8, NN/g 1994; Rams, *Ten principles for
+     good design*, no. 10).
+   - *Depth on request.* The "?" opens the browser's own popover: pressed,
+     never hovered; named; it takes the focus and ends with **Close**
+     (Nielsen, *Progressive Disclosure*, NN/g 2006; WCAG 2.2, 1.4.13).
+   - *Show, don't tell.* What the "?" holds leads with an example, not a
+     definition (Stanford d.school, *Bootcamp Bootleg*).
+   - *A place is a box.* Each place on a page sits in a heavy frame, so a
+     page reads as places, not one long document (Palmer, "Common region",
+     *Cognitive Psychology* 1992).
+   - *One grid, one step.* Two columns from 60rem, one spacing step, one
+     width for every name box, a number box as wide as its number
+     (Müller-Brockmann, *Grid Systems in Graphic Design*, 1981).
+   - *Words sit where they act.* A field's label over its box, its button
+     on the same line; a tick box beside its words, in regular weight
+     (Norman, *The Design of Everyday Things*, 2013, signifiers and
+     mapping; WCAG 2.2, 3.3.2).
+   - *Build for the edge.* Judge a page at the large fixture (28 people,
+     40 things), by keyboard and by screen reader, every target 24px at
+     least (IDEO.org, *Design Kit*, "Extremes and Mainstreams"; WCAG 2.2,
+     2.5.8).
 
 ## 2. How we build — and the missteps that taught it
 
@@ -576,7 +603,7 @@ seconds, whatever their own computer does (`door::udp::serve`).
 - **Play at an address.** Another computer's lend at an address, an app
   on a port such as a model, has Play too, in its Address popover; a carried
   app has none. A lend its lender says is for programs (`for_programs`,
-  ticked in its row under What you lend) is drawn as a port is: its name,
+  ticked on its page under What you lend) is drawn as a port is: its name,
   then its Play, under the caption that says what Play does, and its
   Address after; its name opens no tab. What it is for is the lender's to
   say, never read from its kind: a model's own chat page answers at its
@@ -1371,7 +1398,7 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   links, "Kim’s navidrome" still says what opening it lets it do, which is
   the consent wording said without sight. Each button is named with what it
   acts on ("Address of Kim’s navidrome", "Play Sam’s minecraft"), and each
-  lend's form under **What you lend** is a group named by its lend, so no
+  lend's form on its page is a group named by its lend, so no
   list of buttons reads one word forty times. A popover is named, takes the
   focus as it opens, ends with a **Close** of the browser's own
   (`popovertargetaction="hide"`), and the browser gives the focus back to
@@ -1391,7 +1418,7 @@ first, then who is in it (the operator, 2026-10-26: Money found first):
   running an older svrngs, whose answer is not read field by field
   (`crates/svrngs-node/src/version.rs`).
 
-Under **What you lend**, each HTTP lend's row shows the shared requests its
+On its page, each HTTP lend shows the shared requests its
 door has recorded since this computer began keeping usage, the errors or
 unanswered requests, and request and response body bytes as decimal MB.
 The count is local to the lender, kept across restarts, and independent of
@@ -1428,9 +1455,10 @@ The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
 group is linked by its stable id, with maker and joining date still saying
 which namesake it is. Ordinary links, Back and refresh keep the selected
-destination; a join, a make or a leave lands on the overview, and the
-address with it, replaced in place, not added (`home.js`), so refresh keeps
-that too. No browser preference or membership is changed. The overview is
+destination; a join, a make or a leave lands on the overview, and Stop
+lending on a lend's page lands on **This computer**, each saying once what
+was done, and the address with it, replaced in place, not added
+(`home.js`), so refresh keeps that too. No browser preference or membership is changed. The overview is
 the heading, the one privacy line, the group cards and one row of actions:
 Join a group, Make a group, Open a link and Groups you left. In no group
 yet, the overview leads with what a newcomer came to do: joining from the
@@ -1443,8 +1471,10 @@ every one, and on a card only where it differs or cannot be read
 hidden section last read, one line: how many are on now, how many apps are shared, and
 versions to review; nothing before that read, and "cannot read" when a read
 failed, never an older count (`home/page/grouped.js` `Live`). Every other page's
-navigation is only **All your groups** and **This computer**, and a group's own
-banner is its page's heading. The first layout, **A**, the groups on one
+navigation is only **All your groups** and **This computer**, the two roots,
+and under them a breadcrumb says which root the page is under and the
+page's own name, the root a link back (`home/page/grouped.js` `trail`); a
+group's own banner is its page's heading. The first layout, **A**, the groups on one
 page, went on 2026-12-04 (the operator); an old `/?ui=a` or `/?ui=b`
 bookmark opens this one (`home/page/home-reading.js` `first`,
 `home/page/grouped.js`).
@@ -1480,11 +1510,16 @@ rest a press away or gone (the operator, 2026-12-04, #25). **What you
 lend**, with **Lend an app** beside its heading, which looks for programs
 running here and lists what it finds under it; each lend one line: its
 name, Closed or Not running where friends can't open it, a group badge
-for each group it is lent to and how many use it now, then **Change**,
-which holds the rest of it, closed at first unless it waits on its
-lender (`home/page/lent-row.js` `undone`), and beside it **I'm using
+for each group it is lent to and how many use it now, **Needs you**
+where it waits on its lender (`home/page/lent-row.js` `undone`), then
+**Change**, a link to the lend's own page, and beside it **I'm using
 it**; a program svrngs runs that is not lent is a line too, with its
-Lend and Stop (`home/page/what-you-lend.js`). **What you can use**: each
+Lend and Stop (`home/page/what-you-lend.js`). Each lend has a page, as
+each group has (`/?view=computer&lend=<name>`, `home/page/grouped.js`
+`lendShown`), so This computer stays four short lists however many
+settings a lend has: headed by its line, it holds every setting
+unfolded, one wide column, and says so plainly when the name is not lent
+here, as an old bookmark's may not be (`home/page/lent-row.js` `LendPage`). **What you can use**: each
 group a cell linking to its page, with how many apps it shares once its
 section has read, and what was borrowed by a link (`home/page/join-form.js`
 `Using`). **On your network**: one list of each app exposed to this WiFi
@@ -3349,7 +3384,7 @@ patches:
 The app lives in `phone/`, its own Cargo workspace as `web/` is, since it
 holds libc at 0.2.189 for iOS; the Xcode project is under `phone/ios/`.
 
-Its words follow §1's three rules: never VPN, tunnel, key, relay or node,
+Its words follow §1's rules: never VPN, tunnel, key, relay or node,
 iOS's own prompt the one place "VPN" appears. It has two screens and a
 sheet in iOS's own controls (ROAD_TO_IOS_GA §2.3):
 - **House**, the lends;

@@ -230,7 +230,7 @@ const holding = (page, secret) =>
     .filter(([, path, body]) => `${path} ${JSON.stringify(body ?? '')}`.includes(secret))
     .map(([method, path]) => `${method} ${path}`);
 
-// browser::opens::the_apps_account_is_made_from_the_home_page: the row
+// browser::opens::the_apps_account_is_made_from_the_home_page: its page
 // says apps can't read jellyfin and how to make the account, from its
 // program's file; the name and password typed and saved, it says what the
 // account does; the password is sent once, to this computer's /lent alone.
@@ -238,8 +238,11 @@ const holding = (page, secret) =>
 // the password kept nowhere: tests/home.rs
 // the_apps_account_is_given_on_the_home_page.
 test('the apps’ account is made on the home page, and its password sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/`, reading('jellyfin', 'jellyfin', false));
-  const before = page.text('#lent > ul > li').join('\n');
+  const page = await open(
+    `${AT}/?view=computer&lend=jellyfin`,
+    reading('jellyfin', 'jellyfin', false),
+  );
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'Apps can’t read your jellyfin yet. To let them, make one account for your group.',
@@ -247,10 +250,10 @@ test('the apps’ account is made on the home page, and its password sent once, 
     before,
   );
   assert.ok(before.includes('Dashboard, Users'), before);
-  await page.type('#lent > ul > li input[name=account]', 'films-group');
-  await page.type('#lent > ul > li input[name=password]', 'pw-1');
-  await page.press('#lent > ul > li button', 'Save the account');
-  const after = page.text('#lent > ul > li').join('\n');
+  await page.type('#lent input[name=account]', 'films-group');
+  await page.type('#lent input[name=password]', 'pw-1');
+  await page.press('#lent button', 'Save the account');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'Apps your friends open can read your jellyfin with the account you made. They can’t change anything.',
@@ -266,15 +269,15 @@ test('the apps’ account is made on the home page, and its password sent once, 
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
-// browser::opens::a_readers_key_is_pasted_on_the_home_page: the row says
+// browser::opens::a_readers_key_is_pasted_on_the_home_page: its page says
 // apps can't read immich and how to make a key, "New API Key" from its
 // program's file; pasted and saved, it says what the key does; the key is
 // sent once, to /lent alone. That it is tried, kept as
 // secrets/lends/immich/readers/x-api-key and never told:
 // tests/home.rs a_readers_key_is_pasted_on_the_home_page_and_never_told.
 test('a readers’ key is pasted on the home page, and sent once, to /lent alone', async () => {
-  const page = await open(`${AT}/`, reading('immich', 'immich', true));
-  const before = page.text('#lent > ul > li').join('\n');
+  const page = await open(`${AT}/?view=computer&lend=immich`, reading('immich', 'immich', true));
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'Apps can’t read your immich yet. To let them, make a key in immich and paste it here.',
@@ -282,9 +285,9 @@ test('a readers’ key is pasted on the home page, and sent once, to /lent alone
     before,
   );
   assert.ok(before.includes('New API Key'), before);
-  await page.type('#lent > ul > li input[name=password]', 'pasted-key-1');
-  await page.press('#lent > ul > li button', 'Save the key');
-  const after = page.text('#lent > ul > li').join('\n');
+  await page.type('#lent input[name=password]', 'pasted-key-1');
+  await page.press('#lent button', 'Save the key');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'Apps your friends open can read your immich with the key you made. They can’t change anything.',
@@ -297,17 +300,17 @@ test('a readers’ key is pasted on the home page, and sent once, to /lent alone
   assert.deepEqual([page.went, page.unanswered], [[], []]);
 });
 
-// A lend's row takes headers the door adds to each request: it says none
+// A lend's page takes headers the door adds to each request: it says none
 // is kept, with llama-server's --api-key as the example; Authorization by
 // default, the value typed and added, it names the header kept, never what
 // it says; the value is sent once, to /lent alone; Stop adding sends an
 // empty value. That it is kept, sent by the door in place of the friend's
 // and never told: tests/home.rs a_header_the_door_adds_is_given_on_the_home_page.
-test('a header the door adds is given in a lend’s row, and its value sent once, to /lent alone', async () => {
+test('a header the door adds is given on a lend’s page, and its value sent once, to /lent alone', async () => {
   const lent = lend('coder', { kind: 'llama-server', limit: null });
   const kept = { now: [] };
   const page = await open(
-    `${AT}/`,
+    `${AT}/?view=computer&lend=coder`,
     ada({
       lent: [lent],
       'GET /lent': () => ({ lent: [lent], signing: [], readers: {}, headers: { coder: kept.now } }),
@@ -318,16 +321,16 @@ test('a header the door adds is given in a lend’s row, and its value sent once
       },
     }),
   );
-  const before = page.text('#lent > ul > li').join('\n');
+  const before = page.text('#lent').join('\n');
   assert.ok(
     before.includes(
       'If coder wants a header on each request, add it here: for llama-server started with --api-key abc123, Authorization with Bearer abc123.',
     ),
     before,
   );
-  await page.type('#lent > ul > li input[name=secret]', 'Bearer typed-1');
-  await page.press('#lent > ul > li button', 'Add this header');
-  const after = page.text('#lent > ul > li').join('\n');
+  await page.type('#lent input[name=secret]', 'Bearer typed-1');
+  await page.press('#lent button', 'Add this header');
+  const after = page.text('#lent').join('\n');
   assert.ok(
     after.includes(
       'svrngs adds authorization to each request your friends make to coder. They never receive what it says.',
@@ -341,7 +344,7 @@ test('a header the door adds is given in a lend’s row, and its value sent once
     lend: 'coder',
     to: { header: { name: 'Authorization', value: 'Bearer typed-1' } },
   });
-  await page.press('#lent > ul > li button', 'Stop adding authorization');
+  await page.press('#lent button', 'Stop adding authorization');
   const posts = page.asked.filter(([method]) => method === 'POST');
   assert.deepEqual(posts.at(-1)[2], {
     lend: 'coder',
