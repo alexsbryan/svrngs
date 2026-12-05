@@ -486,11 +486,13 @@ impl Os for Linux {
     }
 
     fn tell(&self, name: &str, what: Tell) -> Result<(), String> {
-        let verb = match what {
-            Tell::Stop => "stop",
-            Tell::Restart => "restart",
+        let asked = match what {
+            Tell::Stop => vec!["stop", name],
+            Tell::Restart => vec!["restart", name],
+            Tell::Reload => vec!["daemon-reload"],
         };
-        let out = self.systemctl(&[verb, name]);
+        let out = self.systemctl(&asked);
+        let verb = asked[0];
         match out.status.success() {
             true => Ok(()),
             false => Err(format!(

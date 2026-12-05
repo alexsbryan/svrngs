@@ -279,8 +279,10 @@ fn still(at: &Computer, image: &str, running: &Value, what: &str) {
 
 /// G-STOP-03 — a stop that fails names its step, and the same stop
 /// finishes: Cy's person stops the stand-in while Cy's computer can't
-/// write its lends, then its kept programs' files, then the copy, Cy's
-/// svrngs killed or RETRY passed between each. Each page reads each step
+/// write its lends, then while its user manager refuses to stop the app's
+/// job (a group's app stopped has the same file as running, render.rs
+/// `container`, so no write of it fails the stop), then can't write the
+/// copy, Cy's svrngs killed or RETRY passed between each. Each page reads each step
 /// that failed, why, and the stop still pending; nothing is started or
 /// lent again; once the last refusal clears and svrngs is killed again,
 /// the stop finishes as the same stop, said once, with its copy.
@@ -295,7 +297,10 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     opened(bo, id, "cy", |s| lines(s) == 1).await;
     let running = cy.running(&elm.image)[0]["Id"].clone();
     let lends = cy.home.join(".svrngs/lends");
-    let programs = cy.home.join(".config/containers/systemd");
+    let containers = cy.running(&elm.image);
+    let unit = containers[0]["Labels"]["PODMAN_SYSTEMD_UNIT"].as_str();
+    let unit =
+        unit.unwrap_or_else(|| panic!("the stand-in's job, as Podman names it: {containers:?}"));
     let copies = copies_dir(cy, id).await;
     cy.unwritable(&lends, true);
     presses(cy, id, json!({ "kind": "stop_asked", "over": kept["act"] })).await;
@@ -305,7 +310,7 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     still(cy, &elm.image, &running, "it runs on, the same");
 
     cy.unwritable(&lends, false);
-    cy.unwritable(&programs, true);
+    cy.refuses_stop(unit, true);
     controller_restarted(cy).await;
     let next = stop_failed(bo, id, "stop").await;
     assert_eq!(next["act"], stop["act"], "the same stop: {next}");
@@ -315,7 +320,7 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
     })
     .await;
 
-    cy.unwritable(&programs, false);
+    cy.refuses_stop(unit, false);
     cy.unwritable(&copies, true);
     let next = stop_failed(bo, id, "copy").await;
     assert_eq!(next["act"], stop["act"], "the same stop: {next}");

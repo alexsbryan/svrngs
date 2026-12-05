@@ -85,6 +85,8 @@ pub trait Os: Send + Sync {
 pub enum Tell {
     Stop,
     Restart,
+    /// Its manager reads the files it is made from again, its drop-ins too.
+    Reload,
 }
 
 /// Why a scenario can't run here: on another system, could-not-judge

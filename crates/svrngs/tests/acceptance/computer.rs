@@ -899,6 +899,22 @@ impl Computer {
         set.unwrap_or_else(|e| panic!("{}: {} made mode {mode:o}: {e}", self.name, dir.display()));
     }
 
+    /// The job `unit` refused a stop asked of it by name, as one something
+    /// else needs refuses it (`RefuseManualStop=` in a drop-in of its
+    /// person's), or, `refused` false, stopped as asked again: the fault a
+    /// stop of the node's meets that writes no file.
+    pub fn refuses_stop(&self, unit: &str, refused: bool) {
+        let dir = self.home.join(format!(".config/systemd/user/{unit}.d"));
+        match refused {
+            true => {
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join("refused.conf"), "[Unit]\nRefuseManualStop=yes\n").unwrap();
+            }
+            false => std::fs::remove_dir_all(&dir).unwrap(),
+        }
+        self.tell(unit, Tell::Reload);
+    }
+
     /// `program` as Give runs it here, holding each command that begins
     /// with `words` from now until [`Computer::let_go`].
     pub fn hold(&self, program: &str, words: &str) {
