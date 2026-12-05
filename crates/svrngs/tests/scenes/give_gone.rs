@@ -1,20 +1,21 @@
 //! **Give, scenes 4 and 5: the keeper is gone, then back**
 //! (give-app-scenes; svrn-docs rings/current/GIVE.md §3 scenes 4 and 5),
-//! with the stand-in card (apps/give/tests/standin): Dee and Bo share Elm,
-//! and each runs Give's program for computers beside svrngs. Bo starts the
-//! stand-in for the group, and Dee opens it: its page shows its one start.
-//! Bo's computer copies it to the group, and the copy reaches Dee's.
+//! with the stand-in card (give.rs `standin`): Dee and Bo share Elm, and
+//! each turns Give on, its apps kept by their computer's svrngs. Bo starts
+//! the stand-in for the group, and Dee opens it: its page shows its one
+//! start. Bo's computer copies it to the group, and the copy reaches Dee's.
 //!
-//! Bo's computer loses power: its svrngs, Give's program and the app stop
-//! at once. Fifteen minutes later Dee's row reads "Stand-in’s computer
-//! hasn’t answered since <time>. You have a copy from <time>. Keep it
-//! here?" Dee presses **Keep it here**, and Dee's computer starts it from
-//! that copy: its page shows Bo's start, and Dee's after it.
+//! Bo's computer loses power: its svrngs and the app stop at once.
+//! Fifteen minutes later Dee's row reads "Stand-in’s computer hasn’t
+//! answered since <time>. You have a copy from <time>. Keep it here?" Dee
+//! presses **Keep it here**, and Dee's computer starts it from that copy:
+//! its page shows Bo's start, and Dee's after it.
 //!
-//! Bo's computer comes back. It sees that Dee's keeps the app now, and
-//! starts nothing and lends nothing. It keeps the state it had as "Stand-in
-//! as Bo’s computer had it at <time>", which every row lists, with **Start
-//! instead**. Dee presses it: Dee's computer starts from what Bo's had,
+//! Bo's computer comes back. It starts nothing before it has heard from
+//! Elm (canon can-cb8ef1a8dca1); then it sees that Dee's keeps the app
+//! now, and starts nothing and lends nothing. It keeps the state it had as
+//! "Stand-in as Bo’s computer had it at <time>", which every row lists,
+//! with **Start instead**. Dee presses it: Dee's computer starts from what Bo's had,
 //! and Dee's own state since is listed the same way, "as your computer had
 //! it". Nothing is merged and nothing is thrown away.
 //!
@@ -22,55 +23,52 @@
 //! keeps an app is gone is the fold's answer at the time the page asks with
 //! (apps/give/fold `Keeping::gone`, [`GONE`]), so Dee's page is read with
 //! its clock held that far ahead (the driver's `clock` step), and back at
-//! now once Dee has said yes. svrngs, Give's program and the record keep
-//! this host's time throughout. The copy GIVE.md §3 scene 4's third step
-//! offers when one doesn't start is played by apps/give/tests/keep.rs
-//! `the_keeper_gone_then_back` and page.test.mjs, against a record of the
-//! test's own: here no copy fails.
+//! now once Dee has said yes. svrngs and the record keep this host's time
+//! throughout. The copy GIVE.md §3 scene 4's third step offers when one
+//! doesn't start is played by the acceptance suite (give_take.rs) and
+//! page.test.mjs: here no copy fails.
 //!
 //! The invariant it relies on: **a computer that comes back to an app
 //! another keeps now keeps what it had apart, as a copy anyone may start
 //! instead**, so one copy runs and none is lost.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::give::{
-    brings, give_at, give_built, keeps, no_podman, prefix, standin, steps, stop_cleanly, Removed,
-};
-use crate::give_move::{lenders, runs, starts};
+use crate::give::{elm, give_at, runs, steps, unkeeping, APP};
+use crate::give_move::{lenders, starts};
 use crate::harness::Engine;
 use crate::people::{Browsers, Person, Scene};
-
-/// What this scene's pods are named by (give.rs `prefix`).
-const SCENE: &str = "gone";
 
 /// apps/give/fold `GONE`, in milliseconds, and a minute past it: how far
 /// ahead Dee's page reads its clock. The scenes link no part of Give.
 const GONE: u64 = 15 * 60 * 1000;
 
-/// How often Bo's computer copies the stand-in, in seconds: one copy
-/// reaches Dee's computer before Bo's loses power, and no second is begun.
+/// How often Bo's computer copies the stand-in, in seconds (custody/run.rs
+/// `every`, by GIVE_TEST_EVERY): one copy reaches Dee's computer before
+/// Bo's loses power, and no second is begun.
 const EVERY: u64 = 30;
 
-/// The first step `log`, a program for computers' traces, says past its
-/// first `had` bytes: the first it took since it was started again. Its
-/// traces are coloured, so the colours' escapes are taken out first.
+/// The first step for the stand-in that `log`, svrngs's traces, says past
+/// its first `had` bytes: the first its custody took for it since its
+/// computer came back (custody/run.rs, "custody: a step"). Coloured
+/// traces' escapes are taken out first.
 async fn first_step(log: &std::path::Path, had: usize) -> String {
     let said = tokio::time::timeout(crate::timing::HANG_GUARD, async {
+        let ours = format!("app: \"{APP}\"");
         loop {
             let read = std::fs::read_to_string(log).unwrap_or_default();
             let read = uncoloured(read.get(had..).unwrap_or_default());
-            if let Some(step) = read.lines().find(|l| l.contains("keep: a step step=")) {
+            let mut steps = read.lines().filter(|l| l.contains("custody: a step step="));
+            if let Some(step) = steps.find(|l| l.contains(&ours)) {
                 return step.to_string();
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     });
     said.await
-        .expect("Bo's program took a step within the hang guard")
+        .expect("Bo's svrngs took a step for the stand-in within the hang guard")
 }
 
 /// `text` without the escapes that colour a terminal's text (`ESC [ ... m`).
@@ -84,16 +82,6 @@ fn uncoloured(text: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// `who`'s folder of `group`, as its svrngs says.
-async fn folder(who: &Person, group: &str) -> PathBuf {
-    let groups = who.get("/v1/groups").await;
-    let g = (groups["groups"].as_array().into_iter().flatten()).find(|g| g["id"] == group);
-    let at = g.and_then(|g| g["folders"][0].as_str());
-    PathBuf::from(
-        at.unwrap_or_else(|| panic!("{} keeps a folder of {group}: {groups:#}", who.name)),
-    )
 }
 
 /// Bo's computer's copies of the stand-in, as `who`'s record lists them.
@@ -127,7 +115,7 @@ async fn changed(
     not: &[String],
 ) -> Vec<String> {
     for _ in 0..60 {
-        let on_dees = dee.lent_by(group, "Dee", "standin").await;
+        let on_dees = dee.lent_by(group, "Dee", APP).await;
         let now = starts(browsers, "dee", &on_dees).await;
         if now != not {
             return now;
@@ -138,20 +126,21 @@ async fn changed(
 }
 
 scene!(
-    /// Planted, each watched failing alone: the page never says a computer
-    /// stopped answering (apps/give/page/index.js `takeover`, `if
-    /// (!keeping.gone) return false` made `return false`), and Dee is never
-    /// asked; then the computer that comes back never unlends the app
-    /// (apps/give/src/keep.rs `had`, its `unshare` dropped), and svrngs,
-    /// which keeps a lend across its restart, lends Bo's again.
+    /// Planted, watched failing on Give's program before: the page never
+    /// says a computer stopped answering (apps/give/page/index.js
+    /// `takeover`, `if (!keeping.gone) return false` made `return false`),
+    /// and Dee is never asked. To be watched failing on the node: a
+    /// computer back starts what its record here says it keeps before it
+    /// has heard from the group (apps/give/fold/src/plan.rs `plan`, its
+    /// `Step::Wait` for an unheard group made the `Step::Start`), and Bo's
+    /// first step for the stand-in is a start.
     give_gone
 );
 async fn give_gone(engine: Engine) {
-    let scene = Scene::new("give_gone", engine).await;
-    if let Some(why) = no_podman() {
+    let mut scene = Scene::new("give_gone", engine).await;
+    if let Some(why) = unkeeping(&mut scene) {
         return scene.never_ran(&why);
     }
-    let program = give_built().await;
     let mut browsers = Browsers::driven(
         "demo/runs/canon/2026-10-17-house/people.mjs",
         engine,
@@ -160,21 +149,9 @@ async fn give_gone(engine: Engine) {
     .await;
 
     // Elm: Dee makes it; Bo joins by its link. Dee brings Give, and each
-    // runs its program for computers.
-    let (dee, elm) = scene.founds("Dee", "Elm").await;
-    let bo = scene.joins("Bo", &dee.invites(&elm).await, "Elm").await;
-    let card = standin();
-    let card = card.to_str().unwrap();
-    let (dees_scratch, bos_scratch) = (scene.scratch("dee-give"), scene.scratch("bo-give"));
-    brings(&program, SCENE, &dee, &dees_scratch, "Elm", card).await;
-    let mut removed = Removed(
-        vec![
-            keeps(&program, SCENE, &dee, &dees_scratch, card, None),
-            keeps(&program, SCENE, &bo, &bos_scratch, card, Some(EVERY)),
-        ],
-        SCENE,
-        &["dee", "bo"],
-    );
+    // turns it on.
+    scene.sets("Bo", "GIVE_TEST_EVERY", &EVERY.to_string());
+    let (dee, mut bo, elm) = elm(&scene, "Dee", "Bo").await;
 
     // Bo starts it for the group; Dee opens it on Bo's computer.
     let bos = give_at(&bo, &elm).await;
@@ -189,11 +166,11 @@ async fn give_gone(engine: Engine) {
         ]),
     )
     .await;
-    let on_bos = dee.lent_by(&elm, "Bo", "standin").await;
+    let on_bos = dee.lent_by(&elm, "Bo", APP).await;
     let bo_had = starts(&mut browsers, "dee", &on_bos).await;
 
     // Bo's computer copies it, and the copy reaches Dee's whole.
-    let (bos_folder, dees_folder) = (folder(&bo, &elm).await, folder(&dee, &elm).await);
+    let (bos_folder, dees_folder) = (bo.folder(&elm).await, dee.folder(&elm).await);
     let mut copy = None;
     for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let said = copies(&dee, &elm).await;
@@ -215,25 +192,12 @@ async fn give_gone(engine: Engine) {
     };
     eprintln!("Bo's copy {copy} is whole on Dee's computer");
 
-    // Bo's computer loses power: its browser, svrngs, Give's program and
-    // the app stop at once. (Give's page left open while its computer's
-    // svrngs is down says nothing of it, and throws "Failed to fetch" each
-    // round: a finding of this scene's first run, for its own row.)
+    // Bo's computer loses power: its browser, svrngs and the app stop at
+    // once. (Give's page left open while its computer's svrngs is down
+    // says nothing of it, and throws "Failed to fetch" each round: a
+    // finding of this scene's first run, for its own row.)
     steps(&mut browsers, "bo", json!([{ "goto": "about:blank" }])).await;
-    let mut bos_program = removed.0.pop().unwrap();
-    let _ = bos_program.start_kill();
-    let _ = bos_program.wait().await;
-    let pod = format!("{}standin", prefix(SCENE, "Bo"));
-    let killed = std::process::Command::new("podman")
-        .args(["pod", "kill", &pod])
-        .output()
-        .unwrap();
-    assert!(
-        killed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&killed.stderr)
-    );
-    bo.stop().await;
+    bo.cut_power().await;
     let said = copies(&dee, &elm).await;
     let newest = said.last().and_then(|c| c["payload"]["from"].as_str());
     assert_eq!(
@@ -279,7 +243,7 @@ async fn give_gone(engine: Engine) {
     .await;
 
     // Dee's computer starts it from Bo's copy: Bo's start, and Dee's.
-    let on_dees = dee.lent_by(&elm, "Dee", "standin").await;
+    let on_dees = dee.lent_by(&elm, "Dee", APP).await;
     let dee_had = starts(&mut browsers, "dee", &on_dees).await;
     eprintln!("Dee keeps the stand-in from Bo's copy: {dee_had:?}");
     assert_eq!(
@@ -291,23 +255,20 @@ async fn give_gone(engine: Engine) {
 
     // Bo's computer comes back: it lends nothing, starts nothing, and keeps
     // what it had as a copy every row lists. Dee's lid is closed while it
-    // does, and opened once Bo's program for computers has taken its first
-    // step: that step is taken on the record as Bo's computer had it, Dee's
-    // keeping not yet in it, so it is the wait and never a start, by no
-    // clock. Bo's svrngs dials Dee's in the meantime, which waits for it
+    // does, and opened once Bo's svrngs has taken its first step for the
+    // stand-in: that step is taken on the record as Bo's computer had it,
+    // Dee's keeping not yet in it, so it is the wait and never a start, by
+    // no clock. Bo's svrngs dials Dee's in the meantime, which waits for it
     // (dial.rs `DIAL_WITHIN`), and hears from it once it is open.
     dee.lid(true);
-    let bo = scene.start("Bo", &[]).await;
-    let log = bos_scratch.join("keep.log");
+    let log = bo.log();
     let had = std::fs::read_to_string(&log).unwrap_or_default().len();
-    removed
-        .0
-        .push(keeps(&program, SCENE, &bo, &bos_scratch, card, Some(EVERY)));
+    bo.boots().await;
     let first = first_step(&log, had).await;
     dee.lid(false);
     assert!(
         first.contains("step=Wait"),
-        "Bo's program, back, waits to hear from Elm before it starts anything: {first}"
+        "Bo's svrngs, back, waits to hear from Elm before it starts anything: {first}"
     );
     let bos = give_at(&bo, &elm).await;
     steps(
@@ -323,8 +284,8 @@ async fn give_gone(engine: Engine) {
     )
     .await;
     lenders(&dee, &elm, &["Dee"]).await;
-    assert!(!runs(SCENE, "Bo"), "Bo's computer, back, runs nothing");
-    let on_dees = dee.lent_by(&elm, "Dee", "standin").await;
+    assert!(!runs(&bo), "Bo's computer, back, runs nothing");
+    let on_dees = dee.lent_by(&elm, "Dee", APP).await;
     let still = starts(&mut browsers, "dee", &on_dees).await;
     assert_eq!(
         still, dee_had,
@@ -351,6 +312,4 @@ async fn give_gone(engine: Engine) {
         "started from what Bo's had: {now:?}"
     );
     assert_eq!(now.len(), bo_had.len() + 1, "and one start more: {now:?}");
-
-    stop_cleanly(removed).await;
 }

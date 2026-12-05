@@ -1,168 +1,167 @@
 //! **Give, scene 1** (give-app-keep; svrn-docs rings/current/GIVE.md §3
-//! scene 1, §7a), with the stand-in card (apps/give/tests/standin): Cy and
-//! Bo share Elm. Cy brings Give to Elm, `give page Elm`, and runs Give's
-//! program for computers, `give keep`, beside svrngs. On Give's page, Cy
+//! scene 1, §7a), with the stand-in card ([`standin`]): Cy and Bo share
+//! Elm. Cy brings Give to Elm from the shelf on Cy's home page and puts
+//! the stand-in's card on Give's shelf, `svrngs card`. Each turns on Lend
+//! from this computer and says yes to Give's shelf. On Give's page, Cy
 //! presses **Start it for the group** on the stand-in's row, which then
-//! reads "kept by your computer"; Bo's reads "kept by Cy’s computer".
-//! Cy's computer starts the app and lends it, and Bo opens it through his
-//! own svrngs, its page showing the one start it has had.
+//! reads "kept by your computer"; Bo's reads "kept by Cy’s computer". Cy's
+//! computer starts the app and lends it, and Bo opens it through his own
+//! svrngs, its page showing the one start it has had.
 //!
-//! Give is an app on svrngs's surface (apps/give, which links no svrngs
-//! crate): the scene runs its program as a person would, with this
-//! build's svrngs on the PATH, and Give reaches svrngs only through its
-//! record API, `svrngs share` and the group's folder. The app is the
-//! stand-in, kept in rootless podman; where podman does not answer, the
-//! scene is never-ran with why. Its pod and volume are named
-//! `svrngs-test-*` and removed as the scene ends.
+//! Give is svrngs's own: an app on its shelf, whose apps each computer's
+//! node keeps (crates/svrngs-node/src/custody). Each person runs svrngs as
+//! a person's install runs it (people.rs `Scene::keeps_apps`): on Linux a
+//! computer of their own, its own systemd user manager and Podman; on a Mac
+//! svrngs beside the person's own launchd and Podman's machine, what it
+//! keeps named after labels of its own and removed as the scene ends.
+//! Where neither can be had, the scene is never-ran with why.
 //!
 //! The invariant it relies on: **an app is lent only by the computer the
 //! group's record names to keep it** (apps/give/fold, the one fold the page
-//! and the program both run), so every member reaches the one copy there
-//! is.
+//! and the node both run), so every member reaches the one copy there is.
 //!
 //! What it shares with Give's scenes 3 to 5 (give_move.rs, give_gone.rs)
-//! is here: Give built, brought and run beside a person's svrngs, its pods
-//! removed, and the steps pressed on its page.
+//! is here: the stand-in's card, Give brought and turned on, and the steps
+//! pressed on its page.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tokio::process::{Child, Command};
 
 use crate::harness::{repo, Engine};
 use crate::people::{Browsers, Person, Scene};
 
-/// What this scene's pods are named by (give.rs `prefix`).
-const SCENE: &str = "give";
+/// The stand-in's name on Give's shelf: its card's folder.
+pub(crate) const APP: &str = "standin";
 
-/// What the scene `scene` names the stand-in's pod and volume by on
-/// `who`'s computer. Every computer of every scene shares this host's
-/// podman, and the gate plays Give's scenes at once in one process, each
-/// with its own Bo: named by the person alone, scene 3's Bo and scene 4's
-/// ran one pod, and scene 4's Dee started from scene 3's state
-/// (ralph/next/give/ctl/log/sessions/give-app-scenes-1.await.log). Give
-/// takes a name of 40 bytes at most (apps/svrngs-keeper/src/runtime.rs
-/// `Name::new`), so `scene` is a word of four letters.
-pub(crate) fn prefix(scene: &str, who: &str) -> String {
+/// Where the gate image keeps its stand-in image's reference, digest and
+/// all (scripts/gate/Containerfile), which every computer's Podman there
+/// reads with no pull.
+const STANDIN_REF: &str = "/usr/lib/svrngs-gate/standin.ref";
+
+/// The stand-in's card for this host, in a folder of its name in the
+/// scene's place: in the gate, its stand-in image, as acceptance's cards
+/// pin it (acceptance/give.rs `card_text`), so no computer pulls; else
+/// apps/give/tests/standin's, busybox's.
+pub(crate) fn standin(scene: &Scene) -> PathBuf {
+    let dir = scene.scratch("cards").join(APP);
+    std::fs::create_dir_all(&dir).unwrap();
+    let card = repo().join("apps/give/tests/standin/compose.yaml");
+    let text = match std::fs::read_to_string(STANDIN_REF) {
+        Ok(image) => gate_card(image.trim()),
+        Err(_) => std::fs::read_to_string(card).unwrap(),
+    };
+    std::fs::write(dir.join("compose.yaml"), text).unwrap();
+    dir
+}
+
+/// The stand-in's card of the gate's `image`: `standin` its program, its
+/// state the volume `data`, a line in `starts` each start.
+fn gate_card(image: &str) -> String {
     format!(
-        "svrngs-test-{}-{scene}-{}-",
-        std::process::id(),
-        who.to_lowercase()
+        "services:
+  web:
+    image: {image}
+    command: [\"--port\", \"8080\", \"--dir\", \"/data\", \"--save\"]
+    volumes: [\"data:/data\"]
+    ports: [\"8080:8080\"]
+    healthcheck:
+      test: [\"CMD\", \"wget\", \"-q\", \"-O\", \"/dev/null\", \"http://127.0.0.1:8080/starts\"]
+      interval: 1s
+      retries: 10
+volumes:
+  data: {{}}
+x-svrngs:
+  title: Stand-in
+  about: A page that counts how often it has started.
+  door: {{ port: 8080, protocol: http }}
+  state: [data]
+"
     )
 }
 
-/// The stand-in card's folder.
-pub(crate) fn standin() -> PathBuf {
-    repo().join("apps/give/tests/standin")
+/// Why no app can be kept in `scene`, or none: each of its people's
+/// computers keeps a group's apps (people.rs `Scene::keeps_apps`), and
+/// Podman answers here.
+pub(crate) fn unkeeping(scene: &mut Scene) -> Option<String> {
+    scene.keeps_apps().err().or_else(no_podman)
 }
 
-/// Give's program, built from this commit, as `cargo build -p give` leaves
-/// it: where it is.
-pub(crate) async fn give_built() -> PathBuf {
-    let built = Command::new(env!("CARGO"))
-        .args(["build", "--quiet", "-p", "give"])
-        .current_dir(repo())
-        .status()
-        .await
-        .expect("cargo runs");
-    assert!(built.success(), "give builds");
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("../debug/give")
-}
-
-/// `give <args>` on `who`'s computer, beside the svrngs running there: the
-/// scene's svrngs first on the PATH (people.rs `program`), as an install
-/// leaves it. Its svrngs
-/// is named by `SVRNGS_DIR`, which give and svrngs's own command read
-/// first, and its `HOME` is this host's: podman finds its machine through
-/// the person's own home (on a Mac, `~/.config/containers`), and with a
-/// person's HOME of the scene's it answered "unable to connect to Podman
-/// socket" (target/scenes/give-chromium/cy-give/keep.log, 2026-10-26).
-pub(crate) fn run_give(
-    program: &Path,
-    scene: &str,
-    who: &Person,
-    scratch: &Path,
-    args: &[&str],
-) -> Command {
-    let svrngs = crate::people::program().0;
-    let svrngs = svrngs.parent().unwrap();
-    let path = format!(
-        "{}:{}",
-        svrngs.display(),
-        std::env::var("PATH").unwrap_or_default()
+/// `who` brings Give to `group` (its id `id`) from the shelf on their home
+/// page (carried.rs `bring`), and puts the card in `card` on Give's shelf
+/// there as its author does, `svrngs card <card> --group <group>`.
+pub(crate) async fn brings(scene: &Scene, who: &Person, id: &str, group: &str, card: &Path) {
+    who.folder(id).await;
+    who.on_home_page("/shelf", &json!([id, ["give"]])).await;
+    let card = card.to_str().unwrap();
+    let said = (scene.command(who, &["card", card, "--group", group], "")).await;
+    assert!(
+        said.contains(&format!("is on Give's shelf in {group}")),
+        "{} puts {card} on Give's shelf in {group}: {said}",
+        who.name
     );
-    let mut c = Command::new(program);
-    c.args(args)
-        .env_clear()
-        .env("HOME", std::env::var_os("HOME").unwrap_or_default())
-        .env("SVRNGS_DIR", who.home.join(".svrngs"))
-        .env("USER", who.name.to_lowercase())
-        .env("PATH", path)
-        .env("GIVE_DIR", scratch.join("give"))
-        .env("GIVE_TEST_PREFIX", prefix(scene, &who.name))
-        .env("RUST_LOG", "give=debug")
-        .kill_on_drop(true);
-    c
 }
 
-/// The scene's pods and volumes removed, on each of the computers it
-/// names, and each program stopped, however the scene ends.
-pub(crate) struct Removed(
-    pub Vec<Child>,
-    pub &'static str,
-    pub &'static [&'static str],
-);
-
-impl Drop for Removed {
-    fn drop(&mut self) {
-        for keeper in &mut self.0 {
-            let _ = keeper.start_kill();
+/// Give turned on on `who`'s computer, as its person turns it on
+/// (acceptance's computer.rs `lends_from_here`): Lend from this computer on
+/// their home page (can-02ce7fa3e4e7), then their yes to Give's shelf in
+/// `group` once their folder carries the card in `card` and they list Give
+/// as carried (can-e71d529ac3eb).
+pub(crate) async fn keeps(who: &Person, group: &str, card: &Path) {
+    who.on_home_page("/run/lending", &json!(true)).await;
+    let text = std::fs::read_to_string(card.join("compose.yaml")).unwrap();
+    let shelf = who.folder(group).await.join("apps/give/cards.json");
+    let carried = || {
+        let read = std::fs::read(&shelf).ok();
+        let read: Value = read
+            .and_then(|r| serde_json::from_slice(&r).ok())
+            .unwrap_or_default();
+        (read.as_array().into_iter().flatten()).any(|e| e["text"] == text.as_str())
+    };
+    let lists = || async {
+        let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
+        (lends["lent"].as_array().into_iter().flatten()).any(|l| l["kind"] == "give")
+    };
+    let mut ready = false;
+    for _ in 0..crate::people::tries(Duration::from_millis(500)) {
+        ready = carried() && lists().await;
+        if ready {
+            break;
         }
-        for who in self.2 {
-            remove(&format!("{}standin", prefix(self.1, who)));
-        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
+    assert!(
+        ready,
+        "{}'s folder carries the card on Give's shelf, and lists Give, within the hang guard; its log is {}",
+        who.name,
+        who.log().display()
+    );
+    who.on_home_page("/runs", &json!([group, "give"])).await;
 }
 
-/// The pod `pod` and its volumes, removed.
-pub(crate) fn remove(pod: &str) {
-    let podman = |args: &[&str]| std::process::Command::new("podman").args(args).output();
-    if podman(&["pod", "exists", pod]).is_ok_and(|o| o.status.success()) {
-        let _ = podman(&["pod", "stop", "--time", "0", pod]);
-        let _ = podman(&["pod", "rm", pod]);
-    }
-    for v in ["data", "data-snapshot"] {
-        let _ = podman(&["volume", "rm", "--force", &format!("{pod}-{v}")]);
-    }
-}
-
-/// `who` runs Give's program for computers, `give keep`, beside svrngs,
-/// copying what it keeps each `every` seconds where given (Give's
-/// `GIVE_TEST_EVERY`), else as often as a person's does. Its log is
-/// appended to, so a program run again keeps what it said before.
-pub(crate) fn keeps(
-    program: &Path,
-    scene: &str,
-    who: &Person,
-    scratch: &Path,
-    card: &str,
-    every: Option<u64>,
-) -> Child {
-    std::fs::create_dir_all(scratch).unwrap();
-    let log = (std::fs::OpenOptions::new().create(true).append(true))
-        .open(scratch.join("keep.log"))
-        .unwrap();
-    let mut run = run_give(program, scene, who, scratch, &["keep", "--card", card]);
-    if let Some(every) = every {
-        run.env("GIVE_TEST_EVERY", every.to_string());
-    }
-    run.stdin(Stdio::null())
-        .stdout(log.try_clone().unwrap())
-        .stderr(log)
-        .spawn()
-        .expect("give runs")
+/// Whether the stand-in runs on `who`'s computer now, as its person's
+/// Podman says: its program named as svrngs names it there (custody/run.rs
+/// `name`, `give-<app>` after the computer's labels), its containers by
+/// that name's label (keep/render.rs `LABEL`).
+pub(crate) fn runs(who: &Person) -> bool {
+    let label = format!("label=svrngs.keep={}give-{APP}", who.labels);
+    let filter = [
+        "ps",
+        "--quiet",
+        "--filter",
+        &label,
+        "--filter",
+        "status=running",
+    ];
+    let said = who.podman(&filter);
+    assert!(
+        said.status.success(),
+        "{}'s podman ps: {}",
+        who.name,
+        String::from_utf8_lossy(&said.stderr)
+    );
+    !String::from_utf8_lossy(&said.stdout).trim().is_empty()
 }
 
 /// The steps the run's driver presses on `who`'s one page (house_rules.rs
@@ -221,13 +220,13 @@ pub(crate) async fn give_at(who: &Person, group: &str) -> String {
 }
 
 scene!(
-    /// Planted, watched failing: the program lends what the record names
-    /// another computer for (apps/give/fold/src/plan.rs `plan`, its `k.keeper
-    /// == me` dropped), and Bo's computer, which keeps nothing, lends the
-    /// stand-in too.
+    /// Planted, to be watched failing on the node: a computer starts what
+    /// the record names another to keep (apps/give/fold/src/plan.rs `plan`,
+    /// its `k.keeper == me` dropped), and Bo's computer, which keeps
+    /// nothing, runs and lends the stand-in too.
     give
 );
-/// Why no app can be kept on this host, or none when podman answers.
+/// Why Podman can't run an app here, or none when it answers.
 pub(crate) fn no_podman() -> Option<String> {
     let ready = std::process::Command::new("podman")
         .args(["info", "--format", "{{.Host.Security.Rootless}}"])
@@ -244,61 +243,24 @@ pub(crate) fn no_podman() -> Option<String> {
     }
 }
 
-/// `who` brings Give to `group` (`give page <group>`), as its README says
-/// anyone does once.
-pub(crate) async fn brings(
-    program: &Path,
-    scene: &str,
-    who: &Person,
-    scratch: &Path,
-    group: &str,
-    card: &str,
-) {
-    std::fs::create_dir_all(scratch).unwrap();
-    let brought = run_give(
-        program,
-        scene,
-        who,
-        scratch,
-        &["page", group, "--card", card],
-    )
-    .output()
-    .await
-    .unwrap();
-    let said = String::from_utf8_lossy(&brought.stdout);
-    assert!(
-        brought.status.success() && said.contains(&format!("Give is in {group}")),
-        "{} brings Give to {group}: {said}{}",
-        who.name,
-        String::from_utf8_lossy(&brought.stderr)
-    );
-}
-
-/// Each program, asked to stop, stops cleanly, with a last copy of what
-/// it keeps; then the pods and volumes removed.
-pub(crate) async fn stop_cleanly(mut removed: Removed) {
-    for mut keeper in std::mem::take(&mut removed.0) {
-        let id = keeper.id().unwrap().to_string();
-        assert!(std::process::Command::new("kill")
-            .args(["-TERM", &id])
-            .status()
-            .unwrap()
-            .success());
-        let stopped = tokio::time::timeout(crate::timing::HANG_GUARD, keeper.wait()).await;
-        assert!(
-            stopped.is_ok_and(|s| s.is_ok_and(|s| s.success())),
-            "each program stops cleanly"
-        );
-    }
-    drop(removed);
+/// Elm made by `founder`, `member` joined by its link, Give brought by the
+/// founder with the stand-in's card on its shelf, and turned on on both
+/// computers: the two, and Elm's id.
+pub(crate) async fn elm(scene: &Scene, founder: &str, member: &str) -> (Person, Person, String) {
+    let (first, elm) = scene.founds(founder, "Elm").await;
+    let second = scene.joins(member, &first.invites(&elm).await, "Elm").await;
+    let card = standin(scene);
+    brings(scene, &first, &elm, "Elm", &card).await;
+    keeps(&first, &elm, &card).await;
+    keeps(&second, &elm, &card).await;
+    (first, second, elm)
 }
 
 async fn give(engine: Engine) {
-    let scene = Scene::new("give", engine).await;
-    if let Some(why) = no_podman() {
+    let mut scene = Scene::new("give", engine).await;
+    if let Some(why) = unkeeping(&mut scene) {
         return scene.never_ran(&why);
     }
-    let program = give_built().await;
     let mut browsers = Browsers::driven(
         "demo/runs/canon/2026-10-17-house/people.mjs",
         engine,
@@ -306,23 +268,9 @@ async fn give(engine: Engine) {
     )
     .await;
 
-    // Elm: Cy makes it; Bo joins by its link.
-    let (cy, elm) = scene.founds("Cy", "Elm").await;
-    let bo = scene.joins("Bo", &cy.invites(&elm).await, "Elm").await;
-    let card = standin();
-    let card = card.to_str().unwrap();
-
-    // Cy brings Give to Elm; Cy and Bo each run its program for computers.
-    let scratch = scene.scratch("cy-give");
-    brings(&program, SCENE, &cy, &scratch, "Elm", card).await;
-    let removed = Removed(
-        vec![
-            keeps(&program, SCENE, &cy, &scratch, card, None),
-            keeps(&program, SCENE, &bo, &scene.scratch("bo-give"), card, None),
-        ],
-        SCENE,
-        &["cy", "bo"],
-    );
+    // Elm: Cy makes it; Bo joins by its link. Cy brings Give to Elm, and
+    // each turns it on.
+    let (cy, bo, elm) = elm(&scene, "Cy", "Bo").await;
 
     // Cy starts the stand-in for the group, on Cy's computer's own Give.
     let at = give_at(&cy, &elm).await;
@@ -347,7 +295,7 @@ async fn give(engine: Engine) {
         json!([{ "goto": bos }, { "poll": bos, "re": "Stand-in · kept by Cy’s computer", "within": 60_000, "every": 2_000 }]),
     )
     .await;
-    let lent = bo.lent_by(&elm, "Cy", "standin").await;
+    let lent = bo.lent_by(&elm, "Cy", APP).await;
     let starts = format!("{}starts", lent.trim_end_matches('/').to_string() + "/");
     let done = steps(
         &mut browsers,
@@ -363,7 +311,7 @@ async fn give(engine: Engine) {
     // Only Cy's computer lends it: Bo's lists no stand-in of its own.
     let lends = bo.get(&format!("/v1/lends?namespace={elm}")).await;
     let lenders: Vec<_> = (lends["lent"].as_array().into_iter().flatten())
-        .filter(|l| l["name"] == "standin")
+        .filter(|l| l["name"] == APP)
         .map(|l| l["person"].clone())
         .collect();
     assert_eq!(
@@ -371,16 +319,8 @@ async fn give(engine: Engine) {
         [json!("Cy")],
         "one copy, lent by the computer that keeps it: {lends:#}"
     );
-    let bos_pod = format!("{}standin", prefix(SCENE, "Bo"));
-    let runs = std::process::Command::new("podman")
-        .args(["pod", "exists", &bos_pod])
-        .status()
-        .unwrap();
     assert!(
-        !runs.success(),
+        !runs(&bo),
         "Bo's computer, which keeps nothing, runs nothing"
     );
-
-    // Each program, asked to stop, stops cleanly: Cy's with a last copy.
-    stop_cleanly(removed).await;
 }

@@ -23,6 +23,16 @@ mod harness;
 mod drive;
 #[path = "../../../svrngs-node/tests/common/timing.rs"]
 mod timing;
+// A person's computer of their own, on Linux, where a scene's people keep
+// a group's apps (people.rs `Scene::keeps_apps`): acceptance's.
+#[cfg(target_os = "linux")]
+#[path = "../acceptance/linux.rs"]
+#[allow(dead_code)]
+mod linux;
+#[cfg(target_os = "linux")]
+#[path = "../acceptance/os.rs"]
+#[allow(dead_code)]
+mod os;
 // The one helper that proves a request as home/session-worker.js does,
 // for what a scene writes before a person's browser arrives (people.rs).
 #[path = "../../../svrngs-node/tests/common/mod.rs"]
