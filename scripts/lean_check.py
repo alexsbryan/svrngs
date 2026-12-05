@@ -1831,6 +1831,12 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # build.rs), and are counted as those are, not at all. Counted, the two
 # rungs would be about 40,026 and 9,612, each still under main's
 # (40,080 and 9,637).
+# Then Give's page and cards counted, by their place (SHIPS_WITH), as Give
+# is part of what svrngs ships and depends on (the operator, 2026-12-05):
+# 39,906 -> 39,980 (the cards' compose files, the page's markup and
+# styles) and JavaScript 9,149 -> 9,610 (index.js and vendor/call.mjs;
+# vendor/fold.js is built from the fold, GENERATED), each cap one past
+# and following the count from here.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1841,9 +1847,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 39907,
+    ".": 39981,
 
-    "js": 9150,
+    "js": 9611,
 
     "swift": 1,
 }
@@ -1870,6 +1876,11 @@ CODE = {".rs", ".ts", ".py", ".sh"}
 # file of scripts/ and apps/ that neither ships nor makes the release out of
 # the tree it builds (`--unshipped` lists them), so a build that reaches one
 # fails.
+# Give's page and cards: no package names them, yet svrngs ships them on its
+# shelf and keeps Give's apps by them (custody/cards.rs), so they count, by
+# their place (the operator, 2026-12-05: Give is part of what svrngs ships
+# and depends on).
+SHIPS_WITH = ("apps/give/page/", "apps/give/cards/")
 MAKES_RELEASE = ("scripts/release.sh", "scripts/build-web.sh", "scripts/build-release.sh", "scripts/arch-package.py")
 # What a shipped place holds besides CODE and JavaScript: markup, styles,
 # Windows's scripts, a container card, units and the Arch package's script.
@@ -1966,7 +1977,7 @@ def counted(base, kinds=CODE):
     """Each counted file under base, as (its path, its lines of code)."""
     scripts = release_scripts()
     places, bundled = shipped() or ((), set())
-    apps = tuple(p for p in places if p.startswith("apps/"))
+    apps = (*(p for p in places if p.startswith("apps/")), *SHIPS_WITH)
     for f in files(base):
         rel = f.relative_to(ROOT).as_posix()
         ships = rel in bundled or rel.startswith((*SHIPPED_PLACES, *apps))
@@ -1991,7 +2002,7 @@ def code_lines(base, kinds=CODE):
 def unshipped():
     """The files of scripts/ and apps/ that neither ship nor make the release."""
     scripts, (places, bundled) = release_scripts(), shipped()
-    apps = tuple(p for p in places if p.startswith("apps/"))
+    apps = (*(p for p in places if p.startswith("apps/")), *SHIPS_WITH)
     return sorted(rel for f in files(ROOT) if (rel := f.relative_to(ROOT).as_posix()).startswith(("scripts/", "apps/"))
                   and rel not in scripts and rel not in bundled and not rel.startswith(apps))
 
