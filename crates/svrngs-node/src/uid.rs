@@ -661,13 +661,15 @@ pub fn mine() -> Result<u32, &'static str> {
     let read = i32::try_from(std::process::id()).map_err(std::io::Error::other);
     let bsd = read.and_then(|pid| mac::kernel(mac::Ask::Bsd(pid)));
     let bsd = bsd.inspect_err(|e| tracing::debug!(target: "uid", error = %e, "uid: this process's own record can't be read"));
-    (bsd.ok().and_then(|b| record::uid(&b))).ok_or("this process's own account can't be read")
+    let uid = bsd.ok().and_then(|b| record::bsd(&b)).map(|(uid, _)| uid);
+    uid.ok_or("this process's own account can't be read")
 }
 
 /// A Mac's share port: this account's `raw` sockets on it by their
 /// generation counts in this boot, each with the processes holding it, and
-/// for a TCP connection the process holding its server end and its parents
-/// ([`mac::scan`], [`mac::up`]); a UDP port as [`datagrams`] reads it.
+/// for a TCP connection the process holding its server end that every other
+/// holding it descends from, and its parents ([`mac::scan`], [`mac::up`],
+/// [`one_program`]); a UDP port as [`datagrams`] reads it.
 #[cfg(target_os = "macos")]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let me = mine().map_err(Unread::Failed)?;
@@ -695,16 +697,37 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
         sockets: scan.on.iter().map(socket).collect(),
         unlisted: false,
     };
-    let taker = scan.took.first().filter(|_| scan.took.len() == 1);
-    let up = taker.map_or_else(Vec::new, |pid| mac::up(pid.unsigned_abs()));
-    let lineage: Vec<Process> = up.into_iter().map(|(pid, start, _)| (pid, start)).collect();
-    match (conn, lineage) {
+    let up = |pid: &i32| mac::up(pid.unsigned_abs());
+    let holders: Vec<_> = scan.took.iter().map(up).collect();
+    let took =
+        one_program(&holders).map(|up| up.iter().map(|&(pid, start, _)| (pid, start)).collect());
+    tracing::debug!(target: "uid", port, ?holders, ?took, "uid: each process holding the door's connection with its parents, and the one every other descends from, or none");
+    match (conn, took) {
         (None, _) => Ok((read, Took::Datagram)),
-        (Some(_), took) if !took.is_empty() => Ok((read, Took::Lineage(took))),
-        (Some(_), _) => Err(Unread::Failed(
+        (Some(_), Some(took)) => Ok((read, Took::Lineage(took))),
+        (Some(_), None) => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",
         )),
     }
+}
+
+/// Of the processes holding the door's connection, each read with its
+/// parents, holder first (`holders`), the one every other descends from,
+/// with its parents: what took the connection, as a lone holder is. A Mac
+/// has no `accept4`, so a connection is accepted and then made
+/// close-on-exec (mio 1.2.0 `src/sys/unix/tcp.rs:108-116`), and a program
+/// that starts another between the two, from any thread, hands it the
+/// connection for its life; a server that forks a handler holds it beside
+/// the handler until it closes its own. Each second holder is the
+/// program's own, as a process it started that takes a connection alone is
+/// ([`binding::check`] reads the taker's parents), and every holder
+/// descends from the one given, so each would be carried alone. None when
+/// none was read, one's parents can't be read, or none is an ancestor of
+/// every other: a process not of the program, handed it, is never carried.
+#[cfg(any(target_os = "macos", test))]
+fn one_program<P: PartialEq>(holders: &[Vec<P>]) -> Option<&Vec<P>> {
+    let under = |first| holders.iter().all(|h| h.contains(first));
+    holders.iter().find(|up| up.first().is_some_and(under))
 }
 
 /// [`mac::scan`]'s answer, or why the port can't be judged.
@@ -920,7 +943,9 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     let end = |r: &win::Row| r.local.port() == port && r.peer.is_some_and(|p| same(p, conn.local));
     let found = waited(|| Ok(rows(true)?.into_iter().find(end))).map_err(Unread::Failed)?;
     let found = found.ok_or(Unread::Failed("the connection's server end isn't listed"))?;
-    match up(found.pid) {
+    let took = up(found.pid);
+    tracing::debug!(target: "uid", ?found, ?took, "uid: the process holding the door's connection, with its parents, while each is this account's");
+    match took {
         took if !took.is_empty() => Ok((read, Took::Lineage(took))),
         _ => Err(Unread::Failed(
             "no single program of this account can be read taking the connection",
@@ -1048,26 +1073,15 @@ mod record {
     }
     const OPTIONS: usize = 188;
 
-    /// A `proc_bsdinfo`'s uid: none for a record of another length.
-    pub(super) fn uid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, UID)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s parent: none for a record of another length.
-    pub(super) fn ppid(bsd: &[u8]) -> Option<u32> {
-        (bsd.len() == BSD_LEN).then(|| word(bsd, PPID)).flatten()
-    }
-
-    /// The process's unique id: none for a record of another length.
-    pub(super) fn unique(bsd: &[u8]) -> Option<u64> {
-        (bsd.len() == BSD_LEN).then(|| long(bsd, UNIQUE)).flatten()
-    }
-
-    /// A `proc_bsdinfo`'s start, its `pbi_start_tvsec` and `pbi_start_tvusec`
-    /// as microseconds: none for a record of another length.
-    pub(super) fn start(bsd: &[u8]) -> Option<u64> {
-        let micros = |secs: u64, us: u64| secs.wrapping_mul(1_000_000).wrapping_add(us);
-        (bsd.len() == BSD_LEN).then(|| Some(micros(long(bsd, START)?, long(bsd, START + 8)?)))?
+    /// A `proc_bsdinfowithuniqid`'s uid, then the process's parent, its
+    /// start (its `pbi_start_tvsec` and `pbi_start_tvusec` as microseconds)
+    /// and its unique id: none for a record of another length.
+    pub(super) fn bsd(bsd: &[u8]) -> Option<(u32, (u32, u64, u64))> {
+        let bsd = Some(bsd).filter(|b| b.len() == BSD_LEN)?;
+        let (secs, us) = (long(bsd, START)?, long(bsd, START + 8)?);
+        let start = secs.wrapping_mul(1_000_000).wrapping_add(us);
+        let process = (word(bsd, PPID)?, start, long(bsd, UNIQUE)?);
+        Some((word(bsd, UID)?, process))
     }
     const START: usize = 120;
 
@@ -1381,12 +1395,7 @@ mod mac {
     /// Process `pid`'s parent, start and unique id, which no other process
     /// has while this computer runs, by its `proc_bsdinfowithuniqid`.
     pub(super) fn bsd(pid: i32) -> Option<(u32, u64, u64)> {
-        let bsd = kernel(Ask::Bsd(pid)).ok()?;
-        Some((
-            record::ppid(&bsd)?,
-            record::start(&bsd)?,
-            record::unique(&bsd)?,
-        ))
+        record::bsd(&kernel(Ask::Bsd(pid)).ok()?).map(|(_, process)| process)
     }
 }
 

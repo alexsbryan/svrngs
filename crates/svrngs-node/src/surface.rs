@@ -228,7 +228,7 @@ pub(crate) fn process(pid: Option<u32>, start: Option<u64>) -> Result<Option<Pid
 /// [`APPROVE_ROUTE`]: the lend `name`'s port read as a share reads it, and
 /// what answers there approved ([`crate::share::approve`]), only as its
 /// lender was shown it, with the process shown, and, asked to `keep`, only
-/// with the grant that keeps it to its job ([`crate::share::kept`]); nothing
+/// with the grant that keeps it to its job ([`crate::share::granted`]); nothing
 /// else of it changed. What answers, as its lender is shown it; or why not,
 /// in their words, nothing approved.
 async fn approve(
@@ -253,10 +253,11 @@ async fn approve(
     let read = (at.host.transport).answering(lend.raw(), port.get(), pid.map(|p| p.pid));
     let approving = crate::share::approve((port, lend.raw()), read.await, pid, Some(&asked.token));
     let (approved, answers) = approving.map_err(refused)?;
-    let keep = crate::share::kept(&lend, (&approved, &answers), false);
-    if asked.keep && keep.is_none() {
-        return Err(refused(crate::share::ShareRefusal::NotKept(name)));
-    }
+    let keeping = match asked.keep {
+        true => crate::share::Keeping::Kept(None),
+        false => crate::share::Keeping::Shown { ask: false },
+    };
+    let keep = crate::share::granted(&lend, (&approved, &answers), keeping).map_err(refused)?;
     crate::share::reapproved(dir, &name, (approved, keep)).map_err(refused)?;
     Ok(Json(serde_json::json!({ "name": name, "answers": answers })).into_response())
 }

@@ -92,7 +92,7 @@ fn the_stand_in_keeps_its_state_across_a_restore() {
     let first = get(at, "/starts");
     assert_eq!(first.lines().count(), 1, "{first}");
 
-    let snapshot = app.snapshot(&dir).unwrap();
+    let snapshot = app.snapshot_at(&dir, give::runtime::stamp).unwrap();
     assert!(snapshot.dir.join("data.tar").is_file());
     let named = std::fs::read_to_string(snapshot.dir.join("card")).unwrap();
     assert_eq!(named, card.version, "the snapshot names the card version that wrote it");

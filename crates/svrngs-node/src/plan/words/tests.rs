@@ -2,28 +2,15 @@
 use super::*;
 
 /// A Run kept says so and when it comes back, the keeper's words (the
-/// command ends the line itself); one refused says the keeper's why and nothing else. Planted,
-/// watched failing: `back` left out of the line.
+/// command ends the line itself); what the keeper answers, and one refused,
+/// is read in run.rs (run/tests.rs). Planted, watched failing: `back` left
+/// out of the line.
 #[test]
-fn a_run_says_it_runs_and_when_it_comes_back_or_why_not() {
-    let verified =
-        r#"{"kind":"verified","unit":"coder.service","port":8101,"back":"when you log in"}"#;
-    let page = started(
-        "coder",
-        RunView::Page,
-        serde_json::from_str(verified).unwrap(),
-    );
+fn a_run_says_it_runs_and_when_it_comes_back() {
     assert_eq!(
-        page.unwrap(),
+        started("coder", "when you log in"),
         "svrngs runs coder now. It comes back when you log in."
     );
-    let refused = r#"{"kind":"refused","why":"Port 8101 is in use by python3."}"#;
-    let said = started(
-        "coder",
-        RunView::Page,
-        serde_json::from_str(refused).unwrap(),
-    );
-    assert_eq!(said.unwrap_err(), "Port 8101 is in use by python3.");
 }
 
 /// A program svrngs runs is one row of the page's What you lend,

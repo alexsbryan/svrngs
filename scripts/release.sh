@@ -122,7 +122,11 @@ build() {
   # A release is built only from what the size budget counts as shipping or
   # making it: each other file of scripts/ and apps/ leaves the tree first
   # (lean_check.py --unshipped), so a build that reaches one fails. They come
-  # back as this ends.
+  # back as this ends. lean_check.py reads what ships from cargo's check of
+  # it, whose build scripts take cr-sqlite's source and crates, so they are
+  # here first, as build-release.sh fetches them.
+  git submodule update --init --quiet && cargo fetch --quiet --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml \
+    || stop "cr-sqlite's source or its crates did not fetch into $WORK, so nothing was built. Check the network, then scripts/release.sh build again"
   local unshipped
   unshipped="$(python3 -I scripts/lean_check.py --unshipped)" \
     || stop "${COMMIT:0:8}'s scripts/lean_check.py did not say which files of scripts/ and apps/ the release leaves out, so nothing was built"

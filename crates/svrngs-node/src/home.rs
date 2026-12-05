@@ -186,11 +186,7 @@ pub(crate) fn router(at: Asking, rail: crate::rail::RailApi, direct: PathBuf) ->
     .route("/group", get(namesakes).post(found))
     .route("/join", get(asked).post(join))
     .with_state(at.clone())
-    .merge(
-        Router::new()
-            .route("/v1/rail/people", get(crate::rail::people))
-            .with_state(rail),
-    )
+    .route("/v1/rail/people", get(crate::rail::people).with_state(rail))
     .merge(crate::surface::router(at.clone()))
     .merge(crate::removal::router(at.clone()))
     .merge(crate::room::route::router(at.clone()))
@@ -380,13 +376,12 @@ async fn update_apply(State(at): State<Asking>) -> Response {
         Ok(crate::update::Outcome::Current) => update_state("current"),
         Ok(crate::update::Outcome::Packaged(_)) => update_state("packaged"),
         Ok(crate::update::Outcome::Updated) => {
-            let answer = update_state("updated");
             tokio::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 tracing::info!(target: "home", "home: the new svrngs is in place, so this one stops for it to start");
                 std::process::exit(crate::update::REPLACED);
             });
-            answer
+            update_state("updated")
         }
         Err(e) => {
             tracing::debug!(target: "home", error = %e, judged = e.judged(), "home: an update was refused");
@@ -466,10 +461,8 @@ enum LendChange {
 /// lends that sign people in with svrngs: their secret is never in this
 /// answer (SIGN_IN_WITH_SVRNGS §5, "Turning it on").
 async fn lent(State(at): State<Asking>) -> Response {
-    let (lent, all) = match (
-        crate::door::offered(&at.door, true).await,
-        lend::all(&at.door.data_dir),
-    ) {
+    let lent = crate::door::offered(&at.door, true).await;
+    let (lent, all) = match (lent, lend::all(&at.door.data_dir)) {
         (Ok(lent), Ok(all)) => (lent, all),
         (Err(refused), _) => return refused,
         (_, Err(e)) => return unread("it cannot read what you lend already", &e),
@@ -863,7 +856,8 @@ async fn run_one(
     let args = ["--port", &port, "--folder", folder, "--command", command];
     let args = args.into_iter().chain(ask.boot.then_some("--at-boot"));
     let name = ask.name.as_str();
-    run_reply(run::native(&at.door.data_dir, name, plan::RunView::Page, args).await)
+    let ran = run::native(&at.door.data_dir, name, plan::RunView::Page, args).await;
+    run_reply(ran.map(|(said, _)| said))
 }
 
 async fn run_action(Json((name, action)): Json<(LendName, Action)>) -> Result<Json<()>, Response> {
