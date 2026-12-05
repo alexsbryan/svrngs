@@ -2393,7 +2393,9 @@ assume no screen, a TV one device among others.
    again, which writes it over.
    Anyone on that network reaches the lends on as this person, which the
    page says beside its button and the command when it turns one on; a
-   request from off the network is refused. `/v1/room` answers each lend
+   request from off the network is refused, and so is one not addressed to
+   the room by the address it says to type, `<address>:<port>` itself: a
+   name could be pointed at it by whoever answers for that name. `/v1/room` answers each lend
    on, where it is served or why not, in the one wording the page and the
    command show.
 4. *Measured, then told.* What an app's own client for a screen needs

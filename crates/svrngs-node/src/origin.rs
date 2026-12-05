@@ -78,8 +78,9 @@ pub(crate) enum Unconsented {
     /// A page's read by the capability in its address: reach as that app,
     /// never a yes to sign the read lend's reply.
     Capability,
-    /// The room door (`crate::room`): it checks only that the caller's
-    /// address is on this computer's network, which proves no person.
+    /// The room door (`crate::room`): it checks only that the caller is on
+    /// this computer's network and asks for the room's own address, which
+    /// prove no person.
     NetworkOnly,
     /// A program Play lets in at a lend's address (`crate::play::shown`):
     /// it reaches the lend as the person, and Play grants no yes to write.
