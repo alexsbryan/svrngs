@@ -21,7 +21,6 @@ pub(crate) async fn copies_again(at: &crate::computer::Computer, id: &str, key: 
 /// stand-in still runs there, is copied to the group again, and Bo opens
 /// it with every start it had (one more, at most, for a restart).
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: Give's program started again stops the app and starts it on a new port, and svrngs refuses that share, \"standin is already shared from port …: add --replace\", so Give stops the app and tries again every 60 s for good (apps/give/src/keep.rs:633-657, crates/svrngs-node/src/share.rs:305)"]
 async fn g_crash_02_give_restarted_runs_the_app_on_lent() {
     let world = World::new("g_crash_02");
     let Some(elm) = elm(&world).await else {
@@ -50,7 +49,6 @@ async fn g_crash_02_give_restarted_runs_the_app_on_lent() {
 /// its person logged in, the stand-in runs there from its own state, is
 /// copied to the group again, and Bo opens it.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: after the power cut Give starts the app on a new port, and svrngs, which keeps a lend across its restart, refuses that share, \"standin is already shared from port …: add --replace\", so Give stops the app and tries again every 60 s for good (apps/give/src/keep.rs:633-657, crates/svrngs-node/src/share.rs:305)"]
 async fn g_crash_03_a_computer_back_from_a_power_cut_runs_the_app_lent() {
     let world = World::new("g_crash_03");
     let Some(mut elm) = elm(&world).await else {

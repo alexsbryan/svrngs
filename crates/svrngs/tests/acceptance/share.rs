@@ -92,7 +92,6 @@ async fn sh_04_svrngs_keep_with_no_lend_says_lend_it_first() {
 /// given app's lend, which Give runs, offers none on its keeper's home
 /// page.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: a lend Give made is held as the run that shared it, with no grant, so the home page offers Keep it running for it (crates/svrngs-node/src/home.rs:523-526, plan::shared_while): Cy's /lent says \"sharing\":{\"standin\":<pid>}"]
 async fn sh_12_keep_it_running_is_not_offered_for_a_given_app() {
     let world = World::new("sh_12");
     let Some(elm) = elm(&world).await else {

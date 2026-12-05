@@ -19,8 +19,11 @@ use serde_json::{json, Value};
 
 use crate::computer::{until, Computer, Give, Release, World};
 
-/// Which Give the scenarios run against: today's program beside svrngs.
-pub(crate) const GIVE: Give = Give::Today;
+/// Which Give the scenarios run against: svrngs's own, its node keeping
+/// what a group gives it (crates/svrngs-node/src/custody); a release's
+/// computer runs that release's program until it is updated
+/// (computer.rs `give_of`).
+pub(crate) const GIVE: Give = Give::Node;
 
 /// The app's name on Give's shelf: its card's folder (give's `Shelf`).
 pub(crate) const APP: &str = "standin";
@@ -110,86 +113,35 @@ pub(crate) struct Elm {
 /// turned on on each computer `on` names; or none, the scenario said
 /// never-ran or could-not-judge.
 pub(crate) async fn elm_with(world: &World, on: &[&str], text: Option<String>) -> Option<Elm> {
-    elm_seamed(world, on, text, &[]).await
+    elm_of(world, on, text, &[], None).await
 }
 
-/// A seam a scenario asks of the Give on one computer, before it is
-/// turned on there (computer.rs `give_clock`, `give_faults`).
-pub(crate) enum Seam {
-    /// Its realtime clock, read this many seconds from the wall's, and
-    /// moved by the scenario.
-    Clock(i64),
-    /// The podman and svrngs it runs, failing what the scenario plants.
-    Faults,
-}
-
-/// [`elm_with`], each of `seams` asked of the computer it names first.
-pub(crate) async fn elm_seamed(
-    world: &World,
-    on: &[&str],
-    text: Option<String>,
-    seams: &[(&str, Seam)],
-) -> Option<Elm> {
-    elm_of(world, on, text, seams, None).await
-}
-
-/// [`elm_seamed`], both computers running `release`'s svrngs and Give
-/// where one is named ([`World::computer_of`]).
+/// [`elm_with`], both computers running `release`'s svrngs and Give
+/// where one is named ([`World::computer_of`]), and the podman each of
+/// `held` names runs through what the scenario holds, asked of it before
+/// Give is turned on there (computer.rs `give_faults`).
 pub(crate) async fn elm_of(
     world: &World,
     on: &[&str],
     text: Option<String>,
-    seams: &[(&str, Seam)],
+    held: &[&str],
     release: Option<&Release>,
 ) -> Option<Elm> {
     let image = can_give(world)?;
-    let (cy, bo, id) = members_of(world, release).await?;
+    let (mut cy, mut bo, id) = members_of(world, release).await?;
     let text = text.unwrap_or_else(|| card_text(&image, &[], (1, 10)));
     let card = card_at(&cy, APP, &text);
     card_at(&bo, APP, &text);
     cy.give_brought("elm", &[&card], GIVE).await;
+    for who in held {
+        let at = if *who == "cy" { &mut cy } else { &mut bo };
+        at.give_faults();
+    }
     let at = |who: &str| if who == "cy" { &cy } else { &bo };
-    for (who, seam) in seams {
-        match seam {
-            Seam::Clock(offset) => clocked(world, at(who), *offset)?,
-            Seam::Faults => at(who).give_faults(),
-        }
-    }
     for who in on {
-        at(who).give_on(&[&card_of(at(who))], GIVE);
-    }
-    for (who, _) in seams.iter().filter(|(_, s)| matches!(s, Seam::Clock(_))) {
-        clock_taken(world, at(who)).await?;
+        at(who).give_on(&[&card_of(at(who))], GIVE).await;
     }
     Some(Elm { cy, bo, id, image })
-}
-
-/// `at`'s Give clock set `offset` seconds from the wall's, to be moved by
-/// the scenario; or none, the scenario `world` said never-ran.
-pub(crate) fn clocked(world: &World, at: &Computer, offset: i64) -> Option<()> {
-    match at.give_clock(offset) {
-        Ok(()) => Some(()),
-        Err(crate::computer::Unready::NeverRan(why)) => {
-            crate::unjudged::never_ran(&format!("{}: {why}", world.name()));
-            None
-        }
-        Err(crate::computer::Unready::CouldNotJudge(why)) => {
-            crate::unjudged::unjudged(&format!("{}: {why}", world.name()));
-            None
-        }
-    }
-}
-
-/// Once `at`'s Give runs reading the clock the scenario moves; or none,
-/// the scenario `world` said never-ran with why.
-pub(crate) async fn clock_taken(world: &World, at: &Computer) -> Option<()> {
-    match at.give_clock_taken().await {
-        Ok(()) => Some(()),
-        Err(why) => {
-            crate::unjudged::never_ran(&format!("{}: {why}", world.name()));
-            None
-        }
-    }
 }
 
 /// The stand-in `at` runs of `image` crashed, as an app ends on a fault of

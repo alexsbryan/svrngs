@@ -83,17 +83,6 @@ pub trait Os: Send + Sync {
     /// on Linux, no cpu or memory controller handed to its manager.
     fn cannot_bound(&self) -> Option<String>;
 
-    /// How a job runs `program` so that it, and nothing it runs, reads its
-    /// realtime clock moved by the offset `file` holds (`+61`, `-3600`, in
-    /// seconds), its monotonic clock untouched, as a laptop's suspend
-    /// moves only the first: on Linux, libfaketime. Or why this computer
-    /// can't.
-    fn clock_from(&self, file: &Path, program: &Path) -> Result<Clocked, Unready>;
-
-    /// Once the process `pid` reads its clock as [`Os::clock_from`] moves
-    /// it, and hands that clock to nothing it runs; else why not.
-    fn clock_moves(&self, pid: u32) -> Result<(), String>;
-
     /// The job `name` told `what`, as the person's own tool tells it
     /// (`systemctl --user`; `launchctl`): once it has, or why not.
     fn tell(&self, name: &str, what: Tell) -> Result<(), String>;
@@ -256,26 +245,16 @@ pub struct Computer {
     /// Whether svrngs here is a release's, not this build's, until
     /// [`Computer::updated`].
     release: bool,
-    /// What [`Computer::give_on`] keeps Give with beyond what an install
-    /// gives it: a scenario's seams, [`Computer::give_clock`] and
-    /// [`Computer::give_faults`].
+    /// What [`Computer::give_on`] keeps a release's Give with beyond what
+    /// its install gives it: a scenario's seam, [`Computer::give_faults`].
     seams: std::sync::Mutex<Seams>,
 }
 
-/// A scenario's seams into the Give a computer keeps: its realtime clock's
-/// offset from the wall's, in seconds, and how Give runs to read it; the
-/// folder of the programs it runs through, faults planted there.
+/// A scenario's seam into the Give a release's computer keeps: the folder
+/// of the programs it runs through, holds planted there.
 #[derive(Default)]
 struct Seams {
-    clock: Option<(i64, Clocked)>,
     faults: Option<PathBuf>,
-}
-
-/// How a job runs its program on a clock a file moves ([`Os::clock_from`]):
-/// what runs it, before its own command, and what its environment adds.
-pub struct Clocked {
-    pub before: Vec<String>,
-    pub env: Vec<(String, String)>,
 }
 
 /// Where a computer's seams keep their files, in its home.
@@ -921,18 +900,13 @@ impl Computer {
     /// `keep`: started again on failure, waited for as it stops), copying
     /// every [`GIVE_EVERY`] seconds; after the rewrite, svrngs keeps what
     /// the group gives itself, and this starts nothing.
-    pub fn give_on(&self, cards: &[&Path], impl_: Give) {
-        if let Give::Node = impl_ {
-            return;
+    pub async fn give_on(&self, cards: &[&Path], impl_: Give) {
+        if let Give::Node = self.give_of(impl_) {
+            return self.lends_from_here(cards).await;
         }
         let give = self.give_program();
         let seams = self.seams.lock().unwrap();
-        let mut run: Vec<String> = seams
-            .clock
-            .iter()
-            .flat_map(|(_, c)| c.before.clone())
-            .collect();
-        run.extend([give.display().to_string(), "keep".into()]);
+        let mut run = vec![give.display().to_string(), "keep".into()];
         for card in cards {
             run.extend(["--card".into(), card.display().to_string()]);
         }
@@ -942,12 +916,12 @@ impl Computer {
         // directory", the second run of g_start_01).
         let path = self.os.env().into_iter().find(|(k, _)| k == "PATH");
         let mut path = path.map(|(_, v)| v).unwrap_or_default();
-        // The scenario's seams, where it asked for them: the folder of the
-        // programs Give runs through first on its PATH, and its clock.
+        // The scenario's seam, where it asked for it: the folder of the
+        // programs Give runs through first on its PATH.
         if let Some(faults) = &seams.faults {
             path = format!("{}:{path}", faults.join("bin").display());
         }
-        let mut env = vec![
+        let env = vec![
             (
                 "SVRNGS_DIR",
                 self.home.join(".svrngs").display().to_string(),
@@ -956,58 +930,75 @@ impl Computer {
             ("GIVE_TEST_EVERY", GIVE_EVERY.to_string()),
             ("RUST_LOG", "give=debug".to_string()),
         ];
-        let clock = seams.clock.iter().flat_map(|(_, c)| &c.env);
-        env.extend(clock.map(|(k, v)| (k.as_str(), v.clone())));
         self.os
             .keeps("give", &run, &env, &self.home.join("give.log"))
             .unwrap_or_else(|why| panic!("Give on {}: {why}", self.name));
     }
 
-    /// Give's realtime clock here read `offset` seconds from the wall's,
-    /// then moved only as the scenario moves it ([`Computer::give_clock_moved`]),
-    /// by an event and never a wait (can-831cdf60283f): Give's own minute,
-    /// its RETRY and EARLY, has no setting (apps/give/src/keep.rs). Only
-    /// Give's process, only its realtime clock, as a laptop's suspend
-    /// moves it; svrngs, podman and the app keep the wall's. Asked before
-    /// [`Computer::give_on`]; or why it can't be here, the scenario then
-    /// never-ran.
-    pub fn give_clock(&self, offset: i64) -> Result<(), Unready> {
-        let file = self.home.join(SEAMS).join("give-clock");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let clocked = self.os.clock_from(&file, &self.give_program())?;
-        clock_written(&file, offset);
-        self.seams.lock().unwrap().clock = Some((offset, clocked));
-        Ok(())
+    /// Which Give runs here: a release's svrngs runs its own program
+    /// beside it, whatever a scenario asks, until [`Computer::updated`].
+    fn give_of(&self, asked: Give) -> Give {
+        match self.release {
+            true => Give::Today,
+            false => asked,
+        }
     }
 
-    /// Give's realtime clock here moved on by `by` seconds, at once, as a
-    /// laptop's clock jumps when it wakes; Give reads it at its next look.
-    pub fn give_clock_moved(&self, by: i64) {
-        let mut seams = self.seams.lock().unwrap();
-        let (offset, _) = (seams.clock.as_mut())
-            .unwrap_or_else(|| panic!("{}'s Give clock was not asked for first", self.name));
-        *offset += by;
-        clock_written(&self.home.join(SEAMS).join("give-clock"), *offset);
+    /// Lend from this computer turned on by its person on their home page
+    /// (can-02ce7fa3e4e7), and their yes said to Give's shelf in each of
+    /// their groups once it carries each of `cards` as their folder has it
+    /// (can-e71d529ac3eb): what keeping a group's apps here asks of them.
+    async fn lends_from_here(&self, cards: &[&Path]) {
+        let (status, said) = self
+            .home_page("POST", "/run/lending", Some(json!(true)))
+            .await;
+        assert_eq!(
+            status, 200,
+            "{} lends from this computer: {said}",
+            self.name
+        );
+        let texts: Vec<String> = (cards.iter())
+            .map(|c| std::fs::read_to_string(c.join("compose.yaml")).unwrap())
+            .collect();
+        let groups = self.record("/v1/groups").await;
+        let mine = (groups["groups"].as_array().into_iter().flatten())
+            .filter(|g| g["person"].is_string())
+            .filter_map(|g| g["id"].as_str().map(String::from));
+        for id in mine.collect::<Vec<_>>() {
+            let shelf = self.folder(&id).await.join("apps/give/cards.json");
+            let what = format!("Give's shelf on {} carries its cards", self.name);
+            until(&what, || async {
+                let has: Value = serde_json::from_slice(&std::fs::read(&shelf).ok()?).ok()?;
+                let has = |text: &String| {
+                    (has.as_array().into_iter().flatten()).any(|e| e["text"] == text.as_str())
+                };
+                texts.iter().all(has).then_some(())
+            })
+            .await;
+            // Its yes names Give's files as the record has them placed,
+            // so it is said once this computer lists Give as carried.
+            let what = format!("{} lists Give as carried", self.name);
+            until(&what, || async {
+                let lends = self.record(&format!("/v1/lends?namespace={id}")).await;
+                let lent = lends["lent"].as_array()?;
+                lent.iter().any(|l| l["kind"] == "give").then_some(())
+            })
+            .await;
+            let (status, said) = self
+                .home_page("POST", "/runs", Some(json!([id, "give"])))
+                .await;
+            assert_eq!(status, 200, "{}'s yes to Give's shelf: {said}", self.name);
+        }
     }
 
-    /// Once Give runs here reading its clock as [`Computer::give_clock`]
-    /// sets it; else why not, since a scenario moving a clock Give does
-    /// not read would judge nothing.
-    pub async fn give_clock_taken(&self) -> Result<(), String> {
-        let what = format!("Give runs on {}", self.name);
-        let pid = until(&what, || async { self.os.job("give.service").pid }).await;
-        (self.os.clock_moves(pid))
-            .map_err(|why| format!("Give on {} (pid {pid}): {why}", self.name))
-    }
-
-    /// `podman` and `svrngs`, as Give runs them here, each a program in
-    /// the folder put first on Give's PATH that runs the real one, but for
-    /// a fault the scenario plants ([`Computer::fault`]): the smallest
-    /// seam at the OS's own boundary, since Give runs both by name
-    /// (svrngs-keeper's podman.rs `Podman::default`, give's lend.rs
-    /// `Svrngs::default`). Only Give's: the person's own tools, svrngs
-    /// included, run the real ones. Asked before [`Computer::give_on`].
-    pub fn give_faults(&self) {
+    /// `podman` as a release's Give runs it here, a program in the folder
+    /// put first on Give's PATH that runs the real one, but for a command
+    /// the scenario holds ([`Computer::hold`]): the smallest seam at the
+    /// OS's own boundary, since that Give runs podman by name
+    /// (svrngs-keeper's podman.rs `Podman::default`). Only Give's: the
+    /// person's own tools, svrngs included, run the real one. Asked before
+    /// [`Computer::give_on`].
+    pub fn give_faults(&mut self) {
         let faults = self.home.join(SEAMS).join("faults");
         std::fs::create_dir_all(faults.join("bin")).unwrap();
         let podman = (self.os.env().into_iter())
@@ -1018,44 +1009,28 @@ impl Computer {
                     .find(|p| p.is_file())
             })
             .expect("podman on this computer's PATH");
-        // As each fails: podman's own exit for its errors; svrngs's for a
-        // command it could not judge (refusal.rs `exit_code`), never 1,
-        // which Give reads as nothing lent by that name (keep.rs `halt`).
-        for (name, real, code) in [
-            ("podman", podman.as_path(), 125),
-            ("svrngs", &self.program, 3),
-        ] {
-            let fault = faults.join(name);
-            let hold = faults.join(format!("{name}.hold"));
-            let script = format!(
-                "#!/bin/sh\n# {name} as Give runs it here, failing or holding a command a scenario plants (acceptance computer.rs `fault`, `hold`):\n# while {fault} names its leading words, it fails, saying so, and runs not;\n# while {hold} names them, it waits, saying so in {hold}ing, then runs.\nif [ -s '{fault}' ]; then\n  words=$(head -n 1 '{fault}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) echo \"Error: $words: a fault the scenario planted\" >&2; exit {code} ;;\n  esac\nfi\nif [ -s '{hold}' ]; then\n  words=$(head -n 1 '{hold}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) : >'{hold}ing'; while [ -e '{hold}' ]; do sleep 0.2; done ;;\n  esac\nfi\nexec '{real}' \"$@\"\n",
-                fault = fault.display(),
-                hold = hold.display(),
-                real = real.display(),
-            );
-            let at = faults.join("bin").join(name);
-            std::fs::write(&at, script).unwrap();
-            set_mode(&at, 0o755);
-        }
+        let hold = faults.join("podman.hold");
+        let script = format!(
+            "#!/bin/sh\n# podman as Give runs it here, holding a command a scenario plants (acceptance computer.rs `hold`):\n# while {hold} names its leading words, it waits, saying so in {hold}ing, then runs.\nif [ -s '{hold}' ]; then\n  words=$(head -n 1 '{hold}')\n  case \"$*\" in\n    \"$words\" | \"$words \"*) : >'{hold}ing'; while [ -e '{hold}' ]; do sleep 0.2; done ;;\n  esac\nfi\nexec '{real}' \"$@\"\n",
+            hold = hold.display(),
+            real = podman.display(),
+        );
+        let at = faults.join("bin").join("podman");
+        std::fs::write(&at, script).unwrap();
+        set_mode(&at, 0o755);
         self.seams.lock().unwrap().faults = Some(faults);
     }
 
-    /// `program` (`podman`, `svrngs`), as Give runs it here, failing each
-    /// command that begins with `words` from now on; with none, the fault
-    /// cleared. Seen by Give's next call.
-    pub fn fault(&self, program: &str, words: Option<&str>) {
-        let faults = self.faults();
-        let at = faults.join(program);
-        match words {
-            Some(words) => {
-                let next = faults.join(format!(".{program}"));
-                std::fs::write(&next, format!("{words}\n")).unwrap();
-                std::fs::rename(&next, &at).unwrap();
-            }
-            None => {
-                let _ = std::fs::remove_file(&at);
-            }
-        }
+    /// The folder `dir` here refused to every write of this computer's
+    /// svrngs, as a full or read-only disk refuses it, or, `refused` false,
+    /// written to again: the fault a step of the node's meets where it
+    /// writes. svrngs runs as the scenario's own user, never root, so the
+    /// folder's mode binds it.
+    pub fn unwritable(&self, dir: &Path, refused: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if refused { 0o555 } else { 0o755 };
+        let set = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode));
+        set.unwrap_or_else(|e| panic!("{}: {} made mode {mode:o}: {e}", self.name, dir.display()));
     }
 
     /// `program` as Give runs it here, holding each command that begins
@@ -1092,9 +1067,21 @@ impl Computer {
 
     /// The lines of what Give said here (its words to its person, and its
     /// traces) holding `text`: a person reads them in their journal.
+    /// On the node, its words to its person alone: custody's lines at info
+    /// and warn in svrngs's log, never its debug traces, which may hold the
+    /// same words.
     pub fn give_said(&self, text: &str) -> usize {
-        let log = std::fs::read_to_string(self.home.join("give.log")).unwrap_or_default();
-        log.lines().filter(|l| l.contains(text)).count()
+        let read = |log: &str| std::fs::read_to_string(self.home.join(log)).unwrap_or_default();
+        match self.give_of(crate::give::GIVE) {
+            Give::Today => read("give.log")
+                .lines()
+                .filter(|l| l.contains(text))
+                .count(),
+            Give::Node => (read("svrngs.log").lines())
+                .filter(|l| l.contains(" custody: ") && !l.contains("DEBUG"))
+                .filter(|l| l.contains(text))
+                .count(),
+        }
     }
 
     /// Give brought to the group `name` from here, with `card` on its
@@ -1102,8 +1089,8 @@ impl Computer {
     /// page <group> --card <card>`, as Give's README says anyone does once;
     /// after the rewrite, whatever brings Give's page to a group.
     pub async fn give_brought(&self, name: &str, cards: &[&Path], impl_: Give) {
-        if let Give::Node = impl_ {
-            return;
+        if let Give::Node = self.give_of(impl_) {
+            return self.shelves_give(name, cards).await;
         }
         let mut run = tokio::process::Command::new(self.give_program());
         run.args(["page", name]);
@@ -1127,18 +1114,34 @@ impl Computer {
         );
     }
 
+    /// Give brought to the group `name` from the shelf on this computer's
+    /// home page, as its person brings it (carried.rs `bring`), and each of
+    /// `cards` put on Give's shelf in the group's folder, as an author puts
+    /// one there, its entry the node's own (custody/cards.rs `entry`).
+    async fn shelves_give(&self, name: &str, cards: &[&Path]) {
+        let id = self.group(name).await;
+        let (status, said) = self
+            .home_page("POST", "/shelf", Some(json!([id, ["give"]])))
+            .await;
+        assert_eq!(status, 200, "{} brings Give to {name}: {said}", self.name);
+        let at = self.folder(&id).await.join("apps/give/cards.json");
+        let mut shelf: Vec<Value> = serde_json::from_slice(&std::fs::read(&at).unwrap()).unwrap();
+        for card in cards {
+            let kind = card.file_name().unwrap().to_string_lossy().to_lowercase();
+            let text = std::fs::read_to_string(card.join("compose.yaml")).unwrap();
+            let entry = svrngs_node::custody::cards::entry(&kind, &text).unwrap();
+            shelf.retain(|e| e["kind"] != kind.as_str());
+            shelf.push(entry);
+        }
+        std::fs::write(&at, serde_json::to_string_pretty(&shelf).unwrap()).unwrap();
+    }
+
     /// Give's controller here killed, `kill -9`, as a crash ends it, and
     /// left to what keeps it running to start again (the catalog's
-    /// `kill(c, controller, -9)`): today `give keep`, as the job it is
-    /// kept in says it; after the rewrite, svrngs, the job holding its own
-    /// API's port.
+    /// `kill(c, controller, -9)`): a release's `give keep`, or svrngs, as
+    /// the job each is kept in says it.
     pub fn controller_killed(&self, impl_: Give) {
-        let job = match impl_ {
-            Give::Today => self.os.job("give.service"),
-            Give::Node => self
-                .holder(self.api.port())
-                .expect("svrngs holds its API's port"),
-        };
+        let job = self.controller(impl_);
         let pid = job
             .pid
             .unwrap_or_else(|| panic!("Give's controller runs on {}: {job:?}", self.name));
@@ -1147,19 +1150,20 @@ impl Computer {
 
     /// Whether Give's controller here runs now, a new run since `was`, as
     /// what keeps it says (see [`Computer::controller_killed`]).
+    /// Read from its job, never from what holds svrngs's port, which
+    /// nothing holds while it starts again (G-STOP-03's first run on the
+    /// node: "svrngs holds its API's port").
     pub fn controller(&self, impl_: Give) -> Job {
-        match impl_ {
+        match self.give_of(impl_) {
             Give::Today => self.os.job("give.service"),
-            Give::Node => self
-                .holder(self.api.port())
-                .expect("svrngs holds its API's port"),
+            Give::Node => self.os.job("svrngs.service"),
         }
     }
 }
 
 /// Which Give a scenario runs against: today's program beside svrngs, or
 /// the controller inside svrngs after the rewrite.
-#[allow(dead_code, reason = "the rewrite's arm is chosen once it lands")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Give {
     Today,
     Node,
@@ -1290,14 +1294,6 @@ fn past_header(out: &[u8]) -> String {
         .map(|l| format!("{l}\n"))
         .collect();
     said.strip_prefix(&first).unwrap_or(&said).to_string()
-}
-
-/// The offset `offset`, in seconds, as libfaketime reads one (`+61`,
-/// `-3600`), written whole, so a read never meets half of it.
-fn clock_written(file: &Path, offset: i64) {
-    let next = file.with_extension("next");
-    std::fs::write(&next, format!("{offset:+}\n")).unwrap();
-    std::fs::rename(&next, file).unwrap();
 }
 
 /// `from` at `to`, linked where both are on one disk, else copied: each

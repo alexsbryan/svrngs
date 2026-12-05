@@ -6,8 +6,8 @@ use serde_json::json;
 
 use crate::computer::{until, World};
 use crate::give::{
-    acts, can_give, card_at, card_text, elm, elm_with, keeping_of, lines, members, offered, opened,
-    presses, ready, runs, starts, starts_of, view, write, APP, GIVE,
+    acts, can_give, card_at, card_text, elm, elm_with, keeping, keeping_of, lines, members,
+    offered, opened, presses, ready, runs, starts, starts_of, view, write, APP, GIVE,
 };
 
 /// G-SET-01 — a computer whose Give can keep says so, once: one `ready`
@@ -162,39 +162,42 @@ async fn g_start_04_a_start_from_a_computer_that_cannot_keep_is_refused() {
 }
 
 /// G-START-06 — a keeper whose card differs from the page's says so to its
-/// group: the page offers the stand-in's card B, Cy's Give carries card A
-/// of it; Start it for the group names Cy, and Cy's Give says in the group
-/// that it can't run that version, and runs nothing.
+/// group: Bo brings Give with the stand-in's card A on its shelf, and Cy
+/// lends from this computer, its yes to that shelf (can-e71d529ac3eb).
+/// Cy's person starts the stand-in by its card B, a version Cy's computer
+/// has never had. Cy's computer says in the group that it can't run that
+/// version, why and what to do, and runs nothing.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: a keeper whose card is another version traces it to itself alone (OtherVersion) and says nothing to its group, so every page reads it starting forever (apps/give/src/keep.rs:607-614)"]
 async fn g_start_06_a_keeper_whose_card_differs_says_so() {
     let world = World::new("g_start_06");
     let Some(image) = can_give(&world) else {
         return;
     };
-    let Some((cy, _bo, id)) = members(&world).await else {
+    let Some((cy, bo, id)) = members(&world).await else {
         return;
     };
-    let page = cy.home.join("page");
-    let b = page.join(APP);
-    std::fs::create_dir_all(&b).unwrap();
-    std::fs::write(b.join("compose.yaml"), card_text(&image, &[], (1, 10))).unwrap();
-    let a = card_at(
-        &cy,
-        APP,
-        &card_text(&image, &["--listen-after", "0"], (1, 10)),
-    );
-    cy.give_brought("elm", &[&b], GIVE).await;
-    cy.give_on(&[&a], GIVE);
-    let kept = starts(&cy, &id).await;
+    let a = card_at(&bo, APP, &card_text(&image, &[], (1, 10)));
+    bo.give_brought("elm", &[&a], GIVE).await;
+    cy.give_on(&[&a], GIVE).await;
+    let b = card_text(&image, &["--listen-after", "0"], (1, 10));
+    let b = svrngs_node::custody::cards::entry(APP, &b).unwrap()["version"].clone();
+    ready(&cy, &id).await;
+    let op = json!({ "kind": "started", "app": APP, "card": b, "agreed": false });
+    let (status, said) = write(&cy, &id, op).await;
+    assert!((200..300).contains(&status), "Cy starts B: {status} {said}");
     let key = cy.key().await;
+    let kept = keeping(&cy, &id, "the page reads it kept by Cy", |k| {
+        k["keeper"] == key.as_str()
+    })
+    .await;
     until(
-        "Cy's Give tells its group it can't run this version",
+        "Cy's computer tells its group it can't run this version",
         || async {
             let read = acts(&cy, &id).await;
             let mut ops = read["ops"].as_array()?.clone().into_iter();
             ops.any(|o| {
                 o["actor"] == key.as_str()
+                    && o["payload"]["kind"] == "failed"
                     && o["payload"]["app"] == APP
                     && o["payload"]["over"] == kept["act"]
             })
@@ -203,13 +206,17 @@ async fn g_start_06_a_keeper_whose_card_differs_says_so() {
     )
     .await;
     assert_eq!(runs(&cy, &image), 0, "nothing runs");
+    let said = format!(
+        "it was started with version {} of its card",
+        b.as_str().unwrap()
+    );
+    assert_eq!(cy.give_said(&said), 1, "said to Cy once, with what to do");
 }
 
 /// G-START-08 — a slow start holds back no other app: Cy keeps alpha, and
 /// starts beta, whose health stays Starting; Cy's person stops alpha, and
 /// alpha is stopped with its copy while beta still starts.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: Give's one loop waits for a start's health inside its round, up to its start period plus interval times retries, so no other app's step runs meanwhile: alpha's stop waited past the hang guard behind beta's start (apps/give/src/keep.rs:646-647, apps/svrngs-keeper/src/runtime.rs:545 `wait_healthy`)"]
 async fn g_start_08_a_slow_start_holds_back_no_other_app() {
     let world = World::new("g_start_08");
     let Some(image) = can_give(&world) else {
@@ -225,7 +232,7 @@ async fn g_start_08_a_slow_start_holds_back_no_other_app() {
         &card_text(&image, &["--never-listen"], (1, 3600)),
     );
     cy.give_brought("elm", &[&alpha, &beta], GIVE).await;
-    cy.give_on(&[&alpha, &beta], GIVE);
+    cy.give_on(&[&alpha, &beta], GIVE).await;
     let kept = starts_of(&cy, &id, "alpha").await;
     until("alpha runs on Cy", || async {
         (runs(&cy, &image) == 1).then_some(())

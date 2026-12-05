@@ -16,7 +16,6 @@ use crate::give::{
 /// the record says the move, and Bo's computer starts it from exactly
 /// that copy and lends it; Cy runs none, and Cy opens Bo's.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: a move copies the app's state while it runs, writes the move, then stops it, so what the app writes as it stops is in no copy: Bo's /saved answers 404 (apps/give/src/keep.rs:806-825, `hand`)"]
 async fn g_move_01_a_move_on_its_persons_yes_starts_from_the_last_state() {
     let world = World::new("g_move_01");
     let Some(elm) = elm(&world).await else {

@@ -148,12 +148,8 @@ USER root
 # (crates/svrngs-node/tests/keeper_gate.py `user_manager`): systemd --user,
 # its D-Bus, and journald, which delegate.sh starts, so a unit's result reads
 # back from `journalctl --user` as on a computer. Named here, not left to
-# what another package happens to bring. libfaketime, which moves one
-# program's realtime clock as a laptop's suspend moves it: Give's, whose
-# 60 s RETRY and EARLY have no setting (apps/give/src/keep.rs), so a
-# scenario moves its clock by an event, never a minute's wait
-# (crates/svrngs/tests/acceptance/linux.rs `clock_from`).
-RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon libfaketime \
+# what another package happens to bring.
+RUN apt-get update && apt-get install -y --no-install-recommends systemd dbus-daemon \
  && rm -rf /var/lib/apt/lists/*
 # The stand-in program a case keeps (standin.sh; README.md, "A computer in
 # the gate"), on PATH as `standin`, with busybox, Ubuntu's from the snapshot
