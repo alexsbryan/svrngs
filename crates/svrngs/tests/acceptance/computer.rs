@@ -983,24 +983,23 @@ impl Computer {
 
     /// Give brought to the group `name` from the shelf on this computer's
     /// home page, as its person brings it (carried.rs `bring`), and each of
-    /// `cards` put on Give's shelf in the group's folder, as an author puts
-    /// one there, its entry the node's own (custody/cards.rs `entry`).
+    /// `cards` put on Give's shelf in the group, as an author puts one there:
+    /// `svrngs card <card> --group <name>`.
     async fn shelves_give(&self, name: &str, cards: &[&Path]) {
         let id = self.group(name).await;
         let (status, said) = self
             .home_page("POST", "/shelf", Some(json!([id, ["give"]])))
             .await;
         assert_eq!(status, 200, "{} brings Give to {name}: {said}", self.name);
-        let at = self.folder(&id).await.join("apps/give/cards.json");
-        let mut shelf: Vec<Value> = serde_json::from_slice(&std::fs::read(&at).unwrap()).unwrap();
         for card in cards {
-            let kind = card.file_name().unwrap().to_string_lossy().to_lowercase();
-            let text = std::fs::read_to_string(card.join("compose.yaml")).unwrap();
-            let entry = svrngs_node::custody::cards::entry(&kind, &text).unwrap();
-            shelf.retain(|e| e["kind"] != kind.as_str());
-            shelf.push(entry);
+            let said = (self.svrngs(&["card", &card.display().to_string(), "--group", name])).await;
+            assert!(
+                said.code == 0 && said.out.contains(&format!("is on Give's shelf in {name}")),
+                "{} puts {} on Give's shelf in {name}: {said:?}",
+                self.name,
+                card.display()
+            );
         }
-        std::fs::write(&at, serde_json::to_string_pretty(&shelf).unwrap()).unwrap();
     }
 
     /// Give's controller here killed, `kill -9`, as a crash ends it, and
