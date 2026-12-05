@@ -44,6 +44,10 @@ fn soak() {}
 #[test]
 #[ignore = "an instrument: measures"]
 fn measure() {}
+
+#[test]
+#[ignore = "run on demand by gates/release.sh: before a release"]
+fn on_call() {}
 """
 
 
@@ -61,7 +65,8 @@ def reached(tree):
 
 def tree(**changes):
     base = {"Cargo.toml": '[workspace]\nmembers = ["crates/a"]\n', "crates/a/Cargo.toml": "[package]\n",
-            "crates/a/tests/t.rs": TESTS, "scripts/check.sh": CHECK, "demo/runs/x/run.py": "run(['--exact', 'recorded'])\n"}
+            "crates/a/tests/t.rs": TESTS, "scripts/check.sh": CHECK, "demo/runs/x/run.py": "run(['--exact', 'recorded'])\n",
+            "gates/release.sh": "cargo test -p a --test t -- --ignored --exact on_call\n"}
     return {**base, **changes}
 
 
@@ -79,7 +84,7 @@ class Reach(unittest.TestCase):
         both = TESTS + '\nmod other {\n    #[test]\n    #[ignore = "run by name by scripts/check.sh: named"]\n    fn chromium() {}\n}\n'
         status, broken = reached(tree(**{"crates/a/tests/t.rs": both}))
         self.assertEqual(status, 1)
-        self.assertEqual([b.split(": ")[0] for b in broken], ["BROKEN  crates/a/tests/t.rs:33"])
+        self.assertEqual([b.split(": ")[0] for b in broken], ["BROKEN  crates/a/tests/t.rs:37"])
 
     def test_a_step_that_names_it_without_ignored_is_refused(self):
         status, broken = reached(tree(**{"scripts/check.sh": CHECK.replace("--ignored ", "")}))
@@ -98,7 +103,8 @@ class Reach(unittest.TestCase):
     def test_each_rule_refuses_what_it_does_not_hold(self):
         for old, new, said in (('"--exact", "helper"', '"--exact"', "no test of its crate starts it"),
                                ("demo/runs/x/run.py", "demo/runs/y/run.py", "is no file naming it"),
-                               ("beside `starts_it`", "beside `measure`", "is no test of its crate the gate runs")):
+                               ("beside `starts_it`", "beside `measure`", "is no test of its crate the gate runs"),
+                               ("on demand by gates/release.sh", "on demand by gates/other.sh", "no tracked file naming it")):
             status, broken = reached(tree(**{"crates/a/tests/t.rs": TESTS.replace(old, new)}))
             self.assertEqual(status, 1, old)
             self.assertIn(said, broken[0])

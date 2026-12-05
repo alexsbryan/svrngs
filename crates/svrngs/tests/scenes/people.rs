@@ -392,7 +392,11 @@ fn svrngs(program: &std::path::Path, home: &std::path::Path, name: &str, args: &
 
 /// Apps ask either build. The current CLI's Rust client checks the build
 /// in the proof; a scene's older node may not even name its build there.
-async fn asked_as_app(home: &std::path::Path, path: &str, body: Option<String>) -> (u16, String) {
+pub(crate) async fn asked_as_app(
+    home: &std::path::Path,
+    path: &str,
+    body: Option<String>,
+) -> (u16, String) {
     let mut node = Command::new("node");
     node.current_dir(repo()).args([
         "--input-type=module",
@@ -477,7 +481,7 @@ impl Person {
         std::fs::read_to_string(self.home.join(".svrngs/token")).unwrap_or_default()
     }
 
-    async fn asked(&self, path: &str, body: Option<String>) -> svrngs_node::api::Asked {
+    pub(crate) async fn asked(&self, path: &str, body: Option<String>) -> svrngs_node::api::Asked {
         if self.pinned {
             let (status, got) = asked_as_app(&self.home, path, body).await;
             return Ok((status, got.into_bytes()));

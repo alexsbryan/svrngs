@@ -24,6 +24,7 @@ reimplement authorization. Fast presentation tests are not signing/I/O evidence.
 | A new container behind a Mac's Podman forwarder, held | `podman forwarder` in `scripts/check.sh` | A Mac with Podman's machine running, and busybox, which Podman pulls; could-not-judge on Linux and on a Mac with no machine running. The named test must pass once. |
 | That a borrowed lend carries a real model's chat | `cargo test -p svrngs-node --test door borrow::chat` (check.sh `tests`) and `cargo test -p svrngs --test scenes borrow::` (check.sh `scenes`) | llama-server and Qwen2.5-0.5B-Instruct Q4_K_M, found by `crates/svrngs-node/tests/common/model.rs` alone; each asserts what the door carried (a status, events counted, a stop), never the model's words; never-ran without them, and the check fails |
 | This build in one group with v1.13.3 and with v1.17.1 | `mixed releases` in `scripts/check.sh` | Each release's own test binary, made by `crates/svrngs/tests/scenes/last-release.sh <tag>`; never-ran without it, and the check fails |
+| That this build and the last release read each other's lends | `sh crates/svrngs/tests/canonical/gate.sh`, on demand before a release; never in `scripts/check.sh` | The last release's own test binary (`last-release.sh`), two computers at a relay on 127.0.0.1, Node for the lend and for each release's page reader; no browser ("The canonical group gate", below) |
 | What each ignored test is run by, and every crate built | `python3 scripts/reach.py` (check.sh `reach`) | The tree's files and check.sh's steps alone |
 | That a release's commit passed the whole check on both systems | `python3 scripts/verdicts.py judge <commit>` | The commit's notes under `refs/notes/checks*`, which each whole run of check.sh writes |
 | Every deterministic test a change reaches | `scripts/check.sh --touched` (or `--touched --files <path>...`) | The cheap steps, clippy, and each test `docs/seams.tsv` does not call fragile; no browser, scene, relay or service |
@@ -107,7 +108,8 @@ changes had broken (e1ce2353). The cheap step `reach`
 - each `#[ignore]` in a tracked `.rs` file gives a reason opening as a row
   of its `WHY` does, the one closed set of why a test is ignored, and that
   row's rule holds. *Run by name by scripts/check.sh*: a step, or a file a
-  step runs, names it, with `--ignored`. *A process of its own*: a test of
+  step runs, names it, with `--ignored`. *Run on demand by* a script: that
+  tracked script names it, with `--ignored`. *A process of its own*: a test of
   its crate starts it by its quoted name. *Run by demo/runs/…*: that
   recorded run's driver exists and names it. *Beside \`test\`*: a long run
   of what a test the gate runs claims. *An instrument* and *fixture
@@ -453,6 +455,89 @@ nonzero. A `could-not-judge` is not a pass; review any evidence still owed.
 The release needs this tier on the final candidate as well as the complete
 regression gate. The operator then records the physical-host reboots and the
 people sessions separately.
+
+### The canonical group gate
+
+`sh crates/svrngs/tests/canonical/gate.sh` checks that this build and the
+last release can share a group without breaking each other's lends. Run
+it before a release. `scripts/check.sh` never runs it.
+
+The last release is the tag before this commit, found as the upgrade gate
+finds it: `git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0
+HEAD^`. Its svrngs is that tag's own code, built as a test binary by
+`crates/svrngs/tests/scenes/last-release.sh <tag>` and meeting at a relay
+on 127.0.0.1, never the signed download. The first run builds it, a few
+minutes; later runs copy it from `~/.cache/svrngs/last-release/` (under
+`$XDG_CACHE_HOME` when that is set).
+
+**What it proves.** The test is `canonical::lends::both_ways` in the
+scenes binary (`crates/svrngs/tests/canonical/lends.rs`). It plays two
+rounds, each in a new group, House. In the first, Ana's computer runs this
+build and Cy's runs the last release; in the second, the other way round.
+Ana lends notes, a plain web page that answers a GET with fixed bytes and
+sends a POST's body back. In each round, for each computer:
+
+1. **As a computer.** Its `/v1/lends?namespace=<House>` lists Ana's notes
+   and names nobody under `unanswered`, `unheard`, `refused` or `older`.
+   On Cy's computer that list is what it read from Ana's.
+2. **No key twice.** A strict reader refuses the answer if any object in
+   it holds one key twice. JavaScript's `JSON.parse` and serde_json's
+   `Value` both keep the last of two, so neither notices.
+3. **As a page.** Each release's own `web/page/hand.js` (this tree's, and
+   the tag's from git) reads the same bytes: its `holderOf`, cut from the
+   file and run in Node by `canonical/page.mjs`, must take no lend for one
+   on an older svrngs (`raw`), since every computer here takes a holder's
+   link.
+4. **Opened.** The computer opens notes at its origin, as a program on it
+   does (`apps/client/svrngs.mjs`): a GET gets the exact bytes back, a
+   POST its own body.
+
+One part is a stand-in: the page's wasm. page.mjs gives `holderOf` the
+rule `links` of `crates/svrngs-node/src/version.rs` (a version of 2 or
+more), handed a value as wasm-bindgen hands it; it does not load each
+release's built wasm.
+
+Why both readers: a lend whose lender's release was named `version`, beside
+the `version` a member's lend carries for the page (`node.rs` `Lending`),
+put two keys of one name in one object. A page read the last and took
+every lend for an older svrngs's. An svrngs reading the lender's list
+skips a field it doesn't know, so a gate of computers alone passed it.
+Planted, the gate must fail on it: `#[serde(rename = "version")]` on
+`Offered::release` (`crates/svrngs-node/src/lend.rs`).
+
+**Its verdict** is its last line, `canonical gate: <verdict>: <why>`:
+
+- `passed`: both rounds ran and every check held. Exit 0.
+- `failed`: a check broke. The line quotes the first failure: whose
+  computer, on which build, read by which release's page, and where the
+  answer is kept. Exit 1.
+- `never-ran`: git names no release tag before this commit, `node` isn't
+  on `PATH`, the last release didn't build (`target/canonical/last-release.log`
+  says why), a release's `hand.js` couldn't be read, or no test ran by its
+  name. The line says what to do. Exit 1.
+- `could-not-judge`: none yet. Every port here is picked by the system,
+  so nothing on this host can keep a round from being set up.
+
+**Reading a failure.** `target/canonical/gate.log` is the transcript:
+which build each computer ran in each round, then the failure. Each
+round's place is under `target/scenes/`, `canonical-ana-this-chromium/`
+and `canonical-ana-last-chromium/` (the scenes' naming; no browser opens):
+`ana-lends.json` and `cy-lends.json` are the last bytes each list answered,
+and `ana/svrngs.log` and `cy/svrngs.log` each computer's debug log. "the
+key `version` twice in one object" means two fields of one lend are
+written under one name. A page that "takes Ana's notes ... for a lend on
+an older svrngs" would hand the lend's holder as bytes: read what version
+it read, in the kept list.
+
+**Where it runs.** On a Mac or a Linux computer with Rust, Node and git, as
+is, from the checkout. On Linux it is judged in the gate image
+(`scripts/gate/README.md`), from a clone of its own, with that README's
+`podman run` flags and this command in place of the image's own, which
+fetches cr-sqlite as the image's own command does, then runs the gate:
+
+    bash -c 'git submodule update --init &&
+      cargo fetch --manifest-path vendor/cr-sqlite/core/rs/bundle_static/Cargo.toml &&
+      sh crates/svrngs/tests/canonical/gate.sh'
 
 ## Structural classification
 

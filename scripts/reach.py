@@ -74,6 +74,13 @@ def by_check(tree, test):
         return f"`{named[0]}` names it but never with --ignored, so libtest skips it: add --ignored to that command"
 
 
+def on_demand(tree, test):
+    gate = re.match(r"run on demand by ([\w./-]*\w)", test.reason)
+    text = (ROOT / gate[1]).read_text(errors="replace") if gate and gate[1] in tree.files else ""
+    if not tree.names(text, test) or not re.search(r"--(include-)?ignored\b", text):
+        return "the script it names is no tracked file naming it with --ignored, so nothing runs it: name the gate that runs it, or another row of WHY"
+
+
 def by_a_test(tree, test):
     if not any(f'"{test.fn}"' in text for text in tree.crate(test)):
         return f'no test of its crate starts it, as none names "{test.fn}": start it from the test it serves, or remove it'
@@ -105,6 +112,7 @@ def known(tree, test):
 # opening otherwise is refused.
 WHY = {
     "run by name by scripts/check.sh": by_check,
+    "run on demand by ": on_demand,
     "a process of its own": by_a_test,
     "run by demo/runs/": by_a_run,
     "beside `": beside,

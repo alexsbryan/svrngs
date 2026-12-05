@@ -100,6 +100,10 @@ mod mixed;
 // Mixed record: v1.17.1 and this build agree on who stands after the cuts,
 // whatever `v` a cut's line stated on its way.
 mod mixed_record;
+// The canonical group gate (canonical/gate.sh): this build and the last
+// release read each other's lends, as computers and as pages.
+#[path = "../canonical/lends.rs"]
+mod canonical;
 // A group of three: "not listed yet" clears by itself.
 mod unheard;
 // A newcomer (V1.17.0): pastes a short address, then plays on his own port.
