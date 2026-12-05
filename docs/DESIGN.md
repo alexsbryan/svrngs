@@ -3231,9 +3231,11 @@ from the journal waits in PLAN §2.
   --relay` writes it at a group's start, and `svrngs link <group> --relay`
   replaces it later; a keeper's computer names an old group's from the relay
   its file keeps, once (`Host::cut_over`), and until then that file is read
-  in its place (group.rs `meeting`). A relay `new --relay` or a link asked
-  for is forgotten as its group is kept, so the record alone decides from
-  then on and a relay the keeper took away is not gone back to; while no
+  in its place (group.rs `meeting`). Asking what a link is for dials its
+  relays for that ask alone and holds none (join.rs `asked`); a relay `new
+  --relay` or a join by a link asked for is forgotten as its group is
+  kept, so the record alone decides from then on and a relay the keeper
+  took away is not gone back to; while no
   other relay answers iroh keeps the home it has (iroh-1.0.2 socket.rs:1967),
   so the move off it waits for one. No command names an empty set yet.
 - **A visit takes one of its host computer's slots** (svrn-docs

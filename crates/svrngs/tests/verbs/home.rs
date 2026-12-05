@@ -199,6 +199,48 @@ async fn a_group_joined_on_the_home_page_is_joined_as_the_command_joins() {
     assert!(whose.contains(&(json!("Lab"), Value::Null)), "{groups}");
 }
 
+/// **Asking what a link is for leaves this computer's relays as they
+/// were; joining by it meets there.** Sam's Trip meets at a relay Dee's
+/// computer holds none of, and its link carries it. GET /join answers
+/// what the link is for, and Dee's computer holds the relays it held
+/// before; POST /join, pressed, meets at the link's relay. Planted,
+/// watched red on 096fd6a6f: Host::asked meeting at the link's relays,
+/// and the relay held after the ask.
+#[tokio::test]
+async fn asking_what_a_link_is_for_leaves_this_computers_relays_as_they_were() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 6).await;
+    let dee = computer(&wire, 5).await;
+    let relay: svrngs_node::iroh::RelayUrl = "https://relay.example/".parse().unwrap();
+    let (trip, _) = made::new_group(&sam.node, name("Trip"), name("Sam"), None, &[relay.clone()])
+        .await
+        .expect("Sam makes Trip at the relay");
+    let made = sam.node.host().link(&trip.id(), false, None, None).unwrap();
+    let carried: Vec<String> = made.token.relays.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        carried,
+        [relay.to_string()],
+        "the link carries Trip's relay"
+    );
+    let link = client_link(&made.token);
+    let held = dee.node.relays_held();
+    assert!(!held.contains(&carried[0]), "{held:?}");
+
+    let asked = format!("/join?link={}", urlencoding(&link));
+    let (status, what) = paged(&dee.node, "GET", &asked, Value::Null).await;
+    assert_eq!((status, what), (StatusCode::OK, json!(["Trip", null])));
+    assert_eq!(dee.node.relays_held(), held, "asking held the link's relay");
+
+    let body = json!({ "link": link, "person": "Dee" });
+    let (status, _) = paged(&dee.node, "POST", "/join", body).await;
+    assert_eq!(status, StatusCode::OK);
+    let joined = dee.node.relays_held();
+    assert!(
+        joined.contains(&carried[0]),
+        "the join meets at the link's relay: {joined:?}"
+    );
+}
+
 /// The paste box checks a short address, full link and browser address.
 /// Once reviewed, only the full link is needed to join as the named person.
 #[tokio::test]

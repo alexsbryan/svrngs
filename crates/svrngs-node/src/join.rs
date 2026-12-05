@@ -78,9 +78,12 @@ impl Host {
     /// What `link` is for, asked of its issuer, proving the link's key: its
     /// answer, and the seed answered, believed only when it hashes to the
     /// group named (`group::answered`). The home page says it before it
-    /// joins.
+    /// joins. The link's relays are the dial's alone (iroh reaches a relay
+    /// its endpoint does not hold, iroh-1.0.2
+    /// socket/transports/relay/actor.rs `active_relay_handle`): asking holds none of them, so what a link is
+    /// for leaves where this computer meets as it was; [`Self::join`] does.
     pub async fn asked(&self, link: &Link) -> Result<(Asked, Seed), NotJoined> {
-        self.meet_at(&link.token.relays).await;
+        tracing::debug!(target: "join", relays = ?link.token.relays, "join: asking what a link is for, through its relays for this dial alone");
         let request = AskRequest::sign(&link.token.key(), self.rail.signer());
         let asked = ask(&*self.transport, addr(&link.token), &request).await;
         let asked = asked.map_err(|e| not_let_in(e, None))?;
@@ -114,10 +117,13 @@ impl Host {
     /// origin of an https link; sync once from the issuer, whom this
     /// computer's copy of the register may not know yet (PLAN §4, U2).
     /// Nothing is written until the issuer has let this computer in, so a
-    /// refused link leaves nothing behind.
+    /// refused link leaves nothing behind. Only a join meets at the link's
+    /// relays, before it asks, as `new --relay` does at its own
+    /// ([`Self::meet_at`]): the group kept forgets them for its record's.
     pub async fn join(&self, link: &Link, person: &Name) -> Result<Entered, NotJoined> {
         let key = self.rail.signer();
         let (issuer, link_key) = (addr(&link.token), link.token.key());
+        self.meet_at(&link.token.relays).await;
         let (asked, seed) = self.asked(link).await?;
         let id = seed.id();
         if group::groups(self.rail.root()).iter().any(|s| s.id() == id) {
