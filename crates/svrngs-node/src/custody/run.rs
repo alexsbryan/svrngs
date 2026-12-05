@@ -528,7 +528,7 @@ impl Here<'_> {
         // A program here keeps its port across starts, as its lend does.
         let at = match was.and_then(|(_, p)| images_of(p)).map(Images::at) {
             Some(at) => at,
-            None => svrngs_keeper::check::free_port(card.door.protocol.transport())
+            None => svrngs_keeper::runtime::free_port(card.door.protocol.transport())
                 .map_err(|e| format!("no port is free on this computer: {e}"))?,
         };
         let started = self.report.applied.get(&name).map_or(0, |a| a.started);

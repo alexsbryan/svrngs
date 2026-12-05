@@ -14,7 +14,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::card::{Ask, Card, HealthTest, Service};
+use crate::card::{Ask, Card, HealthTest, Service, Transport};
 use crate::kept::{self, Places};
 use crate::podman::{Podman, PodmanError};
 use crate::rules::{First, Rules};
@@ -810,6 +810,16 @@ impl<'a> App<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// A port nothing on this computer's loopback holds now, for a door.
+pub fn free_port(transport: Transport) -> std::io::Result<u16> {
+    match transport {
+        Transport::Tcp => std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()
+            .map(|a| a.port()),
+        Transport::Udp => std::net::UdpSocket::bind("127.0.0.1:0")?.local_addr().map(|a| a.port()),
     }
 }
 

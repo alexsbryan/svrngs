@@ -2,8 +2,8 @@
 //! A card runs: the stand-in pulled by digest, started rootless, healthy by
 //! its own healthcheck, snapshotted, stopped, restored and healthy again,
 //! its state the same across the restore, and an app left paused stopped
-//! and removed. `give check`'s steps, and the runtime's decisions under
-//! them, are judged over tests/fake's podman, so they run anywhere.
+//! and removed. The runtime's decisions are judged over tests/fake's
+//! podman, so they run anywhere.
 //!
 //! One test needs podman, the contained test of give's seam with it
 //! (docs/CHECKS.md, seam D): that real podman answers the commands give
@@ -18,8 +18,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use svrngs_keeper::card::{Card, Transport};
-use svrngs_keeper::check::{Step, check, line_failed, line_passed, line_shelf};
+use svrngs_keeper::card::Card;
 use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::{Agreed, App, Name};
 
@@ -166,83 +165,6 @@ fn gone(podman: &Podman, name: &Name) {
         ])
         .unwrap();
     assert_eq!(volumes, "", "{} left volumes", name.as_str());
-}
-
-/// A port for the check's door: nothing listens, as nothing runs.
-fn no_port(_: Transport) -> std::io::Result<u16> {
-    Ok(40000)
-}
-
-/// `give check` of the card in `dir` over `podman`, in process: what it
-/// says, a line each, as main.rs says them, and how it ended.
-fn checked(podman: &Arc<fake::Podman>, dir: &Path, test: &str) -> (Result<Card, String>, Vec<String>) {
-    let mut said = Vec::new();
-    let mut passed = |step: Step, what: String| said.push(line_passed(step, &what));
-    let podman = Podman::by(podman.clone());
-    let name = Name::new(&format!("svrngs-test-{test}")).unwrap();
-    let ended = check(&podman, dir, name, &scratch(test), false, no_port, &mut passed);
-    match ended {
-        Ok(card) => {
-            said.push(line_shelf(&card));
-            (Ok(card), said)
-        }
-        Err(failed) => {
-            said.push(line_failed(&failed));
-            (Err(line_failed(&failed)), said)
-        }
-    }
-}
-
-/// The check passes the stand-in step by step, saying each, and leaves no
-/// pod and no volume behind: over a podman that answers as podman does
-/// (tests/fake), so it runs anywhere.
-#[test]
-fn a_check_passes_the_stand_in_and_leaves_nothing() {
-    let podman = Arc::new(fake::Podman::default());
-    let card = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../give/tests/standin"));
-    let (ended, said) = checked(&podman, card, "check");
-    assert!(ended.is_ok(), "{said:#?}");
-    for step in [
-        "pull by digest",
-        "healthy",
-        "snapshot",
-        "stop",
-        "restore: the state is the snapshot's",
-        "healthy again",
-    ] {
-        let line = format!("passed  {step}");
-        assert!(said.iter().any(|l| l.starts_with(&line)), "{step}: {said:#?}");
-    }
-    assert_eq!(said.last().unwrap(), "Stand-in can go on the shelf.", "{said:#?}");
-    assert_eq!(podman.pods(), Vec::<String>::new(), "no pod left");
-    assert_eq!(podman.volumes(), Vec::<String>::new(), "no volume left");
-}
-
-/// A card that never becomes healthy fails at `healthy`, after `start`
-/// passed, and the check removes what it made. Its retries are none, so
-/// its patience is spent at the first answer that it is not healthy yet,
-/// with no wait (runtime.rs `wait_healthy`).
-#[test]
-fn a_check_names_the_step_that_failed_and_leaves_nothing() {
-    let podman = Arc::new(fake::Podman::default());
-    podman.unhealthy();
-    let dir = scratch("unhealthy-card-fake");
-    std::fs::create_dir_all(&dir).unwrap();
-    let never = STANDIN.replace(
-        "[\"CMD\", \"wget\", \"-q\", \"-O\", \"/dev/null\", \"http://web:8080/starts\"]",
-        "[\"CMD\", \"false\"]",
-    );
-    std::fs::write(dir.join("compose.yaml"), never.replace("retries: 10", "retries: 0")).unwrap();
-    let (ended, said) = checked(&podman, &dir, "unhealthy");
-    let failed = ended.unwrap_err();
-    assert!(said.iter().any(|l| l.starts_with("passed  start")), "{said:#?}");
-    assert!(
-        failed.starts_with("failed  healthy: web was not healthy within"),
-        "{failed}"
-    );
-    assert_eq!(podman.pods(), Vec::<String>::new(), "no pod left");
-    assert_eq!(podman.volumes(), Vec::<String>::new(), "no volume left");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The stand-in, started and healthy over a podman that answers as podman
