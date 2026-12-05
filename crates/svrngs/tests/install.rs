@@ -237,7 +237,9 @@ case "$1" in
     pid=none; [ ! -f "$HOME/stubs/pid" ] || read -r pid <"$HOME/stubs/pid"
     case "$2" in */sh.svrnme.svrngs) kill -0 "$pid" 2>/dev/null && printf '\tstate = running\n\tpid = %s\n' "$pid" || printf '\tstate = not running\n\tlast exit code = 1\n' ;; esac
     [ -e "$HOME/stubs/leaving" ] ;;
-  kickstart) [ -f "$HOME/stubs/pid" ] ;;
+  # As launchd holds an agent whose program is gone (spawn scheduled, its
+  # last exit 78): a kickstart never returns (macOS 27.2, 2026-12-05).
+  kickstart) [ ! -e "$HOME/stubs/spawn-failed" ] || exec sleep 600; [ -f "$HOME/stubs/pid" ] ;;
 esac
 "#;
     let open = "#!/bin/sh\necho \"$*\" >>\"$HOME/stubs/opened\"\n";
@@ -2246,6 +2248,88 @@ fn an_entry_for_another_data_dir_is_left_as_it_is() {
     for opener in ["Applications", ".local/share/applications"] {
         assert!(!home.path().join(opener).exists(), "an opener in {opener}");
     }
+}
+
+/// **An entry whose program is gone is written again for the svrngs that
+/// runs, and never asked to start** (login.rs `Entry::Gone`): what was left
+/// on a Mac on 2026-12-05, an entry over `~/.svrngs` in the older form
+/// naming a development build since deleted, which launchd holds and never
+/// starts, so a `kickstart` of it never returns (the stub's `spawn-failed`,
+/// as launchd did). A package's `svrngs open` lets the entry go, writes it
+/// for itself as the PATH names it, loads it, and says so in one line; on
+/// Linux it has systemd read the unit again first. Planted, watched
+/// failing: `entry` reading no program (login.rs), so the gone entry was
+/// Here and `open` asked launchd its kickstart, waited to the ceiling and
+/// was refused.
+#[test]
+fn an_entry_whose_program_is_gone_is_written_again_for_this_svrngs() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let linux = cfg!(not(target_os = "macos"));
+    let gone = home.path().join("dev/svrngs/target/dev/svrngs");
+    stubs(home.path(), None);
+    starts_no_node(home.path());
+    kept_at_login_as(home.path(), linux, &gone);
+    std::fs::write(home.path().join("stubs/spawn-failed"), "").unwrap();
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let data = home.path().join(".svrngs");
+    let (kept, opener) = kept_as(home.path());
+    let text = |p: &Path| p.display().to_string();
+    assert_eq!(kept[..2], [text(&svrngs), text(&data)]);
+    assert_eq!(opener, opens(&svrngs, &data, home.path()));
+    assert!(!asked.contains("kickstart"), "{asked}");
+    let let_go = match linux {
+        true => "systemctl --user daemon-reload\n".to_string(),
+        false => format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid()),
+    };
+    let (out, loaded) = (asked.find(&let_go), asked.rfind(LOADED));
+    assert!(
+        out.is_some() && out < loaded,
+        "let go, then loaded: {asked}"
+    );
+    let entry = svrngs::login::file(home.path());
+    let words = format!(
+        "The login entry ran {}, which is gone. svrngs runs now, and whenever you log in ({}).\nTo open your home page again, open svrngs from your {}.\n",
+        gone.display(),
+        entry.display(),
+        if linux { "applications menu" } else { "Applications" }
+    );
+    assert_eq!(said, words);
+}
+
+/// **An entry in the older form whose program is there is written again in
+/// today's form for that program** (login.rs `Entry::Older`): an entry
+/// svrngs before 1.16 or the line wrote, naming another program than the
+/// one that runs, as a developer pointing it at their own build has it, is
+/// let go by a package's `svrngs open`, written again with the `/bin/sh -c`
+/// line that runs it only while it is there, still naming that program, and
+/// loaded, as a gone one is. Planted, watched failing: `step` giving `Load`
+/// for `Entry::Older`, which left the older form in place.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
+    let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let svrngs = packaged(prefix.path(), true);
+    let theirs = home.path().join("dev/svrngs/target/dev/svrngs");
+    std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    std::fs::copy(BUILT, &theirs).unwrap();
+    stubs(home.path(), None);
+    starts_no_node(home.path());
+    kept_at_login_as(home.path(), false, &theirs);
+    let (said, asked) = first_run(&svrngs, home.path(), ENTRY_STOPPED);
+    let (kept, _) = kept_as(home.path());
+    let data = home.path().join(".svrngs");
+    let text = |p: &Path| p.display().to_string();
+    assert_eq!(kept[..2], [text(&theirs), text(&data)]);
+    assert!(!asked.contains("kickstart"), "{asked}");
+    let let_go = format!("launchctl bootout gui/{}/{LOGIN_AGENT}\n", uid());
+    let (out, loaded) = (asked.find(&let_go), asked.rfind(LOADED));
+    assert!(
+        out.is_some() && out < loaded,
+        "let go, then loaded: {asked}"
+    );
+    let entry = svrngs::login::file(home.path()).display().to_string();
+    assert_eq!(said, format!("svrngs runs now, and whenever you log in ({entry}).\nTo open your home page again, open svrngs from your Applications.\n"));
 }
 
 /// **One name each for what keeps svrngs running at login** (svrngs-node

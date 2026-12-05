@@ -329,6 +329,7 @@ pub fn shared(data_dir: &Path, name: &LendName) -> Result<(Lend, NonZeroU16), Sh
 /// `approved` kept as the lend `name`'s, with the grant `keep` its
 /// approval makes ([`kept`]), nothing else of it changed (SHARE_BINDING
 /// §5.4).
+#[track_caller]
 pub fn reapproved(dir: &Path, name: &LendName, (a, keep): Granted) -> Result<(), ShareRefusal> {
     let kept = lend::mutate(dir, name, |l| {
         (l.terms.approved, l.terms.keep) = (Some(a), keep)

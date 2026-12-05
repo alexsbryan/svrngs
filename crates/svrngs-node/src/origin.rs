@@ -43,9 +43,10 @@ use svrngs_core::pass::{Label, Pass, Whose};
 use crate::door::feed::{Direction, Outcome};
 use crate::door::REFUSED_HEADER;
 use crate::door::{self, choices::Said, Door, LendRefusal, Who, LEND_ROUTE, PASS_HEADER};
+use crate::events::{Event, Got};
 use crate::folder::carried::Handled;
 use crate::iroh::{Alpn, Contact};
-use crate::lend::{AppName, Offered, Program};
+use crate::lend::{AppName, LendName, Offered, Program};
 use crate::node::Asking;
 use crate::oidc::provider::same;
 use crate::register::{Register, RemovalSaid};
@@ -555,8 +556,9 @@ pub(crate) async fn reach(
                 let pass = own_pass(at, Some(&link.token.key()), &app, &label)
                     .ok_or_else(|| LendRefusal::fault("this computer could not sign a pass"))?;
                 req.headers_mut().insert(PASS_HEADER, pass);
+                let lent = (&label, (Some(&link.lend), Some(link.from.as_str())));
                 let mut answer =
-                    carried(at, req, &link.lender(), &target, label.as_str(), Alpn::Lend).await?;
+                    carried(at, req, &link.lender(), &target, lent, Alpn::Lend).await?;
                 // A pass the link's key signed just now, refused as a pass:
                 // the library lists that key no more (B5, B6). Refused as
                 // unvouched, it lists it still, and nothing is marked.
@@ -590,7 +592,9 @@ pub(crate) async fn reach(
         .ok_or_else(|| LendRefusal::fault("this computer could not say which app asks"))?;
     req.headers_mut().insert(PASS_HEADER, pass);
     tracing::debug!(target: "origin", %label, %app, lender, "origin: another computer's lend, through the dial to its door, the app in this computer's own pass");
-    let answer = carried(at, req, &contact, &target, label.as_str(), Alpn::Member).await;
+    let name = at.lenders.named(&label);
+    let lent = (&label, (name.as_ref(), None));
+    let answer = carried(at, req, &contact, &target, lent, Alpn::Member).await;
     let answer = answer.inspect_err(|_| at.lenders.away(&label, &lender))?;
     appended(at, &label, &Serving::At(contact, lender), answer, appending).await
 }
@@ -814,32 +818,51 @@ fn lender_of(at: &Asking, label: &Label, keys: Vec<String>) -> Result<String, Re
         .ok_or_else(|| LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here"))
 }
 
-/// Which computers carry each carried app, as the last listing of lends
+/// A lend's name and its lender's, where they are known here.
+type Named<'a> = (Option<&'a LendName>, Option<&'a str>);
+
+/// Each lend's name by its label, which a label alone never says, and
+/// which computers carry each carried app, as the last listing of lends
 /// here said ([`Asking::lent`]): this computer's own copy first, then each
-/// other's; one that did not answer goes last ([`Self::away`]).
+/// other's; one that did not answer goes last ([`Self::away`]). A port's
+/// lend is carried by none.
 #[derive(Clone, Default)]
-pub(crate) struct Lenders(tokio::sync::watch::Sender<BTreeMap<Label, Vec<String>>>);
+pub(crate) struct Lenders(tokio::sync::watch::Sender<BTreeMap<Label, (LendName, Vec<String>)>>);
 
 impl Lenders {
-    /// What a listing of lends said, each carried app's computers in its order.
+    /// What a listing of lends said: each lend's name, and each carried
+    /// app's computers in its order.
     pub(crate) fn heard(&self, lent: &[crate::node::Lending]) {
-        let mut heard: BTreeMap<Label, Vec<String>> = BTreeMap::new();
-        for l in lent.iter().filter(|l| l.offered.group.is_some()) {
-            if let Some(label) = l.offered.label(&l.key, l.version) {
-                heard.entry(label).or_default().push(l.key.clone());
+        let mut heard = BTreeMap::<Label, (LendName, Vec<String>)>::new();
+        for l in lent {
+            let Some(label) = l.offered.label(&l.key, l.version) else {
+                continue;
+            };
+            let (_, keys) = heard
+                .entry(label)
+                .or_insert((l.offered.name.clone(), Vec::new()));
+            if l.offered.group.is_some() {
+                keys.push(l.key.clone());
             }
         }
         self.0.send_modify(|all| all.extend(heard));
     }
 
+    /// The name of the lend `label`, where a listing here said it.
+    fn named(&self, label: &Label) -> Option<LendName> {
+        self.0.borrow().get(label).map(|(name, _)| name.clone())
+    }
+
+    /// The computers that carry the carried app `label`, none for a port's.
     fn of(&self, label: &Label) -> Option<Vec<String>> {
-        self.0.borrow().get(label).cloned()
+        let keys = self.0.borrow().get(label).map(|(_, keys)| keys.clone());
+        keys.filter(|keys| !keys.is_empty())
     }
 
     /// `lender` did not answer for `label`: the next request tries it last.
     fn away(&self, label: &Label, lender: &str) {
         self.0.send_if_modified(|all| {
-            let Some(keys) = all.get_mut(label) else {
+            let Some((_, keys)) = all.get_mut(label) else {
                 return false;
             };
             keys.retain(|k| k != lender);
@@ -893,15 +916,18 @@ pub(crate) fn away() -> Response {
 
 /// `req` carried to the door of the computer at `contact` as `target`, on
 /// a request on the stream, its answer back whole, a WebSocket spliced once
-/// both sides switch; `away` when it has no answer.
+/// both sides switch; `away` when it has no answer. The lend `label`, by
+/// its name and its lender's, where the caller knows them, as what it
+/// answered is kept ([`crate::events`]).
 async fn carried(
     at: &Asking,
     mut req: Request,
     contact: &Contact,
     target: &str,
-    label: &str,
+    (label, named): (&Label, Named<'_>),
     alpn: Alpn,
 ) -> Result<Response, Response> {
+    let label = label.as_str();
     let upgrade = door::upgrade_of(req.headers());
     let asker = upgrade.as_ref().map(|_| hyper::upgrade::on(&mut req));
     let (mut parts, body) = req.into_parts();
@@ -910,8 +936,22 @@ async fn carried(
         door::keep_upgrade(&mut parts.headers, protocol);
     }
     // The ask begins as it is sent, and ends with its answer's body.
-    let who = door::PersonKey::resolved(&at.door, &hex::encode(contact.key.as_bytes()));
+    let key = hex::encode(contact.key.as_bytes());
+    let who = door::PersonKey::resolved(&at.door, &key);
     let whose = who.as_ref().map(|(_, person, _)| person.clone());
+    // What the friend's lend answered, kept where it changed (crate::events).
+    let lender = whose.as_ref().map(|p| p.as_str()).or(named.1);
+    let lender = lender.map(str::to_string);
+    tracing::debug!(target: "origin", label, lend = ?named.0, ?lender, "origin: what the lend answers kept by its name and its lender's, where a list, a link or a group here says them");
+    let got = |state| {
+        at.door.using.1.usage.changed(Event::Borrowed {
+            lender: lender.clone(),
+            key: key.clone(),
+            lend: named.0.cloned(),
+            label: label.to_string(),
+            state,
+        })
+    };
     let ask = (at.door.using.1).ask(Direction::YouAsked, who, label.into(), None);
     let mut ask = ask.begun();
     let body = door::counted(&mut parts.headers, body, ask.asked.clone(), ());
@@ -922,6 +962,7 @@ async fn carried(
     let mut answer = at.host.transport.send(contact, alpn, request).await.map_err(|e| {
         tracing::debug!(target: "origin", label, error = %e, whose = ?whose.as_ref().map(|p| p.as_str()), "origin: the lender's computer did not answer, so a tab is shown their window dark, or svrngs's words where no group held here names them");
         ask.outcome = Outcome::Unreached { why: e.kind() };
+        got(Got::Unreached);
         let mut away = away();
         whose.map(|p| away.extensions_mut().insert(door::Dark(p)));
         away
@@ -937,6 +978,7 @@ async fn carried(
     let switched = door::upgrade_of(answer.headers())
         .filter(|_| answer.status() == StatusCode::SWITCHING_PROTOCOLS);
     let service = switched.as_ref().map(|_| hyper::upgrade::on(&mut answer));
+    got(refused.map_or(Got::Opened, Got::Refused));
     let (mut parts, body) = answer.into_parts();
     door::strip_hop_by_hop(&mut parts.headers);
     let (answered, mut ask) = (ask.answered.clone(), Some(ask));

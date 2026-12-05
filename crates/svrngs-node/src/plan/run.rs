@@ -107,6 +107,7 @@ impl Share<'_> {
         Ok((events.into_iter().fold(State::default(), step), witness))
     }
 
+    #[track_caller]
     pub fn execute(&self, ready: &Plan<'_>, witness: &Witness, secret: Credentials<'_>) -> Done {
         let (approved, keep) = &witness.granted;
         if keep
@@ -204,6 +205,7 @@ fn deployment(
 }
 
 /// The access step of a confirmed plan, with the binding and grant just observed.
+#[track_caller]
 pub fn publish(
     dir: &Path,
     plan: &Plan<'_>,

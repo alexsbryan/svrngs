@@ -1397,7 +1397,8 @@ test('a group’s card on the overview says who is on and what is shared, or tha
 // the same person in every group; a card says it only when it differs
 // there, or cannot be read. Planted, watched failing: grouped.js
 // `GroupLinks` saying it on every card whatever the others say (`same`
-// never true).
+// never true); and the card of a group an older svrngs made saying it
+// cannot say who you are, not why (grouped.js before `group.older`).
 test('who you are is said once above the cards, and on a card only where it differs', async () => {
   const flat = { id: 'flat', name: 'Flat' };
   const said = async (more) => {
@@ -1417,6 +1418,9 @@ test('who you are is said once above the cards, and on a card only where it diff
     [],
     ['You are ada here.', 'This computer cannot say who you are here.'],
   ]);
+  const older =
+    'Flat was made by an older svrngs, so nothing in it changes now. To carry on, make it again and invite people by link.';
+  assert.deepEqual(await said({ person: null, older }), [['You are ada here.'], [older]]);
 });
 
 // Security on This computer says a thing once: groups with the same

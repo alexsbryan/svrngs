@@ -1912,6 +1912,17 @@ async fn what_the_page_lends_is_what_it_showed() {
         .terms
         .approved;
     assert_eq!(approved, Some(svrngs_node::node::approval()));
+    // Its write kept with the home page's code that asked for it, where
+    // `svrngs share`'s names cli.rs (svrngs tests/verbs/share.rs).
+    let events = std::fs::read_to_string(dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let written = (events.lines()).rfind(|l| l.contains(r#""lend-written","lend":"pad""#));
+    let code = written
+        .and_then(|l| l.split(r#""code":""#).nth(1))
+        .unwrap_or_default();
+    assert!(
+        code.starts_with("crates/svrngs-node/src/home.rs:"),
+        "{events}"
+    );
     alex.net().close().await;
 }
 

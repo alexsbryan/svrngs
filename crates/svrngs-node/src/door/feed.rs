@@ -120,7 +120,7 @@ fn rfc3339<S: serde::Serializer>(at: &SystemTime, to: S) -> Result<S::Ok, S::Err
 /// listens now.
 #[derive(Clone)]
 pub(crate) struct Feed {
-    pub(super) usage: Usage,
+    pub(crate) usage: Usage,
     live: broadcast::Sender<Event>,
     next: Arc<AtomicU64>,
 }

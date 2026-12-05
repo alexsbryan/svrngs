@@ -63,6 +63,23 @@ const PACKAGED: &str = "svrngs updates with this computer's system updates.";
 /// `Restart=on-failure` does, as launchd's `KeepAlive` does on any exit.
 pub const REPLACED: i32 = 75;
 
+/// How the svrngs running here becomes the one put in its place
+/// ([`replaced`]), as svrngs's command sets it for a svrngs `restart`
+/// started by hand, which nothing else starts again (svrngs cli.rs
+/// `again`): the node starts no program itself. Unset where launchd,
+/// systemd, Windows's sign-in task or a stand-in for them starts it on
+/// [`REPLACED`]. Returns only where it could not.
+pub static RESTARTS: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+
+/// This svrngs stopped for the one an update or a package put in its place
+/// ([`REPLACED`]), or become it where [`RESTARTS`] says how.
+pub fn replaced() -> ! {
+    let again = RESTARTS.get();
+    tracing::info!(target: "update", becomes = again.is_some(), "update: the new svrngs is in place, so this one becomes it where nothing else starts it again, else stops for it to start");
+    again.inspect(|again| again());
+    std::process::exit(REPLACED)
+}
+
 const LOCK_FILE: &str = "update.lock";
 const MAX_SUMS: usize = 64 * 1024;
 const MAX_SIG: usize = 4 * 1024;

@@ -183,8 +183,7 @@ fn a_clock_before_1970_is_no_time() {
 #[tokio::test]
 async fn shared_http_usage_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("usage.sqlite");
-    let (first, ended) = usage::Usage::spawn(Some(file.clone()));
+    let (first, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     let ask = asked_of_you(&feed::Feed::new(first.clone()), "model").begun();
     ask.asked.fetch_add(7, Ordering::Relaxed);
     ask.answered.store(11, Ordering::Relaxed);
@@ -197,7 +196,7 @@ async fn shared_http_usage_is_kept_across_restarts() {
     );
     assert!(before.since > 0);
     drop((first, ended));
-    let (again, _ended) = usage::Usage::spawn(Some(file));
+    let (again, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     let after = again.read().await.unwrap();
     let row = &after.lends["model"];
     assert_eq!(
@@ -205,7 +204,9 @@ async fn shared_http_usage_is_kept_across_restarts() {
         (1, 1, 7, 11)
     );
     assert_eq!(after.since, before.since);
-    let (unreadable, _ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
+    let other = tempfile::tempdir().unwrap();
+    std::fs::create_dir(other.path().join("usage.sqlite")).unwrap();
+    let (unreadable, _ended) = usage::Usage::spawn(Some(other.path().to_path_buf()));
     assert!(unreadable.read().await.is_err(), "a directory is no ledger");
 }
 
@@ -448,7 +449,7 @@ fn a_kept_count_ends_with_its_end() {
     const ASKED: u64 = 500;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("usage.sqlite");
-    let (usage, ended) = usage::Usage::spawn(Some(file.clone()));
+    let (usage, ended) = usage::Usage::spawn(Some(dir.path().to_path_buf()));
     // A request is counted as an ask begins ([`feed::Ask::begun`]), the
     // count's one feed; each ask is held past the end, so only its
     // beginning is asked before it.
@@ -1572,6 +1573,11 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
             // and any other is refused.
             let lints = ["clippy::disallowed_methods", "clippy::style", "clippy::all"];
             for (start, _) in text.match_indices("#[").chain(text.match_indices("#![")) {
+                // One with no arguments, `#[track_caller]`, names no lint.
+                let bare = text[start..].find(['(', ']']);
+                if bare.is_some_and(|i| text[start + i..].starts_with(']')) {
+                    continue;
+                }
                 let end = text[start..].find(")]").map_or(text.len(), |e| start + e);
                 let attr = text[start..end]
                     .split_whitespace()

@@ -108,6 +108,7 @@ pub enum Limited {
 /// [`turns`] asks read inside the same change as the write, so both see
 /// one state (LENDER_HOLD §3.10): asked, nothing written, unless its
 /// lender has said yes (`pauses`).
+#[track_caller]
 pub fn limit(
     data_dir: &Path,
     name: &LendName,

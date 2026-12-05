@@ -5,26 +5,47 @@
 
 use super::*;
 
-/// **Only an installed svrngs keeps itself at login, and only where nothing
-/// keeps another**: every pair of how svrngs was installed and what keeps
-/// it. Planted, watched failing: `step` writing over `Entry::Elsewhere`,
-/// an entry for another data dir.
+/// **Only an installed svrngs keeps itself at login, only where nothing
+/// keeps another, and an entry whose program is gone is written again only
+/// by this install**: every triple of how svrngs was installed, whether the
+/// person's PATH names it `svrngs`, and what keeps it. An older entry is
+/// put in today's form by any installed svrngs, for the program it runs; a
+/// gone one is written again by a package's svrngs or the line's on the
+/// PATH, never by a build run by its own path over the line's data dir, as
+/// a developer's checkout is. Planted, watched failing: `step` writing over
+/// `Entry::Elsewhere`, an entry for another data dir; `step` rewriting a
+/// gone entry for the line's svrngs by its own path, which named a
+/// developer's build where a deleted one was.
 #[test]
 fn only_an_installed_svrngs_with_no_entry_writes_one() {
     use Installed::{Line, Package};
-    for (installed, entry, does) in [
-        (Some(Package), Entry::None, Step::Write),
-        (Some(Line), Entry::None, Step::Write),
-        (Some(Package), Entry::Here, Step::Load),
-        (Some(Line), Entry::Here, Step::Load),
-        (Some(Package), Entry::Elsewhere, Step::ByHand),
-        (Some(Line), Entry::Elsewhere, Step::ByHand),
-        (None, Entry::None, Step::ByHand),
-        (None, Entry::Here, Step::ByHand),
-        (None, Entry::Elsewhere, Step::ByHand),
-    ] {
-        assert_eq!(step(installed, entry), does, "{installed:?}, {entry:?}");
+    let (older, gone) = (
+        Entry::Older("/bin/svrngs".into()),
+        Entry::Gone("/gone/svrngs".into()),
+    );
+    for on_path in [true, false] {
+        for (installed, entry, does) in [
+            (Some(Package), Entry::None, Step::Write),
+            (Some(Line), Entry::None, Step::Write),
+            (Some(Package), Entry::Here, Step::Load),
+            (Some(Line), Entry::Here, Step::Load),
+            (Some(Package), older.clone(), Step::Rewrite),
+            (Some(Line), older.clone(), Step::Rewrite),
+            (Some(Package), gone.clone(), Step::Rewrite),
+            (Some(Package), Entry::Elsewhere, Step::ByHand),
+            (Some(Line), Entry::Elsewhere, Step::ByHand),
+            (None, Entry::None, Step::ByHand),
+            (None, Entry::Here, Step::ByHand),
+            (None, older.clone(), Step::ByHand),
+            (None, gone.clone(), Step::ByHand),
+            (None, Entry::Elsewhere, Step::ByHand),
+        ] {
+            let said = format!("{installed:?}, {on_path}, {entry:?}");
+            assert_eq!(step(installed, on_path, &entry), does, "{said}");
+        }
     }
+    assert_eq!(step(Some(Line), true, &gone), Step::Rewrite);
+    assert_eq!(step(Some(Line), false, &gone), Step::ByHand);
 }
 
 /// **How svrngs was installed is read from its marker, else the pasted
@@ -95,23 +116,67 @@ fn an_entry_the_line_wrote_reads_as_keeping_its_data_dir() {
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     let wrote = |vars: &str| {
         match cfg!(target_os = "macos") {
-        true => format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n  <key>Label</key><string>sh.svrnme.svrngs</string>\n  <key>ProgramArguments</key><array><string>/home/sam/.local/bin/svrngs</string></array>\n  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin</string>{vars}</dict>\n  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n</dict></plist>\n"),
-        false => format!("[Unit]\nDescription=svrngs\n[Service]\nExecStart=/home/sam/.local/bin/svrngs\n{vars}Environment=PATH=/usr/bin\nRestart=on-failure\n"),
+        true => format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n  <key>Label</key><string>sh.svrnme.svrngs</string>\n  <key>ProgramArguments</key><array><string>/bin/sh</string></array>\n  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin</string>{vars}</dict>\n  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n</dict></plist>\n"),
+        false => format!("[Unit]\nDescription=svrngs\n[Service]\nExecStart=/bin/sh\n{vars}Environment=PATH=/usr/bin\nRestart=on-failure\n"),
     }
     };
     let names = match cfg!(target_os = "macos") {
         true => format!("<key>SVRNGS_DIR</key><string>{}</string>", root.display()),
         false => format!("Environment=SVRNGS_DIR={}\n", root.display()),
     };
+    // The line's LaunchAgent is in the older form; a unit's form is one.
+    let line_s = match cfg!(target_os = "macos") {
+        true => Entry::Older("/bin/sh".into()),
+        false => Entry::Here,
+    };
     std::fs::write(&at, wrote(&names)).unwrap();
-    assert_eq!(entry(home.path(), &root), Entry::Here);
+    assert_eq!(entry(home.path(), &root), line_s);
     assert_eq!(entry(home.path(), &other), Entry::Elsewhere);
     std::fs::write(&at, wrote("")).unwrap();
-    assert_eq!(entry(home.path(), &default), Entry::Here, "~/.svrngs");
+    assert_eq!(entry(home.path(), &default), line_s, "~/.svrngs");
     assert_eq!(entry(home.path(), &root), Entry::Elsewhere);
     std::fs::write(&at, "<plist><dict><key>Label").unwrap();
     std::fs::remove_dir(&default).unwrap();
     assert_eq!(entry(home.path(), &root), Entry::Elsewhere, "unread");
+}
+
+/// **An entry whose program is gone is not svrngs's to start, and one in
+/// the older form is told apart** (`entry`): over this data dir, the
+/// program read where each form runs it, last after today's `/bin/sh -c`
+/// line ([`keep`]'s own entry), first in the older form (the entry left on
+/// a Mac on 2026-12-05, naming a deleted development build, which launchd
+/// held as `spawn scheduled` and on whose `kickstart` `svrngs open` waited
+/// with no end); on Linux, ExecStart's first word. Here while the program
+/// is there, Older in the older form, Gone once it is not. Planted, watched
+/// failing: `entry` reading the program as the first argument always, which
+/// read today's entry with its program gone as `/bin/sh`, there.
+// Windows keeps no login entry.
+#[cfg(unix)]
+#[test]
+fn an_entry_whose_program_is_gone_is_told_apart() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".svrngs");
+    std::fs::create_dir_all(&root).unwrap();
+    let program = home.path().join("bin/svrngs");
+    keep(home.path(), &root, &program).unwrap();
+    assert_eq!(
+        entry(home.path(), &root),
+        Entry::Gone(program.clone()),
+        "today's, gone"
+    );
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::write(&program, "#!/bin/sh\n").unwrap();
+    assert_eq!(entry(home.path(), &root), Entry::Here, "today's, there");
+    if cfg!(target_os = "macos") {
+        let older = |run: &Path| {
+            format!("<plist version=\"1.0\"><dict>\n  <key>Label</key><string>sh.svrnme.svrngs</string>\n  <key>ProgramArguments</key><array><string>{}</string></array>\n  <key>KeepAlive</key><true/>\n</dict></plist>\n", run.display())
+        };
+        std::fs::write(file(home.path()), older(&program)).unwrap();
+        assert_eq!(entry(home.path(), &root), Entry::Older(program.clone()));
+        let gone = home.path().join("target/dev/svrngs");
+        std::fs::write(file(home.path()), older(&gone)).unwrap();
+        assert_eq!(entry(home.path(), &root), Entry::Gone(gone), "older, gone");
+    }
 }
 
 /// **What launchd or systemd says of the entry ends a start's wait only

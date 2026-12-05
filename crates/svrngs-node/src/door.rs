@@ -100,6 +100,7 @@ use hyper::body::Body as _;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::declared::read_declared_in;
+use crate::events::{Event, Opens};
 use crate::iroh::{Dialer, Via};
 use crate::lend::{self, Hold, Lend, LendName, Offered, Raw, Source};
 use crate::network::Whereabouts;
@@ -540,12 +541,12 @@ impl Using {
     /// computer, and the end of the thread that keeps the activity, which
     /// the node holds until it stops ([`usage::Ended`]).
     pub(crate) fn spawn_at(data_dir: &std::path::Path) -> (Self, usage::Ended) {
-        Self::spawn_with(Some(data_dir.join("usage.sqlite")))
+        Self::spawn_with(Some(data_dir.to_path_buf()))
     }
 
     /// The task that keeps the count, ending when the last handle drops; its
-    /// HTTP activity kept at `path`, or nowhere for a test's count.
-    fn spawn_with(path: Option<PathBuf>) -> (Self, usage::Ended) {
+    /// HTTP activity kept in the data directory `dir`, or nowhere for a test's.
+    fn spawn_with(dir: Option<PathBuf>) -> (Self, usage::Ended) {
         let (tx, mut rx) = mpsc::unbounded_channel::<Use>();
         let hold = tx.downgrade();
         tokio::spawn(async move {
@@ -602,7 +603,7 @@ impl Using {
                 }
             }
         });
-        let (usage, ended) = usage::Usage::spawn(path);
+        let (usage, ended) = usage::Usage::spawn(dir);
         (Self(tx, feed::Feed::new(usage)), ended)
     }
 
@@ -734,9 +735,12 @@ async fn lends(
 /// so a port that drops [`answering`]'s dial holds the list one
 /// [`ANSWER_WAIT`], not one per lend (surface.rs
 /// `a_lent_page_is_not_held_by_a_computer_that_never_answers`). Its
-/// `lender`'s own list says why one is held and what answers on its port,
-/// to approve; any other asker's, a member's or a page's, says neither: it
-/// is told whether it answers, and refused at the door while it is held.
+/// `lender`'s own list says what answers on a held one's port, to approve;
+/// every asker's, a member's or a page's too, says whether it answers, why
+/// it is held and when the door first judged it so ([`Offered::closed`]),
+/// and the release this computer runs, so a friend can tell closed from
+/// not running.
+/// What names this computer's programs, keys and holds is its lender's alone.
 pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, Response> {
     let declared = lend::all(&door.data_dir).map_err(|e| {
         tracing::warn!(target: "door", error = %e, "door: lends — the declarations cannot be read");
@@ -781,6 +785,11 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             }
             _ => (None, None, None),
         };
+        let first_judged = match held {
+            Some(_) => door.using.1.usage.first_judged_held(lend.name.clone()).await,
+            None => None,
+        };
+        let closed = held.map(|held| lend::Closed { held, first_judged });
         let held_by_lender = mine::listed(door, &lend);
         let holds = lend.port().filter(|_| lender).map(|_| lend::Held::of(lend.terms.limit));
         let (group, groups, raw) = match lend.source {
@@ -804,6 +813,8 @@ pub(crate) async fn offered(door: &Door, lender: bool) -> Result<Vec<Offered>, R
             for_programs: lend.terms.for_programs,
             answering,
             held: held.filter(|_| lender),
+            closed,
+            release: Some(crate::api::build()),
             answers,
             unread,
             token,
@@ -847,12 +858,33 @@ async fn answering(door: &Door, lend: &Lend) -> (Option<bool>, Option<Hold>) {
             (None, read)
         }
     };
-    let held = match bound::judged((net, &door.data_dir, lend), read).await {
+    let judgment = bound::judged((net, &door.data_dir, lend), read).await;
+    let held = match judgment {
         Err(Unsent::Held(held)) => Some(held),
         _ => approved.is_none().then_some(Hold::Unapproved),
     };
-    tracing::debug!(target: "door", lend = %lend.name, ?took, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
+    tracing::debug!(target: "door", lend = %lend.name, ?took, ?judgment, ?held, "door: lends — whether a lend's port takes a connection, and whether what is there is what its lender approved");
+    // Its verdict is the one its requests are judged by: nothing on a UDP
+    // port, which no connection tries, is away too.
+    let checked = match (held, judgment, took) {
+        (Some(held), ..) => Err(Unsent::Held(held)),
+        (None, Err(Unsent::Away), _) | (None, _, Some(false)) => Err(Unsent::Away),
+        (None, ..) => Ok(()),
+    };
+    judged(door, lend, checked);
     (took, held)
+}
+
+/// What the door decided for `lend`, its own, kept where it changed
+/// ([`crate::events`]): carried, held and why, or nothing there.
+pub(crate) fn judged(door: &Door, lend: &Lend, checked: Result<(), Unsent>) {
+    let state = match checked {
+        Ok(()) => Opens::Open,
+        Err(Unsent::Away) => Opens::Away,
+        Err(Unsent::Held(held)) => Opens::Held(held),
+    };
+    let lend = lend.name.clone();
+    door.using.1.usage.changed(Event::Verdict { lend, state });
 }
 
 /// A name as upstream's `rewrite_head` compared it (`compare_name`,
@@ -2315,7 +2347,8 @@ pub(crate) fn held_words(lender: Option<&str>, name: &LendName, held: Hold) -> S
     match held {
         Hold::Another => format!("{opens} {name} is closed for now: a program {who} didn’t choose was on its port on {lends} computer. {fix}"),
         Hold::Unjudged => format!("{opens} {name} is closed for now: {lends} computer can’t tell which program is answering for it. Try again later."),
-        Hold::Unapproved => format!("{opens} {name} is closed for now: {who} hasn’t chosen which program it shares. {fix}"),
+        // No approval kept, which an svrngs from before approvals left, or one taken away.
+        Hold::Unapproved => format!("{opens} {name} is closed for now: svrngs on {lends} computer has no record of which program it shares. {} can open it again from their home page.", lender.unwrap_or("Its lender")),
         Hold::Changed => format!("{opens} {name} is closed for now: what runs it changed since {who} chose it. {fix}"),
     }
 }
@@ -2329,7 +2362,9 @@ async fn send_to(
     request: axum::http::Request<Body>,
 ) -> Result<axum::http::Response<hyper::body::Incoming>, Unsent> {
     let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, lend);
-    let tcp = bound::bound(judged).await?.stream();
+    let bound = bound::bound(judged).await;
+    self::judged(door, lend, bound.as_ref().map(drop).map_err(|u| *u));
+    let tcp = bound?.stream();
     let lend = lend.name.as_str();
     let handshake = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tcp));
     let shaken = handshake.await.inspect_err(|e| {

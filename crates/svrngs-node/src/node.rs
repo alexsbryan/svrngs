@@ -485,6 +485,8 @@ impl Node {
         let actor = actor_of(rail.signer());
         let mut stood_in = rail.namespaces().unwrap_or_default();
         stood_in.retain(|group| crate::door::stands_here(&rail, group));
+        let start = crate::events::Event::Start(crate::events::Svrngs::here());
+        crate::events::keep(&data_dir, &start);
         crate::lend::stamp(&data_dir, &stood_in);
         // Notify holds a permit for a change during a round, so the next
         // round carries it rather than waiting on the interval.

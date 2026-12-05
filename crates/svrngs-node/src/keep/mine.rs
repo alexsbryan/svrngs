@@ -437,7 +437,7 @@ enum Took {
 }
 
 /// A program's rules, each in a line a person reads, defaults said as
-/// defaults; then the line after them (Keeper's, rules_verb.rs `said`).
+/// defaults; then the line after them (Keeper's rules verb said it so).
 fn said(n: &str, rules: &Rules, took: Took) -> (String, String) {
     let first = match rules.first {
         First::On => "on, the default. It steps back for your own work on this computer, and it is the first to stop if memory runs short.",
