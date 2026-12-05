@@ -75,7 +75,7 @@ li { padding: 0.5rem 0; border-bottom: var(--hair); }
 code, pre, kbd, .said, .folder, .address { font-family: var(--mono); }
 code { font-size: 0.92em; overflow-wrap: anywhere; }
 pre { padding: 0.75rem; border: var(--rule); white-space: pre-wrap; word-break: break-word; }
-pre:empty { display: none; }
+pre:empty, p.bad:empty { display: none; }
 
 /* A person's own words, quoted: the lender's, when an app asks. */
 blockquote { margin: 1rem 0; padding: 0.5rem 1rem; border-left: 0.5rem solid var(--ink); font-size: 1.25rem; font-style: italic; }
@@ -140,14 +140,13 @@ body:not(.screen) #home ul.door > li.off { color: inherit; }
    breaks inside its cell, never widens the page. Two grids in a row keep
    the gap between cells. */
 div.index > ul + ul { margin-top: 0; }
-div.index > ul > li { overflow-wrap: anywhere; }
 /* A cell's name is its one way in (lend-name.js), drawn heaviest. */
 div.index > ul > li > a[id^="at-"] { font-weight: 800; }
 div.index > ul > li > :is(span, form) button { margin: 0; }
 /* Forty things are a screen of cells, so a cell is as tight as the door's:
    a line of words and little around it, its Play no taller than the line. */
 div.index > ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0.35rem; }
-div.index > ul > li { padding: 0.2rem 0.4rem; }
+div.index > ul > li { padding: 0.2rem 0.4rem; overflow-wrap: anywhere; }
 div.index > ul > li > span button { padding: 0 0.6rem; }
 div.index > p { margin: 0.6rem 0 0.4rem; }
 /* The cell that asks a yes says more than a name, and may list what it
@@ -166,7 +165,6 @@ thead th { border-bottom: var(--rule); }
 .bad { background: var(--warn); color: var(--on-colour); }
 .lit { border: var(--rule); background: var(--lit); color: var(--on-colour); }
 p.bad, p.lit { padding: 0.25rem 0.5rem; }
-p.bad:empty { display: none; }
 
 /* The group's page (web/index.html): its forms one field under another, and
    each thing in its index (`tbody#lent`, web/page/lent-index.js) opened by a
@@ -269,8 +267,7 @@ body.layout-b section[data-colour] { border-top: 0; padding-top: 0; }
 /* "Add an app" opens straight to the shelf: its own heading, in other words, is the fold's. */
 .group-place > section > h3:first-child { display: none; }
 .grouped-notice { border-left: 0.3rem solid var(--link); padding-left: 0.75rem; }
-body.layout-b #again { display: none; }
-body.layout-b:has(.grouped-nav[data-view="computer"]) #again { display: block; }
+body.layout-b:not(:has(.grouped-nav[data-view="computer"])) #again { display: none; }
 body.layout-b:has(.grouped-nav:not([data-view="groups"])) #intro { display: none; }
 /* With `#intro` hidden, a group's page and This computer would have no
    first heading for a screen reader to land on, so each one's own is an h1
