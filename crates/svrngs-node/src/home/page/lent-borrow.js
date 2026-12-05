@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The groups a lend is lent to by a link, in its row in "What you lend"
 // (lent-row.js `Lent`; svrn-docs rings/current/LENDING_CLUB_BORROW.md,
-// "What the librarian does"): Lend to a group, one its lender is not in,
-// which says what they can and cannot do before anything is lent, and
+// "What the librarian does"): Lend by link, to a group its lender is not
+// in, which says by an example what they can and cannot do before anything
+// is lent (`offer`), and
 // gives the link to copy, a group this computer is in sent to its box
 // above instead; where apps can't send to it yet, that, with the one
 // button that lets them, its lender's yes (home.rs `LendChange::Sends`); then
@@ -123,18 +124,27 @@ const Unsent = ({ name, unsent = [], doing, send }) =>
     <${Act} words="Let them send" aria=${{ 'aria-describedby': `unsent-${name}` }} doing=${doing} on=${{ type: 'change', to: 'sends' }} send=${send} />
   `;
 
+// What a link lends, by an example, before anything is lent (the
+// operator, 2026-12-05: "Share like a library to anyone with a link, on
+// your terms").
+const offer = (/** @type {string} */ name) =>
+  `Lend ${name} like a library: anyone with the link can use it, on your terms. Say a book club you’re not in wants it: type Book club below, send them the link, and they use ${name} as you lend it. They never see your files, your other programs, or who else borrows it. You can stop it any time.`;
+
 /** @param {BorrowProps} props */
 export function Borrowing({ lend, groups = [], state, doing, send }) {
   if (lend.raw) return null;
   const lines = lend.borrowing ?? [];
   const others = lines.map((group) => group.name).filter((name) => name !== state.borrowed?.to);
   return html`
-    <p>Lend ${lend.name} to a group you’re not in, by a link. They can use ${lend.name} as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.</p>
-    <${Field} words="The group’s name: " name="group" value=${state.group ?? ''} send=${send} />
-    <${Field} words="Your name or your library’s, as they will see it: " name="library" value=${state.library ?? ''} send=${send} />
-    <${Act} words="Lend to a group" doing=${doing} on=${lendTo(lend.name, groups, state)} send=${send} />
-    <${Done} name=${lend.name} done=${state.borrowed} others=${others} />
-    <${Unsent} name=${lend.name} unsent=${lines[0]?.unsent} doing=${doing} send=${send} />
-    ${lines.length > 0 && html`<ul aria-label=${`Groups ${lend.name} is lent to by a link`}>${lines.map((group) => html`<${Line} key=${group.name} lend=${lend} k=${group} state=${state} doing=${doing} send=${send} />`)}</ul>`}
+    <div>
+      <h3>Lend by link</h3>
+      <p>${offer(lend.name)}</p>
+      <${Field} words="The group’s name: " name="group" value=${state.group ?? ''} send=${send} />
+      <${Field} words="Your name or your library’s, as they will see it: " name="library" value=${state.library ?? ''} send=${send} />
+      <${Act} words="Lend to a group" doing=${doing} on=${lendTo(lend.name, groups, state)} send=${send} />
+      <${Done} name=${lend.name} done=${state.borrowed} others=${others} />
+      <${Unsent} name=${lend.name} unsent=${lines[0]?.unsent} doing=${doing} send=${send} />
+      ${lines.length > 0 && html`<ul aria-label=${`Groups ${lend.name} is lent to by a link`}>${lines.map((group) => html`<${Line} key=${group.name} lend=${lend} k=${group} state=${state} doing=${doing} send=${send} />`)}</ul>`}
+    </div>
   `;
 }

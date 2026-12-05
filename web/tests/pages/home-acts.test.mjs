@@ -174,6 +174,12 @@ test('the owner sees recorded requests and bytes on a lend’s row', async () =>
   const row = page.text('#lent > ul > li')[0] ?? '';
   assert.doesNotMatch(row.split('Change')[0], /requests/);
   assert.match(page.text('#lent > ul > li > details')[0], /3 requests, 1 error or unanswered/);
+  // Its activity is read after what changes it, the fold's last line (the
+  // operator, 2026-12-05). Planted, watched failing: lent-row.js at
+  // 230cf165a, the activity first under Change.
+  const fold = page.all('#lent > ul > li > details')[0];
+  const last = fold.childNodes.filter((node) => node.localName).at(-1);
+  assert.match(words(last), /^Shared HTTP activity since/);
   assert.match(row, /2\.50 MB received, 4\.00 MB sent/);
   const raw = page.text('#lent > ul > li').find((text) => text.startsWith('pipe ·')) ?? '';
   assert.ok(raw, 'the raw lend has a row');

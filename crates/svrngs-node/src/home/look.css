@@ -129,6 +129,15 @@ body:not(.screen) #home ul.door > li > small { display: inline; }
    Change on it while closed, the rest under it once opened. */
 #lent > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
 #lent li > details:not([open]) { display: inline; }
+/* A lend's name, the one thing to find on its line, drawn heaviest. Its
+   Change, opened, is parts side by side where there is room, each under
+   its own heading in a thin frame, so each is read as one thing (lent-row.js
+   `Lent`); its activity is last, under a rule. */
+#lent li > strong:first-child { font-weight: 800; }
+#lent .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; margin: 0.5rem 0; }
+#lent .parts > div { padding: 0.5rem 0.75rem; border: var(--hair); }
+#lent h3 { margin: 0 0 0.4rem; font-size: 1.05rem; font-weight: 800; }
+#lent p.activity { margin-bottom: 0; padding-top: 0.5rem; border-top: var(--hair); font-size: 0.9em; }
 /* "did not answer" in the page's own ink: the system's gray on the page is
    under 4.5 to 1 (#808080 on white, 3.9), and the dashed border and the
    words already say it. */
@@ -277,3 +286,17 @@ body.layout-b:has(.grouped-nav:not([data-view="groups"])) #intro { display: none
 body.layout-b #home > h1, body.layout-b section[data-colour] > h1 { margin: 0 0 0.5rem; padding: 0; border: 0; background: none; color: inherit; font-size: 1.75rem; font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; }
 body.layout-b section[data-colour] > h1 { padding: 0.25rem 0.5rem; border: var(--rule); background: var(--group); color: var(--on-colour); }
 body.layout-b section[data-colour] > h2 { margin: 1.17rem 0; padding: 0; border: 0; background: none; color: inherit; font-size: 1.17rem; font-weight: 700; line-height: inherit; letter-spacing: 0; }
+/* This computer read as one document (the operator, 2026-12-05), so each
+   of its places is a frame of its own, its heading at the top, for the eye
+   to land on one at a time. With the room, What you lend runs down the
+   left and the rest down the right, read in the order drawn. A float, not
+   a grid: a grid's rows would stretch the right column's places to What
+   you lend's height. Only with a right column to draw (`network`, a
+   member's place, home-page.js `MEMBERS`). */
+body.layout-b:has(.grouped-nav[data-view="computer"]) { max-width: 84rem; }
+#home:has(> .grouped-nav[data-view="computer"]) > [data-home-place] > section { margin: 0 0 1rem; padding: 0.75rem 1rem 1rem; border: var(--rule); }
+@media (min-width: 60rem) {
+  #home:has(> .grouped-nav[data-view="computer"]):has(> [data-home-place="network"] > *) > [data-home-place="lent"] { float: left; width: 58%; }
+  #home:has(> .grouped-nav[data-view="computer"]):has(> [data-home-place="network"] > *) > [data-home-place]:not([data-home-place="lent"]) { margin-left: calc(58% + 1rem); }
+  #home:has(> .grouped-nav[data-view="computer"]) > :not([data-home-place]) { clear: both; }
+}

@@ -18,7 +18,7 @@ const [ADA, BO] = ['a1', 'b2'].map((k) => k.repeat(32));
 const LINK = 'svrngs://borrow/tok3n?lend=model&from=Elm+Street+Library&to=Film+Club';
 const FRESH = 'svrngs://borrow/fr3sh?lend=model&from=Elm+Street+Library&to=Waller+Block';
 const BEFORE =
-  'They can use model as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.';
+  'Lend model like a library: anyone with the link can use it, on your terms. Say a book club you’re not in wants it: type Book club below, send them the link, and they use model as you lend it. They never see your files, your other programs, or who else borrows it. You can stop it any time.';
 
 // A lend as /lent lists it (home.rs `lent`, door.rs `offered`), as
 // again.test.mjs `lend` records it, lent from a port here.
@@ -115,7 +115,7 @@ test('Lend to a group says what they can and cannot do first, then gives the lin
     }),
   );
   const before = words(row(page));
-  assert.ok(before.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), before);
+  assert.ok(before.includes(BEFORE), before);
   assert.ok(!before.includes('svrngs://'), 'no link before anything is lent');
   await page.type('input[name=group]', 'Film Club');
   await page.type('input[name=library]', 'Elm Street Library');
@@ -306,6 +306,6 @@ test('at the large fixture, the row’s words outside its list of groups do not 
   const many = await outside(
     Array.from({ length: 28 }, (_, i) => line(`Group ${i}`, [i, 0, 60 * i])),
   );
-  assert.ok(one.includes(`Lend model to a group you’re not in, by a link. ${BEFORE}`), one);
+  assert.ok(one.includes(BEFORE), one);
   assert.equal(many, one);
 });

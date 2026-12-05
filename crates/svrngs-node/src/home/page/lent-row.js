@@ -5,17 +5,19 @@
 // in at once when that is limited; then Change, a fold that holds the rest
 // (the operator, 2026-12-04: what a person opens This computer for, the
 // rest a press away). Open at first only where apps cannot read it until
-// its lender does something (`undone`): why friends can't open it, its
-// activity, who can open it, one box a group of HOME's, each by its stable
-// id, Keep sharing it when it is held, whether it is for programs, so
-// friends see its address first, and the apps' account, a button for each
-// change (lend-change.js CHANGE). What is seldom changed
+// its lender does something (`undone`): why friends can't open it, Keep
+// sharing it when it is held; then, each part under its own heading, side
+// by side where there is room (look.css `.parts`), who can open it, one box
+// a group of HOME's, each by its stable id, and whether it is for programs,
+// so friends see its address first; and lending by a link (lent-borrow.js);
+// then the apps' account, a button for each change (lend-change.js CHANGE). What is seldom changed
 // is folded again under More settings: how many at once, a header, and
 // signing people in with svrngs, with the app form's fill once that is
 // turned on (`SigningOn`). Then Stop lending, the offer to keep its
 // program running, where it is shared only while that runs
-// (keep-running.js), and, where svrngs runs it, its Start or Stop and
-// rules (running-here.js `Run`). Just lent from its found row, whose line
+// (keep-running.js), where svrngs runs it, its Start or Stop and rules
+// (running-here.js `Run`), and last its activity, read after what changes
+// it (the operator, 2026-12-05). Just lent from its found row, whose line
 // still holds the focus (running-here.js `Found`), it opens and takes the
 // focus, in view with that offer in it. Beside Change, on the line, I'm
 // using it (`Mine`).
@@ -210,7 +212,7 @@ const answering = ({ answers = [], unread }) => {
  */
 const line = (lend, groups, using) => {
   const state = (lend.held && 'Closed') || (why(lend) && 'Not running');
-  return html`${lend.name}${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}`;
+  return html`<strong>${lend.name}</strong>${state && html` · <strong class="bad">${state}</strong>`}${whoOf(lend, groups)}${!state && ` · ${using} using`}`;
 };
 
 // Who can open a lend, for its line: a group's badge each, and whoever its
@@ -323,11 +325,11 @@ const undone = (/** @type {AppsAccount | undefined} */ account, /** @type {Lend}
   (account !== undefined && !account.kept) || Boolean(lend.held);
 
 const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
-  if (activity === null) return html`<p>Shared HTTP activity cannot be read.</p>`;
+  if (activity === null) return html`<p class="activity">Shared HTTP activity cannot be read.</p>`;
   if (!activity) return null;
   const mb = (/** @type {number} */ bytes) => `${(bytes / 1_000_000).toFixed(2)} MB`;
   const date = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString();
-  return html`<p>Shared HTTP activity since ${date(activity.since)}: ${many(activity.requests, 'request')}, ${many(activity.errors, 'error')} or unanswered; ${mb(activity.in_bytes)} received, ${mb(activity.out_bytes)} sent. ${activity.last_at ? `Last request ${date(activity.last_at)}.` : 'No requests yet.'}</p>`;
+  return html`<p class="activity">Shared HTTP activity since ${date(activity.since)}: ${many(activity.requests, 'request')}, ${many(activity.errors, 'error')} or unanswered; ${mb(activity.in_bytes)} received, ${mb(activity.out_bytes)} sent. ${activity.last_at ? `Last request ${date(activity.last_at)}.` : 'No requests yet.'}</p>`;
 };
 
 /** @param {LentProps} props */
@@ -362,18 +364,21 @@ export function Lent({ l: lend, signs, account, headers, groups, home, run, runs
       <details ref=${fold} open=${undone(account, lend)} aria-label=${lend.name}>
         <summary aria-label=${`Change ${lend.name}`}>Change</summary>
         <p hidden=${!why(lend)}>${why(lend)}</p>
-        ${activityDetail(activity)}
         <${Keep} lend=${lend} doing=${doing} send=${send} />
-        <p>Who can open it:</p>
-        <${GroupChoice}
-          groups=${groups}
-          ticked=${state.groups}
-          waiting=${state.at.change === 'changing'}
-          send=${send}
-        />
-        <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
-        <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
-        <${Programs} lend=${lend} doing=${doing} send=${send} />
+        <div class="parts">
+          <div>
+            <h3>Who can open it</h3>
+            <${GroupChoice}
+              groups=${groups}
+              ticked=${state.groups}
+              waiting=${state.at.change === 'changing'}
+              send=${send}
+            />
+            <${Act} words="Save who can open this" doing=${doing} on=${audience} send=${send} />
+            <${Programs} lend=${lend} doing=${doing} send=${send} />
+          </div>
+          <${Borrowing} lend=${lend} groups=${groups} state=${state} doing=${doing} send=${send} />
+        </div>
         <${Apps} name=${lend.name} account=${account} state=${state} doing=${doing} send=${send} />
         <details>
           <summary>More settings</summary>
@@ -394,6 +399,7 @@ export function Lent({ l: lend, signs, account, headers, groups, home, run, runs
         ${state.said}
         <${KeepRunning} lend=${lend} who=${groupNames(lend, groups)} home=${home} />
         <${Run} row=${run} runs=${runs} home=${home} />
+        ${activityDetail(activity)}
       </details>
       <${Mine} lend=${lend} state=${state} doing=${doing} send=${send} />
     </li>

@@ -209,7 +209,7 @@ async fn lends(c: &mut Cast) {
     )
     .await;
     let before = text(&done);
-    let offer = format!("Lend {LEND} to a group you’re not in, by a link. They can use {LEND} as you lend it. They cannot see your files, your other programs, or who else borrows it. You can stop it any time. Anyone they pass the link to can use it too, until you stop it.");
+    let offer = format!("Lend {LEND} like a library: anyone with the link can use it, on your terms. Say a book club you’re not in wants it: type Book club below, send them the link, and they use {LEND} as you lend it. They never see your files, your other programs, or who else borrows it. You can stop it any time.");
     assert!(
         before.contains(&offer),
         "before anything is lent, the row says {offer:?}: {before}"
