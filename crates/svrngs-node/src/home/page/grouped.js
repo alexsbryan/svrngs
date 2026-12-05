@@ -78,10 +78,12 @@ export function trail(state) {
   const { group, view } = state.q;
   const lend = lendShown(state);
   if (lend) return ['computer', lend];
-  const found = group && state.groups?.find((one) => one.id === group && !one.left);
-  if (group) return found ? ['groups', named(found)] : null;
-  const name = view && !ROOTS.includes(view) && titled(view);
-  return name ? ['groups', name] : null;
+  if (group) {
+    const found = state.groups?.find((one) => one.id === group && !one.left);
+    return found ? ['groups', named(found)] : null;
+  }
+  const name = view && !ROOTS.includes(view) ? titled(view) : '';
+  return name === '' ? null : ['groups', name];
 }
 
 // The trail as a breadcrumb under the navigation: its root a link back
