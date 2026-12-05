@@ -3441,8 +3441,9 @@ on; svrngs starts without it only on a computer with no IPv6 at all, on
 `install.sh` and the home page say the page's address in one sentence
 (`svrngs_node::home::address`). The home page, at
 `http://svrngs.localhost:<port>/`, answers only itself — reads from its own
-origin, a typed address or a navigation, and writes only with its own exact
-`Origin` — so a lent page, same-site but never same-origin, can neither read
+origin, a typed address or a navigation, save what a link is for, which
+dials the link's issuer and so answers its own origin alone (home.rs
+`asked`), and writes only with its own exact `Origin` — so a lent page, same-site but never same-origin, can neither read
 it nor say a yes; it sends `frame-ancestors 'none'`, and
 `Cross-Origin-Opener-Policy: same-origin`, so no app that opens it, or that
 it opens, holds a handle on it or, in WebKit, shares its process. A lend's
