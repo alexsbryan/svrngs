@@ -149,11 +149,11 @@ async fn keeper_beside<'a>(
     match answer {
         Ok(Ok(out)) if out.status.success() => Ok(out.stdout),
         // A package put a newer svrngs where this one ran from, its keeper
-        // with it: this one stops, and what keeps svrngs at login starts
-        // that one.
+        // with it: this one stops, and what keeps svrngs at login, or this
+        // one, starts that one.
         _ if replaced(&RAN_FROM) => {
-            tracing::info!(target: "plan", "plan: a package put another svrngs in place of this one, so this one stops for its login entry to start that one");
-            std::process::exit(crate::update::REPLACED)
+            tracing::info!(target: "plan", "plan: a package put another svrngs in place of this one, so this one stops for that one to start");
+            crate::update::replaced()
         }
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => said("missing"),
         Ok(Ok(out)) if out.status.code() == Some(78) => said("from a different build"),
@@ -279,6 +279,7 @@ impl Share<'_> {
         Ok((events.into_iter().fold(State::default(), step), witness))
     }
 
+    #[track_caller]
     pub fn execute(&self, ready: &Plan<'_>, witness: &Witness, secret: Credentials<'_>) -> Done {
         let (approved, keep) = &witness.granted;
         if keep
@@ -365,6 +366,7 @@ fn deployment(
 }
 
 /// The access step of a confirmed plan, with the binding and grant just observed.
+#[track_caller]
 pub fn publish(
     dir: &Path,
     plan: &Plan<'_>,

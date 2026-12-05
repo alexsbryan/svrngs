@@ -892,11 +892,14 @@ async fn each_refusal_is_decided_before_the_service_is_asked() {
 /// since each TCP connection is judged alone, and carried again once she
 /// approves again. A lend from V1.12.2, its program kept as then, is held
 /// until she approves, in words that say so, and nothing is recorded from
-/// its traffic. A member's listing says neither why a lend is held nor what
-/// answers. Planted, each watched failing: the held connection carried
-/// anyway (200, the service asked); the old `Record` arm put back (the
-/// V1.12.2 lend carried, and its approval recorded); a TCP share held in its
-/// file (the approved socket back alone refused).
+/// its traffic. A member's listing says why a lend is held, when ada's
+/// door first judged it so, and ada's release (`closed`, `release`), and nothing only its lender reads:
+/// what answers, its token, keys, holds. Planted, each watched failing: the
+/// held connection carried anyway (200, the service asked); the old
+/// `Record` arm put back (the V1.12.2 lend carried, and its approval
+/// recorded); a TCP share held in its file (the approved socket back alone
+/// refused); `held` sent to a member (`held.filter(|_| lender)` dropped);
+/// `closed` given no `first_judged` (the kept verdict's time not read back).
 #[tokio::test]
 async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     answer_at_a();
@@ -955,7 +958,7 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
     svrngs_node::share::reapproved(world.dir.path(), &shelf, (approval, None)).unwrap();
     assert_eq!(ask(bo, "GET", "/lend/shelf/whoami", "").await.status, 200);
     let reply = ask(bo, "GET", "/lend/old/whoami", "").await;
-    let words = "ada’s old is closed for now: ada hasn’t chosen which program it shares. Try again once ada chooses what it shares.";
+    let words = "ada’s old is closed for now: svrngs on ada’s computer has no record of which program it shares. ada can open it again from their home page.";
     refused(&reply, 502, "away", words);
     let old = lend::read(world.dir.path(), &LendName::parse("old").unwrap());
     assert_eq!(
@@ -978,6 +981,75 @@ async fn a_lend_s_port_is_carried_only_to_what_its_lender_approved() {
         told.contains(&("old", none.clone(), none.clone())),
         "{lends:#}"
     );
+    // Its health, a member's to read: why it is held, when the door first
+    // judged it so, and the release ada's computer runs.
+    let each = lends["lends"].as_array().unwrap();
+    let named = |n: &str| each.iter().find(|l| l["name"] == n).unwrap().clone();
+    let (old, shelf) = (named("old"), named("shelf"));
+    assert_eq!(old["closed"]["held"], "unapproved", "{old:#}");
+    assert!(
+        old["closed"]["first_judged"]
+            .as_i64()
+            .is_some_and(|s| s > 0),
+        "{old:#}"
+    );
+    assert_eq!(old["release"], svrngs_node::api::build());
+    assert_eq!(
+        (shelf.get("closed"), &shelf["release"]),
+        (None, &old["release"])
+    );
+    for lenders in [
+        "held", "answers", "unread", "token", "trusts", "mine", "holds",
+    ] {
+        assert!(
+            each.iter().all(|l| l.get(lenders).is_none()),
+            "{lenders}: {lends:#}"
+        );
+    }
+    // A friend's computer reads it, and passes it on whole.
+    let read: Vec<svrngs_node::lend::Offered> =
+        serde_json::from_value(lends["lends"].clone()).unwrap();
+    assert_eq!(serde_json::json!(read), lends["lends"]);
+}
+
+/// **A UDP lend with nothing on its port is listed as its requests judge
+/// it, away, never open**: ada's radio, approved, nothing bound on its
+/// port; bo lists ada's lends, and ada's events.jsonl keeps its verdict
+/// `away`, as `bound::judged` says, not `open` because no connection was
+/// tried. Planted, watched failing: `answering` taking every judgment but
+/// a hold as open (the kept verdict `open`).
+#[tokio::test]
+async fn a_udp_lend_with_nothing_on_its_port_is_listed_away() {
+    let world = World::on_wire(|dir| {
+        let lends = lend::lends_dir(dir);
+        std::fs::create_dir_all(&lends).unwrap();
+        let approved = svrngs_node::node::approved();
+        let body = format!(
+            r#"{{"port":9001,"raw":"udp","kind":"k","groups":["{NS}"],"approved":{approved}}}"#
+        );
+        std::fs::write(lends.join("radio.json"), body).unwrap();
+    })
+    .await;
+    let (mut nothing, _) = on_wire::socket(1).unwrap();
+    nothing.sockets.clear();
+    on_wire::reads(
+        &world.a,
+        9001,
+        Ok((nothing, svrngs_node::binding::Took::Datagram)),
+    );
+    let bo = world.as_key(2, Alpn::Member).await;
+    let (status, lends) = listed(bo, "x-svrngs-version: 5\r\n").await;
+    assert_eq!(status, 200, "{lends:#}");
+    // Read once ada's node is gone, its count's thread, which keeps it, joined.
+    let World { a, dir, .. } = world;
+    drop(a);
+    let kept = std::fs::read_to_string(dir.path().join(svrngs_node::events::FILE)).unwrap();
+    let verdicts: Vec<serde_json::Value> = (kept.lines())
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e["event"] == "verdict" && e["lend"] == "radio")
+        .map(|e| e["state"].clone())
+        .collect();
+    assert_eq!(verdicts, ["away"], "{kept}");
 }
 
 /// The socket `id` alone on a share's port, made in `cgroup`, which took

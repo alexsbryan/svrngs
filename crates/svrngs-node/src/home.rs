@@ -380,8 +380,7 @@ async fn update_apply(State(at): State<Asking>) -> Response {
         Ok(crate::update::Outcome::Updated) => {
             tokio::spawn(async {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                tracing::info!(target: "home", "home: the new svrngs is in place, so this one stops for it to start");
-                std::process::exit(crate::update::REPLACED);
+                crate::update::replaced();
             });
             update_state("updated")
         }

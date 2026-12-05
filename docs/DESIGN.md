@@ -1212,7 +1212,13 @@ lender's person and key, its name, kind, limit, how many use it, the upload
 its lender declares (`upload_bps`, `null` when none), whether its program
 took a connection on its lender's computer as it was listed (`answering`,
 absent for a carried app, a UDP port, or an svrngs from before; the pages
-say "Not running now."), and its `origin`,
+say "Not running now."), why its lender's door holds it and when that
+door first judged it so, which it does only as the lend is listed or
+asked (`closed`, `{"held": "unapproved", "first_judged": <unix>}`, absent
+while it opens;
+a field of its own, as an svrngs before V1.14.0 fails a whole list on a
+`held` it doesn't know), the release its lender's computer runs
+(`release`; never `version`, the protocol a page dials by, beside it), and its `origin`,
 where this computer's browser opens it — and the people whose computer did
 not answer, named, their lends absent rather than stale
 (`crates/svrngs-node/src/surface.rs`). `GET
@@ -1244,7 +1250,17 @@ has it, and the opener that runs `svrngs open`, loads the entry, and says
 so (`login.rs`). An entry over this data directory that is not loaded, it
 loads; one over another data directory it never writes over; and a build
 someone runs by hand, with no package's marker and no record of the line,
-keeps nothing. The LaunchAgent runs the program only while it is
+keeps nothing. An entry runs the program it names, whichever, a
+developer's own build too, while that is there; one in the older form
+(the program first, kept alive on any exit), it lets go, writes again in
+today's form for the same program, and loads. One whose program is gone
+is never asked to start: launchd holds such an agent and never starts it,
+and a `kickstart` of it never returns (macOS 27.2). The installed svrngs,
+a package's or the one the person's PATH names `svrngs`, lets it go,
+writes it for itself, loads it, and says so in one line; a build run by
+its own path starts by hand and says which `svrngs open` puts it right.
+An entry let go that cannot be written again refuses the command with the
+file to delete, so the next `svrngs open` writes it new. The LaunchAgent runs the program only while it is
 there and is started again only after an exit that is not 0, as the
 systemd unit is; with the program gone, as after a package manager
 removed it, launchd stops trying, and the opener offers to remove itself
@@ -1255,7 +1271,11 @@ A browser with none is refused with what that is and how to let it in:
 is not the default one. An open is single-use and each browser keeps its own.
 `svrngs restart` asks launchd or systemd to stop and start it, where either
 keeps svrngs at login over this data directory, so it works on any running
-build and closes as a logout does. Where neither does, it asks the svrngs
+build and closes as a logout does. Each ask of launchd or systemd says
+every five seconds what svrngs waits on, and one not returned after two
+minutes, past systemd's own 90 s to stop a service, is stopped and the
+command refused with how to see why and let the entry go (`cli.rs`
+`ask`). Where neither keeps it, it asks the svrngs
 running there, if one, to stop: `POST /v1/stop`, as the person, behind the
 token like every route of the record, so svrngs stops itself and only the
 one whose lock and token are this data directory's, as on Ctrl-C, its node
@@ -1463,6 +1483,36 @@ door's refusal of this computer's ask is said `refused` with the kind
 that door marked its answer with, read back from the one spelling a kind
 is said in; a mark that is no kind this svrngs knows stays `answered`
 with its status, never a guessed kind.
+
+**What is kept of a lend's story** (`events.rs`), so why a lend stopped
+opening can be told after the fact, where no debug trace was kept: one
+line of JSON each, with its Unix time, in `events.jsonl` in the data
+directory, which becomes `events.1.jsonl` past 1 MiB, the one before it
+dropped; every writer, in any process, holds `events.lock` as it does, so
+none writes to a file another turned over. Each start, with which
+svrngs (the data directory is the file's own): its release as `svrngs version` says it, its
+pid and its program file (the start's own line on stdout says the
+release too). Each write of a lend's declaration, made only by
+`lend::write`, and each lend taken back (`lend::withdraw`): which svrngs,
+so a command's own process (`svrngs share`, `approve`, `unshare`,
+`trust`) is told from the running node and a stale binary shows; and for
+a write, the code that asked for it, `file:line:col` of the call outside
+the writer (`code`, carried through every function between by
+`#[track_caller]`, which no async fn carries, so a lend taken back names
+none) and what became of its approval (`added`, `kept`, `changed`,
+`dropped` or `absent`).
+What the door decides for a lend of its own (`open`, `held` and why, or
+`away`, nothing there) and what a friend's lend answered this computer
+(`opened`, `refused` with its kind, or `unreached`), each kept only as it
+changes: the usage thread (`door/usage.rs`) holds the last of each, read
+back from the file as it starts, so a lend judged a thousand times the
+same is kept once. A friend's lend is kept by its label and, where a
+listing or a borrow link here said them, its name and its lender's. A
+line that can't be written is said at warn and fails nothing. The file
+is read as it is, oldest first, `~/.svrngs/events.jsonl` by default:
+each line is whole in itself, naming its event and its lend or label,
+so `grep jellyfin ~/.svrngs/events.jsonl` finds a lend's story, a
+friend's by its name or label too.
 
 The home page's one layout, at `/`, gives the capabilities three places:
 an overview of groups, one group's workspace, and **This computer**. Each
@@ -3573,7 +3623,14 @@ same release build, so an interrupted replacement can be retried without
 run or lifecycle commands crossing the version boundary. A package
 replaces both under a svrngs that runs on: that svrngs, its Keeper not
 answering it and another file where it ran from, stops, and what keeps it
-at login starts the new one (`plan/run.rs` `replaced`). The release
+at login starts the new one (`plan/run.rs` `replaced`). The home page's
+Update stops it the same way. A svrngs that `svrngs restart` or `open`
+started by hand, which nothing else starts again, becomes the new one
+itself (`update.rs` `replaced`, `cli.rs` `again`): on a Mac and Linux by
+exec, the same process and log, its lock and sockets, all close-on-exec,
+let go with the old image and taken again; on Windows, which has no exec,
+started apart as `restart` starts it. One launchd, systemd or Windows's
+sign-in task runs is left to it. The release
 running is never put over itself: when it is the page's and its Keeper is
 missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
 the update puts that Keeper in place alone and nothing restarts. svrngs

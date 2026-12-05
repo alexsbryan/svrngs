@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use svrngs_core::pass::Label;
 
+use crate::events::{Change, Event, Svrngs};
 use crate::origin::OWN_PASS_FOR;
 
 pub use eudoxia_community::binding::Approved;
@@ -742,9 +743,23 @@ pub struct Offered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answering: Option<bool>,
     /// Why nobody can open it (SHARE_BINDING §5.2, §5.5), its lender's own
-    /// list says: absent when nothing holds it. A member is told none.
+    /// list says: absent when nothing holds it. A member is told
+    /// [`Offered::closed`] in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Hold>,
+    /// Why nobody can open it, and when its lender's door first judged it
+    /// so, in every list, a member's too: absent when nothing holds it. A field of its own, not `held`,
+    /// which an svrngs from before `changed` (V1.14.0) reads, and fails a
+    /// whole list on a hold it doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed: Option<Closed>,
+    /// The release of svrngs its lender's computer runs, as `svrngs
+    /// version` says it; absent from an svrngs from before this. Never
+    /// `version`: a member's [`crate::node::Lending`] flattens this beside
+    /// its own `version`, the protocol a page dials by, and two keys of one
+    /// name in one object leave a page reading the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
     /// What answers on its port now, as its lender approves it
     /// (SHARE_BINDING §5.4): in its lender's own list alone, never a
     /// member's; absent where it isn't read, and where it couldn't be
@@ -778,6 +793,18 @@ pub struct Offered {
     /// before it is pressed: in its lender's own list alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Held>,
+}
+
+/// Why nobody can open a lend, and when its lender's door first judged it
+/// so ([`Offered::closed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Closed {
+    pub held: Hold,
+    /// When its lender's door first judged it held so, as that computer
+    /// kept it ([`crate::events`]): the door judges a lend as it is listed
+    /// or asked, so this can be long after it became so, never before.
+    /// `null` where it kept none.
+    pub first_judged: Option<i64>,
 }
 
 /// Why nobody can open a lend (SHARE_BINDING §5.2, §5.5).
@@ -1135,7 +1162,9 @@ pub enum Credentials<'a> {
 /// whole — the whole read/modify/write held under one per-lend lock, so a
 /// change never loses another's (LENDING_SCOPE). `false` when this computer
 /// lends nothing by that name; an error when it cannot be read or written,
-/// or the lock is held.
+/// or the lock is held. Its write kept with the code that asked for it
+/// (`#[track_caller]`, [`write`]).
+#[track_caller]
 pub fn mutate(
     data_dir: &Path,
     name: &LendName,
@@ -1154,6 +1183,7 @@ pub fn mutate(
 /// credential and choice files are outside this change. A limit that would
 /// pause sharing while its lender uses it is refused under the lock without
 /// their yes, `pauses` (LENDER_HOLD §3.10).
+#[track_caller]
 pub(crate) fn publish(
     dir: &Path,
     lend: Lend,
@@ -1194,6 +1224,7 @@ pub enum Trusting {
 /// computer signs, so its lender picks no number; stamped with the
 /// revision this change takes ([`Key`]); anything but [`Trusting::Added`]
 /// writes nothing.
+#[track_caller]
 pub fn trust(
     data_dir: &Path,
     name: &LendName,
@@ -1224,6 +1255,11 @@ pub fn trust(
     Ok(found)
 }
 
+/// The one change of a lend's declaration: at the revision `if_rev`, when
+/// one is asked, its secret kept or replaced. Every function between the
+/// code that asks for a change and [`write`] is `#[track_caller]`, so the
+/// write keeps that code's place.
+#[track_caller]
 fn changed(
     dir: &Path,
     name: &LendName,
@@ -1352,6 +1388,7 @@ impl Drop for Locked {
 /// secret, its sign-in client and its choices (LENDING_SCOPE §"Audience-only
 /// edits retain credentials and choices"). Serialized like every change.
 /// `false` when this computer lends nothing by that name.
+#[track_caller]
 pub fn set_audience(
     data_dir: &Path,
     name: &LendName,
@@ -1364,8 +1401,13 @@ pub fn set_audience(
     })
 }
 
-/// `lend`'s declaration, through a file renamed into place.
+/// `lend`'s declaration, through a file renamed into place, and kept with
+/// the code that asked for it, its caller's caller's place through every
+/// `#[track_caller]` between, and what became of its approval
+/// ([`crate::events`]).
+#[track_caller]
 fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
+    let code = std::panic::Location::caller().to_string();
     let (port, raw) = match lend.source {
         Source::Port(port) => (port, None),
         Source::Raw(raw, port) => (port, Some(raw)),
@@ -1375,9 +1417,10 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     std::fs::create_dir_all(&dir).map_err(unwritable(&dir))?;
     let path = dir.join(format!("{}.json", lend.name));
     let had = std::fs::read_to_string(&path).ok();
-    let before = had
+    let (had, before) = had
         .and_then(|had| parse(&had).ok())
-        .map(|(.., before)| before);
+        .map(|(_, had, before)| (had.approved, before))
+        .unzip();
     let head = Head {
         port,
         raw,
@@ -1397,7 +1440,19 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
     } else {
         crate::declared::write_whole(&path, text.as_bytes())
     };
-    write.map_err(|(path, source)| LendError::Unwritable { path, source })
+    write.map_err(|(path, source)| LendError::Unwritable { path, source })?;
+    let approved = Change::of(had.flatten().as_ref(), lend.terms.approved.as_ref());
+    let lend = lend.name.clone();
+    tracing::debug!(target: "lend", %lend, code, ?approved, "lend: written, kept with the code that asked for it");
+    let svrngs = Svrngs::here();
+    let written = Event::LendWritten {
+        lend,
+        code,
+        svrngs,
+        approved,
+    };
+    crate::events::keep(data_dir, &written);
+    Ok(())
 }
 
 /// Take back the lend `name`: its declaration, then its choices, then its
@@ -1405,7 +1460,8 @@ fn write(data_dir: &Path, lend: &Lend) -> Result<(), LendError> {
 /// again. `false`
 /// when this computer lends nothing by that name. Held under its lock like
 /// every change ([`mutate`]), so a change read before it cannot write the
-/// lend back; busy while another holds it. svrngs takes a lend back through
+/// lend back; busy while another holds it; kept as taken back
+/// ([`crate::events`]). svrngs takes a lend back through
 /// [`crate::room::withdraw`], which turns it off for the room first.
 pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let _held = lock_lend(data_dir, name, true)?;
@@ -1418,7 +1474,11 @@ pub fn withdraw(data_dir: &Path, name: &LendName) -> Result<bool, LendError> {
     let secrets = secret_dir(data_dir, name);
     removed(std::fs::remove_dir_all(&secrets), &secrets)?;
     mine::forget_if(data_dir, name, true)?;
-    tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn");
+    tracing::debug!(target: "lend", lend = %name, declared, "lend: withdrawn, and kept as taken back where a declaration was there to take");
+    if declared {
+        let (lend, svrngs) = (name.clone(), Svrngs::here());
+        crate::events::keep(data_dir, &Event::LendWithdrawn { lend, svrngs });
+    }
     Ok(declared)
 }
 
@@ -1438,5 +1498,6 @@ fn unwritable(path: &Path) -> impl FnOnce(std::io::Error) -> LendError {
     move |source| LendError::Unwritable { path, source }
 }
 
+// Its tests, and `tests::fields`, which any test of this crate may use.
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

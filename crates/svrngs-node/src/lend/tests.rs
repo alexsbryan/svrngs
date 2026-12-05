@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::*;
 
+/// A type's serde field names, for any test of this crate that holds the
+/// parts of a flattened object to names of their own.
+pub(crate) mod fields;
+
 fn refused(raw: &str) -> RefusedPath {
     RefusedPath::parse(raw).unwrap()
 }
@@ -490,13 +494,9 @@ fn an_audience_edit_keeps_the_rest_and_a_limit_edit_keeps_the_audience() {
     assert_eq!(after_limit.terms.limit, NonZeroU16::new(5));
 }
 
-/// What a lend is lent to is disclosed by `listed`: a declared lend only
-/// through a selected ID, a legacy one and a paused one never; a carried
-/// app only in its own group. Planted: a legacy lend listed to everyone.
-#[test]
-fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
-    let house = |g: &str| g == "house";
-    let offered = |groups: Option<Vec<String>>, carried: Option<&str>| Offered {
+/// A lend as a list tells it, lent to `groups`, carried in `carried`.
+fn offered(groups: Option<Vec<String>>, carried: Option<&str>) -> Offered {
+    Offered {
         token: None,
         trusts: Vec::new(),
         mine: None,
@@ -516,9 +516,19 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
         sends: Vec::new(),
         answering: None,
         held: None,
+        closed: None,
+        release: None,
         answers: None,
         unread: None,
-    };
+    }
+}
+
+/// What a lend is lent to is disclosed by `listed`: a declared lend only
+/// through a selected ID, a legacy one and a paused one never; a carried
+/// app only in its own group. Planted: a legacy lend listed to everyone.
+#[test]
+fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
+    let house = |g: &str| g == "house";
     assert!(offered(Some(vec!["house".into()]), None).listed(house));
     assert!(!offered(Some(vec!["house".into()]), None).listed(|g| g == "trip"));
     assert!(
@@ -531,11 +541,80 @@ fn a_lend_is_listed_only_through_a_group_it_is_lent_to() {
     );
     assert!(offered(Some(vec!["house".into()]), Some("house")).listed(house));
     assert!(!offered(Some(vec!["house".into()]), Some("house")).listed(|g| g == "trip"));
+    // A member's lend, the lend flattened beside its own `version`, reads
+    // back each where it was written: the protocol a page dials by, and its
+    // lender's release. That no two of its fields share a name is
+    // `no_two_parts_of_a_flattened_object_share_a_name`'s.
+    let mut lend = offered(Some(vec!["house".into()]), None);
+    lend.release = Some("1.18.0".into());
+    let lending = crate::node::Lending {
+        person: crate::Person::parse("ada").unwrap(),
+        key: "k".into(),
+        relay: None,
+        version: 6,
+        offered: lend,
+    };
+    let said = serde_json::to_string(&lending).unwrap();
+    let read: crate::node::Lending = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        (read.version, read.offered.release.as_deref()),
+        (6, Some("1.18.0"))
+    );
     // Listed, it tells only the groups the asker shares, never the rest of
     // its audience. Planted: the whole selection disclosed.
     let mut both = offered(Some(vec!["house".into(), "trip".into()]), None);
     assert!(both.listed(house));
     assert_eq!(both.groups, Some(vec!["house".into()]), "trip is not told");
+}
+
+/// A member's lend (node.rs `Lending`) flattens an [`Offered`] beside its
+/// own fields, and a lend's file ([`Declared`]) its [`Head`], its
+/// [`Terms`] and the keys it kept ([`BEFORE`]), each into one object. serde
+/// lets two keys of one name into it: a page reads the last, and an svrngs
+/// refuses the whole as a duplicate field (7fcd888c1, a lend's `version`
+/// twice). So no part shares a name with another, held over every field
+/// of each, never one name. Planted, watched failing: `Offered::name`
+/// written as `person`; `Offered::unread` as `key`; `Terms::limit` as
+/// `port`.
+#[test]
+fn no_two_parts_of_a_flattened_object_share_a_name() {
+    use crate::node::Lending;
+    use fields::{disjoint, fields};
+    // serde names no field of a type that flattens, so Lending's own are
+    // named here, tied to it by a pattern with no `..`: a field added to
+    // Lending fails to compile here until it is named in `own` too.
+    let _ = |lending: Lending| {
+        let Lending {
+            person: _,
+            key: _,
+            relay: _,
+            version: _,
+            offered: _,
+        } = lending;
+    };
+    let own = ["person", "key", "relay", "version"];
+    // serde's list leaves out a field skipped on read, `unread`, which a
+    // lender's own list still writes: the names a lend with it set writes
+    // join the list.
+    let mut lend = offered(None, None);
+    lend.unread = Some(crate::uid::Unread::NoReader);
+    let written = serde_json::to_value(&lend).unwrap();
+    let mut lent = fields::<Offered>().to_vec();
+    lent.extend(written.as_object().unwrap().keys().map(String::as_str));
+    disjoint(&[("Lending", &own), ("Offered", &lent)]);
+    // A lend's file, its parts tied to Declared the same way.
+    let _ = |declared: Declared<'_>| {
+        let Declared {
+            head: _,
+            terms: _,
+            before: _,
+        } = declared;
+    };
+    disjoint(&[
+        ("Head", fields::<Head>()),
+        ("Terms", fields::<Terms>()),
+        ("BEFORE", &BEFORE),
+    ]);
 }
 
 /// origin/main's `LendFile` (crates/svrngs-node/src/lend.rs:282-306 at
@@ -1225,4 +1304,102 @@ fn a_hold_is_a_lock_without_a_limit_or_of_one_and_one_place_of_more() {
         r#"{"place":3}"#
     );
     assert_eq!(serde_json::to_string(&Held::Lock).unwrap(), r#""lock""#);
+}
+
+/// **Each write of a lend's declaration keeps the code that asked for it,
+/// which svrngs and what became of its approval; and a lend taken back is kept so too** (crate::events): every
+/// way into the one writer, `changed`, a test's `declare`, and
+/// `withdraw`, each kept once, in order, with this process's release, pid
+/// and program file; a lend not there to take back keeps nothing. Each
+/// change asked here names this file, each at its own line, through every
+/// `#[track_caller]` between; `declare` and `stamp`, which carry no
+/// caller, name their own. Planted, each watched failing: the approval's
+/// change read from the new declaration alone, `Change::of(None, ..)` in
+/// `write` (Changed read as Added, Dropped as Absent); `#[track_caller]`
+/// dropped from `mutate` (`set_audience`'s, `reapproved`'s and the two
+/// `mutate`s' code read as lend.rs); `withdraw` keeping nothing (the last
+/// event missing); the svrngs left out of a line (`#[serde(skip)]` on
+/// `LendWritten`'s, no pid).
+#[test]
+fn each_write_of_a_lend_keeps_its_code_and_what_became_of_its_approval() {
+    use crate::events::Change;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let shelf = lend("shelf", 8096);
+    let name = shelf.name.clone();
+    declare(dir, &shelf, None).unwrap();
+    let mut shared = shelf.clone();
+    shared.terms.approved = Some(crate::node::approval());
+    let rev = revision(dir, &name).unwrap();
+    publish(dir, shared, rev, (Credentials::Keep, false)).unwrap();
+    let mut other = crate::node::approval();
+    other.processes = [(2, 2)].into();
+    crate::share::reapproved(dir, &name, (other, None)).unwrap();
+    set_audience(dir, &name, vec!["g".into()]).unwrap();
+    limit(dir, &name, NonZeroU16::new(2), true).unwrap();
+    trust(dir, &name, signer('a'), "Film Club".into()).unwrap();
+    mutate(dir, &name, |l| l.terms.approved = None).unwrap();
+    mutate(dir, &name, |l| l.terms.for_programs = true).unwrap();
+    let old = r#"{"port":8097,"kind":"k","refused":[]}"#;
+    std::fs::write(lends_dir(dir).join("old.json"), old).unwrap();
+    stamp(dir, &["g".to_string()]);
+    assert!(withdraw(dir, &name).unwrap());
+    assert!(!withdraw(dir, &name).unwrap());
+    let kept = crate::events::read(dir);
+    // The code's file, by its folder and name: `.../src/lend/tests.rs:9:5`.
+    let file = |e: &serde_json::Value| {
+        let path = e["code"].as_str()?.rsplitn(3, ':').last()?;
+        let mut tail: Vec<_> = path.rsplit('/').take(2).collect();
+        tail.reverse();
+        Some(tail.join("/"))
+    };
+    let said: Vec<_> = (kept.iter())
+        .map(|e| {
+            let (event, lend) = (e["event"].as_str(), e["lend"].as_str());
+            (event, lend, file(e), e["approved"].clone())
+        })
+        .collect();
+    let at = |lend, file: &str, approved: Change| {
+        let (file, approved) = (Some(file.to_string()), serde_json::json!(approved));
+        (Some("lend-written"), Some(lend), file, approved)
+    };
+    let here = "lend/tests.rs";
+    assert_eq!(
+        said,
+        [
+            at("shelf", "lend/tests_support.rs", Change::Absent),
+            at("shelf", here, Change::Added),
+            at("shelf", here, Change::Changed),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Kept),
+            at("shelf", here, Change::Dropped),
+            at("shelf", here, Change::Absent),
+            at("old", "src/lend.rs", Change::Absent),
+            (
+                Some("lend-withdrawn"),
+                Some("shelf"),
+                None,
+                serde_json::Value::Null
+            ),
+        ]
+    );
+    let lines: std::collections::BTreeSet<_> =
+        kept[1..8].iter().map(|e| e["code"].as_str()).collect();
+    assert_eq!(lines.len(), 7, "each change its own line: {lines:?}");
+    let exe = std::env::current_exe().unwrap().display().to_string();
+    let here = (crate::api::build(), std::process::id(), exe);
+    for e in &kept {
+        let svrngs = (e["version"].as_str(), e["pid"].as_u64(), e["exe"].as_str());
+        assert_eq!(
+            svrngs,
+            (Some(&*here.0), Some(here.1.into()), Some(&*here.2)),
+            "{e}"
+        );
+    }
+    assert!(
+        kept.iter()
+            .all(|e| e["at"].as_i64().is_some_and(|at| at > 0)),
+        "each with its time"
+    );
 }

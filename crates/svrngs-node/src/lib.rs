@@ -112,6 +112,9 @@ pub mod share;
 pub mod declared;
 // The one HTTP client the command's page check and the update share.
 pub mod door;
+// What this computer keeps of its lends' story: starts, writes, the door's
+// verdicts and a friend's lend's answers, in events.jsonl.
+pub mod events;
 pub mod http;
 pub mod lend;
 // A borrow link: the key a group borrows one lend by (borrow-link).

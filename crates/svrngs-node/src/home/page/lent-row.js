@@ -287,10 +287,8 @@ const holding = ({ back, held }) => {
 function Mine({ lend: { name, mine, holds }, state, doing, send }) {
   if (mine === undefined && holds === undefined) return null;
   const at = state.until ? nextAt(state.until) : 0;
-  const to = (/** @type {{ at: number } | 'done' | null} */ back) => ({
-    type: 'change',
-    to: { mine: back },
-  });
+  /** @param {{ at: number } | 'done' | null} back */
+  const to = (back) => ({ type: 'change', to: { mine: back } });
   const ends = html`
     <${Act} words="For an hour" doing=${doing} on=${{ type: 'hour' }} send=${send} />
     <${Field} words="Until: " name="until" value=${state.until ?? ''} attrs=${{ type: 'time' }} send=${send} />

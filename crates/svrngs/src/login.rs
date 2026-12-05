@@ -35,12 +35,26 @@ impl Installed {
 }
 
 /// What keeps svrngs running at login here, against one data dir: nothing;
-/// an entry that runs svrngs over that data dir; or an entry that runs it
-/// over another, or that can't be read, which svrngs never writes over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// an entry that runs svrngs over that data dir, in the form [`keep`]
+/// writes, or one it can't judge; a LaunchAgent over that data dir in an
+/// older form, its program first and kept alive on any exit, as svrngs
+/// before 1.16 and the line before it wrote it, its program there; one over
+/// that data dir whose program, named by a whole path, is not there, as a
+/// build deleted since leaves it, which runs nothing; or an entry that runs
+/// it over another, or that can't be read, which svrngs never writes over.
+///
+/// launchd, asked to `kickstart` an agent whose program is not there, never
+/// returns: it holds the agent as `spawn scheduled`, its last exit 78
+/// (EX_CONFIG), and waits for the program to appear (seen on macOS 27.2,
+/// with and without `-k`, and still after the program was put back). So a
+/// [`Entry::Gone`] is never asked to start, and an [`Entry::Older`], whose
+/// program going would leave it so, is written again as [`keep`] writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
     None,
     Here,
+    Older(PathBuf),
+    Gone(PathBuf),
     Elsewhere,
 }
 
@@ -51,31 +65,55 @@ pub enum Step {
     Write,
     /// Load the entry there is, as after the pasted line stopped it.
     Load,
+    /// Let go of the entry, then write and load it as [`Step::Write`]: an
+    /// older one for the program it runs, one whose program is gone for
+    /// this svrngs.
+    Rewrite,
     /// Neither: svrngs is started by this program, as before.
     ByHand,
 }
 
 /// The step for a svrngs `installed` so, where `entry` keeps it: only an
 /// installed one keeps itself, and only where nothing keeps another.
-pub fn step(installed: Option<Installed>, entry: Entry) -> Step {
+///
+/// An entry whose program is there is kept for the program it runs,
+/// whichever, a developer's own build too: what runs at login is the
+/// person's choice; an older one is only put in today's form. One whose
+/// program is gone is written again only by this install: a package's
+/// svrngs, or the line's that the person's `PATH` names `svrngs`
+/// (`on_path`, [`named`]). The line's record in the data dir says nothing
+/// of which program runs over it, so a build run by its own path over the
+/// same data dir, as a developer's checkout is, starts by hand and leaves
+/// the entry to the svrngs they installed, never naming itself where a
+/// deleted build was.
+pub fn step(installed: Option<Installed>, on_path: bool, entry: &Entry) -> Step {
     match (installed, entry) {
         (None, _) | (_, Entry::Elsewhere) => Step::ByHand,
         (Some(_), Entry::None) => Step::Write,
         (Some(_), Entry::Here) => Step::Load,
+        (Some(_), Entry::Older(_)) => Step::Rewrite,
+        (Some(Installed::Line), Entry::Gone(_)) if !on_path => Step::ByHand,
+        (Some(_), Entry::Gone(_)) => Step::Rewrite,
     }
 }
 
-/// `exe` as a login entry names it: the first folder of `path`, the
-/// person's `PATH`, whose `svrngs` is this same program. A package manager
-/// keeps that name on each new version, where the program's own file may
-/// be one version's and gone at the next. Else `exe` itself.
-pub fn stable(exe: &Path, path: &std::ffi::OsStr) -> PathBuf {
+/// `exe` as the person's `PATH` names it: the first folder of `path` whose
+/// `svrngs` is this same program, if one.
+pub fn named(exe: &Path, path: &std::ffi::OsStr) -> Option<PathBuf> {
     let real = exe.canonicalize().ok();
     let same = |at: &PathBuf| at.is_absolute() && real.is_some() && at.canonicalize().ok() == real;
     let mut named = std::env::split_paths(path).map(|dir| dir.join("svrngs"));
     let found = named.find(same);
-    tracing::debug!(target: "cli", exe = %exe.display(), ?found, "cli: this program as a login entry names it, by the PATH's name for it, else its own file");
-    found.unwrap_or_else(|| exe.to_path_buf())
+    tracing::debug!(target: "cli", exe = %exe.display(), ?found, "cli: this program as the PATH names it, if it does");
+    found
+}
+
+/// `exe` as a login entry names it: as the person's `PATH` does
+/// ([`named`]). A package manager keeps that name on each new version,
+/// where the program's own file may be one version's and gone at the next.
+/// Else `exe` itself.
+pub fn stable(exe: &Path, path: &std::ffi::OsStr) -> PathBuf {
+    named(exe, path).unwrap_or_else(|| exe.to_path_buf())
 }
 
 /// The entry's file under `home`, where launchd reads this account's
@@ -104,11 +142,22 @@ pub fn entry(home: &Path, root: &Path) -> Entry {
         struct Login {
             #[serde(rename = "EnvironmentVariables", default)]
             vars: std::collections::BTreeMap<String, plist::Value>,
+            #[serde(rename = "Program")]
+            program: Option<String>,
+            #[serde(rename = "ProgramArguments", default)]
+            args: Vec<String>,
         }
         let mut login: Login = plist::from_file(&at).map_err(Error::other)?;
+        // Today's line runs the program last ([`WHILE_THERE`]); an older
+        // entry runs it first.
+        let today = login.args.len() == 4 && login.args[..3] == ["/bin/sh", "-c", WHILE_THERE];
+        let program = match today {
+            true => login.args.pop(),
+            false => login.program.or_else(|| login.args.into_iter().next()),
+        };
         match login.vars.remove(DIR) {
-            Some(plist::Value::String(dir)) => Ok(PathBuf::from(dir)),
-            None => Ok(home.join(".svrngs")),
+            Some(plist::Value::String(dir)) => Ok((PathBuf::from(dir), program, today)),
+            None => Ok((home.join(".svrngs"), program, today)),
             _ => Err(Error::other("SVRNGS_DIR is not a plist string")),
         }
     });
@@ -125,15 +174,30 @@ pub fn entry(home: &Path, root: &Path) -> Entry {
     let named = unit.map(|unit| {
         let dir = unit.split_once(DIR);
         let dir = dir.and_then(|(_, d)| d.trim_start_matches('=').split(['<', '\n']).next());
-        Ok::<_, Error>(dir.map_or_else(|| home.join(".svrngs"), PathBuf::from))
+        // ExecStart's first word, past systemd's prefixes (`-`, `@`, ...):
+        // a unit's form has not changed, so each is today's.
+        let start = unit.lines().find_map(|l| l.strip_prefix("ExecStart="));
+        let start = start.map(|s| s.trim_start_matches(['-', '@', ':', '+', '!']));
+        let program = start.and_then(|s| s.split_whitespace().next());
+        let dir = dir.map_or_else(|| home.join(".svrngs"), PathBuf::from);
+        Ok::<_, Error>((dir, program.map(String::from), true))
     });
     let here = |dir: &PathBuf| dir.canonicalize().ok().zip(root.canonicalize().ok());
+    // A program named by a whole path that is no file is gone; one named
+    // otherwise, or none, svrngs can't judge, and keeps as it is.
+    let judged = |run: &Option<String>, today: bool| match run.as_deref().map(Path::new) {
+        Some(run) if run.is_absolute() && !run.is_file() => Entry::Gone(run.into()),
+        Some(run) if run.is_absolute() && !today => Entry::Older(run.into()),
+        _ => Entry::Here,
+    };
     let entry = match &named {
         None => Entry::None,
-        Some(Ok(dir)) if here(dir).is_some_and(|(kept, root)| kept == root) => Entry::Here,
+        Some(Ok((dir, run, today))) if here(dir).is_some_and(|(kept, root)| kept == root) => {
+            judged(run, *today)
+        }
         Some(_) => Entry::Elsewhere,
     };
-    tracing::debug!(target: "cli", ?named, root = %root.display(), ?entry, "cli: the data dir svrngs is kept running over at login, against this command's");
+    tracing::debug!(target: "cli", ?named, root = %root.display(), ?entry, "cli: the data dir svrngs is kept running over at login, against this command's, the program it runs, whether that is there and whether the entry is in today's form");
     entry
 }
 

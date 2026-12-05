@@ -271,6 +271,7 @@ fn hold(dir: &Path, lend: &Lend) {
 
 /// `edit` made to the lend `name`'s file ([`crate::lend::mutate`]): another
 /// change holding its lock is waited on a moment, up to 20 ms.
+#[track_caller]
 fn mutated(
     dir: &Path,
     name: &LendName,

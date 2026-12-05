@@ -331,6 +331,7 @@ pub(super) async fn bound_live(door: &Door, lend: &Lend) -> Result<Bound, String
     let live = live(door, lend)?;
     let judged = (door.folders.host.transport.as_ref(), &*door.data_dir, &live);
     let bound = super::bound::bound(judged).await;
+    super::judged(door, &live, bound.as_ref().map(drop).map_err(|u| *u));
     bound.map_err(|unsent| said(door, lend, unsent))
 }
 
