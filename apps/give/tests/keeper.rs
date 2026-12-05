@@ -1198,19 +1198,25 @@ fn an_app_restarted_over_its_own_state_never_blames_the_copy() {
 #[test]
 fn a_held_port_is_used_again_only_while_free() {
     use give::card::Transport;
-    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let at = held.local_addr().unwrap().port();
+    // Below every system's ephemeral range (Linux 32768, the gate and macOS
+    // 49152), so no test's `:0` bind takes the port between its drop and
+    // the ask: one did, "free: the same" (`cargo test -p give` at 79547bc42
+    // in the gate image on Fedora).
+    let (tcp, at) = (20_000..30_000)
+        .find_map(|p| std::net::TcpListener::bind(("127.0.0.1", p)).ok().map(|l| (l, p)))
+        .unwrap();
     assert_ne!(give::keep::port(Transport::Tcp, Some(at)).unwrap(), at, "held: another");
-    drop(held);
+    drop(tcp);
     assert_eq!(
         give::keep::port(Transport::Tcp, Some(at)).unwrap(),
         at,
         "free: the same"
     );
-    let held = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-    let at = held.local_addr().unwrap().port();
+    let (udp, at) = (20_000..30_000)
+        .find_map(|p| std::net::UdpSocket::bind(("127.0.0.1", p)).ok().map(|l| (l, p)))
+        .unwrap();
     assert_ne!(give::keep::port(Transport::Udp, Some(at)).unwrap(), at, "held: another");
-    drop(held);
+    drop(udp);
     assert_eq!(
         give::keep::port(Transport::Udp, Some(at)).unwrap(),
         at,
