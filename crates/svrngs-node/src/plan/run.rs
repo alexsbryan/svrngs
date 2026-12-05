@@ -130,19 +130,30 @@ pub fn door_return(pid: Option<u32>) -> Return {
 }
 
 pub fn service_return(unit: &str) -> Return {
-    // Unit enablement proves a sign-in path; it doesn't prove unattended disk unlock.
-    let Ok(show) = job::show(unit) else {
-        return Return::Unknown;
-    };
-    let enabled = show.get("UnitFileState").map(String::as_str) == Some("enabled");
-    let wanted = show
+    job::show(unit).map_or(Return::Unknown, |said| returns(&said))
+}
+
+/// When a unit its manager says `said` of runs again: at sign-in where it
+/// is wanted by `default.target` and enabled, or generated, as Podman's
+/// Quadlet makes a unit of a person's `.container` file, its generator
+/// linking it into `default.target.wants` from its `[Install]` itself
+/// (a program svrngs keeps, keep/render.rs); else unknown. Enablement
+/// proves a sign-in path; it doesn't prove unattended disk unlock.
+fn returns(said: &job::Said) -> Return {
+    let state = said.get("UnitFileState").map(String::as_str);
+    let enabled = matches!(state, Some("enabled" | "generated"));
+    let wanted = said
         .get("WantedBy")
         .is_some_and(|v| v.split_whitespace().any(|t| t == "default.target"));
+    tracing::debug!(target: "plan", ?state, enabled, wanted, "plan: whether a unit runs again at sign-in");
     match (enabled, wanted) {
         (true, true) => Return::SignIn,
         _ => Return::Unknown,
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 fn deployment(
     answers: &[Answer],

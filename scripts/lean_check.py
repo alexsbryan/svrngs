@@ -1810,7 +1810,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # lead, so a home behind a link is its person's (job.rs `led`,
 # `settings`): -> 41,390, cap one past, the same raise. Then the
 # controller's tick kept by the clock, not by a quiet inbox (keep/
-# control.rs `run`): -> 41,394, cap one past, the same raise.
+# control.rs `run`): -> 41,394, cap one past, the same raise. Then a
+# generated unit wanted at sign-in returns then (plan/run.rs `returns`):
+# -> 41,397, cap one past, the same raise.
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1821,7 +1823,7 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41395,
+    ".": 41398,
 
     "js": 9633,
 
