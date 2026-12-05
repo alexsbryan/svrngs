@@ -178,7 +178,7 @@ OTHERWISE) UPON WHICH THE CLAIM IS BASED.
 ## 6. Miscellaneous
 
 6.1 This Agreement will be governed by and construed in accordance with the laws
-of `[GOVERNING LAW, e.g. the State of California, United States]` excluding its
+of the State of California, United States, excluding its
 conflicts of law provisions. Under certain circumstances, the governing law in
 this section might be superseded by the United Nations Convention on Contracts
 for the International Sale of Goods ("UN Convention") and the parties intend to
@@ -356,7 +356,7 @@ OTHERWISE) UPON WHICH THE CLAIM IS BASED.
 ## 6. Miscellaneous
 
 6.1 This Agreement will be governed by and construed in accordance with the laws
-of `[GOVERNING LAW, e.g. the State of California, United States]` excluding its
+of the State of California, United States, excluding its
 conflicts of law provisions. Under certain circumstances, the governing law in
 this section might be superseded by the United Nations Convention on Contracts
 for the International Sale of Goods ("UN Convention") and the parties intend to
@@ -390,5 +390,5 @@ maximum extent possible under law.
 Project and are licensed under a [Creative Commons Attribution 4.0
 International License](https://creativecommons.org/licenses/by/4.0/). This
 document adapts the v1.0 templates by filling in the project, the maintainer,
-and the outbound-license option (OSI-approved licenses); the operative terms are
-unchanged.*
+the outbound-license option (OSI-approved licenses) and the governing law (the
+State of California); the operative terms are unchanged.*
