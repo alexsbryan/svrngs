@@ -452,7 +452,6 @@ async fn k_run_07_words() {
 /// K-RUN-07 — a program not kept leaves the computer as it was: no job of
 /// it left, failed or otherwise.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: kept.slice stays loaded once a program not kept was asked for, since the controller writes the slice for any program its person puts first and removes it never (crates/svrngs-node/src/keep.rs `slice`); its unit is removed and reset"]
 async fn k_run_07_world() {
     let world = World::new("k_run_07_world");
     let Some(ana) = world.computer("ana").await else {

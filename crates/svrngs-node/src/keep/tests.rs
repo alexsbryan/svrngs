@@ -110,6 +110,7 @@ impl Model {
                 containers: Ok(()),
                 slice: self.slice.clone(),
                 weighted: self.slice_read,
+                occupied: self.programs.values().any(|held| held.run.is_some()),
                 lingers: Some(false),
             },
         };
@@ -165,6 +166,7 @@ impl Model {
         };
         match effect {
             Effect::Slice => self.slice = Some(render::SLICE.into()),
+            Effect::Unslice => (self.slice, self.slice_read) = (None, false),
             Effect::Reload => {
                 self.slice_read = self.slice.as_deref() == Some(render::SLICE);
                 for held in self.programs.values_mut() {
@@ -348,7 +350,8 @@ fn a_file_another_hand_wrote_or_changed_is_left_as_it_is() {
         Status::Waits(Waits::NotOurs)
     );
     // Written here once, then changed by another hand: not written again,
-    // and not removed when no one wants it.
+    // and not removed when no one wants it; the slice, with nothing kept
+    // and nothing in it, goes.
     let ours = BTreeMap::from([(
         name("a"),
         Applied {
@@ -363,7 +366,7 @@ fn a_file_another_hand_wrote_or_changed_is_left_as_it_is() {
     );
     assert_eq!(
         plan(&Intent::new(), &os.observe(&Intent::new(), &ours), &ours),
-        []
+        [Effect::Unslice, Effect::Reload]
     );
 }
 
@@ -459,6 +462,52 @@ fn a_program_no_one_wants_is_removed_with_its_record() {
         "{applied:?} {:?}",
         os.programs
     );
+}
+
+/// The slice is the controller's: its file goes with the last program
+/// kept here and the last thing running in it, a program being removed or
+/// a pod Give made in it; while any program is kept, first or not, it
+/// stays; a Mac has none. Planted, each watched failing: the rule asking
+/// no empty intent (the slice went under a program not first); asking
+/// nothing of what runs (it went while a program still ran in it).
+#[test]
+fn the_slice_goes_with_the_last_program_and_the_last_thing_in_it() {
+    let mut os = Model::systemd();
+    (os.slice, os.slice_read) = (Some(render::SLICE.into()), true);
+    let none = BTreeMap::new();
+    let observed = os.observe(&Intent::new(), &none);
+    assert_eq!(
+        plan(&Intent::new(), &observed, &none),
+        [Effect::Unslice, Effect::Reload]
+    );
+
+    let not_first = Program {
+        rules: Rules {
+            first: First::Off,
+            ..Rules::default()
+        },
+        ..native(RUN)
+    };
+    let intent = one("a", not_first);
+    let mut applied = BTreeMap::new();
+    os.settle(&intent, &mut applied, 3);
+    assert!(os.slice.is_some(), "kept while a program is: {:?}", os.done);
+
+    // Its person removes it: stopped and removed first, then the slice.
+    os.done.clear();
+    os.settle(&Intent::new(), &mut applied, 3);
+    let at = |e: fn(&Effect) -> bool| os.done.iter().position(e);
+    let (removed, unsliced) = (
+        at(|e| matches!(e, Effect::Remove { .. })),
+        at(|e| matches!(e, Effect::Unslice)),
+    );
+    assert!(removed.is_some() && removed < unsliced, "{:?}", os.done);
+    assert_eq!(os.slice, None);
+
+    let mut mac = Model::mac();
+    mac.slice = Some(render::SLICE.into());
+    let observed = mac.observe(&Intent::new(), &none);
+    assert_eq!(plan(&Intent::new(), &observed, &none), []);
 }
 
 #[test]

@@ -21,7 +21,7 @@ use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source
 const SLICE: &str = svrngs_keeper::unit::SLICE;
 
 /// What `systemctl show` is asked of each unit, and of the slice.
-const ASKED: &str = "Id,LoadState,ActiveState,Result,InvocationID,MemoryCurrent,NeedDaemonReload,UnitFileState,CPUWeight,ActiveEnterTimestamp";
+const ASKED: &str = "Id,LoadState,ActiveState,Result,InvocationID,MemoryCurrent,NeedDaemonReload,UnitFileState,CPUWeight,ActiveEnterTimestamp,TasksCurrent";
 
 pub struct Systemd {
     /// What reaches the person's own manager: their `HOME`, `PATH`,
@@ -115,6 +115,11 @@ impl Os for Systemd {
         let slice = shown.get(SLICE);
         let host = Host::Systemd {
             weighted: slice.and_then(|s| s.get("CPUWeight")).map(String::as_str) == Some("1"),
+            // A slice stays active with nothing in it: what runs there is
+            // its tasks, a pod's included; unknown, it is held occupied.
+            occupied: slice
+                .and_then(|s| s.get("TasksCurrent")?.parse::<u64>().ok())
+                .is_none_or(|tasks| tasks > 0),
             slice: read(&self.units.join(SLICE))?,
             containers: containers.clone(),
             // Account-wide, so asked only where a program asks to come back
@@ -157,6 +162,16 @@ impl Os for Systemd {
         let unit = |name: &Name| Systemd::unit(name);
         match effect {
             Effect::Slice => write_whole(&self.units.join(SLICE), super::render::SLICE),
+            // Stopped, so its manager forgets it once the file is gone.
+            Effect::Unslice => match (
+                self.systemctl(&["stop", SLICE]),
+                std::fs::remove_file(self.units.join(SLICE)),
+            ) {
+                (_, Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(format!("remove {SLICE}: {e}"))
+                }
+                (stopped, _) => stopped.map(drop),
+            },
             Effect::Render {
                 name, kind, text, ..
             } => write_whole(&self.file(name, *kind), text),

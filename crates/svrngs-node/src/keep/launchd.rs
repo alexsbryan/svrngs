@@ -146,7 +146,7 @@ impl Os for Launchd {
                     _ => Ok(()),
                 }
             }
-            Effect::Slice | Effect::Reload => Ok(()),
+            Effect::Slice | Effect::Unslice | Effect::Reload => Ok(()),
             Effect::Pull { .. } | Effect::Snapshot { .. } | Effect::Restore { .. } => {
                 Err("a program of images is not kept on a Mac".into())
             }

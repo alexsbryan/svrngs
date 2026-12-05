@@ -196,6 +196,9 @@ pub enum Host {
         /// manager says it (render.rs `SLICE`).
         slice: Option<String>,
         weighted: bool,
+        /// Something runs in the slice now: a kept program, or a pod made
+        /// in it (its manager counts tasks there, or can't say).
+        occupied: bool,
         lingers: Option<bool>,
     },
     Launchd(Agents),
@@ -300,6 +303,9 @@ pub enum Kind {
 pub enum Effect {
     /// The slice kept programs run in, its file written whole.
     Slice,
+    /// The slice's file removed: nothing is kept here and nothing runs in
+    /// it, so the computer is as it was before anything was.
+    Unslice,
     /// `name`'s file written whole, and recorded as this controller's, with
     /// the run it takes effect at only by a start, where one is live.
     Render {
@@ -333,7 +339,7 @@ impl Effect {
     /// The program it is done to; none for one of the whole computer's.
     pub fn name(&self) -> Option<&Name> {
         match self {
-            Effect::Slice | Effect::Reload => None,
+            Effect::Slice | Effect::Unslice | Effect::Reload => None,
             Effect::Render { name, .. }
             | Effect::Start { name, .. }
             | Effect::Stop { name, .. }
@@ -377,7 +383,11 @@ pub fn record(was: Option<&Applied>, effect: &Effect) -> Record {
             ..was
         }),
         Effect::Remove { .. } => Record::Gone,
-        Effect::Stop { .. } | Effect::Pull { .. } | Effect::Slice | Effect::Reload => Record::Same,
+        Effect::Stop { .. }
+        | Effect::Pull { .. }
+        | Effect::Slice
+        | Effect::Unslice
+        | Effect::Reload => Record::Same,
     }
 }
 
@@ -436,6 +446,20 @@ pub fn plan(
     if let Some(Slice::Unwritten) = slice {
         files.push(Effect::Slice);
     }
+    // The slice is the controller's: gone with the last program kept here
+    // and the last thing running in it, Give's pods too; otherwise it stays.
+    let unslice = intent.is_empty()
+        && matches!(
+            observed.host,
+            Host::Systemd {
+                slice: Some(_),
+                occupied: false,
+                ..
+            }
+        );
+    tracing::debug!(target: "keep", unslice, "keep: whether the slice's file goes, nothing kept and nothing in it");
+    files.extend(unslice.then_some(Effect::Unslice));
+    reload |= unslice;
     reload |= slice.is_some_and(|s| s != Slice::Weighted);
     let held = slice.is_some_and(|s| s != Slice::Weighted);
     let names: BTreeSet<&Name> = intent.keys().chain(applied.keys()).collect();

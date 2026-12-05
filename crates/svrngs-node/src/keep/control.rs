@@ -237,7 +237,12 @@ impl Owner {
         let (now, later): (Vec<_>, Vec<_>) = effects
             .into_iter()
             .filter(|e| e.name().is_none_or(|name| !left(name)))
-            .partition(|e| matches!(e, Effect::Slice | Effect::Reload | Effect::Render { .. }));
+            .partition(|e| {
+                matches!(
+                    e,
+                    Effect::Slice | Effect::Unslice | Effect::Reload | Effect::Render { .. }
+                )
+            });
         // Files first, then one reload: the workers start what was read.
         let wrote = !now.is_empty();
         for effect in now {
