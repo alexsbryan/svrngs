@@ -72,6 +72,14 @@ async fn journey(previous: PathBuf, update: bool, engine: Engine) {
         sha256(&std::fs::read(std::env::current_exe().unwrap()).unwrap()),
         "the refreshed home page is backed by this candidate"
     );
+    // The previous release's updater put the release's svrngs-keeper beside
+    // svrngs (packaging/svrngs-keeper); this build's start removes it.
+    let keeper = world.path().join("sam/.local/bin/svrngs-keeper");
+    assert!(
+        !keeper.exists(),
+        "{} is left beside svrngs",
+        keeper.display()
+    );
     assert_eq!(
         installed("bo"),
         sha256(&std::fs::read(previous).unwrap()),

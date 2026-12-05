@@ -76,7 +76,9 @@ for t in "${TARGETS[@]}"; do
   if [[ $triple == *-linux-* ]]; then
     [ "$(od -An -tu2 -j16 -N2 "target/$triple/release/svrngs" | tr -d ' \n')" = 3 ] || { echo "build-release: $platform's svrngs is not position-independent (readelf -h says EXEC, not DYN)" >&2; failed+=("$platform"); continue; }
   fi
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/svrngs-$platform.tar.gz" -C "target/$triple/release" svrngs
+  # With svrngs, packaging/svrngs-keeper, which the updaters of v1.14.0 to
+  # v1.18.0 unpack beside it and refuse a release without.
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GET/svrngs-$platform.tar.gz" -C "target/$triple/release" svrngs -C "$PWD/packaging" svrngs-keeper
 done
 if command -v sha256sum >/dev/null; then SHA_CMD="sha256sum"; else SHA_CMD="shasum -a 256"; fi
 # What did build is summed, so a failed platform still leaves the rest checkable.

@@ -110,10 +110,20 @@ pub trait Get: AsyncFn(&str, usize) -> Result<Vec<u8>, UpdateError> {}
 impl<F: AsyncFn(&str, usize) -> Result<Vec<u8>, UpdateError>> Get for F {}
 
 /// At start: the svrngs an update put aside on Windows, which runs no
-/// more, removed.
+/// more, removed; and elsewhere what an earlier release put beside svrngs
+/// under Keeper's name, Keeper or what a release holds in its place for
+/// the updaters that unpack it (packaging/svrngs-keeper), which nothing
+/// runs now: what Keeper kept is this computer's controller's
+/// (keep/adopt.rs).
 pub async fn complete(_dir: PathBuf) {
     #[cfg(windows)]
     let _ = std::env::current_exe().map(|e| fs::remove_file(e.with_extension("exe.old")));
+    #[cfg(unix)]
+    if let Ok(exe) = std::env::current_exe() {
+        let keeper = exe.with_file_name("svrngs-keeper");
+        let removed = fs::remove_file(&keeper).map_err(|e| e.kind());
+        tracing::debug!(target: "update", path = %keeper.display(), ?removed, "update: at start, what was beside svrngs under Keeper's name removed");
+    }
 }
 
 /// Whether the page offers a svrngs this computer does not run, unless a

@@ -67,20 +67,24 @@ pub async fn host(site: PathBuf) -> u16 {
 }
 
 /// The page's release, under `dir`: its tarball of `svrngs` as `svrngs`,
-/// the one program a release holds (update.rs `PROGRAM`), the sums naming
-/// it, and their signature by the test key of `seed`, made now, after the
-/// builds' commits. The page's folder.
+/// the one program a release holds (update.rs `PROGRAM`), with what
+/// scripts/build-release.sh puts beside it for the updaters of v1.14.0 to
+/// v1.18.0 (packaging/svrngs-keeper), the sums naming it, and their
+/// signature by the test key of `seed`, made now, after the builds'
+/// commits. The page's folder.
 pub fn signed(dir: &Path, svrngs: &Path, seed: u8) -> PathBuf {
     let (stage, get) = (dir.join("stage"), dir.join("site/get"));
     std::fs::create_dir_all(&stage).unwrap();
     std::fs::create_dir_all(&get).unwrap();
     std::fs::copy(svrngs, stage.join("svrngs")).unwrap();
+    let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/svrngs-keeper");
+    std::fs::copy(bridge, stage.join("svrngs-keeper")).unwrap();
     let made = std::process::Command::new("tar")
         .arg("-czf")
         .arg(get.join(tarball()))
         .arg("-C")
         .arg(&stage)
-        .arg("svrngs")
+        .args(["svrngs", "svrngs-keeper"])
         .status()
         .unwrap();
     assert!(made.success(), "the release's tarball is made");

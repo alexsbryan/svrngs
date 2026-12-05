@@ -3492,23 +3492,17 @@ is signed after its commit, so its own signature passes, and a computer whose
 signed before the svrngs it runs. A missing, foreign or older signature is
 never offered: the home page says, where the offer would be, what stopped,
 why and the fix, and `svrngs update` says the same and exits 1. Pacman
-checks the release key itself (`packaging/arch`). The updater stages both
-executables before replacing either, installs Keeper first, and records the
-release after both replacements. The daemon's Keeper commands require the
-same release build, so an interrupted replacement can be retried without
-run or lifecycle commands crossing the version boundary. A package
-replaces both under a svrngs that runs on: that svrngs, its Keeper not
-answering it and another file where it ran from, stops, and what keeps it
-at login starts the new one (`plan/run.rs` `replaced`). The release
-running is never put over itself: when it is the page's and its Keeper is
-missing, as the 1.13.3 updater, which replaced svrngs alone, leaves it,
-the update puts that Keeper in place alone and nothing restarts. svrngs
-does the same each time it starts, with no step from the person, but
-never takes a newer release there (`update.rs` `complete`, `Scope`); a
-page it cannot reach is said and tried at the next start or Update, on
-no timer. `crates/svrngs/tests/upgrade` holds this: the last release's own
-test binary, updated by its own updater from a page signed by a test key
-both builds pin, must end with both programs working after one start.
+checks the release key itself (`packaging/arch`). A release holds svrngs,
+which keeps programs running itself, and beside it, under Keeper's name, a
+file that does nothing (`packaging/svrngs-keeper`): svrngs 1.14.0 to 1.18.0
+put Keeper beside svrngs, and their updater refuses a release without both,
+so a computer still on one of them reaches this release by its own Update.
+svrngs removes what is beside it under that name each time it starts
+(`update.rs` `complete`); what Keeper kept is the controller's by then
+(`keep/adopt.rs`). `crates/svrngs/tests/upgrade` holds this: the last
+release's own test binary, updated by its own updater from a page signed
+by a test key both builds pin, must end with svrngs alone working after
+one start.
 
 *A computer that keeps apps* needs nothing more from the line: svrngs
 keeps a group's apps itself once its person switches on **Lend from this
