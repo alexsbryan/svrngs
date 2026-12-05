@@ -1796,11 +1796,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # render.rs `images_agent`, os.rs `machine_runs`): 40,002 -> 40,219, cap
 # one past, under the same branch-only raise (canon can-93a5a105dd6d, up to
 # 41,516); the next slice deletes Give's daemon loop and brings the count
-# back under main's cap before this branch merges.
+# back under main's cap before this branch merges. Give's fold took the
+# rules from fix/give-restart-share (the fold's own commits, cherry-picked
+# whole): 40,219 -> 40,198, the cap lowered to one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40220,
+    ".": 40199,
 
     "js": 9637,
 
