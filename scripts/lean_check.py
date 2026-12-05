@@ -1766,12 +1766,22 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # A Mac's scan passing over a process it cannot read, -1 net (the skip +2,
 # `sockets` naming its one taker -3): 40,080 -> 40,079, the cap lowered
 # to one past.
+# The operator, 2026-12-04, for a lent thing's tile (door/tile.rs; DESIGN
+# §3): a stripe of a named color, a line and a title, said by its lender's
+# file or its program at /.well-known/svrngs-tile, and renamed on its row.
+# Its economizing pass is the four commits before this one (resolver's
+# `SPACE`, core's test-only aliases and id prefix, uid's one `word`), -11
+# and -1 JavaScript: a sweep of every `pub` to `pub(crate)`, the dead code it
+# showed and JavaScript exports only tests read found nothing more that
+# changes no behaviour. All code but JavaScript 40,068 -> 40,382: Rust +238,
+# look.css +76 (the 71 colors, a rule each, and the stripe, line and
+# title); JavaScript 9,635 -> 9,673. Each cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40080,
+    ".": 40383,
 
-    "js": 9637,
+    "js": 9674,
 
     "swift": 1,
 }
