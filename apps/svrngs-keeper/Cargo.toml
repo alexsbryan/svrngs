@@ -1,8 +1,8 @@
 # svrngs-keeper: the library of what is kept running on this computer (svrn-docs
 # rings/current/HOSTING_AND_GIVE_BOUNDARY.md): the card an app is written as,
 # the runtime that keeps one in rootless podman (and, on a Mac, its machine),
-# a program's rules, and the author's check of a card. Give depends on it for
-# its keeper; svrngs's controller (crates/svrngs-node/src/keep.rs) for the rest.
+# a program's rules, and the author's check of a card. svrngs's node keeps
+# programs by it (crates/svrngs-node/src/keep.rs, and custody for Give's apps).
 #
 # It links no svrngs crate and no Give, and takes nothing from the workspace's
 # tables (tests/surface.rs holds that). It is a member of the svrngs workspace

@@ -2,8 +2,7 @@
 
 This folder builds svrngs as a pacman package from its signed GitHub
 release, so pacman installs, updates and removes it like the rest of your
-system. It builds Give beside it, for a computer that keeps apps for its
-groups.
+system.
 
 ## Build and install
 
@@ -25,9 +24,9 @@ makepkg downloads svrngs from the release and refuses it unless its
 signature is by that key and its checksum is the one the release lists.
 `svrngs open`, or svrngs in your applications menu, opens your home page.
 
-To keep apps for your groups too, run `makepkg -si` instead of the two
-lines after `cd`. It installs svrngs and Give, and Podman, which Give runs
-apps in. Then run `systemctl --user enable --now svrngs give`.
+To keep apps your groups give you, install Podman too
+(`sudo pacman -S podman`), then switch on **Lend from this computer** on
+your home page.
 
 ## What pacman owns
 
@@ -40,8 +39,9 @@ menu `/usr/share/applications/svrngs.desktop` with its icon
 updates it, so svrngs never replaces itself. That's the trade:
 `svrngs update` says how to update instead of updating.
 
-The `svrngs-give-bin` package owns `/usr/bin/give` and
-`/usr/lib/systemd/user/give.service`.
+Give was once a package of its own, `svrngs-give-bin`. `svrngs-bin`
+replaces it, so installing svrngs-bin removes it: svrngs itself keeps
+what your groups give you.
 
 Your groups, lends and keys in `~/.svrngs`, and your groups' folders in
 `~/svrngs`, are yours, not pacman's. Installing, updating and removing
@@ -62,10 +62,6 @@ Linux containers need svrngs installed to start and stop.
     systemctl --user disable --now svrngs
     sudo pacman -R svrngs-bin
 
-With Give, run `systemctl --user disable --now svrngs give`, then
-`sudo pacman -Rs svrngs-give-bin svrngs-bin`. The `-s` also removes
-Podman, if nothing else needs it.
-
 ## If the install line put svrngs here first
 
 Move that svrngs aside before you install the package, so the packaged one
@@ -79,6 +75,7 @@ runs in its place, at the same home page address:
 An earlier install line also put `~/.local/bin/svrngs-keeper` there.
 svrngs no longer uses it, so you can remove it.
 
-If you added Give with `--give`, also run
-`systemctl --user disable --now give`, then move `~/.local/bin/give` and
-`~/.config/systemd/user/give.service` aside the same way.
+An install line run with `--give` also put `~/.local/bin/give` and
+`~/.config/systemd/user/give.service` there. svrngs itself keeps what your
+groups give you now: run `systemctl --user disable --now give`, then
+remove both.

@@ -16,7 +16,7 @@ pub(crate) async fn copies_again(at: &crate::computer::Computer, id: &str, key: 
     .await;
 }
 
-/// G-CRASH-02 — Give's program restarted while keeping runs the app on,
+/// G-CRASH-02 — Give's controller restarted while keeping runs the app on,
 /// lent: Cy's controller killed and started again by what keeps it, the
 /// stand-in still runs there, is copied to the group again, and Bo opens
 /// it with every start it had (one more, at most, for a restart).

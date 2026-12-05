@@ -1,8 +1,7 @@
 //! What a computer that keeps apps does now, pure over each group's fold
-//! and what runs on it: [`plan`], moved whole from Give's keeper program
-//! (apps/give/src/keep.rs), so the program and the node's custody
-//! (crates/svrngs-node/src/custody.rs) decide by one plan, as the page and
-//! both fold by one fold (AGENTS.md 8). No clock and no I/O: the time is
+//! and what runs on it: [`plan`], moved whole from Give's keeper program,
+//! which svrngs's node's custody (crates/svrngs-node/src/custody.rs) now
+//! is; it folds by the one fold the page folds by (AGENTS.md 8). No clock and no I/O: the time is
 //! passed in, and each caller does its steps.
 
 use std::collections::BTreeMap;

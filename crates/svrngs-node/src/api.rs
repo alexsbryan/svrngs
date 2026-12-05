@@ -331,9 +331,8 @@ impl TryFrom<String> for Challenge {
 /// (`127.0.0.1:50000`, `[::1]:50001`): HMAC-SHA256 under the token,
 /// trimmed, over `svrngs proof v1\n<challenge>\n<client>\n<server>`, as 64
 /// lowercase hex characters. The one decider of it: `POST /v1/proof` makes
-/// it ([`proved`]), the command checks it ([`asked`]), and Give keeps a
-/// copy (apps/give/src/record.rs `proof`), held to the same vectors
-/// (api_tests.rs). Bound to the connection's two ends, so a proof svrngs
+/// it ([`proved`]) and the command checks it ([`asked`]), held to the
+/// vectors in api_tests.rs. Bound to the connection's two ends, so a proof svrngs
 /// made for another connection, one a relay opened to it, proves nothing
 /// on this one.
 pub fn proof(token: &str, challenge: &Challenge, client: SocketAddr, server: SocketAddr) -> String {
@@ -346,9 +345,8 @@ pub fn proof(token: &str, challenge: &Challenge, client: SocketAddr, server: Soc
 /// under the token, trimmed, over `svrngs ask v1\n<nonce>\n<client>\n<server>`,
 /// as 64 lowercase hex characters, sent as `Authorization: Svrngs <code>`.
 /// The one decider of it, beside the proof's: svrngs checks it
-/// ([`Bearer::asked`]), the command makes it ([`asked`]), and Give keeps a
-/// copy (apps/give/src/record.rs `ask`), held to the same vectors
-/// (api_tests.rs). Useless on any other connection, and on this one after
+/// ([`Bearer::asked`]) and the command makes it ([`asked`]), held to the
+/// vectors in api_tests.rs. Useless on any other connection, and on this one after
 /// another proof, which gives it another nonce.
 pub fn ask(token: &str, nonce: &Challenge, client: SocketAddr, server: SocketAddr) -> String {
     mac(token, "ask", nonce, (client, server))

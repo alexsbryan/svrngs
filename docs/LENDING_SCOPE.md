@@ -157,10 +157,9 @@ be a larger signed-context/origin design, not an extra checkbox.
    the door (`room/owner.rs:162-166`, `play.rs`). Keep the lender-side check
    authoritative. A person's separate "Open to this WiFi" choice remains
    an additional network delegation and must be described as such.
-8. **Give:** `apps/give/src/lend.rs:74-82` currently calls unscoped `share`.
-   Its keeper already knows the group (`keep.rs:539-547`); pass that ID.
-   Update its two keeper calls (`keep.rs:539,683`) and adapter definition,
-   the harnesses and documented scripts.
+8. **Give:** done. svrngs's node keeps Give's apps itself, and lends each
+   to the one group that keeps it (`crates/svrngs-node/src/custody/run.rs`
+   `lend`).
 
 ### Existing streams and app sessions
 

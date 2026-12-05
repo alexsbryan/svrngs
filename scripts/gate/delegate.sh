@@ -4,7 +4,8 @@
 # Podman inside (give's tests and scenes) makes a cgroup for each of its
 # containers, and `pod pause` freezes them by it; the container's cgroup is
 # its root's, so without this every pause failed, "cannot pause the
-# container without a cgroup" (apps/give/tests/check.rs, 2026-11-15). Its
+# container without a cgroup" (apps/give/tests/check.rs, 2026-11-15, now
+# apps/svrngs-keeper/tests/runtime.rs). Its
 # processes move to a leaf first: cgroup v2 hands a cgroup's controllers to
 # its children only while it holds no process itself. Where the cgroup
 # can't be written (a run without README.md's flags), it says so and goes

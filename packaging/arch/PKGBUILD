@@ -1,17 +1,17 @@
-# svrngs, and Give beside it, as pacman packages from svrngs's signed
-# GitHub Release: the bytes the group page's get/ serves
+# svrngs as a pacman package from svrngs's signed GitHub Release: the bytes the group page's get/ serves
 # (scripts/build-release.sh). makepkg refuses a tarball unless its .sig is
 # by the release key (RELEASES.md, "Signed releases") and its sum is the
 # release's SHA256SUMS line. The binaries are static (musl) and kept as
 # released, so nothing is linked and nothing is stripped. README.md says how
 # to build, install and remove them.
 #
-# svrngs-bin installs svrngs alone, which keeps programs running itself.
-# Give is a separate program of its own that links no svrngs crate
-# (apps/give/Cargo.toml), and only it needs Podman. They share this pkgver,
-# so Give's version here is the svrngs release that carries it.
+# svrngs-bin installs svrngs, which keeps programs running itself and
+# keeps what its groups give it. Give was a package of its own,
+# svrngs-give-bin, until svrngs took it in: svrngs-bin replaces it, so an
+# update takes it away (README.md).
+# Podman is needed only to keep a program from images, as Give's apps are.
 pkgbase=svrngs-bin
-pkgname=(svrngs-bin svrngs-give-bin)
+pkgname=(svrngs-bin)
 pkgver=1.18.0
 pkgrel=1
 pkgdesc="Keep what your group shares on your own computers"
@@ -21,34 +21,27 @@ license=('AGPL-3.0-or-later')
 options=('!strip' '!debug')
 validpgpkeys=('46B4D67C5E6621093BB1AB2B057BF9082AA03CFB') # the svrngs release key
 _get="$url/releases/download/v$pkgver"
-source=(updated-by svrngs.service svrngs.desktop give.service svrngs.svg)
+source=(updated-by svrngs.service svrngs.desktop svrngs.svg)
 source_x86_64=("svrngs-$pkgver-linux-x86_64.tar.gz::$_get/svrngs-linux-x86_64.tar.gz"
-               "svrngs-$pkgver-linux-x86_64.tar.gz.sig::$_get/svrngs-linux-x86_64.tar.gz.sig"
-               "give-$pkgver-linux-x86_64.tar.gz::$_get/give-linux-x86_64.tar.gz"
-               "give-$pkgver-linux-x86_64.tar.gz.sig::$_get/give-linux-x86_64.tar.gz.sig")
+               "svrngs-$pkgver-linux-x86_64.tar.gz.sig::$_get/svrngs-linux-x86_64.tar.gz.sig")
 source_aarch64=("svrngs-$pkgver-linux-aarch64.tar.gz::$_get/svrngs-linux-aarch64.tar.gz"
-                "svrngs-$pkgver-linux-aarch64.tar.gz.sig::$_get/svrngs-linux-aarch64.tar.gz.sig"
-                "give-$pkgver-linux-aarch64.tar.gz::$_get/give-linux-aarch64.tar.gz"
-                "give-$pkgver-linux-aarch64.tar.gz.sig::$_get/give-linux-aarch64.tar.gz.sig")
+                "svrngs-$pkgver-linux-aarch64.tar.gz.sig::$_get/svrngs-linux-aarch64.tar.gz.sig")
 sha256sums=('156550c74ba7b2f43db0ffc4774f02919a9cd5583de4f83982dda870cbfe742c'
             'ba3cfc72b741341a849434e0c86be29d73a4c40e6d9574dfc09696b8649b3b4d'
             'd5a74c9218a57af83ed52a922b7b664ed43dce9f1bcd1f87c91e5589f027144e'
-            '6da9f803e0968bd48b8292f70718cfe07ce0553e26c0f2682519f3447ff3dc4c'
             '167affad6218b4d1cf3aa15c3c9a427f474e0e71795a6f8d8ecc3f6e7e98c603')
 # Each tarball's sum is its line in the release's SHA256SUMS; each .sig's is
 # the sum of that asset as the release serves it, so none is SKIP.
 sha256sums_x86_64=('2db9bf969a72871d06373d276178c98290414de6b7d0b276691a8d86db57cddf'
-                   '4920969643a4197eb90c107b6f442ff1fc3277ee1ef55eb17cb2144cb7f86fb7'
-                   'f1034b20667686afd1dbbe7633165f3f4e289be7e77a4395bc1aa0231d40e875'
-                   'f1316b529fa5cef2ad294174287b0d40a149791f7bdfe7ac2f02c37abbf7b32b')
+                   '4920969643a4197eb90c107b6f442ff1fc3277ee1ef55eb17cb2144cb7f86fb7')
 sha256sums_aarch64=('554c7d2a7df480f9889fc5983f096bf1caccb25a5326c1b715b3e3846831d02f'
-                    '6c0dd4484572a646307a85c9ff2a367ba888a3dba37baa80b9f62ecb0f55f8fa'
-                    'c9cfaec0880ba709c2fff0093eb473a4583801102e3a7191fdc1c5bcda3f4242'
-                    '66cdbb2d34f455266a0384b7a13db56237c0e845d981b15788d148ae2ed358e7')
+                    '6c0dd4484572a646307a85c9ff2a367ba888a3dba37baa80b9f62ecb0f55f8fa')
 
 package_svrngs-bin() {
   provides=('svrngs')
-  conflicts=('svrngs')
+  conflicts=('svrngs' 'svrngs-give-bin')
+  replaces=('svrngs-give-bin')
+  optdepends=('podman: to keep apps your groups give you, and programs from images')
   install=svrngs-bin.install
   install -Dm755 svrngs "$pkgdir/usr/bin/svrngs"
   # svrngs reads this beside itself, /usr/bin/../lib/svrngs/updated-by, and
@@ -62,12 +55,4 @@ package_svrngs-bin() {
   # The menu entry's icon (Icon=svrngs): the app icon, which
   # docs/brand/src/build.mjs writes here beside docs/brand/icon.svg.
   install -Dm644 svrngs.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/svrngs.svg"
-}
-
-package_svrngs-give-bin() {
-  pkgdesc="Give: your group keeps an app on one member's computer at a time, in rootless Podman"
-  depends=('svrngs' 'podman')
-  install=svrngs-give-bin.install
-  install -Dm755 give "$pkgdir/usr/bin/give"
-  install -Dm644 give.service "$pkgdir/usr/lib/systemd/user/give.service"
 }

@@ -31,8 +31,8 @@ pub enum Missing {
 }
 
 /// The shelf's entry for the card of `kind` whose compose file is `text`:
-/// what Give's page shows of it, as `give page` wrote it (apps/give/src/
-/// shelf.rs `to_json`), and the text itself, which a computer keeps it by.
+/// what Give's page shows of it (apps/give/page/cards.json), and the text
+/// itself, which a computer keeps it by.
 pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
     let card = Card::parse(text).map_err(|e| e.to_string())?;
     let asks = card

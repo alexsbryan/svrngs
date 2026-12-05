@@ -16,15 +16,14 @@ mod fake;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
-use give::card::{Card, Transport};
-use give::check::{Step, check, line_failed, line_passed, line_shelf};
-use give::podman::Podman;
-use give::runtime::{Agreed, App, Name};
+use svrngs_keeper::card::{Card, Transport};
+use svrngs_keeper::check::{Step, check, line_failed, line_passed, line_shelf};
+use svrngs_keeper::podman::Podman;
+use svrngs_keeper::runtime::{Agreed, App, Name};
 
-const STANDIN: &str = include_str!("standin/compose.yaml");
+const STANDIN: &str = include_str!("../../give/tests/standin/compose.yaml");
 
 fn podman_here() -> Podman {
     let podman = Podman::default();
@@ -151,20 +150,6 @@ fn the_stand_in_keeps_its_state_across_a_restore() {
     gone(&podman, &pod);
 }
 
-fn give(args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_give"))
-        .args(args)
-        .env("TMPDIR", env!("CARGO_TARGET_TMPDIR"))
-        .output()
-        .unwrap();
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    (out.status.success(), said)
-}
-
 fn gone(podman: &Podman, name: &Name) {
     assert!(
         !podman.answers(&["pod", "exists", name.as_str()]).unwrap(),
@@ -181,27 +166,6 @@ fn gone(podman: &Podman, name: &Name) {
         ])
         .unwrap();
     assert_eq!(volumes, "", "{} left volumes", name.as_str());
-}
-
-/// A card with asks is not started until whoever runs it says yes; podman
-/// is never reached, so this one runs anywhere.
-#[test]
-fn give_check_asks_before_it_starts_anything() {
-    let dir = scratch("asks-card");
-    std::fs::create_dir_all(&dir).unwrap();
-    let asks = "  asks:\n    - say: Its makers ask whoever runs it to agree to their terms.\n      link: https://example.org/terms\n      sets: { AGREED: \"TRUE\" }\n";
-    std::fs::write(dir.join("compose.yaml"), format!("{STANDIN}{asks}")).unwrap();
-    let (ok, said) = give(&["check", "--name", "svrngs-test-asks", dir.to_str().unwrap()]);
-    assert!(!ok, "{said}");
-    assert!(
-        said.contains(
-            "failed  its asks: Its makers ask whoever runs it to agree to their terms. https://example.org/terms"
-        ),
-        "{said}"
-    );
-    assert!(said.contains("--agree"), "{said}");
-    assert!(!said.contains("passed  start"), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A port for the check's door: nothing listens, as nothing runs.
@@ -235,7 +199,7 @@ fn checked(podman: &Arc<fake::Podman>, dir: &Path, test: &str) -> (Result<Card, 
 #[test]
 fn a_check_passes_the_stand_in_and_leaves_nothing() {
     let podman = Arc::new(fake::Podman::default());
-    let card = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/standin"));
+    let card = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../give/tests/standin"));
     let (ended, said) = checked(&podman, card, "check");
     assert!(ended.is_ok(), "{said:#?}");
     for step in [
@@ -283,7 +247,7 @@ fn a_check_names_the_step_that_failed_and_leaves_nothing() {
 
 /// The stand-in, started and healthy over a podman that answers as podman
 /// does, and its snapshot.
-fn kept<'a>(podman: &'a Podman, card: &'a Card, test: &str) -> (App<'a>, give::runtime::Snapshot, PathBuf) {
+fn kept<'a>(podman: &'a Podman, card: &'a Card, test: &str) -> (App<'a>, svrngs_keeper::runtime::Snapshot, PathBuf) {
     let app = App::new(podman, card, name(test));
     let dir = scratch(test);
     app.pull().unwrap();

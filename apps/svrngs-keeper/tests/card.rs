@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use give::card::{Card, HealthTest, Protocol, Refused};
+use svrngs_keeper::card::{Card, HealthTest, Protocol, Refused};
 
-const STANDIN: &str = include_str!("standin/compose.yaml");
+const STANDIN: &str = include_str!("../../give/tests/standin/compose.yaml");
 
 fn refused(card: &str) -> (String, String) {
     match Card::parse(card) {

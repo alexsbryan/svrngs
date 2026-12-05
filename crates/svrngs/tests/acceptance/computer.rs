@@ -241,7 +241,7 @@ pub struct Computer {
     ports: std::sync::Mutex<std::ops::Range<u16>>,
     /// The Give program an install puts beside svrngs here: this build's,
     /// or a release's ([`World::computer_of`]).
-    give: PathBuf,
+    give: Option<PathBuf>,
     /// Whether svrngs here is a release's, not this build's, until
     /// [`Computer::updated`].
     release: bool,
@@ -260,10 +260,10 @@ struct Seams {
 /// Where a computer's seams keep their files, in its home.
 const SEAMS: &str = ".svrngs-gate";
 
-/// How often today's Give copies what it keeps into the group's folder, in
-/// seconds: its own `GIVE_TEST_EVERY` (apps/give/src/main.rs `run_keep`),
-/// a few of its 2 s rounds, so a scenario's copies come in seconds, not
-/// Give's five minutes.
+/// How often Give copies what it keeps into the group's folder, in
+/// seconds: `GIVE_TEST_EVERY`, read by the node's custody and by a
+/// release's Give program (its main.rs `run_keep`), a few of their 2 s
+/// rounds, so a scenario's copies come in seconds, not Give's five minutes.
 pub const GIVE_EVERY: u64 = 6;
 
 /// A release's svrngs and Give, as `last-release.sh <tag>` and `<tag> give`
@@ -329,10 +329,7 @@ impl Computer {
             None => here,
         };
         let program = crate::as_main::installed_from(&bin, &run, crate::as_main::build_relay());
-        let give = match release {
-            Some(release) => release.give.clone(),
-            None => exe.parent().and_then(Path::parent).unwrap().join("give"),
-        };
+        let give = release.map(|release| release.give.clone());
         let os = boot(scenario, home, &bin)?;
         let root = home.join(".svrngs");
         os.keeps_svrngs(&program, &root, &home.join("svrngs.log"))
@@ -841,16 +838,13 @@ impl Computer {
         self.answering().await;
     }
 
-    /// Give's program, this build's or the release's this computer runs,
-    /// put beside svrngs here as an install puts it (web/install.sh `put`,
-    /// --give).
+    /// Give's program, of the release this computer runs, put beside
+    /// svrngs here as that release's install put it (its web/install.sh
+    /// `put`, --give). This build has none: svrngs keeps Give's apps.
     fn give_program(&self) -> PathBuf {
-        let give = &self.give;
-        assert!(
-            give.is_file(),
-            "no give at {}: cargo build -p give",
-            give.display()
-        );
+        let give = (self.give.as_ref())
+            .unwrap_or_else(|| panic!("{} runs this build, which has no Give program", self.name));
+        assert!(give.is_file(), "no give at {}", give.display());
         let here = self.program.parent().unwrap().join("give");
         if !here.is_file() {
             linked(give, &here);
@@ -858,31 +852,18 @@ impl Computer {
         here
     }
 
-    /// This build put in place of the release this computer ran, as a
-    /// package's update puts it, svrngs's program and Give's, and each
-    /// started again as the update does, svrngs first; once svrngs
-    /// answers. What either kept stays as it was.
+    /// This build put in place of the release this computer ran, as
+    /// `svrngs update` puts it, and svrngs started again as the update
+    /// does; once svrngs answers. What it kept stays as it was, and so does
+    /// a release's Give program, which no update of svrngs's touches.
     pub async fn updated(&mut self) {
         let bin = self.program.parent().unwrap().to_path_buf();
         let here = bin.join("svrngs-acceptance");
         self.program = crate::as_main::installed_from(&bin, &here, crate::as_main::build_relay());
-        let built = std::env::current_exe().unwrap();
-        self.give = built.parent().and_then(Path::parent).unwrap().join("give");
         self.release = false;
-        // Removed, then put: the running Give keeps the old file open, as
-        // a package's update leaves it.
-        let at = bin.join("give");
-        if at.is_file() {
-            std::fs::remove_file(&at).unwrap();
-            self.give_program();
-        }
-        for job in ["svrngs.service", "give.service"] {
-            if job == "svrngs.service" || at.is_file() {
-                self.os
-                    .tell(job, Tell::Restart)
-                    .unwrap_or_else(|why| panic!("{} did not update: {why}", self.name));
-            }
-        }
+        self.os
+            .tell("svrngs.service", Tell::Restart)
+            .unwrap_or_else(|why| panic!("{} did not update: {why}", self.name));
         self.answering().await;
     }
 
@@ -895,11 +876,12 @@ impl Computer {
     }
 
     /// Give turned on here for its person (the catalog's adapter seam 1,
-    /// `give_enabled`): today `give keep --card <card>...` kept running beside
-    /// svrngs at login, as `install.sh --give` keeps it (web/install.sh
-    /// `keep`: started again on failure, waited for as it stops), copying
-    /// every [`GIVE_EVERY`] seconds; after the rewrite, svrngs keeps what
-    /// the group gives itself, and this starts nothing.
+    /// `give_enabled`): on this build, lending from this computer and the
+    /// yes to Give's cards ([`Computer::lends_from_here`]); on a release's
+    /// computer, `give keep --card <card>...` kept running beside svrngs at
+    /// login, as that release's `install.sh --give` kept it (started again
+    /// on failure, waited for as it stops), copying every [`GIVE_EVERY`]
+    /// seconds.
     pub async fn give_on(&self, cards: &[&Path], impl_: Give) {
         if let Give::Node = self.give_of(impl_) {
             return self.lends_from_here(cards).await;
@@ -939,7 +921,7 @@ impl Computer {
     /// beside it, whatever a scenario asks, until [`Computer::updated`].
     fn give_of(&self, asked: Give) -> Give {
         match self.release {
-            true => Give::Today,
+            true => Give::Release,
             false => asked,
         }
     }
@@ -1073,7 +1055,7 @@ impl Computer {
     pub fn give_said(&self, text: &str) -> usize {
         let read = |log: &str| std::fs::read_to_string(self.home.join(log)).unwrap_or_default();
         match self.give_of(crate::give::GIVE) {
-            Give::Today => read("give.log")
+            Give::Release => read("give.log")
                 .lines()
                 .filter(|l| l.contains(text))
                 .count(),
@@ -1085,9 +1067,10 @@ impl Computer {
     }
 
     /// Give brought to the group `name` from here, with `card` on its
-    /// shelf (the catalog's adapter seam 1, `give_brought`): today `give
-    /// page <group> --card <card>`, as Give's README says anyone does once;
-    /// after the rewrite, whatever brings Give's page to a group.
+    /// shelf (the catalog's adapter seam 1, `give_brought`): on this build,
+    /// from the home page's shelf ([`Computer::shelves_give`]); on a
+    /// release's computer, `give page <group> --card <card>`, as that
+    /// release's Give README said anyone does once.
     pub async fn give_brought(&self, name: &str, cards: &[&Path], impl_: Give) {
         if let Give::Node = self.give_of(impl_) {
             return self.shelves_give(name, cards).await;
@@ -1155,17 +1138,18 @@ impl Computer {
     /// node: "svrngs holds its API's port").
     pub fn controller(&self, impl_: Give) -> Job {
         match self.give_of(impl_) {
-            Give::Today => self.os.job("give.service"),
+            Give::Release => self.os.job("give.service"),
             Give::Node => self.os.job("svrngs.service"),
         }
     }
 }
 
-/// Which Give a scenario runs against: today's program beside svrngs, or
-/// the controller inside svrngs after the rewrite.
+/// Which Give a scenario runs against: a release's program beside svrngs,
+/// on a computer that runs that release, or svrngs's own, its node's
+/// custody.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Give {
-    Today,
+    Release,
     Node,
 }
 

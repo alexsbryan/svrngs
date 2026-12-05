@@ -9,9 +9,9 @@ mod fake;
 
 use std::sync::Arc;
 
-use give::machine::{Machine, PODMANS_OWN, Plan, ensure_machine, needs_rosetta, plan, read};
-use give::podman::Podman;
-use give::shelf::Shelf;
+use svrngs_keeper::card::Card;
+use svrngs_keeper::machine::{Machine, PODMANS_OWN, Plan, ensure_machine, needs_rosetta, plan, read};
+use svrngs_keeper::podman::Podman;
 
 const GB: u64 = 1 << 30;
 
@@ -132,12 +132,15 @@ fn a_card_that_needs_rosetta_is_refused_where_the_machine_has_it_off() {
 /// on a Mac with Apple silicon alone; Minecraft's, which names none, nowhere.
 #[test]
 fn only_an_amd64_card_on_apple_silicon_needs_rosetta() {
-    let shelf = Shelf::with(&[] as &[&str]).unwrap();
-    let (factorio, minecraft) = (shelf.get("factorio").unwrap(), shelf.get("minecraft").unwrap());
-    assert!(needs_rosetta(factorio, "macos", "aarch64"));
-    assert!(!needs_rosetta(factorio, "macos", "x86_64"));
-    assert!(!needs_rosetta(factorio, "linux", "aarch64"), "no machine there");
-    assert!(!needs_rosetta(minecraft, "macos", "aarch64"));
+    let card = |kind: &str| {
+        let at = format!("{}/../give/cards/{kind}/compose.yaml", env!("CARGO_MANIFEST_DIR"));
+        Card::parse(&std::fs::read_to_string(at).unwrap()).unwrap()
+    };
+    let (factorio, minecraft) = (card("factorio"), card("minecraft"));
+    assert!(needs_rosetta(&factorio, "macos", "aarch64"));
+    assert!(!needs_rosetta(&factorio, "macos", "x86_64"));
+    assert!(!needs_rosetta(&factorio, "linux", "aarch64"), "no machine there");
+    assert!(!needs_rosetta(&minecraft, "macos", "aarch64"));
 }
 
 #[test]

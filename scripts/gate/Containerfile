@@ -51,7 +51,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN npx -y playwright@1.59.1 install --with-deps chromium webkit \
  && chmod -R a+rX /opt/ms-playwright && rm -rf /var/lib/apt/lists/* /root/.npm
 
-# Podman, rootless inside this container, for give (apps/give/tests/check.rs
+# Podman, rootless inside this container, for the runtime (apps/svrngs-keeper/tests/runtime.rs
 # `podman_here`) and the give and holyarrs scenes, which without it said
 # never-ran (C7, demo/runs/flakes/2026-11-12; the gate at 250aa65b here,
 # 2026-11-15). Its newuidmap and newgidmap by file capability, not setuid,

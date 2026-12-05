@@ -614,9 +614,8 @@ checks the proof against what it makes over its own ends, in constant
 time, and only then asks on that same connection with `Authorization:
 Svrngs <code>`, HMAC-SHA256 under the token over `svrngs ask v1`, the nonce
 and the same ends (`crates/svrngs-node/src/api.rs` `proof`, `ask`,
-`proved`, `asked`; Give's copy in `apps/give/src/record.rs`,
-`apps/client/svrngs.mjs` and the Omarchy helper's, each held to the same
-vectors). svrngs takes a code only on the connection, and after the
+`proved`, `asked`; `apps/client/svrngs.mjs` and the Omarchy helper's,
+each held to the same vectors). svrngs takes a code only on the connection, and after the
 proof, it was made for, at the record and at a lend's address alike, and
 refuses one sent twice (`as_whom`, `Bearer::asked`); with none, every
 record route refuses 401, saying how to ask (`holds_the_token`,
@@ -959,13 +958,15 @@ the house can change.
 on one member's computer at a time, in rootless Podman from the app's own
 published image, and copies of its state reach every member through the
 group's folder (`apps/give/README.md`; svrn-docs `rings/current/GIVE.md`).
-It is its own package on this surface alone — the record API, `svrngs
-share` and `svrngs unshare`, the synced folder and its own carried page —
-and links no svrngs crate (`apps/give/tests/surface.rs`). Who keeps what is
-Give's fact, not the group's: one fold (`apps/give/fold/`), which its
-program links and its page runs built to JavaScript, as House rules runs
-canon-core. svrngs learns no keeping; it lends what Give's program shares,
-a page or a port. An app is a card, its own `compose.yaml` with an
+svrngs keeps it: a computer whose person switches on **Lend from this
+computer** on their home page keeps its groups' apps by the node's
+custody (`crates/svrngs-node/src/custody`), each card only once that
+person said yes to it, the yes pinned to its bytes, and lends each to the
+one group that keeps it, a page or a port. Give's page is an app carried
+in the group's folder, as any app is. Who keeps what is Give's fact, not
+the group's: one fold (`apps/give/fold/`), which custody links and the
+page runs built to JavaScript, as House rules runs canon-core, and one
+plan over it of what a computer that keeps does. An app is a card, its own `compose.yaml` with an
 `x-svrngs` block of five fields: `title`, `about`, `door`, `state` and
 `asks`. A web app kept now has **Open <its title>** on its card, which opens
 it as the person asking on the computer the current keeping names, by
@@ -992,7 +993,7 @@ lists, once every computer that can keep in the group
 has said in its `ready` that its Give reads by that rule, so every keeper
 reads the record alike, and from then on, whatever a later `ready` says.
 Any member whose computer has Podman and
-Give's program may keep (the operator, 2026-10-26).
+lends from it may keep (the operator, 2026-10-26).
 
 **What runs as you is what your group brought, and each new version is your
 own yes.** Bringing an app pins it: the folder acts that place its files
@@ -3493,17 +3494,13 @@ no timer. `crates/svrngs/tests/upgrade` holds this: the last release's own
 test binary, updated by its own updater from a page signed by a test key
 both builds pin, must end with both programs working after one start.
 
-*A computer that keeps apps* gets Give's program from the same line, with
-`--give` after the link or the page's address. The page host serves it
-beside svrngs, a tarball per platform under `get/` listed in the same
-`SHA256SUMS`, built with svrngs's release (`scripts/build-release.sh`), so
-the two ship together, a coupling of distribution and not of code.
-`install.sh` checks both against the sums before it installs either, puts
-`give` beside `svrngs` and keeps `give keep` running at login, waited for
-as it stops, since it copies each app it keeps to the group then. Give's
-page gives that line, from the page its group's https links are on, ours
-where the computer keeps none, to a computer that cannot keep yet, with
-the one other install it needs, Podman (`apps/give/page/index.js`).
+*A computer that keeps apps* needs nothing more from the line: svrngs
+keeps a group's apps itself once its person switches on **Lend from this
+computer** on their home page. Give's page tells a computer that cannot
+keep yet so, with a link to the one other install it needs, Podman
+(`apps/give/page/index.js`). `--give`, on the line older Give pages gave,
+installs svrngs as the line without it does and says where lending is
+switched on.
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
 version, pushed. The whole `scripts/check.sh` then runs on that commit on a

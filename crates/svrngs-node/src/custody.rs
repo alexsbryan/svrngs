@@ -7,8 +7,7 @@
 //!
 //! What to do is Give's one plan ([`give_fold::plan`]), pure over each
 //! group's fold, whether svrngs has heard from the group ([`heard`]), and
-//! what this computer keeps and holds now; `give keep` decides by it too
-//! until that program goes. [`run`] does each step at the edge, by the
+//! what this computer keeps and holds now. [`run`] does each step at the edge, by the
 //! node's controller, its record and its lends; [`cards`] reads the card a
 //! start names from the group's folder. The acts it says are Give's
 //! (`give/` in the record), a contract every page and computer of the
@@ -23,7 +22,7 @@ pub use give_fold::plan::{plan, readiness, resay, Heard, Held, Running, Step, EV
 pub use give_fold::KEEP;
 
 /// The app whose acts custody reads and says: Give's, the record's
-/// `give/` kinds (apps/give/src/record.rs `PREFIX`).
+/// `give/` kinds.
 pub const APP: &str = "give";
 
 /// Whether svrngs has heard from its groups since it came up, from its

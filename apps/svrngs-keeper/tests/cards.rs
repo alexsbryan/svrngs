@@ -2,10 +2,10 @@
 //! Whether each runs is `give check`'s, recorded in
 //! demo/runs/give/2026-10-26-cards/.
 
-use give::card::{Card, Protocol};
+use svrngs_keeper::card::{Card, Protocol};
 
 fn card(kind: &str) -> Card {
-    let at = format!("{}/cards/{kind}/compose.yaml", env!("CARGO_MANIFEST_DIR"));
+    let at = format!("{}/../give/cards/{kind}/compose.yaml", env!("CARGO_MANIFEST_DIR"));
     Card::parse(&std::fs::read_to_string(&at).unwrap()).unwrap_or_else(|e| panic!("{at}: {e}"))
 }
 
@@ -53,7 +53,7 @@ fn factorio_is_pinned_and_asks_nothing() {
 #[test]
 fn each_card_carries_its_nouns() {
     for kind in ["minecraft", "factorio"] {
-        let at = format!("{}/cards/{kind}/nouns.txt", env!("CARGO_MANIFEST_DIR"));
+        let at = format!("{}/../give/cards/{kind}/nouns.txt", env!("CARGO_MANIFEST_DIR"));
         let nouns = std::fs::read_to_string(&at).unwrap();
         assert!(nouns.lines().any(|l| l.trim() == kind), "{at} names {kind}");
     }

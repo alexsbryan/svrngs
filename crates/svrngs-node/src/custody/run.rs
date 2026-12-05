@@ -7,8 +7,7 @@
 //! copies are the controller's too, stopped then copied as one sequence;
 //! its acts are said in the group's record as this computer's person
 //! ([`crate::rail::append_act`]); its door is lent in process, as `svrngs
-//! share` lent it for Give's program ([`crate::plan::run::Share`]), once
-//! it is healthy; whether svrngs has heard from the group is the ring's
+//! share` lends a port ([`crate::plan::run::Share`]), once it is healthy; whether svrngs has heard from the group is the ring's
 //! rounds ([`crate::ring_sync::Progress`]).
 //!
 //! Its own files, in the data dir's `custody/`: `lending`, its person's
@@ -739,7 +738,7 @@ impl Here<'_> {
 
     /// Lend what listens on `port` as `app` to `group`, by its id, the one
     /// group that keeps it, as `svrngs share <port> --name <app> --program
-    /// <app> --group <group>` lent it for Give's program: a page for an
+    /// <app> --group <group>` lends it: a page for an
     /// HTTP door, a port as it is for a TCP or UDP one, for this run, under
     /// the group's own terms for the program (crates/svrngs/src/cli.rs,
     /// `share`'s arm).
@@ -1060,9 +1059,9 @@ impl Here<'_> {
     }
 
     /// Its person lends from this computer no more: each app kept here
-    /// unlent, stopped, its state copied to its group and said, as `give
-    /// keep` did as it stopped (apps/give/src/keep.rs:757 `stop_all`), level
-    /// across rounds. Lent from again, each starts from its state here.
+    /// unlent, stopped, its state copied to its group and said, as Give's
+    /// program did as it stopped (its keep.rs `stop_all`, in releases before
+    /// svrngs took Give in), level across rounds. Lent from again, each starts from its state here.
     fn rest(&self, memo: &mut Memo) {
         for (app, r) in self.running(&self.held(), memo) {
             let copied = (self.unlend(&app))

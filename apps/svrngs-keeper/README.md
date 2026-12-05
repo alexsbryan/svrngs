@@ -34,7 +34,7 @@ svrngs crate and no Give (`tests/surface.rs`).
   computer: a closed set of three, each a type that cannot hold zero or a
   word that is no rule, and what each way of running can be held to.
 - `src/machine.rs`: Podman's machine on a Mac.
-- `src/check.rs`: the author's check of a card (`give check`).
+- `src/check.rs`: the author's check of a card.
 - `src/systemd.rs`: a user unit written, driven and read back, linger
   turned on, and the results the journal keeps of a unit's stops; forked
   from commonwealth-ai host-kit's `service.rs`.

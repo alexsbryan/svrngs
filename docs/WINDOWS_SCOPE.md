@@ -111,8 +111,8 @@ type-checking):
 1. `node.rs:131-149` `asked_to_stop` — already cfg'd; Ctrl-C arm holds,
    and a Scheduled Task stop arrives as a console event
    (`tokio::signal::windows` under the "signal" feature already on).
-2. `apps/give/src/main.rs:46,155-159` — libc signal handlers need a
-   console-ctrl arm or Give stays off Windows (its own small row).
+2. Give — no row of its own: its program, with its libc signal
+   handlers, is svrngs's node now (`crates/svrngs-node/src/custody`).
 3. `update.rs:227` chmod 0o755 and `:229` rename — the rename-aside
    dance; `platform_of` gains `"windows"`.
 4. `cli.rs:1012` `MetadataExt` uid and `:1015` launchd/systemd — the

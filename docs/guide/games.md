@@ -82,30 +82,19 @@ computer can keep it can pick it up.
 
 - [Podman](https://podman.io/docs/installation), free, which runs the game
   in a container. Give's page links to it as **Get Podman**.
-- Give's program. It's svrngs's own install line with `--give` after the
-  address:
-
-  ```
-  curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- 'https://group.svrnme.sh/' --give
-  ```
-
-  If your group's links are on a page of its own, use that page's address
-  in both places. Give's page shows the right line when your computer
-  can't keep games yet.
+- **Lend from this computer** switched on, on its home page. The home
+  page then lists Give under what changed in each group: press **Open the
+  new version** to say yes to Give's games. It asks again whenever they
+  change, and keeps nothing new before you say yes.
 - For Factorio on a Mac with Apple silicon, Rosetta turned on in Podman
   Desktop's settings. Give's page says so if it's off.
 
-The line keeps `give keep` running whenever you log in. Computers without
-Podman still play, and still hold the copies.
+Computers without Podman still play, and still hold the copies.
 
-**Once, anyone brings Give to the group:**
-
-```
-~/.local/bin/give page House
-```
-
-It says *Give is in House: everyone in it can open it in a few seconds.*
-Everyone then sees **give** in the group's list on their home page.
+**Once, anyone brings Give to the group:** on the home page, tick **give**
+under *Bring things to the table* (or *Bring more to House*), then press
+**Bring the ticked ones to House**. Everyone then sees **give** in the
+group's list on their home page.
 
 ## Start a game for the group
 

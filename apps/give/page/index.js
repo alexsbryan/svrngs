@@ -22,16 +22,6 @@ import * as build from './vendor/fold.js';
 
 const ACTS = 'svrngs/acts';
 const PODMAN = 'https://podman.io/docs/installation';
-// Give's program comes as svrngs does, by svrngs's own line with --give
-// (web/install.sh, web/app.js `line`): it checks the program against the
-// page's SHA256SUMS and keeps it running. The page is the one the group's
-// https links print on, which svrngs says beside the group
-// (crates/svrngs-node/src/carried.rs `acts`, give-page-host), else the
-// page svrngs is published at (README.md), our default.
-const OURS = 'https://group.svrnme.sh/';
-// What a terminal reads as one address and nothing more: no quote, space,
-// `$`, `&` or `;` that would run what the address spells.
-const PLAIN = /^https?:\/\/[\w.~:/%@-]+$/;
 // Where this page remembers, on this computer, that it asked about the
 // install once and was told "Not now".
 const ASKED = 'give: asked to install';
@@ -80,38 +70,16 @@ const who = (keeping, read) =>
   keeping.person_key === read.you_key ? 'your computer' : `${keeping.person}’s computer`;
 
 /**
- * The install a computer needs to keep apps, said once, with the line from
- * `page`, svrngs's word on the group's page: none is ours, and so is no
- * word, from a svrngs before give-page-host, as the line was then; one it
- * can't read, or one that is not a plain address, gives no line, never
- * ours in its place (AGENTS.md 6).
+ * What a computer needs to keep apps: Podman, and its person's yes to
+ * lending from it, which svrngs keeps (crates/svrngs-node/src/custody/run.rs
+ * `lending`), switched on on their home page.
  */
-function install(why, page) {
-  if (page === undefined)
-    trace('svrngs says no page beside the group, as one before give-page-host: ours, as then');
-  const at =
-    page == null
-      ? OURS
-      : typeof page === 'string' && PLAIN.test(page)
-        ? page.replace(/\/?$/, '/')
-        : null;
-  const said = [
-    `${why} svrngs needs Podman (free, one install) and Give’s program for computers. `,
-    link('Get Podman', PODMAN),
-  ];
-  if (at === null) {
-    trace('no line for Give’s program: the page the group’s links are on', { page });
-    return el(
-      'p',
-      ...said,
-      '. The line for Give’s program can’t be given here just now: this computer can’t read the page your group’s links are on.',
-    );
-  }
+function install(why) {
   return el(
     'p',
-    ...said,
-    ', then paste this line into a terminal for Give’s program: ',
-    el('code', `curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- '${at}' --give`),
+    `${why} svrngs needs Podman (free, one install). `,
+    link('Get Podman', PODMAN),
+    ', then switch on Lend from this computer on your home page.',
   );
 }
 
@@ -478,16 +446,16 @@ function row(card, kept, read, opens) {
       r.app === card.kind && read.ops.some((o) => o.id === r.act && o.person_key === read.you_key),
   );
   if (mine?.refusal === 'cannot_keep')
-    out.append(install('This computer can’t keep apps yet. To keep them,', read.page));
+    out.append(install('This computer can’t keep apps yet. To keep them,'));
   if (!canKeep && !mine && localStorage.getItem(ASKED) === null) {
     out.append(
-      install(`To keep ${card.title} on this computer,`, read.page),
+      install(`To keep ${card.title} on this computer,`),
       button('Not now', () => (localStorage.setItem(ASKED, 'yes'), show()), true),
     );
     return out;
   }
   // What this computer's program last said it can't run here, and why
-  // (give-install (c)): Give's program decides it, from the card and
+  // (give-install (c)): its custody decides it, from the card and
   // Podman, and says it with its `ready`; the page says it in words.
   const ready = read.ops.findLast(
     (o) => o.payload.kind === 'ready' && o.person_key === read.you_key,

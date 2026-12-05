@@ -1,16 +1,16 @@
-//! What give reaches outside its process, answered here as each answers it,
-//! from state the test holds and sets: podman's command line ([`Podman`]),
-//! svrngs's command ([`Lends`]) and svrngs's record API ([`Record`], one
-//! [`Computer`] of it per keeper). Nothing is run, bound or waited on, so a
-//! test of give's decisions repeats on any computer, podman or none.
+//! Podman's command line as the runtime reaches it, answered here from
+//! state the test holds and sets ([`Podman`]). Nothing is run, bound or
+//! waited on, so a test of the runtime's decisions repeats on any
+//! computer, podman or none.
 //!
-//! [`Podman`] answers the commands give runs as podman 6.0.1 answers them,
-//! and keeps the stand-in card (tests/standin) as it runs: each start adds
-//! a line to its state's `starts`, and one whose `starts` is a folder exits.
-//! That the real podman answers so is tests/check.rs's one podman test
+//! [`Podman`] answers the commands the runtime runs as podman 6.0.1
+//! answers them, and keeps the stand-in card (apps/give/tests/standin) as
+//! it runs: each start adds a line to its state's `starts`, and one whose
+//! `starts` is a folder exits. That the real podman answers so is
+//! tests/runtime.rs's one podman test
 //! (`the_stand_in_keeps_its_state_across_a_restore`), the contained test of
-//! this seam; a command give runs that this does not know fails the test
-//! that ran it, never answers yes.
+//! this seam; a command the runtime runs that this does not know fails the
+//! test that ran it, never answers yes.
 
 #![allow(dead_code, reason = "each test target uses its own part of these")]
 #![allow(
@@ -21,12 +21,11 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 
-use give::lend::LendError;
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// A volume: its own folder's `uid:gid:mode`, and each path in it, a
 /// file's bytes or, none, a folder.
@@ -173,7 +172,7 @@ impl Podman {
     }
 }
 
-impl give::podman::Runs for Podman {
+impl svrngs_keeper::podman::Runs for Podman {
     fn run(&self, args: &[&str], env: &[(OsString, OsString)]) -> Result<(i32, String, String), String> {
         let mut s = self.state();
         let line = args.join(" ");
@@ -483,195 +482,9 @@ impl State {
     }
 }
 
-/// svrngs's command: each line it was asked, and `unshare` failing when
-/// told to, exit 2, as svrngs does when a lend can't be withdrawn.
-#[derive(Debug, Default)]
-pub struct Lends {
-    asked: Mutex<Vec<String>>,
-    unshare_fails: Mutex<Option<String>>,
-}
-
-impl Lends {
-    pub fn asked(&self) -> Vec<String> {
-        self.asked.lock().unwrap().clone()
-    }
-
-    pub fn shares(&self) -> Vec<String> {
-        self.asked().into_iter().filter(|l| l.starts_with("share ")).collect()
-    }
-
-    /// `unshare` fails saying `why` from now, or, none, succeeds.
-    pub fn unshare_fails(&self, why: Option<&str>) {
-        *self.unshare_fails.lock().unwrap() = why.map(String::from);
-    }
-}
-
-impl give::lend::Runs for Lends {
-    fn run(&self, args: &[&str]) -> Result<(Option<i32>, String), LendError> {
-        self.asked.lock().unwrap().push(args.join(" "));
-        match (args.first(), self.unshare_fails.lock().unwrap().as_ref()) {
-            (Some(&"unshare"), Some(why)) => Ok((Some(2), why.clone())),
-            _ => Ok((Some(0), String::new())),
-        }
-    }
-}
-
-/// The record of the one group, `g1`, as svrngs's API on each member's
-/// computer gives it: one log, written by any of them, each act stamped at
-/// the clock the test set, or, none set, at its place in the log.
-#[derive(Debug, Default)]
-pub struct Record(Mutex<(Vec<Value>, Vec<String>)>, Mutex<Option<i64>>);
-
-/// A computer by its key, its person and their key.
-pub type Who = (&'static str, &'static str, &'static str);
-
-impl Record {
-    pub fn ops(&self) -> Vec<Value> {
-        self.0.lock().unwrap().0.clone()
-    }
-
-    /// The acts of give's `kind` written by `actor`'s computer.
-    pub fn of(&self, kind: &str, actor: &str) -> Vec<Value> {
-        (self.ops().into_iter())
-            .filter(|o| o["payload"]["kind"] == format!("give/{kind}") && o["actor"] == actor)
-            .collect()
-    }
-
-    /// An act written as `who`'s computer would, with give's prefix: its id.
-    pub fn act(&self, (actor, person, key): Who, mut payload: Value) -> String {
-        payload["kind"] = format!("give/{}", payload["kind"].as_str().unwrap()).into();
-        let mut log = self.0.lock().unwrap();
-        let id = format!("op{}", log.0.len() + 1);
-        let ts = self.stamp(log.0.len());
-        let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": payload });
-        log.0.push(op);
-        id
-    }
-
-    /// Every act written from now is stamped `now`, in seconds.
-    pub fn clock(&self, now: u64) {
-        *self.1.lock().unwrap() = Some(now as i64);
-    }
-
-    /// The stamp of an act written after `held` others.
-    fn stamp(&self, held: usize) -> i64 {
-        self.1.lock().unwrap().unwrap_or(held as i64 + 1)
-    }
-
-    /// A write of each of `kinds` answered 500 from now, as a record that
-    /// could not write it.
-    pub fn refuse(&self, kinds: &[&str]) {
-        self.0.lock().unwrap().1 = kinds.iter().map(|k| k.to_string()).collect();
-    }
-
-    /// Give's fold of the record now.
-    pub fn kept(&self) -> give_fold::Kept {
-        give_fold::fold(&give::record::gives(&self.ops()))
-    }
-}
-
-/// How the svrngs on one computer stands with the group: how much of the
-/// one log its copy of the record holds, none being all of it, and what
-/// its `/v1/groups` says as `answered`. As made, it holds all of it and a
-/// computer has answered since it came up: a svrngs that has been on.
-#[derive(Debug)]
-pub struct Standing(Mutex<(Option<usize>, Value)>);
-
-impl Default for Standing {
-    fn default() -> Self {
-        Standing(Mutex::new((None, json!(1))))
-    }
-}
-
-impl Standing {
-    /// It came up again after being off since the log held `acts` acts:
-    /// its copy holds those and what its own computer writes, and no round
-    /// of its has ended.
-    pub fn came_up_holding(&self, acts: usize) {
-        *self.0.lock().unwrap() = (Some(acts), Value::Null);
-    }
-
-    /// Its round ended, members having answered `answered` exchanges: its
-    /// copy holds all of the log if any did, and what it held if none did.
-    pub fn round_ended(&self, answered: u64) {
-        let mut s = self.0.lock().unwrap();
-        *s = ((answered == 0).then_some(s.0).flatten(), json!(answered));
-    }
-}
-
-/// The record's API on one computer: `who`'s, whose folder of `g1` is
-/// `folder`, and whose svrngs stands with the group as `standing` says.
-#[derive(Debug)]
-pub struct Computer {
-    pub record: Arc<Record>,
-    pub who: Who,
-    pub folder: PathBuf,
-    pub standing: Arc<Standing>,
-}
-
-impl give::record::Answers for Computer {
-    fn call(&self, route: &str, body: Option<&Value>) -> Result<(u16, String), give::record::RecordError> {
-        let (actor, person, key) = self.who;
-        let mut log = self.record.0.lock().unwrap();
-        let (holds, answered) = self.standing.0.lock().unwrap().clone();
-        let answer = match (route, body) {
-            ("/v1/groups", None) => {
-                json!({ "key": actor, "groups": [{ "id": "g1", "name": "Elm", "folders": [self.folder] }], "answered": answered })
-            }
-            ("/v1/rail/log?namespace=g1", None) => {
-                let held = |(at, op): &(usize, &Value)| holds.is_none_or(|n| *at < n) || op["actor"] == actor;
-                let ops: Vec<&Value> = log.0.iter().enumerate().filter(held).map(|(_, op)| op).collect();
-                json!({ "ops": ops })
-            }
-            ("/v1/rail/append?namespace=g1", Some(body)) => {
-                if log.1.iter().any(|k| body["payload"]["kind"] == k.as_str()) {
-                    return Ok((500, json!({ "error": "the record could not be written" }).to_string()));
-                }
-                let id = format!("op{}", log.0.len() + 1);
-                let ts = self.record.stamp(log.0.len());
-                let op = json!({ "id": id, "actor": actor, "person": person, "person_key": key, "ts_unix": ts, "voided": false, "payload": body["payload"] });
-                log.0.push(op);
-                json!({ "id": id })
-            }
-            _ => return Ok((404, json!({ "error": route }).to_string())),
-        };
-        Ok((200, answer.to_string()))
-    }
-}
-
 /// A snapshot's name: one more each time, in milliseconds as the wall
 /// clock's are, so each is new and later than the last.
 pub fn stamp() -> u128 {
     static NEXT: AtomicU64 = AtomicU64::new(1_800_000_000_000);
     NEXT.fetch_add(1, Ordering::SeqCst) as u128
-}
-
-/// The port every test's app is said to listen on: nothing listens.
-pub fn port() -> std::io::Result<u16> {
-    Ok(40000)
-}
-
-/// What give traced at debug while `f` ran, on this thread.
-pub fn traced<T>(f: impl FnOnce() -> T) -> (T, String) {
-    #[derive(Clone)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for Sink {
-        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(b);
-            Ok(b.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let into = Sink(Arc::default());
-    let to = into.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_ansi(false)
-        .with_writer(move || to.clone())
-        .finish();
-    let out = tracing::subscriber::with_default(subscriber, f);
-    let text = String::from_utf8_lossy(&into.0.lock().unwrap()).into_owned();
-    (out, text)
 }

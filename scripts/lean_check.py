@@ -1818,6 +1818,19 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # one past, the same raise. Then a card this computer can't run told to
 # the group, with what to do (custody/run.rs `card`): -> 41,433, cap one
 # past, the same raise.
+# Then Give's program deleted, svrngs's node keeping Give's apps alone:
+# its crate's src (keep, record, lend, shelf, page, main, lib), its
+# release tarball and its Arch package, and Give's page's install line
+# (-32 of JavaScript): 41,433 -> 39,906, under main's cap (40,080), the cap
+# lowered to one past; and JavaScript 9,632 -> 9,149, the cap lowered to
+# one past. With `-p give` gone from build-release.sh, apps/give is no
+# longer a shipped package's folder, so only its fold (a path dependency)
+# counts: Give's page and cards (index.js and call.mjs, 463 lines of
+# JavaScript; index.html, style.css, build.sh and the two compose files,
+# about 120 more) ship now as every app on the shelf does (shelf.txt,
+# build.rs), and are counted as those are, not at all. Counted, the two
+# rungs would be about 40,026 and 9,612, each still under main's
+# (40,080 and 9,637).
 # Lend from this computer's box under "Already running here"
 # (running-here.js `Lending`, LENDS), with no raise: its economizing pass
 # first, ui/view.js `useMachine` making the machine each of its 19 calls
@@ -1828,9 +1841,9 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 41434,
+    ".": 39907,
 
-    "js": 9633,
+    "js": 9150,
 
     "swift": 1,
 }

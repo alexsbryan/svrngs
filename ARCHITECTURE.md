@@ -1103,27 +1103,25 @@ fixture) and against llama-server (`club::model`, ignored), recorded in
 `demo/runs/lending-club/`.
 **`apps/tap/`**: only Tap's `nouns.txt`. Tap is a canary PLAN §4 plans,
 after U3, and is not built: nothing runs it (#196).
-**`apps/give/`**: Give (DESIGN §3, "Give"), a crate of the workspace that
-links no svrngs crate (`tests/surface.rs`) and reaches svrngs by the record
-API, `svrngs share` and `unshare`, the synced folder and its carried page
-alone. Its runtime is `apps/svrngs-keeper`'s, re-exported under Give's
-names. `fold/`
-is who keeps each app, from give's acts in the record's order, linked by
-the program and built to `page/vendor/fold.js` by `build.sh`, both held to
-`fold/cases.json`. `src/keep.rs` is `give keep`, its `plan` decided apart
-from doing it, over `src/record.rs` and `src/lend.rs`; `src/page.rs` is
-`give page`, which brings `page/` into a group's folder. `web/install.sh
---give` installs the program, which `scripts/build-release.sh` builds with
-svrngs. Its scenes are svrngs's (`crates/svrngs/tests/scenes/give*.rs`).
-**`apps/svrngs-keeper/`**: a card kept running on this computer, Give's local
-runtime as a package of its own (svrn-docs `HOSTING_AND_GIVE_BOUNDARY.md`); it
-links no svrngs crate and no Give (`tests/surface.rs`). `src/card.rs` reads a
+**`apps/give/`**: Give (DESIGN §3, "Give"), which svrngs's node keeps
+(`crates/svrngs-node/src/custody`). `fold/` is who keeps each app, from
+give's acts in the record's order, and `plan`, what a computer that keeps
+does about it; the node links it, and `build.sh` builds it to
+`page/vendor/fold.js`, both held to `fold/cases.json`. `page/` is Give's
+page and its shelf, `cards.json`, brought into a group's folder from the
+home page's shelf; `cards/` its two cards. Its acceptance scenarios and
+scenes are svrngs's (`crates/svrngs/tests/acceptance/give*.rs`,
+`crates/svrngs/tests/scenes/give*.rs`).
+**`apps/svrngs-keeper/`**: a card kept running on this computer, the local
+runtime svrngs's node keeps programs from images by, as a package of its own
+(svrn-docs `HOSTING_AND_GIVE_BOUNDARY.md`); it links no svrngs crate and no
+Give (`tests/surface.rs`). `src/card.rs` reads a
 card once, each refusal naming its field; its privately constructed
 `ContainerPath` rejects mount option/source delimiters and path traversal.
 `src/runtime.rs` starts, checks, snapshots, restores and stops one on Podman's
 command line (`src/podman.rs`, `src/machine.rs` for a Mac's machine), with
 explicit `--mount type=volume` and a `--` before the image, so a target cannot
-become a host mount; `src/check.rs` is `give check`. `src/systemd.rs` writes
+become a host mount; `src/check.rs` is an author's check of a card. `src/systemd.rs` writes
 and drives a user unit, and asks for linger: commonwealth-ai host-kit's
 `service.rs` and its tests at `8ed8d99b0`, forked with only its tests' path
 changed, under upstream's stock rustfmt and one clippy allowance
