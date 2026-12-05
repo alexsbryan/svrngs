@@ -69,7 +69,11 @@ failed=0
 # `mac upgrade`, new on 2026-12-05: v1.18.0's Keeper built from a cold
 # target/last-release in 27 s on this Mac, and the test ran in 12 s, so
 # the same build as mac images' and 120.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images" | "mac upgrade") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+# `clippy` on a cold build, in the gate image on GitHub's 4-core runner
+# (2026-12-05, trial run 47566441068): 225 s in the touched tier, and still
+# running at the 300 s the whole check gave it, so 240 until a runner's
+# board sets it (docs/CHECKS.md, "Pull requests").
+slowest() { case $1 in clippy) echo 240 ;; tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images" | "mac upgrade") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -356,7 +360,10 @@ step "pages" cargo test --quiet --workspace --test pages
 # about 10 of load from elsewhere; samples past 3 load a core, each 5 s):
 # 12 threads 162 s, peak 140, 29 of 32 samples past; 4, 201 s, peak 66, 28
 # of 40; 2, 319 s, peak 44, 6 of 63; 1, 560 s, peak 21, none.
-step "scenes" cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::
+# A scene that never ran makes the step's own verdict never-ran, on its
+# row and its commit's note, not only in the summary below (the trial at
+# 9b6bc532: four scenes never ran, and the step's row said could-not-judge).
+step "scenes" sh -c 'cargo test -p svrngs --test scenes -- --test-threads=2 --skip night_played::; s=$?; mkdir -p target/never-ran; cat target/scenes/*/never-ran.txt >"target/never-ran/$SVRNGS_STEP.step" 2>/dev/null; exit $s'
 ! reached scenes || awk '/^test .* \.\.\. / && $4 !~ /^ignored/ {split($2, n, "::"); k = n[1]; if (!(k in s)) o[++m] = k; e[k] = e[k] (e[k] ? ", " : "") n[3]; if (!(k in s) || $NF != "ok") s[k] = $NF == "ok" ? "passed" : "failed"} FILENAME ~ /never-ran/ {k = FILENAME; sub(/.*scenes\//, "", k); sub(/-[a-z]+\/never-ran.txt$/, "", k); if (!(k in s)) o[++m] = k; s[k] = "never-ran"; w[k] = ": " $0; x = 1} END {for (i = 1; i <= m; i++) printf "%-10s scene %s (%s)%s\n", s[o[i]], o[i], e[o[i]], w[o[i]]; exit x}' /tmp/svrngs-check.$$ $(ls target/scenes/*/never-ran.txt 2>/dev/null) || failed=1
 # The conformance canary (DESIGN §5; u5-2): apps/web-conformance, lent by
 # two computers, opened from a computer and from a phone, each app at an
