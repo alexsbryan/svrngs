@@ -100,9 +100,12 @@ pub fn lend_from_here(data_dir: &Path, on: bool) -> Result<(), String> {
     done.map_err(|e| format!("{}: {e}", at.display()))
 }
 
-/// The program a kept app runs as.
+/// The program a kept app runs as: `give-<app>`, after a test's labels
+/// where it sets them ([`crate::job::label`]), as its containers and
+/// volumes are named by it. A test's computers on one Mac share its
+/// person's launchd and Podman's one machine, so each names its own apart.
 pub fn name(app: &str) -> Option<Name> {
-    Name::new(&format!("give-{app}")).ok()
+    Name::new(&crate::job::label(&format!("give-{app}"))).ok()
 }
 
 /// One round's reach: the node, the controller, this computer's key, its
@@ -1275,3 +1278,7 @@ fn raw_of(protocol: Protocol) -> Option<crate::lend::Raw> {
         Protocol::Udp => Some(crate::lend::Raw::Udp),
     }
 }
+
+#[cfg(test)]
+#[path = "run/tests.rs"]
+mod tests;
