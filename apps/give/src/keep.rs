@@ -295,14 +295,13 @@ pub fn plan(
                     steps.push(Step::Snapshot { app: app.clone() });
                 }
             }
-            Some(_) => steps.push(Step::Stop {
+            other => steps.push(Step::Stop {
                 app: app.clone(),
-                why: "it is kept here by another act now, so it starts again from that".into(),
-                copy: true,
-            }),
-            None => steps.push(Step::Stop {
-                app: app.clone(),
-                why: "the group's record names another computer to keep it, or none".into(),
+                why: match other {
+                    Some(_) => "it is kept here by another act now, so it starts again from that",
+                    None => "the group's record names another computer to keep it, or none",
+                }
+                .into(),
                 copy: true,
             }),
         }
@@ -601,11 +600,8 @@ impl Keeper {
     /// what a move, a stop or a copy said in the record names.
     fn named(&self, group: &str, dir: &Path) -> Result<(String, String), StartError> {
         let sum = crate::runtime::sum(dir)?;
-        let folder = self.folder(group)?;
-        Ok((
-            dir.strip_prefix(folder).unwrap_or(dir).to_string_lossy().to_string(),
-            sum,
-        ))
+        let from = dir.strip_prefix(self.folder(group)?).unwrap_or(dir);
+        Ok((from.to_string_lossy().to_string(), sum))
     }
 
     /// `app` unlent. svrngs's `unshare` refusing, exit 1, is nothing lent by
