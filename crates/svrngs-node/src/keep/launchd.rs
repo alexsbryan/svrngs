@@ -63,12 +63,6 @@ impl Launchd {
         })
     }
 
-    /// Podman, by the program found; or why there is none.
-    fn podman(&self) -> Result<Podman, String> {
-        let podman = self.podman.as_deref().ok_or(NO_PODMAN)?;
-        Ok(Podman::at(podman))
-    }
-
     /// The `podman` an agent of images runs, where Podman answers here;
     /// or why none runs ([`podman_runs`]).
     fn containers(&self) -> Result<String, String> {
@@ -168,8 +162,10 @@ impl Launchd {
 }
 
 impl Os for Launchd {
+    /// Podman, by the program found; or why there is none.
     fn podman(&self) -> Result<Podman, String> {
-        Launchd::podman(self)
+        let podman = self.podman.as_deref().ok_or(NO_PODMAN)?;
+        Ok(Podman::at(podman))
     }
 
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {
