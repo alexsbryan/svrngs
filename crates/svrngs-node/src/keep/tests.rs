@@ -788,6 +788,29 @@ fn podman_s_machine_is_read_as_its_person_is_told() {
     assert!(os::machine_runs("not json").is_err());
 }
 
+/// Whether a program of images runs here is Podman's own answer, by the
+/// connection it resolves: one that answers runs it, whatever machines
+/// this HOME lists (a test's computer, its HOME its own, Podman reached by
+/// CONTAINER_HOST); one that doesn't is said why, its machines read only
+/// to word it, never asked where Podman answered. Planted, watched failing:
+/// the machine list read first (a computer whose HOME lists no machine
+/// was said to have none, Podman answering).
+#[test]
+fn podman_s_own_answer_says_whether_images_run_here() {
+    let unasked = || -> Result<String, String> { panic!("its machines asked, Podman answering") };
+    assert_eq!(os::podman_runs(Ok(()), unasked), Ok(()));
+    let down = || Err::<(), _>("Cannot connect to Podman".to_string());
+    assert_eq!(
+        os::podman_runs(down(), || Ok("[]".into())),
+        Err(os::NO_MACHINE.into())
+    );
+    let row = r#"[{"Name":"m","Default":true,"Running":true,"Memory":"2147483648"}]"#;
+    let said = os::podman_runs(down(), || Ok(row.into())).unwrap_err();
+    let words = "Podman's machine runs, but Podman doesn't answer (Cannot connect to Podman)";
+    assert!(said.starts_with(words), "{said}");
+    assert!(said.contains("`podman machine start`"), "{said}");
+}
+
 /// Every combination of what is asked, what the OS holds and what was
 /// applied, on both managers: each settles within three rounds, then
 /// plans nothing (idempotence); names only what it was asked or wrote;

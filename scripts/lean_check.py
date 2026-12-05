@@ -1878,11 +1878,13 @@ IO_DEPS = {"tokio", "async-std", "smol", "iroh", "reqwest", "hyper", "axum", "to
 # JavaScript 11,858, each under main's (40,228 and 11,885); each cap one
 # past. Then a kept app's program named after a test's labels (custody/
 # run.rs `name`): -> 40,184, cap one past. Then custody's Podman the
-# controller's (keep/os.rs `Os::podman`): -> 40,203, cap one past.
+# controller's (keep/os.rs `Os::podman`): -> 40,203, cap one past. Then
+# whether images run on a Mac Podman's own answer (os.rs `podman_runs`):
+# -> 40,219, cap one past.
 BUDGET = {
     "crates/svrngs-core": 3572,
 
-    ".": 40204,
+    ".": 40220,
 
     "js": 11859,
 

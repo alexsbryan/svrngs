@@ -118,6 +118,25 @@ pub fn machine_runs(listed: &str) -> Result<(), String> {
     }
 }
 
+/// Whether a program of images runs here: Podman itself answering
+/// (`answered`, `podman info`), by the connection it resolves, its default
+/// machine's or the one CONTAINER_HOST or CONTAINER_CONNECTION names where
+/// they are set. Where it doesn't, why, in its person's words: its machines
+/// (`listed`, `podman machine list --format json`, one HOME's list, not
+/// what Podman reaches) read only to word it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn podman_runs(
+    answered: Result<(), String>,
+    listed: impl FnOnce() -> Result<String, String>,
+) -> Result<(), String> {
+    tracing::debug!(target: "keep", ?answered, "keep: whether Podman answers here, by the connection it resolves");
+    let Err(said) = answered else {
+        return Ok(());
+    };
+    machine_runs(&listed()?)?;
+    Err(format!("Podman's machine runs, but Podman doesn't answer ({said}). Stop and start it again in Podman Desktop, or with `podman machine stop` then `podman machine start`"))
+}
+
 /// Why an image's Intel build doesn't run on a Mac with Apple silicon now.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const NO_ROSETTA: &str = "it runs the Intel build of its image, which this Mac runs only through Rosetta, and Podman's machine has Rosetta off. Turn on Rosetta in Podman Desktop's settings, then start Podman's machine again";

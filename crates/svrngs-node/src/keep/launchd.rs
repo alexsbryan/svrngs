@@ -4,11 +4,13 @@
 //! `label`, the one reader of a test's labels). Read with `launchctl print`
 //! and `print-disabled`, as job/mac.rs reads a lend's; changed with
 //! `launchctl`, by its one absolute path. A person's stop is launchd's own
-//! `disable`, which holds across logins until a start enables it again.
+//! `disable`, which holds across logins until a start enables it again; a
+//! program only its layer starts (`Boot::WhenAsked`) is disabled again
+//! after each start, so no login loads it.
 //! A program of images is an agent too, its program `podman run` attached
 //! (render.rs `images_agent`), its container in Podman's machine, which a
-//! person starts: where none runs, every program of images waits, said
-//! why ([`super::os::machine_runs`]).
+//! person starts: where Podman doesn't answer, every program of images
+//! waits, said why ([`super::os::podman_runs`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -17,7 +19,7 @@ use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
 use svrngs_keeper::podman::Podman;
 use svrngs_keeper::runtime::App;
 
-use super::os::{machine_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA};
+use super::os::{podman_runs, read, tail, write_whole, Os, NO_PODMAN, NO_ROSETTA};
 use super::{
     Agents, Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit,
 };
@@ -67,13 +69,18 @@ impl Launchd {
         Ok(Podman::at(podman))
     }
 
-    /// The `podman` an agent of images runs, where Podman's machine runs;
-    /// or why none runs.
+    /// The `podman` an agent of images runs, where Podman answers here;
+    /// or why none runs ([`podman_runs`]).
     fn containers(&self) -> Result<String, String> {
-        let listed = (self.podman()?)
-            .run(&["machine", "list", "--format", "json"])
-            .map_err(|e| e.to_string())?;
-        machine_runs(&listed)?;
+        let podman = self.podman()?;
+        let said = |e: svrngs_keeper::podman::PodmanError| e.to_string();
+        let answered = podman.run(&["info", "--format", "{{.Host.Arch}}"]);
+        let listed = || {
+            podman
+                .run(&["machine", "list", "--format", "json"])
+                .map_err(said)
+        };
+        podman_runs(answered.map(drop).map_err(said), listed)?;
         Ok(self.podman.clone().unwrap_or_default())
     }
 
