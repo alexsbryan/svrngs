@@ -11,7 +11,6 @@
 //
 //   node web/tests/browsers.mjs
 
-import { createInterface } from 'node:readline';
 import { chromium, webkit } from 'playwright';
 import { IGNORING, proxied, starting } from './page.mjs';
 
@@ -32,7 +31,6 @@ async function serve(name, at) {
   const server = await types[name].launchServer({ ...options[name], host: '127.0.0.1', ...at });
   const url = new URL(server.wsEndpoint());
   if (at) console.error(`browsers.mjs: the run's ${name} is back at ${url}`);
-  ended(name, server.process().stderr);
   server.on('close', (code, signal) => {
     if (ending) return;
     console.error(
@@ -45,24 +43,6 @@ async function serve(name, at) {
     );
   });
   return server;
-}
-// A process of the browser's that ends while the browser goes on, a page's,
-// a worker's or its network's, fails every test using it at that moment,
-// and Playwright says so only of a page's (`page.on('crash')`): three
-// WebKit tests failed together with no line saying why, "Service Worker
-// context closed" in one. Each line of the browser's own output that names
-// a process ending is said here, with WebKit's process log on Linux
-// (page.mjs `starting`). Whether WebKit writes one there for a worker's
-// process is not yet seen: a web process killed 45 s into the step, by
-// `pgrep -n`, printed nothing. A page's process ending its driver says
-// (page.mjs `watched`); the plant of both is page.mjs `planted`.
-const ENDED = /terminat|unresponsive|\b(crash(ed|es)?|killed)\b/i;
-/** @param {string} name @param {import('node:stream').Readable | null} output */
-function ended(name, output) {
-  if (!output) return;
-  createInterface({ input: output }).on('line', (line) => {
-    if (ENDED.test(line)) console.error(`browsers.mjs: the run's ${name} says: ${line}`);
-  });
 }
 // What an engine lacks of what the page needs, asked of a page of its own
 // at a secure origin (`PROBE`, served by the route here, so it has

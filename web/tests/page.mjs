@@ -240,18 +240,11 @@ export const IGNORING = ['--ignore-certificate-errors'];
 // leaves errno at EINTR, and WebRTC's number parser, reading errno, then
 // refused a valid ICE candidate and WebKit aborted, "Page crashed" on a
 // lent page (iroh's wasm beside shim.js's RTCPeerConnection) one whole
-// check in a few. Its process log is on (WEBKIT_DEBUG=Process), so a
-// process of it that ends while it goes on is said (browsers.mjs `ended`).
-// Anything else starts as Playwright starts it.
+// check in a few. Anything else starts as Playwright starts it.
 export function starting(type) {
   if (type.name() === 'webkit' && process.platform === 'linux')
     return {
-      env: {
-        ...process.env,
-        WPE_SHELL_DISABLE_MEDIA_DISK_CACHE: '1',
-        JSC_useConcurrentJIT: '0',
-        WEBKIT_DEBUG: 'Process',
-      },
+      env: { ...process.env, WPE_SHELL_DISABLE_MEDIA_DISK_CACHE: '1', JSC_useConcurrentJIT: '0' },
     };
   if (type.name() !== 'webkit' || process.platform !== 'darwin') return {};
   return {
@@ -493,10 +486,11 @@ function watched(page) {
     console.error(`the page's web process ended under this driver (crash): ${page.url()}`),
   );
 }
-// The plant of `watched` and browsers.mjs `ended`, for WebKit on Linux in a
-// run of one test (SVRNGS_PLANT_WEBKIT=1): once, as a lend's worker first
-// runs (open.js `handedOn`), every WebKit web process is killed, the page's
-// and the worker's among them.
+// The plant of `watched`, for WebKit on Linux in a run of one test
+// (SVRNGS_PLANT_WEBKIT=1): once, as a lend's worker first runs (open.js
+// `handedOn`), every WebKit web process is killed, the page's and the
+// worker's among them. Run at 7dfbd2168 in the gate container: the crash
+// line, and not one line of the browser's own output on its stderr.
 function planted(context) {
   let done = false;
   context.on('console', (m) => {
