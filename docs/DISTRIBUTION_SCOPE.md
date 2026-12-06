@@ -120,15 +120,8 @@ a person tells it; `brew upgrade svrngs` then works by the short name.
 
 After `brew upgrade`, nothing restarts a running older svrngs until the
 person runs a svrngs command (`crates/svrngs/src/help.txt`, `restart`) or
-logs in again, and until then it cannot run the newer `svrngs-keeper`
-beside it (`crates/svrngs-node/src/plan/run.rs`). So a packaged svrngs
-keeps, as it starts, which file it runs from, and when its keeper does not
-answer it and another file is at that path, or none, it exits 75 and its
-login entry starts the new one (`plan/run.rs` `replaced`). The one started
-runs from the file there is, so a pair that stays mismatched restarts
-nothing: it says the package's own words for installing it again. Tested
-on its decision (`crates/svrngs-node/tests/update.rs`), not yet across a
-real upgrade.
+logs in again. svrngs keeps programs running itself, with no Keeper beside
+it to fall out of step with, so the older one runs on until then.
 
 ## Code signing on macOS
 

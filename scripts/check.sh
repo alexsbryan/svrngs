@@ -63,7 +63,10 @@ failed=0
 # it: svrngs-node's lib tests built after the workspace's, about 25 s as
 # linux host's were, then busybox pulled the first time and two containers
 # each waited on up to 10 s, about 60 s; twice that for a colder build, 120.
-slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+# `mac images`, new on 2026-12-05, is a guess as podman forwarder's is:
+# the same build, then busybox pulled and its agent started, answering,
+# stopped and removed, each waited on up to two minutes; 120.
+slowest() { case $1 in tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
@@ -249,16 +252,33 @@ step "doc bundle" sh apps/doc/bundle/build.sh --check
 step "browser" cargo test --quiet --workspace --test browser -- --skip playback::
 # What only a real systemd judges, in the gate image, each case by name in a
 # private user manager of its own (crates/svrngs-node/tests/keeper_gate.py):
-# Keeper's WebKit cases with the built keeper; a unit's program renewed, and
-# listeners in scopes of their own (uid_tests.rs); and Keeper on that
-# systemd, restarted, owed a start, and its rules read back from systemd
-# and from the kernel (apps/svrngs-keeper/tests/host.sh).
-step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again --host apps/svrngs-keeper/tests/host.sh
+# Keep it running's WebKit cases, kept by the node's own controller; and a
+# unit's program renewed, and listeners in scopes of their own
+# (uid_tests.rs).
+step "keeper e2e" python3 -B crates/svrngs-node/tests/keeper_gate.py --test browser share_then_keep_it_running_in_webkit run_prefill_waits_for_confirmation_in_webkit --lib uid::tests::a_unit_s_program_is_named_granted_and_renewed_after_it_restarts uid::tests::a_listener_joining_with_reuseport_is_held_and_so_is_its_accept uid::tests::a_listener_that_stopped_listening_is_read_since_it_may_listen_again
+# What the gate image gives each computer the acceptance suite starts, on
+# one private user manager (keeper_gate.py `--image`; scripts/gate/README.md,
+# "A computer in the gate"), each part held:
+# - a program past its MemoryMax killed, said by the unit and journalctl --user;
+# - a unit's rules the kernel's;
+# - the stand-in kept, ending itself on SIGTERM;
+# - the stand-in contained, from the shared store with no pull;
+# - linger, by the gate's loginctl.
+step "gate image" python3 -B crates/svrngs-node/tests/keeper_gate.py --image
+# Keep and Give as a person meets them, on real computers: each scenario's
+# computers a systemd user manager, D-Bus, cgroup and home of their own in
+# the gate image, svrngs kept running in each as a login keeps it
+# (crates/svrngs/tests/acceptance/main.rs; svrn-docs HOSTING_AND_GIVE_BOUNDARY,
+# "The acceptance suite"). Off Linux could-not-judge; outside the image,
+# never-ran. After upgrade, which builds the last release in the same
+# target/last-release/ (K-UP-05 runs it).
+after "acceptance" upgrade
+step "acceptance" sh crates/svrngs/tests/acceptance/gate.sh
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network
 # namespace whose ::1 is off, curl and Node on PATH, and llama-server with
 # its model (scripts/gate/Containerfile).
-step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p give --test record give_sends_another_account_s_program_at_svrngs_s_address_none_of_the_token -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
+step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
 # What only a Mac's Podman holds, by name: a new container behind gvproxy,
 # the one forwarder a Mac's Podman puts in front of every published port, is
 # held (uid_tests.rs). Its containers are busybox's, on a free port, removed
@@ -267,6 +287,14 @@ step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -
 # with why and the fix, and so is the touched tier's, which runs no fragile
 # test (SVRNGS_RUN). A name that runs no test is never-ran.
 step "podman forwarder" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "Podman'\''s gvproxy forwarder is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no container is behind gvproxy: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture uid::tests::a_new_container_behind_podman_s_forwarder_is_held 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be uid_tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
+# A program of images on a Mac, kept by the controller's own executor
+# (keep/launchd.rs): an agent that runs `podman run` attached, its
+# container in Podman's machine, answering through gvproxy, stopped and
+# removed through the plan (keep/launchd/tests.rs). Its agent has a label
+# of its own and a scratch folder; its container is busybox's, removed as
+# it ends. Could-not-judge on Linux, on a Mac with no Podman machine
+# running, and in the touched tier, as podman forwarder's.
+step "mac images" sh -c 'u=target/could-not-judge/$SVRNGS_STEP.step; mkdir -p target/could-not-judge target/never-ran; [ -z "${SVRNGS_RUN:-}" ] || { echo "seams.tsv calls its test fragile, and the touched tier runs none: the whole check runs it" >"$u"; exit 0; }; [ "$(uname)" = Darwin ] || { echo "launchd is a Mac'\''s: a Mac with Podman'\''s machine running judges it" >"$u"; exit 0; }; [ "$(podman machine inspect --format "{{.State}}" 2>/dev/null)" = running ] || { echo "no Podman machine is running here, so no program of images runs: podman machine start" >"$u"; exit 0; }; out=$(cargo test --locked --quiet -p svrngs-node --lib -- --ignored --exact --nocapture keep::launchd::tests::a_program_of_images_is_kept_by_its_agent_in_podman_s_machine 2>&1); s=$?; printf "%s\n" "$out"; printf "%s\n" "$out" | grep -q "^test result: ok. 1 passed" || echo "no test ran by its name: the name here must be keep/launchd/tests.rs'\''s" >"target/never-ran/$SVRNGS_STEP.step"; exit $s'
 # The pages' types (jsconfig.json, and the service workers' in
 # jsconfig.workers.json, by scripts/types.mjs), checked against the wasm
 # glue's declaration built here, target/web/site/wasm/: the browser step

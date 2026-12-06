@@ -4,11 +4,12 @@
 // look (running-look.js RUNNING, `SAID`), and each program it found, one
 // line of its own (`Found`); and the programs svrngs runs, read as they are
 // drawn and on each of HOME's rounds (`useRuns`), each with Start or Stop
-// and, where it can be held to any, its rules (`Run`, `Rules`). A program
+// and, where it can be held to any, its rules (`Run`, `Rules`); and the
+// box for lending from this computer (`LendHere`). A program
 // is set to run with svrngs from its lend's page (keep-running.js), or
 // `svrngs run`.
 import { html, useEffect, useMachine, useRef, useState } from '../ui/view.js?v=__VERSION__';
-import { assertNever, go, machine, no } from '../ui/machine.js?v=__VERSION__';
+import { assertNever, go, no } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { LEND } from './lend-found.js?v=__VERSION__';
 import { GroupChoice } from './group-choice.js?v=__VERSION__';
@@ -96,17 +97,16 @@ const Details = ({ keeps, sends, rows = [], by = '' }) =>
 
 /** @param {FoundProps} props */
 export function Found({ r: shown, groups, home }) {
-  const [state, send] = useMachine(() =>
-    machine('LEND', LEND(home), {
-      at: { lend: 'unlent' },
-      port: shown.port,
-      name: shown.program ?? '',
-      kind: shown.program ?? '',
-      said: '',
-      groups: [],
-      ...shownProcess(shown),
-    }),
-  );
+  const program = shown.program ?? '';
+  const [state, send] = useMachine('LEND', LEND(home), {
+    at: { lend: 'unlent' },
+    port: shown.port,
+    name: program,
+    kind: program,
+    said: '',
+    groups: [],
+    ...shownProcess(shown),
+  });
   const names = chosen(groups, state.groups).join(' and ');
   const done = useRef(/** @type {HTMLParagraphElement | null} */ (null));
   useEffect(() => done.current?.focus(), [state.at.lend]);
@@ -154,9 +154,15 @@ export function Found({ r: shown, groups, home }) {
  * @typedef {'first' | 'cores' | 'memory'} Rule
  */
 /**
- * A row of GET /run: a program svrngs runs, its rules set, each in the
- * keeper's word, and those its person can set here.
- * @typedef {{ name: string, text: string, port?: number, action?: 'start' | 'stop', button?: string, rules?: Partial<Record<Rule, string>>, can?: Rule[] }} RunRow
+ * A row of GET /run: a program svrngs runs, its presses, Start or Stop and
+ * then Remove, each with its button's words; its rules set, each in its
+ * word, and those its person can set here.
+ * @typedef {'start' | 'stop' | 'remove'} Press
+ * @typedef {{ name: string, text: string, port?: number, presses: [Press, string][], rules?: Partial<Record<Rule, string>>, can?: Rule[] }} RunRow
+ */
+/**
+ * GET /run: its rows, and whether this computer lends (keeping.rs `run`).
+ * @typedef {{ rows: RunRow[], lending: boolean }} RunView
  */
 
 /**
@@ -166,15 +172,15 @@ export function Found({ r: shown, groups, home }) {
  */
 /**
  * The messages RULES takes: a box changed; Save rules pressed; and what
- * saving answered, the keeper's line or its refusal, as `why`.
+ * saving answered, the line after the rules or the refusal, as `why`.
  * @typedef {{ type: 'typed', field: Rule, value: string } | { type: 'save' } | { type: 'said', why: string }} Ruled
  */
 /** @typedef {{ run: 'save', rules: Record<string, string>, failed: 'said' }} Save */
 
 // The rules of the program `name`, of which its person can set `can` here.
 // Save sends each of those as typed, an empty box as `none` (POST
-// /run/rules, where the keeper alone reads a count or a size), then has
-// HOME read again: a round, on which `Runs` reads the rows, whose words
+// /run/rules, where the rules' one parser reads a count or a size), then has
+// HOME read again: a round, on which `useRuns` reads the rows, whose words
 // say the rules now, and each lend's row says how it stands.
 /**
  * @param {string} name
@@ -212,7 +218,7 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
   const { first = 'on', cores = '', memory = '' } = rules;
   /** @type {Ruling} */
   const set = { at: { rules: 'shown' }, first, cores, memory, said: '' };
-  const [state, send] = useMachine(() => machine('RULES', RULES(name, can, home), set));
+  const [state, send] = useMachine('RULES', RULES(name, can, home), set);
   const disabled = state.at.rules === 'saving';
   /** @param {Targeted<HTMLInputElement>} box */
   const ticked = ({ currentTarget: { checked } }) =>
@@ -233,20 +239,96 @@ function Rules({ row: { name, rules = {}, can = [] }, home }) {
   </details>`;
 }
 
+/**
+ * Lending from this computer as the page has it: on or off, while a turn
+ * is answered or not, and the node's words for a turn it refused.
+ * @typedef {{ at: { lending: 'shown' | 'turning' }, on: boolean, said: string }} Lends
+ */
+/**
+ * The messages LENDS takes: what GET /run said, `read`; the box ticked or
+ * unticked, `turn`; and what POST /run/lending answered, `turned` or
+ * `refused` with the node's words as `why`.
+ * @typedef {{ type: 'read', on: boolean } | { type: 'turn', on: boolean } | { type: 'turned' } | { type: 'refused', why: string }} Lent
+ */
+/** @typedef {{ run: 'turn', on: boolean, failed: 'refused' }} Turn */
+
+// Lend from this computer (keeping.rs `lending`): while it is on, the
+// person's groups can have this computer keep their apps running, each
+// only after the person's own yes (ui/changes.js, under "changed"). A turn
+// posts the box as ticked to POST /run/lending and has HOME read again,
+// as turning it off stops what this computer keeps; refused, the box is
+// put back and the node's words said. A read while a turn is answered is
+// refused, so the box never jumps back before the node answers.
+/**
+ * @param {Home} home
+ * @returns {Machine<Lends, Lent, Turn>}
+ */
+const LENDS = (home) => ({
+  states: { lending: ['shown', 'turning'] },
+  io: {
+    turn: ({ on }) => post('/run/lending', on).then(again(home, () => ({ type: 'turned' }))),
+  },
+  step: (state, message) => {
+    switch (message.type) {
+      case 'read':
+        if (state.at.lending === 'turning') return no(state, 'a turn is being answered');
+        return go(state, {}, { on: message.on });
+      case 'turn': {
+        if (state.at.lending === 'turning') return no(state, 'a turn is being answered');
+        /** @type {Turn} */
+        const turn = { run: 'turn', on: message.on, failed: 'refused' };
+        return go(state, { lending: 'turning' }, { on: message.on, said: '' }, turn);
+      }
+      case 'turned':
+        return go(state, { lending: 'shown' });
+      case 'refused':
+        return go(state, { lending: 'shown' }, { on: !state.on, said: message.why });
+      default:
+        return assertNever(state, message, 'lending from this computer');
+    }
+  },
+});
+
+// The box for lending from this computer, under "What you lend"
+// (what-you-lend.js), drawn from GET /run's `lending` on each read, with one line that says what turning it on does, and the
+// node's words beside it when it refuses. While a turn is answered the box
+// is said busy and a press does nothing, so it keeps the focus a disabled
+// box would drop.
+/** @param {{ on: boolean, home: Home }} props */
+export function LendHere({ on, home }) {
+  const [state, send] = useMachine('LENDS', LENDS(home), {
+    at: { lending: 'shown' },
+    on,
+    said: '',
+  });
+  useEffect(() => send({ type: 'read', on }), [on]);
+  const turning = state.at.lending === 'turning';
+  /** @param {Targeted<HTMLInputElement>} box */
+  const turn = ({ currentTarget: { checked } }) => send({ type: 'turn', on: checked });
+  /** @param {Event} press */
+  const held = (press) => turning && press.preventDefault();
+  return html`<div id="lending"><p>
+      <label><input type="checkbox" checked=${state.on} aria-disabled=${turning ? 'true' : 'false'} aria-describedby="lending-does" onClick=${held} onChange=${turn} /> Lend from this computer</label>
+      <span role="status">${state.said}</span>
+    </p>
+    <p id="lending-does"><small>Your groups can keep their apps running on this computer. Each app asks you before it starts.</small></p></div>`;
+}
+
 // The programs svrngs runs (GET /run's rows), read as it is drawn and on
 // each of HOME's rounds, so one started from a lend's page is listed: the
-// rows, what the last press said, whether one is under way, and the press.
+// rows and whether this computer lends, what the last press said, whether
+// one is under way, and the press.
 /** @param {HOME.State['round']} round */
 export function useRuns(round) {
-  const [rows, set] = useState(/** @type {RunRow[]} */ ([]));
+  const [{ rows, lending }, set] = useState(/** @type {RunView} */ ({ rows: [], lending: false }));
   const [said, say] = useState('');
   const [busy, wait] = useState(false);
-  const refresh = () => get('/run').then((view) => set(view.rows));
+  const refresh = () => get('/run').then(set);
   /** @param {Error} error */
   const refused = (error) => say(error.message);
   useEffect(() => void refresh().catch(refused), [round]);
-  /** @param {RunRow} row */
-  const act = ({ name, action }) => {
+  /** @param {RunRow['name']} name @param {Press} action */
+  const act = (name, action) => {
     wait(true);
     say('');
     return post('/run/action', [name, action])
@@ -254,20 +336,21 @@ export function useRuns(round) {
       .then(() => refresh().catch(refused))
       .finally(() => wait(false));
   };
-  return { rows, said, busy, act };
+  return { rows, lending, said, busy, act };
 }
 
 /** @typedef {ReturnType<typeof useRuns>} Runs */
 
 // A program svrngs runs: what its line says (`children`, else how it
-// runs), its Start or Stop, and its rules where any can be set; none for
+// runs), its Start or Stop, then Remove, and its rules where any can be set; none for
 // no row; `home` is HOME's `dispatch`, told once they are saved.
 /** @param {{ row: RunRow | undefined, runs: Runs, home: Home, children?: Drawn }} props */
 export function Run({ row, runs, home, children = row?.text }) {
   if (!row) return null;
-  const press =
-    row.action !== undefined &&
-    html`<button disabled=${runs.busy} onClick=${() => runs.act(row)}>${row.button}</button>`;
-  return html`<p>${children} ${press}</p>
+  const presses = row.presses.map(
+    ([action, words]) =>
+      html`<button disabled=${runs.busy} onClick=${() => runs.act(row.name, action)}>${words}</button>`,
+  );
+  return html`<p>${children} ${presses}</p>
     ${(row.can ?? []).length > 0 && html`<${Rules} row=${row} home=${home} />`}`;
 }

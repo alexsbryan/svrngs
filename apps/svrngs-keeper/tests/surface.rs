@@ -1,6 +1,6 @@
 //! svrngs-keeper knows no group: it links no svrngs product crate and no Give,
-//! and takes nothing from the svrngs workspace's tables, so Give and svrngs
-//! can each call it and it moves out at no cost.
+//! and takes nothing from the svrngs workspace's tables, so it moves out at
+//! no cost.
 
 #[test]
 fn the_keeper_links_no_svrngs_crate_and_no_give() {

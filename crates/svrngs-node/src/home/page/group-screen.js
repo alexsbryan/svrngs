@@ -6,7 +6,6 @@
 // lends in their window (ui/door.js), read by SCREEN (on-screen.js), with
 // what arrived since it opened beside it (`SinceOpened`).
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { counted, Door } from '../ui/door.js?v=__VERSION__';
 import { whose } from '../question.js?v=__VERSION__';
 import { colour } from './group.js?v=__VERSION__';
@@ -65,22 +64,32 @@ function SinceOpened({ since }) {
   `;
 }
 
+// What SCREEN runs first: the tab's title, and, where this computer is in
+// the group (`here`), its first read. `here` is never true without
+// `group`; both are asked so the type knows it.
+/**
+ * @param {Group | undefined} group
+ * @param {boolean | undefined} here
+ * @returns {Effect[]}
+ */
+const opening = (group, here) => {
+  /** @type {Effect[]} */
+  const first = [{ run: 'look', title: `${group?.name ?? 'A group'} on a screen` }];
+  if (here && group) first.push({ run: 'read', n: 1, id: group.id, failed: 'unread' });
+  return first;
+};
+
 /** @param {PlaceProps} props */
 function Screen({ s: { groups, q: query } }) {
   // HOME draws the screen once the groups are read (home-page.js `Home`).
   const group = /** @type {Group[]} */ (groups).find((one) => one.id === query.screen);
   const here = group && !group.left && group.removed === false;
-  const [state] = useMachine(() => {
-    /** @type {Effect[]} */
-    const first = [{ run: 'look', title: `${group?.name ?? 'A group'} on a screen` }];
-    if (here) first.push({ run: 'read', n: 1, id: group.id, failed: 'unread' });
-    return machine(
-      'SCREEN',
-      SCREEN,
-      { at: { screen: 'reading' }, asked: { screen: 1 }, id: group?.id, seen: [], since: [] },
-      first,
-    );
-  });
+  const [state] = useMachine(
+    'SCREEN',
+    SCREEN,
+    { at: { screen: 'reading' }, asked: { screen: 1 }, id: group?.id, seen: [], since: [] },
+    opening(group, here),
+  );
   if (!here)
     return html`<p>This computer cannot show that group on a screen: you are not in it here.</p>`;
   const name = group.name ?? 'A group whose name this computer cannot read';

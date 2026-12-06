@@ -5,9 +5,9 @@
 #
 #   curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- '<link>' [--give] [--at '/#group-<id>'] [--as '<your name>']
 #
-# (--give: Give's program too, for a computer that keeps apps for its
-# groups, the line Give's page gives with the page's address for the link;
-# apps/give)
+# (--give: the line Give's page gave before svrngs kept Give's apps
+# itself; it installs svrngs as the line without it does, and says where
+# on the home page lending is switched on)
 #
 # or, for someone with no link yet, who makes a group on their home page
 # (start-group), the page's address where the link goes:
@@ -20,10 +20,9 @@
 #   curl -fsSL https://group.svrnme.sh/install.sh | sh -s -- '<page>' --relay <name> [--open]
 #
 # or, for whoever already checked a release from its signature, with that
-# release's file, before the link or after it (--give-archive is Give's
-# program's, with --give):
+# release's file, before the link or after it:
 #
-#   sh install.sh --archive <file> '<link or page>' [--give --give-archive <file>]
+#   sh install.sh --archive <file> '<link or page>'
 #
 # or, to take svrngs off this computer, `--uninstall` where the link goes:
 #
@@ -32,8 +31,8 @@
 # The publisher's HTTPS bootstrap checks the signed release manifest before
 # it runs that release's installer or supplies either archive. It takes
 # --archive's file as given, without downloads: a
-# release checked by its signature supplies both svrngs and its keeper; the
-# page then only joins and is kept for links, so it cannot choose them. It puts
+# release checked by its signature supplies svrngs; the page then only
+# joins and is kept for links, so it cannot choose it. It puts
 # it in ~/.local/bin with no sudo, and on the PATH of the person's login
 # shell when it is zsh or bash, joins the link as `svrngs join` does
 # when there is one, keeps the page it came from in the data dir (where a
@@ -42,10 +41,7 @@
 # there. svrngs itself, opened so, keeps svrngs running whenever this
 # person logs in (a LaunchAgent on macOS, a systemd --user unit on Linux)
 # and puts an opener that runs `svrngs open` in their Applications (a
-# .desktop entry on Linux), as a package's svrngs does. With
-# --give it gets Give's program from the same release, checked by the same
-# sums before either is installed, puts it beside svrngs and keeps `give
-# keep` running at login too, waited for as it stops. Run
+# .desktop entry on Linux), as a package's svrngs does. Run
 # again, it updates in place, and svrngs joins nothing twice. With
 # --relay it joins nothing and keeps `svrngs relay` running instead, beside
 # any svrngs kept already: a LaunchAgent on macOS; on Linux, where only the
@@ -60,14 +56,15 @@ no() {
   exit 1
 }
 
-# --archive <file> and --give-archive <file> taken out wherever they stand,
-# the rest kept in their order.
-archive="" give_archive="" n=$#
+# --archive <file> taken out wherever it stands, the rest kept in their
+# order. Give's own archive went with its program: svrngs keeps Give's apps.
+archive="" n=$#
 while [ "$n" -gt 0 ]; do
   case "$1" in
-    --archive | --give-archive)
+    --give-archive) no "Give is part of svrngs now, so there is no Give archive to install: run the line again without --give-archive and its file." ;;
+    --archive)
       [ "$n" -gt 1 ] && [ -n "$2" ] || no "$1 wants the file of the release you checked, as svrngs-linux-x86_64.tar.gz is."
-      if [ "$1" = --archive ]; then archive="$2"; else give_archive="$2"; fi
+      archive="$2"
       shift 2 && n=$((n - 2)) ;;
     *) set -- "$@" "$1" && shift && n=$((n - 1)) ;;
   esac
@@ -79,7 +76,7 @@ if [ "$link" = --uninstall ]; then
   uninstall=yes
   [ $# -eq 0 ] || no "--uninstall takes nothing after it, not $*."
   # Taken out above wherever it stood, so $# never shows it.
-  [ -z "$archive$give_archive" ] || no "--uninstall installs nothing, so it takes no --archive."
+  [ -z "$archive" ] || no "--uninstall installs nothing, so it takes no --archive."
 fi
 relay=""
 if [ "${1:-}" = --relay ]; then
@@ -90,8 +87,6 @@ if [ "${1:-}" = --relay ]; then
 fi
 give=""
 [ "${1:-}" != --give ] || { give=give && shift; }
-[ -z "$give_archive" ] || [ -n "$give" ] ||
-  no "--give-archive is the file of Give's program, which only --give installs: add --give after the link."
 destination="/"
 if [ "${1:-}" = --at ]; then
   destination="${2:-}"
@@ -123,7 +118,7 @@ paths="$bin:/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/
 if [ "$os" = darwin ]; then
   at() { kept="$HOME/Library/LaunchAgents/$label.plist"; }
   # bootout returns before launchd lets go, and until then a bootstrap fails
-  # with 5. No limit: launchd ends a service, and Give (ExitTimeOut 0) finishes.
+  # with 5. No limit: launchd ends a service.
   stop() { launchctl bootout "gui/$(id -u)/$label" 2>/dev/null && while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; do sleep 0.1; done; }
   # Bootstrapping a job launchd already has is an I/O error (5), which the
   # cleanup after a start that failed would report as if the install broke.
@@ -161,6 +156,8 @@ if [ -n "$uninstall" ]; then
   done
   [ "$os" = darwin ] || systemctl --user daemon-reload 2>/dev/null || :
   by_hand ""
+  # svrngs-keeper: the program earlier releases put beside svrngs, which
+  # svrngs no longer runs; taken away unsaid, as a leftover.
   for program in svrngs svrngs-keeper give; do
     [ ! -e "$bin/$program" ] || { rm -f "$bin/$program" && { [ "$program" = svrngs-keeper ] || say "Removed $program from $bin."; }; }
   done
@@ -231,28 +228,19 @@ if [ -z "$archive" ]; then
   verified "svrngs-$os-$arch.tar.gz"
   [ -z "$relay" ] || set -- --relay "$relay" "$@"
   [ "$destination" = / ] || set -- --at "$destination" "$@"
-  if [ -n "$give" ]; then
-    if [ -z "$give_archive" ]; then verified "give-$os-$arch.tar.gz"; give_archive="$tmp/give-$os-$arch.tar.gz"; fi
-    set -- --give --give-archive "$give_archive" "$@"
-  fi
+  [ -z "$give" ] || set -- --give "$@"
   sh "$tmp/install.sh" --archive "$tmp/svrngs-$os-$arch.tar.gz" "$link" "$@"
   exit
 fi
-# Copy an explicit archive first, so the bytes summed are the bytes installed.
-get() {
-  file=$1 flag=$2 program=$3; shift 2
-  tarball="$program-$os-$arch.tar.gz"
-  [ -f "$file" ] && [ -r "$file" ] && cp -- "$file" "$tmp/$tarball" ||
-    no "$file is not a file you can read, so nothing was installed: give --${flag}archive the release you checked."
-  say "Using $program from $file, the file you gave, in place of the page's."
-  want=$(hash "$tarball")
-  (cd "$tmp" && tar -xzf "$tarball" "$@" && for member do [ -f "$member" ] && [ ! -L "$member" ] && chmod 755 "$member" || exit 1; done) ||
-    no "${file:-$tarball} must hold each of these programs: $*. Nothing was installed."
-}
-# Every archive is checked before anything is installed.
-get "$archive" "" svrngs svrngs-keeper
-svrngs_sum="$want"
-[ -z "$give" ] || get "$give_archive" give- give
+# The archive copied first, so the bytes summed are the bytes installed,
+# and checked before anything is installed.
+tarball="svrngs-$os-$arch.tar.gz"
+[ -f "$archive" ] && [ -r "$archive" ] && cp -- "$archive" "$tmp/$tarball" ||
+  no "$archive is not a file you can read, so nothing was installed: give --archive the release you checked."
+say "Using svrngs from $archive, the file you gave, in place of the page's."
+svrngs_sum=$(hash "$tarball")
+(cd "$tmp" && tar -xzf "$tarball" svrngs && [ -f svrngs ] && [ ! -L svrngs ] && chmod 755 svrngs) ||
+  no "$archive must hold svrngs. Nothing was installed."
 
 # A svrngs kept running holds its data, which joining needs: stopped
 # first, started again below on the new one. One started by hand holds it
@@ -267,15 +255,13 @@ mkdir -p "$bin" "$dir"
 printf '%s' "$from" >"$dir/origin"
 put() {
   if [ -e "$bin/$1" ]; then done="Updated"; else done="Installed"; fi
-  [ ! -d "$bin/$1" ] && mv -f "$tmp/$1" "$bin/$1" || no "Could not install $1 in $bin. Run the verified installer again to repair the pair."
-  [ "$1" = svrngs-keeper ] || say "$done $1 in $bin."
+  [ ! -d "$bin/$1" ] && mv -f "$tmp/$1" "$bin/$1" || no "Could not install $1 in $bin. Run the verified installer again to repair it."
+  say "$done $1 in $bin."
 }
-put svrngs-keeper
 put svrngs
 # What this computer installed, for the home page's update (svrngs-node
 # update.rs `RELEASE_FILE`; tests/install.rs reads it by that constant).
 printf '%s' "$svrngs_sum" >"$dir/release"
-[ -z "$give" ] || put give
 # Where the person's terminal looks for programs gets $bin, once: the profile
 # their login shell ($SHELL) reads in a new window, as rustup and uv add
 # theirs; any other shell is told the whole path. A `|` keeps $SHELL's part
@@ -305,8 +291,8 @@ if [ "${link#*#}" != "$link" ] && [ -z "$relay" ]; then
     no "svrngs is in $bin, and did not join the group: it said why above."
 fi
 
-# $run kept running at login as $label (launchd) or $unit (systemd), with
-# $hold: a relay and Give's program. svrngs keeps itself (below).
+# $run kept running at login as $label (launchd) or $unit (systemd): a
+# relay. svrngs keeps itself (below).
 keep() {
   mkdir -p "$(dirname "$kept")"
   if [ "$os" = darwin ]; then
@@ -318,7 +304,6 @@ keep() {
   <key>ProgramArguments</key><array>$(for a in $run; do printf '<string>%s</string>' "$a"; done)</array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$paths</string><key>SVRNGS_DIR</key><string>$dir</string></dict>
   <key>RunAtLoad</key><true/>
-  ${hold:-}
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$dir/$unit.log</string>
   <key>StandardErrorPath</key><string>$dir/$unit.log</string>
@@ -334,7 +319,6 @@ ExecStart=$run
 Environment=SVRNGS_DIR=$dir
 Environment=PATH=$paths
 Restart=on-failure
-${hold:-}
 [Install]
 WantedBy=default.target
 EOF
@@ -361,12 +345,9 @@ EOF
 # wait, so none is here.
 said="$(SVRNGS_DIR="$dir" "$bin/svrngs" open "$destination")" || exit
 restart=""
-# Give's program, asked for: `give keep` beside svrngs, waited for as it
-# stops, since it copies each app it keeps to the group then (apps/give).
-if [ -n "$give" ]; then
-  label=sh.svrnme.give unit=give run="$bin/give keep" hold="<key>ExitTimeOut</key><integer>0</integer>"
-  [ "$os" = darwin ] || hold="TimeoutStopSec=infinity"
-  stopped && keep
-fi
+# --give, from a Give page from before svrngs kept Give's apps itself:
+# lending is its person's to switch on (custody/run.rs `lending`), so this
+# line only says where.
+[ -z "$give" ] || say "Give is part of svrngs now. To keep apps your groups give you, switch on Lend from this computer on your home page."
 api="$(cat "$dir/api")"
 say "Your home page, the same address each time svrngs starts: http://svrngs.localhost:${api##*:}/" "$said"

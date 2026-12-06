@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! What Keeper kept, adopted over the plan's model manager (keep/tests.rs):
+//! a running program is taken on as it runs, a stopped one stays stopped,
+//! one another hand changed is left, and a program of images moves to this
+//! controller's unit once. Planted, each watched failing: `adopted` wanting
+//! every program running (the stopped one started); `adopted` recording an
+//! edited file as this controller's (it was written over); `retire` false
+//! for a sealed program of images (it waited as not this controller's);
+//! `keepers` leaving Keeper's card in place (adopted again at a second
+//! start, after its person removed it).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::super::tests::{images_card, name, native_card, starts, Held, Model, RUN};
+use super::*;
+use crate::keep::{plan, status, Effect, Kind, Status, Waits};
+
+fn mine() -> Origin {
+    Origin("mine".into())
+}
+
+/// `card` as Keeper kept it, with nothing set, its unit sealed as `seals`.
+fn kept(card: Card, seals: Vec<String>) -> Kept {
+    let program = program(card, Rules::default(), Boot::AtLogin, &mine()).unwrap();
+    Kept { program, seals }
+}
+
+/// A native program Keeper kept, its unit as Keeper wrote it, sealed, held
+/// by the model running (`run`) or stopped, enabled at login or not.
+fn kept_native(os: &mut Model, run: Option<u32>, enabled: bool, file: Option<&str>) -> Kept {
+    let card = native_card("/usr/bin/python3, standin.py");
+    let host = os.observe(&Intent::new(), &BTreeMap::new()).host;
+    let text = render::text(&name("a"), &kept(card.clone(), vec![]).program, &host);
+    (os.slice, os.slice_read) = (Some(render::SLICE.into()), true);
+    let file = file.map_or(text.clone(), str::to_owned);
+    os.programs.insert(
+        name("a"),
+        Held {
+            file: Some(file.clone()),
+            read: Some(file),
+            enabled,
+            run,
+            ..Held::default()
+        },
+    );
+    kept(card, vec![hash(&text)])
+}
+
+/// `kept` adopted as `a` over what the model says now.
+fn adopt(os: &Model, kept: Kept) -> Adopted {
+    let asked = Intent::from([(name("a"), kept.program.clone())]);
+    let observed = os.observe(&asked, &BTreeMap::new());
+    let seen = &observed.programs[&name("a")];
+    adopted(&name("a"), kept, seen, &observed.host)
+}
+
+#[test]
+fn a_program_keeper_kept_is_taken_on_as_it_runs_or_stays_stopped() {
+    let mut os = Model::systemd();
+    let kept = kept_native(&mut os, Some(7), true, None);
+    let a = adopt(&os, kept);
+    assert_eq!(a.program.want, RUN);
+    assert!(!a.retire);
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::from([(name("a"), a.applied.expect("its unit is now ours"))]);
+    assert_eq!(
+        plan(&intent, &os.observe(&intent, &applied), &applied),
+        vec![],
+        "nothing to do: it runs as written"
+    );
+    os.settle(&intent, &mut applied, 2);
+    assert_eq!(os.programs[&name("a")].run, Some(7), "the same run");
+
+    let mut os = Model::systemd();
+    let kept = kept_native(&mut os, None, false, None);
+    let a = adopt(&os, kept);
+    assert_eq!(a.program.want, Want::Stopped, "as its person left it");
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::from([(name("a"), a.applied.unwrap())]);
+    os.settle(&intent, &mut applied, 2);
+    assert_eq!(starts(&os.done), 0, "nothing started: {:?}", os.done);
+}
+
+#[test]
+fn a_unit_another_hand_changed_is_adopted_and_left_as_it_stands() {
+    let mut os = Model::systemd();
+    let kept = kept_native(
+        &mut os,
+        Some(3),
+        true,
+        Some("[Service]\nExecStart=/bin/mine\n"),
+    );
+    let a = adopt(&os, kept);
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::from([(name("a"), a.applied.unwrap())]);
+    let observed = os.observe(&intent, &applied);
+    assert_eq!(
+        status(&intent, &observed, &applied)[&name("a")],
+        Status::Waits(Waits::Edited)
+    );
+    os.settle(&intent, &mut applied, 2);
+    assert!(os.done.is_empty(), "nothing done to it: {:?}", os.done);
+    assert_eq!(
+        os.programs[&name("a")].file.as_deref(),
+        Some("[Service]\nExecStart=/bin/mine\n")
+    );
+}
+
+#[test]
+fn a_program_of_images_moves_to_this_controller_s_unit_once() {
+    let mut os = Model::systemd();
+    let keepers = "[Service]\nExecStart=/home/a/bin/svrngs-keeper serve-card a\n";
+    os.programs.insert(
+        name("a"),
+        Held {
+            file: Some(keepers.into()),
+            read: Some(keepers.into()),
+            enabled: true,
+            run: Some(5),
+            image: true,
+            ..Held::default()
+        },
+    );
+    let a = adopt(&os, kept(images_card(), vec![hash(keepers)]));
+    assert!(a.retire, "Keeper's own unit, sealed: retired");
+    assert_eq!((a.program.want, a.applied.clone()), (RUN, None));
+    // Retired: stopped, and its file gone (systemd.rs `retire`).
+    os.programs.remove(&name("a"));
+    os.programs.entry(name("a")).or_default().image = true;
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::new();
+    os.settle(&intent, &mut applied, 3);
+    assert_eq!(starts(&os.done), 1, "started once: {:?}", os.done);
+    assert!(os.done.iter().any(|e| matches!(
+        e,
+        Effect::Render {
+            kind: Kind::Container,
+            ..
+        }
+    )));
+
+    let mut os = Model::systemd();
+    os.programs.insert(
+        name("a"),
+        Held {
+            file: Some(keepers.into()),
+            read: Some(keepers.into()),
+            ..Held::default()
+        },
+    );
+    assert!(
+        !adopt(&os, kept(images_card(), vec![])).retire,
+        "a unit not Keeper's is never stopped"
+    );
+}
+
+/// The model as an [`Os`] for the edge, which only reads it: and how
+/// many units it was told to retire.
+struct Asked {
+    os: Model,
+    retired: AtomicUsize,
+}
+
+impl Os for Asked {
+    fn observe(
+        &self,
+        intent: &Intent,
+        _: &BTreeSet<Name>,
+    ) -> Result<super::super::Observed, String> {
+        Ok(self.os.observe(intent, &BTreeMap::new()))
+    }
+
+    fn apply(&self, effect: &Effect) -> Result<(), String> {
+        Err(format!("adoption does nothing to a program: {effect:?}"))
+    }
+
+    fn retire(&self, _: &Name) -> Result<(), String> {
+        self.retired.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+#[test]
+fn keeper_s_files_are_adopted_once_and_then_gone() {
+    let home = tempfile::tempdir().unwrap();
+    let places = Places::of(home.path(), None, None);
+    let mut model = Model::systemd();
+    let kept = kept_native(&mut model, Some(2), true, None);
+    let at = places.card_dir(&name("a"));
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(
+        places.card_path(&name("a")),
+        native_card("/usr/bin/python3, standin.py").text,
+    )
+    .unwrap();
+    std::fs::write(at.join(kept::SEAL), format!("{}\n", kept.seals[0])).unwrap();
+    std::fs::write(places.rules_path(&name("a")), "{\"cores\":2}").unwrap();
+    let os = Asked {
+        os: model,
+        retired: AtomicUsize::new(0),
+    };
+    let dir = home.path().join("keep");
+    keepers(&os, &places, &dir, Boot::AtLogin, &mine());
+    let (intent, unread) = intent::load(&dir.join("intent")).unwrap();
+    assert!(unread.is_empty());
+    let program = &intent[&name("a")];
+    assert_eq!((program.want, program.origin.clone()), (RUN, mine()));
+    assert!(program.rules.cores.is_some(), "its rules carried");
+    assert!(
+        dir.join("applied/a.json").is_file(),
+        "its unit recorded as this controller's"
+    );
+    assert!(!places.card_path(&name("a")).exists(), "Keeper's card gone");
+    assert!(!places.rules_path(&name("a")).exists());
+    assert_eq!(
+        os.retired.load(Ordering::Relaxed),
+        0,
+        "a native unit is never retired"
+    );
+
+    // Its person removes it; a second start adopts nothing again.
+    intent::forget(&dir.join("intent"), &name("a")).unwrap();
+    keepers(&os, &places, &dir, Boot::AtLogin, &mine());
+    assert!(intent::load(&dir.join("intent")).unwrap().0.is_empty());
+}

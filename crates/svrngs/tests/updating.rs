@@ -93,8 +93,9 @@ impl Computer {
         )
     }
 
-    /// Nothing replaced: svrngs's bytes the shipped binary's, no Keeper put
-    /// beside it, and what it installed kept as it was.
+    /// Nothing replaced: svrngs's bytes the shipped binary's, nothing put
+    /// beside it (an updater before this one put `svrngs-keeper` there),
+    /// and what it installed kept as it was.
     fn unchanged(&self) {
         let shipped = sha256(&std::fs::read(env!("CARGO_BIN_EXE_svrngs")).unwrap());
         assert_eq!(
@@ -104,7 +105,7 @@ impl Computer {
         );
         assert!(
             !self.exe.with_file_name("svrngs-keeper").exists(),
-            "a Keeper put in place"
+            "svrngs-keeper put beside svrngs"
         );
         let kept = std::fs::read_to_string(self.data.join(RELEASE_FILE)).unwrap();
         assert_eq!(
@@ -115,12 +116,11 @@ impl Computer {
     }
 }
 
-/// A release of two small files, never fetched, its sums signed by `seed`.
+/// A release of one small file, never fetched, its sums signed by `seed`.
 fn release_signed_by(dir: &Path, seed: u8) -> PathBuf {
-    let (svrngs, keeper) = (dir.join("new-svrngs"), dir.join("new-keeper"));
+    let svrngs = dir.join("new-svrngs");
     std::fs::write(&svrngs, "#!/bin/sh\necho a release nobody signed\n").unwrap();
-    std::fs::write(&keeper, "a keeper").unwrap();
-    release::signed(dir, &svrngs, &keeper, seed)
+    release::signed(dir, &svrngs, seed)
 }
 
 /// **A release the release key did not sign is refused, in words that

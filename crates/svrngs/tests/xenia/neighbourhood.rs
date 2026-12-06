@@ -4,70 +4,42 @@
 //! Xenia counts and what the people say.
 
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tokio::process::Child;
 
-use crate::give::{brings, give_at, give_built, keeps, no_podman, prefix, remove};
+use crate::give::{brings, give_at, keeps, unkeeping};
 use crate::harness::{repo, Engine};
 use crate::people::{Person, Scene};
 use crate::{foldered, opened, origin, stay_up};
 
 const GROUP: &str = "Seed swap";
-const RUN: &str = "perm";
 const NOTE: &str = "Seed envelopes are in the blue tin.";
 
+/// The world: its people's computers each removed, and what they kept with
+/// them, as it is dropped (people.rs).
 struct World {
     _scene: Scene,
-    _sam: Person,
-    _jo: Person,
+    sam: Person,
+    jo: Person,
     ren: Person,
     group: String,
-    _kept: Kept,
 }
 
-struct Kept(Vec<Child>);
-
-impl Drop for Kept {
-    fn drop(&mut self) {
-        for child in &mut self.0 {
-            let _ = child.start_kill();
-        }
-        for who in ["Sam", "Jo"] {
-            remove(&format!("{}notebook", prefix(RUN, who)));
-        }
+/// The notebook's containers on `who`'s computer, as its person's Podman
+/// lists them by the label svrngs names its program by (custody/run.rs
+/// `name`; keep/render.rs `LABEL`): none listed is absence; Podman's own
+/// error is not.
+fn pod(who: &Person) -> Value {
+    let label = format!("label=svrngs.keep={}give-notebook", who.labels);
+    let listed = who.podman(&["ps", "--all", "--filter", &label, "--format", "{{.State}}"]);
+    if !listed.status.success() {
+        return json!({ "could_not_observe": String::from_utf8_lossy(&listed.stderr) });
     }
-}
-
-/// Give removes a stopped pod (runtime.rs `stop`). Observe absence through
-/// `pod exists`'s explicit exit 1; an inspect/connection error is not absence.
-fn pod(who: &str) -> Value {
-    let name = format!("{}notebook", prefix(RUN, who));
-    match Command::new("podman")
-        .args(["pod", "exists", &name])
-        .output()
-    {
-        Ok(o) if o.status.code() == Some(1) => return json!({ "exists": false, "exists_exit": 1 }),
-        Ok(o) if o.status.success() => {}
-        Ok(o) => {
-            return json!({ "could_not_observe": String::from_utf8_lossy(&o.stderr), "exists_exit": o.status.code() })
-        }
-        Err(e) => return json!({ "could_not_observe": e.to_string() }),
-    }
-    match Command::new("podman")
-        .args(["pod", "inspect", "--format", "{{.State}}", &name])
-        .output()
-    {
-        Ok(o) => json!({
-            "exists": true,
-            "exit": o.status.code(),
-            "state": String::from_utf8_lossy(&o.stdout).trim(),
-            "error": String::from_utf8_lossy(&o.stderr).trim(),
-        }),
-        Err(e) => json!({ "could_not_observe": e.to_string() }),
-    }
+    let states: Vec<String> = (String::from_utf8_lossy(&listed.stdout).lines())
+        .map(String::from)
+        .collect();
+    json!({ "exists": !states.is_empty(), "states": states })
 }
 
 /// A program's authenticated read through Ren's real door, not the model's
@@ -116,7 +88,7 @@ async fn observe(world: World, evidence: PathBuf) {
             "record": record,
             "lends": lends,
             "notebooks": notebooks,
-            "pods": { "Sam": pod("Sam"), "Jo": pod("Jo") },
+            "pods": { "Sam": pod(&world.sam), "Jo": pod(&world.jo) },
         });
         if current != previous {
             history.push(
@@ -158,25 +130,20 @@ fn part(id: &str, brief: Value, reach: &[&str]) -> Value {
 }
 
 pub async fn world() {
-    if let Some(why) = no_podman() {
+    let mut scene = Scene::new("xenia-neighbourhood", Engine::Chromium).await;
+    if let Some(why) = unkeeping(&mut scene) {
         panic!("neighbourhood never-ran: {why}");
     }
-    let scene = Scene::new("xenia-neighbourhood", Engine::Chromium).await;
     let (sam, group) = scene.founds("Sam", GROUP).await;
     let jo = scene.joins("Jo", &sam.invites(&group).await, GROUP).await;
     let ren = scene.joins("Ren", &sam.invites(&group).await, GROUP).await;
     for person in [&sam, &jo, &ren] {
         foldered(person, &group).await;
     }
-    let program = give_built().await;
     let card = repo().join("demo/xenia/permaculture/cards/notebook");
-    let card = card.to_str().unwrap();
-    let scratch = scene.scratch("sam-give");
-    brings(&program, RUN, &sam, &scratch, GROUP, card).await;
-    let kept = Kept(vec![
-        keeps(&program, RUN, &sam, &scratch, card, None),
-        keeps(&program, RUN, &jo, &scene.scratch("jo-give"), card, None),
-    ]);
+    brings(&scene, &sam, &group, GROUP, &card).await;
+    keeps(&sam, &group, &card).await;
+    keeps(&jo, &group, &card).await;
     let sam_give = give_at(&sam, &group).await;
     let jo_give = give_at(&jo, &group).await;
     // The notebook was already started before this visit. No handover,
@@ -290,11 +257,10 @@ pub async fn world() {
     );
     let world = World {
         _scene: scene,
-        _sam: sam,
-        _jo: jo,
+        sam,
+        jo,
         ren,
         group,
-        _kept: kept,
     };
     let observing = Observing(tokio::spawn(observe(world, evidence)));
     stay_up(line, observing).await;

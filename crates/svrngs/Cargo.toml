@@ -12,6 +12,8 @@ svrngs-node = { workspace = true }
 # `svrngs check` holds an app's schema.sql to the rule its database is made by.
 svrngs-db = { workspace = true }
 base64 = "0.22"
+# `svrngs run` shows the command it will keep as a shell would read it.
+shlex = "2"
 blake3 = { workspace = true }
 # `--joined` and the refusal that names it say a time on this computer's
 # clock (bash-same-name): the chrono, with its clock, iroh-blobs and
@@ -73,6 +75,10 @@ iroh = "=1.4.2"
 # relay.rs's share test sends through that client: the Sink and Stream the
 # client is built on, as iroh names them, at the version the lock holds.
 n0-future = "0.3"
+# The acceptance suite reads Give's page as the page reads it: its one
+# fold over `svrngs/acts`, at the page's clock (tests/acceptance/give.rs
+# `view`; the catalog §1.4).
+give-fold = { path = "../../apps/give/fold" }
 
 # Upstream's posture, as svrngs-core and svrngs-node carry it.
 [lints.clippy]
@@ -116,6 +122,14 @@ test = false
 [[test]]
 name = "pages"
 path = "tests/pages/main.rs"
+test = false
+
+# The acceptance suite of Keep and Give (tests/acceptance/main.rs): real
+# computers, each a systemd user manager of its own, in the gate image;
+# run once, by name, in scripts/check.sh's "acceptance" step.
+[[test]]
+name = "acceptance"
+path = "tests/acceptance/main.rs"
 test = false
 
 # The worlds of svrngs's xenia scenes (demo/xenia/README.md): run one at a

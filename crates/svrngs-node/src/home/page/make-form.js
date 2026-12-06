@@ -5,7 +5,6 @@
 // names the place: the form imports make.js, so make.js cannot import it
 // back (`import/no-cycle`), and the law reads MAKE from make.js.
 import { html, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { FIRST, MAKE } from './make.js?v=__VERSION__';
 /** @import { Drawn } from '../ui/view.js?v=__VERSION__' */
@@ -23,7 +22,7 @@ const FIELDS = [
 
 /** @param {PlaceProps} props */
 function MakeForm({ home }) {
-  const [state, send] = useMachine(() => machine('MAKE', MAKE(home), FIRST));
+  const [state, send] = useMachine('MAKE', MAKE(home), FIRST);
   const fields = FIELDS.map(
     ([name, words]) =>
       html`<${Field} name=${name} words=${words} value=${state[name]} send=${send} />`,

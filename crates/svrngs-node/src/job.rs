@@ -196,17 +196,39 @@ pub enum Place {
     Elsewhere,
 }
 
-/// Where `path` lies; `made` is where a generator's units are, for a
-/// unit that has a source of its person's, and none for any other. A
-/// path that climbs out of a folder (`..`) is under none of them.
+/// Where `path` lies, by where it leads ([`led`]); `made` is where a
+/// generator's units are, for a unit that has a source of its person's,
+/// and none for any other, and it and `config` are where they lead too
+/// ([`settings`]). A path that climbs out of a folder (`..`) is under
+/// none of them.
 fn place(path: &str, config: &str, made: Option<&str>) -> Place {
-    let under = |dir: &str| path.starts_with(dir) && !path.contains("/../");
-    match () {
+    let to = led(path);
+    let under = |dir: &str| to.starts_with(dir) && !to.contains("/../");
+    let place = match () {
         () if under(config) => Place::Yours,
         () if made.is_some_and(under) => Place::Generated,
         () if under("/usr/") || under("/etc/") => Place::System,
         () => Place::Elsewhere,
-    }
+    };
+    tracing::debug!(target: "job", path, led = to, config, ?made, ?place, "job: where a unit's file leads, and so where it lies");
+    place
+}
+
+/// Where `path` leads, every link in it followed, as systemd reads it:
+/// a home behind a link (Fedora Silverblue's and Kinoite's `/home`, a
+/// link to `/var/home`) is the same folder by either name, and a file
+/// under `~/.config/` that is a link to somewhere else lies there. A
+/// path that leads nowhere is itself: a file that is gone can't be read,
+/// so its unit is refused all the same ([`now`]).
+fn led(path: &str) -> String {
+    let to = std::fs::canonicalize(path);
+    to.map_or_else(|_| path.to_owned(), |to| to.display().to_string())
+}
+
+/// The settings folder `~/.config/` of the home `home`, where it leads
+/// ([`led`]), with its last `/`, as [`place`] reads one.
+pub fn settings(home: &str) -> String {
+    led(&format!("{home}/.config")) + "/"
 }
 
 /// The files of a unit that a grant hashes, in their order, or why it
@@ -265,9 +287,31 @@ pub type Read = Result<Now, &'static str>;
 /// `svrngs restart` asks them by these (svrngs `cli.rs`), a lend kept
 /// through restarts is granted against them (`mac.rs`, plan/run.rs), and
 /// packaging/arch ships the unit by its name; web/install.sh spells both in
-/// shell, and svrngs's tests/install.rs holds the three to these.
+/// shell, and svrngs's tests/install.rs holds the three to these. launchd
+/// knows the agent by its [`label`].
 pub const LOGIN_AGENT: &str = "sh.svrnme.svrngs";
 pub const LOGIN_UNIT: &str = "svrngs.service";
+
+/// The launchd label `base` ([`LOGIN_AGENT`], mac.rs `PREFIX` and a name)
+/// is known by here: `SVRNGS_TEST_LABELS`, where a test sets it, before
+/// `base`, else `base`. A test's computers are agents in its person's own
+/// launchd domain, beside their real svrngs and its kept programs, so
+/// each names its own apart (svrngs's tests/acceptance/mac.rs). No person
+/// sets it or is told of it. The one reader in svrngs; svrngs-keeper's
+/// launchd.rs `label` reads it too, linking no svrngs crate.
+pub fn label(base: &str) -> String {
+    std::env::var("SVRNGS_TEST_LABELS").unwrap_or_default() + base
+}
+
+/// The job svrngs keeps the program `name` as here, as its grant names it
+/// ([`Keep::unit`]): its unit under systemd (svrngs-keeper's
+/// `unit::unit_name`), its launch agent's label on a Mac (mac.rs `now`).
+pub fn kept_as(name: &crate::keep::Name) -> String {
+    #[cfg(target_os = "macos")]
+    return format!("{}{}", mac::PREFIX, name.as_str());
+    #[cfg(not(target_os = "macos"))]
+    svrngs_keeper::unit::unit_name(name)
+}
 
 /// The unit of the user manager of `uid` whose cgroup `path` (a `0::`
 /// line of `/proc/<pid>/cgroup`) lies in: the first that isn't a slice
@@ -301,9 +345,9 @@ pub fn now(unit: &str) -> Read {
     if said.get("Transient").map(String::as_str) != Some("no") {
         return Err("it is transient, or its user manager doesn't know it");
     }
-    let config = std::env::var("HOME").map(|h| h + "/.config/");
+    let config = std::env::var("HOME").map(|h| settings(&h));
     let config = config.map_err(|_| "this account's home can't be read")?;
-    let made = std::env::var("XDG_RUNTIME_DIR").map(|dir| dir + "/systemd/generator");
+    let made = std::env::var("XDG_RUNTIME_DIR").map(|dir| led(&(dir + "/systemd/generator")));
     let files = files(&said, &config, made.as_deref().ok())?;
     files.first().ok_or("it has no file of yours")?;
     let read = |file: String| std::fs::read(&file).map(|body| (file, body));

@@ -108,6 +108,14 @@ const AFTER = {
   out: 'idle',
 };
 
+// LEAVE's first state, the same for a group's section and a person's
+// popover (leave-group.js, people.js): nothing asked, `name` as said.
+/**
+ * @param {string} name
+ * @returns {State}
+ */
+export const unasked = (name) => ({ at: { leave: 'idle' }, said: [], to: 0, name });
+
 /**
  * LEAVE, telling HOME through `home`.
  * @param {Home} home

@@ -88,8 +88,8 @@ async fn linux_holds_ipv6_s_loopback_while_it_is_off() {
 }
 
 /// The proof's vectors, which every maker and checker of it asserts:
-/// this one decider, svrngs's command through it ([`asked`]), Give's copy
-/// (apps/give/src/record.rs) and the Omarchy plugin's.
+/// this one decider, svrngs's command through it ([`asked`]), and the
+/// Omarchy plugin's copy.
 const VECTORS: [(&str, &str, &str, &str); 2] = [
     (
         "00",

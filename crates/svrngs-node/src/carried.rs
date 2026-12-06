@@ -52,7 +52,7 @@
 //! a frame and a worker load only there.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::body::{to_bytes, Body};
@@ -70,6 +70,7 @@ use tokio::sync::watch;
 
 use super::{blob::People, dirs_of, Asker, Folders};
 use crate::door::LendRefusal::{self, Away, Closed, Fault, Path as Malformed, Unlent};
+use crate::group::Seed;
 use crate::iroh::Dialer;
 use crate::lend::{AppName, Lend, Program, Source};
 use crate::node::Asking;
@@ -297,15 +298,12 @@ pub(crate) async fn bring(at: State<Asking>, by: Option<Extension<Dialer>>, a: T
 fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
     let stands = at.host.rail.standing(group).is_ok_and(|s| s.names(asker));
     stands.then_some(()).ok_or(NOT_IN)?;
-    let dirs =
-        dirs_of(&at.door.folders.data_dir, group).map_err(|e| traced(group, NO_FOLDER, &e))?;
-    let own = crate::surface::seed_of(at, group).map(|s| crate::group::folder_name(&s));
-    let dir = dirs
-        .iter()
-        .find(|d| own == Some(super::synced::folder_of(d, group)));
-    tracing::debug!(target: "folder", group, ?own, ?dir, kept = dirs.len(), "shelf: brought into the group's own folder, never another it shares; refused when this computer keeps none of its own");
-    let dir = dir.ok_or(NO_FOLDER)?;
-    let root = super::confined::Root::open(dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
+    let seed = crate::surface::seed_of(at, group);
+    let dir = own_folder(&at.door.folders.data_dir, group, seed.as_ref());
+    let dir = dir
+        .map_err(|e| traced(group, NO_FOLDER, &e))?
+        .ok_or(NO_FOLDER)?;
+    let root = super::confined::Root::open(&dir).map_err(|e| traced(group, UNWRITTEN, &e))?;
     let mut said = Vec::new();
     for (name, files) in SHELF.iter().filter(|(n, _)| apps.iter().any(|a| a == n)) {
         let at = Path::new("apps").join(name);
@@ -316,6 +314,47 @@ fn brought(at: &Asking, group: &str, asker: &str, apps: &[String]) -> Given {
         said.push(json!({ "app": name, "already": there }));
     }
     Ok(Json(said).into_response())
+}
+
+/// `group`'s own folder of those this computer keeps in step with it under
+/// `data_dir`: the one its name (`seed`'s) places, never another folder it
+/// shares; none where it keeps none of its own.
+fn own_folder(
+    data_dir: &Path,
+    group: &str,
+    seed: Option<&Seed>,
+) -> Result<Option<PathBuf>, String> {
+    let dirs = dirs_of(data_dir, group)?;
+    let own = seed.map(crate::group::folder_name);
+    let dir = (dirs.iter()).find(|d| own.as_ref() == Some(&super::synced::folder_of(d, group)));
+    tracing::debug!(target: "folder", group, ?own, ?dir, kept = dirs.len(), "shelf: brought into the group's own folder, never another it shares; refused when this computer keeps none of its own");
+    Ok(dir.cloned())
+}
+
+/// The card of `kind` whose compose file is `text` put on Give's shelf in
+/// the group `seed` names, in its own folder here ([`own_folder`]), as its
+/// author puts one (`svrngs card`; custody/cards.rs `shelved`): its title,
+/// or why not, in its author's words. The folder then carries it to the
+/// group as it carries any file.
+pub fn shelve(data_dir: &Path, seed: &Seed, kind: &str, text: &str) -> Result<String, String> {
+    let (group, name) = (seed.id(), seed.name());
+    let dir = own_folder(data_dir, &group, Some(seed))?;
+    let unbrought = format!("Give isn't in {name} on this computer: bring it from the shelf on your home page, then put the card on it");
+    let root = super::confined::Root::open(&dir.ok_or(unbrought.clone())?);
+    let root = root.map_err(|e| format!("your folder of {name} can't be opened here: {e}"))?;
+    let given = root.metadata(Path::new("apps/give/index.html")).is_ok();
+    tracing::debug!(target: "folder", %group, kind, given, "shelf: an author's card goes only where Give is in the group's own folder here");
+    given.then_some(()).ok_or(unbrought)?;
+    let at = Path::new(crate::custody::cards::SHELF);
+    let had = match root.read(at) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => b"[]".to_vec(),
+        read => read.map_err(|e| format!("Give's shelf in {name} can't be read here: {e}"))?,
+    };
+    let (title, shelf) = crate::custody::cards::shelved(&had, kind, text)?;
+    let wrote = root.write(at, &shelf);
+    tracing::debug!(target: "folder", %group, kind, error = ?wrote.as_ref().err(), "shelf: an author's card put on Give's shelf in the group's own folder, or why not");
+    wrote.map_err(|e| format!("Give's shelf in {name} can't be written here: {e}"))?;
+    Ok(title)
 }
 
 /// What a page says yes to: the group's id, and the app by its kind.
@@ -377,6 +416,24 @@ fn runs_as(read: &super::Layout, (people, key): Who, app: &str) -> Option<Files>
     let own = !gone && read.placed.iter().filter(new).all(|p| mine(&p.entry.key));
     tracing::debug!(target: "folder", app, first, own, "carried: the app's files now run as the person when every change since their yes is their own, else their yes");
     Some(if own { now } else { said.clone() })
+}
+
+/// Whether the file at `path` now is neither one the person of `asker`
+/// said yes to nor one a device of theirs placed, as [`Folders::yes_at`]
+/// reads it.
+#[cfg(unix)]
+fn unsaid(read: &super::Layout, (people, key): Who, path: &str) -> bool {
+    let first = |k: &str| Some(people.get(k)?.person_key.as_str());
+    let Some(now) = (read.placed.iter()).find(|p| p.path.as_str() == path && !p.beside) else {
+        return false;
+    };
+    let app = path.strip_prefix("apps/").and_then(|p| p.split('/').next());
+    let said = (first(key).zip(app))
+        .and_then(|(me, app)| read.runs.said.get(&(app.into(), me.into())))
+        .and_then(|files| files.get(&now.path));
+    let own = first(&now.entry.key).is_some() && first(&now.entry.key) == first(key);
+    tracing::debug!(target: "folder", path, said = said.is_some(), own, "carried: a file programs are kept by, said yes to as it is now by the asker, or placed by them");
+    said != Some(&now.hash) && !own
 }
 
 /// The kind of the app whose page `placed` is, `apps/<kind>/index.html`;
@@ -529,7 +586,19 @@ impl Folders {
             let Ok(read) = self.layout(group).map_err(|e| traced(group, UNREAD, &e)) else {
                 return Value::Null;
             };
-            let new = |k: &&str| runs_as(&read, (people, asker), k) != Some(now(&read.placed, k));
+            // A file this computer keeps programs by waits for its
+            // person's own yes, never runs as brought (custody/cards.rs).
+            #[cfg(unix)]
+            let waits = |k: &str| {
+                k == crate::custody::APP
+                    && crate::custody::run::lending(&self.data_dir)
+                    && unsaid(&read, (people, asker), crate::custody::cards::SHELF)
+            };
+            #[cfg(not(unix))]
+            let waits = |_: &str| false;
+            let new = |k: &&str| {
+                runs_as(&read, (people, asker), k) != Some(now(&read.placed, k)) || waits(k)
+            };
             for kind in read.placed.iter().filter_map(app_of).filter(new) {
                 let (key, by, at) = &read.runs.changed[kind];
                 out.push(json!({ "group": group, "app": kind, "by": by, "by_key": key, "at": at }));
@@ -643,6 +712,40 @@ impl Folders {
         let files = runs_as(&read, asker, app.as_str());
         let at = (SyncPath::parse(path).ok()).and_then(|p| files?.get(&p).copied());
         let Some(at) = at else { return Ok(None) };
+        self.bytes(group, path, at).await.map(Some)
+    }
+
+    /// The bytes at `path` of the app `app` carried in `group` as the
+    /// person whose key `key` is here said yes to them, or as a device of
+    /// theirs placed them; none where neither. Unlike a page's, a file
+    /// brought by someone else runs nothing here until its yes
+    /// (can-e71d529ac3eb), so a kept app's card is read this way.
+    pub(crate) async fn yes_at(&self, group: &str, app: &str, path: &str, key: &str) -> Held {
+        let read = self.layout(group).map_err(|e| traced(group, UNREAD, &e))?;
+        let standings = self.host.rail.standings().unwrap_or_default();
+        let people = standings.iter().find(|(g, _)| g == group).map(|(_, p)| p);
+        let first = |k: &str| Some(people?.get(k)?.person_key.as_str());
+        let me = first(key).ok_or(NOT_IN)?;
+        let at = SyncPath::parse(path).map_err(|_| NOT_HERE)?;
+        let said = (read.runs.said.get(&(app.into(), me.into()))).and_then(|f| f.get(&at));
+        let mine = |p: &&Placed| p.path == at && !p.beside && first(&p.entry.key) == Some(me);
+        let placed = read.placed.iter().find(mine).map(|p| &p.hash);
+        tracing::debug!(target: "folder", group, app, path, said = said.is_some(), placed = placed.is_some(), "carried: the file as its person said yes to it or placed it, or none");
+        // Their own placing is their yes to it as it is now.
+        let Some(at) = placed.or(said) else {
+            return Ok(None);
+        };
+        self.bytes(group, path, *at).await.map(Some)
+    }
+
+    /// The bytes `at` names, a file at `path` in `group`, from this
+    /// computer's store, else fetched from a computer that stands in it.
+    async fn bytes(
+        &self,
+        group: &str,
+        path: &str,
+        at: svrngs_core::ContentHash,
+    ) -> Result<axum::body::Bytes, Withheld> {
         let hash = Hash::from(*at.as_bytes());
         let holders: Vec<_> = self.holders(group).into_iter().flatten().collect();
         let fetched = self.hold(hash, &holders).await;
@@ -650,8 +753,7 @@ impl Folders {
         // Not held yet only when the store says it lacks the file; else it failed to read it.
         let lacks = held.is_err() && matches!(self.store.has(hash).await, Ok(false));
         tracing::debug!(target: "folder", path, %hash, lacks, ?fetched, why = ?held.as_ref().err(), "carried: the file as the app runs as the person, from the store, or why not");
-        held.map(Some)
-            .map_err(|_| if lacks { NOT_YET } else { UNSTORED })
+        held.map_err(|_| if lacks { NOT_YET } else { UNSTORED })
     }
 
     /// The app `kind`'s route in `group`, for the key `key` of `people`:
@@ -659,26 +761,13 @@ impl Folders {
     /// docs).
     async fn acts(&self, app: (&AppName, &str), asker: (&People, &str), req: Request) -> Given {
         let ((app, group), (people, key)) = (app, asker);
-        let (prefix, rail, person) = (format!("{app}/"), &self.host.rail, &people[key].person);
+        let (rail, person) = (&self.host.rail, &people[key].person);
         let admission = rail.admission(group).ok();
         let read = admission.as_ref().and_then(crate::rail::ops_json);
         let ops = read.as_ref().and_then(Value::as_array).ok_or(UNREAD)?;
-        let own =
-            |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
         if req.method() == Method::GET {
-            let mine: BTreeSet<_> = (ops.iter().filter(|o| own(o).is_some()))
-                .filter_map(|o| o["id"].as_str())
-                .collect();
-            let voids_mine = |o: &Value| o["corrects"].as_str().is_some_and(|id| mine.contains(id));
-            let ops = (ops.iter().filter(|o| own(o).is_some() || voids_mine(o))).map(|o| {
-                let mut o = o.clone();
-                if let Some(kind) = own(&o) {
-                    o["payload"]["kind"] = kind.into();
-                }
-                o
-            });
-            let (all, ops): (BTreeSet<_>, Vec<_>) =
-                (people.values().map(|m| &m.person).collect(), ops.collect());
+            let all: BTreeSet<_> = people.values().map(|m| &m.person).collect();
+            let ops = own_acts(ops, app.as_str());
             let spans = admission.as_ref().map(|a| a.membership().spans());
             tracing::debug!(target: "folder", group, %app, spans = ?spans.as_ref().map(Vec::len), "carried: each person's time in the group, or none when its record is unread");
             // The page the group's https links print on, as `link` prints
@@ -1066,6 +1155,27 @@ async fn subscribed(
     });
     let kind = [(header::CONTENT_TYPE, "text/event-stream")];
     (kind, Body::from_stream(rows)).into_response()
+}
+
+/// The acts of the app `app`'s own part among `ops`, a group's acts as
+/// the wire spells them, each kind without its `<app>/`, and each
+/// correction that voids one: what its carried page reads, and what
+/// custody folds as Give's ([`crate::custody`]).
+pub(crate) fn own_acts(ops: &[Value], app: &str) -> Vec<Value> {
+    let prefix = format!("{app}/");
+    let own = |o: &Value| Some((o["payload"]["kind"].as_str()?.strip_prefix(&prefix)?).to_string());
+    let mine: BTreeSet<_> = (ops.iter().filter(|o| own(o).is_some()))
+        .filter_map(|o| o["id"].as_str())
+        .collect();
+    let voids_mine = |o: &Value| o["corrects"].as_str().is_some_and(|id| mine.contains(id));
+    let ops = (ops.iter().filter(|o| own(o).is_some() || voids_mine(o))).map(|o| {
+        let mut o = o.clone();
+        if let Some(kind) = own(&o) {
+            o["payload"]["kind"] = kind.into();
+        }
+        o
+    });
+    ops.collect()
 }
 
 /// Whether the act `id` among `ops`, a group's acts as the wire spells

@@ -7,7 +7,6 @@
 // invitation. The machine is the group's own (ui/view.js `useMachine`),
 // so HOME's step never sees it.
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field } from '../ui/parts.js?v=__VERSION__';
 import { LINK, admits, busy } from './group-link.js?v=__VERSION__';
 import { Copy } from '../ui/copy.js?v=__VERSION__';
@@ -136,13 +135,11 @@ function LinkSaid({ shown, name }) {
 
 /** @param {LinksProps} props */
 function Links({ g: group }) {
-  const [state, send] = useMachine(() =>
-    machine(
-      'LINK',
-      LINK(group.id),
-      { at: { link: 'none', publication: 'reading' }, visit: '172800' },
-      [{ run: 'publicationRead', failed: 'publicationUnread' }],
-    ),
+  const [state, send] = useMachine(
+    'LINK',
+    LINK(group.id),
+    { at: { link: 'none', publication: 'reading' }, visit: '172800' },
+    [{ run: 'publicationRead', failed: 'publicationUnread' }],
   );
   const name = group.name ?? 'this group';
   // The invitation's presses go busy while answered (`PublicationControls`).

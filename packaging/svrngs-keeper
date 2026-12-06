@@ -1,0 +1,10 @@
+#!/bin/sh
+# What a release puts under Keeper's name. svrngs v1.14.0 to v1.18.0 put
+# Keeper beside svrngs, and their updater unpacks svrngs and svrngs-keeper
+# from a release and refuses one without both (their update.rs `apply`), so
+# a computer still on one of them reaches this release by its own Update
+# only if the release holds this file (scripts/build-release.sh). svrngs
+# keeps programs running itself now, and removes this file from beside
+# itself as it starts (crates/svrngs-node/src/update.rs `complete`).
+echo "svrngs keeps programs running itself now, so svrngs-keeper does nothing: open svrngs instead." >&2
+exit 1

@@ -1,5 +1,7 @@
 // Real home pages and signed downloads. The login service is simulated:
 // re-exec the installed path on exit 75, and never restart a failed update.
+// In `by-hand` mode Sam's svrngs is started by `svrngs restart`, which
+// nothing restarts: it must become the updated svrngs itself (cli.rs `again`).
 import assert from 'node:assert/strict';
 import { execFile as exec, spawn } from 'node:child_process';
 import { openSync, closeSync } from 'node:fs';
@@ -15,6 +17,8 @@ import { HANG_GUARD_MS } from './timing.mjs';
 const [archive, world, mode, engine = 'chromium'] = process.argv.slice(2);
 const run = promisify(exec);
 const live = new Set();
+// The pids of svrngs started by hand, which this script stops at its end.
+const byHandPids = new Set();
 const logs = [];
 // A hang guard (timing.mjs): load only makes a page or a restart later.
 const limit = { timeout: HANG_GUARD_MS };
@@ -33,23 +37,26 @@ async function until(what, read) {
   throw new Error(what, { cause: why });
 }
 
-function computer(name) {
+function computer(name, byHand = false) {
   const home = join(world, name);
   const dir = join(home, '.svrngs');
   const env = {
     HOME: home,
     SVRNGS_DIR: dir,
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-    RUST_LOG: 'home=debug,update=debug',
+    RUST_LOG: 'home=debug,update=debug,cli=debug',
   };
   const program = join(home, 'launcher', 'svrngs');
-  const log = join(home, 'node.log');
+  const log = join(byHand ? dir : home, byHand ? 'svrngs.log' : 'node.log');
   logs.push(log);
   const cli = async (...args) => (await run(program, args, { env, ...limit })).stdout.trim();
   let starts = 0;
   let failure;
   function start() {
     starts++;
+    // Apart from this script, in a process group of its own, its words in
+    // its data dir: stopped by its pid at the end (`open`).
+    if (byHand) return cli('restart').catch((e) => (failure = e));
     const fd = openSync(log, 'a');
     const child = spawn(program, { env, stdio: ['ignore', fd, fd] });
     closeSync(fd);
@@ -64,15 +71,20 @@ function computer(name) {
   // A CLI ask can restart svrngs during startup. The readiness check must
   // leave the child this supervisor owns in place to observe its update exit.
   const client = svrngs(dir);
+  // The process holding the data dir's lock, as `lsof` names it.
+  const holding = async () =>
+    (await run('lsof', ['-t', join(dir, 'lock')]).catch((e) => e)).stdout.trim();
   const groups = async () => (await client.ask('/v1/groups')).groups;
   start();
   return {
     starts: () => starts,
     assertRunning: () => assert.ifError(failure),
     release: () => readFile(join(dir, 'release'), 'utf8'),
+    holding,
     open: async () => {
       await until(`${name} is ready`, groups);
       assert.ifError(failure);
+      if (byHand) byHandPids.add(Number(await holding()));
       return lastLine(await cli('open', '--print'))
         .split(' ')
         .at(-1);
@@ -152,7 +164,7 @@ try {
       if (err.code !== 'EADDRINUSE' || port >= 38100) throw err;
     }
   }
-  const sam = computer('sam');
+  const sam = computer('sam', mode === 'by-hand');
   const bo = computer('bo');
   const host = await context.newPage();
   const friend = await context.newPage();
@@ -237,7 +249,7 @@ try {
   assert.equal(first.person, 'Bo');
   assert.match(first.key, /^[0-9a-f]{64}$/);
 
-  if (mode === 'update') await update({ sam, bo, host, menu, pizza, s, b, first });
+  if (mode !== 'fresh') await update({ sam, bo, host, menu, pizza, s, b, first });
 } catch (err) {
   for (const log of logs) {
     const recent = (await readFile(log, 'utf8')).split('\n').slice(-30).join('\n');
@@ -247,6 +259,13 @@ try {
 } finally {
   for (const child of live) child.kill();
   live.clear();
+  for (const pid of byHandPids) {
+    try {
+      process.kill(pid);
+    } catch {
+      // Gone already: what a failed exec leaves.
+    }
+  }
   app.closeAllConnections();
   app.close();
   await close();
@@ -261,6 +280,8 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
   const bookmark = menu.url();
   console.error('Update: a bad archive is refused; the same page offers a retry.');
   const installed = await sam.release();
+  const held = await sam.holding();
+  if (mode === 'by-hand') assert.match(held, /^\d+$/, 'one svrngs, started by hand, holds it');
   await host.getByRole('link', { name: 'All your groups', exact: true }).click();
   await pizza(host).click();
   const home = host.url();
@@ -300,7 +321,14 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
   }
   await host.getByRole('heading', { name: /^(?:group )?Pizza night(?: \(|$)/i }).waitFor();
   assert.equal(host.url(), home, 'the original browser tab returns to its home');
-  assert.equal(sam.starts(), 2, 'one supervisor restart');
+  // By hand, nothing restarts svrngs: the same process holds the data dir.
+  if (mode === 'by-hand')
+    assert.equal(
+      await sam.holding(),
+      held,
+      'the svrngs started by hand became the new one by exec',
+    );
+  else assert.equal(sam.starts(), 2, 'one supervisor restart');
   assert.equal(bo.starts(), 1, 'the friend does not have to update');
   sam.assertRunning();
   bo.assertRunning();

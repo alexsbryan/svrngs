@@ -24,6 +24,10 @@ impl Root {
         Ok((meta.len(), meta.modified()?.into_std()))
     }
 
+    pub(super) fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.0.read(path).inspect_err(|e| tracing::debug!(target: "folder", path = %path.display(), error = %e, "folder: not read beneath the folder's root: absent, unreadable, or a path leading out of it"))
+    }
+
     pub(super) fn remove(&self, path: &Path) -> io::Result<()> {
         self.0.remove_file(path).inspect_err(|e| tracing::debug!(target: "folder", path = %path.display(), error = %e, "folder: refused — not removed beneath the folder's root"))
     }

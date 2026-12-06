@@ -91,6 +91,14 @@ pub mod uid;
 // The systemd user unit a lend's program runs in: named, granted and
 // renewed through its restarts (svrn-docs KEEP_SHARING_ON_RESTART).
 pub mod job;
+// What this computer keeps running: one controller, its pure plan and
+// the service managers at its edge (keep.rs); where Keeper's library builds.
+#[cfg(unix)]
+pub mod keep;
+// Which of a group's apps this computer keeps for it, read from the
+// group's record by Give's fold, beside the controller it keeps them by.
+#[cfg(unix)]
+pub mod custody;
 // Which program may receive a share's traffic: the lender's decisions,
 // Eudoxia's, over what `uid` read. Named here because `iroh::PortRead` and
 // `lend::Approved` carry its types to the crates that use this one.

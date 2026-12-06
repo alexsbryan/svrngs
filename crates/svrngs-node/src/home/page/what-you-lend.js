@@ -4,20 +4,20 @@
 // not lent (running-here.js `useRuns`), each a line too. Beside its
 // heading, once in a group, Lend an app, the look for programs running
 // here (running-look.js RUNNING), each found listed under it
-// (running-here.js `Found`). It reads as it is drawn and again on each of
+// (running-here.js `Found`); under it, the box for lending from this
+// computer (running-here.js `LendHere`). It reads as it is drawn and again on each of
 // HOME's rounds (`again`, `visible`), and tells HOME once it is first
 // read, which holds the page's foot until then (lending.js `holds`).
 // Where the address names a lend (grouped.js `lendShown`), it draws that
 // lend's own page instead (lent-row.js `LendPage`), from the same read,
 // or says it is not lent here.
 import { html, useEffect, useMachine } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act } from '../ui/parts.js?v=__VERSION__';
 import { LENDING } from './lent-read.js?v=__VERSION__';
 import { LendPage, Lent } from './lent-row.js?v=__VERSION__';
 import { lendShown } from './grouped.js?v=__VERSION__';
 import { RUNNING } from './running-look.js?v=__VERSION__';
-import { Found, Run, SAID, useRuns } from './running-here.js?v=__VERSION__';
+import { Found, LendHere, Run, SAID, useRuns } from './running-here.js?v=__VERSION__';
 /** @import { Choice } from './group-choice.js?v=__VERSION__' */
 /** @import { Shown } from './running-look.js?v=__VERSION__' */
 /** @import { State as Lends } from './lent-read.js?v=__VERSION__' */
@@ -49,10 +49,8 @@ const own = (state, name, of) => {
 /** @param {HOME.PlaceProps} props */
 export function Lending({ s, home }) {
   const [round, groups] = [s.round, /** @type {Choice[]} */ (s.groups)];
-  const [state, send] = useMachine(() => machine('LENDING', LENDING, { at: { lent: 'reading' } }));
-  const [look, ask] = useMachine(() =>
-    machine('RUNNING', RUNNING, { at: { running: 'unlooked' } }),
-  );
+  const [state, send] = useMachine('LENDING', LENDING, { at: { lent: 'reading' } });
+  const [look, ask] = useMachine('RUNNING', RUNNING, { at: { running: 'unlooked' } });
   const runs = useRuns(round);
   useEffect(() => {
     send({ type: 'read' });
@@ -76,8 +74,9 @@ export function Lending({ s, home }) {
   });
   const shown = lendShown(s);
   if (shown) return html`<section id="lent" class="lend">${own(state, shown, of)}</section>`;
-  // In no group, with nothing lent or run here, there is nothing to say.
-  if (groups.length + lent.length + runs.rows.length === 0) return null;
+  // In no group, with nothing lent or run here and lending from this
+  // computer off, there is nothing to say.
+  if (groups.length + lent.length + runs.rows.length === 0 && !runs.lending) return null;
   const rows = lent.map((lend) => html`<${Lent} key=${lend.name} ...${of(lend)} />`);
   // A program svrngs runs that no lend names: its Lend looks for it, as
   // a program is lent from what the look finds.
@@ -88,7 +87,7 @@ export function Lending({ s, home }) {
       const lend =
         groups.length > 0 &&
         html`<${Act} words="Lend" aria=${{ 'aria-label': `Lend ${row.name}` }} doing=${looking} on=${{ type: 'look' }} send=${ask} />`;
-      const how = row.action === 'stop' ? 'running' : 'stopped';
+      const how = row.presses[0]?.[0] === 'stop' ? 'running' : 'stopped';
       return html`<li key=${row.name}><${Run} row=${row} runs=${runs} home=${home}>${row.name} · ${how}, not lent ${lend}<//></li>`;
     });
   const found = (look.at.running === 'looked' ? /** @type {Shown[]} */ (look.found) : []).map(
@@ -103,6 +102,7 @@ export function Lending({ s, home }) {
   return html`
     <section id="lent">
       <header><h2>What you lend</h2> ${button}</header>
+      <${LendHere} on=${runs.lending} home=${home} />
       <div id="running">
         <p role="status">${SAID[look.at.running](look)}${runs.said}</p>
         ${found.length > 0 && html`<ul>${found}</ul>`}

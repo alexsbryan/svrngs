@@ -225,12 +225,12 @@ front of what it refuses.
   After you press **Play**, something on your own computer already uses
   that port, often your own copy of the game's server. Stop it.
 - ***"This computer can’t keep apps yet."***, on Give's page.
-  Keeping a game needs Podman and Give's program. The page links **Get
-  Podman** and shows the install line with `--give`. [Games](games.md).
+  Keeping a game needs Podman, and **Lend from this computer** switched on
+  on your home page. The page links **Get Podman**. [Games](games.md).
 - ***"To keep Factorio on this computer, turn on Rosetta in Podman Desktop’s settings, then start Podman again."***
   On a Mac with Apple silicon, do what it says.
 - ***"The shelf can’t be read just now: bring Give to your group again."***
-  Run `give page <group>` again.
+  Bring **give** to the group again from your home page.
 - ***"This copy didn’t start. Try the copy from …?"***
   The newest copy didn't come up. Try the one before it.
 - **`svrngs: a port is lent as UDP or as TCP: give one of --udp and --tcp`**

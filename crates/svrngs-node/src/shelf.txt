@@ -8,9 +8,12 @@
 # index.html and index.js, apart by a space. What it is, it says itself, in
 # its page's own <meta name="description">, as every app does (carried.rs
 # `own`). Each is brought as index.html, index.js, those files and svrngs's
-# look.css.
+# look.css. Give's name is `give`, lowercase: the folder every group's Give
+# is in already, and the kind its acts are read and said by (custody.rs
+# `APP`), which a group's other members' computers and pages read too.
 Money	expenses	expenses.js
 Events	events	events.js
 House-rules	canon	house.js vendor/canon.js vendor/call.mjs vendor/LICENSE
 Movie-Night	movie-night	match.js plant.js style.css reads.txt
 Magnets	magnets	board.js style.css pack.json schema.sql
+give	give/page	style.css vendor/call.mjs vendor/fold.js cards.json

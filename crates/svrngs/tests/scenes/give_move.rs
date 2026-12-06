@@ -1,7 +1,7 @@
 //! **Give, scene 3: moving it** (give-app-scenes; svrn-docs
 //! rings/current/GIVE.md §3 scene 3), with the stand-in card
-//! (apps/give/tests/standin): Cy and Bo share Elm, and each runs Give's
-//! program for computers beside svrngs. Cy starts the stand-in for the
+//! (give.rs `standin`): Cy and Bo share Elm, and each turns Give on, its
+//! apps kept by their computer's svrngs. Cy starts the stand-in for the
 //! group, and Bo opens it: its page shows the one start it has had. Cy is
 //! moving out: on the stand-in's row Cy presses **Move it to…**, then
 //! **Bo’s computer**, and reads "Waiting for Bo to say yes." Bo's row asks
@@ -12,8 +12,8 @@
 //! Bo's computer: its page shows the start it had on Cy's computer, and the
 //! one on Bo's after it.
 //!
-//! The scene runs Give as scene 1 does (give.rs): its program beside this
-//! build's svrngs, on svrngs's surface alone. The copy goes from Cy's
+//! The scene runs Give as scene 1 does (give.rs): each person's computer
+//! a person's own, as their install runs svrngs. The copy goes from Cy's
 //! computer to Bo's through the group's folder, as svrngs syncs it.
 //!
 //! The invariant it relies on: **the computer a move goes to starts from
@@ -24,15 +24,9 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::give::{
-    brings, computer_of, give_at, give_built, keeps, no_podman, prefix, standin, steps,
-    stop_cleanly, Removed,
-};
+use crate::give::{computer_of, elm, give_at, runs, steps, unkeeping, APP};
 use crate::harness::Engine;
 use crate::people::{Browsers, Person, Scene};
-
-/// What this scene's pods are named by (give.rs `prefix`).
-const SCENE: &str = "move";
 
 /// The stand-in's starts, as `who`'s browser reads them at `lent`, once
 /// it serves them: each start adds its line before the app answers, so
@@ -63,7 +57,7 @@ pub(crate) async fn lenders(who: &Person, group: &str, want: &[&str]) {
     for _ in 0..crate::people::tries(Duration::from_millis(500)) {
         let lends = who.get(&format!("/v1/lends?namespace={group}")).await;
         got = (lends["lent"].as_array().into_iter().flatten())
-            .filter(|l| l["name"] == "standin")
+            .filter(|l| l["name"] == APP)
             .filter_map(|l| l["person"].as_str().map(String::from))
             .collect::<Vec<_>>();
         if got == want {
@@ -77,38 +71,21 @@ pub(crate) async fn lenders(who: &Person, group: &str, want: &[&str]) {
     );
 }
 
-/// Whether the stand-in's pod runs on `who`'s computer in `scene`: a pod
-/// Give stopped stays, its state in its volumes, until it starts again.
-pub(crate) fn runs(scene: &str, who: &str) -> bool {
-    let pod = format!("{}standin", prefix(scene, who));
-    let state = std::process::Command::new("podman")
-        .args(["pod", "inspect", "--format", "{{.State}}", &pod])
-        .output();
-    state.is_ok_and(|o| {
-        o.status.success()
-            && matches!(
-                String::from_utf8_lossy(&o.stdout).trim(),
-                "Running" | "Degraded"
-            )
-    })
-}
-
 scene!(
-    /// Planted, watched failing: the computer a move goes to starts from
-    /// fresh state, not the copy it was given (apps/give/src/keep.rs
-    /// `start`, `(Some(from), false) => run.restore(..)` made
-    /// `run.remove()`), and the stand-in Cy opens on Bo's computer shows
-    /// one start, not Cy's and Bo's. And Give's Open built from the
+    /// Planted, to be watched failing on the node: the computer a move goes
+    /// to starts from fresh state, not the copy it was given (custody/run.rs
+    /// `started`, its `Some(Copy { .. })` made `None`), and the stand-in Cy
+    /// opens on Bo's computer shows one start, not Cy's and Bo's. And,
+    /// watched failing on Give's program before: Give's Open built from the
     /// address its page kept from before the move, Cy's (apps/give/page/
     /// index.js `opener` from a stored keeper): no Open names Bo's.
     give_move
 );
 async fn give_move(engine: Engine) {
-    let scene = Scene::new("give_move", engine).await;
-    if let Some(why) = no_podman() {
+    let mut scene = Scene::new("give_move", engine).await;
+    if let Some(why) = unkeeping(&mut scene) {
         return scene.never_ran(&why);
     }
-    let program = give_built().await;
     let mut browsers = Browsers::driven(
         "demo/runs/canon/2026-10-17-house/people.mjs",
         engine,
@@ -116,22 +93,9 @@ async fn give_move(engine: Engine) {
     )
     .await;
 
-    // Elm: Cy makes it; Bo joins by its link. Cy brings Give, and each runs
-    // its program for computers.
-    let (cy, elm) = scene.founds("Cy", "Elm").await;
-    let bo = scene.joins("Bo", &cy.invites(&elm).await, "Elm").await;
-    let card = standin();
-    let card = card.to_str().unwrap();
-    let scratch = scene.scratch("cy-give");
-    brings(&program, SCENE, &cy, &scratch, "Elm", card).await;
-    let removed = Removed(
-        vec![
-            keeps(&program, SCENE, &cy, &scratch, card, None),
-            keeps(&program, SCENE, &bo, &scene.scratch("bo-give"), card, None),
-        ],
-        SCENE,
-        &["cy", "bo"],
-    );
+    // Elm: Cy makes it; Bo joins by its link. Cy brings Give, and each
+    // turns it on.
+    let (cy, bo, elm) = elm(&scene, "Cy", "Bo").await;
 
     // Cy starts it for the group; Bo opens it on Cy's computer.
     let cys = give_at(&cy, &elm).await;
@@ -146,7 +110,7 @@ async fn give_move(engine: Engine) {
         ]),
     )
     .await;
-    let on_cys = bo.lent_by(&elm, "Cy", "standin").await;
+    let on_cys = bo.lent_by(&elm, "Cy", APP).await;
     let before = starts(&mut browsers, "bo", &on_cys).await;
     eprintln!("Bo opens the stand-in on Cy's computer: {before:?}");
 
@@ -188,9 +152,9 @@ async fn give_move(engine: Engine) {
     // Cy's own svrngs it lands at Bo's lend: the start it had on Cy's, and
     // the one on Bo's after it.
     lenders(&cy, &elm, &["Bo"]).await;
-    let on_bos = cy.lent_by(&elm, "Bo", "standin").await;
+    let on_bos = cy.lent_by(&elm, "Bo", APP).await;
     let (bo_key, cy_key) = (computer_of(&bo, &elm).await, computer_of(&cy, &elm).await);
-    let open = format!("svrngs-to?lender={bo_key}&lend=standin");
+    let open = format!("svrngs-to?lender={bo_key}&lend={APP}");
     let done = steps(
         &mut browsers,
         "cy",
@@ -225,9 +189,7 @@ async fn give_move(engine: Engine) {
         "and one start more: {after:?}"
     );
     assert!(
-        !runs(SCENE, "Cy"),
+        !runs(&cy),
         "Cy's computer, which keeps it no more, runs nothing"
     );
-
-    stop_cleanly(removed).await;
 }

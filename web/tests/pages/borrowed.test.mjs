@@ -30,7 +30,7 @@ const STOPPED =
 const bo = (kept, more = {}) => ({
   'GET /v1/groups': { groups: [], key: BO },
   'GET /join': () => kept.rows,
-  'GET /run': { rows: [] },
+  'GET /run': { rows: [], lending: false },
   'GET /lent': { lent: [], signing: [], readers: {} },
   'GET /running': { rows: [] },
   'GET /update': { state: 'current' },

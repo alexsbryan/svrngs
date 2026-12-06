@@ -15,7 +15,7 @@
 // so each read that does not list it yet is followed by another, a second,
 // then two, four and eight on, at the edge, and then no more (`listed`).
 import { html, useEffect, useMachine } from './view.js?v=__VERSION__';
-import { assertNever, go, machine, no } from './machine.js?v=__VERSION__';
+import { assertNever, go, no } from './machine.js?v=__VERSION__';
 import { Act, Fold, Tick } from './parts.js?v=__VERSION__';
 import { list, spoken } from '../question.js?v=__VERSION__';
 /** @import { Machine, Store } from './machine.js?v=__VERSION__' */
@@ -199,7 +199,7 @@ const FIRST = { at: { bring: 'idle' }, ticked: [], brought: [], open: false, sai
  * @param {ShelfProps<G>} props
  */
 export function Shelf(props) {
-  const [state, send] = useMachine(() => machine('SHELF', SHELF(props.bring, props.after), FIRST));
+  const [state, send] = useMachine('SHELF', SHELF(props.bring, props.after), FIRST);
   // Each read the page gives after a bring: what it brought and the read does not list yet.
   useEffect(() => {
     if (state.at.bring !== 'brought') return;

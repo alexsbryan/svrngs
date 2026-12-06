@@ -1,0 +1,48 @@
+#!/bin/sh
+# The gate's loginctl (Containerfile; README.md, "A computer in the gate"):
+# the gate has no logind, so its own /usr/bin/loginctl answers nothing
+# ("Failed to connect to bus"), and Keeper finds `loginctl` on PATH
+# (apps/svrngs-keeper/src/systemd.rs `SystemdUser::system`). This one
+# answers the three verbs svrngs asks, as logind does for the person
+# themselves, and holds Linger as a file in the computer's home, since every
+# computer in the gate is the one account: $HOME/.svrngs-gate/linger, there
+# when lingering is on. A computer whose $HOME/.svrngs-gate/linger-refused
+# exists refuses enable-linger, as a distro's polkit may. Any other verb, or
+# another person, is refused by name, never answered as if it held.
+set -eu
+state=${HOME:?loginctl: no HOME to hold the linger of}/.svrngs-gate
+me=$(id -un)
+whose() {
+  [ "${1:-$me}" = "$me" ] && return
+  echo "Could not $2: Access denied (the gate's loginctl holds only $me's)" >&2
+  exit 1
+}
+verb=${1:-}
+[ $# -gt 0 ] && shift
+case $verb in
+  show-user)
+    user=${1:-$me}
+    whose "$user" "get user"
+    [ "${2:-}" = --property=Linger ] || {
+      echo "loginctl (the gate's): show-user answers only --property=Linger" >&2
+      exit 1
+    }
+    if [ -e "$state/linger" ]; then echo Linger=yes; else echo Linger=no; fi
+    ;;
+  enable-linger)
+    whose "${1:-}" "enable linger"
+    if [ -e "$state/linger-refused" ]; then
+      echo "Could not enable linger: Access denied" >&2
+      exit 1
+    fi
+    mkdir -p "$state" && : >"$state/linger"
+    ;;
+  disable-linger)
+    whose "${1:-}" "disable linger"
+    rm -f "$state/linger"
+    ;;
+  *)
+    echo "loginctl (the gate's): $verb is not here; it answers show-user, enable-linger and disable-linger" >&2
+    exit 1
+    ;;
+esac

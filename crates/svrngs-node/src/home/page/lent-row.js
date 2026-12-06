@@ -25,7 +25,6 @@
 // (running-here.js `Run`), and last its activity, read after what changes
 // it (the operator, 2026-12-05).
 import { html, useEffect, useMachine, useRef } from '../ui/view.js?v=__VERSION__';
-import { machine } from '../ui/machine.js?v=__VERSION__';
 import { Act, Field, Tick } from '../ui/parts.js?v=__VERSION__';
 import { CHANGE } from './lend-change.js?v=__VERSION__';
 import { GroupChoice, called } from './group-choice.js?v=__VERSION__';
@@ -339,7 +338,7 @@ const activityDetail = (/** @type {LentProps['l']['activity']} */ activity) => {
 const useChange = (lend, home) => {
   /** @type {() => State} */
   const first = () => ({ at: { change: 'idle' }, said: '', groups: lend.groups ?? [] });
-  const [state, send] = useMachine(() => machine('CHANGE', CHANGE(lend.name, home), first()));
+  const [state, send] = useMachine('CHANGE', CHANGE(lend.name, home), first());
   return { state, send, doing: { state: state.at.change === 'changing' ? 'busy' : 'idle' } };
 };
 
