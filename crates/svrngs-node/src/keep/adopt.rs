@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What a release before this one kept through Keeper (svrngs-keeper, the
 //! program svrngs asked before it kept programs itself), taken into this
-//! controller's intent and record as it starts, so an update starts and
-//! stops nothing that was running and asks its person nothing.
+//! controller's intent and record as it starts, so an update asks its
+//! person nothing and starts and stops nothing that was running, but for
+//! a unit an older Keeper wrote (below).
 //!
 //! Keeper kept each program as its card, its rules and the seal of the
 //! unit it wrote (`$XDG_DATA_HOME/svrngs-keeper/<name>/compose.yaml`,
 //! `rules.json`, `unit.hash`; svrngs-keeper kept.rs `Places`). A native
 //! program's unit is this controller's render byte for byte (render.rs),
 //! at the same path, so one Keeper wrote is recorded as this controller's
-//! and nothing is done to it. A program of images ran through Keeper's own
-//! program (`serve-card`), which a release no longer carries: Keeper's unit
-//! is retired ([`Os::retire`]) and the program started as this controller
-//! runs one, from the same volumes, once.
+//! and nothing is done to it. One a Keeper before 1.18.0 wrote has none
+//! of the lines that put its person first (svrngs-keeper unit.rs
+//! `settings`), so the loop writes them and, where it runs, starts it
+//! once to take them, as 1.18.0's Keeper did (its kept.rs `refresh`): a
+//! unit changes slices only at a start. A program of images ran through
+//! Keeper's own program (`serve-card`), which a release no longer carries:
+//! Keeper's unit is retired ([`Os::retire`]) and the program started as
+//! this controller runs one, from the same volumes, once.
 //!
 //! Level, as the loop is: a name already in the intent is taken no more,
 //! and Keeper's files of it go only once its intent is saved, so a start
