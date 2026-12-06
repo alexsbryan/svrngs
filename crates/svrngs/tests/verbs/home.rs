@@ -199,6 +199,85 @@ async fn a_group_joined_on_the_home_page_is_joined_as_the_command_joins() {
     assert!(whose.contains(&(json!("Lab"), Value::Null)), "{groups}");
 }
 
+/// **Asking what a link is for leaves this computer's relays as they
+/// were; joining by it meets there.** Sam's Trip meets at a relay Dee's
+/// computer holds none of, and its link carries it. GET /join answers
+/// what the link is for, and Dee's computer holds the relays it held
+/// before; POST /join, pressed, meets at the link's relay. Planted,
+/// watched red on 096fd6a6f: Host::asked meeting at the link's relays,
+/// and the relay held after the ask.
+#[tokio::test]
+async fn asking_what_a_link_is_for_leaves_this_computers_relays_as_they_were() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 6).await;
+    let dee = computer(&wire, 5).await;
+    let relay: svrngs_node::iroh::RelayUrl = "https://relay.example/".parse().unwrap();
+    let (trip, _) = made::new_group(&sam.node, name("Trip"), name("Sam"), None, &[relay.clone()])
+        .await
+        .expect("Sam makes Trip at the relay");
+    let made = sam.node.host().link(&trip.id(), false, None, None).unwrap();
+    let carried: Vec<String> = made.token.relays.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        carried,
+        [relay.to_string()],
+        "the link carries Trip's relay"
+    );
+    let link = client_link(&made.token);
+    let held = dee.node.relays_held();
+    assert!(!held.contains(&carried[0]), "{held:?}");
+
+    let asked = format!("/join?link={}", urlencoding(&link));
+    let (status, what) = paged(&dee.node, "GET", &asked, Value::Null).await;
+    assert_eq!((status, what), (StatusCode::OK, json!(["Trip", null])));
+    assert_eq!(dee.node.relays_held(), held, "asking held the link's relay");
+
+    let body = json!({ "link": link, "person": "Dee" });
+    let (status, _) = paged(&dee.node, "POST", "/join", body).await;
+    assert_eq!(status, StatusCode::OK);
+    let joined = dee.node.relays_held();
+    assert!(
+        joined.contains(&carried[0]),
+        "the join meets at the link's relay: {joined:?}"
+    );
+}
+
+/// **Only the home page's own join box asks what a link is for.** A tab
+/// another site sends to Dee's /join?link= is refused, in words that say
+/// where to paste the link, before Sam's computer is dialled; the page's
+/// own ask is answered. Planted, watched red on 096fd6a6f: the navigation
+/// answered with Trip's name, which only Sam's computer could have given.
+#[tokio::test]
+async fn a_tab_sent_to_ask_what_a_link_is_for_dials_no_one() {
+    let wire = Wire::default();
+    let sam = computer(&wire, 6).await;
+    let dee = computer(&wire, 5).await;
+    let (trip, _) = made::new_group(&sam.node, name("Trip"), name("Sam"), None, &[])
+        .await
+        .expect("Sam makes Trip");
+    let made = sam.node.host().link(&trip.id(), false, None, None).unwrap();
+    let asked = format!("/join?link={}", urlencoding(&client_link(&made.token)));
+    let own = format!("svrngs.localhost:{}", dee.node.api_addr().port());
+    let req = axum::http::Request::get(&asked)
+        .header("host", own)
+        .header("sec-fetch-site", "cross-site")
+        .header("sec-fetch-mode", "navigate")
+        .header("sec-fetch-dest", "document");
+    let req = req.body(axum::body::Body::empty()).unwrap();
+    let ends = (
+        std::net::SocketAddr::from(([127, 0, 0, 1], 50_000)),
+        dee.node.api_addr(),
+    );
+    let (routes, token) = (dee.node.api_routes(), dee.node.token());
+    let answer = svrngs_node::node::as_you(&routes, &token, req, ends).await;
+    let status = answer.status();
+    let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+    let body = String::from_utf8_lossy(&body.unwrap()).into_owned();
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("Join a group from a link"), "{body}");
+    let (status, what) = paged(&dee.node, "GET", &asked, Value::Null).await;
+    assert_eq!((status, what), (StatusCode::OK, json!(["Trip", null])));
+}
+
 /// The paste box checks a short address, full link and browser address.
 /// Once reviewed, only the full link is needed to join as the named person.
 #[tokio::test]

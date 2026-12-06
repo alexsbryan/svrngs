@@ -2,7 +2,7 @@
 // HOME, the home page's machine: it reads the person's groups from
 // /v1/groups, and the address once (`first`): the ask (/ask), a group on a
 // screen (?screen=), or the page, with what was just done here (?made=,
-// ?joined=, ?left=, ?stopped=). It takes `again` after a write, with the address that
+// ?joined=, ?left=, ?unlent=). It takes `again` after a write, with the address that
 // says what it did when it says so, and `visible` on coming back on
 // screen, and each reads the groups again, but `visible` while a group's
 // read is under way, so coming back to the page again and again stacks no
@@ -145,7 +145,7 @@ const DONE = /** @type {const} */ ([
   'made',
   'joined',
   'left',
-  'stopped',
+  'unlent',
   .../** @type {Checked[]} */ (Object.keys(CHECKED)),
 ]);
 /** @typedef {'none' | typeof DONE[number]} Done */

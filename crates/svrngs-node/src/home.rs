@@ -8,9 +8,11 @@
 //!
 //! **It answers only itself** ([`only_itself`]): a read only from its own
 //! origin or a typed address (`Sec-Fetch-Site: same-origin` or `none`), or
-//! a navigation, which no other page can read; a write only from its own
-//! origin, with its exact `Origin`, so a lend's page — same-site, never
-//! same-origin — can neither read its list nor say a yes. Every answer
+//! a navigation, which no other page can read, save what a link is for,
+//! which dials its issuer and so answers its own origin alone (`asked`); a
+//! write only from its own origin, with its exact `Origin`, so a lend's
+//! page — same-site, never same-origin — can neither read its list nor say
+//! a yes. Every answer
 //! sends `frame-ancestors 'none'`, so no page frames it to borrow a click,
 //! and `default-src 'self'`; its one page, its module and its look are
 //! served from the node, and it runs no app's code. Every answer sends
@@ -1234,10 +1236,24 @@ fn not_joined(why: NotJoined) -> Response {
 /// button before it joins: the group's name, and the person a link to add
 /// a computer of theirs joins as, else none. A short address adds the
 /// resolved invitation for confirmation. With no link, see [`borrowed`].
-async fn asked(State(at): State<Asking>, Query(j): Query<Joining>) -> Result<Response, Response> {
+async fn asked(
+    State(at): State<Asking>,
+    headers: axum::http::HeaderMap,
+    Query(j): Query<Joining>,
+) -> Result<Response, Response> {
     let Some(link) = j.link else {
         return Ok(borrowed(&at));
     };
+    // Asking dials the link's issuer, so only this page's own join box asks
+    // it, by fetch (home/page/join.js `check`); a tab another page sent
+    // here, which the home page's reads answer (`only_itself`), dials no one.
+    let ([site, ..], _) = crate::origin::fetch(&headers);
+    if site != Some("same-origin") {
+        tracing::debug!(target: "home", ?site, "home: refused — what a link is for asked by no page of this one's, so its issuer is not dialled");
+        return Err(LendRefusal::closed(
+            "Your home page asks what a link is for itself: paste the link under “Join a group from a link” there.",
+        ));
+    }
     let resolved = crate::publication::resolve(at.host.rail.root(), &link)
         .await
         .map_err(|why| LendRefusal::Closed.say(StatusCode::BAD_REQUEST, why))?;

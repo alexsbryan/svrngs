@@ -261,12 +261,15 @@ test('this computer is what you lend, what you can use, on your network, then se
 
 // Security opens where a Remove access's answer comes back, as home.rs
 // `reaching` sends a Stop to This computer with `stopped`, so the row it
-// changed is in view; and where a new version is to review. Planted,
-// watched failing: acting.js's folds asking `review` alone.
+// changed is in view; and where a new version is to review. Neither says a
+// lend stopped, as a lend's own stop is `unlent`. Planted, watched failing:
+// acting.js's folds asking `review` alone; then 096fd6a6f, which said
+// "You stopped lending ." over a Remove access.
 test('security opens on a stop’s answer and on a version to review', async () => {
   for (const asked of ['stopped', 'review=house']) {
     const page = await home(ada(), `/?view=computer&${asked}`);
     assert.equal(page.all('#acts > details[open]').length, 1, asked);
+    assert.ok(!page.text('#home > p').some((p) => p.includes('lending')), asked);
   }
 });
 

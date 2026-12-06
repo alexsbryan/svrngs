@@ -1,12 +1,15 @@
-//! The room door's two decisions, over planted inputs (the u6-1 row): the
+//! The room door's decisions, over planted inputs (the u6-1 row): the
 //! address picked from an interface list a node built on loopback alone
-//! cannot show, and the caller let in or refused. The listeners themselves
+//! cannot show, and the request let in or refused, by its caller and by
+//! the address it asks for. The listeners themselves
 //! are judged in `tests/room.rs`.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::extract::ConnectInfo;
+use axum::http::header::HOST;
 use axum::http::{Request, StatusCode};
+use axum::middleware::Next;
 use tower::ServiceExt;
 
 use super::owner::{from_this_network, IN_ROOM};
@@ -80,12 +83,26 @@ fn picks_the_private_lan_address_or_none() {
     assert_eq!(pick(&[], None), None);
 }
 
-/// What the room door answers a caller at `caller`, or with no address.
-async fn answered(caller: Option<&str>) -> StatusCode {
+/// The address the room door under test is bound at, and says to type.
+const AT: &str = "192.168.1.4:40123";
+
+/// What the room door bound at [`AT`] answers a caller at `caller`, or
+/// with no address, asking for `host` in its `Host`, or with none.
+async fn answered(caller: Option<&str>, host: Option<&str>) -> StatusCode {
+    let mut request = Request::new(axum::body::Body::empty());
+    if let Some(host) = host {
+        request.headers_mut().insert(HOST, host.parse().unwrap());
+    }
+    answered_to(caller, request).await
+}
+
+/// What the room door bound at [`AT`] answers `request` from `caller`.
+async fn answered_to(caller: Option<&str>, mut request: Request<axum::body::Body>) -> StatusCode {
+    let at: SocketAddr = AT.parse().unwrap();
+    let door = move |request, next: Next| from_this_network(at, request, next);
     let routes = axum::Router::new()
         .fallback(|| async { "the lend" })
-        .layer(axum::middleware::from_fn(from_this_network));
-    let mut request = Request::new(axum::body::Body::empty());
+        .layer(axum::middleware::from_fn(door));
     if let Some(caller) = caller {
         let addr: SocketAddr = caller.parse().unwrap();
         request.extensions_mut().insert(ConnectInfo(addr));
@@ -101,10 +118,43 @@ async fn answered(caller: Option<&str>) -> StatusCode {
 #[tokio::test]
 async fn a_caller_off_this_network_is_refused() {
     for off in ["203.0.113.9:5000", "100.101.12.7:5000", "127.0.0.1:5000"] {
-        assert_eq!(answered(Some(off)).await, StatusCode::FORBIDDEN, "{off}");
+        let refused = answered(Some(off), Some(AT)).await;
+        assert_eq!(refused, StatusCode::FORBIDDEN, "{off}");
     }
-    assert_eq!(answered(None).await, StatusCode::FORBIDDEN, "no address");
-    assert_eq!(answered(Some("192.168.1.9:5000")).await, StatusCode::OK);
+    let unknown = answered(None, Some(AT)).await;
+    assert_eq!(unknown, StatusCode::FORBIDDEN, "no address");
+    let home = answered(Some("192.168.1.9:5000"), Some(AT)).await;
+    assert_eq!(home, StatusCode::OK);
+}
+
+/// **A request not addressed to the room by its address is refused**,
+/// though its caller is on this network: one whose `Host` is a name, at
+/// the room's port or none, the room's address at another port, another
+/// private address, or no `Host` at all, is refused 403 before any lend
+/// is reached; one whose `Host` is the address the room is bound at, the
+/// one it says to type (`Served::said`), is let in, and so is one naming
+/// that address in its target alone, as HTTP/2 does. Planted, watched
+/// failing on 096fd6a6f: the door judging the caller's address alone,
+/// which let `Host: evil.example:40123` in.
+#[tokio::test]
+async fn a_request_not_addressed_to_the_room_is_refused() {
+    let home = Some("192.168.1.9:5000");
+    let names = [
+        "evil.example:40123",
+        "evil.example",
+        "localhost:40123",
+        "192.168.1.4:80",
+        "192.168.1.4",
+        "192.168.1.5:40123",
+    ];
+    for host in names {
+        let refused = answered(home, Some(host)).await;
+        assert_eq!(refused, StatusCode::FORBIDDEN, "{host}");
+    }
+    assert_eq!(answered(home, None).await, StatusCode::FORBIDDEN, "no Host");
+    assert_eq!(answered(home, Some(AT)).await, StatusCode::OK);
+    let target = Request::get(format!("http://{AT}/")).body(axum::body::Body::empty());
+    assert_eq!(answered_to(home, target.unwrap()).await, StatusCode::OK);
 }
 
 /// **Served only on the network it was turned on at, and one read** (the
@@ -155,8 +205,8 @@ fn served_only_on_the_network_it_was_turned_on_at() {
     );
 }
 
-/// **The room door consents to no entry.** Its one check is the caller's
-/// address, which proves no person, so a lend's answer there naming entries
+/// **The room door consents to no entry.** Its one check is of the
+/// caller's address and the one it asks for, which prove no person, so a lend's answer there naming entries
 /// to write as this computer's person is refused, of every kind, and says
 /// so (`origin::Unconsented::NetworkOnly`). Planted, watched failing: the
 /// room's value set to `Appending::Granted`, what `origin::reach` assumed

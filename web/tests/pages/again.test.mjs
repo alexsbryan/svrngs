@@ -686,7 +686,7 @@ test('three changes to a lend are each read again in place', async () => {
   assert.deepEqual(listed(), []);
   assert.equal(at.text('#home > p')[0], 'You stopped lending shelf.');
   assert.equal(traced(at, 'CHANGE: changed (stopped, This computer opened)'), 1);
-  assert.equal(traced(at, 'HOME: stopped said, once, so the address is /?view=computer'), 1);
+  assert.equal(traced(at, 'HOME: unlent said, once, so the address is /?view=computer'), 1);
   assert.deepEqual(posted, [{ limit: 4 }, { limit: null }, 'stop']);
   assert.equal(traced(at, 'HOME: again: '), 3, at.lines().join('\n'));
   assert.deepEqual([at.went, at.unanswered], [[['replace', '/?view=computer']], []]);

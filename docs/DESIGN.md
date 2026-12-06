@@ -2437,7 +2437,9 @@ assume no screen, a TV one device among others.
    again, which writes it over.
    Anyone on that network reaches the lends on as this person, which the
    page says beside its button and the command when it turns one on; a
-   request from off the network is refused. `/v1/room` answers each lend
+   request from off the network is refused, and so is one not addressed to
+   the room by the address it says to type, `<address>:<port>` itself: a
+   name could be pointed at it by whoever answers for that name. `/v1/room` answers each lend
    on, where it is served or why not, in the one wording the page and the
    command show.
 4. *Measured, then told.* What an app's own client for a screen needs
@@ -3275,9 +3277,11 @@ from the journal waits in PLAN §2.
   --relay` writes it at a group's start, and `svrngs link <group> --relay`
   replaces it later; a keeper's computer names an old group's from the relay
   its file keeps, once (`Host::cut_over`), and until then that file is read
-  in its place (group.rs `meeting`). A relay `new --relay` or a link asked
-  for is forgotten as its group is kept, so the record alone decides from
-  then on and a relay the keeper took away is not gone back to; while no
+  in its place (group.rs `meeting`). Asking what a link is for dials its
+  relays for that ask alone and holds none (join.rs `asked`); a relay `new
+  --relay` or a join by a link asked for is forgotten as its group is
+  kept, so the record alone decides from then on and a relay the keeper
+  took away is not gone back to; while no
   other relay answers iroh keeps the home it has (iroh-1.0.2 socket.rs:1967),
   so the move off it waits for one. No command names an empty set yet.
 - **A visit takes one of its host computer's slots** (svrn-docs
@@ -3483,8 +3487,9 @@ on; svrngs starts without it only on a computer with no IPv6 at all, on
 `install.sh` and the home page say the page's address in one sentence
 (`svrngs_node::home::address`). The home page, at
 `http://svrngs.localhost:<port>/`, answers only itself — reads from its own
-origin, a typed address or a navigation, and writes only with its own exact
-`Origin` — so a lent page, same-site but never same-origin, can neither read
+origin, a typed address or a navigation, save what a link is for, which
+dials the link's issuer and so answers its own origin alone (home.rs
+`asked`), and writes only with its own exact `Origin` — so a lent page, same-site but never same-origin, can neither read
 it nor say a yes; it sends `frame-ancestors 'none'`, and
 `Cross-Origin-Opener-Policy: same-origin`, so no app that opens it, or that
 it opens, holds a handle on it or, in WebKit, shares its process. A lend's

@@ -153,8 +153,9 @@ impl Host {
         self.transport.relays(add, drop).await;
     }
 
-    /// The relays `new --relay` or a link asks for, held as a group's own
-    /// before the group is kept, and decided at once.
+    /// The relays `new --relay` or a link joined by asks for, held as a
+    /// group's own before the group is kept, and decided at once. Asking
+    /// what a link is for holds none ([`Host::asked`]).
     pub async fn meet_at(&self, own: &[Url]) {
         self.held
             .send_modify(|held| held.asked.extend(own.iter().cloned()));

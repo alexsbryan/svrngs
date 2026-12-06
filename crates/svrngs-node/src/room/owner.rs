@@ -3,16 +3,18 @@
 //! told by messages ([`Room`]), owning the lends on and each one's
 //! listener on this computer's network, bound by the lend's label alone
 //! and dropped as [`super::serves`] decides; and the listener's two
-//! layers, the caller on this network ([`from_this_network`]) and the
-//! lend's body ([`in_room`], [`crate::origin::reach`]). And a lend's
-//! withdrawal ([`withdraw`]), which turns it off here first.
+//! layers, the caller on this network asking for the room's address
+//! ([`from_this_network`]) and the lend's body ([`in_room`],
+//! [`crate::origin::reach`]). And a lend's withdrawal ([`withdraw`]),
+//! which turns it off here first.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
 
 use axum::extract::{Request, State};
-use axum::middleware::Next;
+use axum::http::header::HOST;
+use axum::middleware::{from_fn, Next};
 use axum::response::Response;
 use axum::Router;
 use n0_future::task::AbortOnDropHandle;
@@ -134,7 +136,7 @@ async fn serve(at: &Asking, on: &[On], listening: &mut Listening) -> Vec<InRoom>
     room
 }
 
-/// `label` served at `addr`, to callers on this network
+/// `label` served at `addr`, to callers on this network asking for `addr`
 /// ([`from_this_network`]): [`Served::At`], or [`Served::Taken`] when
 /// another program holds the address.
 async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Listening) -> Served {
@@ -144,10 +146,11 @@ async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Lis
     let Ok(listener) = listener else {
         return Served::Taken;
     };
+    let door = move |request: Request, next: Next| from_this_network(addr, request, next);
     let routes = Router::new()
         .fallback(in_room)
         .with_state((at.clone(), label.clone()))
-        .layer(axum::middleware::from_fn(from_this_network))
+        .layer(from_fn(door))
         .into_make_service_with_connect_info::<SocketAddr>();
     let serving = tokio::spawn(async move { drop(axum::serve(listener, routes).await) });
     tracing::info!(target: "room", %addr, %label, "room: serving a lend to this computer's network");
@@ -157,8 +160,8 @@ async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Lis
 
 /// What a caller at the room door proves of the entries a lend's answer
 /// names to write as this computer's person: nothing. The door's one
-/// check, [`from_this_network`], is of the caller's address, which proves
-/// no person, so each such answer is refused.
+/// check, [`from_this_network`], is of the caller's address and the one
+/// it asks for, which prove no person, so each such answer is refused.
 pub(super) const IN_ROOM: Appending = Appending::Denied(Unconsented::NetworkOnly);
 
 /// A request at the room door, carried to its lend as at its origin, for
@@ -167,17 +170,26 @@ async fn in_room(State((at, label)): State<(Asking, Label)>, req: Request) -> Ha
     crate::origin::reach(&at, label.clone(), label, IN_ROOM, req).await
 }
 
-/// Serve a request only from a caller on this computer's network: one the
-/// door's own guess calls home ([`guess`]: private, link-local or
-/// unique-local), so "this network" has one decider. Any other, or one
-/// whose address is unknown, is refused 403 before any lend is reached.
-pub(super) async fn from_this_network(request: Request, next: Next) -> Response {
+/// Serve a request only from a caller on this computer's network, asking
+/// for the room by its address `at`. The caller is one the door's own
+/// guess calls home ([`guess`]: private, link-local or unique-local), so
+/// "this network" has one decider. The address asked for, its `Host`, or
+/// its target's when it has no `Host` (HTTP/2's `:authority`), is `at`
+/// itself, the address [`Served::said`](super::Served::said) gives a
+/// device: a name could be made to point here by whoever answers for it,
+/// and an address cannot. Any other request is refused 403 before any
+/// lend is reached, and says what to type instead.
+pub(super) async fn from_this_network(at: SocketAddr, request: Request, next: Next) -> Response {
     let caller = crate::session::peer(&request).map(|c| c.ip());
-    if guess(caller) == Whereabouts::Home {
-        tracing::debug!(target: "room", ?caller, path = %request.uri().path(), "room: a caller on this network");
-        return next.run(request).await;
-    }
-    tracing::debug!(target: "room", ?caller, path = %request.uri().path(), "room: refused — the caller is not on this computer's network");
-    let why = "this is opened only on the network of the computer that serves it";
+    let host = request.headers().get(HOST).map(|h| h.to_str().ok());
+    let asked = host.unwrap_or(request.uri().authority().map(|a| a.as_str()));
+    let home = guess(caller) == Whereabouts::Home;
+    let to_room = asked.and_then(|a| a.parse().ok()) == Some(at);
+    tracing::debug!(target: "room", ?caller, home, ?asked, to_room, %at, path = %request.uri().path(), "room: let in only a caller on this network asking for the room's address; any other refused, saying why");
+    let why = match (home, to_room) {
+        (true, true) => return next.run(request).await,
+        (true, false) => format!("this is opened only at its own address on this WiFi, never by a name or another address: type http://{at}/ itself"),
+        (false, _) => "this is opened only on the network of the computer that serves it".into(),
+    };
     crate::door::LendRefusal::closed(why)
 }

@@ -32,7 +32,7 @@ const SAID = {
     `You’re in ${query.joined}${query.person ? `, as ${query.person}.` : ' already.'} ${invite}`,
   left: (query) =>
     `You left ${query.left}. Rejoining needs a new invitation, and this computer can’t rejoin yet.`,
-  stopped: (query) => `You stopped lending ${query.stopped}.`,
+  unlent: (query) => `You stopped lending ${query.unlent}.`,
 };
 
 // What was done here, said once, and the folder that could not be made
