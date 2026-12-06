@@ -781,21 +781,22 @@ impl Person {
             .args(["-TERM", &pid])
             .status();
         assert!(sent.unwrap().success(), "kill -TERM {pid}");
-        let child = match &mut self.runs {
-            Runs::Process(child) => child,
+        match &mut self.runs {
+            Runs::Process(child) => {
+                let ended = tokio::time::timeout(crate::timing::HANG_GUARD, child.wait());
+                if ended.await.is_err() {
+                    eprintln!(
+                        "{}'s svrngs did not end within the hang guard of a SIGTERM: killed",
+                        self.name
+                    );
+                    let _ = child.kill().await;
+                }
+            }
             #[cfg(target_os = "linux")]
             Runs::Computer(_) => panic!(
                 "{}'s svrngs is a computer's own, which quits by its power",
                 self.name
             ),
-        };
-        let ended = tokio::time::timeout(crate::timing::HANG_GUARD, child.wait());
-        if ended.await.is_err() {
-            eprintln!(
-                "{}'s svrngs did not end within the hang guard of a SIGTERM: killed",
-                self.name
-            );
-            let _ = child.kill().await;
         }
     }
 
