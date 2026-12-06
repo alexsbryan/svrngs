@@ -1078,6 +1078,24 @@ impl Drop for ByHand {
     }
 }
 
+/// [`until`], whose miss says what it last read.
+pub async fn until_said<T, F: std::future::Future<Output = Result<T, String>>>(
+    what: &str,
+    mut read: impl FnMut() -> F,
+) -> T {
+    let began = Instant::now();
+    loop {
+        match read().await {
+            Ok(got) => return got,
+            Err(last) => assert!(
+                began.elapsed() < HANG_GUARD,
+                "{what}: not within the hang guard; last, {last}"
+            ),
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// `read` again every tenth of a second until it gives a value, within the
 /// hang guard: a guard on a hang, never the claim.
 pub async fn until<T, F: std::future::Future<Output = Option<T>>>(

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::computer::{until, Computer, Give, Release, World};
+use crate::computer::{until, until_said, Computer, Give, Release, World};
 
 /// Which Give the scenarios run against: svrngs's own node (svrngs-node custody); a release's computer runs its own
 /// until updated (`give_of`).
@@ -353,12 +353,22 @@ pub(crate) async fn next_copy(at: &Computer, id: &str) -> Value {
 /// The stand-in's `starts`, as `reader` opens `keeper`'s lend of it
 /// through their own svrngs; none while it does not open.
 pub(crate) async fn read_starts(reader: &Computer, id: &str, keeper: &str) -> Option<String> {
+    starts_or_why(reader, id, keeper).await.ok()
+}
+
+/// [`read_starts`], or what stood in its way: no lend listed, or the stand-in's answer.
+async fn starts_or_why(reader: &Computer, id: &str, keeper: &str) -> Result<String, String> {
     let lends = reader.record(&format!("/v1/lends?namespace={id}")).await;
-    let lend =
-        (lends["lent"].as_array()?.iter()).find(|l| l["person"] == keeper && l["name"] == APP)?;
-    let origin = lend["origin"].as_str()?.to_string();
-    let (status, body) = reader.opens(&origin, "/starts").await;
-    (status == 200).then_some(body)
+    let lend = (lends["lent"].as_array().into_iter().flatten())
+        .find(|l| l["person"] == keeper && l["name"] == APP)
+        .ok_or_else(|| format!("no lend of {keeper}'s {APP} in /v1/lends: {lends}"))?;
+    let origin = lend["origin"]
+        .as_str()
+        .ok_or_else(|| format!("a lend with no origin: {lend}"))?;
+    match reader.opens(origin, "/starts").await {
+        (200, body) => Ok(body),
+        (status, body) => Err(format!("/starts answered {status}: {body}")),
+    }
 }
 
 /// Once `reader` opens the stand-in `keeper` keeps, and `ready` says its
@@ -370,8 +380,13 @@ pub(crate) async fn opened(
     ready: impl Fn(&str) -> bool,
 ) -> String {
     let what = format!("{} opens the stand-in {keeper} keeps", reader.name);
-    until(&what, || async {
-        read_starts(reader, id, keeper).await.filter(|s| ready(s))
+    until_said(&what, || async {
+        let starts = starts_or_why(reader, id, keeper).await?;
+        if ready(&starts) {
+            Ok(starts)
+        } else {
+            Err(format!("starts was {starts:?}"))
+        }
     })
     .await
 }
