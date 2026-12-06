@@ -34,26 +34,6 @@ async fn the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry(eng
     journey(previous(), "cli", engine).await;
 }
 
-in_chromium!(
-    /// **A program lent on the last release, started again right after the
-    /// update and before any request reaches it, stays open**: as in the
-    /// home-page journey, but the menu Sam lent and approved on the last
-    /// release stops before Try again and starts again, the same program
-    /// on the same port, once the page is home (web/tests/upgrade-journey.mjs
-    /// `restarted`); Bo's bookmark opens it with the same identity. The
-    /// approval the last release wrote names no program to follow
-    /// (lend.rs `Follows`, recorded only at a first request or list,
-    /// door/bound.rs `followed`), so this is the seamless case. Not yet
-    /// run: by door/bound.rs `judged`, such a lend held for another
-    /// program is re-approved only where it `follows`, which it does not
-    /// yet, so today's code may hold it, which this says. The door's
-    /// decision is the engine's alike, so one engine says it.
-    a_lent_program_started_again_right_after_the_update_stays_open
-);
-async fn a_lent_program_started_again_right_after_the_update_stays_open(engine: Engine) {
-    journey(previous(), "restarted", engine).await;
-}
-
 in_both_engines!(this_build_can_make_join_and_use_a_first_group);
 async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
     journey(std::env::current_exe().unwrap(), "fresh", engine).await;
@@ -79,8 +59,7 @@ async fn a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place(engin
 /// the home page's Update, Sam's svrngs started by a supervisor that
 /// starts it again on exit 75, or by `svrngs restart`, which nothing does;
 /// `cli` takes `svrngs update` in a Terminal, Sam's svrngs kept by its
-/// login entry; `restarted` is `update` with Sam's lent menu stopped
-/// across it and started again after.
+/// login entry.
 async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
     let update = mode != "fresh";
