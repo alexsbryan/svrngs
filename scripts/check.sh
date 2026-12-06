@@ -66,11 +66,15 @@ failed=0
 # `mac images`, new on 2026-12-05, is a guess as podman forwarder's is:
 # the same build, then busybox pulled and its agent started, answering,
 # stopped and removed, each waited on up to two minutes; 120.
+# `acceptance` builds the last release when nothing has, as upgrade does:
+# in the touched tier on GitHub's runner (run 47625878483) it was still
+# building v1.18.0 at 300 s, and took 254 s in the whole tier once upgrade
+# had built it, so upgrade's 480 until a gate's runs set it.
 # `clippy` on a cold build, in the gate image on GitHub's 4-core runner
 # (2026-12-05, trial run 47566441068): 225 s in the touched tier, and still
 # running at the 300 s the whole check gave it, so 240 until a runner's
 # board sets it (docs/CHECKS.md, "Pull requests").
-slowest() { case $1 in clippy) echo 240 ;; tests) echo 307 ;; upgrade | "mixed releases") echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
+slowest() { case $1 in clippy) echo 240 ;; tests) echo 307 ;; upgrade | "mixed releases" | acceptance) echo 480 ;; "ceiling canary" | "joining in a browser") echo 240 ;; browser) echo 246 ;; scenes) echo 544 ;; "conformance canary") echo 178 ;; playback) echo 225 ;; "group of 25" | "podman forwarder" | "mac images") echo 120 ;; "linux host") echo 140 ;; *) echo 60 ;; esac; }
 # A step whose test could judge nothing of its claim, its seam silent
 # before any of our code ran (the `internet` step: the relay not answering),
 # writes why to target/could-not-judge/<step>.step, which `step` removes
