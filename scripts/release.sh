@@ -202,7 +202,7 @@ sign() {
   ssh-keygen -Y verify -f <(echo "svrngs-release $(cat "$pub")") -I svrngs-release -n svrngs-release -s "$get/SHA256SUMS.sshsig" <"$get/SHA256SUMS" >&2
   gpg --armor --export "$key" >"$get/svrngs-release-key.asc"
   git tag --sign --local-user "$key" --message "svrngs $title" "$TAG" "$COMMIT"
-  git push origin "$TAG"
+  git push origin "refs/tags/$TAG"
   gh release create "$TAG" --verify-tag --latest --title "$title" --notes "$notes
 
 Signed by the svrngs release key, $key: each file has its \`.sig\`, and \`svrngs-release-key.asc\` is the key." \
