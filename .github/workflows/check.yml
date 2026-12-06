@@ -181,12 +181,13 @@ jobs:
         with:
           path: ~/.cache/svrngs-gate/svrngs/last-release
           key: ${{ steps.built.outputs.key }}
-      # What a build leaves, to size a cache of the crates it compiles.
+      # What a build leaves, to size a cache of the crates it compiles; a
+      # folder a tier never made is left out (du exits 1 on it, run 47602076199).
       - if: always()
         run: |
           { echo "## Disk, the ${{ matrix.tier }} tier"; echo '```'
-            du -sh target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/ 2>/dev/null
-            echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+            du -sh target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/ 2>/dev/null || true
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: |
           mkdir -p target/ci/${{ matrix.tier }} && cp target/check.log target/ci/${{ matrix.tier }}/
