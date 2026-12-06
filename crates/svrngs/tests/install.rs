@@ -2459,11 +2459,38 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
             .output()
             .unwrap()
     };
-    let up = exec(&["systemctl", "is-system-running", "--wait"]);
+    // systemd makes its bus a moment after `podman run -d` returns, and
+    // `systemctl` asked before then can't reach it: asked again each second
+    // while the container runs, the wait said every ten; one that stopped
+    // says why from its log.
+    let mut waited = 0;
+    let up = loop {
+        let up = exec(&["systemctl", "is-system-running", "--wait"]);
+        let bus = !String::from_utf8_lossy(&up.stderr).contains("Failed to connect");
+        let inspect = ["inspect", "-f", "{{.State.Running}}", &container.0];
+        let runs = std::process::Command::new("podman")
+            .args(inspect)
+            .output()
+            .unwrap();
+        if bus || runs.stdout != b"true\n" {
+            break up;
+        }
+        waited += 1;
+        if waited % 10 == 0 {
+            eprintln!("install.rs: waited {waited} s for the archlinux container's systemd to make its bus");
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    };
     let state = String::from_utf8_lossy(&up.stdout).trim().to_string();
     if !matches!(state.as_str(), "running" | "degraded") {
+        let log = std::process::Command::new("podman")
+            .args(["logs", "--tail", "20", &container.0])
+            .output()
+            .unwrap();
         unjudged::never_ran(&format!(
-            "install.rs: the archlinux container's systemd says {state:?}: {up:?}"
+            "install.rs: the archlinux container's systemd says {state:?}: {up:?}; its log: {}{}",
+            String::from_utf8_lossy(&log.stdout),
+            String::from_utf8_lossy(&log.stderr)
         ));
         return;
     }
