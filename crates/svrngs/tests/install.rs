@@ -2205,6 +2205,13 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         }
     }
     let name = format!("svrngs-arch-update-{}", std::process::id());
+    // Each in the world: a container's conmon writes `oom` where it was started, and one started here left it in the
+    // checkout (Fedora gate, 2026-12-05).
+    let podman = |args: &[&str]| {
+        let mut podman = std::process::Command::new("podman");
+        podman.current_dir(at).args(args);
+        podman
+    };
     let volume = format!("{}:/w:Z", at.display());
     // The image's /etc/machine-id is empty; without one D-Bus's broker exits (ENOPKG), taking logind, linger and the
     // user's bus with it. One of its own.
@@ -2214,8 +2221,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         .as_nanos();
     std::fs::write(at.join("machine-id"), format!("{id:032x}\n")).unwrap();
     let machine = format!("{}:/etc/machine-id:Z", at.join("machine-id").display());
-    let booted = std::process::Command::new("podman")
-        .args(["run", "-d", "--name", &name, "--systemd=always"])
+    let booted = podman(&["run", "-d", "--name", &name, "--systemd=always"])
         .args(["--platform", "linux/amd64", "-v", &volume, "-v", &machine])
         .args([
             "docker.io/library/archlinux:latest",
@@ -2231,13 +2237,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         ));
         return;
     }
-    let exec = |args: &[&str]| {
-        std::process::Command::new("podman")
-            .args(["exec", &container.0])
-            .args(args)
-            .output()
-            .unwrap()
-    };
+    let exec = |args: &[&str]| podman(&["exec", &container.0]).args(args).output().unwrap();
     // systemd's bus comes up a moment after `podman run -d` returns: asked again each second while the container runs,
     // said every ten; a stop says why.
     let mut waited = 0;
@@ -2245,10 +2245,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         let up = exec(&["systemctl", "is-system-running", "--wait"]);
         let bus = !String::from_utf8_lossy(&up.stderr).contains("Failed to connect");
         let inspect = ["inspect", "-f", "{{.State.Running}}", &container.0];
-        let runs = std::process::Command::new("podman")
-            .args(inspect)
-            .output()
-            .unwrap();
+        let runs = podman(&inspect).output().unwrap();
         if bus || runs.stdout != b"true\n" {
             break up;
         }
@@ -2260,8 +2257,7 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
     };
     let state = String::from_utf8_lossy(&up.stdout).trim().to_string();
     if !matches!(state.as_str(), "running" | "degraded") {
-        let log = std::process::Command::new("podman")
-            .args(["logs", "--tail", "20", &container.0])
+        let log = podman(&["logs", "--tail", "20", &container.0])
             .output()
             .unwrap();
         unjudged::never_ran(&format!(

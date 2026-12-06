@@ -53,6 +53,13 @@ on it: an absence is never a pass. A step's time short of its limit is
 none of these verdicts: it is a row on the scoreboard ("The scoreboard", below), which warns
 and never fails.
 
+A step fails when a file git does not ignore is new in the checkout as it
+ends (`step` in check.sh): every program a test starts runs in a folder of
+its own. A container's conmon, started in `crates/svrngs`, left an empty
+`oom` there once the gate had counted an OOM, `gate image`'s (Fedora gate,
+2026-12-05).
+Steps run at once, so the file is named and may be a neighbour's.
+
 On a Mac it exits 0 when every step a Mac can judge passes. It takes
 `.nvmrc`'s Node from nvm when the shell's is another, and says so.
 `keeper e2e` and `gate image` judge systemd's units, and `linux host` another account's

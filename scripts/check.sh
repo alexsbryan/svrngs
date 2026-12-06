@@ -118,18 +118,23 @@ step() {  # step <name> <command...>
     return
   fi
   reached "$1" || return
-  local name=$1 began=$SECONDS verdict limit=$((5 * $(slowest "$1"))) status watch mib cores unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
+  local name=$1 began=$SECONDS verdict left limit=$((5 * $(slowest "$1"))) status watch mib cores unjudged="target/could-not-judge/$1.step" unran="target/never-ran/$1.step"; shift
   # A step's notes are its own run's alone. One an earlier run left (a bare
   # `cargo test` writes tests.step, unjudged.rs) said a step run by
   # SVRNGS_ONE could-not-judge where it passed (2026-12-03), and
   # the cheap steps run before the whole run empties the notes, below.
   rm -f "$unjudged" "$unran"
+  git ls-files --others --exclude-standard >/tmp/svrngs-check.$$.untracked
   times >/tmp/svrngs-check.$$.cpu
   SVRNGS_STEP=$name "$@" >/tmp/svrngs-check.$$ 2>&1 & running=$!
   (sleep "$limit"; kill -TERM -$running) 2>/dev/null & watch=$!
   (while kill -0 $running; do date +'at %s'; ps -axo pgid=,pid=,rss=,time= | awk -v g=$running '$1 == g { print $2, $3, $4 }'; sleep 2; done) >/tmp/svrngs-check.$$.ps 2>/dev/null & sampler=$!
   wait $running; status=$?; { kill -TERM -$watch -$sampler; kill -TERM -$running && sleep 2; kill -KILL -$running; } 2>/dev/null
   times >>/tmp/svrngs-check.$$.cpu
+  # A file git doesn't ignore, new in the checkout since the step began, fails it: a program a test starts runs in a
+  # folder of its own (an empty `oom`, left by a container's conmon started in crates/svrngs, Fedora gate, 2026-12-05).
+  left=$(git ls-files --others --exclude-standard | grep -vxFf /tmp/svrngs-check.$$.untracked)
+  [ -z "$left" ] || { printf 'left in the checkout as it ran, by it or a step beside it (a program a test starts belongs in a folder of its own):\n%s\n' "$left" >>/tmp/svrngs-check.$$; status=1; }
   read -r mib cores < <(python3 scripts/scoreboard.py --peaks /tmp/svrngs-check.$$.ps)
   if [ $status = 0 ] && [ -s "$unran" ]; then verdict=never-ran; echo "never-ran  $name ($((SECONDS - began)) s): $(cat "$unran")"; failed=1
   elif [ $status = 0 ] && [ -s "$unjudged" ]; then verdict=could-not-judge; echo "could-not-judge $name ($((SECONDS - began)) s): $(cat "$unjudged")"
