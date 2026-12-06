@@ -613,12 +613,13 @@ impl Here<'_> {
             None
         });
         let wanted = &k.card;
+        let known = known(memo.folders.get(group).map(PathBuf::as_path), app);
         // A card new here waits for its person's yes (can-e71d529ac3eb); one this computer can't run is told to the
         // group (G-START-06), never left as starting.
         let told = |why: String| Unstarted::Failed(why, true);
-        let decided = match cards::card(runs.as_deref(), now.as_deref(), app, wanted) {
-            Err(cards::Missing::Unsaid) => {
-                (self.carried(app, k, now.as_deref())).ok_or(cards::Missing::Unsaid)
+        let decided = match cards::card(runs.as_deref(), now.as_deref(), app, wanted, &known) {
+            Err(cards::Missing::Unsaid) if self.carried(app, k) => {
+                cards::card(now.as_deref(), now.as_deref(), app, wanted, &known)
             }
             decided => decided,
         };
@@ -639,14 +640,12 @@ impl Here<'_> {
         })
     }
 
-    /// The shelf card of `app` that keeping `k` names, where Give's own program ran it on its person's yes: the act
-    /// `yes/<app>` names (custody/adopt.rs).
-    fn carried(&self, app: &str, k: &Keeping, now: Option<&[u8]>) -> Option<Card> {
+    /// Whether keeping `k` is one Give's own program ran on its person's yes: the act `yes/<app>` names (custody/adopt.rs).
+    fn carried(&self, app: &str, k: &Keeping) -> bool {
         let ran = std::fs::read_to_string(dir(&self.at.door.data_dir).join("yes").join(app));
         let yes = ran.as_deref().is_ok_and(|ran| ran.trim_end() == k.act);
         tracing::debug!(target: "custody", app, act = k.act, ran = ?ran.as_ref().ok(), yes, "custody: a card its person hasn't said yes to here, run where Give's program ran it on their yes");
-        yes.then(|| cards::card(now, now, app, &k.card).ok())
-            .flatten()
+        yes
     }
 
     /// Say in `group` that `app`, started by `act`, did not start here.
@@ -1203,6 +1202,34 @@ impl Here<'_> {
             }
         }
     }
+}
+
+/// `app`'s card texts held apart from a shelf ([`cards::card`]'s `known`): Give's own as shipped, and each copy's in
+/// the group's folder.
+fn known(folder: Option<&Path>, app: &str) -> Vec<String> {
+    let own = crate::folder::carried::shipped("give", "cards.json").unwrap_or("[]");
+    let own: Value = serde_json::from_str(own).unwrap_or_default();
+    let own = (own.as_array().into_iter().flatten()).filter(|e| e["kind"] == app);
+    let mut known: Vec<String> = own
+        .filter_map(|e| e["text"].as_str().map(String::from))
+        .collect();
+    let mut dirs: Vec<PathBuf> = folder
+        .map(|f| f.join("give").join(app))
+        .into_iter()
+        .collect();
+    while let Some(at) = dirs.pop() {
+        for e in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => dirs.push(e.path()),
+                _ if e.file_name() == runtime::CARD => {
+                    known.extend(std::fs::read_to_string(e.path()))
+                }
+                _ => {}
+            }
+        }
+    }
+    tracing::debug!(target: "custody", app, known = known.len(), "custody: the texts of an app's cards held here apart from the shelf's");
+    known
 }
 
 /// The card whose machine `program` waits on: one of images wanted

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use svrngs_keeper::runtime;
 
-use super::{name, take_copy, waits_on_machine, Unstarted};
+use super::{known, name, take_copy, waits_on_machine, Unstarted};
 
 /// A test's computers name an app's program apart by their labels, else `give-<app>`; each read in its own process.
 /// Plant: `name` without `job::label`.
@@ -119,4 +119,21 @@ fn only_a_kept_app_waiting_on_podman_has_its_machine_started() {
     }
     let linger = Status::Waits(Waits::Linger);
     assert!(waits_on_machine(&running, Some(&linger)).is_none());
+}
+
+/// An app's card texts are Give's own as shipped and each copy's in the group's folder, at any depth its keeper wrote it.
+#[test]
+fn an_app_s_card_texts_are_give_s_own_and_its_copies_in_the_folder() {
+    let own = known(None, "minecraft");
+    assert_eq!(own.len(), 1, "Give's own card");
+    let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().join("give/standin");
+    for (copy, text) in [("bo/7", "seven"), ("cy/stopped/9", "nine")] {
+        std::fs::create_dir_all(at.join(copy)).unwrap();
+        std::fs::write(at.join(copy).join(runtime::CARD), text).unwrap();
+        std::fs::write(at.join(copy).join("data.tar"), "").unwrap();
+    }
+    let mut got = known(Some(folder.path()), "standin");
+    got.sort();
+    assert_eq!(got, ["nine", "seven"]);
 }

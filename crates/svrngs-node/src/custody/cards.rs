@@ -84,13 +84,14 @@ pub fn all(bytes: &[u8]) -> Vec<(String, Card)> {
     entries.filter_map(card).collect()
 }
 
-/// The card of `kind` at `version` from the shelf that runs here (`runs`,
-/// its bytes), or why none: `now` the shelf's bytes in the folder now.
+/// The card of `kind` at `version` from the shelf run here (`runs`), or why none; an entry with no text (1.18.0's)
+/// read by `known`.
 pub fn card(
     runs: Option<&[u8]>,
     now: Option<&[u8]>,
     kind: &str,
     version: &str,
+    known: &[String],
 ) -> Result<Card, Missing> {
     let entry = |bytes: Option<&[u8]>| -> Option<Value> {
         let shelf: Value = serde_json::from_slice(bytes?).ok()?;
@@ -101,7 +102,10 @@ pub fn card(
     let (ran, there) = (entry(runs), entry(now));
     let at = |e: &Option<Value>| e.as_ref().filter(|e| e["version"] == version).cloned();
     let decided = match (at(&ran), at(&there)) {
-        (Some(e), _) => match e["text"].as_str().map(Card::parse) {
+        (Some(e), _) => match e["text"].as_str().map(Card::parse).or_else(|| {
+            let mut parsed = known.iter().map(|text| Card::parse(text));
+            parsed.find(|c| c.as_ref().is_ok_and(|c| c.version == version))
+        }) {
             Some(Ok(card)) if card.version == version => Ok(card),
             Some(Ok(card)) => Err(Missing::Unread(format!(
                 "its text is version {}, not the {version} it says",
@@ -115,7 +119,7 @@ pub fn card(
             here: ran.and_then(|e| e["version"].as_str().map(str::to_owned)),
         }),
     };
-    tracing::debug!(target: "custody", kind, version, runs = runs.is_some(), now = now.is_some(), missing = ?decided.as_ref().err(), "custody: the card a start names, from the shelf its person runs");
+    tracing::debug!(target: "custody", kind, version, runs = runs.is_some(), now = now.is_some(), known = known.len(), missing = ?decided.as_ref().err(), "custody: the card a start names, from the shelf its person runs");
     decided
 }
 

@@ -3715,7 +3715,12 @@ state and a stop it wrote down is said as custody's. Files alone, left by
 a Give no longer kept, are taken up with lending left off. Its person's
 yes carries to the card of the keeping that program held
 (`custody/yes/<app>` names its act), so the app starts with nothing
-asked, and a keeping started since, of a newer version, asks again. On a Mac custody makes and starts Podman's machine for an app
+asked, and a keeping started since, of a newer version, asks again. A
+group's shelf from then names each card by its version alone, its text
+kept on each computer that ran it; custody reads such an entry by a text
+it holds whose hash is that version, Give's own cards as this build ships
+them or the card in any copy of the app in the group's folder, so no card
+has to be put on the shelf again (`cards::card`'s `known`). On a Mac custody makes and starts Podman's machine for an app
 it starts or keeps that waits on it, as that program did
 (svrngs-keeper `machine::ensure`).
 

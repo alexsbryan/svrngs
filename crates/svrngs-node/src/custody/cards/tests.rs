@@ -48,7 +48,7 @@ fn version() -> String {
 fn a_card_on_the_shelf_its_person_runs_is_kept_by() {
     let v = version();
     let runs = shelf(&[("minecraft", &v, TEXT)]);
-    let got = card(Some(&runs), Some(&runs), "minecraft", &v).unwrap();
+    let got = card(Some(&runs), Some(&runs), "minecraft", &v, &[]).unwrap();
     assert_eq!(got.version, v);
 }
 
@@ -58,11 +58,11 @@ fn a_card_only_on_the_shelf_now_waits_for_its_persons_yes() {
     let now = shelf(&[("minecraft", &v, TEXT)]);
     let runs = shelf(&[("minecraft", "older", "x")]);
     assert_eq!(
-        card(Some(&runs), Some(&now), "minecraft", &v),
+        card(Some(&runs), Some(&now), "minecraft", &v, &[]),
         Err(Missing::Unsaid)
     );
     assert_eq!(
-        card(None, Some(&now), "minecraft", &v),
+        card(None, Some(&now), "minecraft", &v, &[]),
         Err(Missing::Unsaid)
     );
 }
@@ -71,17 +71,33 @@ fn a_card_only_on_the_shelf_now_waits_for_its_persons_yes() {
 fn a_version_on_neither_shelf_is_another_version_than_the_one_here() {
     let v = version();
     let runs = shelf(&[("minecraft", &v, TEXT)]);
-    let other = card(Some(&runs), Some(&runs), "minecraft", "another");
+    let other = card(Some(&runs), Some(&runs), "minecraft", "another", &[]);
     assert_eq!(other, Err(Missing::Other { here: Some(v) }));
-    let none = card(None, None, "minecraft", "another");
+    let none = card(None, None, "minecraft", "another", &[]);
     assert_eq!(none, Err(Missing::Other { here: None }));
 }
 
 #[test]
 fn an_entry_whose_text_is_not_its_version_is_refused() {
     let runs = shelf(&[("minecraft", "claimed", TEXT)]);
-    let got = card(Some(&runs), None, "minecraft", "claimed");
+    let got = card(Some(&runs), None, "minecraft", "claimed", &[]);
     assert!(matches!(got, Err(Missing::Unread(why)) if why.contains("not the claimed")));
+}
+
+/// A shelf of 1.18.0's holds versions alone: a card is read by a text held here of its version, never another's.
+#[test]
+fn an_entry_with_no_text_is_read_by_a_text_held_here_of_its_version() {
+    let v = version();
+    let runs = shelf(&[("minecraft", &v, TEXT)]);
+    let mut entries: Value = serde_json::from_slice(&runs).unwrap();
+    entries[0].as_object_mut().unwrap().remove("text");
+    let runs = serde_json::to_vec(&entries).unwrap();
+    let other = TEXT.replace("Minecraft", "Mine craft");
+    let known = [other, TEXT.to_string()];
+    let got = card(Some(&runs), Some(&runs), "minecraft", &v, &known);
+    assert_eq!(got.map(|c| c.version), Ok(v.clone()));
+    let unread = card(Some(&runs), Some(&runs), "minecraft", &v, &known[..1]);
+    assert_eq!(unread, Err(Missing::Unread("it holds no text".into())));
 }
 
 /// Give's shelf (apps/give/page/cards.json) is exactly [`entry`] of each compose file under apps/give/cards/, so page

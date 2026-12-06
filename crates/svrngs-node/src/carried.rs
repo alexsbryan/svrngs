@@ -163,8 +163,16 @@ pub(crate) fn shelf() -> Value {
 /// The line the shelf's app `name` says of itself in its page ([`own`]);
 /// none where the shelf holds no app by that name.
 fn shelved(name: &str) -> Option<String> {
+    own(shipped(name, "index.html")?).1
+}
+
+/// The file `file` the shelf's app `name` brings, as this build ships it.
+pub(crate) fn shipped(name: &str, file: &str) -> Option<&'static str> {
     let (_, files) = SHELF.iter().find(|(n, _)| *n == name)?;
-    own(files.iter().find(|(f, _)| *f == "index.html")?.1).1
+    files
+        .iter()
+        .find(|(f, _)| *f == file)
+        .map(|(_, text)| *text)
 }
 
 /// `text` as plain text of at most `most` chars, entities decoded, spaces collapsed; none if empty, too long, or with
