@@ -13,11 +13,13 @@
 //! Its own files, in the data dir's `custody/`: `lending`, its person's
 //! "Lend from this computer"; `held/<app>`, the keeping the app's volumes
 //! hold here; `stopping/<app>`, a stop asked of it and the copy taken of
-//! it. Every step is level: a round that ends part way is taken up by the
-//! next from what the controller, the record and these files say.
+//! it; `copy/<app>`, the copy a start restores, taken out of the group's
+//! folder, which any member can change, and checked here. Every step is
+//! level: a round that ends part way is taken up by the next from what the
+//! controller, the record and these files say.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use give_fold::{Keeping, StopStep};
@@ -141,6 +143,7 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
         podman: keep.podman(),
         now: now.unwrap_or_default(),
     };
+    here.tidy_copies();
     if !lends {
         tracing::trace!(target: "custody", "custody: its person does not lend from this computer, so what it keeps is put to rest");
         return here.rest(memo);
@@ -265,6 +268,34 @@ impl Here<'_> {
 
     fn held_at(&self, app: &str) -> PathBuf {
         dir(&self.at.door.data_dir).join("held").join(app)
+    }
+
+    fn copy_at(&self, app: &str) -> PathBuf {
+        dir(&self.at.door.data_dir).join("copy").join(app)
+    }
+
+    /// Each copy under `copy/` no restore waits on, removed: its app's
+    /// program restored from it, or starts from none. Read before this
+    /// round's steps, so one a start just took waits for the next.
+    fn tidy_copies(&self) {
+        let Ok(read) = std::fs::read_dir(dir(&self.at.door.data_dir).join("copy")) else {
+            return;
+        };
+        for e in read.flatten() {
+            let app = e.file_name().to_string_lossy().into_owned();
+            let waits = self.program(&app).is_some_and(|(name, p)| match &p.source {
+                Source::Images { from: Some(c), .. } => {
+                    let applied = self.report.applied.get(&name);
+                    applied.and_then(|a| a.restored.as_deref()) != Some(c.id.as_str())
+                }
+                _ => false,
+            });
+            tracing::debug!(target: "custody", app, waits, "custody: a copy taken for a start, kept while its restore waits");
+            if !waits {
+                let removed = std::fs::remove_dir_all(e.path());
+                tracing::debug!(target: "custody", app, ?removed, "custody: a copy taken for a start, removed");
+            }
+        }
     }
 
     /// The state each app's volumes hold here ([`Held`]).
@@ -487,28 +518,6 @@ impl Here<'_> {
         }
         let folder = self.folder(group, memo)?;
         let holds = read_held(&self.held_at(app)).is_some_and(|h| h.act == k.act);
-        let from = match (&k.from, &k.sum, holds) {
-            (Some(from), Some(sum), false) => {
-                let here = runtime::sum(&folder.join(from)).ok();
-                tracing::debug!(target: "custody", app, from, sum, ?here, "custody: the copy it starts from, as it is here");
-                if here.as_ref() != Some(sum) {
-                    let words = format!("Waiting for {app}'s copy to reach this computer.");
-                    return Err(Unstarted::Waits(format!("{}#here", k.act), words));
-                }
-                let pinned = pinned(&folder.join(from), &k.card);
-                pinned.map_err(|why| {
-                    Unstarted::Failed(
-                        format!("{app}'s copy keeps a card it can't start by: {why}"),
-                        true,
-                    )
-                })?;
-                Some(Copy {
-                    id: k.act.clone(),
-                    path: folder.join(from),
-                })
-            }
-            _ => None,
-        };
         // What ran before, another keeping's, is stopped and copied first
         // (plan's `Stop` and `Had`): until its program has settled, wait.
         let was = self.program(app);
@@ -519,6 +528,20 @@ impl Here<'_> {
             let words = format!("{app} waits for what ran before it here to stop.");
             return Err(Unstarted::Waits(format!("{}#busy", k.act), words));
         }
+        // Taken once nothing it waits on is left, so a wait never takes it
+        // again each round.
+        let from = match (&k.from, &k.sum, holds) {
+            (Some(from), Some(sum), false) => {
+                let copy = (folder.as_path(), from.as_str());
+                let checks = (sum.as_str(), k.card.as_str());
+                let path = take_copy(app, copy, &self.copy_at(app), checks, &k.act)?;
+                Some(Copy {
+                    id: k.act.clone(),
+                    path,
+                })
+            }
+            _ => None,
+        };
         // Podman as root starts nothing, and touches no pod or volume.
         self.ready()?;
         if !holds && from.is_none() {
@@ -1226,6 +1249,61 @@ fn pinned(copy: &Path, card: &str) -> Result<(), String> {
     (kept == card)
         .then_some(())
         .ok_or_else(|| format!("it is version {kept}, and the act names {card}"))
+}
+
+/// The copy a start restores: the one the group's folder holds at `from`,
+/// taken into `at`, which only this computer writes, and summed and its
+/// card checked there, so what is restored is what was checked, whatever
+/// the group's folder holds by then.
+fn take_copy(
+    app: &str,
+    (folder, from): (&Path, &str),
+    at: &Path,
+    (sum, card): (&str, &str),
+    act: &str,
+) -> Result<PathBuf, Unstarted> {
+    // Only names, so a join never leaves the group's folder.
+    let mut parts = Path::new(from).components().peekable();
+    if parts.peek().is_none() || !parts.all(|c| matches!(c, Component::Normal(_))) {
+        tracing::debug!(target: "custody", app, from, "custody: refused: the copy it starts from is named outside the group's folder");
+        let why = format!("its copy is named {from:?}, which is not a place in the group's folder, so this computer won't read it. Start it from another of its copies on Give's page");
+        return Err(Unstarted::Failed(why, true));
+    }
+    let there = folder.join(from);
+    // Taken only once the folder's copy is whole, as its sum says.
+    let here = match runtime::sum(&there) {
+        Ok(whole) if whole == sum => take(&there, at),
+        partial => partial.map_err(|e| e.to_string()),
+    };
+    tracing::debug!(target: "custody", app, from, sum, ?here, "custody: the copy it starts from, as taken here");
+    if here.ok().as_deref() != Some(sum) {
+        let words = format!("Waiting for {app}'s copy to reach this computer.");
+        return Err(Unstarted::Waits(format!("{act}#here"), words));
+    }
+    pinned(at, card).map_err(|why| {
+        Unstarted::Failed(
+            format!("{app}'s copy keeps a card it can't start by: {why}"),
+            true,
+        )
+    })?;
+    Ok(at.to_path_buf())
+}
+
+/// The files of the copy at `from` copied into `into`, what it held
+/// before removed, and their sum: files only, as [`runtime::sum`] reads
+/// them, never a link.
+fn take(from: &Path, into: &Path) -> Result<String, String> {
+    let io = |e: std::io::Error| e.to_string();
+    match std::fs::remove_dir_all(into) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+        _ => std::fs::create_dir_all(into).map_err(io)?,
+    }
+    for e in std::fs::read_dir(from).map_err(io)?.flatten() {
+        if e.file_type().is_ok_and(|t| t.is_file()) {
+            std::fs::copy(e.path(), into.join(e.file_name())).map_err(io)?;
+        }
+    }
+    runtime::sum(into).map_err(|e| e.to_string())
 }
 
 /// The copy at `dir` as the group's folder `folder` names it, and its sum.
