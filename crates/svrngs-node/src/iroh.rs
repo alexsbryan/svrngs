@@ -745,6 +745,8 @@ where
                     let via = Via(conn.clone());
                     tokio::spawn(serve_stream(send, recv, dialer, via, router.clone()));
                 }
+                let (why, stats) = (conn.close_reason(), conn.stats());
+                tracing::debug!(target: "transport", dialer = %dialer.actor(), ?why, ?stats, "iroh acceptor: the connection ended");
             });
         }
     });
