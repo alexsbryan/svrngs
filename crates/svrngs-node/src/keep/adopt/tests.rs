@@ -9,7 +9,10 @@
 //! `keepers` leaving Keeper's card in place (adopted again at a second
 //! start, after its person removed it); `adopted` wanting a failed
 //! program running with one start (one of images started at the update),
-//! and keeping every program's one `boot` (one run by hand put at login).
+//! and keeping every program's one `boot` (one run by hand put at login);
+//! `carried` granting every lend whatever its unit (the lend kept to
+//! another unit granted Keeper's job), and granting none (the lend kept to
+//! Keeper's program not renewed after the move).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -289,4 +292,64 @@ fn a_program_its_person_ran_by_hand_still_starts_only_when_they_start_it() {
     let held = &os.programs[&name("a")];
     assert_eq!((held.run, held.enabled), (Some(4), false), "{:?}", os.done);
     assert!(os.done.is_empty(), "nothing done to it: {:?}", os.done);
+}
+
+/// **A lend approved to a program Keeper kept is granted the job svrngs
+/// runs it as after the move, and no other lend is touched**: pad, its
+/// grant Keeper's unit's files, is granted the same unit's job as it runs
+/// now, which renews it (job.rs `Now::grants`, door/bound.rs `renewed`),
+/// and its write is kept in events.jsonl; tv, kept to another unit, and
+/// radio, kept to none, stay as they were; carried again, nothing changes.
+#[test]
+fn a_lend_approved_to_keeper_s_program_is_granted_the_job_svrngs_runs_it_as() {
+    use crate::job::{Keep, Now, Scope};
+    let dir = tempfile::tempdir().unwrap();
+    let unit = crate::job::kept_as(&name("pad"));
+    let keep = |unit: &str, files: &str| Keep {
+        unit: unit.into(),
+        files: files.into(),
+    };
+    let lend = |kind: &str, port: u16, grant: Option<Keep>| {
+        let mut lend = crate::lend::Lend::carried(kind, "house").unwrap();
+        lend.source = crate::lend::Source::Port(std::num::NonZeroU16::new(port).unwrap());
+        lend.terms.keep = grant;
+        crate::lend::declare(dir.path(), &lend, None).unwrap();
+        lend.name
+    };
+    let pad = lend("pad", 9001, Some(keep(&unit, "keeper's")));
+    let tv = lend("tv", 9002, Some(keep("tv.service", "keeper's")));
+    let radio = lend("radio", 9003, None);
+    let grant = |n| {
+        crate::lend::read(dir.path(), n)
+            .unwrap()
+            .unwrap()
+            .terms
+            .keep
+    };
+    let now = Now {
+        keep: keep(&unit, "svrngs's"),
+        whole: "svrngs's".into(),
+        scope: Scope::Cgroups([4].into()),
+    };
+    assert!(!now.grants(&grant(&pad).unwrap()), "held before the move");
+
+    carried(dir.path(), &now.keep);
+    assert_eq!(grant(&pad), Some(now.keep.clone()));
+    assert!(now.grants(&grant(&pad).unwrap()), "renewed after it");
+    assert_eq!(grant(&tv), Some(keep("tv.service", "keeper's")));
+    assert_eq!(grant(&radio), None);
+    let written = |n: &crate::lend::LendName| {
+        let n = n.to_string();
+        let events = crate::events::read(dir.path());
+        let of = |e: &&serde_json::Value| e["event"] == "lend-written" && e["lend"] == n.as_str();
+        events.iter().filter(of).count()
+    };
+    assert_eq!(
+        (written(&pad), written(&tv)),
+        (2, 1),
+        "declared, then carried"
+    );
+
+    carried(dir.path(), &now.keep);
+    assert_eq!(written(&pad), 2, "carried once");
 }

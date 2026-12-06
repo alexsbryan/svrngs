@@ -169,7 +169,11 @@ async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again
 /// its Run did). Updated, it is
 /// started again once, as svrngs runs a program of images, from the same
 /// volume; its row says svrngs runs it; Stop frees its port and Start
-/// brings it back.
+/// brings it back. Ana lends it to Elm on the release (`svrngs share`,
+/// which approves what answers), and Bo, on this build, opens it there:
+/// once svrngs runs it, he opens it again with nothing asked of Ana, its
+/// approval carried to the unit svrngs runs it as (keep/adopt.rs
+/// `carried`).
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts() {
     let world = World::new("k_up_03");
@@ -198,6 +202,29 @@ async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts()
     let was = ana
         .held(port, "web answers on the release", |j| j.running)
         .await;
+    let Some(bo) = world.computer("bo").await else {
+        return;
+    };
+    let elm = ana.founds("elm").await;
+    bo.joins(&ana.invites(&elm).await, "elm").await;
+    let shared = ana
+        .svrngs(&[
+            "share",
+            &at,
+            "--program",
+            "web",
+            "--name",
+            "web",
+            "--group",
+            "elm",
+        ])
+        .await;
+    assert_eq!(shared.code, 0, "Ana lends web on the release: {shared:?}");
+    let opens = || async {
+        let origin = bo.lend_of(&elm, "ana", "web").await;
+        (bo.opens(&origin, "/starts").await.0 == 200).then_some(())
+    };
+    crate::computer::until("Bo opens web on the release", opens).await;
     assert_eq!(
         ana.podman(&["volume", "exists", "web-data"]).code,
         0,
@@ -222,6 +249,7 @@ async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts()
         !keepers_card(&ana, "web").exists(),
         "Keeper's card is gone once svrngs keeps it"
     );
+    crate::computer::until("Bo opens web, run by svrngs", opens).await;
 
     let (status, said) = press(&ana, "web", "stop").await;
     assert_eq!(status, 200, "Stop web: {said}");

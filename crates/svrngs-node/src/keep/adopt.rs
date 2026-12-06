@@ -142,18 +142,19 @@ pub fn program(card: Card, rules: Rules, boot: Boot, origin: &Origin) -> Result<
 /// Every program Keeper kept at `places` and this controller does not yet
 /// hold in `dir`, adopted there; each one that could not be is said why
 /// and left to Keeper's files for the next start. Nothing here stops svrngs
-/// starting.
-pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Origin) {
+/// starting. The programs of images moved off Keeper's unit, whose lends
+/// are [`carried`] once each runs here.
+pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Origin) -> Vec<Name> {
     let names = match kept::names(places) {
         Ok(names) => names,
         Err(why) => {
             tracing::warn!(target: "keep", %why, "keep: what Keeper kept could not be read, so none of it is adopted");
-            return;
+            return Vec::new();
         }
     };
     // An intent that can't be read stops the loop's own start too.
     let Ok((intent, unread)) = intent::load(&dir.join("intent")) else {
-        return;
+        return Vec::new();
     };
     let mut found = BTreeMap::new();
     for name in names.iter().filter_map(|n| Name::new(n).ok()) {
@@ -180,9 +181,10 @@ pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Or
         Ok(observed) => observed,
         Err(why) => {
             tracing::warn!(target: "keep", %why, "keep: the OS could not be read, so Keeper's programs wait for the next start");
-            return;
+            return Vec::new();
         }
     };
+    let mut moved = Vec::new();
     for (name, kept) in found {
         let seen = observed.programs.get(&name).unwrap_or(&Seen::NONE);
         let a = adopted(&name, kept, seen, &observed.host);
@@ -199,9 +201,60 @@ pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Or
         match taken {
             Ok(()) => forget(places, &name),
             Err(why) => {
-                tracing::warn!(target: "keep", name = name.as_str(), %why, "keep: a program Keeper kept was not adopted; Keeper's files of it stay for the next start")
+                tracing::warn!(target: "keep", name = name.as_str(), %why, "keep: a program Keeper kept was not adopted; Keeper's files of it stay for the next start");
+                continue;
             }
         }
+        if a.retire {
+            moved.push(name);
+        }
+    }
+    moved
+}
+
+/// Each of `moved`, once svrngs runs it in Keeper's place, read as its job
+/// (job.rs `now`) a tenth of a second apart, `looks` times at most, and its
+/// lends [`carried`] to it; one that never runs is said, its lends left.
+pub fn carry(data_dir: &Path, moved: Vec<Name>, looks: u32) {
+    for name in moved {
+        let unit = crate::job::kept_as(&name);
+        let mut now = crate::job::now(&unit);
+        for _ in 0..looks {
+            if now.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            now = crate::job::now(&unit);
+        }
+        match now {
+            Ok(now) => carried(data_dir, &now.keep),
+            Err(why) => {
+                tracing::warn!(target: "keep", unit = unit.as_str(), why, "keep: a program moved off Keeper's unit never ran here, so its lends were not carried")
+            }
+        }
+    }
+}
+
+/// Each lend its lender approved to a program Keeper kept, its grant
+/// naming the unit `now` names, granted `now`: the job svrngs runs that
+/// program as since it moved it off Keeper's unit (`keepers`), as svrngs's
+/// own record of the move says, never what holds its port. A compare-and-
+/// set through `lend::mutate`, kept in events.jsonl; every other lend
+/// untouched. The door renews each from its grant at its next judgment
+/// (door/bound.rs `renewed`).
+pub fn carried(data_dir: &Path, now: &crate::job::Keep) {
+    let lends = crate::lend::all(data_dir).into_iter().flatten().flatten();
+    for lend in lends {
+        let was = lend.terms.keep.clone();
+        let keepers = was.as_ref().is_some_and(|k| k.unit == now.unit && k != now);
+        let written = keepers.then(|| {
+            crate::lend::mutate(data_dir, &lend.name, |l| {
+                if l.terms.keep == was {
+                    l.terms.keep = Some(now.clone());
+                }
+            })
+        });
+        tracing::debug!(target: "keep", lend = %lend.name, unit = %now.unit, keepers, ?written, "keep: a lend approved to a program Keeper kept granted the job svrngs runs it as, or left as it is");
     }
 }
 

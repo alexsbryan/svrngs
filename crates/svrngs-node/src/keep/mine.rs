@@ -68,7 +68,17 @@ impl Keep {
         #[cfg(not(target_os = "macos"))]
         let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here()?);
         match svrngs_keeper::kept::Places::here() {
-            Ok(places) => super::adopt::keepers(&*os, &places, dir, boot(false), &mine()),
+            Ok(places) => {
+                let moved = super::adopt::keepers(&*os, &places, dir, boot(false), &mine());
+                // The data dir its lends are in, whose `keep` this is (cli.rs).
+                let data = dir
+                    .parent()
+                    .map(Path::to_owned)
+                    .filter(|_| !moved.is_empty());
+                if let Some(data) = data {
+                    std::thread::spawn(move || super::adopt::carry(&data, moved, LOOKS));
+                }
+            }
             Err(why) => {
                 tracing::warn!(target: "keep", %why, "keep: Keeper's folders are not known, so nothing it kept is adopted")
             }

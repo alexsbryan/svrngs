@@ -3679,8 +3679,11 @@ put Keeper beside svrngs, and their updater refuses a release without both,
 so a computer still on one of them reaches this release by its own Update.
 svrngs removes what is beside it under that name each time it starts
 (`update.rs` `complete`); what Keeper kept is the controller's by then
-(`keep/adopt.rs`). The home page's Update stops the svrngs running so
-what keeps it at login starts the new one. A svrngs that `svrngs restart`
+(`keep/adopt.rs`), and a lend approved to a program of images Keeper ran
+is granted the job svrngs runs it as, once it runs, from svrngs's own
+record of the move (`carried`), so it opens with nothing asked. The home
+page's Update stops the svrngs running so what keeps it at login starts
+the new one. A svrngs that `svrngs restart`
 or `open` started by hand, which nothing else starts again, becomes the
 new one itself (`update.rs` `replaced`, `cli.rs` `again`): on a Mac and
 Linux by exec, the same process and log, its lock and sockets, all
