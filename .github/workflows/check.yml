@@ -183,10 +183,14 @@ jobs:
           key: ${{ steps.built.outputs.key }}
       # What a build leaves, to size a cache of the crates it compiles; a
       # folder a tier never made is left out (du exits 1 on it, run 47602076199).
+      # One du each: GNU du skips a folder an earlier argument counted, so
+      # run 47625878483 said `target` alone.
       - if: always()
         run: |
           { echo "## Disk, the ${{ matrix.tier }} tier"; echo '```'
-            du -sh target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/ 2>/dev/null || true
+            for d in target target/*/ target/debug/{deps,build,.fingerprint,incremental} target/upgrade/*/ ~/.cache/svrngs-gate/*/; do
+              [ ! -e "$d" ] || du -sh "$d" 2>/dev/null || true
+            done
             echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: |
@@ -198,6 +202,18 @@ jobs:
           name: tier-${{ matrix.tier }}
           path: target/ci/${{ matrix.tier }}/
           if-no-files-found: warn
+      # A failed step's own logs: the relay, door and lend traces each browser
+      # binary keeps, and each scene person's svrngs.log. Run 47625878483's
+      # WebKit lend failed on GitHub's runner alone, with neither kept.
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-${{ matrix.tier }}
+          path: |
+            target/traces/
+            target/scenes/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14
 
   ui-diff:
     needs: [plan, image]
