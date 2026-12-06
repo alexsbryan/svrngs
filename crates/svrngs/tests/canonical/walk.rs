@@ -364,7 +364,11 @@ impl Canon {
 }
 
 /// `lender`'s approval of what answers on `lend`'s port now, as its home
-/// page's Keep sharing it sends: the token its own row of the list shows.
+/// page's Keep sharing it sends, where its own row of the list asks for one:
+/// a door gives a token only where approving would be taken, so a lend
+/// still open after its computer's restart shows none and needs none
+/// (door.rs `lends`, since V1.14.0). Held with no token is a lend its
+/// lender could not open again, and fails.
 async fn approves(lender: &Person, ids: &BTreeMap<&'static str, String>, lend: &Lend) {
     let path = format!("/v1/lends?namespace={}", ids[lend.group.as_str()]);
     let list = lender.get(&path).await;
@@ -372,13 +376,21 @@ async fn approves(lender: &Person, ids: &BTreeMap<&'static str, String>, lend: &
     let row = mine
         .into_iter()
         .find(|l| l["person"] == lend.lender && l["name"] == lend.name);
-    let token = row.and_then(|l| l["token"].as_str());
-    let token = token.unwrap_or_else(|| {
+    let row = row.unwrap_or_else(|| {
         panic!(
-            "{}'s row of {} shows no token: {list:#}",
+            "{}'s list has no row of {}: {list:#}",
             lend.lender, lend.name
         )
     });
+    let Some(token) = row["token"].as_str() else {
+        assert!(
+            row.get("held").is_none_or(Value::is_null),
+            "{}'s {} is held and its row offers no token to open it again: {list:#}",
+            lend.lender,
+            lend.name
+        );
+        return;
+    };
     let approve = format!("/v1/lends/{}/approve", lend.name);
     let (status, said) = lender.post(&approve, &json!({ "token": token })).await;
     assert!(
