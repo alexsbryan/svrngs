@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What this computer's door is doing, said as it happens: each ask of a
-//! lend it carries, another computer's of this one or this one's of
-//! another, once as it begins and once as it ends; and each ask of this
-//! computer it refuses before carrying it, once. An [`Event`] says who,
-//! which lend, when, how much and how it ended, never what: it has no
-//! field for a path, a header or a body, so none can leak. The kept totals
-//! are counted from the same events ([`super::usage`]). The events are
-//! kept nowhere: a program of this computer's that listens ([`router`])
-//! hears those made from then on.
+//! What this computer's door is doing, said as it happens: each ask begun and ended, each refusal once; an [`Event`]
+//! says who, never what. Kept nowhere.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -21,14 +14,11 @@ use super::usage::Usage;
 use super::{LendRefusal, PersonKey};
 use crate::iroh::Via;
 
-/// How many events a listener may be behind: past it the oldest are gone,
-/// and it is told how many ([`heard`]). An app's page opening is tens of
-/// asks, two events each, so this is a hundred asks said between two reads;
-/// held whole it is some tens of kilobytes.
+/// How many events a listener may fall behind: past it the oldest are gone and it is told how many ([`heard`]); about a
+/// hundred asks.
 pub(super) const KEPT: usize = 256;
 
-/// The other person of an ask, as the door knows them: the group their key
-/// stands in here, their name there, and their person's key
+/// The other person of an ask, as the door knows them: their group here, their name there, and their person's key
 /// ([`PersonKey::resolved`]).
 pub(crate) type Known = (String, crate::Person, PersonKey);
 
@@ -68,9 +58,8 @@ pub(crate) enum Direction {
     YouAsked,
 }
 
-/// How an ask reached this computer, as iroh reads its connection's
-/// selected path as the ask is made ([`Feed::ask`]); unknown where none
-/// is read, as of an ask this computer sends: never guessed.
+/// How an ask reached this computer, as iroh reads its connection's selected path at the ask; unknown where none is
+/// read, never guessed.
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum Path {
@@ -131,9 +120,8 @@ impl Feed {
         Self { usage, live, next }
     }
 
-    /// An ask of `lend`, made now and said to no one yet, which came by
-    /// `via` if another computer's: said begun once its carrier begins
-    /// ([`Ask::begun`]), and ended as it drops.
+    /// An ask of `lend`, not yet said, that came by `via` if another computer's: said begun once its carrier begins
+    /// ([`Ask::begun`]), ended as it drops.
     #[expect(
         clippy::disallowed_methods,
         reason = "the door's clock: when an ask began"
@@ -173,9 +161,8 @@ impl Feed {
         }
     }
 
-    /// `event` to the totals, if this computer's door carried another's
-    /// ask, and to whoever listens now, waiting on neither: a listener that
-    /// is behind loses the oldest, and no listener is no fault.
+    /// `event` to the totals if the door carried another's ask, and to whoever listens, waiting on neither: a lagging
+    /// listener loses the oldest.
     fn say(&self, event: &Event, carried: bool) {
         tracing::debug!(target: "feed", ?event, carried, listening = self.live.receiver_count(), "feed: an ask said, counted in the kept totals if this computer's door carried it for another");
         if carried && matches!(event.direction, Direction::AskedOfYou) {
@@ -185,9 +172,8 @@ impl Feed {
     }
 }
 
-/// One ask, said ended as this drops, with how it ended and what it
-/// carried: at once, for one the door refuses before carrying it, which is
-/// so said once and counted in no total, as it never was.
+/// One ask, said ended as this drops, with how it ended; one the door refuses before carrying is said once and counted
+/// in no total.
 pub(crate) struct Ask {
     feed: Feed,
     event: Event,
@@ -232,10 +218,8 @@ impl Drop for Ask {
     }
 }
 
-/// `GET /v1/activity`: each event said from now on, a line of JSON each,
-/// as it is said; a listener that fell behind is told how many it missed,
-/// `{"missed":14}`, in their place. Asked as every route it is merged
-/// beside is: as the person, and never by a page ([`crate::api::router`]).
+/// `GET /v1/activity`: each event from now on, a JSON line each; a lagging listener is told how many it missed,
+/// `{"missed":14}`. As the person only.
 pub(super) async fn heard(axum::extract::State(feed): axum::extract::State<Feed>) -> Response {
     let lines = n0_future::stream::unfold(feed.live.subscribe(), |mut live| async move {
         let line = match live.recv().await {

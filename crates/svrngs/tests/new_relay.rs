@@ -1,12 +1,5 @@
-//! The relay a new group keeps, by one rule wherever it is made
-//! (arch-command-relay (a); AUDIT §2.3, "Two makers each, which already
-//! differ"): `svrngs new` with no `--relay` keeps what a group made on the
-//! home page keeps, where this computer is met now, in the group's record,
-//! unless it is the build's, which no record names (relay fallbacks), so
-//! the build's default cannot tell them apart; here the computer is met at
-//! a relay on 127.0.0.1 that is not the build's, which answers nothing. A binary of its own, its `HOME` a
-//! folder of its own, where the page places the group's folder. Planted:
-//! `svrngs new` keeping a relay only for `--relay`, as at 75fd900d.
+//! `svrngs new` with no `--relay` keeps where this computer is met, as the home page does, unless it is the build's
+//! relay (AUDIT §2.3). Plant: 75fd900d.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
@@ -55,9 +48,8 @@ async fn svrngs_new_keeps_the_relay_a_group_made_on_the_home_page_keeps() {
         .await
         .expect("Sam's computer reaches the relay on 127.0.0.1, within the hang guard");
 
-    // "Make a group" on the home page, as its own page posts it, asked as
-    // you: the relay kept is what this test holds, and a browser's session
-    // is session.rs's (give-session).
+    // "Make a group" posted as the home page posts it, as you: the relay kept is this test's; a browser's session is
+    // session.rs's (give-session).
     let at = format!("svrngs.localhost:{}", sam.api_addr().port());
     let body = r#"["Lab","Sam"]"#;
     let token = sam.token();

@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! **`svrngs update`, this build's, as a person runs it** (INTERFACE §9
-//! item 1; svrn-docs CONTRACT_COVERAGE_CLI_2026-11-29.md, "Gaps left"):
-//! the shipped binary, copied into a folder of its own as install.sh puts
-//! it, updating from a page on 127.0.0.1 (common/release.rs, the upgrade
-//! gate's page). This build trusts the real release key alone, so here
-//! only what it refuses is read: a release the key did not sign, and a
-//! page that does not answer. A release it takes, restarting onto it, is
-//! upgrade/main.rs `this_build_s_update_puts_the_release_in_place_and_runs_it`,
-//! whose build trusts the tests' key (gate.sh). The words and restart
-//! decided with no download: words.rs `update_says_what_it_did_and_restarts_only_onto_a_new_svrngs`.
+//! `svrngs update` as shipped refuses a release the key did not sign and a page that does not answer (INTERFACE §9 item
+//! 1); takes are upgrade/main.rs's.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -41,11 +33,8 @@ impl Computer {
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(&data).unwrap();
         let exe = bin.join("svrngs");
-        // Put in place by `install`, as common/as_main.rs puts its program,
-        // so this process never holds it open for writing: the other test
-        // here forking meanwhile inherited that handle until it exec'd, and
-        // Linux refused to run the copy, "Text file busy" (the gate image's
-        // whole check at 24a8120b, 2026-12-04, updating.rs:74).
+        // Put in place by `install`, so this process never holds it open for writing: a fork inheriting that handle
+        // made Linux say "Text file busy".
         #[cfg(not(windows))]
         let put = std::process::Command::new("install")
             .args(["-m", "0755", env!("CARGO_BIN_EXE_svrngs")])
@@ -66,10 +55,8 @@ impl Computer {
     async fn update(&self) -> (Option<i32>, String) {
         let mut command = tokio::process::Command::new(&self.exe);
         command.env_clear();
-        // Windows's home is USERPROFILE (cli.rs `home`), and its sockets
-        // start only with SystemRoot set, which `env_clear` took: there the
-        // page went unreached, "error sending request" (run 46692758093).
-        // Set after the clear, which takes all set before it (46709604412).
+        // Windows's sockets need SystemRoot, which `env_clear` takes: unset, the page went unreached (run 46692758093).
+        // Set after the clear.
         #[cfg(windows)]
         command
             .env(
@@ -93,9 +80,8 @@ impl Computer {
         )
     }
 
-    /// Nothing replaced: svrngs's bytes the shipped binary's, nothing put
-    /// beside it (an updater before this one put `svrngs-keeper` there),
-    /// and what it installed kept as it was.
+    /// Nothing replaced: svrngs's bytes are the shipped binary's, nothing beside it (an older updater put
+    /// `svrngs-keeper` there).
     fn unchanged(&self) {
         let shipped = sha256(&std::fs::read(env!("CARGO_BIN_EXE_svrngs")).unwrap());
         assert_eq!(
@@ -123,11 +109,8 @@ fn release_signed_by(dir: &Path, seed: u8) -> PathBuf {
     release::signed(dir, &svrngs, seed)
 }
 
-/// **A release the release key did not sign is refused, in words that
-/// name the page and the fix, exit 1, and nothing is replaced**: a page
-/// whose sums are signed by another key. Planted, watched failing:
-/// update/refusal.rs `UpdateError::judged` without BadSignature (exit 3, said as
-/// could-not-judge).
+/// An unsigned release is refused in words naming the page and fix, exit 1, nothing replaced. Planted: `judged` without
+/// BadSignature (exit 3).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_release_the_release_key_did_not_sign_is_refused_and_nothing_replaced() {
     let pages = tempfile::tempdir().unwrap();
@@ -140,12 +123,8 @@ async fn a_release_the_release_key_did_not_sign_is_refused_and_nothing_replaced(
     computer.unchanged();
 }
 
-/// **A page that does not answer is could-not-judge, exit 3, never a
-/// refusal, and nothing is replaced**: the page kept is 127.0.0.1 at port
-/// 0, where no connection can be made, the same branch any page that
-/// cannot be reached takes (update.rs `fetch`, `send`'s error). Planted,
-/// watched failing: `fetch`'s send error made `UpdateError::Refused`
-/// (exit 1).
+/// An unreachable page is could-not-judge, exit 3, never a refusal; nothing replaced (update.rs `fetch`). Planted: send
+/// error made `Refused`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_page_that_does_not_answer_is_could_not_judge_and_nothing_replaced() {
     let computer = Computer::from("http://127.0.0.1:0/");

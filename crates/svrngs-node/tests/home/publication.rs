@@ -46,12 +46,8 @@ impl Resolver {
                     let (head, body) = loop {
                         let mut buf = [0; 4096];
                         let n = socket.read(&mut buf).await.unwrap_or(0);
-                        // Closed before a whole request: no call. Something
-                        // else on this computer looked at the port, as
-                        // share::listening does from another test in this
-                        // binary, which on Linux reaches the ephemeral
-                        // ports (32768-60999) this stub listens on
-                        // (demo/runs/flakes/2026-11-12).
+                        // Closed before a whole request: no call, just another test's port look (share::listening) at
+                        // Linux ephemeral ports (demo/runs/flakes/2026-11-12).
                         if n == 0 {
                             return;
                         }
@@ -171,9 +167,8 @@ async fn publish(browser: &Browser<'_>, method: &str, path: &str, body: &str) ->
     ask(browser, method, &home, path, &own, body).await
 }
 
-// A resolver this computer cannot ask, here one its `join-resolver` file
-// names as no address at all, so nothing is sent anywhere (a computer that
-// names none publishes to svrngs's own: src publication_tests.rs).
+// A resolver this computer cannot ask, named as no address in `join-resolver`, so nothing is sent (naming none uses
+// svrngs's own: publication_tests.rs).
 #[tokio::test]
 async fn publication_unavailable_is_retryable_not_an_ended_invitation() {
     let dir = tempfile::tempdir().unwrap();
@@ -264,9 +259,8 @@ async fn publication_survives_reload_and_closes_only_its_invitation() {
         }
     };
     node.rail().commit(NS, &redeem(2, "sam")).unwrap().unwrap();
-    // The long link /link gives this page, and its QR code, while the
-    // invitation admits (publication.rs `shown`): the page's https link
-    // with the invitation's token, as home.rs `link` spells it.
+    // The long link /link gives this page, and its QR code, while the invitation admits (publication.rs `shown`): the
+    // https link with the token.
     let link = format!("{PAGE}#{}", sent["token"].as_str().unwrap());
     assert_eq!(got.json()["link"], link.as_str());
     let qr = &got.json()["qr"];
@@ -412,9 +406,8 @@ async fn publication_late_answers_cannot_override_new_links_or_closure() {
     let browser = Browser::of(&node);
     let race = async {
         let call = resolver.call().await;
-        // This must finish while the network request is outstanding: it
-        // is answered only after, so a link that waited on it never ends,
-        // and the hang guard (common/timing.rs) says so.
+        // This must finish while the network request is outstanding, which answers only after: a link waiting on it
+        // never ends, and the hang guard says so.
         let newer = tokio::time::timeout(
             crate::timing::HANG_GUARD,
             publish(
@@ -571,12 +564,8 @@ async fn publication_restart_child() {
     node.net().close().await;
 }
 
-/// The request a redirect followed would have sent `elsewhere`, if one came
-/// within 100 ms. A connection that sends nothing and closes is not one: a
-/// look at the port by something else on this computer (share::listening,
-/// from another test in this binary, reaches it on Linux), which as
-/// `accept` alone failed this test 5 runs of 5 beside such a prober and
-/// none of 5 without (demo/runs/flakes/2026-11-12).
+/// The request a redirect would have sent `elsewhere` within 100 ms; a connect-and-close is a prober, not one
+/// (demo/runs/flakes/2026-11-12).
 async fn followed(elsewhere: &tokio::net::TcpListener) -> Option<String> {
     let request = async {
         loop {

@@ -1,49 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What svrngs reads of this computer's sockets, read now and never kept.
-//!
-//! **Whose a socket is** ([`owner`]; svrn-docs rings/current/LEND_OWNER.md
-//! §2): the account holding the socket at one end of a TCP connection.
-//! - Linux: sock_diag (`NETLINK_SOCK_DIAG`) lists each socket with its uid,
-//!   any account's, read exactly.
-//! - macOS: this account's processes alone, those it can read, by libproc
-//!   (this uid's pids, each one's files, each socket's addresses): found, it
-//!   is this account's; not found, [`Owner::NotMine`]. A Mac shows a program
-//!   signed as svrngs no other account's sockets, nor those of a process
-//!   that runs a setuid program (`mac::scan`).
-//! - Windows: IP Helper's tables list every account's sockets with the pid
-//!   holding each, but Windows opens another account's process to none but
-//!   it (error 5), so only this account's is proven: the pid's token is this
-//!   process's own account, else [`Owner::NotMine`].
-//! - Elsewhere no reader: [`Owner::NoReader`].
-//!
-//! **A share's port** ([`port`], [`answering`]; svrn-docs SHARE_BINDING
-//! §5.1, §5.2): the sockets on it, as [`eudoxia_community::binding`] decides over them.
-//! - Linux: sock_diag's dump of the port, each socket's cookie and cgroup,
-//!   a TCP one's listening or bound and not listening, and the server end of
-//!   the door's connection by its two ports; for an approval, the processes
-//!   holding each by their `/proc/<pid>/fd`.
-//! - macOS UDP: ntstat (`com.apple.network.statistics`, [`record::stats`]),
-//!   which lists each of this account's UDP sockets from the kernel's own
-//!   record of it, made with the socket, and the process that last used it,
-//!   by pid and unique id. A new client each read: about 8 µs.
-//! - macOS TCP: one scan by libproc of the files of this account's processes
-//!   it can read (`mac::scan`), each socket on the port by its generation
-//!   count (`insi_gencnt`), which lasts for the socket's life, with the
-//!   processes holding it, in this boot (`kern.bootsessionuuid`). Its socket tables (`net.inet.*.pcblist_n`) list a process only its
-//!   own sockets unless Apple entitles it (`netstat` holds
-//!   `com.apple.private.network.statistics`; seen 2026-11-19, macOS 27.2.1).
-//! - Windows: `GetExtendedTcpTable` and `GetExtendedUdpTable`, each socket
-//!   on the port with its pid, held by that process by its pid and creation
-//!   time where it is this account's, else by none, so a check holds it
-//!   unjudged; for the door's connection, the process holding its server end
-//!   and its parents (Toolhelp), as a Mac's. A table gives no id that lasts
-//!   (its UDP creation stamp is shared by distinct sockets) and lists no TCP
-//!   socket bound and not listening (`demo/runs/windows-socket-probe/`).
-//!
-//! What the kernel answers is parsed in safe Rust, every read
-//! bounds-checked; `sys::kernel`'s calls are the one `unsafe` in svrngs
-//! (DESIGN §5). What a holder is shown as, its program and folder, is read
-//! only to be shown, never compared.
+//! What svrngs reads of this computer's sockets, now, never kept: whose a socket is (LEND_OWNER.md §2) and a share's
+//! port (SHARE_BINDING §5.1, §5.2).
 
 use std::collections::BTreeMap;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -75,9 +32,8 @@ pub enum Owner {
     NoReader,
 }
 
-/// Why a share's port wasn't read: a closed set, as a lender's own list of
-/// lends names it (`Offered::unread`), `{"why": "no_reader"}` or
-/// `{"why": "failed", "detail": <why>}`.
+/// Why a share's port wasn't read, a closed set as a lender's list names it: `{"why": "no_reader"}` or `{"why":
+/// "failed", "detail": <why>}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "why", content = "detail", rename_all = "snake_case")]
 pub enum Unread {
@@ -87,10 +43,8 @@ pub enum Unread {
     Failed(&'static str),
 }
 
-/// A share's port read for an approval ([`answering`]): what
-/// [`binding::approve`] reads, each process's parent among those read, the
-/// start now of the process asked for, and what to show the person of each
-/// socket's holders.
+/// A share's port read for an approval ([`answering`]): what [`binding::approve`] reads, parents, the asked process's
+/// start, and holders to show.
 #[derive(Debug, Clone, Default)]
 pub struct Answering {
     /// What was read, as [`binding::approve`] reads it.
@@ -100,38 +54,21 @@ pub struct Answering {
     /// What each socket is shown as, by its id: a socket shown nothing has
     /// no entry, and an approval of it is refused (`share::approve`).
     pub shown: Vec<(u64, Answer)>,
-    /// On a Mac, a UDP socket there takes 127.0.0.1's datagrams on every
-    /// address and lets others bind beside it (`SO_REUSEPORT`), which a
-    /// program of another account may then do (`in_pcbbind`), where this
-    /// account's read can't list it: an approval of it is refused
-    /// (`share::approve`).
+    /// On a Mac a UDP socket here takes 127.0.0.1's datagrams and, with `SO_REUSEPORT`, lets another account bind
+    /// beside it unlisted: approval is refused.
     pub beside: bool,
 }
 
-/// A share's port read to approve, as each system's reader gives it: the
-/// sockets, each process's parent among those read, what to show, and
+/// A share's port read to approve, per system: sockets, each process's parent among those read, what to show, and
 /// [`Answering::beside`].
 type Held = (Read, BTreeMap<u32, u32>, Vec<(u64, Answer)>, bool);
 
-/// How long a reader looks again for a TCP end it doesn't list yet,
-/// waiting longer each time: a Mac's connection is in no process's files
-/// until its listener accepts it, and Linux's server end is listed once its
-/// handshake ends. A server that accepts at once was found by the first
-/// scan 29 times in 30, and the 30th within 3.7 ms (2026-11-18, `python3 -m
-/// http.server`). 100 ms was too little for a server busy a moment: on a
-/// Mac loaded by the whole check, a stand-in still answering its last
-/// connection accepted the door's after it, and the door held a lend its
-/// lender had approved (share.rs
-/// `share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with`,
-/// 2026-12-04). Found, it is said at once; only an end no program of this
-/// account takes waits it all, short beside the 10 s a request through the
-/// door may take.
+/// How long to look again for an unlisted TCP end: a Mac lists it once accepted, Linux once its handshake ends; 100 ms
+/// was too little on a loaded Mac.
 pub const ACCEPT_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The uid holding the socket at the far end of the TCP connection `conn`,
-/// its `peer`'s, read now and never kept, or why it can't be told
-/// ([`Owner::Unjudged`]). It may wait up to [`ACCEPT_WITHIN`], so an async
-/// caller reads it off its runtime.
+/// The uid holding the far end of TCP connection `conn`, read now, or [`Owner::Unjudged`]; may wait up to
+/// [`ACCEPT_WITHIN`], so keep it off the runtime.
 pub fn owner(conn: Conn) -> Owner {
     let (at, to) = (conn.peer, conn.local);
     let owner = read(at, to).unwrap_or_else(Owner::Unjudged);
@@ -139,20 +76,16 @@ pub fn owner(conn: Conn) -> Owner {
     owner
 }
 
-/// The `raw` sockets on `port` now, and, given `conn`, the door's TCP
-/// connection to it, what took it ([`binding::check`], SHARE_BINDING
-/// §5.2): Linux's server end's cgroup, a Mac's acceptor's sockets; a
-/// datagram's none. Blocking, and it may wait up to [`ACCEPT_WITHIN`].
+/// The `raw` sockets on `port`, and what took the door's connection `conn` (SHARE_BINDING §5.2). Blocking; may wait up
+/// to [`ACCEPT_WITHIN`].
 pub fn port(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let read = sockets(raw, port, conn.filter(|_| raw == Raw::Tcp));
     tracing::debug!(target: "uid", ?raw, port, ?conn, ?read, "uid: the sockets on a share's port, and what took the door's connection");
     read
 }
 
-/// The `raw` sockets on `port` now with the processes holding each, their
-/// parents and what to show of each ([`binding::approve`], SHARE_BINDING
-/// §5.1), from the same read, and the start now of `pid`, when one is
-/// asked for. Blocking.
+/// The `raw` sockets on `port` with holders, parents and what to show (SHARE_BINDING §5.1), from one read, plus `pid`'s
+/// start now if asked. Blocking.
 pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unread> {
     let read = held(raw, port).map(|(read, parents, shown, beside)| Answering {
         read,
@@ -165,14 +98,8 @@ pub fn answering(raw: Raw, port: u16, pid: Option<u32>) -> Result<Answering, Unr
     read
 }
 
-/// The start of process `pid` now, as `--pid <pid>@<start>` names it:
-/// Linux's `/proc/<pid>/stat` field 22, a Mac's `proc_bsdinfo` start in
-/// microseconds, Windows's creation time in microseconds since 1970 for
-/// this account's process, as a Mac's; none when no such process runs.
-/// Each is whole as a JSON number, below 2^53, as the home page carries it
-/// back: Windows's FILETIME, in 100 ns since 1601, was past it, so the page
-/// sent another start and every share there was refused as stopped (run
-/// 46579519201).
+/// Process `pid`'s start, as `--pid <pid>@<start>` names it; none if not running. Each fits below 2^53 for JSON
+/// (FILETIME didn't: run 46579519201).
 pub fn start(pid: u32) -> Option<u64> {
     #[cfg(target_os = "linux")]
     let start = linux::stat(pid).map(|(_, start)| start);
@@ -205,10 +132,8 @@ fn same(a: SocketAddr, b: SocketAddr) -> bool {
     a.port() == b.port() && a.ip().to_canonical() == b.ip().to_canonical()
 }
 
-/// `look`'s answer once it finds one, looked at again, waiting longer each
-/// time, until [`ACCEPT_WITHIN`] has passed since its first miss; none past
-/// it. Counted from the miss, so a first look a loaded host made slow
-/// never leaves it unlooked at again.
+/// `look`'s answer, retried with growing waits until [`ACCEPT_WITHIN`] after the first miss, none past it; timed from
+/// the miss, as a first look may lag.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[expect(
     clippy::disallowed_methods,
@@ -231,10 +156,8 @@ fn waited<T, E>(mut look: impl FnMut() -> Result<Option<T>, E>) -> Result<Option
     }
 }
 
-/// The end at `at`, connected to `to`, as sock_diag lists it: the one uid
-/// among the sockets there, TIME_WAIT's passed over, which lists uid 0
-/// whoever held it while a new connection may take its four numbers. None,
-/// or two accounts, could not be judged.
+/// The end at `at` connected to `to`, per sock_diag: the one uid there, TIME_WAIT's skipped as they list uid 0. None,
+/// or two accounts: could not judge.
 #[cfg(target_os = "linux")]
 fn read(at: SocketAddr, to: SocketAddr) -> Result<Owner, &'static str> {
     let states = !(1 << 6);
@@ -256,16 +179,8 @@ pub fn mine() -> Result<u32, &'static str> {
     me.map_err(|_| "this process's own account can't be read")
 }
 
-/// Linux's share port ([`linux::read`]), and what took the connection: the
-/// cgroup its server end carries, looked for until its handshake ends; or,
-/// for a server end that waits on the door's first bytes (`TCP_DEFER_ACCEPT`,
-/// a request with no cgroup: tcp_diag.c `tcp_req_diag_fill`), the listener
-/// its handshake reached ([`Took::Waiting`]), which makes it a socket when
-/// it listens (tcp_ipv4.c `tcp_v4_rcv`, its `TCP_NEW_SYN_RECV` arm). A
-/// listener that stops listening stays bound and may listen again (tcp.c
-/// `tcp_set_state`, af_inet.c `__inet_listen_sk`), so the read lists bound
-/// sockets too, which a kernel before 6.8 doesn't (tcp_diag.c,
-/// `TCPF_BOUND_INACTIVE`). Linux at torvalds/linux 65e4fd94, read 2026-11-19.
+/// Linux's share port and what took the connection: its server end's cgroup, or for a `TCP_DEFER_ACCEPT` request its
+/// listener. Lists bound ones (6.8+).
 #[cfg(target_os = "linux")]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let (read, ..) = linux::read(raw, port, false)?;
@@ -288,24 +203,15 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     Ok((read, took.map_err(Unread::Failed)?))
 }
 
-/// Whether a computer whose `/proc/self/cgroup` reads `cgroups` keeps its
-/// programs in cgroup v2, where a socket's cgroup is its program's own: a
-/// `0::` line. Under v1 alone each socket's is the root's, which tells no
-/// program from another (SHARE_BINDING_REVIEWS §6 #11b).
+/// Whether `/proc/self/cgroup` shows cgroup v2 (a `0::` line); under v1 alone every socket's cgroup is the root's
+/// (SHARE_BINDING_REVIEWS §6 #11b).
 #[cfg(any(target_os = "linux", test))]
 fn cgroups_v2(cgroups: &str) -> bool {
     cgroups.lines().any(|l| l.starts_with("0::"))
 }
 
-/// What the socket `d` is connected to, as a check may take it to name a
-/// server's socket for one of svrngs's flows (`Socket::peer`), read for a
-/// UDP socket of this account (`me`) where svrngs runs in a cgroup v2 of its
-/// own, not the root one (`/proc/self/cgroup` reading `cgroups`), so its
-/// cgroup names its program: the one address it is connected to, or nothing
-/// (`idiag_dport` 0). A connect sets `idiag_dst` before `idiag_dport`
-/// (`__ip4_datagram_connect`), so an address with port 0 is a server
-/// connecting, read as connected to nothing yet. Elsewhere unread, so the
-/// socket is judged as one no flow names.
+/// What UDP socket `d` is connected to, read only for this account's where svrngs has its own cgroup v2; port 0 is a
+/// server still connecting, so nothing.
 #[cfg(any(target_os = "linux", test))]
 fn peer(d: &diag::Diag, raw: Raw, cgroups: &str, me: Option<u32>) -> Peer {
     let own = |l: &str| l.starts_with("0::") && l.trim() != "0::/";
@@ -326,11 +232,8 @@ fn lists_bound(release: &str) -> bool {
     (v.next().unwrap_or(0), v.next().unwrap_or(0)) >= (6, 8)
 }
 
-/// Linux's share port to approve: [`linux::read`] with each socket's
-/// holders and their parents; shown, each holder, or for another account's
-/// socket none of whose holders can be read, that account's uid. One of this
-/// account's whose holders can't be read (a program made undumpable, so its
-/// `/proc/<pid>/fd` is root's) is shown nothing.
+/// Linux's share port to approve, holders shown; an unreadable holder of this account's (undumpable, so root's
+/// `/proc/<pid>/fd`) is shown nothing.
 #[cfg(target_os = "linux")]
 fn held(raw: Raw, port: u16) -> Result<Held, Unread> {
     let (read, procs, listed) = linux::read(raw, port, true)?;
@@ -358,10 +261,8 @@ mod linux {
     /// each as sock_diag listed it.
     pub(super) type Listed = (Read, Procs, Vec<diag::Diag>);
 
-    /// `raw`'s sockets on `port`, as sock_diag lists them in this boot: a
-    /// TCP socket listening or bound and not listening, a UDP socket bound in
-    /// any state; with the processes holding each, and those processes, when
-    /// `held`.
+    /// `raw`'s sockets on `port` per sock_diag in this boot: TCP listening or bound and not listening, UDP bound in any
+    /// state; with holders when `held`.
     pub(super) fn read(raw: Raw, port: u16, held: bool) -> Result<Listed, Unread> {
         let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
         let boot =
@@ -425,12 +326,8 @@ mod linux {
     }
 }
 
-/// What a process is shown as: on Linux the unit of this account's user
-/// manager it runs in, when one does ([`crate::job::of`]); else its executable's file name, an update's
-/// rename over it aside (Linux's ` (deleted)`), and its folder: Linux's
-/// `/proc/<pid>/exe` and `cwd`, a Mac's `proc_pidpath` and
-/// `PROC_PIDVNODEPATHINFO`, Windows's image path and no folder, each read
-/// only to be shown.
+/// How a process is shown: its user-manager unit on Linux, else its executable's name (less ` (deleted)`) and folder.
+/// Read only to show, never compared.
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn shown((pid, start): Process) -> Answer {
     #[cfg(target_os = "linux")]
@@ -475,10 +372,8 @@ fn holding(read: &Read) -> impl Iterator<Item = (u64, Process)> + Clone + '_ {
     (read.sockets.iter()).flat_map(|s| s.holders.iter().map(|h| (s.id, *h)))
 }
 
-/// A boot by its id, a UUID as text, read as its first 64 bits: Linux's
-/// `/proc/sys/kernel/random/boot_id`, a Mac's `kern.bootsessionuuid`, each
-/// made once for a boot. Not a Mac's `kern.boottime`, which moves when the
-/// wall clock is stepped (osfmk/kern/clock.c `clock_set_calendar_microtime`).
+/// A boot by its UUID's first 64 bits (Linux `boot_id`, a Mac's `kern.bootsessionuuid`); not `kern.boottime`, which
+/// moves when the wall clock is stepped.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn boot(id: &str) -> Option<u64> {
     let hex = id.trim().replace('-', "");
@@ -493,10 +388,8 @@ fn folder(path: &std::path::Path) -> String {
     under.map_or(path.display().to_string(), |p| format!("~/{}", p.display()))
 }
 
-/// sock_diag (`NETLINK_SOCK_DIAG`): the sockets of a protocol on a port,
-/// asked of the kernel in one dump each for IPv4 and IPv6, and its answer
-/// read in safe Rust (`linux/inet_diag.h`, `linux/netlink.h`). Compiled
-/// where it is asked, and for the tests that read a captured answer.
+/// sock_diag (`NETLINK_SOCK_DIAG`): a protocol's sockets on a port, one dump each for IPv4 and IPv6, read in safe Rust
+/// (`linux/inet_diag.h`).
 #[cfg(any(target_os = "linux", test))]
 mod diag {
     use super::*;
@@ -512,15 +405,13 @@ mod diag {
         pub inode: u64,
         pub cookie: u64,
         pub cgroup: Option<u64>,
-        /// An IPv6 socket that takes IPv6 alone, as said of one listening or
-        /// not connected (inet_diag.c:122-124, v6.18); one not said of, a
-        /// TCP one bound and not listening, is taken to take IPv4's too.
+        /// An IPv6 socket that takes IPv6 alone, as reported for one listening or unconnected (inet_diag.c:122-124,
+        /// v6.18); unreported is taken as dual.
         pub v6only: bool,
     }
 
-    /// TCP's states asked by bit (include/net/tcp_states.h): `TCP_LISTEN`
-    /// (10), `TCP_BOUND_INACTIVE` (13), `TCP_ESTABLISHED` (1), `TCP_SYN_RECV`
-    /// (3), which asks requests too (tcp_diag.c `tcp_diag_dump`).
+    /// TCP states asked by bit (include/net/tcp_states.h); `TCP_SYN_RECV` also asks requests (tcp_diag.c
+    /// `tcp_diag_dump`).
     #[cfg(target_os = "linux")]
     pub(super) const LISTEN: u32 = 1 << 10;
     #[cfg(target_os = "linux")]
@@ -554,13 +445,8 @@ mod diag {
         Ok(found)
     }
 
-    /// The dump asked: a netlink head of 84 bytes, `SOCK_DIAG_BY_FAMILY`
-    /// (20) with `NLM_F_REQUEST | NLM_F_DUMP`; an `inet_diag_req_v2` of
-    /// `family` and `raw`'s protocol in `states`; and its filter
-    /// (`INET_DIAG_REQ_BYTECODE`), the local port equal to `port`
-    /// (`INET_DIAG_BC_S_EQ`, 11): two `inet_diag_bc_op`s, the second's last
-    /// field the port, going on 8 bytes, its end, when it holds, and 12,
-    /// past its end, which refuses the socket, when it doesn't.
+    /// The dump request: netlink head, `inet_diag_req_v2`, and a bytecode filter on local port `port`
+    /// (`INET_DIAG_BC_S_EQ`); jumping 12 refuses a socket.
     pub(super) fn request(family: u8, raw: Raw, states: u32, port: u16) -> Vec<u8> {
         let mut asked = [0; 84];
         let mut put = |at: usize, bytes: &[u8]| asked[at..at + bytes.len()].copy_from_slice(bytes);
@@ -575,9 +461,8 @@ mod diag {
         asked.to_vec()
     }
 
-    /// Each socket in `answer`, one receive's messages, put in `found`;
-    /// whether the dump is done (`NLMSG_DONE`); why not, for an error
-    /// (`NLMSG_ERROR`, or `NLMSG_DONE` with one) or a message not read.
+    /// Puts each socket in `answer`, one receive's messages, into `found`; whether the dump is done (`NLMSG_DONE`); or
+    /// why not, an error or unread message.
     pub(super) fn read(answer: &[u8], found: &mut Vec<Diag>) -> Result<bool, &'static str> {
         let unread = "this computer's list of sockets can't be read";
         let mut at = 0;
@@ -600,11 +485,8 @@ mod diag {
         Ok(false)
     }
 
-    /// An `inet_diag_msg`: its family and state, then its ports and
-    /// addresses (each 16 bytes, an IPv4 one in the first 4), its cookie (two
-    /// words, low first), its uid and inode; then its attributes,
-    /// `INET_DIAG_SKV6ONLY` (11) whether it takes IPv6 alone, and
-    /// `INET_DIAG_CGROUP_ID` (21) the cgroup it was made in.
+    /// An `inet_diag_msg`: family, state, ports, addresses (IPv4 in the first 4 of 16), cookie (low word first), uid,
+    /// inode; then v6only and cgroup attrs.
     pub(super) fn socket(m: &[u8]) -> Option<Diag> {
         let port = |at: usize| Some(u16::from_be_bytes(m.get(at..at + 2)?.try_into().ok()?));
         let ip = |at: usize| match m.first()? {
@@ -665,11 +547,8 @@ pub fn mine() -> Result<u32, &'static str> {
     uid.ok_or("this process's own account can't be read")
 }
 
-/// A Mac's share port: this account's `raw` sockets on it by their
-/// generation counts in this boot, each with the processes holding it, and
-/// for a TCP connection the process holding its server end that every other
-/// holding it descends from, and its parents ([`mac::scan`], [`mac::up`],
-/// [`one_program`]); a UDP port as [`datagrams`] reads it.
+/// A Mac's share port: this account's `raw` sockets by generation count, with holders, and for TCP the server end's
+/// root holder ([`one_program`]).
 #[cfg(target_os = "macos")]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let me = mine().map_err(Unread::Failed)?;
@@ -711,19 +590,8 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     }
 }
 
-/// Of the processes holding the door's connection, each read with its
-/// parents, holder first (`holders`), the one every other descends from,
-/// with its parents: what took the connection, as a lone holder is. A Mac
-/// has no `accept4`, so a connection is accepted and then made
-/// close-on-exec (mio 1.2.0 `src/sys/unix/tcp.rs:108-116`), and a program
-/// that starts another between the two, from any thread, hands it the
-/// connection for its life; a server that forks a handler holds it beside
-/// the handler until it closes its own. Each second holder is the
-/// program's own, as a process it started that takes a connection alone is
-/// ([`binding::check`] reads the taker's parents), and every holder
-/// descends from the one given, so each would be carried alone. None when
-/// none was read, one's parents can't be read, or none is an ancestor of
-/// every other: a process not of the program, handed it, is never carried.
+/// Of the door connection's holders, the one all others descend from; none if unread or none such. A Mac lacks
+/// `accept4`, so children may inherit it.
 #[cfg(any(target_os = "macos", test))]
 fn one_program<P: PartialEq>(holders: &[Vec<P>]) -> Option<&Vec<P>> {
     let under = |first| holders.iter().all(|h| h.contains(first));
@@ -739,12 +607,8 @@ fn scanned(me: u32, raw: Raw, port: u16, end: Option<Ends>) -> Result<mac::Scan,
     })
 }
 
-/// A Mac's UDP port, as ntstat lists this account's sockets
-/// ([`record::stats`]): each on it, held by the process that last used it
-/// while the process at that pid is still that one ([`last_user`]), else by
-/// none, so a check holds unjudged. ntstat gives a socket on every IPv6
-/// address as IPv6's, whether it takes IPv4's too or not (ntstat.c:2835-2840,
-/// xnu main f6217f89), so a check takes each as dual, judged for 127.0.0.1.
+/// A Mac's UDP port per ntstat ([`record::stats`]): each held by its last user if still that process ([`last_user`]);
+/// IPv6-any taken as dual (ntstat.c).
 #[cfg(target_os = "macos")]
 fn datagrams(me: u32, port: u16) -> Result<Read, Unread> {
     let pid = std::process::id();
@@ -777,25 +641,16 @@ fn datagrams(me: u32, port: u16) -> Result<Read, Unread> {
     })
 }
 
-/// The process that last used `stat`'s socket, by its pid and start, when
-/// the process at that pid `now` (parent, start, unique id) is the same one:
-/// a pid is used again, a unique id isn't while this computer runs.
+/// The process that last used `stat`'s socket, if the process at that pid `now` is the same one: pids are reused,
+/// unique ids aren't within a boot.
 #[cfg(any(target_os = "macos", test))]
 fn last_user(stat: &record::Stat, now: Option<(u32, u64, u64)>) -> Option<Process> {
     now.filter(|(_, _, unique)| *unique == stat.upid)
         .map(|(_, start, _)| (stat.pid, start))
 }
 
-/// A Mac's share port to approve: [`sockets`], with each holder's parents
-/// up to the first and what it is shown as. Only this account's sockets
-/// are listed, so a TCP port that answers with none listed is another
-/// account's ([`Read::unlisted`]). A UDP socket on every IPv6 address is
-/// dual only where libproc reads a dual one on the port held by a process
-/// holding it, so 127.0.0.1 is chosen only where an approved socket takes
-/// IPv4's. `in_pcbbind` lets another uid bind beside a socket its lookup
-/// finds where both are on every address and the one found has
-/// `SO_REUSEPORT` (in_pcb.c:1016-1031, xnu main), so such a UDP socket is
-/// said at approval ([`Answering::beside`]).
+/// A Mac's share port to approve: only this account's sockets list, so a TCP port answering with none is another's.
+/// Reuseport UDP is said at approval.
 #[cfg(target_os = "macos")]
 #[expect(clippy::disallowed_methods, reason = "dial: unwritten probe")]
 fn held(raw: Raw, port: u16) -> Result<Held, Unread> {
@@ -853,9 +708,8 @@ pub(crate) fn listening() -> Result<std::collections::BTreeSet<u16>, &'static st
     Ok(rows.map(|r| r.local.port()).collect())
 }
 
-/// Process `pid` by its id and creation time, when its token's account is
-/// this process's own. Another account's process Windows opens to none but
-/// it (error 5): no proof either way, so it is none.
+/// Process `pid` by id and creation time if its token's account is this process's; Windows opens another account's
+/// process to none (error 5), so none.
 #[cfg(windows)]
 fn ours(pid: u32) -> Option<Process> {
     let account = |pid| sys::kernel(sys::Ask::Account(pid));
@@ -868,9 +722,8 @@ fn ours(pid: u32) -> Option<Process> {
     ours
 }
 
-/// Process `pid` and its parents, each by its id and creation time, while
-/// each is this account's and began before the one it made: Toolhelp names
-/// the pid that made a process, whoever holds that pid now.
+/// Process `pid` and its parents, while each is this account's and began before its child: Toolhelp names the maker's
+/// pid, whoever holds that pid now.
 #[cfg(windows)]
 fn up(pid: u32) -> Vec<Process> {
     let parents = sys::kernel(sys::Ask::Parents)
@@ -883,9 +736,8 @@ fn up(pid: u32) -> Vec<Process> {
     std::iter::successors(ours(pid), next).take(64).collect()
 }
 
-/// The end at `at`, connected to `to`, as IP Helper lists it, looked for
-/// again until [`ACCEPT_WITHIN`] has passed: this account's when its pid's
-/// process is ([`ours`]), else [`Owner::NotMine`].
+/// The end at `at` connected to `to`, per IP Helper, retried until [`ACCEPT_WITHIN`]: this account's when its pid's
+/// process is ([`ours`]), else not mine.
 #[cfg(windows)]
 fn read(at: SocketAddr, to: SocketAddr) -> Result<Owner, &'static str> {
     let me = mine()?;
@@ -906,16 +758,8 @@ pub fn mine() -> Result<u32, &'static str> {
         .ok_or("this process's own account can't be read")
 }
 
-/// Windows's share port: each `raw` socket on it, a TCP one listening,
-/// held by its pid's process where that is this account's ([`ours`]), else
-/// by none; and for the door's connection, the process holding its server
-/// end, then its parents ([`up`]), as a Mac's. Ids name a socket in this
-/// read alone. A TCP socket on every IPv6 address is taken as dual, so it
-/// is judged for 127.0.0.1 too, and its dial says if it isn't. A UDP one is
-/// each row as it is: a dual one is listed in IPv4's table too, at 0.0.0.0,
-/// and an IPv6-only one in IPv6's alone (run 46498345419), which `share`
-/// refuses, said, as a datagram sent where it isn't heard says nothing
-/// (UdpOnIpv6; operator, 2026-11-30).
+/// Windows's share port: sockets held by this account's pids ([`ours`]); ids last one read. IPv6-any TCP taken as dual;
+/// IPv6-only UDP refused, said.
 #[cfg(windows)]
 fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unread> {
     let listed = rows(raw == Raw::Tcp).map_err(Unread::Failed)?;
@@ -953,9 +797,8 @@ fn sockets(raw: Raw, port: u16, conn: Option<Conn>) -> Result<(Read, Took), Unre
     }
 }
 
-/// Windows's share port to approve: [`sockets`], each holder's parents and
-/// what it is shown as; a socket none of whose holders is this account's is
-/// shown as another account's, never as a program.
+/// Windows's share port to approve: holders' parents and how each is shown; a socket with no holder of this account's
+/// is shown as another account's.
 #[cfg(windows)]
 fn held(raw: Raw, port: u16) -> Result<Held, Unread> {
     let (read, _) = sockets(raw, port, None)?;
@@ -994,24 +837,14 @@ pub fn mine() -> Result<u32, &'static str> {
     Err("this system's accounts can't be read")
 }
 
-/// What a `socket_fdinfo`, a `proc_bsdinfo` and a `proc_vnodepathinfo`
-/// hold, as svrngs reads them, their lengths and offsets those of the
-/// captures in `fixtures/`: compiled where they are read, and for the tests.
+/// Layouts of `socket_fdinfo`, `proc_bsdinfo` and `proc_vnodepathinfo` as svrngs reads them; lengths and offsets those
+/// of the `fixtures/` captures.
 #[cfg(any(target_os = "macos", test))]
 mod record {
     use super::*;
 
-    /// A `socket_fdinfo`'s length; its `soi_protocol`; its `soi_kind`; its
-    /// `in_sockinfo`'s foreign and local ports, its `insi_gencnt`, IPv4/IPv6
-    /// flag, and foreign and local addresses, an IPv4 one in the last 4 bytes
-    /// of its 16. `insi_gencnt` is the generation count XNU's `in_pcballoc`
-    /// gives the socket's protocol control block as it is made, from its
-    /// protocol's count (`ipi_gencnt`): one socket's for its life, every
-    /// process holding it reading the same, and another for a socket made
-    /// after it, even by the same process on the same port. On this Mac
-    /// (2026-11-20), a listener read the same bound, listening, after an
-    /// accept and in a forked child, and Podman's gvproxy, one process, held
-    /// a new one on its port for each new container.
+    /// `socket_fdinfo` offsets. `insi_gencnt` is set as a socket is made (XNU `in_pcballoc`): the same for its life in
+    /// every holder, new for each socket.
     pub(super) const SOCKET_LEN: usize = 792;
     const GENCNT: usize = 272;
     const PROTOCOL: usize = 180;
@@ -1033,13 +866,8 @@ mod record {
     pub(super) const VNODE_LEN: usize = 2352;
     const CWD: usize = 152;
 
-    /// An internet socket's protocol, its generation count, its local and foreign
-    /// address, and whether it is dual: TCP's (`SOCKINFO_TCP`) or UDP's
-    /// (`SOCKINFO_IN`, protocol 17); `None` for another socket, or one of
-    /// neither family. Its `insi_vflag` (socket_info.c:140) is `INP_IPV4`,
-    /// `INP_IPV6`, or both for an IPv6 socket that takes IPv4's too, on every
-    /// address or not yet bound (udp6_usrreq.c:836-838, :868-878,
-    /// tcp_usrreq.c:334-338, xnu main f6217f89), which is read as IPv6's.
+    /// An inet socket's protocol, generation count, ends and whether dual; `None` otherwise. Both `insi_vflag` bits
+    /// mean an IPv6 socket taking IPv4 too.
     pub(super) fn socket(socket: &[u8]) -> Option<(Raw, u64, Ends, bool)> {
         let port = |at: usize| Some(u16::from_be_bytes(socket.get(at..at + 2)?.try_into().ok()?));
         let ip = |at: usize, v4: bool| -> Option<IpAddr> {
@@ -1073,9 +901,8 @@ mod record {
     }
     const OPTIONS: usize = 188;
 
-    /// A `proc_bsdinfowithuniqid`'s uid, then the process's parent, its
-    /// start (its `pbi_start_tvsec` and `pbi_start_tvusec` as microseconds)
-    /// and its unique id: none for a record of another length.
+    /// A `proc_bsdinfowithuniqid`'s uid, then the parent, start (in microseconds) and unique id; none for a record of
+    /// another length.
     pub(super) fn bsd(bsd: &[u8]) -> Option<(u32, (u32, u64, u64))> {
         let bsd = Some(bsd).filter(|b| b.len() == BSD_LEN)?;
         let (secs, us) = (long(bsd, START)?, long(bsd, START + 8)?);
@@ -1128,9 +955,8 @@ mod record {
         pub uid: u32,
     }
 
-    /// The two asks of a read, each with its context: `ADD_ALL_SRCS` (1002)
-    /// of `UDP_KERNEL` (4), `SUPPRESS_SRC_ADDED` its filter, then
-    /// `GET_SRC_DESC` (1005) of every source (ntstat.h:977-982, :1020-1044).
+    /// The read's two asks with context: `ADD_ALL_SRCS` (1002) of `UDP_KERNEL` (4), filtered, then `GET_SRC_DESC`
+    /// (1005) of every source (ntstat.h:977-982).
     #[cfg(target_os = "macos")]
     pub(super) fn stats_asks() -> [(u64, Vec<u8>); 2] {
         let head = |ctx: u64, kind: u32, len: u16| {
@@ -1187,16 +1013,8 @@ mod record {
             .any(|(ctx, kind, _)| ctx == context && kind <= 1)
     }
 
-    /// Each UDP socket `answer` lists, what [`super::mac::Ask::Stats`]
-    /// read: the room it was given, then each record, its length first. Or
-    /// why it can't be told, so the share holds:
-    /// - a message past its record's end, an error answered, or no end;
-    /// - a descriptor of another length than 280, or of another provider;
-    /// - more read than ¾ of the room less 4 KiB, past which the kernel may
-    ///   drop a part of the answer and still end it (kern_control.c:925-940);
-    /// - none that is `me`'s canary, by its pid, uid and unique id, unbound
-    ///   on IPv4 (its address `16, 2, 0, 0`), so a field read from the wrong
-    ///   place reads as no canary.
+    /// Each UDP socket `answer` lists; or why it can't be told, so the share holds: a bad record, over ¾ of the room
+    /// (kern_control.c:925-940), or no canary.
     pub(super) fn stats(answer: &[u8], me: (u32, u32, u64)) -> Result<Vec<Stat>, &'static str> {
         let unread = "this Mac's list of UDP sockets can't be read";
         let room = word(answer, 0).ok_or(unread)? as usize;
@@ -1277,38 +1095,8 @@ mod mac {
         pub took: BTreeSet<i32>,
     }
 
-    /// The `raw` sockets of `me`'s processes on `port`, TCP's connected to
-    /// none and UDP's any; and, for `end`, the TCP end at its first address
-    /// connected to its second, the process holding it, looked for until
-    /// [`ACCEPT_WITHIN`] has passed, since a connection is in no process's
-    /// files until it is accepted. The processes read are `me`'s that this
-    /// account can read. libproc lists a process by its effective uid, and
-    /// refuses EPERM to read one whose effective uid isn't the caller's (xnu
-    /// main, bsd/kern/proc_info.c: `proc_listpids`'s `PROC_UID_ONLY`,
-    /// `proc_security_policy`). So one listed as `me`'s that runs a setuid
-    /// program before it is read is root's by then, and refused. Seen
-    /// 2026-12-04 on this Mac: `/bin/ps`, setuid root, run over and over
-    /// beside a scan, was listed and then refused `PROC_PIDLISTFDS` and
-    /// `PROC_PIDTBSDINFO` in 66 of 2,849 scans; a running `top -l 0` reads as
-    /// effective uid 0, real uid 502 (`ps -o uid,ruid,svuid`), is never
-    /// listed, and is refused `PROC_PIDLISTFDS` all its life. Such a process
-    /// is passed over, as one that exited or a file it closed while asked
-    /// is; any other failure of libproc is an error.
-    ///
-    /// Passing it over leaves a share judged as before:
-    /// - A Mac's TCP read finds sockets only through processes' files, so
-    ///   another account's sockets on the port are unseen already, and an
-    ///   unreadable process is the same to it.
-    /// - A setuid program is a system binary (`ps`, `top`, `sudo`, `login`):
-    ///   this account can't make one listen on its share's port, short of
-    ///   root, and a socket one inherits is judged by the readable processes
-    ///   holding it too.
-    /// - A connection such a process accepted is in no readable process's
-    ///   files, so `took` holds none for it, and the door's connection is
-    ///   refused as one no program of this account takes ([`super::port`]).
-    /// - A port only it answers on reads as no socket of this account's while
-    ///   something answers, and its approval is refused as not this account's
-    ///   (`Read::unlisted`, `binding::Refused::NotYours`).
+    /// `me`'s `raw` sockets on `port`, and for `end` its TCP holder, retried until accepted. A process refused EPERM
+    /// (now setuid) is passed over.
     pub(super) fn scan(
         me: u32,
         raw: Raw,
@@ -1324,12 +1112,8 @@ mod mac {
 
     /// [`scan`]'s one look.
     fn once(me: u32, raw: Raw, port: Option<u16>, end: Option<Ends>) -> std::io::Result<Scan> {
-        // Passed over since it was listed: ESRCH, the process exited; EBADF,
-        // the file was closed; ENOTSOCK, the file was closed and its number
-        // reused for one that isn't a socket (seen 2026-11-18, the night
-        // scene's Jellyfin, while it streamed); EPERM, it runs a setuid
-        // program now, so this account can't read it ([`scan`]). Each
-        // failure is traced with what was asked of which process.
+        // Passed over since listed: ESRCH (exited), EBADF (closed), ENOTSOCK (fd reused, seen 2026-11-18), EPERM (now
+        // setuid, see [`scan`]). Each traced.
         let passed = |ask: Ask, e: &std::io::Error| {
             let over = matches!(e.raw_os_error(), Some(1 | 3 | 9 | 38));
             tracing::debug!(target: "uid", ?ask, error = %e, passed = over, "uid: libproc failed for one of this account's processes: passed over where it exited, closed the file or runs a setuid program now (ESRCH, EBADF, ENOTSOCK, EPERM), else the scan fails");
@@ -1377,9 +1161,8 @@ mod mac {
         Ok(scan)
     }
 
-    /// Process `pid`, then its parent and theirs, each by its id with its
-    /// start and parent, as read now: at most 64, past any process tree, so
-    /// parents read while they change end there.
+    /// Process `pid` and its ancestors, each with start and parent, read now: at most 64, past any process tree, so a
+    /// chain changing while read ends there.
     pub(super) fn up(pid: u32) -> Vec<(u32, u64, u32)> {
         let read = |pid: u32| bsd(pid as i32).map(|(parent, start, _)| (pid, start, parent));
         let next = |&(pid, _, parent): &(u32, u64, u32)| read(parent).filter(|_| parent != pid);
@@ -1399,10 +1182,8 @@ mod mac {
     }
 }
 
-/// What Windows answers ([`sys::kernel`]), read in safe Rust: IP Helper's
-/// tables, a SID's RID and Toolhelp's parents (`iprtrmib.h`, `tcpmib.h`,
-/// `udpmib.h`, `winnt.h`). Compiled where it is asked, and for the tests
-/// that read a captured answer.
+/// What Windows answers ([`sys::kernel`]), read in safe Rust: IP Helper's tables, a SID's RID, Toolhelp's parents.
+/// Compiled where asked, and for tests.
 #[cfg(any(windows, test))]
 mod win {
     use super::*;
@@ -1420,9 +1201,8 @@ mod win {
     /// `MIB_TCP_STATE_LISTEN`.
     pub(crate) const LISTEN: u32 = 2;
 
-    /// The rows of a `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID`: a count, then rows
-    /// of 24, 56, 12 or 28 bytes, each field a DWORD but IPv6's addresses,
-    /// ports and IPv4's addresses in network order.
+    /// Rows of a `MIB_{TCP,UDP}{,6}TABLE_OWNER_PID`: a count, then rows of 24, 56, 12 or 28 bytes; DWORDs, but
+    /// addresses and ports in network order.
     pub(crate) fn rows(table: &[u8], tcp: bool, v6: bool) -> Result<Vec<Row>, &'static str> {
         let len = match (tcp, v6) {
             (true, false) => 24,
@@ -1488,9 +1268,8 @@ mod win {
     }
 }
 
-/// What svrngs asks the system's kernel, and its one call to it each
-/// ([`kernel`]): a Mac's libproc and ntstat, Windows's IP Helper, process
-/// and token calls and Toolhelp.
+/// What svrngs asks the kernel, one call each ([`kernel`]): a Mac's libproc and ntstat; Windows's IP Helper, process
+/// and token calls, and Toolhelp.
 #[cfg(any(target_os = "macos", windows))]
 mod sys {
     #[cfg(target_os = "macos")]
@@ -1536,16 +1315,13 @@ mod sys {
         /// A process's `proc_vnodepathinfo`, its folder's path:
         /// `PROC_PIDVNODEPATHINFO`.
         Cwd(i32),
-        /// This account's UDP sockets as ntstat lists them, with a canary of
-        /// this process's own made for the read ([`record::stats`]): a new
-        /// client of `com.apple.network.statistics`, `ADD_ALL_SRCS` then
-        /// `GET_SRC_DESC`, each read to its end, then closed.
+        /// This account's UDP sockets per ntstat, with a canary of this process's own ([`record::stats`]): a fresh
+        /// client each read, read to the end, closed.
         Stats,
     }
 
-    /// `PROC_UID_ONLY`, `PROC_PIDT_BSDINFOWITHUNIQID`, `PROC_PIDFDSOCKETINFO`
-    /// and `PROC_PIDVNODEPATHINFO`, which `libc` lacks (`libproc.h`,
-    /// `sys/proc_info.h`, `sys/proc_info_private.h`).
+    /// `PROC_UID_ONLY`, `PROC_PIDT_BSDINFOWITHUNIQID`, `PROC_PIDFDSOCKETINFO` and `PROC_PIDVNODEPATHINFO`, which `libc`
+    /// lacks (`sys/proc_info.h`).
     #[cfg(target_os = "macos")]
     const PROC_UID_ONLY: u32 = 4;
     #[cfg(target_os = "macos")]
@@ -1560,9 +1336,8 @@ mod sys {
     #[cfg(target_os = "macos")]
     const PATH_LEN: usize = 4096;
 
-    /// `ask`'s answer, the bytes the kernel wrote. The one `unsafe` in svrngs:
-    /// every product crate denies `unsafe_code`, and `scripts/lean_check.py`
-    /// refuses an exemption anywhere but here.
+    /// `ask`'s answer, the bytes the kernel wrote. The one `unsafe` in svrngs: product crates deny `unsafe_code`;
+    /// `scripts/lean_check.py` allows only this.
     #[allow(unsafe_code)]
     pub(super) fn kernel(ask: Ask) -> std::io::Result<Vec<u8>> {
         #[cfg(windows)]
@@ -1725,11 +1500,8 @@ mod sys {
             let none: *mut c_void = std::ptr::null_mut();
             let len = |b: &Vec<u8>| c_int::try_from(b.len()).unwrap_or(c_int::MAX);
             let sized = |n: c_int| vec![0u8; usize::try_from(n).unwrap_or(0) + SLACK];
-            // libproc answers 0 for a failure, setting errno, and for a list
-            // with nothing in it, leaving errno as it was: a process with no
-            // open files answers 0 with errno 0 (seen 2026-11-18, `sleep` with
-            // its three closed). So errno is cleared before each answer read.
-            // SAFETY: `__error` is this thread's own errno, always valid.
+            // libproc answers 0 for failure (errno set) and for an empty list (errno kept), so errno is cleared first.
+            // SAFETY: `__error` is this thread's errno.
             let clear = || unsafe { *libc::__error() = 0 };
             let mut buf;
             let wrote = match ask {

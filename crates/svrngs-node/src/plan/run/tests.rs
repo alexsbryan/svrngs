@@ -8,11 +8,8 @@ fn said(state: &str, wanted: &str) -> job::Said {
     pairs.map(|(k, v)| (k.to_string(), v.to_string())).into()
 }
 
-/// **A unit enabled or generated, wanted at sign-in, runs again then;
-/// any other is unknown**: a Quadlet unit, `generated`, with
-/// `WantedBy=default.target`, returns at sign-in as an enabled unit
-/// does, so a lend of a program svrngs keeps is kept through its
-/// restarts (G-CRASH-01, SH-12).
+/// A unit enabled or generated, wanted at sign-in, runs again then; any other is unknown, so a kept program's lend
+/// survives restarts (G-CRASH-01, SH-12).
 #[test]
 fn a_unit_enabled_or_generated_and_wanted_at_sign_in_returns_then() {
     for state in ["enabled", "generated"] {

@@ -73,9 +73,8 @@ fn a_get_that_ends_hands_on_its_turn_and_one_that_waited_is_forgotten() {
     assert!(s.sent.is_empty());
 }
 
-/// A program with the token passes no budget, so its entries can overdraw
-/// one; the app's next write waits one refill, not one for each of them.
-/// The rest of the refill is held at the route, tests/carried.rs.
+/// A token holder's entries can overdraw the budget; the app's next write waits one refill, not one each. The rest is
+/// held at tests/carried.rs.
 #[test]
 fn an_overdrawn_write_budget_waits_one_refill_and_no_more() {
     use super::carried::wait_after;
@@ -98,10 +97,8 @@ fn an_overdrawn_write_budget_waits_one_refill_and_no_more() {
     );
 }
 
-/// Run is told every directory this computer syncs, each group's, the one
-/// list `both_ways` keeps (synced.rs `syncing_in`); none where none was
-/// ever kept; and a list that can't be read refuses, so nothing is kept
-/// past it. Planted, watched failing: one group's directories alone.
+/// Run is told every synced directory, each group's (synced.rs `syncing_in`); an unreadable list refuses. Planted: one
+/// group's directories alone.
 #[test]
 fn run_is_told_every_synced_directory_or_refuses() {
     let data = tempfile::tempdir().unwrap();
@@ -129,14 +126,8 @@ fn run_is_told_every_synced_directory_or_refuses() {
     );
 }
 
-/// **An app says its own name and one line, as plain text, in bounds** (a
-/// group's page): its `<title>` and its `<meta name="description">`, in any
-/// case, quoted either way or not, after a `<meta>` of another name, the
-/// entities a page writes in words decoded and its spaces made one; none
-/// past 32 and 90 characters, holding a `<` or a direction override, or
-/// where the page says none. The shelf says each of its apps by the same
-/// reading of the page it brings. Planted, each watched failing: the first
-/// `<meta>` read as the line; no bound on its length.
+/// An app says its name and a line from `<title>` and `<meta name="description">`, plain text in bounds. Planted: first
+/// `<meta>` read; no length bound.
 #[test]
 fn an_app_says_its_own_name_and_line_as_plain_text_in_bounds() {
     use super::carried::{own, shelf};

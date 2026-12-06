@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Where this computer meets its groups, in tiers (relay fallbacks; svrn-docs
-//! `rings/current/GROUP_RELAYS.md` §7, the operator's "Tiers", 2026-11-02,
-//! corrected by the relay-fallback charter: a browser may reach this
-//! computer only through a relay a page may take; n0-emergency: n0's
-//! public relays are the third tier, behind ours, held only while neither
-//! ours nor a group's own answers, RELAY_COMMONS 1; self-host: a group's
-//! own HTTPS relay comes before the build's, a plain-HTTP own relay stays
-//! behind it): a group's own HTTPS relays alone while they answer, the
-//! build's fallback alone while they do not (or a group names none), the
-//! groups' own relays alone when the build's does not answer, n0's alone
-//! while neither the build's nor a group's own answers (the audit,
-//! RELAY_COMMONS 2: "below ours and below a group's own"), one endpoint,
-//! so one home, serving every group; the build's whatever answers only
-//! when no group names one. svrngs-core's `Meeting::decide` is the one decision;
-//! [`Host::decide`] is the one place it changes the endpoint's relays
-//! (iroh-1.0.2 `Endpoint::insert_relay`, `remove_relay`, endpoint.rs:982,
-//! :996).
-//!
-//! Why svrngs asks the fallback itself ([`Host::check`]): iroh's report
-//! stops probing once a relay answers (iroh-1.0.2 `net_report/probes.rs`),
-//! so a relay that went quiet and came back is never noticed by iroh alone;
-//! and the tier must follow the answer, not iroh's own latency choice,
-//! since the link's routes are drawn from it.
+//! Where this computer meets its groups, in relay tiers (GROUP_RELAYS.md §7; RELAY_COMMONS 1, 2): a group's own HTTPS,
+//! the build's, then n0's.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -32,62 +11,44 @@ use svrngs_core::relay::{Answer, Meeting, Tier, Url};
 use crate::iroh::RelayUrl;
 use crate::node::Host;
 
-/// How often svrngs asks the build's fallback whether it answers: half
-/// iroh's own re-check, every 20 to 26 s (iroh-1.0.2 socket.rs:2004-2018),
-/// so a tier is decided before iroh's next report, and a move either way
-/// waits at most one ask and that report. One connection per relay each
-/// time, on the network the fallback's.
+/// How often svrngs asks the build's fallback: half iroh's 20-26 s re-check (iroh-1.0.2 socket.rs:2004), so a tier is
+/// decided before iroh's next report.
 pub const ASKED_EVERY: Duration = Duration::from_secs(10);
 
-/// How long one relay has to answer: iroh's own probe timeout,
-/// `PROBES_TIMEOUT` (iroh-1.0.2 net_report/defaults.rs:23), so a relay
-/// svrngs calls silent is one iroh's report would too.
+/// One relay's time to answer: iroh's `PROBES_TIMEOUT` (iroh-1.0.2 net_report/defaults.rs:23), so a relay svrngs calls
+/// silent iroh would too.
 pub const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
-/// How long this endpoint has, at each ask, to be registered at the
-/// build's fallback it holds: iroh's own report timeout,
-/// `NET_REPORT_TIMEOUT` (iroh-1.0.2 lib.rs:292, net_report/defaults.rs:14),
-/// which iroh advises waiting `online` for (endpoint.rs:1316-1319).
+/// Time to be registered at the build's fallback per ask: iroh's `NET_REPORT_TIMEOUT` (iroh-1.0.2 lib.rs:292), which
+/// iroh advises waiting `online` for.
 pub const REGISTERED_WITHIN: Duration = Duration::from_secs(iroh::NET_REPORT_TIMEOUT);
 
-/// How many asks in a row find this endpoint unregistered at the build's
-/// tier before it is left, once reached: a loss shorter than two asks and
-/// their waits, 25 s, is kept, longer than iroh's cap on its wait to dial a
-/// relay again, 16 s (iroh-1.0.2 socket/transports/relay/actor.rs:353),
-/// though its jitter may double one wait (backon-1.6.0
-/// backoff/exponential.rs:233). One home, read by the tests (review F2).
+/// Unregistered asks in a row before the build's tier is left: a loss under 25 s is kept, past iroh's 16 s relay redial
+/// cap (actor.rs:353). Review F2.
 pub const LEFT_AFTER: u32 = 3;
 
-/// The most asks a move to the build's tier is held off for after one that
-/// never registered there: 30, five minutes of [`ASKED_EVERY`]. The hold
-/// doubles, 1, 2, 4 and on to this, from each such move, and ends at the
-/// first registration, so a relay that answers the ask and registers no
-/// one, as a captive portal does, is not gone back to every 20 s (review
-/// F1's residual: at its own relay 18 s of 60).
+/// Most asks a move to the build's tier is held off after one never registered (5 min); it doubles and resets on
+/// registering, so a captive portal waits.
 pub const HELD_AT_MOST: u32 = 30;
 
-/// Why this computer meets a group the backup way, as the home page says
-/// it (relay fallbacks; n0-emergency; self-host): a closed set, one per
-/// state the page has words for.
+/// Why this computer meets a group the backup way, as the home page says it: a closed set, one per state the page has
+/// words for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Away {
-    /// The group names an HTTPS relay of its own and it is not answering,
-    /// so the build's fallback is the way in for now, and this computer
-    /// goes back to the group's own as soon as it answers (self-host).
+    /// The group's own HTTPS relay is not answering, so the build's fallback is the way in until it answers again
+    /// (self-host).
     Unanswered,
-    /// The group names no relay a phone may take — a plain-HTTP one stays
-    /// behind the build's, since a page cannot use it (self-host) — so the
-    /// build's is the way in while it answers.
+    /// The group names no relay a phone may take (a page cannot use plain HTTP; self-host), so the build's is the way
+    /// in while it answers.
     Fallback,
     /// Neither the build's nor a group's own answers: n0's public relays,
     /// the emergency behind ours.
     Emergency,
 }
 
-/// What this computer's endpoint holds now, and from what: where its
-/// groups meet, as last read from their records ([`Host::refresh`]), the
-/// tier, the relays, which of ours answered at the last ask, and the relays a `new` or `join` asked for before its group is kept.
+/// What this endpoint holds: where its groups meet ([`Host::refresh`]), the tier, relays, which of ours answered, and
+/// relays `new` or `join` asked for.
 #[derive(Debug, Clone)]
 pub(crate) struct Held {
     meeting: Meeting,
@@ -118,10 +79,8 @@ impl Held {
 }
 
 impl Host {
-    /// Where every group held meets read again from their records, joined
-    /// with the relays a `new` or `join` asked for: what the one decision
-    /// decides over until the next read. Read at each round's start and as
-    /// a group is kept, never on an ask, which reads nothing.
+    /// Rereads where every held group meets, joined with relays `new` or `join` asked for. Read at a round's start and
+    /// as a group is kept, never on an ask.
     pub(crate) fn refresh(&self) {
         let groups = self.rail.namespaces().inspect_err(|e| tracing::warn!(target: "tiers", error = %e, "tiers: the groups held cannot be listed, so this computer meets at the relays asked, else the build's"));
         let groups = groups.unwrap_or_default();
@@ -130,9 +89,8 @@ impl Host {
         });
     }
 
-    /// The one decision applied (§7): the endpoint given the relays the
-    /// tier needs and relieved of the rest, given which of ours `answers`
-    /// (the last ask's, when `None`). Each change of tier said.
+    /// The one decision applied (§7): the endpoint given the tier's relays and relieved of the rest, by which of ours
+    /// `answers` (else the last ask's).
     pub(crate) async fn decide(&self, answers: Option<Answer>) {
         let (mut add, mut drop, mut was) = (Vec::new(), Vec::new(), Tier::Own);
         self.held.send_modify(|held| {
@@ -153,9 +111,8 @@ impl Host {
         self.transport.relays(add, drop).await;
     }
 
-    /// The relays `new --relay` or a link joined by asks for, held as a
-    /// group's own before the group is kept, and decided at once. Asking
-    /// what a link is for holds none ([`Host::asked`]).
+    /// Relays `new --relay` or a joined link asks for, held as a group's own before the group is kept. Asking what a
+    /// link is for holds none.
     pub async fn meet_at(&self, own: &[Url]) {
         self.held
             .send_modify(|held| held.asked.extend(own.iter().cloned()));
@@ -163,16 +120,8 @@ impl Host {
         self.decide(None).await;
     }
 
-    /// Asks the tier that comes first — the group's own HTTPS relay when a
-    /// group names one, else the build's fallback — whether it answers,
-    /// every [`ASKED_EVERY`], and decides on each answer, until the node
-    /// stops: that tier is the one a browser may reach this computer
-    /// through, so its answer, not the other's, moves the meeting. At it,
-    /// the answer is whether this endpoint is [`Self::registered`] there,
-    /// since a relay may take a connection and register nobody (review F1),
-    /// and one reached is left only after [`LEFT_AFTER`] misses (review
-    /// F2). Not at it, the answer is whether it answers the ask, since the
-    /// endpoint holds it not and a registration there says nothing of it.
+    /// Asks the first tier each [`ASKED_EVERY`]: at it, whether registered (review F1), left after [`LEFT_AFTER`]
+    /// misses (F2); not at it, whether it answers.
     pub(crate) async fn check(self: Arc<Self>) {
         let (mut every, mut misses, mut reached) = (tokio::time::interval(ASKED_EVERY), 0, false);
         let (mut wait, mut held_for) = (0, 0);
@@ -191,9 +140,8 @@ impl Host {
                 tracing::debug!(target: "tiers", misses, wait, left = held_for, "tiers: the tier that comes first not asked — a move there registered nowhere, so moves are held off");
             }
             let ask = !at_first && !holding;
-            // With no first tier, nothing to answer: the tier is the
-            // groups' own whatever, and a group asked for next starts at
-            // the build's until the first ask says otherwise.
+            // With no first tier there is nothing to answer: the groups' own tier stands, and a group asked for next
+            // starts at the build's until an ask says so.
             let answered = first.is_empty()
                 || match at_first {
                     true => self.registered(&first).await,
@@ -208,19 +156,15 @@ impl Host {
             } else if at_first && answered {
                 wait = 0;
             }
-            // Kept only once reached: a tier this computer reached and
-            // lost for a moment is held; one it never reached is left at once,
-            // as is one a person's press left while this ask ran.
+            // Kept only once reached: a reached tier lost for a moment is held; one never reached, or left by a
+            // person's press during this ask, is left at once.
             let pressed = self.held.borrow().tier != tier;
             let kept = !pressed && at_first && !answered && reached && misses < LEFT_AFTER;
             reached = at_first && (answered || kept);
             tracing::debug!(target: "tiers", first = first.len(), ?tier, answered, misses, reached, pressed, kept, wait, "tiers: whether the tier that comes first answers, at it whether this endpoint is registered there; a miss short of LEFT_AFTER in a row keeps one this computer reached");
             let answer = self.second(answered || kept, &meeting).await;
-            // An answer is about the meeting asked. A `new` or `join` that
-            // changed it while the ask ran (5 s at most, REGISTERED_WITHIN)
-            // leaves it about another: decided on, a group's own relay never
-            // asked reads as silent and n0's comes in (the audit:
-            // crates/svrngs/tests/new_relay.rs). The next ask starts afresh.
+            // An answer is about the meeting asked; a `new` or `join` during the ask changes it, so it is not decided
+            // on (crates/svrngs/tests/new_relay.rs).
             if self.held.borrow().meeting != meeting {
                 tracing::debug!(target: "tiers", ?answer, "tiers: the meeting changed while its tiers were asked, so this answer decides nothing and the next ask starts afresh");
                 (misses, reached, wait, held_for) = (0, false, 0, 0);
@@ -230,17 +174,8 @@ impl Host {
         }
     }
 
-    /// The home page's button (KEEP_GOING_AT_HOME 7), for someone who cannot
-    /// wait out [`LEFT_AFTER`]: the tier that comes first — the group's own
-    /// HTTPS relay when a group names one, else the build's fallback —
-    /// asked once now and, when it does not answer, left at once for the
-    /// other, else for n0's, the emergency behind the build's, and said
-    /// home only once this endpoint is [`Self::registered`] at the one it
-    /// left for: "stayed", or "stayed-own" when the own answers, "moved"
-    /// for a move to the own, "moved-public" for a move to the build's,
-    /// "backup" for n0's. What happened, as the page's address says it.
-    /// An answer moves nobody: a blip decides nothing here, and
-    /// [`Self::check`] goes on as it was.
+    /// The home page's button (KEEP_GOING_AT_HOME 7): asks the first tier now and, if silent, leaves at once; says
+    /// stayed, moved or backup once registered.
     pub(crate) async fn check_now(&self) -> &'static str {
         let meeting = self.held.borrow().meeting.clone();
         let (first, _, first_is_own) = tiers(&meeting);
@@ -260,11 +195,8 @@ impl Host {
         }
     }
 
-    /// Which of ours answers when the tier that comes first does not: the
-    /// other of ours — the build's behind an own HTTPS relay, a group's
-    /// plain-HTTP own behind the build's, none for a group naming none —
-    /// asked once, else neither, and n0's comes in (the audit,
-    /// RELAY_COMMONS 2). The first, unasked, when it answered (`first`).
+    /// Which of ours answers when the first tier does not: the other, asked once, else neither, and n0's comes in
+    /// (RELAY_COMMONS 2); `first` if it did.
     async fn second(&self, first: bool, meeting: &Meeting) -> Answer {
         if first {
             return Answer::First;
@@ -279,11 +211,8 @@ impl Host {
         }
     }
 
-    /// Whether this endpoint's home relay is one of `relays` and connected,
-    /// waited for up to [`REGISTERED_WITHIN`]: registered there, its
-    /// handshake done, not merely chosen (iroh-1.0.2
-    /// `Endpoint::home_relay_status`, endpoint.rs:1384, and
-    /// `RelayStatus::is_connected`, :1906, what `Endpoint::online` reads).
+    /// Whether this endpoint's home relay is one of `relays` and connected, its handshake done, within
+    /// [`REGISTERED_WITHIN`] (iroh-1.0.2 endpoint.rs:1384).
     async fn registered(&self, relays: &BTreeSet<Url>) -> bool {
         use n0_future::StreamExt as _;
         let mut homes = self.transport.homes();
@@ -294,9 +223,7 @@ impl Host {
         registered.unwrap_or(false)
     }
 
-    /// Where a group made here with no relay named meets: where this
-    /// computer is met now, else, before it has reached a relay, the own
-    /// relays its endpoint holds, as the first relay configured once was;
+    /// Where a group made here with no relay named meets: where this computer is met now, else its own relays;
     /// `Host::keep_group` leaves the build's out.
     pub fn made_at(&self) -> Vec<Url> {
         let held = self.held.borrow();
@@ -321,13 +248,8 @@ impl Host {
             .map(Into::into)
     }
 
-    /// Why this computer meets `group` the backup way, when it is not the
-    /// group's own: the build's fallback, the group naming relays of its
-    /// own and this computer at the fallback — because the own HTTPS
-    /// relay is not answering, or because the own is plain-HTTP and stays
-    /// behind the build's (self-host) — or n0's, the emergency behind it,
-    /// while neither that nor a group's own answers (relay fallbacks;
-    /// n0-emergency). The home page says so. `None` otherwise.
+    /// Why this computer meets `group` the backup way: at the build's fallback (own relay silent, or plain HTTP) or
+    /// n0's emergency. `None` otherwise.
     pub(crate) fn at_fallback(&self, group: &str) -> Option<Away> {
         let (home, tier) = (self.home(), self.held.borrow().tier);
         let meeting = self.meeting(group);
@@ -346,12 +268,8 @@ impl Host {
         away
     }
 
-    /// Each move of this computer's home said, until the node stops, with
-    /// the groups it meets at their fallback. The record hears of it at the
-    /// next round's start ([`Self::say_relay`]); a member dials every relay
-    /// of both tiers meanwhile. Saying it here wrote the keeper's cutovers
-    /// as a node first came online, before acts a test held for them
-    /// (browser/carried.rs `an_entry_another_s_computer_wrote_says_whose`).
+    /// Says each move of this computer's home until the node stops; the record hears at the next round's start
+    /// ([`Self::say_relay`]), not here.
     pub(crate) async fn moved(self: Arc<Self>) {
         use n0_future::StreamExt as _;
         let mut addrs = self.transport.addrs();
@@ -372,10 +290,8 @@ impl Host {
     }
 }
 
-/// Where `groups` held under `rail` meet, joined, with a meeting of the
-/// relays `asked` when any; with neither, the build's tier alone, as a
-/// group naming none of its own; `emergency` the third tier behind the
-/// build's ([`behind`]).
+/// Where `groups` under `rail` meet, joined with the relays `asked`; with neither, the build's tier alone; `emergency`
+/// the third tier ([`behind`]).
 pub(crate) fn everywhere(
     rail: &crate::RingRail,
     groups: &[String],
@@ -392,11 +308,8 @@ pub(crate) fn everywhere(
         .unwrap_or_else(|| Meeting::of([], build, emergency))
 }
 
-/// n0's public relays, the emergency tier behind the build's, as the build
-/// names them ([`crate::relay::n0_relays`]; n0-emergency, RELAY_COMMONS 1):
-/// where this computer meets while neither the build's fallback nor a
-/// group's own answers. [`Meeting::decide`] holds none
-/// when the build names no relay, since n0's stand behind ours.
+/// n0's public relays, the emergency tier behind the build's (RELAY_COMMONS 1); [`Meeting::decide`] holds none when the
+/// build names no relay.
 pub(crate) fn behind() -> Vec<Url> {
     crate::relay::n0_relays()
         .urls::<Vec<RelayUrl>>()
@@ -405,12 +318,8 @@ pub(crate) fn behind() -> Vec<Url> {
         .collect()
 }
 
-/// The tiers of ours asked, in order, and whether the first is the group's
-/// own: the group's own HTTPS relays when a group names one, since a page
-/// may take them, then the build's; else the build's, then the group's own,
-/// a plain-HTTP one a page cannot take (self-host), as [`Meeting::decide`]
-/// orders them. The one decider of [`Host::check`], [`Host::check_now`]
-/// and [`Host::second`].
+/// The tiers of ours asked, in order, and whether the first is the group's own: own HTTPS then build's, else build's
+/// then own plain HTTP. One decider.
 fn tiers(meeting: &Meeting) -> (BTreeSet<Url>, BTreeSet<Url>, bool) {
     let own_https = meeting.own_https();
     match own_https.is_empty() {
@@ -426,11 +335,8 @@ async fn any_answers(net: &dyn crate::iroh::Net, relays: &BTreeSet<Url>) -> bool
     n0_future::join_all(asks).await.contains(&true)
 }
 
-/// Whether `relay` answers within [`ANSWERS_WITHIN`]: a plain-HTTP relay,
-/// as `svrngs relay --at` serves, its probe `GET /ping` with 200
-/// (iroh-relay-1.0.2 http.rs:15, server.rs:738); one over HTTPS, a
-/// connection taken at its address, since the node holds no TLS client of
-/// its own to ask the probe through.
+/// Whether `relay` answers within [`ANSWERS_WITHIN`]: plain HTTP by `GET /ping` 200 (iroh-relay http.rs:15); HTTPS by a
+/// TCP connect (no TLS client).
 #[expect(clippy::disallowed_methods, reason = "dial: a relay")]
 pub(crate) async fn answers(relay: &Url) -> bool {
     let host = relay

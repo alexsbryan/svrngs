@@ -1,7 +1,5 @@
-//! An app the group carries, in a browser (v1ui-shelf (a); V1_UI_BUILD
-//! §7, 3.4's bars): its page loads nothing from elsewhere on a computer,
-//! and on a phone it opens and writes through another person's computer
-//! with the computer that brought it stopped.
+//! An app the group carries, in a browser (v1ui-shelf (a); V1_UI_BUILD §7, 3.4): loads nothing from elsewhere; on a
+//! phone, works with its bringer off.
 
 use super::*;
 
@@ -38,13 +36,8 @@ pub(super) async fn carried_in(at: &Node, app: &str, group: &str) -> String {
 }
 
 in_chromium!(
-    /// **A carried page reaches no other host** (V1_UI_BUILD §7, 3.4's
-    /// third bar; COMMUNITY_APPS §6.2): Probe, carried in house, opened at
-    /// its origin on ada's computer, asks a listener on 127.0.0.1 by a
-    /// fetch, an image, a script, a style and a socket, and the listener
-    /// is reached by none. Planted: the floor's headers dropped, and every
-    /// one of the five reaches it — the instrument seeing what it judges
-    /// (AGENTS.md 7).
+    /// A carried page reaches no other host (V1_UI_BUILD §7, 3.4; COMMUNITY_APPS §6.2): fetch, image, script, style,
+    /// socket all fail. Planted: headers off.
     a_carried_page_reaches_no_other_host
 );
 async fn a_carried_page_reaches_no_other_host(engine: Engine) {
@@ -112,15 +105,8 @@ Promise.all([
 }
 
 in_webkit!(
-    /// **An app one computer brought opens and writes on a phone through
-    /// another's, with the first stopped** (V1_UI_BUILD §7, 3.4's first
-    /// bar, the phone's half): ada's computer made bo's link and brings
-    /// Money into house's folder; it reaches cy's. Bo's phone opens the
-    /// group while ada's answers; ada's stops; the phone reaches the group
-    /// through cy's, lists Money, opens it, and the page writes an expense
-    /// and reads it back as bo's, how long it took a reading against the 3.3
-    /// bar (main.rs `REACHED_WITHIN`). Planted: a carried
-    /// app served only by whoever brought it — the phone lists no Money.
+    /// An app one computer brought opens and writes on a phone through another's, the first stopped (V1_UI_BUILD §7,
+    /// 3.4). Planted: served only by bringer.
     an_app_one_computer_brought_opens_and_writes_on_a_phone_through_another_s
 );
 async fn an_app_one_computer_brought_opens_and_writes_on_a_phone_through_another_s(engine: Engine) {
@@ -193,16 +179,12 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
         listed["status"], "You’re in house, as bo, through cy’s computer",
         "{seen:#}"
     );
-    // The index draws Money by its own name and as the group's, never by
-    // its lend name or as one person's (v1ui-polish (b)), its open naming
-    // it, with what it reads and writes beside it (capability-open; the
-    // operator, 2026-10-26).
+    // The index draws Money by its own name and as the group's, never by its lend name or as one person's (v1ui-polish
+    // (b)), with what it reads and writes.
     assert_eq!(listed["lent"], json!(["Money"]), "{seen:#}");
     let text = listed["text"].as_str().unwrap_or_default();
-    // Independent exact copy lives in the fast question contract. This check
-    // establishes that the real phone renders the shared formatter's result.
-    // Money's one line stands between its name and the consent: this
-    // fixture's page says none, so it is the shelf's (carried.rs `shelved`).
+    // Exact copy is pinned in the fast question contract; this checks the real phone renders the shared formatter's
+    // result. The line is the shelf's.
     let consent = in_question(
         "`Money “Who owes whom in your group, and for what.” ${q.agreed({group: 'g', kind: 'Money'}, {name: 'house'})}`",
         Value::Null,
@@ -224,52 +206,26 @@ document.title = `Money: ${ops.length} by ${ops.map((o) => o.on_behalf_of ?? o.p
 }
 
 in_webkit!(
-    /// **The phone goes on to a computer that answers** (canon-fix (c),
-    /// #205; demo/runs/canon/2026-10-17-house, take 2's step 7-dee): bo's
-    /// phone holds cy's link and opens house through cy's computer, which
-    /// lists ada's pad; ada's computer carries House rules. Cy leaves. Her
-    /// computer still runs svrngs and answers the dial, but its
-    /// `/people/lends` fails; ada's is on. Opened once more, the page lists
-    /// House rules through ada's computer, with the page not opened again.
-    /// The run met it as a race, so here cy's computer answers first, by an
-    /// order and no clock: the page has two ways to ada's computer and both
-    /// are shut to it. The link's relay never lets ada's key in
-    /// (harness.rs `relay_without`), and the relay ada's group names for
-    /// her is reached through a way shut to a browser (main.rs
-    /// `gated_way`), which this test opens only once the page, opened once
-    /// more, says it reached house through cy's (web/tests/reach.mjs
-    /// `args.reached`): by then its read asks cy's and closes any other
-    /// that answers (web/page/dial.js `reach`, `lends`). So what it lists
-    /// through ada's it lists by going on, which its own line for cy's
-    /// failure says too. What a clock still decides is the page's own:
-    /// ada's computer, in reach, answers the dial that goes on within
-    /// `dial::DIAL_WITHIN`. Red at canon-fix (a): "This browser could not
-    /// open the page." (web/app.js `failed`). Planted: the first computer's
-    /// failure ending the reach, as before (d); and `GoesOn`'s two, by
-    /// `SVRNGS_GOES_ON_PLANT`.
+    /// The phone goes on to a computer that answers (canon-fix (c), #205): a failing first computer no longer ends the
+    /// reach. Ordered by gates, not clocks.
     the_phone_goes_on_to_a_computer_that_answers
 );
 
-/// What `SVRNGS_GOES_ON_PLANT` plants in
-/// [`the_phone_goes_on_to_a_computer_that_answers`]: nothing when unset.
-/// Each plant starves cy's computer, as the loaded host did in the run
-/// that failed: what her relay sends her arrives [`STARVED`] late (main.rs
-/// `late_way`).
+/// What `SVRNGS_GOES_ON_PLANT` plants in [`the_phone_goes_on_to_a_computer_that_answers`]; each starves cy's computer
+/// by [`STARVED`]. Nothing when unset.
 #[derive(Clone, Copy, PartialEq)]
 enum GoesOn {
     Unplanted,
     /// `starved`: cy's computer starved and nothing else. The test passes:
     /// nobody but cy's can answer the page, however late she does.
     Starved,
-    /// `open`: starved, and the way to ada's relay never shut. Ada's
-    /// computer answers a read before cy's, and the test fails: at the
-    /// first visit's reads when one dialled both, else at the second's.
+    /// `open`: starved, with the way to ada's relay never shut; ada's computer answers a read before cy's, and the test
+    /// fails.
     Open,
 }
 
-/// How late what cy's relay sends reaches her under a plant: past the 2 s
-/// head start the test gave her before the gate, and under the 5 s her
-/// relay's client waits for a pong (main.rs `late_way`).
+/// How late cy's relay traffic arrives under a plant: past her 2 s head start before the gate, under the 5 s her relay
+/// client waits for a pong.
 const STARVED: Duration = Duration::from_secs(3);
 
 /// The line web/tests/reach.mjs puts in its log as it opens the page once
@@ -399,10 +355,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         "cy's leave never reached ada's computer within the hang guard"
     );
     go.send(()).unwrap();
-    // The way to ada's relay is opened once the page, opened once more,
-    // says it reached house through cy's computer: an order, the file
-    // reach.mjs writes then, and no clock. A run that never says so is
-    // opened too, when it ends or at the hang guard, and fails below.
+    // Opens the way to ada's relay once the reopened page says it reached house via cy's: an order, by reach.mjs's
+    // file, not a clock; else at hang guard.
     let by = std::time::Instant::now() + timing::HANG_GUARD;
     while !reached.exists() && !phone.is_finished() && std::time::Instant::now() < by {
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -410,10 +364,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
     gate.send_replace(true);
     let seen = phone.await.unwrap();
     eprintln!("the phone's run: {seen:#}");
-    // The page's own lines (web/page/dial.js): each computer a read
-    // reached house through, and a read failed by one that answered its
-    // dial, the next then asked. Before reach.mjs's `AGAIN` they are the
-    // first visit's, after it the second's.
+    // The page's own lines (web/page/dial.js): each computer a read reached house through, and reads failed by one that
+    // answered; split at `AGAIN`.
     let logs = seen["logs"].as_array().into_iter().flatten();
     let said: Vec<&str> = logs
         .filter_map(Value::as_str)
@@ -425,9 +377,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
         .collect();
     let again = said.iter().position(|l| l.contains(AGAIN));
     let (before, after) = said.split_at(again.unwrap_or(said.len()));
-    // The control: with the way to ada's relay shut, each of the first
-    // visit's reads, however many, reached house through cy's computer,
-    // the link's, so whichever the status was read after says so.
+    // The control: with the way to ada's relay shut, every first-visit read reached house through cy's computer, the
+    // link's.
     let mut first = before.iter().filter(|l| l.contains(REACHED)).peekable();
     assert!(
         first.peek().is_some() && first.all(|l| l.ends_with(THE_LINK_S)),
@@ -458,24 +409,8 @@ async fn the_phone_goes_on_to_a_computer_that_answers(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **An app's entry is approved by the group's signer and carried, the
-    /// whole flow** (svrn-docs rings/current/HOLDER_APPROVAL.md §3.D, §6):
-    /// on the group's page at its TLS name, bo opens Money, which ada's
-    /// computer carries; the page seals the open's approver into the open
-    /// and leaves its key in a cookie, and the group's signer, framed under
-    /// Money, adopts it and deletes the cookie. Money saves an entry, which
-    /// the signer approves and ada's computer takes by `/carry` and counts
-    /// as bo's; again after a reload, and after the browser restarts, from
-    /// Money's address alone. Opened again, Money saves under the newer
-    /// open's approver, and the signer refuses the first open. Notes is
-    /// refused Money's open, as it is and as its own. Walled, whose page
-    /// keeps frames out in its own `<meta>`, is told why it can't save (the
-    /// known gap, DESIGN §3). Money's open, replayed
-    /// in a browser that never opened it, says "Open this app again from
-    /// your group's page." Each of the four entries counts, each approved by
-    /// the approver its own pass names. Planted, watched failing: the
-    /// signer's digest check taken out of `approver` (web/sign.js), and the
-    /// first open is answered as issued.
+    /// An app's entry is approved by the group's signer and carried, end to end (HOLDER_APPROVAL.md §3.D, §6). Planted:
+    /// the signer's digest check removed.
     an_app_s_entry_is_approved_by_the_group_s_signer_and_carried
 );
 async fn an_app_s_entry_is_approved_by_the_group_s_signer_and_carried(engine: Engine) {
@@ -587,15 +522,8 @@ document.title = 'ready';
 }
 
 in_chromium!(
-    /// **A font in the folder loads** (svrn-docs
-    /// `rings/current/EXTENSION_POINT.md` §3: a font is a `.woff2` in the
-    /// folder, which no test loaded; §7, G3): Lettered, carried in house,
-    /// names `own.woff2` beside its page in an `@font-face` of its own
-    /// style sheet, and the browser loads it under the policy every answer
-    /// carries. `own.woff2` is one box glyph at `O`, 288 bytes, made with
-    /// fontTools' FontBuilder (4.63.0) as a woff2. Planted, watched
-    /// failing: the policy given `font-src 'none'`, and the page says
-    /// "refused".
+    /// A font in the folder loads (EXTENSION_POINT.md §3, §7 G3): a `.woff2` beside the page, under the answers'
+    /// policy. Planted: `font-src 'none'`.
     a_font_in_the_folder_loads
 );
 async fn a_font_in_the_folder_loads(engine: Engine) {

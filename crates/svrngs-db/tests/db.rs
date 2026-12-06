@@ -1,8 +1,5 @@
-//! An app's database on one computer, asked as a page asks it, at the
-//! database itself, with no node or route: the spike's tests of its local
-//! half (svrn-docs `rings/current/app-state-spike/`, `tests/app_state.rs`),
-//! and the write form's (APP_STATE §4, "The write form"). Each names the
-//! plant it was watched failing on.
+//! An app's database on one computer, asked as a page asks, no node: the spike's local tests and the write form's
+//! (APP_STATE §4). Each names its plant.
 
 #![allow(clippy::disallowed_methods, reason = "a query's time, as the page waits it")]
 
@@ -29,9 +26,8 @@ fn states(dir: &Path) -> States {
 fn board() -> (tempfile::TempDir, Arc<Db>) {
     let dir = tempfile::tempdir().unwrap();
     let db = states(dir.path()).open("g", "board", Some(SCHEMA));
-    // Plant: a build without the shim, `LIBSQLITE3_FLAGS= cargo test -p
-    // svrngs-db --test db`: every test here fails at this line, refused
-    // `Unbuilt` in its words, and none is served a database.
+    // Plant: `LIBSQLITE3_FLAGS= cargo test -p svrngs-db --test db`: every test fails here, refused `Unbuilt`, served no
+    // database.
     let db = db.unwrap_or_else(|r| panic!("refused {r:?}: {r}"));
     (dir, db)
 }
@@ -71,10 +67,8 @@ fn a_database_opens_with_its_tables_made_crdts() {
     assert_eq!(kept, ["col", "title"], "the insert, in cr-sqlite's clock");
 }
 
-/// **Every query ends** (APP_STATE §7, 5): a recursive query that never
-/// stops is stopped at the limit, and the page told so. Plant: no progress
-/// handler (the one `Db::open` installs taken out): the query answers
-/// never, which the hang guard ends.
+/// **Every query ends** (APP_STATE §7, 5): a never-ending recursive query is stopped at the limit and the page told.
+/// Plant: no progress handler.
 #[test]
 fn a_query_that_never_ends_is_stopped() {
     let (_dir, db) = board();
@@ -84,20 +78,16 @@ fn a_query_that_never_ends_is_stopped() {
     let (tx, rx) = std::sync::mpsc::channel();
     let began = Instant::now();
     std::thread::spawn(move || tx.send(db.read(forever, &[])).ok());
-    // A hang guard: the plant's query answers never. How soon it is
-    // stopped is a reading (common/timing.rs), QUERY_MOST at the least, so
-    // no line: a query stopped at its limit is always just past it.
+    // A hang guard: the plant's query never answers. Stop time is a reading (common/timing.rs), at least QUERY_MOST, so
+    // it is not asserted.
     let answered = rx.recv_timeout(timing::HANG_GUARD);
     let took = began.elapsed();
     assert!(matches!(answered, Ok(Err(Refused::TooLong))), "{answered:?}");
     timing::timing("query-stopped", took, None);
 }
 
-/// **An app reaches only its own tables** (APP_STATE §7, 4): the
-/// authorizer refuses ATTACH, PRAGMA, CREATE TABLE, load_extension, the
-/// JSON aggregates, and cr-sqlite's own tables. Plants: an authorizer that
-/// allows `ATTACH`: it runs, and its file is made; one that allows
-/// `json_group_array`: it answers 200.
+/// **An app reaches only its own tables** (APP_STATE §7, 4): ATTACH, PRAGMA, DDL, load_extension, JSON aggregates,
+/// cr-sqlite tables refused. Plants: two.
 #[test]
 fn the_authorizer_refuses_all_but_the_app_s_own_tables() {
     let (dir, db) = board();
@@ -141,11 +131,8 @@ fn the_authorizer_refuses_all_but_the_app_s_own_tables() {
     println!("MEASURE authorizer: {said:#?}");
 }
 
-/// **A write sent as SQL is refused, its words naming the write form**
-/// (APP_STATE, "The pitch", 3), and nothing of it kept: SQLite says what a
-/// statement does, so a write behind a WITH or before a RETURNING is
-/// refused as one that begins INSERT is. Plant: the read's check of
-/// `readonly` taken out: the first INSERT runs, and the row is kept.
+/// **A write sent as SQL is refused, naming the write form**, nothing kept; SQLite says what a statement does, so WITH
+/// or RETURNING hide nothing.
 #[test]
 fn a_write_sent_as_sql_is_refused_naming_the_form() {
     let (_dir, db) = board();
@@ -164,14 +151,8 @@ fn a_write_sent_as_sql_is_refused_naming_the_form() {
     assert_eq!(cards(&db), json!([]), "nothing of them kept");
 }
 
-/// **A write names its rows by key** (APP_STATE §4, "The write form"): an
-/// insert makes its row, NULL in each column it doesn't name, a DEFAULT
-/// too, and on a key that has a row sets only the columns it names; an
-/// update sets one or more columns of a row named by every key column; a
-/// delete takes a row so named; a BLOB goes as base64 both ways; and a
-/// list is one transaction, the rows changed counted. Plant: an insert of
-/// the named columns alone, as plain SQL writes one: `col` takes its
-/// DEFAULT, 'todo'.
+/// **A write names its rows by key** (APP_STATE §4): insert, update, delete, BLOB as base64, a list as one transaction.
+/// Plant: plain-SQL insert.
 #[test]
 fn a_write_names_its_rows_by_key() {
     let (_dir, db) = board();
@@ -225,12 +206,8 @@ fn a_write_names_its_rows_by_key() {
     );
 }
 
-/// **What the form doesn't take is refused in words that say what to
-/// change**, and nothing of the list kept: a name the table lacks never
-/// reaches SQLite (app-fit, N2's plant). Plants: the columns named taken
-/// as the page spells them, unchecked: the unknown column is SQLite's
-/// error, `sql`, not the form's; a key checked by its count alone: the key
-/// naming `title` updates a row by it.
+/// **What the form doesn't take is refused saying what to change**, nothing kept; unknown names never reach SQLite
+/// (app-fit N2). Plants: unchecked names.
 #[test]
 fn what_the_form_doesn_t_take_is_refused_saying_what_to_change() {
     let (_dir, db) = board();
@@ -336,16 +313,8 @@ fn a_post_asks_one_read_or_one_write() {
     }
 }
 
-/// **No app's trigger sees a merge**: `schema.sql` makes tables and indexes
-/// and nothing else (APP_STATE §4, "Its schema"; `schema_rule`), so a
-/// trigger is refused and the database not opened, on any open, the table
-/// before it not kept (`refused_twice`). cr-sqlite's merge
-/// deletes and inserts an app's rows under its sync bit, which only its own
-/// triggers heed: since the fork's patch, a column change that brings back
-/// a row standing in an earlier life deletes it and makes it again
-/// (`vendor/cr-sqlite/core/rs/core/src/changes_vtab_write.rs:621-625`,
-/// `:744-803`). Plant: `schema_rule` allowing `CreateTrigger`: the schema is
-/// applied, its tables made cr-sqlite's, and the database opened.
+/// **No app's trigger sees a merge**: `schema.sql` may not make a trigger, as cr-sqlite's merge rewrites rows
+/// (`changes_vtab_write.rs:621-625`).
 #[test]
 fn a_schema_s_trigger_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -361,14 +330,8 @@ fn a_schema_s_trigger_is_refused() {
     );
 }
 
-/// **`schema.sql` neither begins nor ends a transaction**: svrngs applies
-/// it, and makes its tables cr-sqlite's, in one of its own, begun and ended
-/// with no authorizer, so a COMMIT in it would keep the tables before it
-/// whatever came after. `schema_rule` refuses it, as it refuses all but
-/// tables and indexes. Plant: `schema_rule` allowing `Transaction`: the
-/// COMMIT ends svrngs's transaction, so the first open is refused as this
-/// computer's fault, "cannot commit - no transaction is active", and the
-/// second opens, `cards` kept.
+/// **`schema.sql` neither begins nor ends a transaction**: a COMMIT would keep tables whatever came after. Plant:
+/// `schema_rule` allowing `Transaction`.
 #[test]
 fn a_schema_s_transaction_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -378,13 +341,8 @@ fn a_schema_s_transaction_is_refused() {
     assert!(refused.to_string().contains("asks SQLite for Transaction"), "{refused}");
 }
 
-/// `schema` refused as svrngs opens its database, and refused again, in the
-/// same words, as svrngs opens it again, with nothing of it kept in the
-/// file: no table, index or trigger but cr-sqlite's own, which it makes in
-/// every database it loads on. Plant: `Db::open` with no transaction of its
-/// own, so SQLite keeps each statement of the schema as it runs, and each
-/// table made a CRR: the tables made before the refusal stay, so the second
-/// open takes the file for a database made, and opens it.
+/// `schema` refused on open and again in the same words, nothing kept but cr-sqlite's own. Plant: `Db::open` with no
+/// transaction (partial tables stay).
 fn refused_twice(dir: &Path, app: &str, schema: &str) -> Refused {
     let first = states(dir)
         .open("g", app, Some(schema))
@@ -408,17 +366,8 @@ fn refused_twice(dir: &Path, app: &str, schema: &str) -> Refused {
     first
 }
 
-/// **A database closes as it drops**, and so does one refused at open:
-/// cr-sqlite's statements finalized, SQLite closes the connection and its
-/// file, and the last connection to a database in WAL mode checkpoints it
-/// and removes its log as it closes (libsqlite3-sys 0.39.1
-/// `sqlite3/sqlite3.c:69474-69500`, `sqlite3WalClose`). A table with no key
-/// is refused by `crsql_as_crr`, after `schema.sql` made it, and cr-sqlite
-/// rolls back the open's transaction as it refuses. Plants: `close`
-/// without `crsql_finalize`: SQLite refuses to close each connection, and
-/// each log stays, as does its database's file handle; `Db::open` rolling
-/// back on any refusal, still open or not: the table with no key is refused
-/// as this computer's fault, "cannot rollback - no transaction is active".
+/// **A database closes as it drops**, refused ones too, its WAL log removed. Plants: `close` without `crsql_finalize`;
+/// `Db::open` rolling back twice.
 #[test]
 fn a_database_closes_as_it_drops() {
     let (dir, db) = board();
@@ -438,17 +387,8 @@ fn a_database_closes_as_it_drops() {
     assert!(!log.exists(), "refused at open, the database closed and left no log");
 }
 
-/// **A database gives back what pruning frees, past Corrosion's bound**
-/// (APP_STATE §4, "What is kept"; `tidy.rs`): it is made with
-/// `auto_vacuum=INCREMENTAL`, though cr-sqlite's own tables come first. Ana
-/// writes 450 cards of `VALUE_MOST`, 128 KiB, each, five to a write, within
-/// her share of the app's database (`SIZE_MOST`), then writes each again
-/// with one word,
-/// so every first set is pruned and the pages its text held are freed: over
-/// 12,000 of them. `tidy` gives them back until 10,000 or fewer are
-/// free, and asked again gives back nothing. A WAL past 5 GiB, Corrosion's
-/// bound for a truncation, isn't made here. Plant, watched failing: a new
-/// database made without `VACUUM` after its `auto_vacuum` (none given back).
+/// **A database gives back what pruning frees** (APP_STATE §4; `tidy.rs`), down to 10,000 free pages. Plant: no
+/// `VACUUM` after setting `auto_vacuum`.
 #[test]
 fn a_database_gives_back_what_pruning_frees() {
     let (dir, db) = board();
@@ -482,11 +422,8 @@ fn a_database_gives_back_what_pruning_frees() {
     svrngs_db::close(side).unwrap();
 }
 
-/// **A read answers at most `ANSWER_MOST` bytes, saying there were more**
-/// (APP_STATE §4, "What SQL may do", bytes per answer; §7, invariant 9):
-/// 70 cards of 64 KiB, 4.4 MiB, under the row bound, are read as fewer, and
-/// `more`. Plant, watched failing: the bytes left uncounted (all 70, and no
-/// more).
+/// **A read answers at most `ANSWER_MOST` bytes, saying there were more** (APP_STATE §4; §7 inv. 9). Plant: bytes
+/// uncounted (all 70 cards, no `more`).
 #[test]
 fn a_read_answers_at_most_its_bytes_saying_there_were_more() {
     let (_dir, db) = board();
@@ -504,16 +441,8 @@ fn a_read_answers_at_most_its_bytes_saying_there_were_more() {
     assert_eq!(read["more"], true);
 }
 
-/// **A value and an answer are bounded by SQLite's own limit** (the
-/// review's P3; APP_STATE §4, "What SQL may do"): a value past
-/// `ANSWER_MOST` is refused as SQLite refuses it, before it is made, in a
-/// read, as `randomblob`, `printf` and two `zeroblob`s would make it; one a
-/// write would keep is refused in words, as every copy's parse refuses it
-/// (`tests/parse.rs`); and an answer stops at the cell that passes
-/// `ANSWER_MOST`, the row it is in, after the first, left out whole and
-/// `more` said. Plants,
-/// watched failing: `Db::read` without the limit (each value made); `rows`
-/// counting bytes only between rows (two rows, 6 MiB).
+/// **A value and an answer are bounded by SQLite's own limit** (review P3; APP_STATE §4). Plants: `Db::read` without
+/// the limit; bytes counted per row.
 #[test]
 fn a_value_and_an_answer_are_bounded_by_sqlite_s_own_limit() {
     let (_dir, db) = board();
@@ -542,19 +471,8 @@ fn a_value_and_an_answer_are_bounded_by_sqlite_s_own_limit() {
     assert_eq!(read["more"], true);
 }
 
-/// **Every row a copy holds fits one answer, sorted or not** (the delta
-/// review's D3 and D4; the operator's bound on a row, 2026-11-23): a table
-/// has at most `COLUMNS_MOST` columns and a value at most `VALUE_MOST`
-/// bytes, so a row of the most columns, each at the most, fits
-/// `ANSWER_MOST`. Such a row reads whole and sorted, by its key, by a
-/// column of it and in a group, a page pages past it, and a phone's
-/// prepare of an update of it reads it as it stood. A value past
-/// `VALUE_MOST` is refused at the write, a table of more columns at the
-/// check, and a page's read of more columns before it runs; an answer's
-/// first row is always answered whole. Plant, watched failing: the code
-/// before this commit (a value of `VALUE_MOST + 1` kept, a table of
-/// `COLUMNS_MOST + 1` columns taken, a read of 2,000 columns run, and a
-/// first row past `ANSWER_MOST` left out, `more: true`).
+/// **Every row a copy holds fits one answer, sorted or not** (delta review D3, D4): `COLUMNS_MOST` × `VALUE_MOST` fits.
+/// Plant: the code before it.
 #[test]
 fn every_row_a_copy_holds_fits_one_answer_sorted_or_not() {
     use svrngs_db::{ANSWER_MOST, COLUMNS_MOST, VALUE_MOST};
@@ -635,14 +553,8 @@ fn every_row_a_copy_holds_fits_one_answer_sorted_or_not() {
     );
 }
 
-/// **A file is opened once however many ask for it at once** (the delta
-/// review's D5): 16 threads at a barrier each open one of two new boards,
-/// eight to a board, ten times over. Every thread of a board is given the
-/// one database, made once, and none is refused; the map of databases is
-/// held only to find a board's place, so one board's open, or the remake
-/// of a copied file, holds no other's. Plant, watched failing: each open
-/// made outside the map's lock with no hold on its own file (two threads
-/// making one board, the second refused "table cards already exists").
+/// **A file is opened once however many ask at once** (delta review D5), no board's open holding another's. Plant:
+/// opens outside the map's lock.
 #[test]
 fn a_file_is_opened_once_however_many_ask_at_once() {
     for _ in 0..10 {

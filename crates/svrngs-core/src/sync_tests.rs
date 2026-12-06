@@ -23,9 +23,8 @@ fn a_contiguous_run_reports_its_last_seq() {
     assert_eq!(marks(&digest_of(&ops)), BTreeMap::from([(actor(1), 2)]));
 }
 
-/// **The reason the mark is contiguous.** A node holding 0 and 2 must not
-/// claim 2, or the peer answers "nothing above 2" and seq 1 is lost
-/// forever while both sides believe they are in sync.
+/// **The reason the mark is contiguous.** A node holding 0 and 2 must not claim 2, or seq 1 is lost forever while both
+/// sides think they are in sync.
 #[test]
 fn a_hole_lowers_the_mark_so_the_peer_re_sends_across_it() {
     let held = vec![op(1, 0, 10), op(1, 2, 12)];
@@ -53,9 +52,8 @@ fn an_actor_whose_first_op_is_missing_is_absent_from_the_digest() {
     );
 }
 
-/// An actor we have never heard of is absent, and absence asks for
-/// everything rather than defaulting to zero (which would ask for
-/// everything ABOVE zero and silently skip their first op).
+/// An unknown actor is absent, and absence asks for everything, not zero (which would ask above zero and silently skip
+/// their first op).
 #[test]
 fn an_unknown_actor_gets_their_whole_history() {
     let peer_has = vec![op(2, 0, 10), op(2, 1, 11)];
@@ -89,12 +87,8 @@ fn seal(seed: u8, seq: u64, ts: i64) -> Op<SignedOp> {
     signed(&key(seed), ts, seq, RailAct::Seal)
 }
 
-/// **An older copy is never sent what it pruned below the floor it claims.**
-/// An older build that honoured a seal pruned below it and claims its run
-/// from there, `from` its seal's seq (arch-seal). This build keeps every
-/// line and claims from zero, and it keeps to the window the older copy
-/// claims, or the older copy is sent the pruned prefix every round, to prune
-/// it again. And the seal still travels, as an op, to a copy lacking it.
+/// **An older copy is never sent what it pruned below its claimed floor** (arch-seal), or it is resent and re-prunes
+/// every round. The seal still travels.
 #[test]
 fn an_older_copy_is_never_sent_below_the_floor_it_claims() {
     let retired: Vec<_> = (0..3).map(|s| op(1, s, 100 + s as i64)).collect();
@@ -121,10 +115,8 @@ fn an_older_copy_is_never_sent_below_the_floor_it_claims() {
 
 // ── authenticity: an unauthenticated line counts for nothing ──
 
-/// A line whose signature is `signer`'s while its `actor` field claims
-/// somebody else: the shape one hostile journal line takes before anyone
-/// verifies it. `act_id` is the same derivation the honest fixtures use,
-/// so the id is self-consistent and only the signature gives it away.
+/// A line signed by `signer` whose `actor` claims somebody else: a hostile line before verification; its id is
+/// consistent, only the signature betrays it.
 fn spoofed(signer: u8, claimed: u8, seq: u64, ts: i64, act: RailAct) -> Op<SignedOp> {
     spelled(signer, &actor(claimed), seq, ts, act)
 }
@@ -151,11 +143,8 @@ fn spelled(signer: u8, as_actor: &str, seq: u64, ts: i64, act: RailAct) -> Op<Si
     }
 }
 
-/// **A forged seal must not retire a member's past.** The floor is a
-/// `max` ratchet — one pushed line claiming `actor(1)` at seq 5 makes the
-/// digest claim 5 and every peer stop sending seq 3..=5 forever. Before
-/// this bar the digest trusted `op.actor` off the wire; the signature is
-/// the only field a writer cannot forge for somebody else.
+/// **A forged seal must not retire a member's past**: one line claiming another's seq 5 would raise the floor forever.
+/// Only signatures can't be forged.
 #[test]
 fn a_forged_seal_does_not_raise_the_floor() {
     let held = vec![
@@ -180,9 +169,8 @@ fn a_forged_seal_does_not_raise_the_floor() {
     );
 }
 
-/// The same hole one step down the ratchet: a forged record at the next
-/// contiguous seq extends the mark, and the real op at that seq is never
-/// requested — one silent lost op per pushed line.
+/// One step down the ratchet: a forged record at the next contiguous seq would extend the mark, and the real op there
+/// would never be requested.
 #[test]
 fn a_forged_record_does_not_extend_the_mark() {
     let held = vec![
@@ -194,11 +182,8 @@ fn a_forged_record_does_not_extend_the_mark() {
     assert_eq!(marks(&digest_of(&held)), BTreeMap::from([(actor(1), 2)]));
 }
 
-/// **A forged line inside a window must not read as a fork.** The peer's
-/// head folds only authenticated ops ([`DigestFold`]); a mismatch check that
-/// folded everything held saw a disagreement no exchange could heal, and
-/// resent the actor's whole window every call, forever — two nodes with
-/// IDENTICAL holdings, one pushed line between them.
+/// **A forged line in a window must not read as a fork**: folding unauthenticated ops made identical holdings disagree
+/// and resend the window forever.
 #[test]
 fn identical_holdings_with_a_forged_line_in_the_window_send_nothing() {
     let held = vec![
@@ -219,11 +204,8 @@ fn identical_holdings_with_a_forged_line_in_the_window_send_nothing() {
     );
 }
 
-/// **A voided seal retires nothing.** `Correct` voids without erasure and
-/// the void set is commutative — but the floor was computed before the
-/// void set saw the light, so a seal the log itself calls wrong kept
-/// suppressing its author's holes. Seq 1 is missing here and must come
-/// back precisely because the seal that claimed to retire it is voided.
+/// **A voided seal retires nothing**: the floor was computed before voids, so a voided seal kept hiding its author's
+/// holes. Seq 1 must come back.
 #[test]
 fn a_voided_seal_retires_nothing() {
     let seal = seal(1, 2, 102);
@@ -288,9 +270,8 @@ fn a_budget_nothing_reaches_sends_everything_and_reports_no_more() {
     assert!(!more);
 }
 
-/// **The truncation is visible, and it is the lowest ops that go.** A
-/// chunk that quietly dropped the tail would leave the peer with a hole
-/// it could never name.
+/// **The truncation is visible, and the lowest ops go first.** A chunk that quietly dropped the tail would leave the
+/// peer an unnameable hole.
 #[test]
 fn a_budget_that_binds_sends_the_lowest_ops_and_reports_more() {
     let held: Vec<_> = (0..20).map(|s| op(1, s, 100 + s as i64)).collect();
@@ -314,9 +295,8 @@ fn a_budget_that_binds_sends_the_lowest_ops_and_reports_more() {
     );
 }
 
-/// **A chunk of none would be the spin.** One op larger than the whole
-/// budget still goes out alone; the receiver's refusal is the honest
-/// failure, and a sender that returned nothing forever is not.
+/// **A chunk of none would be the spin.** An op bigger than the budget still goes alone; the receiver's refusal is the
+/// honest failure.
 #[test]
 fn an_op_bigger_than_the_whole_budget_is_still_sent_alone() {
     let held: Vec<_> = (0..3).map(|s| op(1, s, 100 + s as i64)).collect();
@@ -326,11 +306,8 @@ fn an_op_bigger_than_the_whole_budget_is_still_sent_alone() {
     assert!(more);
 }
 
-/// **K9, in the small.** Repeating the chunked selection against a peer
-/// that ingests what it is sent converges, and the bound on the number of
-/// rounds is the count of ops rather than anything larger: every non-empty
-/// chunk starts at an op the peer provably lacks, so every round moves the
-/// peer's mark.
+/// **K9, in the small.** Chunked selection against an ingesting peer converges within the op count: every non-empty
+/// chunk moves the peer's mark.
 #[test]
 fn repeating_a_budgeted_chunk_converges_and_every_round_moves_the_mark() {
     let held: Vec<_> = (0..40).map(|s| op(1, s, 100 + s as i64)).collect();
@@ -361,9 +338,8 @@ fn repeating_a_budgeted_chunk_converges_and_every_round_moves_the_mark() {
 
 // ── the kept fold ────────────────────────────────────
 
-/// Journals of every shape the digest turns on — holes, forks, seals,
-/// corrections (of seals too) and forged lines, among four actors — from a
-/// fixed xorshift, so a failure names a journal that comes back.
+/// Journals of every shape the digest turns on (holes, forks, seals, corrections, forged lines; four actors) from a
+/// fixed xorshift, so a failure repeats.
 fn journals() -> impl Iterator<Item = Vec<Op<SignedOp>>> {
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
     let mut rnd = move |n: u64| {
@@ -406,13 +382,8 @@ fn journals() -> impl Iterator<Item = Vec<Op<SignedOp>>> {
     })
 }
 
-/// **A fold caught up from the tail answers what a fold of the whole
-/// journal would.** Each journal is folded in pieces, its digest asked
-/// between them as a journal asks it between appends, and each answer is
-/// the whole-journal digest of what was folded so far; so is its `same`,
-/// asked between them too. Watched failing on a fold that did not refold
-/// the other actors when a floor moved, and on a hash kept in the fold
-/// and answered without settling it.
+/// **A fold caught up from the tail answers as a whole-journal fold**, digest and `same` alike. Watched failing on
+/// unrefolded actors, an unsettled hash.
 #[test]
 fn a_digest_folded_in_pieces_is_the_whole_journals() {
     for ops in journals() {
@@ -439,17 +410,8 @@ fn verified(ops: &[Op<SignedOp>]) -> BTreeSet<OpId> {
         .collect()
 }
 
-/// **`same` is equal exactly when the verified holdings are**, over pairs
-/// of every shape the generated journals make: a journal and itself, its
-/// prefix, it with a forged line, the two branches of a fork, it with a
-/// verified line above a hole, and a fresh key's seq-1 line held by one
-/// side or, reordered and duplicated, by both. And where it is equal, each
-/// side's offer for the other's digest carries no verified line the other
-/// lacks, so today's exchange between them would append none. Watched
-/// failing on a leaf without the view's head (the fork pair is equal), a
-/// leaf without the ids above the mark (the hole pair is equal), and the
-/// digest's hash with the side test "nothing above a mark" in place of
-/// the leaves (the pair both holding the fresh line never agrees).
+/// **`same` is equal exactly when verified holdings are**, over every generated pair; then neither offer carries a line
+/// the other lacks. Three plants.
 #[test]
 fn same_is_equal_exactly_when_the_verified_holdings_are() {
     let (mut equal, mut apart) = (0, 0);
@@ -496,11 +458,8 @@ fn same_is_equal_exactly_when_the_verified_holdings_are() {
     );
 }
 
-/// **`same`'s encoding, pinned**, for a second build to reproduce: an
-/// actor's run, the same key's line spelled in capitals, which verifies
-/// and is a second actor in the digest and so a second leaf, never folded
-/// onto the first, and a fresh key's line above its hole. Watched failing
-/// on the actor decoded before hashing and on the leaf's fields swapped.
+/// **`same`'s encoding, pinned** for a second build: a key spelled in capitals is a second actor and leaf. Watched
+/// failing: decode first, swapped fields.
 #[test]
 fn same_is_pinned_and_hashes_each_actor_as_the_digest_keys_it() {
     let capitals = actor(1).to_uppercase();
@@ -528,11 +487,8 @@ fn same_is_pinned_and_hashes_each_actor_as_the_digest_keys_it() {
     assert_eq!(read, fold.same(), "read back off the wire");
 }
 
-/// **An equal digest is answered unread exactly when the slow path would
-/// send nothing.** For a peer in step (its digest ours), `missing_nothing`
-/// and `ops_missing_from_within` agree on every journal; for a peer behind
-/// (it holds the first half), `missing_nothing` never claims nothing is
-/// missing when something is.
+/// **An equal digest is answered unread exactly when the slow path sends nothing**; for a peer behind,
+/// `missing_nothing` never claims nothing is missing.
 fn fold_of(ops: &[Op<SignedOp>]) -> DigestFold {
     let mut fold = DigestFold::default();
     for (id, op) in authentic(ops, NS, &Ed25519Verifier) {
@@ -541,9 +497,8 @@ fn fold_of(ops: &[Op<SignedOp>]) -> DigestFold {
     fold
 }
 
-/// `newest` as the product passes it: over the verified lines alone
-/// (svrngs-runtime journal.rs `Held::newest`, U7), so for a peer in step
-/// the slow path may still send a forged line, which counts for nothing.
+/// `newest` as the product passes it, over verified lines only (`Held::newest`, U7): the slow path may still send a
+/// forged line, which counts as nothing.
 #[test]
 fn missing_nothing_agrees_with_the_slow_path() {
     let (mut unread, mut slow) = (0, 0);

@@ -1,330 +1,5 @@
-//! The scale instrument: how one group's cost grows with its members, its
-//! journal and its asleep computers. An instrument, not a check: it is
-//! `#[ignore]`d, so `scripts/check.sh`'s pass of every test never runs it,
-//! and it asserts only what makes a reading meaningful (the group
-//! converged, every member was reached, an idle round moved nothing). What
-//! `scripts/check.sh` does run here is the account's hand count, below, and
-//! by name, in release, the ceiling's canary,
-//! `an_idle_round_is_under_the_ceiling`: at 25 members and 10,000 acts an
-//! idle round's account as every run reads it, its processor a reading
-//! against 0.1 s (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"),
-//! and its step `group of 25`, the workflows and counts at the end of this
-//! file (docs/CHECKS.md, "The group of 25").
-//!
-//! It stands up real nodes — the record, the round, iroh — as `canaries.rs`
-//! does: in one process, no relay, peers reached by seeded loopback
-//! addresses. Every member writes an equal share of the journal, so each
-//! member has a run of its own to sync, as in a group where everyone has
-//! written. (Until arch-view each act also carried a view naming every
-//! member, `svrngs-core` `SignedOp::view`; a commit signs none now.)
-//! Background sync is stopped before filling the journals, so a write's
-//! notification cannot run another round inside one being timed.
-//!
-//! Run, one point at a time, in release:
-//!
-//! ```sh
-//! SVRNGS_SCALE_MEMBERS=25 SVRNGS_SCALE_ACTS=10000 SVRNGS_SCALE_ASLEEP=0 \
-//!   cargo test --release -p svrngs-node --test scale -- --ignored --nocapture
-//! ```
-//!
-//! It prints one line, `SCALE {json}`:
-//! - `idle_round_cpu_s` — the process's processor time for one computer's
-//!   round with nothing to move. In one process it includes the answering
-//!   side of every exchange, which is the per-computer average when every
-//!   member rounds.
-//! - `idle_round_wall_s` — how long that round took.
-//! - `push_round_s` — the round after five appends: one write reaching
-//!   everyone.
-//! - `asleep_round` — with `SVRNGS_SCALE_ASLEEP` computers shut, how long
-//!   one round took and how many it could not reach.
-//! - `quiet_cpu_per_s` — the process's processor time a second over two
-//!   seconds with no round running, after the idle rounds: what every node
-//!   costs sitting idle, which a round's own reading includes for its wall
-//!   time.
-//! - `bytes_per_act`, `digest_pass_s`, `append_s`, and the journal's size.
-//! - `view_bytes`, the bytes the journal's lines give to their writers'
-//!   views, and `view_share`, their part of `oplog_bytes`, the journal
-//!   file's own length (arch-view (a)).
-//! - `rounds` — each measured round's own account of what it cost (`push`,
-//!   the last `idle`, `asleep`): members `dialled`, `reached`, `asleep`
-//!   (dialled and not reached) and `refused`; `acts_moved`, pulled and
-//!   pushed; `cpu_s` and `wall_s`; and `folds`, each fold of a group's
-//!   journal the round paid for, on either side of every exchange, counted
-//!   `kept` (caught up from the journal's tail) or `rebuilt` (read from the
-//!   top). A fold is counted from the debug line it traces ([`FOLDS`]), so
-//!   one that traces nothing is not counted, and the hand count fails.
-//!   And `failed`, each failed exchange's detail, which tells a dial past
-//!   its cap (asleep) from an answer too slow (late).
-//! - `write` — one act from node 0 reaching everyone, every computer's
-//!   round reacting as its own would ([`a_write`]): steps, exchanges, posts,
-//!   whole-journal offers, bytes, dials and each failure's detail.
-//!
-//! Before `write`, every computer rounds once ([`warm`]), so every pair
-//! holds a connection, as in a running group: `write` and `push_round_s`
-//! are a write's cost, never first contact, and `write` fails if it dialled
-//! anyone (svrn-docs `group-scale/RECHECK_TIER1.md` §1). Readings of
-//! `push_round_s` before 2026-12-03 include first contact. The hand count
-//! below stays cold: its count includes each member's first admission.
-//!
-//! The account's hand count, `the_account_matches_a_hand_count`, is not
-//! ignored: a small round, one member killed after the round has listed it
-//! and before it is dialled, whose every number is counted from the code by
-//! hand beside it.
-//!
-//! **The ring** (ring25): three more instruments over the same harness, at
-//! a group's core size, asking what a join, a lends read and a wake cost
-//! at N computers, and how many rounds each takes to land. They read
-//! counts first — rounds, exchanges, asks, connections, bytes — and times
-//! only as readings. Each prints one line, `RING {json}`. Debug builds
-//! answer the same counts; release is for the times:
-//!
-//! ```sh
-//! SVRNGS_RING_MEMBERS=25 SVRNGS_RING_ASLEEP=5 SVRNGS_RING_AWAY=0 \
-//!   cargo test --release -p svrngs-node --test scale ring_join -- --ignored --exact --nocapture
-//! ```
-//!
-//! - `ring_join`: a converged group of N - 1 (`stand_up`), the last
-//!   `SVRNGS_RING_ASLEEP` of them asleep (never member 0, the admitter),
-//!   and an N-th computer let in by member 0 and synced once from it, as
-//!   join.rs `join` does. With `SVRNGS_RING_AWAY=1` the admitter's
-//!   endpoint closes right after that sync. Then steps until every other
-//!   awake computer answers the joiner's lends ask (`arrived_at_step`), at
-//!   most [`RING_STEPS`] at a time: first the admitter's own round alone,
-//!   which its write wakes in the product (node.rs `on_write`), when it is
-//!   up; then every awake computer's round at once, the joiner's
-//!   included. When it never arrives with the admitter away, the admitter
-//!   comes back (its node restarted over its own data dir) and its round on
-//!   starting is the next step (`admitter_back_at_step`). Fields: `sync`,
-//!   what the joiner's one exchange pulled and pushed; `after_sync`, the
-//!   joiner's first read, the scene's (every field of a read below); each
-//!   step's `who`, `rounds`, and summed over them `reached` (exchanges),
-//!   `refused`, `asleep` (a dial not answered within its cap), `late` (an
-//!   answer not whole within its bound), `unreached` (every dial by the
-//!   joiner of a computer that has not heard of it, which closes it as
-//!   not admitted, and any other failure), `failed_here`, `acts_moved`, `holders` (computers but the joiner whose
-//!   register names the joiner), `holders_awake`, `bytes` and `conns` (see
-//!   below), `wall_s`, `cpu_s`, and `read`, the joiner's read after it;
-//!   totals `rounds`, `exchanges`, `step_bytes`, and `wall_s` from the
-//!   admission.
-//! - `ring_lends`: a converged group of N, the last k asleep, member 0
-//!   reading. `reads`, three single reads, each: `asks` (computers dialled,
-//!   one per other key standing), `answered`, `unheard`, `unanswered`,
-//!   `refused`, `older`, `lent`, `bytes`, `conns`, `wall_s`, `cpu_s`; their
-//!   medians `wall_s` and `cpu_s`; `polled`, a page asking every
-//!   `SVRNGS_RING_EVERY_S` (5) for `SVRNGS_RING_TICKS` (4) ticks without
-//!   waiting on its last answer, each read's start and end from the first
-//!   tick, and `in_flight_max`, the most reads running at once; and
-//!   `group_tick`, every awake computer reading at once: `readers`,
-//!   `complete` (only the asleep computers unanswered), `asks`, `bytes`,
-//!   `conns`, `wall_s`, `cpu_s`.
-//! - `ring_wake`: `ring_join`'s group, at least one asleep, the admitter up
-//!   and its round run, so every awake computer has heard the join
-//!   (`before`, the joiner's read then). The first sleeper comes back,
-//!   restarted (`woke_s`); `reads`, each reader's reads — `member`, member
-//!   0, and `joiner` — until the sleeper is in none of its lists, the first
-//!   before any round, the second after the woken computer's round on
-//!   starting (step `woken`), each after that after a step of everyone;
-//!   `listed_at_read`, the read of each reader that listed it; `steps`.
-//!
-//! `bytes` is every endpoint's bytes sent over IP and `conns` the
-//! connections each opened (iroh's counters, summed over the process, so
-//! both sides of every exchange), over the reading's window: whatever else
-//! the endpoints sent in it is counted too. `cpu_s` is the whole
-//! process's, every computer's side included. A step's rounds run at once,
-//! one exchange per member each, so a step is a round of the group, not of
-//! one computer. The joiner's addresses are seeded in every lookup before
-//! the join, as a relay or the record would tell them; a woken computer's
-//! loop is stopped as it starts, so its round on starting runs as a step.
-//!
-//! First run, at N = 3 in debug, 2026-11-30, branch `ring25`: the join
-//! arrived at step 1 with the admitter up, its read after sync 1 unheard;
-//! with the admitter away it never arrived in three steps (the joiner's
-//! read 1 unheard, the one other computer holding nothing), and arrived at
-//! the admitter's round on its return. One read with one asleep took 3.00
-//! s (ANSWER_WITHIN), and a page asking every 5 s never had two in flight.
-//! The woken computer was unheard to the joiner until its own round, and
-//! listed by member 0 at once.
-//!
-//! Its record: first run 2026-10-05 at `15a9de7` (svrn-docs
-//! `rings/runs/size-2026-10-05/`). Fitted on points up to 100 members, its
-//! cost line predicted the 150-member idle round at 188 CPU-seconds before
-//! it ran; it took 166. One run is not a rate (AGENTS.md 7): repeat a point
-//! before reading a difference smaller than about 5% (the size run's two
-//! readings of one point).
-//!
-//! ceiling-2, the digest kept (17f4611), predicted 2026-10-08 02:58 PDT,
-//! before its runs, all in release on this computer:
-//! - at 25 members and 2,000 acts, the idle round's processor about 15 s
-//!   at 4d50557 (the instrument, promoted, read 15.09 s at that point,
-//!   THE_CEILING.md "Order of work") and 0.5 to 2 s at 17f4611: the
-//!   register, read whole once per member and twice by node 0, is what is
-//!   left.
-//! - at 25 and 10,000, the idle round's processor 3 to 10 s at 17f4611
-//!   (73.1 s at `15a9de7`; the prototype's digest kept, 6.4 s), its
-//!   account: digest kept 96 and rebuilt 0, offer kept 48 and rebuilt 0,
-//!   write index kept 96, register rebuilt 26 (four digest catch-ups, two
-//!   offers and one register read per member, as ceiling-1's 5-member
-//!   idle round counted its register); and the write reaching everyone
-//!   (`push_round_s`) in 25 to 60 s (206 s at `15a9de7`; 76 s with the
-//!   prototype's digest kept).
-//!
-//! Measured 2026-10-08, after the predictions:
-//! - 25 x 2,000, one run each: 14.12 s at 4d50557 and 1.13 s at 17f4611,
-//!   confirmed; the idle account at 4d50557 digest rebuilt 48, offer
-//!   rebuilt 48, register rebuilt 26.
-//! - 25 x 10,000 at 17f4611, three runs: the idle round's processor 5.70,
-//!   5.68 and 6.52 s (median 5.70), confirmed, its account in each exactly
-//!   the one predicted; the write reaching everyone 54.2, 92.0 and 58.0 s,
-//!   the median inside the 25 to 60 predicted and one of three above it:
-//!   not confirmed. At 4d50557, one run: 67.1 s idle (73.1 s at
-//!   `15a9de7`), its account digest rebuilt 48, offer rebuilt 48, register
-//!   rebuilt 26, and 188 s for the write. What the idle round still pays
-//!   for is the register, read whole 26 times: ceiling-4's fold.
-//!
-//! ceiling-3, each signature checked once (1f22ee6), predicted 2026-10-08
-//! 03:26 PDT, before its runs, at 25 members and 10,000 acts in release,
-//! three runs at 5a32d9e (the commit before) and three at 1f22ee6:
-//! - the write reaching everyone (`push_round_s`), median 45 to 70 s at
-//!   5a32d9e (54.2, 92.0, 58.0 at 17f4611, the same offer) and 28 to 45 s
-//!   at 1f22ee6; the push round's own `cpu_s` lower by 12 to 22 s. Why:
-//!   each of the 24 exchanges reads the log whole twice, an offer on each
-//!   side, and each read verified its 10,054 lines, about 482,000
-//!   signatures at 25 to 45 us.
-//! - the idle round's processor unchanged, each median within 15% of the
-//!   other (5.70 s at 17f4611): its 48 offers are answered unread and
-//!   check no signature, as the prototype's idle round stayed at 6.4 s
-//!   (THE_CEILING.md, "+ signatures once").
-//! - every fold count in both rounds' accounts the same at both commits,
-//!   and `append_s` within 15%: `commit` still checks every signature.
-//!
-//! Measured 2026-10-08, after the predictions, three runs each, the two
-//! commits alternated, the computer's load average 31 to 50 throughout:
-//! - the write reaching everyone 53.28, 53.10, 54.93 s at 5a32d9e (median
-//!   53.28) and 37.51, 37.64, 37.82 s at 1f22ee6 (median 37.64), both
-//!   confirmed; the push round's `cpu_s` medians 56.44 and 39.75 s, 16.7 s
-//!   lower, confirmed. The effect, 15.6 s, is over three times the wider
-//!   spread (1.8 s).
-//! - the idle round's processor 5.53, 6.20, 5.68 s (median 5.68) and
-//!   5.50, 5.55, 5.67 s (median 5.55), 2% apart, confirmed.
-//! - every fold count the same in all six runs, confirmed: push digest kept
-//!   264, offer kept 72 and rebuilt 48, register rebuilt 98, write index
-//!   kept 336; idle as ceiling-2's. `append_s` medians 0.740 and 0.734 s,
-//!   confirmed. What the write still pays for is the register, read whole
-//!   98 times (ceiling-4's fold), and the 48 offers read whole, each line
-//!   parsed and its id derived, no longer verified.
-//!
-//! ceiling-4, the register kept (8991334), predicted 2026-10-08 04:01 PDT,
-//! before its runs, at 25 members and 10,000 acts in release, three runs at
-//! 61de5bc (the commit before, the register read whole) and three at
-//! 8991334, alternated:
-//! - the idle round's processor, median 4.5 to 7 s at 61de5bc (5.55 s at
-//!   1f22ee6, whose idle round is the same code) and 0.005 to 0.06 s at
-//!   8991334, under the bar of 0.1 s (the prototype's register kept,
-//!   0.010 s, THE_CEILING.md). Why: what the idle round paid for was 26
-//!   register reads of the whole log, about 0.2 s each; kept, each costs a
-//!   catch-up that reads no line and the seed's few hundred bytes.
-//! - its account at 8991334: register kept 26 and rebuilt 0 (the push
-//!   round before it folded every register once, and moved only records),
-//!   digest kept 96, offer kept 48, write index kept 122 (96 and the 26
-//!   register reads); at 61de5bc register rebuilt 26, write index kept 96.
-//! - the write reaching everyone (`push_round_s`), median 12 to 25 s at
-//!   8991334 (37.64 s at 1f22ee6): its 98 register reads, about 20 s of
-//!   one exchange after another, kept; its account register rebuilt 25
-//!   (each node's first read) and kept 73, write index kept 434.
-//!
-//! Measured 2026-10-08, after the predictions, three runs each, the two
-//! commits alternated, each built in a target of its own, load average 3 to
-//! 9 throughout (`uptime` before each):
-//! - the idle round's processor 5.66, 5.58, 6.14 s at 61de5bc (median
-//!   5.66) and 0.0101, 0.0098, 0.0096 s at 8991334 (median 0.0098), both
-//!   confirmed, under the bar by ten times; the prototype's, 0.010 s.
-//! - every account as predicted, in all six: idle register kept 26 and
-//!   rebuilt 0, write index kept 122, at 8991334; register rebuilt 26 and
-//!   write index kept 96 at 61de5bc; digest kept 96 and offer kept 48 at
-//!   both. Confirmed.
-//! - the write reaching everyone 38.33, 37.74, 39.68 s at 61de5bc (median
-//!   38.33) and 16.82, 16.92, 16.92 s at 8991334 (median 16.92), confirmed;
-//!   its account register rebuilt 25 and kept 73, write index kept 434.
-//!   What it still pays for is the 48 offers read whole.
-//! - void, and not counted: three earlier runs labelled 8991334 built in
-//!   the plant's target, whose fingerprints named the worktree's files, so
-//!   cargo ran the plant's binary; their accounts read register rebuilt 26,
-//!   the plant's.
-//!
-//! Then the line, as the size run's was: fitted on 10, 25 and 50 members at
-//! 10,000 acts, three runs each, an idle round's processor as (N - 1)(a +
-//! b N), THE_CEILING.md's model term; its prediction for 100 members at
-//! 2,000 acts, a point it was not fitted on in either variable, written and
-//! timestamped in a commit before that point runs.
-//!
-//! The fit, 2026-10-08, all at e851793 (8991334's folds), load average 6 to
-//! 8: the idle round's processor at 10 x 10,000 0.0030, 0.0031, 0.0028 s
-//! (median 0.0030) and at 50 x 10,000 0.0284, 0.0271, 0.0277 s (median
-//! 0.0277), with 25 x 10,000's median above, 0.0098. Least squares on each
-//! exchange's share, c / (N - 1) = a + b N: a = 0.270 ms, b = 5.85 us, so
-//! c(N) = (N - 1)(0.270 ms + 5.85 us N), residuals under 0.2 ms at all
-//! three. (THE_CEILING.md's prototype, (N - 1)(0.18 + 0.009 N) ms.)
-//!
-//! Its prediction, 2026-10-08 04:22 PDT, before any run at that point: at
-//! 100 members and 2,000 acts, a point the line was not fitted on in either
-//! variable, the idle round's processor median 0.085 s, three runs,
-//! confirmed if the median is within 0.064 to 0.106 s (25% either side;
-//! the size run's line missed its unfitted point by 12%) and refuted
-//! otherwise. That 2,000 acts rather than 10,000 changes nothing is the
-//! structural claim under it: a kept fold reads no act. Its account: digest
-//! kept 396, offer kept 198, register kept 101, write index kept 497, each
-//! rebuilt 0 (4 (N - 1), 2 (N - 1), N + 1 and their sum, as at 10, 25 and
-//! 50).
-//!
-//! Measured 2026-10-08, after the prediction, three runs at ae45c71, load
-//! average 8 to 12: 0.1341, 0.0964, 0.1245 s (median 0.1245). Refuted: 47%
-//! over the line, outside its band. The account was the one predicted in
-//! all three, so every exchange answered from kept folds, as at the fitted
-//! points: what the line missed is not a fold read whole.
-//!
-//! The hypothesis, 2026-10-08 04:27 PDT (its commit, ebaad9b, at 04:27:57;
-//! that commit's subject says 04:41, a stamp not read off the clock), before
-//! any run that reads it: a
-//! round's processor includes the whole process's for its wall time, and
-//! N idle nodes cost about N times one, a term (N q)(wall) the line lacks.
-//! `quiet_cpu_per_s` at 100 members between 0.2 and 0.6 s a second, enough
-//! to cover half or more of the 0.04 s the line missed over the round's
-//! 0.07 to 0.11 s of wall; at 10 members under a tenth of that. Refuted if
-//! it is under 0.2 at 100.
-//!
-//! Measured after it, one run each at ebaad9b, load average 10 to 15:
-//! `quiet_cpu_per_s` 0.0001 at 10 members and 0.002 at 100. Refuted: idle
-//! nodes cost the reading nothing to speak of. (Those runs' idle rounds,
-//! 0.0155 s at 10 x 10,000 and 0.1184 s at 100 x 2,000.) What the line
-//! missed is in the exchange: each one's share, c / (N - 1), is 0.333,
-//! 0.408 and 0.565 ms at 10, 25 and 50 and 1.26 ms at 100, its slope 5.0,
-//! 6.3 and then 13.8 us a member, steeper as N grows; what in an exchange
-//! grows faster than N is not yet found.
-//!
-//! The line refitted, 2026-10-08 04:31 PDT, with that term: c / (N - 1) =
-//! a + b N + c N^2 by least squares on the four medians (10, 25, 50 at
-//! 10,000 acts; 100 at 2,000): a = 0.326 ms, b = 0.575 us, c = 87.3 ns,
-//! within 3.3% of all four. Its prediction, before any run there: 75
-//! members at 5,000 acts, a point it was not fitted on in either variable,
-//! the idle round's processor median 0.064 s over three runs, confirmed if
-//! within 0.048 to 0.080 s (25% either side), refuted otherwise; the
-//! account digest kept 296, offer kept 148, register kept 76, write index
-//! kept 372, rebuilt 0 each.
-//!
-//! Measured 2026-10-08, after it, three runs at cb396e7, load average 25
-//! to 76 (other work on this computer): 0.0864, 0.0587, 0.0586 s, median
-//! 0.0587, 8% under the line: confirmed, the account the one predicted in
-//! all three. So the line that holds is the refitted one,
-//! (N - 1)(0.326 ms + 0.575 us N + 87.3 ns N^2); the first, linear in its
-//! share, was refuted at 100 members, and the term that refuted it is in
-//! the exchange and unexplained. At 150 members the refitted line reads 0.35 s, a reading
-//! for the next ring to test, not a result.
-//!
-//! It needs the process's own processor time, which std does not give;
-//! `getrusage` through `libc` is the one way the lock already holds, and the
-//! one `unsafe` block below is that call. It counts folds with a
-//! `tracing-subscriber` layer of its own, interested in the folds' and the
-//! round's targets alone, so the rest of the debug lines cost nothing.
+//! The scale instrument: how a group's cost grows with members, journal and asleep computers. Ignored; check.sh runs
+//! its hand count and ceiling canary.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -371,9 +46,8 @@ fn key(seed: u8) -> PublicKey {
     PublicKey::from_bytes(&signing(seed).verifying_key().to_bytes()).unwrap()
 }
 
-/// This process's processor time so far, user and system, and its peak
-/// resident memory in bytes as the platform reports it (bytes on macOS,
-/// kilobytes on Linux, the peak working set's bytes on Windows).
+/// This process's CPU time so far (user and system) and peak resident memory as the platform reports it: bytes on macOS
+/// and Windows, KiB on Linux.
 #[cfg(unix)]
 fn usage() -> (f64, i64) {
     // SAFETY: `getrusage` writes one `rusage` it is given a valid pointer
@@ -433,9 +107,8 @@ fn dir_bytes(p: &std::path::Path) -> u64 {
     n
 }
 
-/// The bytes the journal's lines give to a writer's view (`SignedOp::view`):
-/// for each line holding one, its `,"view":` key and its value as written,
-/// counted from the file itself, beside the file's own length (arch-view (a)).
+/// The journal bytes given to writers' views (`SignedOp::view`), counted from the file's `,"view":` keys, beside the
+/// file's length (arch-view (a)).
 fn view_bytes(group_dir: &std::path::Path) -> (u64, u64) {
     let text = std::fs::read_to_string(group_dir.join("ring_oplog.jsonl")).unwrap();
     let view = text
@@ -469,9 +142,8 @@ fn median(mut v: Vec<f64>) -> f64 {
     v[v.len() / 2]
 }
 
-/// Every act any node holds, ingested by every node: a converged group
-/// without paying a round per member to reach it. The rounds measured
-/// afterwards are the steady state, not the catch-up.
+/// Every act any node holds, ingested by every node: convergence without a round per member, so later rounds measure
+/// the steady state.
 async fn converge(nodes: &[Node]) {
     let mut all = Vec::new();
     for n in nodes {
@@ -507,16 +179,8 @@ enum Says {
     Restarted,
 }
 
-/// Each fold of a group's journal a round pays for, by the line it traces
-/// in svrngs-runtime: the write index (journal.rs `Held::catch_up`, which
-/// the digest is now caught up by too, so it counts every catch-up,
-/// whatever asked for it), the digest (`RingJournal::digest`, and the
-/// offer's own catch-up of it), the offer
-/// (`RingJournal::ops_missing_from_within`, its three lines: answered from
-/// the whole log, unread, or from the one kept for the peer's digest) and
-/// the register (register.rs
-/// `RingRail::standing`, its two lines: folded from the acts that move
-/// membership, or answered from the standing kept since).
+/// Each fold of a journal a round pays for, by the line it traces in svrngs-runtime: write index, digest, offer and
+/// register.
 const FOLDS: [(&str, &str, Says); 7] = [
     (
         "write_index",
@@ -565,18 +229,16 @@ const TARGETS: [&str; 5] = [
     "rails",
 ];
 
-/// The line the sync route traces for each call it answers (ring_routes.rs
-/// `ring_sync`): each call carries the caller's digest and its answer this
-/// copy's, so two digests are encoded for each.
+/// The line the sync route traces per call (ring_routes.rs `ring_sync`): each call encodes two digests, the caller's
+/// and this copy's.
 const SYNCED: &str = "ring sync: exchange";
 
 /// Digests encoded since the last [`take_digests`], two for each line at
 /// [`SYNCED`].
 static DIGESTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// The line a request to a computer traces before it goes, on the
-/// connection kept to it or one dialled (iroh.rs `kept`): with every round
-/// stopped, one for each computer a lends read asks (C1, the group of 25).
+/// The line a request traces before it goes (iroh.rs `kept`): with rounds stopped, one per computer a lends read asks
+/// (C1, the group of 25).
 const ASKED: &str = "iroh: a request on the connection kept to it, else on one dialled (#178)";
 
 /// Requests traced at [`ASKED`] since the last [`take_asks`].
@@ -601,10 +263,8 @@ static HOLD: Mutex<Option<Hold>> = Mutex::new(None);
 /// One instrument reading at a time: the counts are the process's.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The line an exchange that failed traces, with its `detail` (ring_sync.rs
-/// `exchange_with`): which of a dial past its cap ("not answered within
-/// 4s") and an answer too slow ("no whole answer within 10s") it was, kept
-/// so a reading tells asleep from late.
+/// The line a failed exchange traces (ring_sync.rs `exchange_with`), its `detail` kept so a reading tells a dial past
+/// its cap (asleep) from late.
 const FAILED: &str = "ring sync: exchange failed, so the member is unreachable this round";
 
 /// Each [`FAILED`] line's detail since the last [`take_failures`].
@@ -717,13 +377,8 @@ fn take_failures() -> Vec<String> {
     std::mem::take(&mut *FAILURES.lock().unwrap())
 }
 
-/// Every computer's round once, all at once, each loop stopped, so every
-/// pair holds the connection a running group keeps (iroh.rs `kept`), and the
-/// counts it took are dropped: a reading after it is what a write costs, and
-/// first contact (dials, handshakes, each member's `admit_dialer`) is a
-/// reading of its own, never inside it. Not for the hand count, whose
-/// count includes each member's `admit_dialer`. Every round reaches every
-/// member and moves nothing, or nothing after it is a reading.
+/// Every round once, at once, so each pair holds its kept connection and counts are dropped: first contact is never
+/// inside a write's reading.
 async fn warm(nodes: &[Node]) {
     let outs = n0_future::join_all(nodes.iter().map(|n| n.round())).await;
     for out in outs {
@@ -739,20 +394,8 @@ async fn warm(nodes: &[Node]) {
     take_digests();
 }
 
-/// One write reaching everyone, as a running group reacts to it: node 0
-/// commits one act, then steps of rounds, each of every computer whose
-/// journal changed in the step before, all at once, as a change wakes that
-/// computer's own round (node.rs `on_write`, the nudge), until a step
-/// changes no journal. Steps stand in for the loops, so the reading is the
-/// same on every run: a test waits on rounds, never a time.
-///
-/// Counted over the steps: `steps`, `exchanges` (each round's members
-/// dialled), `posts` (every request, [`ASKED`]), `digests` ([`SYNCED`]),
-/// `whole_offers` (offers read
-/// from the whole journal, [`FOLDS`]), `bytes` and `dials` (every endpoint's
-/// IP bytes sent and connections opened, [`wire`]), `failed` (each failed
-/// exchange's detail), `folds`, `wall_s` and `cpu_s`. Its one claim, the
-/// caller's to assert: `dials` is 0, after [`warm`].
+/// One write reaching everyone, in steps of rounds of changed computers (node.rs `on_write`) until none changes. The
+/// caller asserts `dials` is 0.
 async fn a_write(nodes: &[Node]) -> serde_json::Value {
     take_folds();
     take_asks();
@@ -827,9 +470,8 @@ impl Cost {
         r
     }
 
-    /// Every member the round offered the group to is dialled, and lands in
-    /// exactly one of reached, refused, asleep, late, unreached and failed
-    /// here (ring_sync.rs `run_one_round`, the end of its peer loop).
+    /// Every member offered the group is dialled and lands in exactly one outcome (ring_sync.rs `run_one_round`, end of
+    /// its peer loop).
     fn account(&self) -> serde_json::Value {
         let o = &self.out;
         serde_json::json!({
@@ -846,9 +488,8 @@ impl Cost {
             "digests": self.digests,
             "cpu_s": self.cpu_s,
             "wall_s": self.wall_s,
-            // Every fold, its lines counted: a fold that traced no line in
-            // this round reads kept 0, rebuilt 0. A fold with two lines is
-            // named twice, and answers the same both times.
+            // Every fold, its lines counted: one that traced none reads kept 0, rebuilt 0. A two-line fold is named
+            // twice and answers the same both times.
             "folds": FOLDS.iter()
                 .map(|(f, _, _)| {
                     let (kept, rebuilt) = self.folds.get(f).copied().unwrap_or_default();
@@ -975,10 +616,8 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     for w in writes {
         w.await.unwrap();
     }
-    // Where the group meets (relay fallbacks), which its computer writes on
-    // its first round (node.rs `cut_over`), written here so the rounds
-    // measured below are a group's past its first: none of them writes or
-    // moves any.
+    // Where the group meets, which its first round writes (node.rs `cut_over`), written now so the measured rounds
+    // write and move nothing.
     let meets = svrngs_core::MeetsAt(Default::default());
     nodes[0].rail().commit(GROUP, &meets).unwrap().unwrap();
     converge(&nodes).await;
@@ -993,13 +632,8 @@ async fn stand_up(members: usize, acts: usize) -> (Vec<tempfile::TempDir>, Vec<N
     (dirs, nodes)
 }
 
-/// Three rounds of node 0 with nothing to move that each reached every
-/// member: their wall and processor times, and the last one's cost. A
-/// round that did not reach every member (a dial past its own bound on a
-/// loaded host) is no idle round, so it is no reading: it is said and
-/// another runs, until three have reached everyone, inside
-/// [`timing::HANG_GUARD`]. An idle round that moved an act fails: the
-/// group was converged before it (`stand_up`), so nothing was there to move.
+/// Three idle rounds of node 0 that reached every member, their times and last cost; a round missing a member is no
+/// reading, and another runs.
 async fn idle_rounds(nodes: &[Node]) -> (Vec<f64>, Vec<f64>, Cost) {
     let (mut wall, mut cpu, mut last) = (Vec::new(), Vec::new(), None);
     let began = Instant::now();
@@ -1029,44 +663,12 @@ async fn idle_rounds(nodes: &[Node]) -> (Vec<f64>, Vec<f64>, Cost) {
     (wall, cpu, last.expect("three idle rounds ran"))
 }
 
-/// The ceiling (DESIGN §5, "The canaries"; PLAN §4, "The ceiling"): at 25
-/// members and 10,000 acts an idle round costs under this much processor:
-/// the line its readings are said against, never a verdict (the
-/// operator's ruling, 2026-11-30: no test fails on a time load can move).
-/// Load only adds processor time, so the cheapest reading after the first
-/// is the round's own; over the line, the `CEILING` line says WARNING.
+/// The ceiling (DESIGN §5; PLAN §4): an idle round's CPU line at 25 x 10,000, a reading never a verdict (operator,
+/// 2026-11-30); over it, WARNING.
 const CEILING_CPU_S: f64 = 0.1;
 
-/// The idle round's account at 25 x 10,000, the ceiling's claim that load
-/// cannot move: every member dialled and reached, no act moved, and every
-/// fold answered from its kept fold, none read from the top. Each count
-/// stands in for a cost the ceiling's history paid (the module docs,
-/// ceiling-2 to ceiling-4):
-/// - `digests` 0: every exchange is its ask, which each member answers
-///   "same" (ring_sync.rs `same`), so no call of the sync route is made and
-///   no digest is encoded. 48 before the ask, two a call, one call an
-///   exchange.
-/// - `digest` kept 49, rebuilt 0: two catch-ups an exchange, the hash
-///   asked and the hash answered (journal.rs `RingJournal::same`), and one
-///   for the app databases' layout (carried.rs `Folders::kept`). 97 before
-///   the ask, four an exchange. Rebuilt 48 was ceiling-2's digest read
-///   whole on each exchange, 73.1 s at `15a9de7`.
-/// - `offer` kept 0, rebuilt 0: no offer is made. 48 before the ask, two an
-///   exchange, each answered unread. Rebuilt 48 was ceiling-2's offers read
-///   whole, part of the same 73 s.
-/// - `register` kept 28, rebuilt 0: one a member, its ask's standing check
-///   (ring_routes.rs `ring_same`), which the sync route's was before, and
-///   the round's own four before it dials. Rebuilt 26 was ceiling-4's
-///   register read whole, 5.66 s of processor where kept it is 0.0098 s.
-/// - `write_index` kept 104, rebuilt 0: the catch-up under every read
-///   above and the round's other reads of the record, 152 before the ask,
-///   48 fewer digest catch-ups. A catch-up that restarts from the top reads
-///   the whole journal again.
-///
-/// ceiling-3's signatures checked once is not in it: an idle round checks
-/// none, which its offers answered unread hold. It read the same in five
-/// gate runs on 2026-11-30, alone and under load (one median 0.1247 s); a
-/// change to what a round reads changes it, and that commit says why.
+/// The idle round's account at 25 x 10,000, which load cannot move: all reached, no act moved, every fold kept. Each
+/// count's history: module docs.
 fn the_idle_account() -> serde_json::Value {
     serde_json::json!({
         "dialled": 24, "reached": 24, "asleep": 0, "late": 0, "unreached": 0,
@@ -1082,16 +684,8 @@ fn the_idle_account() -> serde_json::Value {
     })
 }
 
-/// The ceiling's canary (ceiling-4), the one scale number
-/// `scripts/check.sh` holds, run there by name, in release. It fails on
-/// the idle round's account ([`the_idle_account`]), which no load moves.
-/// Its processor time is a reading on its `CEILING` line, against
-/// [`CEILING_CPU_S`]: the median of three and the cheapest after the first
-/// (a warm-up that folds each register once), said WARNING over the line,
-/// never failed. Processor, not wall time: an asleep member's ten-second
-/// timeout is its own dial's, the others dialled beside it
-/// (asleep-1-none-held). Only rounds that reached every member are read
-/// ([`idle_rounds`]).
+/// The ceiling's canary (ceiling-4), run by name in release by `scripts/check.sh`: fails on [`the_idle_account`]; CPU
+/// time is a WARNING reading only.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the ceiling's canary, in release"]
 async fn an_idle_round_is_under_the_ceiling() {
@@ -1153,9 +747,7 @@ async fn scale() {
     let journal_bytes = dir_bytes(&nodes[0].rail().group_dir(GROUP).unwrap());
     let (view_bytes, oplog_bytes) = view_bytes(&nodes[0].rail().group_dir(GROUP).unwrap());
     let digest_bytes = serde_json::to_vec(&digest).unwrap().len();
-    // First contact, then one write reaching everyone as a running group
-    // reacts to it: the per-write reading, whose one claim is that it dials
-    // nobody new, so first contact is never in a write's cost.
+    // First contact, then one write as a running group reacts to it: the per-write reading claims it dials nobody new.
     warm(&nodes).await;
     let write = a_write(&nodes).await;
     assert_eq!(
@@ -1239,10 +831,8 @@ async fn scale() {
     }
 }
 
-/// The account against a count made by hand from the code, on a round
-/// small enough to count: four members, node 0 two acts ahead, and member
-/// 3 killed after the round has listed it and before anything is dialled,
-/// so the round dials a member that was awake when it began.
+/// The account against a hand count: four members, node 0 two acts ahead, member 3 killed after the round lists it and
+/// before any dial.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_account_matches_a_hand_count() {
     let _alone = ONE_AT_A_TIME.lock().await;
@@ -1284,75 +874,8 @@ async fn the_account_matches_a_hand_count() {
         cpu_s.as_f64().unwrap() > 0.0 && wall_s.as_f64().unwrap() > 0.0,
         "{account}"
     );
-    // Counted by hand. Each reached member (1 and 2) is asked first whether
-    // it holds the same lines (ring_sync.rs `same`), since node 0's first
-    // post gives nothing, and answers no, node 0 two acts ahead; then takes
-    // two posts (ring_sync.rs `exchange`): to the first, empty, it answers
-    // with node 0's six acts it holds, node 0's window travelling whole
-    // because node 0's head is past its mark (svrngs-core sync.rs
-    // `ops_missing_from_within`, "a mismatching window travels as one atomic
-    // per-actor unit"), which node 0 already holds; the second pushes node
-    // 0's two new acts, and is not asked first, as it gives; its answer,
-    // nothing pulled and nothing left to offer, ends the exchange. Member 3
-    // fails at its ask.
-    // Every fold below is kept: each node's journal index was caught up by
-    // `stand_up`'s last digests, node 0's again after its two acts, and
-    // nothing replaces a file. An empty ingest returns before it folds.
-    // - digests: each member answers 2 posts, each with a digest asked and
-    //   a digest answered: 2 x 2 x 2 = 8, as before the ask.
-    // - digest: node 0 asks its hash before the first post (journal.rs
-    //   `RingJournal::same`, traced as the digest's catch-up) and its digest
-    //   before each post, 3 per reached member, and its hash for member 3,
-    //   1; each member answers the ask with its hash and each of its 2
-    //   posts with its digest (`answer`), 3; and every offer below catches
-    //   it up first (journal.rs `ops_missing_from_within`): 3 x 2 + 1 +
-    //   3 x 2 + 8 = 21; and node 0's layout of the group, read once before
-    //   it dials, for the app databases it keeps (carried.rs
-    //   `Folders::kept`), 1: 22. 18 before the ask, its two hashes a member.
-    // - offer: node 0 once a post and each member once a post, 2 each per
-    //   reached member. Unread when the peer's digest is ours: node 0's
-    //   after the push's answer, and the member's at post 2, once node 0's
-    //   two acts landed, 2 x 2; read whole at post 1, the digests apart,
-    //   each member's once and node 0's once: members 1 and 2 present node
-    //   0 one digest, and no line enters node 0 between, so its second is
-    //   answered from the one it kept (journal.rs `Derived::offer`): kept
-    //   2 x 2 + 1, rebuilt 2 + 1. The ask reads no offer.
-    // - write_index: every digest catch-up above, 21, the ingests that
-    //   fold: node 0 finds the six acts held, once per reached member
-    //   (`ingest_all`); each reached member catches up before and after
-    //   landing the two (`ingest_all`, `Held::after_write`): 21 + 2 + 2 x 2
-    //   = 27; every register read below catches up first
-    //   (journal.rs `RingJournal::folded`), 11; node 0's question of
-    //   whether the group says where it meets (node.rs `cut_over`), 1; its two
-    //   questions of where the group meets (group.rs `meeting`), once for
-    //   its endpoint at the round's start and once to dial it (relay
-    //   fallbacks), 2; and its read of the record, after each reached
-    //   member's exchange, that the member's app databases are judged by
-    //   (ring_sync.rs `states`, `bound`), with none kept here posting
-    //   nothing, 2; and the digest and the register read before it dials,
-    //   which app databases it keeps (carried.rs `Folders::kept`), 2; and
-    //   that layout read, stale since node 0's two acts moved its digest,
-    //   reading the admission (folder.rs `layout`), which catches up before
-    //   it answers from the kept fold (journal.rs `RingJournal::admission`),
-    //   1, once at the round's start, before any dial: 46.
-    //   40 before the ask: its two hashes and one standing check a member.
-    // - register: node 0 asks whether its group already names its relay
-    //   before it dials (ring_sync.rs `run_one_round`, `Host::say_relay`:
-    //   it does, so no `RelayAt` is committed), lists its members (node.rs
-    //   `standings`), offers the group to them (`run_one_round`) and asks
-    //   whether it stands there to keep its app databases (`Folders::kept`);
-    //   each member admits node 0's one connection (node.rs `admit_dialer`)
-    //   and checks the ask (ring_routes.rs `ring_same`) and each of 2 posts
-    //   (ring_routes.rs `standing_asker`): 4 + (1 + 3) x 2 = 12. Each
-    //   member's first read folds (nothing asked its register before the
-    //   round), and node 0's was folded before its first by `cut_over`'s
-    //   read of the whole register, which traces no line counted here. A
-    //   post's check runs before its ingest (ring_routes.rs `ring_sync`), so
-    //   all three of a member's see the journal before the push, and the
-    //   refold the two records make falls to the member's next reader,
-    //   outside this round: node 0's 4 kept, each member's admit rebuilt and
-    //   its ask and posts 1 and 2 kept: kept 4 + 3 x 2, rebuilt 2. 8 and 2
-    //   before the ask.
+    // Counted by hand from the code (ring_sync.rs, journal.rs, ring_routes.rs, carried.rs): each count's derivation,
+    // and its value before the ask.
     let hand = serde_json::json!({
         "dialled": 3, "reached": 2, "asleep": 1, "late": 0, "unreached": 0,
         "failed_here": 0, "refused": 0,
@@ -1366,9 +889,8 @@ async fn the_account_matches_a_hand_count() {
             "register": {"kept": 10, "rebuilt": 2},
         },
     });
-    // Member 3, its endpoint closed, never answers its dial: asleep, the
-    // dial's cap and the held handshake's idle timer being one cap (iroh.rs
-    // `not_dialled`). On a mismatch the reading says each failure's detail.
+    // Member 3, endpoint closed, never answers: asleep, the dial's cap and the handshake's idle timer being one
+    // (iroh.rs `not_dialled`).
     assert_eq!(
         account,
         hand,
@@ -1397,10 +919,8 @@ fn ring_settings() -> (usize, usize) {
     (n, setting("SVRNGS_RING_ASLEEP", 0).min(n - 2))
 }
 
-/// Bytes every endpoint has sent over IP, and the connections each has
-/// opened, summed over `nodes`: the group's wire, both sides of every
-/// exchange, from iroh's own counters (iroh 1.4.2
-/// `socket/transports/ip.rs:343`, `socket/remote_map/remote_state.rs:393`).
+/// IP bytes sent and connections opened, summed over `nodes`, from iroh's counters (iroh 1.4.2 transports/ip.rs:343,
+/// remote_state.rs:393).
 fn wire(nodes: &[Node]) -> (u64, u64) {
     (nodes.iter()).fold((0, 0), |(b, c), n| {
         let m = &n.endpoint().metrics().socket;
@@ -1420,10 +940,8 @@ fn addr_of(node: &Node) -> svrngs_node::iroh::EndpointAddr {
     at
 }
 
-/// One lends read by `reader`: its lists counted, its wall and processor
-/// time, and the group's wire it cost. `asks` is the computers it dialled,
-/// one per other key standing (node.rs `lends_in`); `answered`, those in
-/// no list.
+/// One lends read by `reader`: its counts, times and wire cost. `asks`: computers dialled, one per other standing key;
+/// `answered`: those in no list.
 async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends) {
     let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
     let lends = nodes[reader].lends().await;
@@ -1445,23 +963,15 @@ async fn lends_read(nodes: &[Node], reader: usize) -> (serde_json::Value, Lends)
     (read, lends)
 }
 
-/// Whether `s`, a step of computer `who`'s round alone, reached fewer
-/// awake computers than it dialled: its reached and refused, each an
-/// answer, short of every one but `who` up in `awake`. How an asleep one
-/// stopped is not read: a computer just woken holds no address for one it
-/// has not heard since (iroh.rs `endpoint_addr_for`, `NoPath`), so its dial
-/// stops unreached, not asleep (W2's "admitter back", train/1 89946704:
-/// reached 19, unreached 5). A dial past its bound (dial.rs DIAL_WITHIN,
-/// 4 s) on a loaded host is a miss, and leaves that computer without what
-/// the round carried, so a claim on it after that step is not judged.
+/// Whether step `s` of `who`'s round reached fewer awake computers than it dialled; a dial past `DIAL_WITHIN` on a
+/// loaded host leaves it unjudged.
 fn dials_missed(s: &serde_json::Value, awake: &[bool], who: usize) -> bool {
     let up = (0..awake.len()).filter(|&i| i != who && awake[i]).count() as u64;
     let answered = ["reached", "refused"].map(|k| s[k].as_u64().unwrap_or(0));
     answered.iter().sum::<u64>() < up
 }
 
-/// [`dials_missed`] judges by whom the round reached: a woken computer's
-/// dials to the asleep stopping unreached are no miss; an awake one
+/// [`dials_missed`] judges by whom the round reached: dials to the asleep stopping unreached are no miss; an awake one
 /// unreached, or late, is.
 #[test]
 fn a_round_misses_only_an_awake_computer_it_did_not_reach() {
@@ -1488,10 +998,8 @@ fn a_round_misses_only_an_awake_computer_it_did_not_reach() {
     );
 }
 
-/// One step: the rounds of `who`, all at once, as each computer's own clock
-/// would run them; what they cost together, and how many computers but the
-/// joiner (the last) hold its admission after it, `holders`, of which
-/// `holders_awake` are up.
+/// One step: `who`'s rounds at once; their cost, and how many computers but the joiner hold its admission after
+/// (`holders`, `holders_awake`).
 async fn step(nodes: &[Node], awake: &[bool], who: &[usize], name: &str) -> serde_json::Value {
     let joiner = actor_of(&signing(nodes.len() as u8));
     let (w, c, t) = (wire(nodes), cpu_secs(), Instant::now());
@@ -1521,21 +1029,16 @@ async fn step(nodes: &[Node], awake: &[bool], who: &[usize], name: &str) -> serd
 /// could-not-judge.
 const READS: usize = 3;
 
-/// Whether `lends` heard from every awake computer it asked: each it names
-/// `unanswered` is asleep. An awake computer slower than node.rs
-/// `ANSWER_WITHIN` (3 s), as one is now and then on a loaded host, is
-/// named `unanswered` as an asleep one is, so that read judges nothing of
-/// it. Whether it answered, and how, is an answer: `unheard`, `refused`
-/// and `older` are, and a read naming them is judged.
+/// Whether `lends` heard from every awake computer it asked; one slower than `ANSWER_WITHIN` (3 s) reads as asleep, so
+/// that read judges nothing.
 fn heard_awake(lends: &Lends, awake: &[bool]) -> bool {
     let asleep =
         |x: &svrngs_node::node::Named| (0..awake.len()).any(|i| !awake[i] && x.person == person(i));
     lends.unlisted.unanswered.iter().all(asleep)
 }
 
-/// [`lends_read`] by `reader`, asked again, up to [`READS`] times, while an
-/// awake computer is `unanswered` ([`heard_awake`]): the first read that
-/// heard from every awake one, or the last one read, as `Err`, when none did.
+/// [`lends_read`] retried up to [`READS`] times while an awake computer is `unanswered`: the first read hearing all, or
+/// the last as `Err`.
 async fn judged_read(
     nodes: &[Node],
     awake: &[bool],
@@ -1591,11 +1094,8 @@ async fn reads_about(
     }
 }
 
-/// [`step`], then the joiner's read ([`judged_read`]), which the step
-/// carries as `read`; whether the join has arrived: every other awake
-/// computer answered it, so none is unheard and none awake is unanswered.
-/// `None` when no read heard from every awake computer, so whether it
-/// arrived is not judged.
+/// [`step`] then the joiner's [`judged_read`]: whether the join arrived at every awake computer; `None` when no read
+/// heard all, so not judged.
 async fn step_and_read(
     nodes: &[Node],
     awake: &[bool],
@@ -1617,11 +1117,8 @@ async fn step_and_read(
     (s, heard)
 }
 
-/// A group of `n - 1` converged members (`stand_up`), the last `k` of them
-/// asleep (endpoint closed, as `scale`'s asleep) and never member 0, and
-/// member `n - 1`'s computer, the joiner: holding the group's seed, knowing
-/// every member's address and known by each, standing nowhere yet. Whether
-/// each is awake.
+/// A group of `n - 1` converged members, the last `k` asleep (never member 0), and a joiner holding the seed but
+/// standing nowhere; who is awake.
 async fn ring_of(n: usize, k: usize) -> (Vec<tempfile::TempDir>, Vec<Node>, Vec<bool>) {
     let (mut dirs, mut nodes) = stand_up(n - 1, 0).await;
     dirs.push(tempfile::tempdir().unwrap());
@@ -1641,10 +1138,8 @@ async fn ring_of(n: usize, k: usize) -> (Vec<tempfile::TempDir>, Vec<Node>, Vec<
     (dirs, nodes, awake)
 }
 
-/// Member 0 lets the joiner in, and the joiner syncs once from it, as
-/// join.rs `join` does after its redemption: what that exchange moved, and
-/// `stop`, why it stopped, when it did (its dial past its bound on a loaded
-/// host): then nothing after it is judged.
+/// Member 0 lets the joiner in and the joiner syncs once from it (join.rs `join`): what moved, and `stop` if it
+/// stopped; then nothing after is judged.
 async fn admit_joiner(nodes: &[Node]) -> serde_json::Value {
     let j = nodes.len() - 1;
     let person = format!("p{}", j + 1);
@@ -1657,9 +1152,8 @@ async fn admit_joiner(nodes: &[Node]) -> serde_json::Value {
     serde_json::json!({"pulled": synced.pulled, "pushed": synced.pushed, "stop": stop})
 }
 
-/// Member `i` back: its node dropped and started again over its own data
-/// dir, every awake computer told its new address and it theirs, its own
-/// loop stopped so that its round on starting is the step that follows.
+/// Member `i` back: restarted over its own data dir, addresses exchanged with every awake computer, its loop stopped so
+/// its first round is the next step.
 async fn wake(dirs: &[tempfile::TempDir], nodes: &mut Vec<Node>, awake: &mut [bool], i: usize) {
     drop(nodes.remove(i));
     let back = start_node(i, dirs[i].path()).await;
@@ -1672,14 +1166,12 @@ async fn wake(dirs: &[tempfile::TempDir], nodes: &mut Vec<Node>, awake: &mut [bo
     }
 }
 
-/// Whether a join arrived: `Ok(Some(step))` at that step, `Ok(None)` not
-/// yet, `Err(step)` not judged after that step, its read never hearing
-/// from every awake computer ([`step_and_read`]).
+/// Whether a join arrived: `Ok(Some(step))` at that step, `Ok(None)` not yet, `Err(step)` unjudged after it
+/// ([`step_and_read`]).
 type Arrival = Result<Option<usize>, usize>;
 
-/// Steps of every awake computer's round, the joiner's included, each with
-/// the joiner's read after it, until the join has arrived, a read could
-/// not judge it, or [`RING_STEPS`] are spent; steps counted in `steps`.
+/// Steps of every awake round, each with the joiner's read, until the join arrives, a read can't judge it, or
+/// [`RING_STEPS`] are spent.
 async fn until_heard(
     nodes: &[Node],
     awake: &[bool],
@@ -1729,9 +1221,8 @@ async fn ring_join() {
     close_awake(&nodes, &awake).await;
 }
 
-/// [`ring_join`]'s reading at `n` computers, `k` of them asleep, its
-/// admitter `away` right after the join or not, and the group as it left
-/// it: its dirs, its nodes and whether each is awake.
+/// [`ring_join`]'s reading at `n` computers, `k` asleep, the admitter `away` after the join or not, and the group as
+/// left: dirs, nodes, who is awake.
 async fn join_reading(
     n: usize,
     k: usize,
@@ -1751,9 +1242,8 @@ async fn join_reading(
     }
     let after_sync = lends_read(&nodes, n - 1).await.0;
     let mut steps = Vec::new();
-    // The admitter's write wakes its own round at once (node.rs
-    // `on_write`): the first step is that round alone, when it is up.
-    // Step 0 is the joiner's sync: when it stopped, nothing is judged.
+    // The admitter's write wakes its own round at once (node.rs `on_write`), so the first step is that round alone.
+    // Step 0 is the joiner's sync.
     let mut arrived: Arrival = if sync["stop"].is_null() {
         Ok(None)
     } else {
@@ -1878,10 +1368,8 @@ async fn ring_lends() {
     close_awake(&nodes, &awake).await;
 }
 
-/// [`ring_of`]'s group with the joiner let in and the admitter's round
-/// run, so every awake computer has heard the join and the first of the `k`
-/// asleep, member `n - 1 - k`, has not: the group, the admitter's step, and
-/// the joiner's read then, every awake computer answering it.
+/// [`ring_of`]'s group, joiner let in and the admitter's round run: all awake have heard the join, the first sleeper
+/// has not.
 async fn slept_through_a_join(
     n: usize,
     k: usize,
@@ -1928,9 +1416,8 @@ async fn ring_wake() {
     let t = Instant::now();
     wake(&dirs, &mut nodes, &mut awake, sleeper).await;
     let woke_s = t.elapsed().as_secs_f64();
-    // Each reader reads after each step until the sleeper is in no list
-    // of its: read 1 before any round, read 2 after the woken computer's
-    // round on starting, each after that after a step of every awake one.
+    // Each reader reads after each step until the sleeper is in none of its lists: read 1 before any round, read 2
+    // after the woken one's first round.
     let mut reads: BTreeMap<&str, Vec<serde_json::Value>> = BTreeMap::new();
     let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
     for r in 0..2 + RING_STEPS {
@@ -1971,22 +1458,8 @@ async fn ring_wake() {
     close_awake(&nodes, &awake).await;
 }
 
-// ── The group of 25: the gate's workflows and counts ──
-//
-// svrn-docs rings/current/RING_OF_25.md §3, held by scripts/check.sh's
-// `group of 25` step, in release, by name: the ring's helpers above, at a
-// group's core size, fixed here and never read from the environment, so
-// every run asserts the same counts. Each test is a workflow that fails
-// when the workflow breaks; the counts beside it (C1 to C4) are counts,
-// never times or bytes, which each prints as a reading in its `RING {json}`
-// line and none asserts. Every round runs as a step the test starts, each
-// computer's own loop stopped (`stand_up`, `ring_of`): so a count of
-// exchanges is the rounds the test ran, not the rounds a write wakes in the
-// product (node.rs `on_write`, which an ingest that stores an act wakes
-// too). A wait is the product's own (a read's ANSWER_WITHIN, a round's
-// dials): none is a claim, and a read whose awake computer did not answer
-// within it is read again, then could-not-judge (`judged_read`). A home page on a group of 25 (W6) needs a
-// browser, so it is the browser step's (browser/group_of_25.rs).
+// The group of 25 (RING_OF_25.md §3), run by `scripts/check.sh` in release: workflows fail; counts C1-C4 are printed
+// readings, never asserted.
 
 // N and the asleep, in one home with the browser's home page on this
 // group (common/ring_of_25.rs).
@@ -2016,13 +1489,8 @@ fn person(i: usize) -> Person {
     Person::parse(&format!("p{}", i + 1)).unwrap()
 }
 
-/// W1, with C3 and C4: a join, the admitter staying up. After the joiner's
-/// one sync from its admitter (join.rs `join`) and the admitter's one round,
-/// every awake computer answers the joiner (its read names none unheard and
-/// none awake unanswered). C3: that round's exchanges are one per awake
-/// computer but the admitter, 19, counted as the test runs it, every
-/// computer's own loop stopped (the section's note). C4: a step of every
-/// awake computer's round after it moves no act.
+/// W1, with C3 and C4: a join, the admitter staying up; after its round every awake computer answers the joiner, and a
+/// further step moves nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
@@ -2058,15 +1526,8 @@ async fn a_join_is_heard_by_every_awake_computer_after_its_admitter_s_round() {
     );
 }
 
-/// W2: a join, the admitter's computer closed right after the joiner's one
-/// sync from it. A join is carried by its admitter's round, which in the
-/// product starts as the join is stored (node.rs `on_write`); here the
-/// admitter leaves before it runs. While it is away, [`RING_STEPS`] steps
-/// of every awake computer's round, the joiner's among them, each move 0
-/// acts, and after each no awake computer holds the join (`holders_awake`
-/// 0). The admitter back, its one round on starting carries the join to
-/// every awake computer: the joiner's read after it names none unheard and
-/// none awake unanswered (`arrived_at_step` is that step, `RING_STEPS` + 1).
+/// W2: a join with its admitter away: no awake computer holds it until the admitter is back, whose first round carries
+/// it to all.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round_on_return() {
@@ -2100,9 +1561,8 @@ async fn a_join_with_its_admitter_away_reaches_every_awake_computer_in_its_round
     );
 }
 
-/// W3: a computer asleep through a join wakes. After its own one round on
-/// starting, every awake computer, the joiner included, lists it: its read
-/// names it in none of the four lists.
+/// W3: a computer asleep through a join wakes; after its own first round every awake computer, the joiner included,
+/// lists it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
@@ -2158,10 +1618,8 @@ async fn a_woken_computer_is_listed_by_every_awake_one_after_its_round() {
     );
 }
 
-/// The lend W4 declares on the computer over `dir`: a port's, to the group,
-/// with the fixed approval a test writes (node tests_support `approved`).
-/// What answers on its port, nothing here, changes only whether it is
-/// said held (door.rs `answering`), never whether it is listed (`lends`).
+/// W4's lend on the computer over `dir`, a port to the group with a test's fixed approval; what answers the port
+/// changes only `answering`, not listing.
 fn lend_film(dir: &std::path::Path) {
     let at = svrngs_node::lend::lends_dir(dir);
     std::fs::create_dir_all(&at).unwrap();
@@ -2172,14 +1630,8 @@ fn lend_film(dir: &std::path::Path) {
     std::fs::write(at.join("film.json"), body.to_string()).unwrap();
 }
 
-/// W4, with C1 and C2: member 1 lends, then stops. After the lender's one
-/// round, each other awake computer's read shows the lend; after it stops
-/// and its one round, none shows it, each having heard the lender answer.
-/// Before the lend, one cold read by member 0: C1, the computers it asks,
-/// counted from the transport's line for each request (iroh.rs `kept`), N -
-/// 1; C2, the connections it opens, both ends counted, 2 an awake computer
-/// and none an asleep one (the readings, svrn-docs
-/// RING_OF_25_READINGS_2026-11-30.log).
+/// W4, with C1 and C2: member 1 lends then stops; every awake read shows it, then none. C1, C2: a cold read's asks and
+/// connections (READINGS log).
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
@@ -2234,9 +1686,8 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
         })
     );
     close_awake(&nodes, &awake).await;
-    // C1 and C2 are the cold read's counts, judged when it heard from every
-    // awake computer: a dial past its bound on a loaded host opens no
-    // connection, and is named unanswered.
+    // C1 and C2 are judged only when the cold read heard every awake computer: a dial past its bound opens no
+    // connection and is named unanswered.
     if !cold_judged {
         return unjudged::unjudged(&format!(
             "W4: C1 and C2: the cold read named an awake computer unanswered, so its asks \
@@ -2284,9 +1735,8 @@ async fn a_lend_and_its_end_are_read_by_every_awake_computer_after_one_round() {
     );
 }
 
-/// W5: member 0, the group's keeper, removes member 1. Every awake computer
-/// answered member 1 before; after the remover's one round, none does:
-/// member 1's read names every other awake computer unheard or refused.
+/// W5: the keeper removes member 1; after the remover's round no awake computer answers member 1: each is unheard or
+/// refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
 #[ignore = "run by name by scripts/check.sh: the group of 25, in release"]
 async fn a_removed_member_is_answered_by_no_awake_computer_after_the_remover_s_round() {

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! HTTP body bytes and requests observed at this computer's lend door.
-//! One thread owns the local SQLite file; a failed write makes reads unreadable,
-//! never a success-shaped zero. The service still answers when counting fails.
-//! The thread ends with its node ([`Ended`]): it touches the data directory
-//! no more once the node's drop returns. It holds, too, the last state kept
-//! of each lend, the door's verdict on one of its own and what a friend's
-//! answered, so each is kept as it changes ([`crate::events::Last`]).
+//! Body bytes and requests seen at this computer's lend door, kept by one thread in SQLite; a failed write reads as
+//! unreadable, never zero.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,12 +28,8 @@ enum Ask {
     Stop,
 }
 
-/// The end of a count's thread, held by its node and dropped after the
-/// node's store is shut (node.rs `Node`): the thread told to stop and
-/// waited for, so nothing of it writes in the data directory after the
-/// node is gone. A handle kept longer, by a task not yet dropped, asks a
-/// thread that is gone, and its count is not kept, as one asked of a
-/// stopped node is not.
+/// A count thread's end, dropped after the node's store shuts: nothing writes in the data dir after the node is gone; a
+/// later ask is not kept.
 pub(crate) struct Ended(mpsc::Sender<Ask>, Option<std::thread::JoinHandle<()>>);
 
 impl Drop for Ended {
@@ -128,9 +119,8 @@ impl Usage {
         (Self(tx.clone()), Ended(tx, Some(thread)))
     }
 
-    /// The totals' one feed, an ask's [`Event`]: a request counted at its
-    /// time as it begins; as it ends, its bodies' bytes, and an error
-    /// unless it was answered under 400.
+    /// The totals' one feed, an ask's [`Event`]: a request counted as it begins; as it ends, its bodies' bytes, and an
+    /// error unless answered under 400.
     pub(super) fn said(&self, event: &Event) {
         let lend = event.lend.clone();
         let ask = match event.state {

@@ -1,11 +1,5 @@
-//! `svrngs relay` (relay-verb (b)): a relay the verb starts on 127.0.0.1,
-//! over the data of a computer that runs svrngs beside it, lets through a
-//! key standing in a group that computer holds and a key a pass of the
-//! group's names, itself or by its holder's link, a guest's as the lend's
-//! door would let them in, and refuses one that stands in none and holds
-//! no pass;
-//! `--open` lets both through; a computer in no group is refused the verb.
-//! Planted: every key let through, as an open relay would.
+//! `svrngs relay` (relay-verb (b)) admits keys of the computer's groups and pass holders, refuses strangers; `--open`
+//! admits all. Plant: all let through.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -41,8 +35,7 @@ async fn relay_over(
     relay::spawn(&Relay { at, open }, root).await
 }
 
-/// A client at `server` with `key`, presenting `token` when given, as the
-/// computers and phones that dial it build one: plain HTTP, but the TLS
+/// A client at `server` with `key`, presenting `token` if given, as computers and phones build one: plain HTTP, the TLS
 /// config built all the same.
 async fn client_with(
     server: &iroh_relay::server::Server,
@@ -129,15 +122,8 @@ async fn a_relay_lets_through_its_groups_alone_and_open_everyone() {
     sam.endpoint().close().await;
 }
 
-/// **A group-only relay admits a pass's holder for the group's lends**
-/// (self-host; RELAY_COMMONS design 6): Sam's relay, group-only, refuses a
-/// stranger's key; the same fresh key presenting the pass Sam signed for
-/// it, naming a lend of Sam's, is let through — a lend's page dials from a
-/// key that stands in no group, and the pass its person signed is what a
-/// group's own relay admits it by, as the door admits it for the pass's
-/// lends. A key the pass does not name, presenting it, is refused. Planted,
-/// watched red: the pass branch removed, and the holder was refused as a
-/// stranger.
+/// A group-only relay admits a fresh key presenting a pass Sam signed for his lend, refusing strangers and keys the
+/// pass doesn't name (RELAY_COMMONS 6).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_only_relay_admits_a_pass_s_holder_for_the_group_s_lends() {
     let (_relay, _, dir, sam) = common::sams_computer(SAM).await;
@@ -185,9 +171,8 @@ fn unix_now() -> i64 {
         .as_secs() as i64
 }
 
-/// `pass`, and the link `holder` signs in its own name carrying it to
-/// `run`'s key, as a lend's worker has its holder sign one for the key of
-/// its run (web/lend.js `linkTo`), where `holder` is the pass's holder.
+/// `pass` and the link `holder` signs carrying it to `run`'s key, as a lend's worker has its holder sign one
+/// (web/lend.js `linkTo`).
 fn linked(pass: &Pass, holder: &SigningKey, run: &SecretKey) -> (Pass, Option<Pass>) {
     let mut link = pass.link(&hex::encode(run.public().as_bytes()));
     link.person = svrngs_core::actor_of(holder);
@@ -201,16 +186,8 @@ fn token((pass, link): &(Pass, Option<Pass>)) -> String {
     presenting(&pass.encode(), link.as_ref().map(Pass::encode).as_deref())
 }
 
-/// **A worker dialing from its run's key reaches a lender at its group's
-/// own relay** (relay-link): a lend's worker binds its endpoint as
-/// web/src/lib.rs `holder_endpoint` does — relay-only, handed the group's
-/// own relay and the build's fallback (here the harness's open relay), its
-/// key this run's own (web/lend.js `opened`), presenting its pass and the
-/// holder's link naming that key — and dials a lender homed at the group's
-/// own relay alone (tiers.rs: a group's own HTTPS relay alone while it
-/// answers) at the relay the lender's record names, as lend.js `dialled`
-/// does. Planted, watched red: the relay's old rule, the pass's holder the
-/// dialing key (`pass.holder == key`), where the dial had no answer.
+/// A worker dialing from its run's key, with pass and holder's link, reaches a lender at the group's own relay
+/// (relay-link). Plant: `pass.holder == key`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worker_dialing_from_its_run_s_key_reaches_a_lender_at_its_group_s_own_relay() {
     const ALPN: &[u8] = b"relay-link/1";
@@ -285,18 +262,8 @@ async fn a_worker_dialing_from_its_run_s_key_reaches_a_lender_at_its_group_s_own
     sam.endpoint().close().await;
 }
 
-/// **A group-only relay admits the key a holder's link names, as the door
-/// does, and no other** (relay-link): the run's key presenting the pass and
-/// the holder's link naming it is let through; the run's key with the pass
-/// alone, with a link from another holder, or with a link in the holder's
-/// name another key signed, and another key presenting the run's pass and
-/// link, are refused; and on each the door's own call,
-/// [`resolve`] for the pass's lend (door.rs `holder_of`), answers the same.
-/// Planted, each watched red: the old rule, the pass's holder the dialing
-/// key, where the run's key was refused; any key presenting a live pass
-/// let through, where the pass alone was let through; and the link judged
-/// by itself, not as the pass's holder's word, where another holder's link
-/// was.
+/// A group-only relay admits only the key a holder's link names, as the door does ([`resolve`], door.rs `holder_of`);
+/// every other combination is refused.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_only_relay_admits_the_key_a_holder_s_link_names_and_no_other() {
     let (_relay, _, dir, sam) = common::sams_computer(SAM).await;
@@ -399,20 +366,8 @@ fn lou_visits(sam: &svrngs_node::node::Node, group: &str, opens: &[&str]) -> svr
         .clone()
 }
 
-/// **A group-only relay admits a guest's pass as the lend's door does**
-/// (lend-guests): Lou is Sam's guest, by a visit opening Sam's film, and
-/// Lou's key stands in no group. The run's key presenting Lou's pass for the
-/// film and the holder's link naming it is let through; Lou's pass for a
-/// lend of Sam's the visit does not open, for another computer's lend, or
-/// for the group's carried app, a pass a key with no visit signed, and,
-/// once Sam stops the visit, Lou's pass for the film, are refused. On each
-/// the lend's door answers the same: [`resolve`] for the lend, then the
-/// guest it asks as (door.rs `as_guest`), its declaration lent to the
-/// group. The stop is asked once the clock has passed its line's time,
-/// from which it counts. Planted, each watched red: the relay's guest left
-/// unasked, as before, where Lou's pass for the film was refused; and any
-/// visit held here letting its key through, its lend unasked, where Lou's
-/// pass for a lend the visit does not open was let through.
+/// A group-only relay admits a guest's pass exactly as the lend's door does (door.rs `as_guest`), refusing it for other
+/// lends or once the visit stops.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_only_relay_admits_a_guest_s_pass_as_the_lend_s_door_does() {
     use svrngs_node::lend::{Audience, Lend, LendName, Program, Source, Terms};
@@ -530,9 +485,8 @@ async fn a_group_only_relay_admits_a_guest_s_pass_as_the_lend_s_door_does() {
         },
     };
     let stopped = sam.rail().commit(&house, &stop).unwrap().unwrap().lines()[0].ts_unix;
-    // A Stop counts from its line's time (door.rs `guest_of`), which the
-    // record stamps past the lines before it, so a few seconds past the
-    // clock here: both are asked once the clock has passed it.
+    // A Stop counts from its line's time (door.rs `guest_of`), stamped past the lines before it, so ask only once the
+    // clock has passed it.
     while unix_now() < stopped {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
@@ -546,14 +500,8 @@ async fn a_group_only_relay_admits_a_guest_s_pass_as_the_lend_s_door_does() {
     sam.endpoint().close().await;
 }
 
-/// **A client sending past its burst is held to the share, and told**
-/// (relay-share): an open relay holds each computer to [`SHARE_RATE`]
-/// after a [`SHARE_BURST`]; a client sending a burst and more to another
-/// has every frame arrive, the relay counts the sender's connection, and
-/// it alone, held by the limit (its `conns_rx_ratelimited_total`), and
-/// `Status::RateLimited` reaches it. How fast the tail moved is a reading
-/// against the share (common/timing.rs): under load it only slows.
-/// Planted: no limit, where nothing is held and nothing is told.
+/// An open relay holds a sender past [`SHARE_BURST`] to [`SHARE_RATE`], losing no frame, telling it
+/// `Status::RateLimited` (relay-share). Plant: no limit.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_sending_past_its_burst_is_held_to_the_share_and_told() {
     use iroh_relay::protos::relay::{ClientToRelayMsg, Datagrams, RelayToClientMsg, Status};
@@ -660,12 +608,8 @@ impl std::io::Write for Kept {
     }
 }
 
-/// **Groups that cannot be read are said so, never taken as none**
-/// (ralph/REVIEW_FINDINGS.md #128): Sam makes house, and then the
-/// directory holding Sam's groups cannot be read. Saying where Sam's
-/// computer is reached traces that it could not list them, and a relay for
-/// Sam's groups is refused as their not being readable, not as Sam being in
-/// none. Planted: the directory's error read as no groups, as before.
+/// Unreadable groups are said so, never taken as none (REVIEW_FINDINGS.md #128): the relay refuses as unreadable.
+/// Plant: the error read as no groups.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn groups_that_cannot_be_read_are_said_so_never_taken_as_none() {
@@ -746,12 +690,8 @@ fn the_verb_takes_a_name_never_an_address() {
     assert!(cli::parse(["svrngs", "new", "x", "--open"].map(String::from)).is_err());
 }
 
-/// **A relay `--at` an address serves plain HTTP there, and help lists no
-/// such flag**: `svrngs relay --at <address>` parses to [`At::Here`], and
-/// the relay it asks starts and lets a key through, as one at a name
-/// would; `svrngs help` names no `--at`; with `--staging`, with a name
-/// beside it, with no port, or on another verb, it is refused. Planted:
-/// `--at` listed in USAGE, and `--staging` taken beside it.
+/// `svrngs relay --at <address>` serves plain HTTP ([`At::Here`]) and is unlisted in help; refused with `--staging`, a
+/// name, no port, or another verb.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_at_an_address_is_plain_http_and_unlisted() {
     let parse = |args: &[&str]| {
@@ -813,12 +753,8 @@ async fn answers(url: String) -> bool {
     ran.status.success()
 }
 
-/// `scripts/relay-answers.sh`, which deploy-relay.sh waits on and
-/// release.sh publishes no build meeting its groups at svrngs's without
-/// (relay-default (c), relay-park (d); DESIGN §7):
-/// a relay the verb starts answers; a page answering 200 at its `/ping`, as
-/// a host's wildcard may at the name, does not, nor an address nothing
-/// listens at. Planted: the script taking any 200 as a relay.
+/// `scripts/relay-answers.sh` (release gate; DESIGN §7) accepts a real relay, not a page answering 200 at `/ping` nor a
+/// dead address. Plant: any 200.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_answers_and_a_page_at_its_name_does_not() {
     let empty = tempfile::tempdir().unwrap();

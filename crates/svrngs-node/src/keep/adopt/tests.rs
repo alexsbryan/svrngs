@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What Keeper kept, adopted over the plan's model manager (keep/tests.rs):
-//! a running program is taken on as it runs, a stopped one stays stopped,
-//! one another hand changed is left, and a program of images moves to this
-//! controller's unit once. Planted, each watched failing: `adopted` wanting
-//! every program running (the stopped one started); `adopted` recording an
-//! edited file as this controller's (it was written over); `retire` false
-//! for a sealed program of images (it waited as not this controller's);
-//! `keepers` leaving Keeper's card in place (adopted again at a second
-//! start, after its person removed it).
+//! What Keeper kept, adopted over the model manager: running stays running, stopped stays stopped, edited is left,
+//! images move units once. Planted, each.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};

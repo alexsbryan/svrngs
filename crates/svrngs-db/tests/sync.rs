@@ -1,8 +1,5 @@
-//! Change sets between copies of an app's database, at the databases
-//! themselves, with no node or route (svrn-docs `rings/current/APP_STATE.md`
-//! §4, "Sealed and signed", "What travels" and the four outcomes). Each
-//! names the plant it was watched failing on (svrn-docs
-//! `app-state-diligence/b-sync-build-2026-11-22/`, `plants.txt`).
+//! Change sets between copies at the databases, no node (APP_STATE.md §4). Each names its plant
+//! (b-sync-build-2026-11-22/ `plants.txt`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -112,13 +109,8 @@ fn remade(set: &svrngs_db::Set, by: &SigningKey, f: impl Fn(&mut Vec<Change>)) -
     set
 }
 
-/// **A write seals one set, signed by its computer, in its own
-/// transaction** (invariant 2): its site is its device's with the nonce its
-/// database was made with; it checks under the device's key alone; a write
-/// that changes nothing seals none. Another computer takes it once and has
-/// the card, and fetches it no more. Plants: the seal signing with another
-/// key (B refuses it as not its device's); a write's set never kept (B is
-/// sent nothing).
+/// **A write seals one set, signed by its computer, in its own transaction** (inv. 2), taken once elsewhere. Plants:
+/// another key signs; set not kept.
 #[test]
 fn a_write_s_set_is_its_computer_s_and_is_taken_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -147,14 +139,7 @@ fn a_write_s_set_is_its_computer_s_and_is_taken_once() {
     assert_eq!(took(&b, &sent), [Took::Held], "and passed by if sent again");
 }
 
-/// **Cost follows what is live, on each copy** (APP_STATE §7, invariant 3;
-/// §4, "What is kept"): Ana inserts a card and moves it 100 times, and Ben's
-/// copy takes each move as it comes. Each copy keeps the one set whose value
-/// stands, the last move. A newcomer synced from Ben's copy ends equal to
-/// it, and Ana's next write still reaches Ben. The spike kept 2 of 10,001
-/// (`app-state-spike/README.md`), its insert holding a sentinel; a row with
-/// a column of its own has none (cr-sqlite writes a sentinel only for a
-/// key-only row, a delete or a row brought back). Plant, watched failing:
+/// **Cost follows what is live, on each copy** (APP_STATE §7 inv. 3; §4): of 101 moves each copy keeps the last. Plant:
 /// no prune (101 kept on each).
 #[test]
 fn cost_follows_what_is_live_on_each_copy() {
@@ -177,14 +162,8 @@ fn cost_follows_what_is_live_on_each_copy() {
     assert_eq!(cards(&b).as_array().unwrap().len(), 2, "Ana's next write reaches Ben");
 }
 
-/// **A refused set is fetched once and stalls nothing after it**
-/// (invariant 12, its case in W's `syncs.rs`, `refused`): H, a hostile
-/// computer, keeps four sets, the second of a `col_version` past 2^53. B
-/// takes the first, third and fourth, refuses the second for good, counted
-/// in H's mark and never applied, and ten calls more send nothing. Owned
-/// rows are refused at the write and at apply in slice D. Plant: the
-/// spike's refusal, which holds its device's mark (the refused set fetched
-/// again in each of the ten calls).
+/// **A refused set is fetched once and stalls nothing after it** (invariant 12). Plant: the spike's refusal, holding
+/// its device's mark (refetched).
 #[test]
 fn a_refused_set_is_fetched_once_and_stalls_nothing_after_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -215,11 +194,8 @@ fn a_refused_set_is_fetched_once_and_stalls_nothing_after_it() {
     }
 }
 
-/// **A set whose signature isn't its device's is dropped as if it never
-/// came**: its mark doesn't move, so a member can't hide the real set at
-/// its seq behind a forged one; nothing after it stops; the real one is
-/// taken when it comes. Plant: the forged set counted in the mark (the real
-/// one passed by as held).
+/// **A set not signed by its device is dropped as never come**, its mark held, so a forgery can't hide the real set.
+/// Plant: forgery counted in mark.
 #[test]
 fn a_set_not_its_device_s_is_dropped_and_its_mark_holds() {
     let dir = tempfile::tempdir().unwrap();
@@ -241,13 +217,8 @@ fn a_set_not_its_device_s_is_dropped_and_its_mark_holds() {
     assert_eq!(marks(&b.ask().unwrap()), [2]);
 }
 
-/// **A new device's set that comes before its binding is dropped, and taken
-/// at the next call once the binding has landed**: Ana's first set reaches
-/// Ben in a full call from her synced copy before his record binds her key.
-/// It is dropped as if it never came, nothing of it kept or counted and no
-/// mark adopted for her site, so her next call sends it again, and once the
-/// record binds her key it is taken. Plant: such a set kept as refused for
-/// good (counted, so never sent again, and the card never shows).
+/// **A set before its device's binding is dropped, and taken once the binding lands**. Plant: refused for good instead
+/// (never resent, card never shows).
 #[test]
 fn a_set_before_its_device_s_binding_is_dropped_and_taken_once_it_lands() {
     let dir = tempfile::tempdir().unwrap();
@@ -265,13 +236,8 @@ fn a_set_before_its_device_s_binding_is_dropped_and_taken_once_it_lands() {
     assert_eq!(cards(&b), cards(&a));
 }
 
-/// **A fault holds its mark, and the copy says it is still syncing**: a set
-/// this copy can't apply, here one a trigger of this copy's own aborts as
-/// SQLite applies it, as no set's own bytes can make one fail (the parse
-/// refuses those for good), leaves the device's mark where it was and
-/// blocks adopting the member's mark for it; a call taken whole after
-/// clears it. Plant: a fault counted in the mark (the set never fetched
-/// again).
+/// **A fault holds its mark, and the copy says it is still syncing**; a whole call after clears it. Plant: a fault
+/// counted in the mark (never refetched).
 #[test]
 fn a_fault_holds_its_mark_and_is_said_syncing() {
     const CHECKED: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT) STRICT;";
@@ -321,10 +287,8 @@ fn a_copy_s_first_full_sync_is_kept() {
     assert!(!again.open("g", "board", None).unwrap().syncing());
 }
 
-/// **A newcomer adopts its source's marks after a full pull, and only
-/// then**: a call cut short by the budget adopts none, and a full one does.
-/// Plant: marks adopted from a call cut short (the newcomer's mark passes
-/// the sets the cut left out).
+/// **A newcomer adopts its source's marks after a full pull, and only then**. Plant: marks adopted from a budget-cut
+/// call (passing the sets left out).
 #[test]
 fn a_newcomer_adopts_marks_after_a_full_pull_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -341,15 +305,8 @@ fn a_newcomer_adopts_marks_after_a_full_pull_alone() {
     assert_eq!(cards(&c), cards(&a));
 }
 
-/// **Two sets at one site and seq are both taken, said and named**: a
-/// database copied beside its original, each writing its own card at the
-/// same version. A copy handed both, the second carried on its own as a
-/// phone's or a relayed set travels, takes it as a twin and names both in
-/// its ask; each original, holding one, is then sent the other though its
-/// mark counts the seq, and all three agree. Between copies that each hold
-/// one and sync only by full calls on marks, neither is ever sent the
-/// other's: the pair is found only where both meet (APP_STATE §4). Plant: a
-/// twin passed by as held (the third copy shows one card of the two).
+/// **Two sets at one site and seq are both taken, said and named**; the pair is found only where both meet (APP_STATE
+/// §4). Plant: twin passed as held.
 #[test]
 fn two_sets_at_one_seq_are_both_taken_and_named() {
     let dir = tempfile::tempdir().unwrap();
@@ -387,14 +344,8 @@ fn two_sets_at_one_seq_are_both_taken_and_named() {
     assert_eq!(cards(&c).as_array().unwrap().len(), 3);
 }
 
-/// **A database made again under its device's key is a new site** (the
-/// seat's case, R2): Ana's computer writes three sets, Ben takes them, and
-/// her database is deleted and made again. Her new database takes her old
-/// sets back as another site's, and her new writes, numbered from 1 at its
-/// own site, reach Ben. Plant: the site of the device alone, as
-/// `svrngs_core::set::site` without the nonce (her old sets fault, cr-sqlite
-/// refusing its own site's rows above its own version, and her new write is
-/// passed by at Ben as counted).
+/// **A database remade under its device's key is a new site** (R2), its old sets another site's. Plant: site from the
+/// device alone, no nonce.
 #[test]
 fn a_database_made_again_under_its_key_reaches_the_group() {
     let dir = tempfile::tempdir().unwrap();

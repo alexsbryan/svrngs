@@ -1,15 +1,5 @@
-//! **Doc** (apps/doc/README.md; its run, demo/runs/doc/2026-10-20/): Alex
-//! lends the doc from her computer, `node apps/doc/server.mjs` and `svrngs
-//! share --kind doc`, its first line hers. Bo opens it on his computer, at
-//! the address his svrngs lists; Cy on her phone, joining by the group
-//! page's link and pressing "doc" there. Each page says who they are, and
-//! that both are here. They write at once, a line each, and every page
-//! holds both lines: one doc. Each paragraph's note names who wrote it.
-//!
-//! The invariant it relies on: **each edit is its socket's person's, as
-//! svrngs's door named them** (server.mjs, "An edit from a page"; door.rs
-//! `x-svrngs-person`): Bo's line is noted as Bo's and Cy's as Cy's, on
-//! every page, and what the server kept says so.
+//! Doc (apps/doc/README.md): three people write one doc at once; each edit is its socket's person's, as svrngs's door
+//! named them (`x-svrngs-person`).
 
 use std::time::Duration;
 
@@ -68,9 +58,8 @@ async fn tell(browsers: &mut Browsers, command: Value) -> Value {
     got
 }
 
-/// A `has` or `says` that waited: met inside the hang guard (the run's
-/// people.mjs raises each `within` to it), else the scene fails with what
-/// the page read; how long it took a reading against its `within`.
+/// A `has` or `says` that waited: met inside the hang guard, else the scene fails with what the page read; how long is
+/// a reading against `within`.
 fn waited(command: &Value, got: &Value) {
     assert!(
         !got["at"].is_null(),
@@ -213,11 +202,8 @@ async fn doc(engine: Engine) {
         .await;
     }
 
-    // Both write at once, each after the first line once their page holds
-    // it: an open waits for the editor, and who is here is said before a
-    // page's own sync is answered (apps/doc/server.mjs `opened`), so
-    // nothing above waits for Alex's line on Bo's or Cy's page. Every page
-    // holds both lines, one doc.
+    // Both write at once once their page holds the first line; who is here is said before a page's own sync is answered
+    // (server.mjs `opened`). One doc.
     for who in ["bo", "cy"] {
         let first = json!({ "do": "has", "who": who, "texts": [FIRST], "within": 15_000 });
         tell(&mut browsers, first).await;
@@ -238,9 +224,8 @@ async fn doc(engine: Engine) {
         .await;
     }
 
-    // Each paragraph's note names its writer, on every page: read and
-    // held once the wait for every name ends, met or not, so a note naming
-    // the wrong writer is said before a wait that ran out.
+    // Each paragraph's note names its writer on every page, read once every name's wait ends, so a wrong writer is said
+    // before a wait that ran out.
     for who in ["alex", "bo", "cy"] {
         let noted = "^(?=[\\s\\S]*Alex)(?=[\\s\\S]*Bo)(?=[\\s\\S]*Cy)";
         let said = json!({ "do": "says", "who": who, "sel": "#attribution", "re": noted, "within": 5_000 });

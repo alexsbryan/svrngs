@@ -1,10 +1,5 @@
-//! Where a test that needs a real model finds llama-server and the model:
-//! the one home `scene borrow` (crates/svrngs/tests/scenes/borrow.rs),
-//! `door borrow::chat` and `door club::model` read, each including this
-//! file by `#[path]`. It names no path on anyone's computer: llama-server
-//! is the one `SVRNGS_LLAMA_SERVER` names, or the first on `PATH`; the
-//! model is the `.gguf` `SVRNGS_CLUB_MODEL` names. The gate image sets
-//! both, pinned (scripts/gate/Containerfile), so there the tests are whole.
+//! Where a test needing a real model finds llama-server (`SVRNGS_LLAMA_SERVER` or `PATH`) and the model
+//! (`SVRNGS_CLUB_MODEL`); the gate image pins both.
 
 use std::path::PathBuf;
 

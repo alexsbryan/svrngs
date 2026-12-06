@@ -1,16 +1,5 @@
-//! **House rules** (demo/house-rules.md; its runs, demo/runs/canon/
-//! 2026-10-17-house/ and 2026-10-17-doc/): Ana, Bo and Cy share Elm. Ana
-//! brings House rules from her home page, Money and Events unticked, and
-//! says the house decides by most of them agreeing. She proposes quiet
-//! hours; Cy objects, with a reason; Bo agrees, and with Ana's that is two
-//! of three, so it holds, on Bo's page and on Ana's. Then Bo leaves Elm
-//! from his home page: the quiet hours still hold, and Ana's page says
-//! who has a say now and that Bo had one until he left.
-//!
-//! The invariant it relies on: **a rule is counted with whoever held a
-//! say when it was proposed** (demo/house-rules.md step 10; canon 0.5.0,
-//! apps/canon/build.sh `PIN`): a person leaving never unmakes what the
-//! house agreed while they were in it.
+//! House rules (demo/house-rules.md): a rule is counted with whoever held a say when it was proposed, so a person
+//! leaving never unmakes it.
 
 use serde_json::{json, Value};
 
@@ -23,11 +12,8 @@ const DAY: &str = r"\d{1,2} \w{3}";
 /// The rules page drawn, its way of deciding chosen or still asked.
 const DRAWN: &str = r"How your house decides\n|How does your house decide its rules\?";
 
-/// The run's plants (run.py `PLANTS`), named by `SCENES_PLANT=house-rules:
-/// <name>`, in apps/canon/house.js, which the build carries into svrngs
-/// (crates/svrngs-node/build.rs): planted by hand and the tree put back
-/// after, as the run did, since a carried app is built in. Here the scene
-/// only checks the plant is in place when it is named.
+/// The run's plants (`SCENES_PLANT=house-rules:<name>`) are made by hand in apps/canon/house.js, built into svrngs; the
+/// scene only checks one is there.
 fn planted() {
     let plant = match std::env::var("SCENES_PLANT").as_deref() {
         // A past entry counted only with the people in the house today.
@@ -92,10 +78,8 @@ async fn rules_at(who: &Person, group: &str) -> String {
 }
 
 scene!(
-    /// Planted, watched failing: the run's `now` plant (run.py `PLANTS`),
-    /// a past entry counted only with the people in the house today, by
-    /// hand in apps/canon/house.js and `SCENES_PLANT=house-rules:now`:
-    /// once Bo leaves, Ana's page has no rules.
+    /// Planted, watched failing: `SCENES_PLANT=house-rules:now`, past entries counted with today's people: once Bo
+    /// leaves, Ana's page has no rules.
     house_rules
 );
 async fn house_rules(engine: Engine) {
@@ -116,14 +100,12 @@ async fn house_rules(engine: Engine) {
     let (ana, elm) = scene.founds("Ana", "Elm").await;
     let bo = scene.joins("Bo", &ana.invites(&elm).await, "Elm").await;
     let cy = scene.joins("Cy", &ana.invites(&elm).await, "Elm").await;
-    // House rules in the index, by its name and, beside it in quotes, the
-    // line its own page says of itself (apps/canon/index.html's
-    // <meta name="description">, carried.rs `own`), on Elm's page.
+    // House rules in Elm's index by name, beside it in quotes its page's own <meta name="description"> line (carried.rs
+    // `own`).
     let open_it = |who: &Person| json!({ "poll": who.group_page(&elm), "re": "House rules “The rules your house agrees on\\.”", "within": 60_000, "every": 2_000 });
 
-    // 5. Ana brings House rules, its box ticked; none starts ticked (the
-    // operator, 2026-10-26; demo/xenia/findings/after-join-reads-as-permissions.md).
-    // The shelf is under Elm's "Add an app" (grouped.js `GroupPlaces`).
+    // 5. Ana brings House rules, its box ticked; none starts ticked (operator, 2026-10-26). The shelf is under Elm's
+    // "Add an app" (grouped.js).
     let label = |app: &str| format!("#home label:has-text('{app}') input");
     let ticked = |app: &str| format!("#home label:has-text('{app}') input:checked");
     let done = steps(
@@ -224,9 +206,8 @@ async fn house_rules(engine: Engine) {
     )
     .await;
 
-    // 10. Bo leaves Elm; the quiet hours still hold on Ana's page, which
-    // says who has a say now. The two are named in the order svrngs's
-    // `spans` gives them (the doc run's README), so either order.
+    // 10. Bo leaves Elm; quiet hours still hold on Ana's page, which says who has a say now, the two in either order
+    // (svrngs's `spans`).
     steps(
         &mut browsers,
         "bo",

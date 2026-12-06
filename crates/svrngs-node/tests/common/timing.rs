@@ -1,21 +1,5 @@
-//! How long a thing took, as a reading, never a claim (the operator's
-//! ruling, 2026-11-30: a time under load is a warning at most). A test
-//! asserts that the thing happened, inside [`HANG_GUARD`], and says how
-//! long it took here, the one way: a line
-//!
-//! ```text
-//! TIMING <test> <what> <seconds>s (line <bar>s)[ WARNING over its line]
-//! ```
-//!
-//! on stdout, and the same line appended to
-//! `target/timings/<step>.txt`, `<step>` the `SVRNGS_STEP` scripts/check.sh
-//! runs it under ("tests" otherwise), where a scoreboard reads it across
-//! runs. `(line …)` is the product's own bar when it has one; over it the
-//! line says WARNING and nothing fails. web/tests/timing.mjs is the same
-//! for JavaScript.
-//!
-//! One copy for every test binary: each includes this file by `#[path]`,
-//! as common/unjudged.rs, so not every binary uses every item.
+//! How long a thing took, as a reading, never a claim (operator, 2026-11-30): a TIMING line on stdout and in
+//! target/timings/<step>.txt.
 
 #![allow(dead_code, reason = "each test binary uses only some of these")]
 
@@ -23,17 +7,12 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-/// How long a test waits for what it claims will happen before it says it
-/// did not: a hang guard, far past anything load reaches (the slowest
-/// passing waits seen are tens of seconds at a load of 35), never the
-/// claim. A product interval that bounds the claim (a round's 60 s) is
-/// waited under instead, by name, where it is.
+/// A hang guard, far past anything load reaches, never the claim; a product interval that bounds the claim (a round's
+/// 60 s) is waited under by name.
 pub const HANG_GUARD: Duration = Duration::from_secs(120);
 
-/// The `TIMING` line for `what` (one word, `-` joined), which took `took`
-/// in the running test, against the product's `bar` when it has one: said
-/// on stdout and kept where a scoreboard reads it. Over its bar, it says
-/// WARNING; it never fails.
+/// The `TIMING` line for `what`, which took `took`, against the product's `bar` if any, for a scoreboard. Over its bar
+/// it says WARNING; it never fails.
 pub fn timing(what: &str, took: Duration, bar: Option<Duration>) {
     let current = std::thread::current();
     let test = current.name().unwrap_or("unnamed");

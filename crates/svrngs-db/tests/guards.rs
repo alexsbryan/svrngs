@@ -1,7 +1,5 @@
-//! What a database leaves behind when a step fails, and where it opens one:
-//! a call that fails leaves no transaction open, a set is kept and counted
-//! together or not at all, and a database is opened only under its group's
-//! directory, by a plain name.
+//! What a failed step leaves: no open transaction, a set kept and counted together or not at all; a database opens only
+//! by plain name under its group.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -36,12 +34,8 @@ fn side(dir: &Path, n: u8) -> Connection {
     side
 }
 
-/// **A call that fails partway leaves no transaction open**: one of the
-/// call's own reads fails after its transaction began (a column of
-/// svrngs's table renamed from a second connection, the plant, which the
-/// full call's read of a site it claims a mark for reads, `Db::claimed`),
-/// and the call is refused; the database's write lock is free after it, so
-/// another connection can begin a write at once.
+/// **A call that fails partway leaves no transaction open**, so another connection writes at once. Plant: a svrngs
+/// column renamed by a second connection.
 #[test]
 fn a_call_that_fails_leaves_no_transaction_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,12 +60,8 @@ fn a_call_that_fails_leaves_no_transaction_open() {
     svrngs_db::close(side).unwrap();
 }
 
-/// **A set is kept and counted together, or neither**: an older version's
-/// set at a copy that holds a wider schema, naming only what it holds, its
-/// count failing (a trigger from a second connection refusing every insert
-/// into svrngs's table of sets counted above a mark, the plant), is a fault,
-/// and nothing of it is kept; once the trigger is gone, the next call takes
-/// it, counted.
+/// **A set is kept and counted together, or neither**: a failed count is a fault keeping nothing; the next call takes
+/// it. Plant: a trigger refusing it.
 #[test]
 fn a_set_is_kept_and_counted_together_or_not_at_all() {
     const WIDER: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, note TEXT);";
@@ -98,14 +88,8 @@ fn a_set_is_kept_and_counted_together_or_not_at_all() {
     svrngs_db::close(side).unwrap();
 }
 
-/// **A database is opened only by a plain name, under its group's
-/// directory**: a name that is a path, absolute or climbing out, or holds a
-/// separator, opens nothing, and a SQLite file elsewhere is left as it was,
-/// byte for byte, with no WAL beside it: its tables, and its journal mode.
-/// The file is made by SQLite as this crate links it, so the test needs no
-/// `sqlite3` program, which a Linux host may lack (svrn-docs
-/// `app-state-diligence/e-opening-2026-11-22/`). Plant: a name with a `/`
-/// taken (the other file gains svrngs's tables and a WAL).
+/// **A database is opened only by a plain name, under its group's directory**; another SQLite file is left byte for
+/// byte. Plant: a name with `/` taken.
 #[test]
 fn a_database_is_opened_only_by_a_plain_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -141,15 +125,8 @@ fn a_database_is_opened_only_by_a_plain_name() {
     assert!(states.open("g", "board", Some(SCHEMA)).is_ok(), "a plain name opens");
 }
 
-/// **A version pruned is never sealed again** (APP_STATE §4, "Sealed and
-/// signed": the seal fails loudly on a version this device's sets hold, the
-/// reuse Fly's fork PR #29 names, engine-and-sync C6): Ana writes a card and
-/// writes it again, so her first set, outranked, is pruned. cr-sqlite's
-/// count of her versions is put back to none from a second connection, as
-/// that reuse would, so her next write is given version 1 again: it is
-/// refused, in words, and nothing of it is kept. Plant, watched failing:
-/// the guard reading the kept sets alone, not the site's own mark (the write
-/// sealed at 1 a second time).
+/// **A version pruned is never sealed again** (APP_STATE §4; engine-and-sync C6). Plant: the guard reading kept sets
+/// alone, not the site's mark.
 #[test]
 fn a_version_pruned_is_never_sealed_again() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai mesh-reach/src/guest/tests.rs@e1a43bcd2
-//! Unit tests of the guest dialer's private helpers, moved with them from
-//! commonwealth-transport iroh.rs, and one bridge. (pb-reach-guest's proof,
-//! a non-member's dial, went with upstream's `GuestTunnel`, lean-3.)
+//! Unit tests of the guest dialer's private helpers, moved from commonwealth-transport iroh.rs, and one bridge.
 
 use super::*;
 use crate::alpn::ALPN;
@@ -45,12 +43,8 @@ fn parse_relay_mode_skips_bad_keeps_good() {
     );
 }
 
-/// **The egress posture, one info line** (arch-peer (d), upstream's proxy
-/// and egress logging cut): building an endpoint says at info, once, its n0
-/// posture, whether it listens on loopback alone, and its relays — and
-/// nothing of a proxy, which nobody running svrngs sets. Planted:
-/// upstream's `log_egress_posture`, which read four environment variables
-/// for a proxy to say (`proxy="none"`).
+/// Building an endpoint says its n0 posture, loopback-only and relays in one info line, nothing of a proxy. Planted:
+/// upstream's `log_egress_posture`.
 #[test]
 fn the_egress_posture_is_one_info_line_naming_no_proxy() {
     let said = Said::default();
@@ -84,11 +78,8 @@ fn the_egress_posture_is_one_info_line_naming_no_proxy() {
 
 #[tokio::test]
 async fn build_relayed_endpoint_with_custom_relay_binds() {
-    // A configured self-hosted relay must not break endpoint
-    // construction: bind is a local operation, the relay connection
-    // is a background task (so this succeeds offline). Proves the
-    // relay_urls → custom RelayMode path threads through to a valid
-    // endpoint. proxy_from_env is a no-op here (env unset).
+    // A self-hosted relay must not break endpoint construction: bind is local and the relay connection a background
+    // task, so this succeeds offline.
     let ep = build_relayed_endpoint(
         SecretKey::from_bytes(&[77u8; 32]),
         vec![ALPN.to_vec()],
@@ -106,9 +97,8 @@ async fn build_relayed_endpoint_with_custom_relay_binds() {
     );
 }
 
-/// A loopback-only endpoint binds 127.0.0.1 and nothing else, so it has
-/// no other address of this computer to offer a peer (#33). Planted: the
-/// posture ignored, and the endpoint binds the wildcard.
+/// A loopback-only endpoint binds 127.0.0.1 alone, offering a peer no other address of this computer (#33). Planted:
+/// the wildcard bound.
 #[tokio::test]
 async fn a_loopback_only_endpoint_binds_loopback_alone() {
     let ep = build_relayed_endpoint(
@@ -130,14 +120,8 @@ async fn a_loopback_only_endpoint_binds_loopback_alone() {
     );
 }
 
-/// One place in the product opens a stream to a peer's HTTP door: a
-/// request on the stream, `iroh.rs` `on_stream` (arch-peer (d); upstream's
-/// was the bridge's accept loop, gone with it). The two others are on
-/// `Alpn::Port` and carry no request: a raw lend's opening, `door/udp.rs`
-/// `opening`, which names the lend and reads its refusals (give-udp), and
-/// a TCP lend's stream per connection, `door/tcp.rs` `carry`, which carries
-/// a program's own bytes (give-tcp). Beside them the tests' splice,
-/// `node/tests_support.rs`, behind `test-support`. The needle is split so this file does not match itself.
+/// One place in the product opens a stream to a peer's HTTP door, `iroh.rs` `on_stream`; the needle is split so this
+/// file does not match itself.
 #[test]
 fn one_place_opens_a_stream_to_a_peer() {
     fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

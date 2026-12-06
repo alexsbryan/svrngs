@@ -1,9 +1,5 @@
-//! The join's laws. A copy's state is the join of every set it has taken
-//! (APP_STATE §4, "A removed device", "Why"), so the reference model must be
-//! one: the same sets merge to one state whatever their order, however
-//! often one comes, and however they are grouped before they meet. Each law
-//! is checked over the sets of seeded histories, written by model copies
-//! under the simulator.
+//! The join's laws: a copy's state is the join of its sets (APP_STATE §4), so order, repetition and grouping never
+//! change it; checked on seeded runs.
 
 use std::collections::BTreeMap;
 

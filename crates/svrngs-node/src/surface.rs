@@ -1,56 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What an app on this computer asks of it beside the record (DESIGN §3;
-//! u5-1): the groups it holds, and what each group's people lend. New: upstream's
-//! apps read the mesh's doors, which did not come over (PLAN §4, U5's
-//! inventory). Served on the record's loopback listener, behind its one
-//! check ([`crate::api::router`]), and asked of the runtime and of the
-//! lenders' computers now; nothing is kept between asks, and no event is
-//! sent.
-//!
-//! - `GET /v1/groups` — each group this computer holds: its id (the
-//!   `namespace` every other route names), its name, this computer's
-//!   person in it, and whether its keeper removed this computer (U7),
-//!   `null` when its register cannot be read here; and every removal and
-//!   ask to remove in it, who of whom and when (v1-keeper-office (b)),
-//!   `null` likewise; and beside them this computer's key, and `answered`:
-//!   `null` until svrngs's first round over its groups' records has ended
-//!   since it came up, then how many exchanges a member has answered since.
-//!   An app that acts on the record at its own start waits for a number:
-//!   until then the record here may be from before this computer was away.
-//! - `GET /v1/lends?namespace=<id>` — what the group's people lend now,
-//!   this computer's own lends among them, each with its lender's person
-//!   and key, its name, kind, limit, how many use it and its declared
-//!   upload (`upload_bps`, `null` when its lender states none), and where
-//!   this computer's browser opens it, its `origin` (u5-2,
-//!   [`crate::origin`]); and the people whose computer did not say
-//!   what they lend, named in [`crate::node::Unlisted`]'s four lists by how:
-//!   `unanswered`, no answer had within [`crate::node::ANSWER_WITHIN`], `unheard`,
-//!   `refused` and `older` — their lends absent rather than stale. The body [`crate::node`]'s `GET /people/lends`
-//!   answers a member, for one group.
-//! - `GET /v1/lends/each?namespaces=<id>,<id>` — for each group named, by
-//!   its id, what `/v1/lends?namespace=` answers it, or that route's
-//!   refusal's body; each other computer asked once, however many of the
-//!   groups it stands in ([`lends_each`]).
-//! - `GET /svrngs-reads`, at a lend's own origin and to its pages (mnp-2,
-//!   [`reads`]): the lends of each kind its lender declared it reads, as a
-//!   phone's lend worker answers it from what the group's page handed
-//!   (`web/lend.js`, `told`).
-//! - `<LEND_PATH>/<label>/…`, at a carried app's own origin and to its
-//!   page ([`LEND_PATH`]; `crate::origin`'s `routed`): a lend it reads,
-//!   reached there, since its page may ask nowhere else.
-//! - `GET /svrngs-to?lender=&lend=`, at a carried app's own origin and to
-//!   its page ([`to`]; docs/APP_ACCESS_AND_STOP.md A4): one lend of the
-//!   app's group, sent on to its plain origin, or, with `whether`, told
-//!   only whether it opens.
-//!
-//!   These three at an app's origin, and a carried app's own `/svrngs/acts`
-//!   (`crate::folder::carried`), are parsed once, into [`AppRoute`].
-//! - `POST /v1/stop` — this svrngs stops, as Ctrl-C stops it ([`stop`]):
-//!   what `svrngs restart` asks of one nothing keeps at login.
-//! - `POST /v1/sign?app=<app>` — the body's bytes signed for the app by
-//!   this computer's own key, the one that signs its acts, answered as that
-//!   key and the signature, each in hex (onair-sign, [`sign`]). The core
-//!   says what is signed and how one is checked ([`svrngs_core::app`]).
+//! What an app on this computer asks beside the record (DESIGN §3; u5-1): the groups held and what each group's people
+//! lend, asked fresh, nothing kept.
 
 use std::collections::BTreeMap;
 
@@ -77,10 +27,8 @@ use crate::share::Pid;
 use crate::{origin::origin, session::AS_PATH};
 use crate::{register::RemovalSaid, Office, Person};
 
-/// The guide to building an app, docs/guide/build.md, in the binary, so
-/// `svrngs guide` prints it to an agent holding only the command (svrn-docs
-/// `rings/current/EXTENSION_POINT.md` §7, G4: in one agent run `--help` was
-/// all it read).
+/// The app-building guide, docs/guide/build.md, in the binary, so `svrngs guide` prints it to an agent with only the
+/// command (EXTENSION_POINT.md §7, G4).
 pub const GUIDE: &str = include_str!("../../../docs/guide/build.md");
 
 /// Where an app asks which groups this computer holds.
@@ -99,39 +47,28 @@ pub const LENDS_EACH_ROUTE: &str = "/v1/lends/each";
 /// Where an app has this computer's key sign bytes for it.
 pub const SIGN_ROUTE: &str = "/v1/sign";
 
-/// Where its lender approves what answers on a lend's port now
-/// (SHARE_BINDING §5.4): `POST /v1/lends/<name>/approve` with `{"token"}`,
-/// what its list showed answering, `"pid"` and `"start"` when it showed a
-/// process, both or neither (422 for one), and `"keep": true` to approve it
-/// only as the job svrngs keeps it to through restarts. Only its approval
-/// changes ([`approve`]).
+/// Where its lender approves what answers on a lend's port (SHARE_BINDING §5.4): `{"token"}`, `pid` and `start` both or
+/// neither (422), and `keep`.
 pub const APPROVE_ROUTE: &str = "/v1/lends/{name}/approve";
 
-/// Where a lent page asks, at its own origin, the lends it reads: the one
-/// path svrngs answers there in the lend's place (DESIGN §3, "Lent apps",
-/// call 6; `web/lend.js` spells it for a phone).
+/// Where a lent page asks, at its own origin, the lends it reads: the one path svrngs answers there in the lend's place
+/// (DESIGN §3, "Lent apps", call 6).
 pub const READS_PATH: &str = "/svrngs-reads";
 
-/// What ends `<READS_PATH>/<label>`, where a page posts its own stop at its
-/// origin: `reads` tells it, `crate::origin`'s `lent` takes it
-/// (`web/lend.js` spells it for a phone).
+/// What ends `<READS_PATH>/<label>`, where a page posts its own stop at its origin (`web/lend.js` spells it for a
+/// phone).
 pub const STOP_SUFFIX: &str = "/svrngs-stop";
 
-/// Where a carried app's page opens one lend of its own group, at its own
-/// origin, by its lender's key and its name (docs/APP_ACCESS_AND_STOP.md
-/// A4): no registry, frame or read; svrngs knows nothing of why it opens.
+/// Where a carried app's page opens one lend of its group by lender key and name (docs/APP_ACCESS_AND_STOP.md A4);
+/// svrngs knows nothing of why.
 pub const TO_PATH: &str = "/svrngs-to";
 
-/// Where a carried app's page reaches a lend it reads, at its own origin,
-/// `<LEND_PATH>/<label>/<path>`: its page's CSP lets it ask nowhere else
-/// (COMMUNITY_APPS §6.2), so svrngs carries it ([`crate::origin`]).
+/// Where a carried app's page reaches a lend it reads at its own origin: its CSP lets it ask nowhere else
+/// (COMMUNITY_APPS §6.2), so svrngs carries it.
 pub const LEND_PATH: &str = "/svrngs-lend";
 
-/// What a page asks of svrngs at its app's own origin, parsed once from
-/// the path and query asked, a closed set (ARCH 9; svrn-docs
-/// `rings/current/EXTENSION_POINT.md` §3, §8): [`crate::origin`]'s `lent`
-/// and `routed`, and the door's carried app, `crate::folder::carried`,
-/// each read this, never the path again.
+/// What a page asks of svrngs at its app's own origin, a closed set parsed once from path and query (ARCH 9;
+/// EXTENSION_POINT.md §3, §8); never reparsed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum AppRoute {
     /// [`ACTS`]: a carried app's own part of the record.
@@ -185,20 +122,16 @@ pub(crate) fn router(asking: Asking) -> Router {
         .with_state(asking)
 }
 
-/// [`STOP_ROUTE`]: this svrngs stops, its node closed and its data dir's
-/// lock let go, as on Ctrl-C ([`crate::node::Node::stopped`]); answered
-/// first, though the answer may be cut short as it stops.
+/// [`STOP_ROUTE`]: stops this svrngs as Ctrl-C does ([`crate::node::Node::stopped`]); answered first, though the answer
+/// may be cut short.
 async fn stop(State(at): State<Asking>) -> Json<serde_json::Value> {
     tracing::info!(target: "surface", "surface: asked, as you, to stop, so this svrngs stops");
     at.host.stop_asked.cancel();
     Json(serde_json::json!({ "stopping": true }))
 }
 
-/// What a page sends to approve what answers on a lend's port: what its
-/// list showed (`Offered::token`), the process it showed, if one, and
-/// whether to approve it only where svrngs keeps it to its job through
-/// restarts (`keep`; keep-running.js `carry` asks it, since the person
-/// didn't see what it approves).
+/// What a page sends to approve a lend's port: the token its list showed, any process shown, and `keep` (asked by
+/// keep-running.js, unseen by the person).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Approving {
@@ -213,10 +146,8 @@ struct Approving {
 /// its start without its pid ([`process`]).
 const HALF: &str = "send a process's pid with its start, or neither";
 
-/// The process a page or a panel names by its pid and its start together,
-/// or none for neither; half of one refused 422 in the API's shape
-/// ([`HALF`]), never taken as none. The one decider of it for the approve
-/// route ([`approve`]) and the home page's lend (home.rs `lend_one`).
+/// The process a page names by pid and start together, or none for neither; half of one is refused 422 ([`HALF`]),
+/// never taken as none. The one decider.
 pub(crate) fn process(pid: Option<u32>, start: Option<u64>) -> Result<Option<Pid>, Response> {
     match (pid, start) {
         (Some(pid), Some(start)) => Ok(Some(Pid { pid, start })),
@@ -225,20 +156,15 @@ pub(crate) fn process(pid: Option<u32>, start: Option<u64>) -> Result<Option<Pid
     }
 }
 
-/// [`APPROVE_ROUTE`]: the lend `name`'s port read as a share reads it, and
-/// what answers there approved ([`crate::share::approve`]), only as its
-/// lender was shown it, with the process shown, and, asked to `keep`, only
-/// with the grant that keeps it to its job ([`crate::share::granted`]); nothing
-/// else of it changed. What answers, as its lender is shown it; or why not,
-/// in their words, nothing approved.
+/// [`APPROVE_ROUTE`]: approves what answers on lend `name`'s port only as shown, with the process shown, and `keep`
+/// only with its job's grant; else why.
 async fn approve(
     State(at): State<Asking>,
     axum::extract::Path(named): axum::extract::Path<Vec<(String, String)>>,
     Json(asked): Json<Approving>,
 ) -> Result<Response, Response> {
-    // The home page's host is matched by the API's routes, then by the
-    // home page's (api.rs `to_a_lend`), each naming `name`: a
-    // `Path<String>` refused every approval asked there.
+    // The home page's host matches the API's routes then the home page's, each naming `name`: a `Path<String>` refused
+    // every approval asked there.
     let (_, name) = named.into_iter().next_back().unwrap_or_default();
     let dir = &at.door.data_dir;
     let refused = |e: crate::share::ShareRefusal| {
@@ -262,9 +188,8 @@ async fn approve(
     Ok(Json(serde_json::json!({ "name": name, "answers": answers })).into_response())
 }
 
-/// A group as `GET /v1/groups` answers it. Its default is what a group
-/// whose register cannot be read is told of it: every field the register
-/// gives `null`, and `vacates` false.
+/// A group as `GET /v1/groups` answers it; the default, for an unreadable register, has every register field `null` and
+/// `vacates` false.
 #[derive(Debug, Default, Serialize)]
 struct Held {
     id: String,
@@ -274,31 +199,26 @@ struct Held {
     /// `null` when this computer does not stand in it — not let in yet, or
     /// taken out — so it is nobody there.
     person: Option<Person>,
-    /// Whether the group's keeper removed this computer (U7): the home
-    /// page says so in a person's words. `null` when its register cannot
-    /// be read here, said at warn: could-not-judge, never "not removed"
-    /// (ralph/REVIEW_FINDINGS.md #123).
+    /// Whether the group's keeper removed this computer (U7); `null` if its register can't be read, said at warn: never
+    /// "not removed" (REVIEW_FINDINGS #123).
     removed: Option<bool>,
     /// Every removal and ask to remove, from the register, by time: the
     /// home page shows them to everyone in the group. `null` beside
     /// `removed`'s.
     removals: Option<Vec<svrngs_runtime::register::Removing>>,
-    /// Whether this computer's person left it (groups-leave), or keeps
-    /// the order of removals in it, so hands that on before leaving; `null`
-    /// beside `removed`'s.
+    /// Whether this computer's person left it (groups-leave), or keeps the order of removals and must hand it on first;
+    /// `null` beside `removed`'s.
     left: Option<bool>,
     keeps: Option<bool>,
     /// Who made it and since when this computer has held it, as two
     /// groups of one name are told apart (#138; [`Namesake`]); `null` with
     /// `name`.
     made: Option<Namesake>,
-    /// Where this computer keeps the group's folders (v1-onboarding (d)):
-    /// the home page says so. `null` when the list cannot be read here,
-    /// said at warn, never read as none.
+    /// Where this computer keeps the group's folders (v1-onboarding (d)); `null` when the list cannot be read, said at
+    /// warn, never read as none.
     folders: Option<Vec<std::path::PathBuf>>,
-    /// Which files no member gave, by their writer's person and how many
-    /// (synced.rs `waiting_in`): `null` when the register cannot be read,
-    /// said at warn, never read as none waiting.
+    /// Files no member gave, by writer and count (synced.rs `waiting_in`); `null` when the register can't be read, said
+    /// at warn, never read as none waiting.
     waiting: Option<Vec<(Option<Person>, usize)>>,
     /// Who is visiting now (guests-pages; [`crate::rail::visiting`]): `null`
     /// beside `removed`'s, or when this computer's clock cannot be read.
@@ -306,23 +226,15 @@ struct Held {
     /// How many each computer can have visiting at once, the keeper's say or
     /// the default; `null` beside `removed`'s.
     slots: Option<u8>,
-    /// Why this computer meets the group the backup way: the group names an
-    /// HTTPS relay of its own and it is not answering, or names none a page
-    /// may take — a plain-HTTP own relay stays behind the build's — or the
-    /// computer is at n0's, the emergency behind ours, while neither
-    /// answers (relay fallbacks; n0-emergency; self-host). The home page
-    /// says so in a person's words; `null` when it meets the group at its
-    /// own.
+    /// Why this computer meets the group the backup way (its relay down or unusable, or n0's emergency relay in use);
+    /// `null` when at its own.
     fallback: Option<crate::tiers::Away>,
-    /// A hand-on of the order of removals waiting on its Accept, to this
-    /// computer or from it, with the person at its other end; absent when
-    /// none waits here, or beside `removed`'s `null`.
+    /// A hand-on of the order of removals awaiting Accept, to or from this computer, with the other end's person;
+    /// absent if none, or if `removed` is `null`.
     #[serde(skip_serializing_if = "Option::is_none")]
     offered: Option<Offer>,
-    /// Whether this computer's person keeps the order of removals in a
-    /// group others stand in, so leaving without handing it on leaves
-    /// nobody keeping it: the home page says so before Leave. Absent when
-    /// not.
+    /// Whether this computer's person keeps the order of removals in a group others stand in, so leaving unhanded
+    /// leaves nobody keeping it. Absent when not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     vacates: bool,
     /// What the home page says of a group an older svrngs made, in
@@ -408,11 +320,8 @@ async fn groups(State(at): State<Asking>) -> Result<Response, Response> {
             ..group
         });
     }
-    // This computer's key, so its home page tells its own devices from
-    // others' among a group's people (capability-what-acts); and when the
-    // door last refused a large answer over the shared relay, unix seconds,
-    // which the lender's home page says while its share is spent
-    // (share-refusal; RELAY_COMMONS design 3, "The words").
+    // This computer's key, so its home page tells its devices from others'; and when the door last refused a large
+    // relayed answer (unix s; RELAY_COMMONS 3).
     let share = at.host.share.borrow();
     let share = share.limited.then_some(share.refused).flatten();
     // Whether svrngs has heard from its groups since it came up: `null`
@@ -431,10 +340,8 @@ struct SignQuery {
     app: String,
 }
 
-/// `POST /v1/sign?app=<app>`: `bytes`, as they came, signed for the app by
-/// this computer's own key; `{key, sig}` in hex. Served to this computer's
-/// apps alone, as the record is ([`crate::api::router`]): a page in a
-/// browser is refused before it, so no lent page has the key sign.
+/// `POST /v1/sign?app=<app>`: the bytes signed by this computer's key, `{key, sig}` in hex. For this computer's apps
+/// alone; a browser is refused first.
 async fn sign(
     State(at): State<Asking>,
     Query(q): Query<SignQuery>,
@@ -472,11 +379,8 @@ pub(crate) fn seed_of(at: &Asking, id: &str) -> Option<Seed> {
     Some(seed)
 }
 
-/// `GET /v1/lends?namespace=<id>`: what the group's people lend, the shelf,
-/// and each carried app whose files changed since the version that runs as
-/// this computer's person (canon-pin (c)). A group not held, or held with no seed,
-/// is refused as the rail's doors refuse it ([`standing_of`]); one this
-/// computer does not stand in, since no lender's computer would answer it.
+/// `GET /v1/lends?namespace=<id>`: the group's lends, the shelf, and carried apps changed since the pinned version; a
+/// group not stood in is refused.
 async fn lends(State(at): State<Asking>, Query(q): Query<RailQuery>) -> Result<Response, Response> {
     let (groups, own) = held_in(&at, &namespace_of(&q)?)?;
     let (lent, unlisted) = at.lent(&groups, &own, None, true).await?;
@@ -490,13 +394,8 @@ struct Each {
     namespaces: String,
 }
 
-/// `GET /v1/lends/each?namespaces=<id>,<id>`: for each group named, by its
-/// id, what [`lends`] answers it, or its refusal's body; this computer's own
-/// lends listed once and each other computer asked once, however many of
-/// the groups it stands in, so a page asks what every group lends at once.
-/// A computer answers by the asker's standing, never by a group
-/// ([`crate::node::Host::asked_lends`]), so each group's answer is what
-/// [`lends`] answers it, the computers standing in it alone.
+/// `GET /v1/lends/each?namespaces=<id>,<id>`: [`lends`] for each group, each other computer asked once however many
+/// groups it stands in.
 async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<Response, Response> {
     let mut each = serde_json::Map::new();
     let mut held = Vec::new();
@@ -525,10 +424,8 @@ async fn lends_each(State(at): State<Asking>, Query(q): Query<Each>) -> Result<R
     Ok(Json(each).into_response())
 }
 
-/// The group `namespace` as [`lends`] reads it, and this computer's person
-/// in it; refused as the rail's doors refuse it ([`standing_of`]), or when
-/// this computer does not stand in it, since no lender's computer would
-/// answer it.
+/// The group `namespace` as [`lends`] reads it, and this computer's person in it; refused as the rail refuses it
+/// ([`standing_of`]), or if not stood in.
 fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), Response> {
     let standing = standing_of(&at.host.rail, namespace)?;
     let Some(own) = standing.get(&at.host.actor).map(|m| m.person.clone()) else {
@@ -540,9 +437,8 @@ fn held_in(at: &Asking, namespace: &str) -> Result<(Groups, Person), Response> {
     Ok((vec![(namespace.to_string(), standing)], own))
 }
 
-/// What [`lends`] answers of the one group `groups` holds: `lent`, each at
-/// its origin here, with what its open reads and what `svrngs check` found,
-/// whose computer did not say, the shelf and the apps changed.
+/// What [`lends`] answers of the one group `groups` holds: each lend at its origin here with its reads and check, who
+/// did not say, shelf, apps changed.
 async fn told(
     at: &Asking,
     groups: &Groups,
@@ -555,9 +451,8 @@ async fn told(
     // it says only the kinds, and its open then names no lend.
     let yeses = choices::reachings(&at.door).ok();
     tracing::debug!(target: "surface", namespace, yeses = ?yeses.as_ref().map(BTreeMap::len), "surface: lends — the yeses each open is told, none when they cannot be read");
-    // What each app carried here sends to, by its files as this computer's
-    // person runs them, never as another computer lists it (CONTRACTS §7):
-    // unreadable, it shows no send.
+    // What each carried app sends to, by its files as this computer's person runs them, never as another computer lists
+    // it (CONTRACTS §7); unreadable, none.
     let mut sending = BTreeMap::new();
     for lend in at.door.folders.carried() {
         let kinds = (at.door.folders).words(&lend, SENDS).await;
@@ -591,18 +486,8 @@ async fn told(
     body
 }
 
-/// What the page of the lend `app` reads now: each lend of a kind its
-/// lender declared it reads (`Offered.reads`), in the
-/// groups its lender and this computer stand in, and whose computer did not
-/// say what it lends. The one decider of what `/svrngs-reads` tells a page
-/// ([`reads`]) and what it reaches at another lend's origin ([`reaches`]).
-/// A lender whose computer did not say — [`Unlisted`]'s four lists — is
-/// could-not-judge, never read as lending nothing: refused `away` where the
-/// answer hangs on it, named where it is one of many (onair-economize (a)).
-/// Known by person, so a lend not found whose person has a computer that
-/// did not say is `away`, never "not lent". Last, whether `app` is mine,
-/// this computer's own: a computer's lend it serves itself, as
-/// [`crate::origin::serving`] decided it here, once a request ([`said_of`]).
+/// The one decider of what lend `app`'s page reads. A lender whose computer did not say is could-not-judge (`away`),
+/// never "not lent" (onair-economize).
 async fn read_by(
     at: &Asking,
     app: &Label,
@@ -636,10 +521,8 @@ async fn read_by(
     Ok((read, unlisted, silent, mine))
 }
 
-/// What the lend `reading`, whose label is `app`, reads among `lent`: each
-/// lend of a kind it declares, never itself, a carried app's only in its
-/// own group, lent to it, by one standing in it. The one decider of
-/// [`read_by`] and of what an open names ([`opening`]).
+/// What lend `reading` (label `app`) reads among `lent`: lends of kinds it declares, never itself; a carried app's in
+/// its own group only. One decider.
 fn reads_among<'a>(
     app: &'a Label,
     reading: &'a Lending,
@@ -657,14 +540,8 @@ fn reads_among<'a>(
     })
 }
 
-/// What opening `l` reads, for its line and ticks on the home page: each
-/// lend it would name, whose, and whether it is ticked or new since the
-/// person's last yes; and, for a lend with `sends:` rows of a kind the app
-/// sends to (`sending`, by app), the rows, ticked apart only where that yes
-/// named it to send to (CONTRACTS §6.6). `None` for a lend reading nothing;
-/// for this computer's own app, which needs no yes ([`reaches`]), so it
-/// lists no ticks; and where the yeses cannot be read, as its open then
-/// names no lend.
+/// What opening `l` reads, for its home-page line and ticks (CONTRACTS §6.6). `None` if it reads nothing, is this
+/// computer's app, or yeses are unread.
 fn opening(
     l: &Lending,
     lent: &[Lending],
@@ -706,10 +583,8 @@ fn named(l: &Lending) -> Option<Label> {
     l.offered.label(&l.key, l.version)
 }
 
-/// What the person said of `app` reaching others' lends: `None` for this
-/// computer's own app (`mine`, [`read_by`]), which reads what its person
-/// declared; a carried app is its group's code, not this computer's
-/// person's, so it reaches on their yes, as another computer's app does.
+/// What the person said of `app` reaching others' lends: `None` for this computer's own app; a carried app is its
+/// group's code, so reaches on their yes.
 fn said_of(
     at: &Asking,
     app: &Label,
@@ -719,16 +594,8 @@ fn said_of(
     reaching.transpose()
 }
 
-/// Whether the page of the lend `app` may reach the lend `label`
-/// ([`crate::origin`]), a request that sends if `send`, by the community
-/// profile's rules (`lend::reach`): `label` among what it reads
-/// ([`read_by`]), and, for another computer's app or one its group carries,
-/// named by the person's yes, which their last open from the home page said,
-/// ticking only what they left ticked (capability-open;
-/// [`choices::reaching`]), and named apart to send to where a carried app
-/// sends (CONTRACTS §6.6): this computer's own app reads what its person
-/// declared. A lend whose lender did not say is could-not-judge, refused
-/// `away`.
+/// Whether lend `app`'s page may reach `label` (`lend::reach`): among what it reads and, unless this computer's own
+/// app, named by the person's yes.
 pub(crate) async fn reaches(
     at: &Asking,
     app: &Label,
@@ -767,14 +634,8 @@ pub(crate) async fn reaches(
     })
 }
 
-/// `GET /svrngs-reads` at the origin of the lend `label` (mnp-2): what it
-/// reads ([`read_by`]), each lend's kind, name, lender's person and the
-/// origin this computer's browser asks it at; for a lend that asks, its
-/// lender's words, `asks`, `ask`, where the page sends its person to say
-/// yes, on the home page ([`crate::home`]; the page adds `&back=<its
-/// path>`), and `stop`, where the page posts its own stop at its origin
-/// ([`crate::origin`]) — and whose computer did not answer. No key: a page
-/// needs none to ask, and the address is all it builds on.
+/// `GET /svrngs-reads` at lend `label`'s origin (mnp-2): what it reads, where to ask a yes and post a stop, who did not
+/// answer. No key: none is needed.
 pub(crate) async fn reads(at: &Asking, label: &Label) -> Result<Response, Response> {
     let host = &at.host;
     let (lent, Unlisted { unanswered, .. }, _, mine) = read_by(at, label).await?;
@@ -826,9 +687,8 @@ pub(crate) async fn reads(at: &Asking, label: &Label) -> Result<Response, Respon
     Ok(Json(body).into_response())
 }
 
-/// The lend a carried app's page names at [`TO_PATH`]: its lender's key, in
-/// hex as the record spells an actor, and its name; and `whether`, true for
-/// a page asking only whether it opens.
+/// The lend a carried app's page names at [`TO_PATH`]: its lender's key in hex, its name, and `whether`, true when the
+/// page asks only whether it opens.
 #[derive(Deserialize)]
 struct To {
     lender: String,
@@ -837,20 +697,8 @@ struct To {
     whether: bool,
 }
 
-/// `GET /svrngs-to?lender=&lend=` at the origin of the carried app `app`:
-/// the lend `lend` of the computer `lender`, a page and no app a group
-/// carries, as this computer's person is told it in the app's group
-/// ([`lends`]' list, so only a computer standing in that group, and only
-/// what it lends to that group). It is sent on to the lend's plain origin,
-/// which opens as a bookmark of it does ([`crate::origin`]'s `homeward`):
-/// the home page's session decides, its code is minted there and nowhere
-/// else, and any yes the lend asks is still asked. The address carries no
-/// code, capability or proof, and a page's own fetch cannot read where a
-/// redirect goes; so a script gets nothing to open with. With `whether`,
-/// a page is told only whether it would open, 204. A page's own fetch and
-/// its tab look alike here, its session worker sending both as fetches,
-/// so the page says which it asks. Not lent there is 404; a lender who did
-/// not say what it lends, `away`.
+/// `GET /svrngs-to`: redirects to the lend's plain origin, whose session decides; the URL holds no code. `whether`: 204
+/// only. Unlent 404; unsaid `away`.
 pub(crate) async fn to(at: &Asking, app: &Label, uri: Uri) -> Handled {
     let unlent = || LendRefusal::Unlent.say(StatusCode::NOT_FOUND, "nothing is lent here");
     let Ok(Query(to)) = Query::<To>::try_from_uri(&uri) else {

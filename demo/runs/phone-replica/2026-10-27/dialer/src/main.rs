@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The replica spike's dialer (../DESIGN.md): every `every` seconds, the
-//! phone's key dialled on the probe and, at the same moment, a control dial
-//! through a relay to an endpoint of the dialer's own, one JSON line a slot
-//! with its verdict: answered, failed (the control answered and the phone did
-//! not), could-not-judge (neither did), never-ran (a slot the schedule owed).
-//!
-//! `replica-dialer <dir> <phone-key> [every-s] [within-s]`: `<dir>` keeps the
-//! dialer's key, made on the first run, and `dials.jsonl`.
+//! The replica spike's dialer (../DESIGN.md): each slot dials the phone and a control, one verdict line a slot.
+//! `replica-dialer <dir> <phone-key> ...`.
 
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

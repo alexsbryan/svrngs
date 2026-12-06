@@ -1,11 +1,5 @@
-//! cr-sqlite on every connection, loaded as SQLite opens it by svrngs-db's
-//! shim (build.rs, shim.c, /.cargo/config.toml), with no Rust calling it: a
-//! connection opened plainly has its functions, and a table made a CRR has
-//! its changes read.
-//!
-//! Plant: a build without the shim, `LIBSQLITE3_FLAGS= cargo test -p
-//! svrngs-db --test crsqlite`, where SQLite calls no shim. This test then
-//! fails: `no such function: crsql_site_id`.
+//! cr-sqlite is loaded on every connection by the shim, no Rust calling it. Plant: `LIBSQLITE3_FLAGS= cargo test -p
+//! svrngs-db --test crsqlite` fails.
 
 // Linked for its object, which holds cr-sqlite and the shim SQLite calls.
 extern crate svrngs_db;

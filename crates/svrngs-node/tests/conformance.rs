@@ -1,25 +1,5 @@
-//! The conformance canary (DESIGN §5, "The canaries"; the u5-2 row): the
-//! web carried whole to whoever opens a lend, every way a group opens one.
-//! Sam's computer founds the group, and Bo's and Alex's are in it; Sam and
-//! Bo each lend the canary (`apps/web-conformance`), each with a secret of
-//! its own. Alex opens both: from Alex's computer, each at its origin on
-//! Alex's loopback; and from a phone holding Alex's key in the group, each
-//! at an address of its own under the page's host (the wildcard) —
-//! Chromium, and WebKit as an iPhone (`web/tests/conformance.mjs`). Each
-//! route's verdict is printed per way and kept in `target/conformance/` for
-//! `scripts/check.sh`, and every route passes. The seeks back to back, the
-//! one route that plays (the canary's audio), run apart, in the playback
-//! step (`seeks_back_to_back`; scripts/check.sh `playback`; demo/runs/
-//! flakes/2026-11-12): WebKit's are a rate, not a gate (`a_rate`), kept
-//! beside the same seeks straight at a canary and counted by
-//! scripts/check.sh; Chromium's fail when the last seek never played again
-//! within the hang guard, how long it took a `TIMING` reading against
-//! Demo A's 5 s (`verdict`). Neither lend's cookie reaches the
-//! other's requests; Bo's door names Alex's key; no byte Alex receives
-//! holds either secret; a lent page finds no group whose key it could
-//! unseal; and on a computer a lent page's post to the record API writes
-//! nothing. Everything runs on this computer: iroh's relay on 127.0.0.1,
-//! three nodes on it, the canaries and the page.
+//! The conformance canary (DESIGN §5; u5-2): the web carried whole to whoever opens a lend, every way a group opens
+//! one; verdicts in target/conformance/.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "browser/harness.rs"]
@@ -137,9 +117,8 @@ async fn seen(c: &Canary) -> Vec<Value> {
         .unwrap()
 }
 
-/// Sam's group: Bo's and Alex's computers and Alex's phone let in; each
-/// computer holding Sam's record and knowing where the others listen; Sam
-/// and Bo each lending the canary as `app`, each with its secret.
+/// Sam's group: Bo's and Alex's computers and Alex's phone let in, each knowing where the others listen; Sam and Bo
+/// each lend the canary with a secret.
 struct Group {
     sam: Node,
     bo: Node,
@@ -220,15 +199,8 @@ impl Way {
     }
 }
 
-/// The canary's routes, as the row names them, each with its check: all
-/// but the one that plays, `SEEKS`, the playback step's. `realm`,
-/// `restarted` and `cold` are the driver's, not the canary's: the policy
-/// svrngs serves its own worker with, at the lend's origin, sent with a
-/// worker that asks whether `eval` runs under it (web/tests/conformance.mjs
-/// `realm`); the app's worker answering again once svrngs's worker was
-/// stopped and started (`restarted`, Chromium's alone); and a navigation
-/// with no page of the lend's open, which the lend answers, not the app's
-/// worker, whose realm closed with its page.
+/// The canary's routes, each with its check, but `SEEKS` (the playback step's); `realm`, `restarted` and `cold` are the
+/// driver's (conformance.mjs).
 const ROUTES: [(&str, &str); 15] = [
     ("/-absolute paths", "root"),
     ("WebSocket echo, OPEN read", "websocket"),
@@ -247,30 +219,22 @@ const ROUTES: [(&str, &str); 15] = [
     ("local storage", "storage"),
 ];
 
-/// The canary's seeks back to back (u5-11): its audio played and sought 20
-/// times, the last playing again (apps/web-conformance checks.js `seeks`),
-/// how long it took a reading against [`SEEK_LINE`]. The one route that
-/// needs the browser to decode, so the playback step's alone
-/// (`seeks_back_to_back`).
+/// The canary's seeks back to back (u5-11), timed against [`SEEK_LINE`]: the one route needing the browser to decode,
+/// so the playback step's alone.
 const SEEKS: [(&str, &str); 1] = [("seeks back to back", "seeks")];
 
 /// Demo A's seek bar, the line the last seek's time is read against: a
 /// person scrubbing waits about this long for it to play again.
 const SEEK_LINE: Duration = Duration::from_secs(5);
 
-/// WebKit's seeks back to back are a rate, not a gate (u5-11; operator,
-/// 2026-10-06): through a lend it takes a closed range's parts in serial
-/// 64 KiB reads, a round trip each, and its last seek missed 5 s in 1 of 8
-/// tries, where straight at the canary over the same link it missed in
-/// none (demo/runs/u5/2026-10-06-seek-stall/README.md). Its verdict is
-/// printed `, a rate` and never fails the test; `rate` keeps it.
+/// WebKit's seeks back to back are a rate, not a gate (u5-11; operator 2026-10-06;
+/// demo/runs/u5/2026-10-06-seek-stall/README.md): never fails the test.
 fn a_rate(engine: Engine, check: &str) -> bool {
     matches!(engine, Engine::Webkit) && check == "seeks"
 }
 
-/// One route's verdict, from whether it held and the engine: `passed` or
-/// `failed`, a rate's with `, a rate` after it. No load judges it: a
-/// check's waits are hang guards, its times readings (checks.js).
+/// One route's verdict: `passed` or `failed`, a rate's with `, a rate` after it. No load judges it: waits are hang
+/// guards, times readings (checks.js).
 fn verdict(engine: Engine, check: &str, ok: bool) -> String {
     // WebKit's service worker is not stopped on ask from here (DevTools is
     // Chromium's; ralph/REVIEW_FINDINGS.md #46), never a pass.
@@ -284,9 +248,8 @@ fn verdict(engine: Engine, check: &str, ok: bool) -> String {
     held.to_string()
 }
 
-/// One verdict's line in `target/conformance/`, in the columns
-/// scripts/check.sh's `cut -c1-10,25-` reads: the way, then the route and
-/// its verdict, the engine and person between them cut.
+/// One verdict's line in `target/conformance/`, in the columns scripts/check.sh's `cut -c1-10,25-` reads: the way, then
+/// the route and its verdict.
 fn verdict_line(way: Way, engine: Engine, who: &str, route: &str, verdict: &str) -> String {
     format!(
         "{:<9} {:<8} {who:<4} {route:<34} {verdict}",
@@ -329,10 +292,8 @@ fn verdicts(
         .collect()
 }
 
-/// The seeks' verdicts (chk-1, then the operator's ruling of 2026-11-30:
-/// no test fails on a time load can move): a miss, the last seek never
-/// playing again, fails in Chromium and is a rate's in WebKit; a seek that
-/// played again passes in each, however long it took.
+/// The seeks' verdicts (chk-1; operator 2026-11-30: no test fails on a time load can move): a miss fails in Chromium, a
+/// rate's in WebKit; a play passes.
 mod seeks_verdict {
     use super::*;
 
@@ -350,17 +311,8 @@ mod seeks_verdict {
     }
 }
 
-/// The relay as a phone away from home reaches it (u5-11): every byte each
-/// way held `DELAY`, and what the lender sends the phone, which crosses the
-/// lender's home uplink, paced to `RATE` bytes a second with at most
-/// `QUEUE` bytes, a second's, held at once, as a home router's buffer
-/// holds them: this host's uplink answered in 959 ms under load
-/// (demo/runs/a/2026-10-05/data/upload.txt). Demo
-/// A's phones met a 50 Mbit/s uplink shared by three streams, each told a
-/// third, 16,666,666 bit/s, and a relayed round trip of 166 ms to 2 s
-/// (demo/runs/a/2026-10-05/README.md, "Each stream's share"); here one
-/// phone gets that third, with a 300 ms round trip. Answers the address to
-/// give the phone.
+/// The relay as a phone away from home reaches it (u5-11): Demo A's third of a 50 Mbit/s uplink, a 300 ms round trip
+/// (demo/runs/a/2026-10-05/README.md).
 const RATE: u64 = 16_666_666 / 8;
 const DELAY: Duration = Duration::from_millis(150);
 const QUEUE: u32 = RATE as u32;
@@ -418,13 +370,8 @@ async fn uplink(relay: &str) -> String {
     format!("http://{at}/")
 }
 
-/// WebKit's seeks back to back (`a_rate`), beside the same seeks straight
-/// at a canary over the same link (`web/tests/control.mjs`), a try for
-/// each lend, with the host's load from `began` to now: printed, kept in
-/// `target/playback/seeks-<way>.tsv` for this run and added to
-/// `target/seeks-webkit.log`, every run's on this host, which
-/// scripts/check.sh counts. The control must run; its seeks, and the
-/// lend's, never fail the test.
+/// WebKit's seeks back to back beside a control straight at a canary (`web/tests/control.mjs`), kept for
+/// scripts/check.sh to count; neither fails.
 async fn rate(way: Way, ran: &Value, began: &str) {
     let out = tokio::process::Command::new("node")
         .arg(repo().join("web/tests/control.mjs"))
@@ -510,9 +457,8 @@ async fn browser_args(way: Way, engine: Engine, g: &Group, relay: &Server) -> Va
     args
 }
 
-/// What svrngs opens in the browser half on a computer (web/tests/page.mjs
-/// `opened`): Alex's home page and each lend's origin, as Alex's browser
-/// holds them once svrngs opened them (give-session); a phone's, none.
+/// What svrngs opens in a computer's browser half (web/tests/page.mjs `opened`): the home page and each lend's origin
+/// (give-session); on a phone, none.
 fn opens(way: Way, g: &Group) -> Value {
     let names = json!(["svrngs", label(&g.sam), label(&g.bo)]);
     let (port, token) = (g.alex.api_addr().port(), g.alex.token());
@@ -549,21 +495,12 @@ async fn browsed(args: &Value, opens: &Value) -> Result<Value, String> {
     Ok(serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap())
 }
 
-/// One WebKit run at a time: both ways share one Playwright WebKit
-/// (web/tests/page.mjs `launch`, SVRNGS_BROWSERS), and each moves 64 MiB
-/// bodies, so two at once put the Mac under memory pressure, and WebKit
-/// ended their workers (a whole check of 2026-11-30). Its log of WebKit's
-/// lines is then this run's alone.
+/// One WebKit run at a time: both ways share one Playwright WebKit with 64 MiB bodies; two at once ended its workers
+/// for memory (check of 2026-11-30).
 static ONE_WEBKIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The line in `log`, WebKit's own (macOS `log stream` of its subsystem),
-/// that says Playwright's WebKit ended a page or worker process for memory
-/// pressure: `Suspended WebProcess is exiting due to memory pressure`, from
-/// a `WebContent.Development` process, Playwright's build, never Safari's
-/// or another app's on this Mac. A worker ended so ends the request it was
-/// answering (`ServiceWorkerFetchTask::contextClosed`) and WebKit sends it
-/// to the network: a run with this line could not judge the lend; one
-/// without it failed.
+/// WebKit's own `log stream` line that Playwright's WebKit ended a process for memory pressure: with it the lend could
+/// not be judged; without, it failed.
 fn ended_for_memory(log: &str) -> Option<&str> {
     log.lines().find(|l| {
         l.contains("com.apple.WebKit.WebContent.Development")
@@ -620,9 +557,8 @@ mod ended_for_memory {
 }
 
 async fn conformance(way: Way, engine: Engine) {
-    // Every door's `carriage` lines (u5-11) are kept with the relay's, in
-    // `target/traces/conformance-<step>.log`, by the harness's `relay()`:
-    // one subscriber a binary, so this binary sets none of its own.
+    // Every door's `carriage` lines (u5-11) go to `target/traces/conformance-<step>.log` via the harness's `relay()`:
+    // one subscriber a binary, so none here.
     let webkit = matches!(engine, Engine::Webkit);
     let _alone = if webkit {
         Some(ONE_WEBKIT.lock().await)
@@ -642,9 +578,8 @@ async fn conformance(way: Way, engine: Engine) {
         &opens(way, &g),
     )
     .await;
-    // A failure is judged on evidence: WebKit's own line that it ended a
-    // worker for memory pressure in this run says could-not-judge, quoted;
-    // without it, the failure stands, WebKit's lines printed beside it.
+    // A failure is judged on evidence: WebKit's own memory-pressure line in this run says could-not-judge, quoted;
+    // without it, the failure stands.
     let judged = |why: String| {
         if !webkit {
             panic!("{why}");
@@ -727,9 +662,8 @@ async fn conformance(way: Way, engine: Engine) {
         ));
     }
 
-    // Neither lend's cookie reaches the other's requests; Bo's door names
-    // Alex's key, the computer's or the phone's; the secret is the
-    // service's and only its own.
+    // Neither lend's cookie reaches the other's requests; Bo's door names Alex's key, the computer's or the phone's;
+    // each secret is its service's alone.
     let alex = actor_of(&signing(if way == Way::Computer { ALEX } else { PHONE }));
     for (c, own, theirs) in [(&g.canaries.0, "sam", "bo"), (&g.canaries.1, "bo", "sam")] {
         let mut asked = seen(c).await;
@@ -818,12 +752,8 @@ async fn on_a_phone_with_the_wildcard(engine: Engine) {
     conformance(Way::Wildcard, engine).await
 }
 
-/// The canary's seeks back to back alone (`SEEKS`), lent by Sam and Bo and
-/// opened `way` in `engine`, as `conformance` opens them: the playback
-/// step's (scripts/check.sh `playback`), where each lend's verdict is kept
-/// in `target/playback/conformance-<way>-<engine>.txt`, Chromium's failing
-/// when the last seek never played again, WebKit's a rate (`a_rate`,
-/// `rate`); how long each took a `TIMING` reading against [`SEEK_LINE`].
+/// The canary's seeks back to back alone (`SEEKS`), the playback step's (scripts/check.sh `playback`): Chromium fails
+/// on a miss, WebKit's is a rate.
 async fn seeks(way: Way, engine: Engine) {
     let began = load::load().await;
     let relay = relay().await;
@@ -891,33 +821,12 @@ mod seeks_back_to_back {
     }
 }
 
-/// The most, in MB, a WebKit content process may hold through the tries
-/// (u5-12): the line WebKit ends a worker's process past. The process that
-/// held both floor lends' workers exited at a footprint of 1,065 MB and
-/// 1,393 MB resident ('Memory usage policy changed: Unrestricted ->
-/// Conservative', 'Suspended WebProcess is exiting due to memory
-/// pressure'); the same tries left it at 1,332 MB in runs WebKit did not end
-/// it, and at 511 MB (fixed-1) and 670 MB (fixed-2) once a body went a
-/// slice at a time (demo/runs/u5/2026-10-06-worker-gone/).
+/// The most MB a WebKit content process may hold through the tries (u5-12): past it WebKit ends a worker
+/// (demo/runs/u5/2026-10-06-worker-gone).
 const HELD: u64 = 1024;
 
-/// #65 (u5-12; `ralph/REVIEW_FINDINGS.md`): WebKit as an iPhone, the
-/// canary's 64 MiB upload after its seeks, through each lend in turn,
-/// `TRIES` times in all (10 if unset), with the wildcard (the floor's
-/// runs went with it, u6-00).
-/// Each try's verdict, what the page's own host was asked meanwhile that is
-/// not its files — a request no lend's worker answered — and the host's
-/// load at its start and end are printed and added to
-/// `target/upload-after-seeks.log`; the run's whole JSON, each try's
-/// requests and worker trace in it, is kept in `target/upload-after-seeks/`
-/// beside WebKit's own log of the run (macOS `log stream`, its subsystem's
-/// lines), which names what WebKit did with its workers. It fails if the
-/// page's host answered any try's upload, or if any of the browser's
-/// content processes, sampled each second, held `HELD` or more — or none
-/// was sampled, which judges nothing. `ROUTES` (`seeks,upload` if
-/// unset) names the canary's checks each try runs. Not in scripts/check.sh:
-/// run by name, `cargo test -p svrngs-node --test conformance
-/// upload_after_seeks -- --ignored`.
+/// #65 (u5-12): WebKit as an iPhone, a 64 MiB upload after seeks through each lend; fails if the page's host answers
+/// one or a process holds `HELD`.
 mod upload_after_seeks {
     use super::*;
 

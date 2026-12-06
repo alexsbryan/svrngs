@@ -1,101 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/ring_sync.rs@e1a43bcd2
-//! The ring journal's own replication loop — slower than gossip, and by
-//! digest rather than by snapshot.
-//!
-//! Moved here from sovereign-mesh (phase-b pb-rails-parity). cw-rails runs
-//! the round over its own journals (upstream's `RailsDaemon` is a
-//! `RingSyncHost`) and answers `/internal/ring/sync` with [`answer`]. The
-//! daemon's copy retired with pb-mesh-exit-transport: this is the one round.
-//! (svrngs: forked in U1 without `RailsDaemon`; the round runs in the node,
-//! [`crate::node`], and reads its [`Host`] directly — with one host, the
-//! `RingSyncHost` seam went, PLAN §4, U1's inventory.)
-//!
-//! # Why this is a digest and not a snapshot
-//!
-//! `gossip.rs` used to carry a fourth step that shipped a **full mesh-store
-//! snapshot to every online peer every ten seconds** — 8,640 rounds a day. A
-//! household writes on the order of 3,500 journal ops a year, call it 1.5 MB,
-//! so riding that push would have cost roughly **246 GB/day of egress per
-//! node** and taxed every other namespace on the same body forever. Bandwidth
-//! is the binding constraint for this feature and it binds on day one.
-//!
-//! So: a sixty-second cadence (ample for money), and an exchange whose
-//! request is a ~600-byte digest rather than the journal.
-//!
-//! At cw-lift rung 2e that argument stopped being a comparison and became the
-//! whole story: the push, its `/internal/app/state` route and the
-//! event-driven `broadcast_now` beside it are deleted, `MeshStore` is a
-//! projection of these journals on both sides of the wire, and this is the ONE
-//! sender of replicated state in the workspace. The nudge is what keeps that
-//! affordable for a latency-sensitive writer — `RailsDaemon::ring_nudge`
-//! starts a round when the append door signs onto a journal or a member comes
-//! back Online, so the sixty seconds
-//! is a ceiling on idleness rather than on a write. (svrngs: node startup
-//! installs one [`RingRail::on_write`] callback for folder application and
-//! the round, for local writes and new peer lines alike. The member door
-//! can also ask a round explicitly, [`AskRound`].)
-//!
-//! # The exchange
-//!
-//! One step per post, per peer per namespace, each idempotent: post
-//! **`{digest_mine, ops: one budget of what_they_lack}`**, empty on the
-//! first post; the peer ingests them and answers with its own digest and
-//! one budget of the ops our digest says we lack. We ingest those, every
-//! answer's, and compute what they lack against the digest they just gave
-//! us, which rides the next post. Converged once an answer brought nothing
-//! and they lack nothing: a write reaching a peer in step is two posts, the
-//! empty one and the push, whose answer settles it (svrn-docs
-//! group-scale/RECHECK_TIER1.md §3; before, a third post asked again what
-//! the push's answer had already said, and its acts were dropped).
-//!
-//! A post that would give nothing, the first and any after an answer that
-//! brought acts and left nothing they lack, is asked first, at
-//! [`SAME_ROUTE`], **`{same_mine}`**: the hash of the verified lines we hold
-//! (svrngs-core `DigestFold::same`). Only a parsed `{"same": true}` ends the
-//! exchange there, as converged, so a round between copies that agree is
-//! one 32-byte ask a peer, not two digests. Any other answer, an older
-//! build's 404 or a refusal's 403 included, sends the post; no answer at
-//! all is the peer unreachable.
-//!
-//! A dropped call costs one round of convergence and never a duplicate entry,
-//! because ingest is keyed on the content-addressed op id.
-//!
-//! # …and it repeats, because one body is not the unit of convergence
-//!
-//! Both `ops` arrays are stopped at
-//! `RING_SYNC_OPS_BUDGET_BYTES`,
-//! and [`exchange`] repeats the step until neither side moves. Nothing on the
-//! wire changed shape for that: the exchange was always idempotent, so a
-//! partial one is safe and the rest is just the next post.
-//!
-//! Before the budget, one exchange carried the whole selection and the
-//! receiver's `DefaultBodyLimit` refused it at ~9,599 ops of the measured
-//! 594-byte fixture. The refusal was answered at the extractor, so the
-//! handler never ran and its gauge could not fire; this loop mapped the 413
-//! to a string, logged it at DEBUG and counted the peer as UNREACHABLE. A
-//! peer that had been refused the journal then reported zero ops, zero gaps
-//! and a complete ring.
-//!
-//! **Why repeating terminates** (and it must, or a ceiling that was at least
-//! measurable becomes a silent spin): a chunk's first op is always one the
-//! receiver provably lacks — a contiguous mark of `n` means they do not hold
-//! `n + 1`, and the selection is ordered and filtered so `n + 1` is the
-//! lowest element it can yield. Every non-empty chunk therefore moves the
-//! receiver's mark. Holdings are finite, so the loop runs out of work; and
-//! [`MAX_CHUNKS_PER_EXCHANGE`] bounds it anyway, because a bound you can name
-//! beats an argument you have to trust.
-//!
-//! # Everyone republishes everything they hold
-//!
-//! A post sends what the PEER lacks out of everything WE hold, with no filter
-//! on who authored it. Three failure modes die at once: the author's node
-//! dying before anyone else came online, a peer restart wiping in-memory
-//! buffers, and a housemate leaving the ring with half the journal. It is also
-//! why there is no own-origin skip to get wrong here — the mesh store's
-//! `origin` names the last republisher rather than the author, and this path
-//! has no origin field at all because the op carries its author in a
-//! signature.
+//! The ring journal's replication round: digest exchanges, not snapshots, since bandwidth binds; budgeted chunks repeat
+//! until converged, bounded.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -112,10 +18,8 @@ use crate::iroh::{key_actor, Contact, Unsent};
 use crate::node::Host;
 use axum::http::StatusCode;
 
-/// A member of a round, as the round sees it: the key and relay it dials
-/// ([`Contact`]), and the name its glassbox line prints. With no presence
-/// (PLAN §4, U1's "No presence") none is skipped as offline: an offline
-/// member costs its dial.
+/// A member of a round: the key and relay it dials ([`Contact`]) and its glassbox name. With no presence, none is
+/// skipped as offline; it costs its dial.
 pub(crate) struct OnlinePeer {
     pub(crate) contact: Contact,
     pub(crate) name: String,
@@ -125,22 +29,8 @@ pub(crate) struct OnlinePeer {
 /// the module docs says it must not have it.
 pub const DEFAULT_RING_SYNC_INTERVAL: Duration = Duration::from_secs(60);
 
-/// How many chunks one [`exchange`] makes before it hands the round back: a
-/// chunk was a pair of posts, so an exchange makes twice this many posts,
-/// the same bound in bytes.
-///
-/// A **safety valve, not a throughput knob.** The termination argument in the
-/// module docs is the real reason the loop stops; this is what makes the loop
-/// stop even if that argument is one day wrong, which is the whole difference
-/// between a ceiling that is measurable and a sync loop that silently spins.
-///
-/// Sixteen chunks of the four-megabyte budget is 64 MiB per peer per
-/// namespace per round — about 67,800 ops of the 594-byte fixture the ceiling
-/// was measured against (~990 B/op since svrngs's U2 lengthened the line;
-/// 76,800 at upstream's ~873), or nineteen years of the ~3,500 ops/year household
-/// journal the module docs price, moved in one sixty-second round. Tripping
-/// it costs nothing but time: every op ingested is already on disk, so the
-/// next round resumes where this one stopped.
+/// Chunks per [`exchange`] before the round moves on: a safety valve, not a throughput knob, in case the termination
+/// argument is ever wrong; 64 MiB.
 pub const MAX_CHUNKS_PER_EXCHANGE: usize = 16;
 
 /// What one round moved. Returned rather than only logged so a test can
@@ -159,26 +49,15 @@ pub struct RoundOutcome {
     /// Exchanges this computer stopped itself, its own journal failing: no
     /// peer's fault, so never counted as one asleep.
     pub failed_here: usize,
-    /// Peers that ANSWERED and refused our body as too large.
-    ///
-    /// Counted apart from the unreached because they are different
-    /// facts, and collapsing them is what kept the convergence ceiling
-    /// invisible: a peer saying "that body is over my limit" is a peer that
-    /// received the request, and filing it as one that could not be dialled
-    /// reports the wrong problem to whoever goes looking (ARCH §18.3).
-    ///
-    /// With the exchange budgeted against the same limit, this reads zero
-    /// against peers on this build. A non-zero count means a peer's limit is
-    /// lower than this build's budget — which is worth seeing, and used not
-    /// to be visible at any level.
+    /// Peers that answered and refused our body as too large, counted apart from the unreached as a different fact
+    /// (ARCH §18.3); nonzero: a lower limit.
     pub peers_refused: usize,
     pub ops_pulled: usize,
     pub ops_pushed: usize,
 }
 
-/// How many rounds have begun and how many have ended, and how many of
-/// their exchanges a member has answered, written by the loop alone: rounds
-/// run one at a time, so the last ended is the `ended`th.
+/// Rounds begun and ended, and member answers to their exchanges, written by the loop alone; rounds run one at a time,
+/// so the last ended is `ended`th.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Progress {
     pub begun: u64,
@@ -189,9 +68,8 @@ pub struct Progress {
 /// The loop's [`Progress`], for a door to wait on.
 pub type Rounds = watch::Sender<Progress>;
 
-/// A round asked for now and waited on (mnp-1): what a door holds to ask
-/// the group's ring once before it answers a signer it does not know.
-/// Asks while a round runs share the next round, as nudges do.
+/// A round asked for now and waited on: a door asks the ring once before answering a signer it doesn't know. Concurrent
+/// asks share the next round.
 #[derive(Clone)]
 pub struct AskRound {
     nudge: Arc<Notify>,
@@ -204,10 +82,8 @@ impl AskRound {
         Self { nudge, rounds }
     }
 
-    /// Wake the round now and wait, at most `within`, until `known` holds,
-    /// asked again as each member answers, or a round begun after this ask
-    /// ends: whether either came in time. A member that answers ends the
-    /// wait; one asleep holds only its own dial (asleep-1-none-held).
+    /// Wakes the round and waits up to `within` until `known` holds or a round begun after this ask ends; whether
+    /// either came in time.
     pub async fn until(&self, within: Duration, known: impl Fn() -> bool) -> bool {
         let mut rounds = self.rounds.clone();
         let after = rounds.borrow_and_update().begun + 1;
@@ -224,20 +100,8 @@ impl AskRound {
     }
 }
 
-/// Spawn the periodic ring-sync task. Call once per daemon start.
-///
-/// Runs one round **immediately** before entering the interval, because the
-/// first thing a node that has been offline owes its ring is everything it
-/// holds — waiting a full minute to boot-republish would leave a freshly
-/// restarted peer confidently reporting a total over a subset for that whole
-/// minute.
-///
-/// `nudge` is shared by the node's journal-change callback and explicit
-/// refresh requests ([`AskRound`]). A change during a round leaves a permit
-/// for the next round. No-op commits and duplicate ingestion notify nothing,
-/// so a converged exchange returns to the interval. `rounds` counts rounds
-/// begun and ended for a waiting door. The loop is aborted when the
-/// handle returned drops.
+/// Spawns the ring-sync task, once per start; runs a round at once, since a restarted node owes its ring all it holds.
+/// Aborted when the handle drops.
 pub fn spawn_ring_sync_loop(
     folders: crate::folder::Folders,
     interval: Duration,
@@ -275,9 +139,8 @@ pub fn spawn_ring_sync_loop(
                     "ring sync: round"
                 );
             }
-            // `Notify::notify_one` stores one permit when nobody is waiting, so
-            // a write that lands mid-round wakes the NEXT sleep rather than
-            // being lost — which is exactly the write that most needs to go.
+            // `Notify::notify_one` stores one permit when nobody waits, so a write landing mid-round wakes the next
+            // sleep instead of being lost.
             tokio::select! {
                 _ = tokio::time::sleep(interval) => {}
                 _ = nudge.notified() => {
@@ -289,17 +152,8 @@ pub fn spawn_ring_sync_loop(
     AbortOnDropHandle::new(task)
 }
 
-/// One anti-entropy pass over every namespace this node holds, against every
-/// online peer **standing in its register** (svrngs: upstream, its roster),
-/// every pair dialled at once and `answered` told as each member answers;
-/// `folders`' host's, with the app databases `folders` says it keeps.
-///
-/// (svrngs, asleep-1-none-held: upstream dialled one pair after another, so
-/// an asleep member held every exchange after it to its dial's ten-second
-/// timeout, and a door waiting on the round refused a newcomer another
-/// member had already let in, `demo/runs/mnp/2026-10-09/README.md`, "What
-/// no prediction named" 1. Each exchange is idempotent and keyed on the op
-/// id, so two at once with one journal duplicate nothing.)
+/// One anti-entropy pass over every held namespace against every member standing in its register, all dialled at once
+/// so an asleep one holds none up.
 pub async fn run_one_round(
     folders: &crate::folder::Folders,
     answered: &(impl Fn() + Sync),
@@ -315,10 +169,8 @@ pub async fn run_one_round(
     if namespaces.is_empty() {
         return outcome;
     }
-    // Where this computer is reached, said before it dials, so a move goes
-    // out in this round (relay-in-record); and where its groups meet read
-    // again, so a keeper's new list is met from this round on (relay
-    // fallbacks).
+    // Says where this computer is reached before dialing, so a move goes out this round, and rereads where its groups
+    // meet for a keeper's new list.
     host.say_relay(host.home());
     host.refresh();
     host.decide(None).await;
@@ -330,10 +182,8 @@ pub async fn run_one_round(
         debug!("ring sync: this node has no membership to round with");
     }
     let peers = members.unwrap_or_default();
-    // GLASSBOX: which members this round carries. A round with nobody looks
-    // exactly like a round that had nothing to send, and room run 2
-    // (2026-09-20) cost 85 s to a difference that was invisible in the log.
-    // Logged before any group is offered, so the empty round says so.
+    // GLASSBOX: which members this round carries, logged before any group is offered, as an empty round otherwise looks
+    // like one with nothing to send.
     info!(
         exchanged_with = ?peers.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
         "ring sync: round membership"
@@ -343,17 +193,8 @@ pub async fn run_one_round(
     let (mut dials, mut leaves) = (Vec::new(), Vec::new());
     for namespace in &namespaces {
         outcome.namespaces += 1;
-        // ── A ring is OFFERED to its register, and to nobody else.
-        //
-        // Per NAMESPACE and not per round: one peer may be on one ring and not
-        // another, so a round-level peer set cannot answer this. Standing is
-        // read through the rail's ONE accessor (`RingRail::standing`), the
-        // answer the serving route asks too: the keys standing in the ring's
-        // seed and its `Admit` and `Remove` acts. (svrngs: upstream read the
-        // roster — its seed, or one derived from the mesh — PLAN §4, U1.)
-        //
-        // A ring with no seed, or an UNREADABLE register, offers nothing for
-        // this namespace. Under-share, never over-share.
+        // A ring is offered to its register and nobody else, per namespace, via the rail's one accessor; no seed or an
+        // unreadable register offers nothing.
         let standing = match rail.standing(namespace) {
             Ok(crate::register::Standing::Left(stands)) => {
                 // Its app databases closed, their files kept, as the group's
@@ -375,9 +216,8 @@ pub async fn run_one_round(
         };
         let (offered_to, off): (Vec<&OnlinePeer>, Vec<_>) =
             (peers.iter()).partition(|p| standing.names(&key_actor(&p.contact.key)));
-        // GLASSBOX: the third list beside exchanged and offline. A namespace
-        // that reaches nobody because nobody stands in it looks exactly
-        // like a namespace with nothing to send.
+        // GLASSBOX: the third list beside exchanged and offline: a namespace nobody stands in otherwise looks like one
+        // with nothing to send.
         debug!(
             namespace,
             offered_to = ?offered_to.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
@@ -424,19 +264,12 @@ pub async fn run_one_round(
     outcome
 }
 
-/// Each group this computer left and each computer told its leave there
-/// that answered: the round's loop owns it, so a computer is told again
-/// only until it answers, and once more after a restart (#190).
+/// Each left group and each computer told the leave that answered, owned by the round's loop, so a computer is retold
+/// only until it answers (#190).
 pub type LeavesTold = std::collections::BTreeSet<(String, String)>;
 
-/// A group this computer left stands for nobody here, so no exchange
-/// carries its leave: told, each round, from the standing the round read,
-/// to each computer the copy says stands and has not answered (#190), at
-/// once with the round's dials, with the leaver's acts before it that each
-/// lacks (`removal.rs` `tell`, #211); `None` with nobody, or nothing, to
-/// tell. A computer is answered once its digest covers the leave, or it
-/// refuses this one, so a chain past one exchange's budget is told again
-/// until it all arrives, never taken for told.
+/// A left group stands for nobody here, so its leave is told each round to every standing computer that hasn't answered
+/// (#190, #211); `None` if none.
 fn leave_told<'a>(
     host: &'a Host,
     ns: &'a str,
@@ -464,10 +297,8 @@ fn leave_told<'a>(
     })
 }
 
-/// One round's exchange of `namespace` with the member at `to`: the ops
-/// pulled and pushed, and how it ended, traced. (svrngs, arch-peer (c):
-/// upstream tried each address its transport answered until one worked; a
-/// member is asked by its key now, so there is one.)
+/// One round's exchange of `namespace` with the member at `to`: the ops pulled and pushed, and how it ended, traced. A
+/// member is asked by its key.
 async fn exchange_with(to: To<'_>, rail: &RingRail, namespace: &str) -> ExchangeOutcome {
     let ex = exchange(to, rail, namespace).await;
     // `ex.pulled` is progress whether or not a later call in the same
@@ -503,27 +334,12 @@ async fn exchange_with(to: To<'_>, rail: &RingRail, namespace: &str) -> Exchange
 /// transport that dials it.
 pub type To<'a> = (&'a dyn crate::iroh::Fetch, &'a crate::iroh::Contact);
 
-/// Why an exchange with one peer address stopped: each way apart, so a
-/// late member, an asleep one and this computer's own failure are never
-/// one count (svrn-docs group-scale/RECHECK_TIER1.md §5).
+/// Why an exchange with one peer stopped, each way apart, so a late member, an asleep one and this computer's own
+/// failure are never one count (§5).
 #[derive(Debug, thiserror::Error)]
 pub enum ExchangeStop {
-    /// The peer **answered**, and refused. Two statuses arrive here and both
-    /// are answers rather than reachability: `413`, our body was too large,
-    /// and `403`, this ring is not served to us.
-    ///
-    /// Its own variant because the alternative is the collapse this rung
-    /// exists to undo: a 413 came back as `Err("HTTP 413")`, indistinguishable
-    /// from a dead socket, and the round filed a reachable peer under
-    /// `peers_unreachable` at DEBUG. The 403 had exactly the same shape until
-    /// `tg-2-strangers-are-refused`, and it is the status the new internal-port
-    /// gate and `roster_refusal` both answer with — so a round refused for
-    /// identity would have read as a partitioned mesh.
-    ///
-    /// `status` is carried because the two need different sentences: a 413
-    /// names a body limit below this build's budget, a 403 names a refusal to
-    /// serve. `sent_bytes` is honest for both — it is what THIS side put on
-    /// the wire, measured before the send.
+    /// The peer answered and refused (413 body too large, 403 not served): an answer, not unreachability. `sent_bytes`
+    /// is what this side sent.
     #[error("it refused: HTTP {status} for {sent_bytes} bytes")]
     Refused { sent_bytes: usize, status: u16 },
     /// Its dial not answered within the cap ([`Unsent::Asleep`]).
@@ -565,14 +381,8 @@ impl From<Unsent> for ExchangeStop {
     }
 }
 
-/// What one exchange moved, and why it stopped.
-///
-/// **Progress and failure are reported together, and that is the point.**
-/// `ingest_all` writes to the journal, so ops pulled by one post are durably
-/// held whether or not a later post fails. The old signature was
-/// `Result<(usize, usize), String>`, so a failing second call returned `Err` and
-/// threw the pulled count away — `ops_pulled` undercounted exactly in the
-/// failure case, which is the case anyone reading the metric is looking for.
+/// What one exchange moved, and why it stopped, reported together: pulled ops are durably ingested even when a later
+/// post fails, so none is uncounted.
 #[derive(Debug, Default)]
 pub struct ExchangeOutcome {
     pub pulled: usize,
@@ -580,14 +390,8 @@ pub struct ExchangeOutcome {
     pub stop: Option<ExchangeStop>,
 }
 
-/// The exchange with one member: one step per post, repeated until neither
-/// side moves or twice [`MAX_CHUNKS_PER_EXCHANGE`] posts are spent.
-///
-/// See the module docs for why repeating terminates. The two stopping
-/// conditions below are the honest ones and neither is silent: *converged*
-/// (nothing came, nothing left to send) returns quietly, and *stalled*
-/// (something outstanding, nothing moved anywhere) warns — repeating that
-/// would repeat verbatim.
+/// The exchange with one member, repeated until neither side moves or the chunk bound is spent: converged returns
+/// quietly, stalled warns.
 pub async fn exchange(to: To<'_>, rail: &RingRail, namespace: &str) -> ExchangeOutcome {
     let mut out = ExchangeOutcome::default();
     if let Err(stop) = posts(to, rail, namespace, &mut out).await {
@@ -596,9 +400,8 @@ pub async fn exchange(to: To<'_>, rail: &RingRail, namespace: &str) -> ExchangeO
     out
 }
 
-/// [`exchange`]'s posts, each one's move kept in `out` as it lands; why a
-/// post stopped them, if one did. No answer's acts are dropped: each is
-/// ingested, and then the one test of the end runs, after every post.
+/// [`exchange`]'s posts, each one's move kept in `out` as it lands; why a post stopped them, if one did. Every answer
+/// is ingested before the end test.
 async fn posts(
     to: To<'_>,
     rail: &RingRail,
@@ -618,9 +421,8 @@ async fn posts(
     let (mut for_peer, mut last_peer_digest) = (Vec::new(), None::<crate::Digest>);
 
     for post in 1..=2 * MAX_CHUNKS_PER_EXCHANGE {
-        // A post with nothing to give asks first whether they hold the
-        // verified lines we hold: its yes is converged, as that post
-        // moving nothing either way would be.
+        // A post with nothing to give first asks whether they hold the verified lines we hold: a yes is converged, as
+        // such a post would move nothing.
         if for_peer.is_empty()
             && same(to, rail.same(namespace).map_err(local)?, namespace, post).await?
         {
@@ -688,11 +490,8 @@ async fn posts(
     Ok(())
 }
 
-/// Whether the member at `to` holds the verified lines `ours` hashes:
-/// true only on its parsed yes. Any other answer, which an older build's
-/// 404, a refusal's 403 or a body this build can't read is, is no, so
-/// the exchange runs and a cut computer is told its cut there; no answer
-/// at all stops the exchange, as the post's own would.
+/// Whether the member at `to` holds the lines `ours` hashes: true only on its parsed yes; any other answer runs the
+/// exchange; no answer stops it.
 async fn same(to: To<'_>, ours: Same, namespace: &str, post: usize) -> Result<bool, ExchangeStop> {
     let ask = RingSameRequest {
         namespace: namespace.to_string(),
@@ -745,15 +544,8 @@ pub const SAME_ROUTE: &str = "/internal/ring/same";
 /// ([`crate::ring_routes::ring_state`]).
 pub const STATE_ROUTE: &str = "/internal/ring/state";
 
-/// The keys `group`'s record binds, as a set's device and the owned rows it
-/// changes are judged (svrn-docs APP_STATE §4, "A removed device", "Who may
-/// write which row"): standing now, or cut since, as a removed device's sets
-/// are taken like any, each with its person's first key, and whether the
-/// office cut it, the keeper's cut and no leave, by a cut whose acts this
-/// copy holds whole (Eudoxia's `db::Record`); each with its share of the
-/// room an app database's ask has ([`crate::peer_wire::ASK_ROOM_BYTES`]). An
-/// unreadable record binds none, so every set offered is dropped, to be sent
-/// again once it reads, said at warn.
+/// The keys `group`'s record binds (APP_STATE §4): standing or cut since, each with its first key, whether the office
+/// cut it, and its ask room share.
 pub(crate) fn bound(rail: &RingRail, group: &str) -> svrngs_db::Binds {
     let read = rail.register(group).inspect_err(|e| warn!(namespace = group, error = %e, "ring state: the record is unreadable, so every set offered is dropped, to be sent again once it reads"));
     let read = read.unwrap_or_default();
@@ -765,13 +557,8 @@ pub(crate) fn bound(rail: &RingRail, group: &str) -> svrngs_db::Binds {
     svrngs_db::Binds::new(standing.chain(cuts), crate::peer_wire::ASK_ROOM_BYTES)
 }
 
-/// Each app database this computer keeps in `group`
-/// ([`crate::folder::Folders::kept`]), exchanged with the member at `to`,
-/// after the record's in the same round (the app-state
-/// spike's `exchange`, svrn-docs `rings/current/app-state-spike/spike.patch:1355-1401`),
-/// so a set's key the record's exchange just brought is bound here: a call
-/// a chunk, each giving what the member's last ask lacks and taking what the
-/// member's answer gives, until neither moves or the chunks are spent.
+/// Exchanges each app database kept in `group` with `to`, after the record's in the same round so a newly brought key
+/// is bound; chunked until still.
 async fn states(to: To<'_>, host: &Host, group: &str, kept: &[Arc<svrngs_db::Db>]) {
     let bound = Arc::new(bound(&host.rail, group));
     // The member called, the computer its sets are signed by, which a full
@@ -827,11 +614,8 @@ async fn states(to: To<'_>, host: &Host, group: &str, kept: &[Arc<svrngs_db::Db>
     }
 }
 
-/// `f` on `db`, a database or this computer's databases, off the runtime's
-/// threads, as a database's work is SQLite's and its signature checks', a
-/// page's reads' and a version made wider too (`carried.rs`), so one
-/// member's exchange or schema holds no thread every group's round needs;
-/// none where its task didn't end. How svrngs-node does SQLite work: here.
+/// Runs `f` on `db` off the runtime's threads, so one member's SQLite work holds no thread every round needs; none if
+/// its task didn't end.
 pub(crate) async fn off<D: Send + Sync + 'static, T: Send + 'static>(
     db: &Arc<D>,
     f: impl FnOnce(&D) -> T + Send + 'static,
@@ -840,15 +624,8 @@ pub(crate) async fn off<D: Send + Sync + 'static, T: Send + 'static>(
     tokio::task::spawn_blocking(move || f(&db)).await.ok()
 }
 
-/// The responder's half of one exchange: ingest what the caller offered,
-/// then answer with this node's digest and one budget of what the caller's
-/// digest says it lacks. The second value says whether more remains.
-///
-/// Budgeted in BOTH directions — the response was the unbounded half, and an
-/// unbounded body is also an unbounded allocation on a route any member may
-/// call. Called after the asker's roster check, never before: a refusal that
-/// ran after the ingest would have taken the asker's ops onto this disk on its
-/// way to saying no.
+/// The responder's half of an exchange: ingest, then answer this digest and one budget of what the caller lacks. Called
+/// only after the roster check.
 pub fn answer(
     rail: &RingRail,
     req: &RingSyncRequest,

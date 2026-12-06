@@ -1,16 +1,5 @@
-//! The room (DESIGN §3, "The room", call 3): the lends Alex's computer
-//! turns on for the room, served to its own network by the running node,
-//! and closed on another network, saying why. A restart is a process's,
-//! judged with the command's (crates/svrngs/tests/share.rs,
-//! `room_asks_svrngs_running_here_and_keeps_it_across_a_restart`). Two nodes in one process, no relay, each dialled
-//! on 127.0.0.1 (#33's fix): Alex founds a group and lets Sam in, and Sam
-//! lends the conformance canary (`apps/web-conformance`, u5-2). The room is
-//! asked at `/v1/room` as the home page and `svrngs room` ask it, and a
-//! client on this host's private address — not on loopback — asks the room
-//! what the canary asks of a lend on a computer. Each test's Sam has a key
-//! of its own, so each lend's port (`room::port_of`) is its own. The pure
-//! decisions — the address, the network, a caller off it — are judged with
-//! values in `src/room_tests.rs`.
+//! The room (DESIGN §3, The room, call 3): lends served to this computer's own network by the running node, closed on
+//! another, saying why.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -66,10 +55,7 @@ async fn start(seed: u8, dir: &Path) -> Node {
     .expect("a node starts")
 }
 
-/// This host's private address on the network it is on, where the room
-/// serves, as the room reads it (`network::here`, the one decider): not
-/// the outward route's, which a VPN carrying the traffic makes its own
-/// (10.156.8.102, Mullvad's, on the Fedora box, 2026-11-14); `None`,
+/// This host's private address where the room serves (`network::here`), not a VPN's outward route; `None`,
 /// could-not-judge, on a host with none.
 #[track_caller]
 fn here() -> Option<Ipv4Addr> {
@@ -128,10 +114,8 @@ async fn lending(sam: u8, dir: &Path, alex: &Node, port: u16) -> Node {
     node
 }
 
-/// A service answering each request with `whole` bytes, sending its head
-/// and the first `part` at once and the rest only once `tail` is said:
-/// whether an answer streams is then a state the test holds, not how
-/// soon its parts came. Its port, and `tail`.
+/// A service sending each request's head and first `part` of `whole` bytes at once, the rest once `tail` is said, so
+/// streaming is state, not timing.
 async fn holding(part: usize, whole: usize) -> (u16, tokio::sync::watch::Sender<bool>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -273,22 +257,8 @@ async fn head_of(sock: &mut TcpStream) -> String {
     String::from_utf8(head).unwrap()
 }
 
-/// **A lend turned on is served to this network alone, until it is turned
-/// off** (the u6-1 row; DESIGN §3, "The room", call 3). Alex's room, asked
-/// for `app` by name as `svrngs room app` asks it, serves Sam's canary at
-/// `http://<this host's private address>:<its port>/` and says so at
-/// `/v1/room`; a client there gets the lend's own root (`/abs.js`, asked
-/// from the root), 16 MiB by Range sha-exact, 64 MiB answered whole (as it
-/// streams: [`a_lend_s_answer_reaches_the_room_as_it_streams`]), 16 MiB uploaded as it
-/// streams (the canary takes the request before its tail is sent)
-/// sha-exact with its length told, the WebSocket's echo, and the cookie
-/// sign-in read back; Sam's canary is asked as Alex, Sam's secret
-/// injected. Loopback at the same port finds nothing, `other`, not named,
-/// is not served, and a name nobody lends turns nothing on. Turned off as
-/// the home page turns it off, its address refuses and the room is empty.
-/// Planted, each watched failing: bound to every interface
-/// (`Ipv4Addr::UNSPECIFIED` in `room::listen`), a lend not named served
-/// (the names' filter dropped), still served once off (its listener kept).
+/// **A lend turned on is served to this network alone, until it is turned off** (u6-1; DESIGN §3): not on loopback, not
+/// unnamed lends, not once off.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
     const SAM: u8 = 62;
@@ -458,15 +428,8 @@ async fn a_lend_turned_on_is_served_to_this_network_until_it_is_turned_off() {
     alex.endpoint().close().await;
 }
 
-/// **A lend's answer reaches the room as it streams**: Sam lends a service
-/// that sends its head and first MiB of 16 at once and holds the rest
-/// until the test says so ([`holding`]). Alex's room serves it, and a
-/// client there reads that head and part while the tail is still held,
-/// then, the tail let go, all 16 MiB. An answer the room, or the door
-/// behind it, held whole would give nothing until the tail came, which
-/// only the first part read lets come: the hang guard says so. Planted,
-/// watched failing: room.rs `relay` reading the lend's answer whole
-/// before it writes (plant-room-whole.patch).
+/// **A lend's answer reaches the room as it streams**: the head and first part arrive while the tail is held; a room
+/// buffering whole would hang.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lend_s_answer_reaches_the_room_as_it_streams() {
     const SAM: u8 = 68;
@@ -500,16 +463,8 @@ async fn a_lend_s_answer_reaches_the_room_as_it_streams() {
     alex.endpoint().close().await;
 }
 
-/// **A lend on while its lender is away keeps its address, answers at
-/// once, and serves once they answer** (the report, 2: `room` exited when
-/// a named lend was not offered right now, which under KeepAlive would be
-/// a restart loop). Alex turns Sam's `app` on, as the home page's button
-/// does, while Sam's computer is off: the room binds its address by the
-/// lend's label alone and says it, and a request there is answered 502,
-/// "did not answer", within the dial's cap (`dial::DIAL_WITHIN`, 4 s), not
-/// held. Sam's computer starts; the same address serves the canary's root.
-/// Planted, watched failing: the room as e01c070a left it, which had no
-/// `/v1/room` and asked the lends live.
+/// **A lend on while its lender is away keeps its address, answers 502 within `DIAL_WITHIN`, and serves once they
+/// answer** (no restart loop).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lend_on_while_its_lender_is_away_answers_at_once_then_serves() {
     const SAM: u8 = 63;
@@ -545,14 +500,8 @@ async fn a_lend_on_while_its_lender_is_away_answers_at_once_then_serves() {
     alex.endpoint().close().await;
 }
 
-/// **On another network the room stays closed, and says why** (the
-/// operator: the room serves only on the network where it was turned on,
-/// told apart by its router's hardware address). Alex's room keeps Sam's
-/// `app` as turned on at a network whose router is 02:00:5e:00:53:01, a
-/// documentation address no router here has; his computer starts: nothing
-/// listens at the lend's address, and `/v1/room` says it is off, in the
-/// words the home page and `svrngs room` say. Planted, watched failing:
-/// the room as e01c070a left it, with no `/v1/room` and nothing kept.
+/// **On another network the room stays closed, and says why** (the operator: told apart by the router's hardware
+/// address).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lend_on_at_another_network_is_not_served_and_says_why() {
     const SAM: u8 = 65;
@@ -584,14 +533,8 @@ async fn a_lend_on_at_another_network_is_not_served_and_says_why() {
     alex.endpoint().close().await;
 }
 
-/// **A room that cannot be read is said, never read as empty** (AGENTS.md
-/// 6). Alex's room.json holds what is not a list of lends; his computer
-/// starts: `/v1/room` answers that what is open to this WiFi cannot be read,
-/// and why, and serves nothing from a guess. Turning Sam's `app` on again
-/// writes the room over, and it is served and kept. A room never turned
-/// on, with no room.json, is empty, which is true. Planted, watched
-/// failing: room.rs as c0b0bf59 left it, which read it as empty and said
-/// so at debug alone.
+/// **A room that cannot be read is said, never read as empty** (AGENTS.md 6): nothing served from a guess; no room.json
+/// is truly empty.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_room_that_cannot_be_read_is_said_until_a_lend_is_turned_on_again() {
     const SAM: u8 = 66;

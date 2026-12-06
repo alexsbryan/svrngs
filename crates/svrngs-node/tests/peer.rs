@@ -1,18 +1,5 @@
-//! A computer's loopback reaches no friend's door (arch-peer; AUDIT §2.1):
-//! a program on the computer that holds no key, or a page in its browser,
-//! is never carried to another computer's door as this computer's person.
-//! Alex founds a group and lets Sam in, two nodes in one process, no relay,
-//! each listening on 127.0.0.1 alone; Sam lends `pad`, which asks nobody,
-//! and `book`, which asks before an app uses it. Alex's computer dials
-//! Sam's as it does on its own — a round, and Sam's pad opened at its
-//! origin — and then every TCP port this process listens on is asked, as
-//! `lsof` lists them: Alex's, Sam's and the services'. A test binary of its
-//! own, its tests one at a time ([`ONE_AT_A_TIME`]), so no other test's
-//! port is asked.
-//!
-//! A lend's origin on Alex's computer reaches Sam's door by design, and is
-//! not one of these: it answers only a lend's host, and carries the app
-//! that host names in a pass (`origin.rs`).
+//! A computer's loopback reaches no friend's door (arch-peer; AUDIT §2.1): no keyless program or page is carried as
+//! this person; every port is asked.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -35,9 +22,8 @@ use svrngs_node::lend::{self, LendName};
 use svrngs_node::node::Node;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Held by each test for its whole run: every test's Alex and Sam have the
-/// same keys, so two at once would ask each other's ports, and Sam's
-/// bridge port would be the first test's.
+/// Held by each test for its whole run: all tests share Alex's and Sam's keys, so two at once would ask each other's
+/// ports.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// `dir`'s computer lends `name` on `port`, asking before an app uses it
@@ -143,9 +129,8 @@ fn header_values<'a>(head: &'a str, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Every TCP port this process listens on, as `netstat -ano` lists them on
-/// Windows, which has no lsof: each LISTENING row whose PID is this one.
-/// It missing or failing panics, as lsof's does.
+/// Every TCP port this process listens on, from `netstat -ano` on Windows, which has no lsof. Missing or failing
+/// panics, as lsof's does.
 #[cfg(windows)]
 fn listening() -> Vec<u16> {
     let out = std::process::Command::new("netstat")
@@ -168,9 +153,8 @@ fn listening() -> Vec<u16> {
     ports
 }
 
-/// Every TCP port this process listens on, as `lsof` lists them. `lsof`
-/// missing or failing panics, so a listing that could not be made is never
-/// read as no port.
+/// Every TCP port this process listens on, from `lsof`. Missing or failing panics, so a listing that could not be made
+/// never reads as no port.
 #[cfg(not(windows))]
 fn listening() -> Vec<u16> {
     let out = std::process::Command::new("lsof")
@@ -189,17 +173,15 @@ fn listening() -> Vec<u16> {
     ports
 }
 
-/// A phase of a test here said on stderr as it happens, past libtest's
-/// capture, which shows a test's output only once it ends, so a test that
-/// never ends said nothing (run 46579519201).
+/// A test's phase said on stderr as it happens, past libtest's capture, which shows output only at the end: a hung test
+/// said nothing (run 46579519201).
 fn aloud(line: &str) {
     use std::io::Write;
     let _ = writeln!(std::io::stderr(), "peer: {line}");
 }
 
-/// One raw request to `127.0.0.1:port` naming `host`, as a program holding
-/// no key sends it: the whole reply, or `None` when the port answers
-/// nothing within 10 s.
+/// One raw request to `127.0.0.1:port` naming `host`, as a keyless program sends it: the whole reply, or `None` if
+/// nothing answers within 10 s.
 async fn plain(port: u16, host: &str, head: &str, body: &str) -> Option<String> {
     plain_as(port, host, head, body, None).await
 }
@@ -238,21 +220,12 @@ async fn plain_as(
     Some(String::from_utf8_lossy(&reply).into_owned())
 }
 
-/// **No loopback port reaches a friend's door** (arch-peer (a)). A program
-/// on Alex's computer holding no key, speaking no svrngs, naming no lend's
-/// host and carrying no pass sends to every port: `GET
-/// /lend/pad/probe-<port>`, `GET /choices/book`, and `POST /choices/book`
-/// saying yes for an app nobody named. None reaches Sam's door: Sam's pad is
-/// told no probe, no port answers Alex's choices, and no yes is kept.
-/// Planted: the bridge as it was at 965b52b (`guest.rs` `HttpBridge`, at
-/// `iroh.rs` `preferred_bridge_port`), which carried all three as Alex
-/// through port 30029 (`demo/runs/arch/2026-10-15-peer/a-red.out`), until
-/// arch-peer (d) took it out.
+/// **No loopback port reaches a friend's door** (arch-peer (a)). Planted: the bridge as at 965b52b (`guest.rs`
+/// `HttpBridge`), carrying all three as Alex.
 #[tokio::test]
 async fn no_loopback_port_reaches_a_friends_door() {
     let _one = ONE_AT_A_TIME.lock().await;
-    // Each phase said with its time, so a run that stops names where:
-    // Windows's ran past its step's 30 minutes here (run 46550434905),
+    // Each phase said with its time, so a stopped run names where: on Windows it ran past 30 minutes (run 46550434905),
     // where the run before took 0.3 s.
     let began = std::time::Instant::now();
     let said = |what: &str| aloud(&format!("{:.1?} {what}", began.elapsed()));
@@ -301,12 +274,8 @@ async fn no_loopback_port_reaches_a_friends_door() {
     two.close().await;
 }
 
-/// The browsers a page is asked in: Chromium with the page on loopback,
-/// Chromium with the page taken to be on the internet and the person's
-/// leave to reach the local network given, and WebKit with the page on
-/// loopback — WebKit has no flag that makes a page on loopback count as
-/// one on the internet, and no host off this computer is used (fence 8),
-/// so a page from the internet in WebKit is could-not-judge.
+/// The browsers a page is asked in. WebKit can't treat a loopback page as internet, and no off-host server is used
+/// (fence 8): could-not-judge there.
 #[derive(Clone, Copy, Debug)]
 enum Browser {
     Chromium,
@@ -314,16 +283,8 @@ enum Browser {
     Webkit,
 }
 
-/// **No page in a browser reaches a friend's door** (arch-peer (a)): a
-/// page on another origin than any of svrngs's asks every port the
-/// browser half is given (`web/tests/bridge.mjs`) — `GET
-/// /lend/pad/probe-<port>`, read if the browser lets it be, and `POST
-/// /choices/book` saying yes for an app nobody named, sent as a form posts
-/// so no preflight asks first — and none reaches Sam's door, read at the
-/// far end. Planted: the bridge as it was at 965b52b, which Chromium and
-/// WebKit both let a loopback page's requests through to, unread, and
-/// Chromium a page on the internet's once the person allows it
-/// (`demo/runs/arch/2026-10-15-peer/a-red.out`), until arch-peer (d).
+/// **No page in a browser reaches a friend's door** (arch-peer (a); `web/tests/bridge.mjs`). Planted: the bridge as at
+/// 965b52b, which both let through.
 async fn no_page_reaches_a_friends_door(browser: Browser) {
     let _one = ONE_AT_A_TIME.lock().await;
     let two = Dialled::new().await;

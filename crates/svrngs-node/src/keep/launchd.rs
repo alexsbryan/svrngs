@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A Mac's executor: a program is a launch agent of its person's, its plist
-//! in `~/Library/LaunchAgents` under the label Keeper gives it (job.rs
-//! `label`, the one reader of a test's labels). Read with `launchctl print`
-//! and `print-disabled`, as job/mac.rs reads a lend's; changed with
-//! `launchctl`, by its one absolute path. A person's stop is launchd's own
-//! `disable`, which holds across logins until a start enables it again; a
-//! program only its layer starts (`Boot::WhenAsked`) is disabled again
-//! after each start, so no login loads it.
-//! A program of images is an agent too, its program `podman run` attached
-//! (render.rs `images_agent`), its container in Podman's machine, which a
-//! person starts: where Podman doesn't answer, every program of images
-//! waits, said why ([`super::os::podman_runs`]).
+//! A Mac's executor: each program a launch agent in `~/Library/LaunchAgents`, run by `launchctl`; a person's stop is
+//! launchd's `disable`, kept at login.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -110,13 +100,8 @@ impl Launchd {
         format!("{}/{}", self.domain, self.label(name))
     }
 
-    /// Out of launchd now, one it does not hold having nothing to stop;
-    /// and, an agent of images (its file names its container's label,
-    /// render.rs `images_agent`), its container gone from Podman's machine
-    /// too, stopped as its card gives it time to (`--stop-timeout`). Its
-    /// `podman run` is a client of the machine's: booted out, it ends and
-    /// leaves the container running there, holding the app's volumes and
-    /// port (keep/launchd/tests.rs, "stopped, no container of it is left").
+    /// Out of launchd, and an images agent's container removed from Podman's machine too: a booted-out `podman run`
+    /// leaves it holding volumes and port.
     fn out(&self, name: &Name) -> Result<(), String> {
         if self.launchctl(&["print", &self.target(name)]).is_ok() {
             self.launchctl(&["bootout", &self.target(name)])?;
@@ -138,10 +123,8 @@ impl Launchd {
         Ok(())
     }
 
-    /// Running in launchd, enabled first, as launchd refuses a disabled
-    /// agent its bootstrap; then disabled again where it is not to start at
-    /// login ([`super::Boot::at_login`]): launchd loads every enabled
-    /// agent's plist at login, and runs it, its `KeepAlive` being true.
+    /// Running in launchd, enabled first, as launchd refuses a disabled agent; then disabled again unless `at_login`,
+    /// since login runs every enabled agent.
     fn up(&self, name: &Name, at_login: bool) -> Result<(), String> {
         self.launchctl(&["enable", &self.target(name)])?;
         match self.launchctl(&["print", &self.target(name)]) {
@@ -280,9 +263,8 @@ impl Os for Launchd {
         }
     }
 
-    /// Keeper kept no program of images on a Mac (its serve-card ran only
-    /// under systemd), so its agent of that name is removed as this
-    /// controller removes its own, and nothing more is there.
+    /// Keeper kept no program of images on a Mac (serve-card ran only under systemd), so its agent of that name is
+    /// removed as this controller's own is.
     fn retire(&self, name: &Name) -> Result<(), String> {
         let kind = Kind::Agent;
         self.apply(&Effect::Remove {
@@ -291,11 +273,8 @@ impl Os for Launchd {
         })
     }
 
-    /// Keeper's witness on a Mac (host/mac.rs `owns`): every process
-    /// holding `port` descends from the agent's own. A container's port is
-    /// held by Podman's forwarder, gvproxy, for every container alike: so
-    /// for a program of images, every holder is gvproxy and the container
-    /// with its label runs.
+    /// Keeper's witness on a Mac: every process holding `port` descends from the agent; for images, every holder is
+    /// gvproxy and the labelled container runs.
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
         let shown = self.launchctl(&["print", &self.target(name)])?;
         let pid = match state(&shown) {

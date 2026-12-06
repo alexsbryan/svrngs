@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The register (DESIGN §6, "The group decides who is in it"): who stands in a group, read from the group
-//! itself — its seed and its acts, as Eudoxia's interpreter resolves them
-//! over the acts admission authenticates (`svrngs_core::admit`). One answer, asked by all four callers: the round
-//! offers a group to its standing keys, the acceptor admits a dialer standing
-//! in any group the node holds, the sync route serves a dialer standing in
-//! the group its request names, and the door signs only for a standing key.
-//! Upstream asked the mesh for the first three and the seed for the last
-//! (PLAN §4, U1's inventory, "the mesh" row).
-//!
-//! The seed is the group's `roster.json`: the founder's key alone, bound to
-//! the founder's name, written by `svrngs new` from the group's seed (DESIGN
-//! §6).
+//! The register (DESIGN §6): who stands in a group, from its seed and acts (`svrngs_core::admit`); the one answer
+//! round, acceptor, sync and door ask.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -25,9 +15,8 @@ use crate::{
 pub enum Standing {
     /// This node holds no such group: nobody stands in it here.
     NotHeld,
-    /// The group is held with no seed, or a seed naming no key: nobody can
-    /// be shown to stand, so everyone is refused — never an empty roster
-    /// read as an answer (ARCH 6).
+    /// The group is held with no seed, or one naming no key: nobody can be shown to stand, so everyone is refused (ARCH
+    /// 6).
     NoSeed,
     /// An older svrngs made the group (`Roster::older`): it is held and
     /// read, and nobody stands in it, so no round, sync or lend reaches it.
@@ -35,18 +24,13 @@ pub enum Standing {
     /// The keys standing now, each with the person it is bound to and
     /// what holds it.
     Members(BTreeMap<String, Member>),
-    /// This computer's own key was cut here: its person left the group, or
-    /// was removed (groups-leave). The group stays held and readable, the
-    /// keys standing as this copy says; nobody stands in it here, so none
-    /// of it is live: no round, no sync, no lend reaching it.
+    /// This computer's own key was cut here (left or removed): the group stays held and readable, but nobody stands, so
+    /// no round, sync or lend reaches it.
     Left(BTreeMap<String, Member>),
 }
 
-/// One fold of a group's register (U7): who stands, each key the group's
-/// keeper cut with the person it was bound to, the keeper's key, and every
-/// removal and ask to remove, shown to everyone in the group; and each
-/// visit the fold counts, by its id, with each cut, which ends its host's
-/// (guests-door): [`Guest::live`] reads the two.
+/// One fold of a group's register (U7): who stands, who was cut, the keeper, every removal and ask, and each visit with
+/// its cuts ([`Guest::live`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Register {
     pub members: BTreeMap<String, Member>,
@@ -65,12 +49,8 @@ pub struct Register {
     pub slots: Option<u8>,
 }
 
-/// One counting `Remove`, as the group is shown it (v1-keeper-office (b)):
-/// who signed it, whom it names, each by name, by their first key and by
-/// when they joined, which tell two of one name apart where one is no
-/// longer standing (keys-names), when it is timed, and
-/// whether it was the keeper's cut, a leave or an ask, as `membership`
-/// judged it; and the key it names, which the page is not sent.
+/// One counting `Remove` as the group sees it (v1-keeper-office (b)): signer and named, each by name, first key and
+/// join time; cut, leave or ask.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Removing {
     pub by: Person,
@@ -101,10 +81,8 @@ pub enum RemovalSaid {
 /// that group's register and the visit.
 pub type Visiting = (String, Register, Guest);
 
-/// One key standing in a group: the person it is bound to, by name and by
-/// their first key in the group (bash-devices), what holds it ([`Device`],
-/// u4-1), when the person joined (bash-same-name), and the relay it is
-/// reached through (relay-in-record), as `membership` answers them.
+/// One key standing in a group: its person by name and first key, its [`Device`], when the person joined, and its
+/// relay, as `membership` answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub person: Person,
@@ -118,9 +96,7 @@ pub struct Member {
 }
 
 impl Standing {
-    /// `actor`'s row — a key's lowercase hex, as the record spells a
-    /// signer — if it stands in the group: the one place that says who
-    /// stands, which every other asks (#146).
+    /// `actor`'s row (a key's lowercase hex) if it stands in the group: the one place that says who stands (#146).
     pub fn member(&self, actor: &str) -> Option<&Member> {
         let Standing::Members(m) = self else { return None };
         m.get(actor)
@@ -132,11 +108,8 @@ impl Standing {
     }
 }
 
-/// The register `m` says, its removals read among `removes`, every
-/// `Remove` held: who stands, each key the group cut with the person it was
-/// bound to, and the keeper (U7). The one decider: [`RingRail::standing`]
-/// and [`RingRail::register`] answer with it, through the journal's kept
-/// fold (`RingJournal::folded`).
+/// The register `m` says, removals read from `removes`: the one decider, which [`RingRail::standing`] and `register`
+/// answer with via the kept fold.
 pub(crate) fn register_of(m: &Membership, removes: &[Op<SignedOp>], namespace: &str) -> Register {
     let removed = m
         .cut
@@ -156,9 +129,8 @@ pub(crate) fn register_of(m: &Membership, removes: &[Op<SignedOp>], namespace: &
     }
 }
 
-/// Who stands in the group `m` says, each key with the person it is bound
-/// to and what holds it: [`register_of`]'s, and the people an app's log is
-/// shown beside.
+/// Who stands in the group `m` says, each key with its person and device: [`register_of`]'s, and the people shown
+/// beside an app's log.
 pub fn members_of(m: &Membership) -> BTreeMap<String, Member> {
     m.standing
         .iter()
@@ -179,11 +151,8 @@ pub fn members_of(m: &Membership) -> BTreeMap<String, Member> {
         .collect()
 }
 
-/// Every `Remove` among `ops` that counts in `m`, by time: the cut when it
-/// is the one `m` cut its key by, a leave when `m` kept that cut as one
-/// (`Cut::left`, decided by the fold alone, #180), an ask otherwise. One that does not
-/// count, or whose signer or named key is bound to nobody, is said at
-/// debug and left out.
+/// Every counting `Remove` in `ops`, by time: cut, leave (`Cut::left`, #180) or ask. One not counting or bound to
+/// nobody is said at debug and left out.
 fn removals_in(ops: &[Op<SignedOp>], m: &Membership, namespace: &str) -> Vec<Removing> {
     let mut out: Vec<Removing> = ops
         .iter()
@@ -216,14 +185,8 @@ fn removals_in(ops: &[Op<SignedOp>], m: &Membership, namespace: &str) -> Vec<Rem
 }
 
 impl RingRail {
-    /// Who stands in `namespace` on this node — the ONE accessor the round,
-    /// the acceptor and the sync route ask (ARCH 8). Its signatures are
-    /// judged by [`crate::Ed25519Verifier`], the scheme every caller passed.
-    ///
-    /// A group this node does not hold is answered before anything is
-    /// opened, so asking about it leaves no trace in the rail. Every branch
-    /// traces at debug; a held group with no seed at warn, since it refuses
-    /// everyone.
+    /// Who stands in `namespace`: the one accessor round, acceptor and sync ask (ARCH 8). An unheld group leaves no
+    /// trace; no seed is warned.
     pub fn standing(&self, namespace: &str) -> Result<Standing, RailError> {
         Ok(match self.seeded(namespace)? {
             Ok(held) => self.stood(namespace, self.folded(namespace, held)?),
@@ -231,9 +194,8 @@ impl RingRail {
         })
     }
 
-    /// The register of `namespace`, held with its `seed`, from the
-    /// journal's kept fold or rebuilt, said which: the one fold
-    /// [`Self::standing`] and [`Self::registers`] read who stands from.
+    /// The register of `namespace` held with `seed`, from the kept fold or rebuilt: the one fold [`Self::standing`] and
+    /// [`Self::registers`] read.
     fn folded(&self, namespace: &str, (journal, seed): (Arc<RingJournal>, Roster)) -> Result<Register, RailError> {
         // One read of the kept fold for both who stands and whether this
         // computer was cut (scale.rs `the_account_matches_a_hand_count`).
@@ -260,11 +222,8 @@ impl RingRail {
         Standing::Members(register.members)
     }
 
-    /// Each group held here, in [`Self::namespaces`]' order, with its
-    /// register: one an older svrngs made, or with no seed, left out, as
-    /// nobody stands in it; one whose register is unreadable left out too,
-    /// said at warn, since it vouches for nobody. `None`, said at warn,
-    /// when the groups held cannot be listed: then none vouches for anyone.
+    /// Each group held with its register, omitting older, seedless or unreadable ones (warned); `None`, warned, when
+    /// the groups cannot be listed.
     pub fn registers(&self) -> Option<impl Iterator<Item = (String, Register)> + '_> {
         let held = self.namespaces().inspect_err(|e| tracing::warn!(target: "register", error = %e, "register: cannot list the groups held, so none vouches for anyone"));
         Some(held.ok()?.into_iter().filter_map(|ns| {
@@ -275,9 +234,7 @@ impl RingRail {
         }))
     }
 
-    /// Every group held here in which somebody stands, with who stands in
-    /// it ([`Self::registers`], [`Standing::Members`]); `None` when the
-    /// groups held cannot be listed.
+    /// Every group held here in which somebody stands, with who stands; `None` when the groups held cannot be listed.
     pub fn standings(&self) -> Option<Vec<(String, BTreeMap<String, Member>)>> {
         let stood = |(ns, r): (String, Register)| match self.stood(&ns, r) {
             Standing::Members(m) => Some((ns, m)),
@@ -286,11 +243,8 @@ impl RingRail {
         Some(self.registers()?.filter_map(stood).collect())
     }
 
-    /// The register of `namespace` (U7; DESIGN §6): who stands, each key
-    /// its keeper cut with its person, and the keeper; from the journal's
-    /// kept fold, as [`Self::standing`] is. A group not held here, with no
-    /// seed, or made by an older svrngs is the empty register, said as
-    /// [`Self::standing`] says it.
+    /// The register of `namespace` (U7; DESIGN §6) from the kept fold; an unheld, seedless or older group is the empty
+    /// register, said as `standing` says.
     pub fn register(&self, namespace: &str) -> Result<Register, RailError> {
         let Ok((journal, seed)) = self.seeded(namespace)? else {
             return Ok(Register::default());
@@ -301,10 +255,8 @@ impl RingRail {
         Ok(register)
     }
 
-    /// The journal of `namespace` and its seed, or why nobody stands in it
-    /// here: the one check [`Self::standing`] and [`Self::register`] make.
-    /// A group not held, or one an older svrngs made, is said at debug; a
-    /// held group with no seed at warn, since it refuses everyone.
+    /// The journal of `namespace` and its seed, or why nobody stands: the one check `standing` and `register` make.
+    /// Unheld or older at debug; no seed, warn.
     fn seeded(&self, namespace: &str) -> Result<Result<(Arc<RingJournal>, Roster), Standing>, RailError> {
         if !valid_namespace(namespace) || !ring_dir(&self.root, namespace).is_dir() {
             tracing::debug!(
@@ -333,12 +285,8 @@ impl RingRail {
         Ok(Ok((journal, seed)))
     }
 
-    /// The first group this node holds, in [`RingRail::namespaces`]' order,
-    /// that `actor` stands in, and the [`Member`] they stand as there, their
-    /// person by name and first key; `None` when they stand in none. The one answer the acceptor
-    /// (`node::admit_dialer`) and the member door (`door::through`) ask. A
-    /// group whose register is unreadable vouches for nobody, and groups
-    /// that cannot be listed vouch for nobody at all.
+    /// The first held group `actor` stands in, and as which [`Member`]; `None` if none. Asked by acceptor and member
+    /// door; unreadable vouches for none.
     pub fn standing_anywhere(&self, actor: &str) -> Option<(String, Member)> {
         let found = self.registers()?.find_map(|(ns, r)| self.member_in(ns, r, actor));
         tracing::debug!(target: "register", actor, found = ?found, "register: the group held here the key stands in, and as whom, or none");
@@ -352,15 +300,8 @@ impl RingRail {
         Some((ns, member))
     }
 
-    /// The first group held here that both `eligible` accepts and `actor`
-    /// stands in, and the [`Member`] they stand as there; `None` when they
-    /// stand in none that qualifies (LENDING_SCOPE). The one answer a lend
-    /// with an audience asks, so its person is resolved only through a
-    /// group that may reach it — never another group they also stand in,
-    /// which would attribute an eligible request to an excluded group's
-    /// person. A group whose register is unreadable, or that `eligible`
-    /// refuses, vouches for nobody; eligible groups naming the key as two
-    /// people are refused, never one picked by order.
+    /// The first held group `eligible` accepts and `actor` stands in (LENDING_SCOPE); a key named as two people across
+    /// eligible groups is refused.
     pub fn standing_in(&self, actor: &str, eligible: impl Fn(&str) -> bool) -> Option<(String, Member)> {
         let mut found = self
             .registers()?
@@ -378,11 +319,8 @@ impl RingRail {
         first
     }
 
-    /// The first group held here a visit the fold counts is `key`'s in, its
-    /// register and the visit, live or not (guests-door): whom the door lets
-    /// in as a guest, asking the visit's liveness of [`Guest::live`]. `None`
-    /// when no group held here has one; groups that cannot be listed, and a
-    /// group whose register is unreadable, have none, said at warn.
+    /// The first held group with a visit for `key`: its register and the visit, live or not (guests-door;
+    /// [`Guest::live`]). `None` if none.
     pub fn visit_anywhere(&self, key: &str) -> Option<Visiting> {
         let found = self.registers()?.find_map(|(ns, register)| {
             let guest = register.visits.values().find(|g| g.visit.key == key)?.clone();
@@ -392,12 +330,8 @@ impl RingRail {
         found
     }
 
-    /// The first group held here whose keeper cut `actor`, or `None` (U7):
-    /// whom the members' protocol and the door tell they were removed.
-    ///
-    /// Groups that cannot be listed, and a group whose register is
-    /// unreadable, show nobody removed: said at warn, as
-    /// [`Self::standing_anywhere`] says them.
+    /// The first held group whose keeper cut `actor`, or `None` (U7). Unlistable or unreadable groups show nobody
+    /// removed, said at warn.
     pub fn removed_anywhere(&self, actor: &str) -> Option<String> {
         let mut held = self.registers()?;
         let found = held.find_map(|(ns, r)| r.removed.contains_key(actor).then_some(ns));

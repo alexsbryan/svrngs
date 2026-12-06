@@ -1,62 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/admit.rs@e1a43bcd2
-//! [`admit`] — turn a bag of journal lines into the one order every node
-//! applies them in, and say what is missing.
-//!
-//! # The cut this module is one half of
-//!
-//! There were thirteen ways a ring op could fail to count, and they were one
-//! enum. Eight of them — a torn line, a bad signature, a stranger's key, a
-//! rewritten id, a hole in a sequence, an equivocated sequence number, a
-//! correction pointing at nothing, a line from a newer build — are about
-//! **delivery and authenticity**, and not one of them knows what an expense
-//! is. The other five were about money.
-//!
-//! That was one type doing two jobs, and the tell was that the money half
-//! could not move: an app that lends drills instead of splitting groceries
-//! needs every rule in this file and none of the other five. So the rail
-//! keeps this half, in Rust, where the signature checking and the convergence
-//! property live; the app keeps its own half, in its own vocabulary, over the
-//! payloads this function hands back.
-//!
-//! # The one property this file exists to have
-//!
-//! **The result is a function of the op SET.** Not of arrival order, not of
-//! file position, not of the transport's `timestamp`. Nineteen laptops gossip
-//! the same ops in nineteen different orders; if admission depended on order,
-//! two housemates would read different numbers off the same journal and the
-//! whole thing would be worse than the spreadsheet it replaces.
-//!
-//! Everything below that looks fussy is in service of that one property:
-//!
-//! | Rule | Without it |
-//! |---|---|
-//! | dedupe by re-derived [`OpId`] | a replayed op is counted twice |
-//! | total order `(ts_unix, actor, seq, id)` | tie-breaking differs per node, and one actor's own burst inside a second folds against its causality |
-//! | void set built from ALL corrections at once | a correction that arrives before its target does nothing on one node and something on another |
-//! | corrections never resurrect | un-voiding depends on which correction is "last" |
-//! | gaps sorted before returning | the *report* differs even when the payloads agree |
-//!
-//! Proving it here rather than over balances makes it a **stronger** claim
-//! and a cheaper one: the exhaustive permutation test no longer has to pick a
-//! tenant to be true about.
-//!
-//! # Why the void set is in the rail and not in the app
-//!
-//! "This earlier act was wrong, and it never comes back" is not an expense
-//! rule. A tool-lending board needs it the moment somebody writes *I returned
-//! the drill* and then *no I didn't*. Leaving it to the app means every
-//! author re-derives the one rule that makes the void set commutative — build
-//! it from every correction at once, never walk for liveness — and the ones
-//! who get it wrong get an app that converges in testing and diverges in a
-//! house.
-//!
-//! # And the property it refuses to fake
-//!
-//! An admission over ops that have not all arrived is an admission over a
-//! subset. It returns [`RailGap`]s rather than a bare list, because a rail
-//! that cannot say "I may be missing something" lets an app state a wrong
-//! total with complete confidence, which is the failure ARCH §18.3 names.
+//! [`admit`]: a bag of journal lines into the one order every node applies, plus what is missing; a function of the op
+//! set, never of arrival order.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
@@ -70,23 +15,8 @@ use crate::sig::derive_id;
 use crate::payload::Payload;
 use crate::{authority::SourceRoots, Person, RailAct, RingVerifier, Roster, SignedOp};
 
-/// Something the rail could not account for. Never fatal, always reported.
-///
-/// Every variant is about **delivery or authenticity**. Nothing here reads
-/// inside a payload, which is why this enum is the same eight cases for an
-/// expense book and a tool-lending board. An app's own reasons for refusing
-/// an act are the app's to name, over the payloads [`admit`] returns.
-///
-/// Ordered and sorted before admission returns, so two nodes holding the same
-/// ops produce a byte-identical report and not merely an equal set of acts.
-///
-/// Its `Display` is one sentence a person can act on: **the one renderer**
-/// (ARCH §10.6). A gap is shown in three places — the `svrn ring log`
-/// table, a ring app's own page, and the refusal the append door returns —
-/// and each writing its own prose is how three of them end up saying
-/// different things about the same condition. Before this existed the door
-/// returned a serde dump (`{"gap":"bad_signature",…}`) straight at a
-/// housemate.
+/// Something the rail could not account for: never fatal, always reported, about delivery or authenticity only;
+/// `Display` is the one renderer (§10.6).
 #[derive(
     Debug,
     Clone,
@@ -100,15 +30,12 @@ use crate::{authority::SourceRoots, Person, RailAct, RingVerifier, Roster, Signe
 )]
 #[serde(tag = "gap", rename_all = "snake_case")]
 pub enum RailGap {
-    /// A journal line this build could not parse. From
-    /// [`SkippedLine::Malformed`](crate::op::SkippedLine) — a torn
-    /// write, or a payload that has no canonical form (see
-    /// [`Payload`](crate::Payload)).
+    /// A journal line this build could not parse: a torn write, or a payload with no canonical form
+    /// ([`SkippedLine::Malformed`](crate::op::SkippedLine)).
     #[error("journal line {line} could not be read")]
     MalformedLine { line: u64, error: String },
-    /// A journal line written by a NEWER build. Reading it would be guessing;
-    /// counting the rest and saying nothing would be worse (ARCH §18.3), so
-    /// an un-upgraded node reports that its answer covers a strict subset.
+    /// A journal line written by a newer build: not guessed at, and the answer is reported as covering a strict subset
+    /// (ARCH §18.3).
     #[error("journal line {line} was written by a newer build — upgrade to read it")]
     NewerVersionLine { line: u64, v: u32 },
     /// The signature does not verify under the public key the line names.
@@ -119,72 +46,48 @@ pub enum RailGap {
     /// Self-certifying is not the same as being a member. Not admitted.
     #[error("an op signed by {}… — nobody in the roster claims that key", crate::actor_prefix(.actor))]
     UnknownSigner { id: OpId, actor: String },
-    /// The `id` on the line is not the id its content derives. Admission uses
-    /// the derived id, so this changes no outcome — it is reported because a
-    /// peer writing lines whose id has been rewritten is a fact worth seeing.
+    /// The line's `id` is not what its content derives. Admission uses the derived id, so no outcome changes; reported,
+    /// as a rewriting peer is worth seeing.
     #[error("a journal line whose id ({}) does not match its content", crate::short_id(&.claimed.to_string()))]
     TamperedId { claimed: OpId, derived: OpId },
-    /// This actor's ops jump over sequence numbers, `from` to `to` (both
-    /// missing). Something they wrote has not reached us — the one condition
-    /// that distinguishes "nothing happened" from "it never arrived."
-    /// Counted from zero: a [`Seal`](crate::RailAct::Seal) retires nothing
-    /// (arch-seal). One gap a run, not a seq: a seq is what a line claims,
-    /// and a gap each let one line far past its chain cost every copy that
-    /// many (#187).
+    /// This actor's ops skip seqs `from` to `to` (both missing): what tells "nothing happened" from "never arrived".
+    /// One gap a run, not a seq (#187).
     #[error("{}", hole(.actor, .from, .to))]
     SequenceHole { actor: String, from: u64, to: u64 },
-    /// One actor used one sequence number for two different ops. Equivocation
-    /// or a lost counter after a restart. Both count, each weighed as itself:
-    /// forks void nothing (svrngs, U7; DESIGN §6), since excluding both let an
-    /// author take back their own act on every copy by signing a second.
+    /// One actor used one seq for two ops (equivocation or a lost counter). Both count: forks void nothing (U7; DESIGN
+    /// §6), lest an author retract by fork.
     #[error("{}… used one sequence number twice (#{seq}) — both acts count", crate::actor_prefix(.actor))]
     SequenceFork {
         actor: String,
         seq: u64,
         ids: Vec<OpId>,
     },
-    /// A correction naming an op we do not hold. The correction itself folds;
-    /// its citation resolves to nothing here. Harmless to the order (the void
-    /// is recorded and applies the moment the target arrives), and it hides
-    /// no act from the fold — if the target is real and missing, its author's
-    /// run reports the [`SequenceHole`], and if that author is wholly absent
-    /// this gap names the exact op to ask for. It is the ask, not silence,
-    /// and a typo'd citation must not flip every node's completeness bit
-    /// forever (ROOT_CAUSE_FIXES A2).
+    /// A correction naming an op not held: it folds, its void applies when the target arrives, and it never flips
+    /// completeness (ROOT_CAUSE_FIXES A2).
     #[error("a correction of {}, which this node does not hold", crate::short_id(&.missing.to_string()))]
     DanglingCorrection { by: OpId, missing: OpId },
-    /// The signer is bound in the record, and the group's interpreter does
-    /// not count the act (`Membership::uncounted` says why; an act of a key
-    /// out is [`Self::Removed`]). It counts for nothing and is named rather
-    /// than dropped: it may be real data on a line this copy does not hold
-    /// yet.
+    /// The signer is bound but the group's interpreter does not count the act (`Membership::uncounted` says why).
+    /// Named, not dropped: it may be real.
     #[error("an op by actor {actor} does not count in the group")]
     NotAMember { id: OpId, actor: String },
-    /// The signer's key is out of the group, cut or left, and the act does
-    /// not count (svrngs, U7; DESIGN §6). Nothing undoes a cut, so the act
-    /// is refused for good.
+    /// The signer's key is out of the group, cut or left, so the act does not count (U7; DESIGN §6). Nothing undoes a
+    /// cut: refused for good.
     #[error("an act by {}… after they were removed from the group does not count", crate::actor_prefix(.actor))]
     Removed { id: OpId, actor: String },
     /// A counting cut names an act of the removed key this copy does not
     /// hold, so the acts it covers cannot all be told yet (U7).
     #[error("a removal names an act ({}) this node does not hold yet", crate::short_id(&.missing.to_string()))]
     UnheldCut { by: OpId, missing: OpId },
-    /// The act's `prev` is not the id of its author's act at `seq − 1`: it
-    /// names a parent at seq 0, names none above it, or names one other than
-    /// the act this copy holds there (svrngs, U2; DESIGN §6). The act is not
-    /// admitted — it follows a history this copy does not hold, and may be
-    /// real data on another branch. Judged against an act at `seq − 1` only
-    /// when one is held; a parent not yet here is the [`Self::SequenceHole`].
+    /// `prev` is not its author's act at `seq − 1` held here (U2; DESIGN §6): not admitted, maybe real elsewhere.
+    /// Parent not held: [`Self::SequenceHole`].
     #[error("an act from {}… does not follow the one before it (#{seq})", crate::actor_prefix(.actor))]
     WrongPrevious { id: OpId, actor: String, seq: u64 },
     /// An older svrngs made the group ([`Roster::older`]): nobody stands in
     /// it, so no act counts.
     #[error("{}", crate::made_older("This group"))]
     Older,
-    /// A holder's line its pass does not grant (capability-signed; DESIGN
-    /// §1): written outside its app's own part, after its pass lapsed, as a
-    /// decision, under a pass its person did not sign or that names another
-    /// key, or naming no approved content. It counts as nobody's act.
+    /// A holder's line its pass does not grant (capability-signed; DESIGN §1): outside its part, lapsed, a decision,
+    /// wrong key or signer. Nobody's act.
     #[error("an entry an app wrote as {}… does not count — {}", crate::actor_prefix(.actor), crate::grant::words(.why))]
     Ungranted {
         id: OpId,
@@ -202,38 +105,21 @@ fn hole(actor: &str, from: &u64, to: &u64) -> String {
     }
 }
 
-/// What a gap means for the fold's answer — the one classification (ARCH
-/// §10.6), asked the question `is_complete` exists to answer: **can this gap
-/// be hiding acts that belong in the fold?**
-///
-/// The line matters more than it looks: a refusal is a refusal, never an
-/// absence (ARCH §18.3), and an absence is never silence — but "the fold is
-/// missing data" and "the record contradicts itself" are different facts and
-/// one typo'd [`Correct`](crate::RailAct::Correct) used to masquerade as the
-/// former forever. The split is by coverage, not by scariness: a forged act
-/// is Absence precisely because it may be REAL data the fold refused (the
-/// acts are real but they are a subset), while a tampered id, a dangling
-/// citation or a fork is Contradiction because every act that could be
-/// folded is folded — the gap is a fact about a claim the record makes.
+/// Whether a gap can hide acts that belong in the fold (ARCH §10.6): split by coverage, not severity; a refused act may
+/// be real, so is Absence (§18.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GapClass {
-    /// The fold may lack acts that belong in it — an unreadable line, a
-    /// refused or unattributable act (which may be real), a seq that never
-    /// arrived. [`Admission::is_complete`] is false exactly
-    /// on these.
+    /// The fold may lack acts: an unreadable line, a refused or unattributable act (maybe real), a seq never arrived;
+    /// [`Admission::is_complete`] is false.
     Absence,
-    /// Every act that could be folded is folded: the gap is a claim the
-    /// record makes that nothing here can stand behind — an id its content
-    /// does not derive, a correction citing an op nobody holds, or two acts
-    /// at one seq, both folded (U7). Named beside a complete answer.
+    /// Every foldable act is folded: the gap is a claim nothing here backs (an underived id, a dangling citation, a
+    /// fork; U7). Named beside a full answer.
     Contradiction,
 }
 
 impl RailGap {
-    /// The one classification of what a gap means (ARCH §10.6). Consumers
-    /// ask their own question of it — completeness is `class() ==
-    /// Absence`; `ring checkpoint --verify` refuses a document on the gaps
-    /// whose acts cannot stand — but there is one answer per kind here.
+    /// The one classification of what a gap means (ARCH §10.6); consumers ask their own question of it, e.g.
+    /// completeness is `class() == Absence`.
     pub fn class(&self) -> GapClass {
         match self {
             Self::MalformedLine { .. }
@@ -258,18 +144,8 @@ impl RailGap {
     }
 }
 
-/// One op that passed admission, ready for an app's reducer.
-///
-/// The rail has already done everything generic to it: the id is re-derived
-/// from content, the signature verified, the signer looked up in the roster,
-/// and the position in `Admission::ops` is the total order every node agrees
-/// on. What is left — what the payload *means* — is the app's.
-/// `Deserialize` as well as `Serialize` since cw-lift 5d, and the pair is the
-/// point: `GET /v1/rail/log` ships `Admission::ops` verbatim, and a client that
-/// wants to FOLD that answer — `svrn job status` is the first — has to be able
-/// to read back exactly what this type wrote. The alternative was a second
-/// struct in the CLI mirroring these fields, which is one wire shape with two
-/// spellings and drifts the day a field is added here (ARCH §10.6).
+/// One op past admission for an app's reducer: id, signature, signer checked; in the total order. Deserialize too, so
+/// clients fold `/v1/rail/log`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AdmittedOp {
     /// Content-derived id. This is what a correction names, and what an app
@@ -278,38 +154,28 @@ pub struct AdmittedOp {
     /// The signing public key — the only field on the line a writer cannot
     /// forge for someone else (ARCH §18.1).
     pub actor: String,
-    /// Who the roster says that key is. Present because admission already
-    /// refused every key the roster does not know, so an app never has to
-    /// render a balance against `node-44a1b3e8`.
+    /// Who the roster says that key is; admission refused every unknown key, so an app never renders a balance against
+    /// a bare node key.
     pub person: Person,
-    /// That person's first key ([`crate::Membership::person_of`]), the same
-    /// from each of their devices: who wrote it, where `person` is a name
-    /// two people may share (capability-keys). `None` only in an answer
-    /// from an older svrngs.
+    /// That person's first key ([`crate::Membership::person_of`]), the same on all their devices; `person` is a name
+    /// two may share. `None` from old svrngs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_key: Option<String>,
     pub seq: u64,
     pub ts_unix: i64,
-    /// What this op voids, when it is a correction. The void is **already
-    /// applied** — carried so an app can say *what changed*, never so it can
-    /// re-derive the void set.
+    /// What this op voids, when a correction. The void is **already applied**: carried so an app can say what changed,
+    /// never to re-derive the void set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corrects: Option<OpId>,
-    /// `true` when a correction voided this op. It stays in the list so an
-    /// app can render history, and the SDK's `fold` skips it. An app that
-    /// walks `ops` itself instead of folding will double-count these — which
-    /// is why the SDK ships the fold.
+    /// `true` when a correction voided this op; kept so an app can render history. The SDK's `fold` skips it; walking
+    /// `ops` directly double-counts these.
     pub voided: bool,
     /// The app's act. `None` is a correction that only voids, and states no
     /// replacement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<Payload>,
-    /// [`SignedOp::on_behalf_of`](crate::SignedOp::on_behalf_of), carried
-    /// through unchanged. Carried and not interpreted: admission does not
-    /// look it up, does not refuse on it, and `person` still names the key's
-    /// owner. It is here because `admit` is the only place an `AdmittedOp` is
-    /// built, so a reader that never sees the signed line — the log route,
-    /// and every app behind it — could not otherwise reach the field at all.
+    /// [`SignedOp::on_behalf_of`](crate::SignedOp::on_behalf_of), carried uninterpreted: never looked up or refused on;
+    /// here so log readers can reach it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_behalf_of: Option<String>,
 }
@@ -377,12 +243,8 @@ impl Admission {
         self.tips.get(actor).map_or(&[], Vec::as_slice)
     }
 
-    /// Whether this answer covers every act that could be in it. `false` is
-    /// the signal a UI must not hide: the acts are real but they are a
-    /// subset — a gap of [`GapClass::Absence`] can be hiding acts that
-    /// belong in the fold. [`GapClass::Contradiction`] gaps do not flip it:
-    /// they are named beside a complete answer (a tampered id changes no
-    /// outcome; a dangling citation is the ask, not a hole).
+    /// Whether the answer covers every act that could be in it; `false` is what a UI must never hide. Only
+    /// [`GapClass::Absence`] flips it, not Contradiction.
     pub fn is_complete(&self) -> bool {
         !self.gaps.iter().any(|g| g.class() == GapClass::Absence)
     }
@@ -399,21 +261,8 @@ struct Candidate<'a> {
     op: &'a Op<SignedOp>,
 }
 
-/// Turn a bag of journal lines into the order every node applies them in.
-///
-/// `roster`, `namespace` and `verifier` are *parameters*, never folded state.
-/// The namespace is bound into every signature, so it decides admission; the
-/// verifier says whether a signature is real; the roster says which keys are
-/// members. None of the three is ever handed to the app's reducer as anything
-/// but the `person` on an already-admitted op — which is what keeps an app's
-/// arithmetic a function of the op set even as people join and leave (pinned
-/// by a test in the reference app).
-///
-/// The verifier is named rather than defaulted: which scheme judged these
-/// signatures is a fact about the answer, and one that has to be greppable at
-/// every call site instead of inherited from whatever the fold happened to be
-/// compiled with. [`Ed25519Verifier`](crate::Ed25519Verifier) is the shipped
-/// one.
+/// Order a bag of journal lines as every node applies them. `roster`, `namespace`, `verifier` are parameters, never
+/// folded state; the verifier is named.
 pub fn admit(
     acts: &crate::ActSet,
     skipped: &[crate::op::SkippedLine],
@@ -447,11 +296,8 @@ pub fn admit(
                 derived: derived.clone(),
             });
         }
-        // Whatever the verifier cannot vouch for is a gap, never an act. A
-        // `false` here is a refusal and is reported as one — there is no
-        // answer that means "could not tell, carry on" (ARCH §18.3). The
-        // signature is over the DERIVED id (svrngs, U2), so it covers every
-        // field the id does.
+        // What the verifier can't vouch for is a gap, never an act: no "could not tell, carry on" (ARCH §18.3). It
+        // signs the derived id (U2), covering all.
         if !verifier.verify(&op.actor, &derived, &op.kind.sig) {
             forged.insert(derived.clone());
             gaps.push(RailGap::BadSignature {
@@ -460,15 +306,13 @@ pub fn admit(
             });
             continue;
         }
-        // Dedupe: the same op reaching us twice is the normal case under
-        // gossip, not an anomaly — and so is one act carrying two valid
-        // signatures, which is one id.
+        // Dedupe: an op arriving twice is normal under gossip, as is one act with two valid signatures, which is one
+        // id.
         authentic.insert(derived, op);
     }
 
-    // An older svrngs's group stands nobody (EUDOXIA_JUDGE §2a): no act
-    // counts, and what its links say is read, so an old link is refused in
-    // words. Its lines are held and read on disk as they are.
+    // An older svrngs's group stands nobody (EUDOXIA_JUDGE §2a): no act counts, and an old link is refused in words.
+    // Its lines are held as they are.
     if roster.older() {
         tracing::debug!(target: "rail:admit", namespace, held = acts.len(),
             "admit: an older svrngs made this group, so nobody stands in it and no act counts");
@@ -488,12 +332,8 @@ pub fn admit(
     }
     let roots = SourceRoots::seeded(roster, namespace);
 
-    // ── a holder: what the pass on its line grants (capability-signed) ──
-    //
-    // Judged before the chain and the walk, so a line its pass does not
-    // grant is nobody's act, and the walk counts a granted one under its
-    // pass's signer's standing ([`Op::stands_as`]). Each distinct original
-    // credential is authenticated/interpreted once; only owned commit selects it.
+    // Passes are judged before chain and walk: an ungranted line is nobody's act; a granted one counts under its
+    // signer's standing ([`Op::stands_as`]).
     let mut scopes = BTreeMap::new();
     let mut selected = BTreeMap::new();
     for (id, op) in &authentic {
@@ -517,9 +357,8 @@ pub fn admit(
     }
     let mut authentic = selected;
 
-    // A group starts cut over (EUDOXIA_JUDGE §2c, G3): a holder's line
-    // counts only with its person's approval of its exact content. Applied
-    // before membership and voids, so a rejected correction has no effect.
+    // A group starts cut over (EUDOXIA_JUDGE §2c, G3): a holder's line counts only with its person's approval of its
+    // exact content. Before voids, by design.
     authentic.retain(|id, op| {
         let allowed = op.kind.grant.as_ref().is_none_or(|p| p.op.is_some());
         if !allowed {
@@ -529,15 +368,8 @@ pub fn admit(
         allowed
     });
 
-    // ── the chain: each act names its author's act at seq − 1 ─────────
-    //
-    // svrngs (U2, DESIGN §6). Judged over every authentic act at once, before
-    // membership, so an act on a history this copy does not hold grants
-    // nothing — and against the parent's DERIVED id, so the verdict is a
-    // function of the set like everything else here. A parent not held is
-    // not judged: its absence is the `SequenceHole` below. Two acts held at
-    // `seq − 1` are a fork, and an act naming either follows a parent this
-    // copy holds (forks void nothing, U7: the audit below names one).
+    // The chain: each act names its author's act at seq − 1 (U2; DESIGN §6), judged over authentic acts by derived id;
+    // an unheld parent is a SequenceHole.
     let mut at: BTreeMap<(&str, u64), BTreeSet<OpId>> = BTreeMap::new();
     for (id, op) in &authentic {
         at.entry((op.actor.as_str(), op.kind.seq))
@@ -582,12 +414,8 @@ pub fn admit(
         }
     }
 
-    // ── membership: the interpreter, from the seed's roots ─────────
-    //
-    // `roster` is the SEED (RING_APPLICATIONS.md "Amendment 2026-09-18"):
-    // what is in the ring is decided by Eudoxia's interpreter, and an act
-    // resolves through the bindings its own record carries, so key churn
-    // cannot re-flip the past.
+    // Membership by Eudoxia's interpreter from the seed's roots (`roster` is the seed; RING_APPLICATIONS.md), so key
+    // churn can't re-flip the past.
     let m = crate::authority::interpreted(&authentic, forged, roots);
     for cut in m.cut.values() {
         gaps.extend(cut.unheld.iter().map(|missing| RailGap::UnheldCut {
@@ -595,11 +423,8 @@ pub fn admit(
             missing: missing.clone(),
         }));
     }
-    // ── per-actor sequence audit, over every act of a bound signer ───
-    //
-    // Counted, refused or removed alike: an act refused inside its author's
-    // chain is held, so it is reported as what it is and never also as a
-    // hole (U7; DESIGN §6). Before, the audit counted admitted acts only.
+    // Per-actor seq audit over every act of a bound signer, refused or removed alike: a refused act is reported as
+    // itself, never as a hole (U7; DESIGN §6).
     let mut seqs: BTreeMap<&str, BTreeMap<u64, Vec<OpId>>> = BTreeMap::new();
     for (id, op) in (authentic.iter()).filter(|(_, op)| m.person_of(op.stands_as()).is_some()) {
         let of = seqs.entry(op.actor.as_str()).or_default();
@@ -633,15 +458,8 @@ pub fn admit(
         );
     }
 
-    // Forks void nothing (svrngs, U7; DESIGN §6): both branches are held and
-    // each act is weighed as itself, so no second act at a seq takes back the
-    // first. The fork is named beside a complete answer.
-    //
-    // Holes are audited from zero. A seal is held as an act that does
-    // nothing (arch-seal; svrn-docs A_RECORD_FOR_YEARS §6 q2): an older
-    // build's seal set a floor that hid the holes below it, and here it
-    // hides none, so a copy an older build pruned says what it is missing.
-    // The gaps' order here is free: they are sorted before they are said.
+    // Forks void nothing (U7; DESIGN §6): both held, each weighed as itself, named beside a complete answer. Holes
+    // count from zero; a seal hides none.
     for (actor, by_seq) in &seqs {
         let mut next = 0u64;
         for (&seq, ids) in by_seq {
@@ -667,13 +485,8 @@ pub fn admit(
         }
     }
 
-    // ── the void set: commutative, and it never resurrects ───
-    //
-    // The set itself is computed in ONE place — `membership`, which applies
-    // it before its walk so a correction that lands late still drops what it
-    // targets and everything that target admitted. This pass only NAMES the
-    // corrections whose target nobody here holds: the ask, never a hole
-    // (GapClass::Contradiction).
+    // The void set is computed once, in `membership`; this pass only names corrections whose target nobody here holds:
+    // the ask, not a hole (Contradiction).
     for a in admitted.values() {
         if let RailAct::Correct { corrects, .. } = &a.op.kind.act {
             if !admitted.contains_key(corrects) {
@@ -691,25 +504,8 @@ pub fn admit(
             "ring rail: a seal is held and retires nothing — an older build's act, read as one that does nothing");
     }
 
-    // ── the content-derived total order ──────────────────────
-    //
-    // `seq` sits between the actor and the id, and it is not decoration.
-    // `ts_unix` is SECOND resolution, so an actor writing twice inside one
-    // second used to be ordered by content hash — arbitrary, and arbitrary
-    // against its own causality. Observed 2026-09-09 on the work plane: a
-    // `Submit` and the `Lease` + `Complete` that answered it landed in the
-    // same second, folded lease-then-complete-then-submit, and both of the
-    // later acts were reported `unreadable` ("no admitted submission opened
-    // this handoff") — so a unit ran TWICE, once for the discarded pair and
-    // once for the retry. The rail already holds each actor's `seq` and
-    // already refuses a fork on it (`SequenceFork` above), so ordering one
-    // actor's own acts by anything else discards information this function
-    // has verified (ARCH §7.5 — order from essence, not from an address).
-    //
-    // It stays DETERMINISTIC: `seq` is on the wire and every node reads the
-    // same value, and the id remains the last term so the comparator is total
-    // even for a pair the fork check somehow let through. Only within-actor,
-    // within-second order changes.
+    // Total order `(ts_unix, actor, seq, id)`: seq orders one actor's acts within a second by causality, not hash (ARCH
+    // §7.5); id last keeps it total.
     let mut order: Vec<&Candidate<'_>> = admitted.values().collect();
     order.sort_by_key(|a| (a.op.ts_unix, &a.op.actor, a.op.kind.seq, &a.id));
 
@@ -717,10 +513,8 @@ pub fn admit(
     let out: Vec<AdmittedOp> = order
         .into_iter()
         .map(|a| {
-            // Only a record or a correction carries an app's act: a seal
-            // does nothing (arch-seal), so `applies()` is false and no
-            // reducer sees it, and the register's acts carry meaning to
-            // the MEMBERSHIP function and never to an app (no-re-division).
+            // Only a record or a correction carries an app's act: a seal does nothing (arch-seal); register acts mean
+            // something to membership only (no-re-division).
             let corrects = match &a.op.kind.act {
                 RailAct::Correct { corrects, .. } => Some(corrects.clone()),
                 _ => None,
@@ -754,9 +548,8 @@ pub fn admit(
         "ring rail: admission"
     );
     if !gaps.is_empty() {
-        // Louder than the summary above on purpose: an admission with gaps
-        // covers a subset, and it is the one thing about this answer an
-        // operator reading logs needs to see without turning debug on.
+        // At warn on purpose: an admission with gaps covers a subset, the one thing an operator reading logs must see
+        // without debug.
         tracing::warn!(
             namespace,
             gaps = gaps.len(),
@@ -775,27 +568,16 @@ pub fn admit(
     }
 }
 
-/// The body the id covers — the act, in declaration order, with
-/// its payload canonical (see [`Payload`](crate::Payload)), followed by
-/// `on_behalf_of` when the writer stated one, followed by `view` when the
-/// writer committed to one, followed by `grant` when a holder signed it.
-///
-/// The name is inside the signature because a stamp a peer could strip or
-/// rewrite in flight would attribute an act to whoever last handled it. The
-/// view is inside for the same reason one field later: a rewritten view
-/// would make every act claim whichever history suited the carrier. Both are
-/// LAST-in-order and omitted when `None`, so the bytes for an act with
-/// neither are byte-identical to what this function returned before the
-/// fields existed and every op already on every replica verifies unchanged.
+/// The bytes the id covers: the act, payload canonical, then `on_behalf_of`, `view`, `grant`, signed so none is
+/// stripped; each omitted when `None`.
 pub fn body_json(
     act: &RailAct,
     on_behalf_of: Option<&str>,
     view: Option<&crate::Digest>,
     grant: Option<&crate::pass::Pass>,
 ) -> String {
-    // A borrowing mirror of `SignedOp`'s signed half rather than a second
-    // spelling of the rule: the act flattens in exactly as it serialises
-    // alone, and the two added fields sit after it.
+    // A borrowing mirror of `SignedOp`'s signed half, not a second spelling: the act flattens in as it serialises
+    // alone, the added fields after it.
     #[derive(serde::Serialize)]
     struct Body<'a> {
         #[serde(flatten)]
@@ -813,8 +595,6 @@ pub fn body_json(
         view,
         grant,
     })
-    // A `RailAct` failing to serialise is unreachable; silent `""` would be
-    // catastrophic — empty bytes on the signature path (ROOT_CAUSE_FIXES C4,
-    // substitution-gate's named target).
+    // A `RailAct` always serialises; a silent `""` would sign empty bytes (ROOT_CAUSE_FIXES C4).
     .expect("a RailAct serialises — signing empty bytes is the named catastrophe")
 }

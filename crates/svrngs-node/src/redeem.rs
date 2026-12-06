@@ -1,48 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Redeeming a link (DESIGN §6, "A link admits each person once"; PLAN §4, U2's
-//! inventory, its found/join/internal and acceptor rows). New code, in the
-//! shape of upstream's mesh join (`commonwealth/crates/commonwealth-rails/src/
-//! join.rs:116-229` and `internal.rs:222-295` at `e1a43bcd2`): the joiner
-//! dials the issuer by key and proves it holds both the link's key and its
-//! own; the issuer checks, persists, then answers.
-//!
-//! A link carries only the issuer's key and the link's secret (u2-8), so
-//! the joiner first asks what it cannot know: an [`AskRequest`], the link's
-//! key and the joiner's, signed by the link's key, which the issuer answers
-//! ([`Asked`]) with the group its own `Invite` naming that key is in, the
-//! group's seed as the command keeps it ([`SeedText`]: the seed is the
-//! command's, DESIGN §5, so the node answers it as read and never parses
-//! it), and the `Invite`'s id. Whether that `Invite` still lets anyone in
-//! is not asked here: the redemption's fold decides it, once.
-//!
-//! The joiner then presents a [`RedeemRequest`] on [`Alpn::Redeem`], the one
-//! protocol a key standing in no group may speak, serving [`router`]'s two
-//! routes: the group's id, the `Invite`'s id, the person's name, its new key,
-//! that key's consent ([`crate::Redemption`]) and what holds the key, a computer
-//! or a browser ([`crate::Device`], u4-1), all signed by the link's secret key. The issuer's node checks that the dialer is the new key, that the
-//! link's key signed, that the name parses ([`Name::kept`], the core's one
-//! rule; u2-9), that it holds the group, that the `Invite` is its own
-//! and names the link's key; then, under the door's write lock, that the
-//! new key does not stand already, and that `membership` over the journal
-//! with the redeeming `Admit` in it counts that `Admit` — the one decider of
-//! a lapsed, closed or voided link, and of the consent (svrngs-core
-//! membership.rs). Only then is the `Admit` written, the round woken so
-//! the group's other computers hear of the newcomer now, and the answer
-//! sent.
-//!
-//! Every refusal is answered in one sentence, [`REFUSAL`], so the answer
-//! never says which groups the node holds or why — but a name that does not
-//! parse, answered with why it is not a name, which says nothing of groups,
-//! and a name a standing person of the link's group goes by
-//! ([`RedeemRefusal::NameTaken`], bash-person), answered `409` with that
-//! person's name alone as its `error`, which the link's holder may know: the joiner words
-//! it and asks another name. The trace at debug says which check it was. A key that already stands is answered success and
-//! nothing is written, so a joiner whose answer was lost may open the link
-//! again.
-//!
-//! The two requests, their signing and the check of the link's signature
-//! are svrngs-core's (`svrngs_core::joining`, u4-2), so a browser's page
-//! signs them with the command's body; they are re-exported here.
+//! Redeeming a link (DESIGN §6; PLAN §4, U2): a joiner asks, then redeems on [`Alpn::Redeem`]; membership's fold
+//! decides; refusals say one sentence.
 
 use std::path::Path;
 
@@ -74,9 +32,8 @@ const ASK_ROUTE: &str = "/ask";
 /// A guest's link's path (guests-link).
 const VISIT_ROUTE: &str = "/visit";
 
-/// How the issuer's node reads a group's seed, in the group's directory,
-/// to answer an ask: `Ok(None)` when it keeps none there. The command's
-/// (`svrngs::group::seed_text`), handed to [`crate::node::Node::start_every`].
+/// How the issuer's node reads a group's seed from its directory to answer an ask; `Ok(None)` when none is kept there.
+/// The command's, handed in at start.
 pub type SeedText = fn(&Path) -> Result<Option<String>, String>;
 
 /// The one answer to every refusal: it names no group and no reason.
@@ -121,9 +78,8 @@ enum NotAdmitted {
     Uncounted,
 }
 
-/// What a guest's page presents (guests-link; GUESTS §5): the link's ask,
-/// which proves the page holds the link and dials as the key it names,
-/// made fresh for this visit, and the name the guest gives.
+/// What a guest's page presents (GUESTS §5): a fresh ask proving it holds the link and dials as its key, and the name
+/// the guest gives.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VisitRequest {
@@ -182,14 +138,8 @@ async fn visit_route(
     answer("visit", &req.ask.key, visited)
 }
 
-/// A guest's link redeemed (guests-link): judged as an ask is, and the
-/// name as a joiner's; the link claimed, once; then the `Visit` written,
-/// opening each lend this computer declares, until the link's length
-/// from now, when the guest opened it. Whether it is a visit is the
-/// interpreter's alone: one it would not count, past a bound or with none
-/// of this computer's slots free, is refused at the commit and nothing is
-/// written. Answered the host, until when, and the lends the visit opens, on
-/// this computer, which the page dials by the link, each by name and kind.
+/// A guest's link redeemed: claimed once, then a `Visit` written opening this computer's lends for the link's length;
+/// the interpreter alone decides.
 fn serve_visit(
     at: &Asking,
     dialer: Option<String>,
@@ -228,9 +178,8 @@ fn serve_visit(
     Ok(serde_json::json!({ "host": host, "until": until, "lent": lent, "version": version }))
 }
 
-/// `visit` written, or [`NotAdmitted::Uncounted`] with nothing written: the
-/// commit refuses, under the group's write lock, a line the interpreter
-/// would not count.
+/// `visit` written, or [`NotAdmitted::Uncounted`] with nothing written: the commit refuses, under the write lock, a
+/// line the interpreter wouldn't count.
 fn recorded(rail: &RingRail, group: &str, visit: &Visit) -> Result<OpId, NotAdmitted> {
     let recorded = rail.commit_said(group, visit).map_err(|e| match e {
         RailError::Rejected(_) => NotAdmitted::Uncounted,
@@ -273,9 +222,8 @@ fn answer<T: Serialize>(route: &str, key: &str, decided: Result<T, NotAdmitted>)
     }
 }
 
-/// The ask, as an adapter: parse ([`parse_ask`]), ask the runtime for this
-/// node's newest `Invite` naming the link's key, and answer that group's seed
-/// as the command keeps it.
+/// The ask, as an adapter: parse ([`parse_ask`]), find this node's newest `Invite` naming the link's key, and answer
+/// that group's seed as kept.
 fn serve_ask(at: &Asking, dialer: Option<String>, req: &AskRequest) -> Result<Asked, NotAdmitted> {
     parse_ask(dialer.as_deref(), req)?;
     let rail = &at.host.rail;
@@ -301,9 +249,8 @@ fn parse_ask(dialer: Option<&str>, req: &AskRequest) -> Result<(), NotAdmitted> 
     presented(dialer, &req.key, || req.signed_by_link())
 }
 
-/// What both routes require of a request before reading it: a dialer, the
-/// request's key that dialer's, and the link's key its signer — checked in
-/// that order, so `signed` runs only for the key that dialled.
+/// What both routes require before reading a request: a dialer, the request's key that dialer's, and the link's key its
+/// signer, checked in that order.
 fn presented(
     dialer: Option<&str>,
     key: &str,
@@ -319,9 +266,8 @@ fn presented(
     Ok(())
 }
 
-/// The redemption, as an adapter: parse ([`parse_redeem`]); check this node
-/// holds the group; hand [`svrngs_core::Redeem`] to the runtime's `commit`,
-/// which decides it under the journal's write lock.
+/// The redemption, as an adapter: parse ([`parse_redeem`]), check this node holds the group, and let the runtime's
+/// `commit` decide under the write lock.
 fn serve_redeem(
     rail: &RingRail,
     dialer: Option<String>,
@@ -362,9 +308,8 @@ fn serve_redeem(
     }
 }
 
-/// A redemption judged on what arrived alone: the dialer is the new key,
-/// the link's key signed, and the name parses. Reads nothing, so a refused
-/// redemption opens no journal.
+/// A redemption judged on what arrived alone: the dialer is the new key, the link's key signed, and the name parses.
+/// Reads nothing, so opens no journal.
 fn parse_redeem(dialer: Option<&str>, req: &RedeemRequest) -> Result<Person, NotAdmitted> {
     presented(dialer, &req.key, || req.signed_by_link())?;
     Name::kept(req.person.clone())
@@ -415,10 +360,8 @@ pub async fn redeem(
     call(net, issuer, ROUTE, req).await
 }
 
-/// Post `body` to `route` on the issuer's node, and read its answer: on a
-/// connection dialled for it alone on [`Alpn::Redeem`], uncapped, the whole
-/// within [`crate::iroh::ANSWERED_WITHIN`] (arch-peer (c), where a bridge
-/// and the round's reqwest client carried it, with the same 10 s).
+/// Posts `body` to `route` on the issuer's node over a fresh [`Alpn::Redeem`] connection, uncapped, the whole within
+/// [`crate::iroh::ANSWERED_WITHIN`].
 async fn call<T: DeserializeOwned>(
     net: &dyn Net,
     issuer: EndpointAddr,

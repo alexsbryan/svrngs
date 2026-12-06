@@ -1,6 +1,4 @@
-//! A visit made with a link in any chat (guests-link; svrn-docs
-//! `rings/current/GUESTS.md` §3.9, §5 "How a visit is made"; the operator,
-//! 2026-10-18, "A link in any chat"). The browser half is
+//! A visit made with a link in any chat (guests-link; GUESTS.md §3.9, §5; operator, 2026-10-18). The browser half is
 //! `web/tests/visit.mjs`.
 
 use super::*;
@@ -13,23 +11,8 @@ const CY: u8 = 8;
 const OWN: u8 = 9;
 
 in_webkit!(
-    /// **A visit by a link** (guests-link (a)). Kim's computer holds house,
-    /// Kim and Bo in it, and lends Kim's Jellyfin, a page and its film; the
-    /// group keeps the page's origin, so its links open there. On Kim's home
-    /// page Kim taps **Have a guest**, keeps the 48 hours it starts at, and
-    /// gets a link to send in any chat. Sam opens it in a browser holding
-    /// nothing of any group, is asked their name once, and opens Kim's
-    /// Jellyfin from what the page lists: its film's bytes come, and Jellyfin is
-    /// told "Sam (Kim's guest)" on every request, never Kim. Kim's record
-    /// holds one visit, Sam's, of 48 hours from when Sam opened the link.
-    ///
-    /// And the row's plants (guests-link (b)): no length past 48 hours is
-    /// offered, and one asked of `/link` anyway lets Ana in nowhere; Sam's
-    /// page, holding a group of Sam's own, makes the visit's key fresh and
-    /// keeps the visit apart from that group, shows it again on the link
-    /// opened again, and says when it has ended; the link lets Ana in
-    /// after Sam nowhere; and its secret never leaves the fragment. Cy is a
-    /// third member, so the house's bound leaves room for both guests.
+    /// A visit by a link (guests-link): Sam, Kim's guest, watches Kim's Jellyfin as "Sam (Kim's guest)" for 48 hours;
+    /// plants of (b) let nobody else in.
     sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest
 );
 async fn sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest(engine: Engine) {
@@ -110,9 +93,8 @@ async fn sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest(engine:
     ));
     eprintln!("the visit's run: {seen:#}");
 
-    // Kim kept the length the page chose to start, of none past 48 hours,
-    // and got a link on the group's page, its secret in the fragment, which
-    // no request to the page carried.
+    // Kim kept the starting length (none past 48 hours offered) and got a link whose secret stays in the fragment,
+    // carried by no request.
     assert_eq!(seen["length"], "48 hours", "{shown:#}");
     let hours = |l: &Value| (l.as_str()?.strip_suffix(" hours")?.parse::<i64>()).ok();
     let lengths = seen["lengths"].as_array().cloned().unwrap_or_default();
@@ -159,10 +141,8 @@ async fn sam_opens_the_link_kim_sent_and_watches_kims_film_as_kims_guest(engine:
         );
     }
 
-    // Ana, at a link of 72 hours, is let in nowhere; at Sam's link after
-    // Sam, the same. Sam, at the link again, is shown the visit again, then
-    // told it has ended, never asked again; Sam's page keeps the group of
-    // Sam's own alone.
+    // Ana is let in nowhere, at a 72-hour link or at Sam's after Sam; Sam, at the link again, sees the visit, then that
+    // it ended; Sam's group stays apart.
     let refused = "This link lets nobody in. Ask for a new one.";
     assert_eq!(seen["anaLong"], refused, "{shown:#}");
     assert_eq!(seen["anaAgain"], refused, "{shown:#}");

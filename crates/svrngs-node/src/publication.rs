@@ -81,9 +81,8 @@ impl Receipt {
             _ if !current || now >= self.until => Phase::Ended,
             phase => phase,
         };
-        // While the invitation admits, the long link /link gives this page
-        // too (home.rs `link`, svrngs-core `https_link`'s spelling), and its
-        // QR code: a phone scanning it never asks the resolver.
+        // While the invitation admits, the long link /link gives this page too, and its QR code, so a phone scanning it
+        // never asks the resolver.
         let link = (self.page.as_ref())
             .filter(|_| matches!(state, Phase::Pending | Phase::Open))
             .map(|p| format!("{p}#{}", self.token));
@@ -98,9 +97,8 @@ impl Receipt {
     }
 }
 
-/// `link` as a QR code the home page draws (group-links.js): an SVG path,
-/// a unit square for each dark module, in a square `size` wide with the
-/// quiet zone of four around it. None when the link is too long for one.
+/// `link` as a QR code SVG path for the home page: a unit square per dark module, `size` wide with a quiet zone of
+/// four. None if too long for one.
 fn qr(link: &str) -> Option<serde_json::Value> {
     let code = qrcodegen::QrCode::encode_text(link, qrcodegen::QrCodeEcc::Medium).ok()?;
     let n = code.size();

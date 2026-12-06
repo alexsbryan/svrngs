@@ -84,9 +84,8 @@ fn a_container_is_one_quadlet_unit_with_its_rules_and_quoted_words() {
     }
 }
 
-/// A card's health command reaches Podman as the card wrote it: a list as
-/// a list, never a quoted line Podman runs in a shell. Planted, watched
-/// failing: HealthCmd written through `quoted`.
+/// A card's health command reaches Podman as written, a list as a list, never a quoted shell line. Planted: HealthCmd
+/// written through `quoted`.
 #[test]
 fn a_container_s_health_command_is_its_words_unquoted() {
     let card = Card::parse(
@@ -139,12 +138,8 @@ fn a_mac_agent_is_keeper_s_plist_with_its_home_written_out() {
     }
 }
 
-/// A Mac's agent of images runs `podman run` attached, each word its own
-/// argument (no shell reads them), the container named, labelled and
-/// bounded as its program, and launchd waits out its stop: the card's grace
-/// and the margin (10 s, compose's default, and 30). Planted, each watched
-/// failing: the door published on every address (no `127.0.0.1:`); the
-/// grace alone as ExitTimeOut, so Podman's client is killed mid-stop.
+/// A Mac's images agent runs `podman run` attached, no shell; launchd waits out its stop. Planted: door on every
+/// address; grace alone as ExitTimeOut.
 #[test]
 fn a_mac_agent_of_images_runs_its_container_attached_in_podman() {
     let card = Card::parse(

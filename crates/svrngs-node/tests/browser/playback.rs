@@ -1,16 +1,5 @@
-//! The one place a test asserts that a browser decodes a lent film: plays
-//! it, plays again after each seek, and plays again once its worker was
-//! stopped, in each engine (scripts/check.sh `playback`; demo/runs/flakes/
-//! 2026-11-12). Every other test asserts what it owns of a film, its bytes
-//! through the lend's worker (main.rs `film_answered`), which do not vary
-//! with the host's load or its media stack; a decoder's stall under load
-//! is said here alone. Run as a step of its own: `browser` skips
-//! `playback::`, `playback` runs only it.
-//!
-//! The claim is that each play and seek plays again and on, within
-//! runtime.mjs's hang guard; how long each took is a `TIMING` reading
-//! against its old bar (the operator's ruling, 2026-11-30: no test fails on
-//! a time load can move), Demo A's 5 s for a seek.
+//! The one place a test asserts a browser decodes a lent film (check.sh `playback`); times are `TIMING` readings, never
+//! verdicts (operator, 2026-11-30).
 
 use super::*;
 
@@ -23,33 +12,8 @@ const SEEK_LINE: Duration = Duration::from_secs(5);
 const PLAY_LINE: Duration = Duration::from_secs(15);
 
 in_both_engines!(
-    /// A lent film plays under its worker (u4-6, u5-2; the runtime test's
-    /// playing, moved here from main.rs, whose test now holds its bytes):
-    /// ada's computer lends a page and a film, an H.264 mp4 from upstream's
-    /// Range origin, and the phone, holding bo's key, opens it from its list
-    /// range from ada's door. The film plays, and seeks three times, each
-    /// playing again (`seeks_judged`; its time a reading against Demo A's
-    /// 5 s) and each, as every play, playing on two seconds past where it
-    /// started, not ended: more film than a seek's first part holds, so one
-    /// that played that part and ended there is a miss (page.mjs `play`).
-    /// The browser stops the worker before the third and the film plays on:
-    /// Chromium stops it through DevTools, the page left playing, its worker
-    /// running again and its endpoint opened again (`stopped_and_ran_again`);
-    /// WebKit, whose worker Playwright cannot reach, is closed and opened
-    /// again on its profile, and the film plays again at the lend's address.
-    /// Every range the `<video>` asks reaches ada's door as a part of at
-    /// most 2 MiB, naming bo's key. Chromium asks `bytes=N-`. WebKit asks
-    /// by its media stack: on Linux (GStreamer) no range for the film's
-    /// start, then `bytes=N-` at each seek, and it takes the end of an
-    /// answer as the end of the film, so an answer that stopped at a part's
-    /// end ended the film a quarter second after a seek; on a Mac or a
-    /// phone (AVFoundation) `bytes=N-<the end>`, which it read through
-    /// before it asked for a seek's bytes when it was answered whole
-    /// (ralph/REVIEW_FINDINGS.md #53). Planted: a `<video>`'s closed range
-    /// to the end answered whole (b6ea0ab's); the film's ranges answered
-    /// 200 whole, so no seek plays again in time; an open range answered
-    /// as its first part alone, so WebKit's film ends after each seek and
-    /// Chromium's asks again.
+    /// A lent film plays and seeks under its worker in both engines, each range at most 2 MiB naming bo's key
+    /// (REVIEW_FINDINGS.md #53). Planted: 200 whole.
     a_lent_film_plays_and_seeks_under_its_worker
 );
 async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
@@ -92,10 +56,8 @@ async fn a_lent_film_plays_and_seeks_under_its_worker(engine: Engine) {
     eprintln!("the film's run: {shown}");
     assert!(at_origin(&seen["opened"], &label(1, "page")), "{shown:#}");
 
-    // The first play, the play again after the browser was opened again
-    // (WebKit's), each a `play` that answers its ms within the hang guard;
-    // the seeks, each playing again (`seeks_judged`); and each of them
-    // playing on (`on`). How long each took is a reading.
+    // The first play, the replay after reopening (WebKit), and each seek must play again and on within the hang guard;
+    // how long each took is a reading.
     let mut plays = vec![("first", &seen["first"])];
     if matches!(engine, Engine::Webkit) {
         assert_eq!(seen["reopened"], seen["opened"], "{shown:#}");

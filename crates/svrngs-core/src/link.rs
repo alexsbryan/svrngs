@@ -1,38 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai mesh-join-vocab/src/deep_link.rs@e1a43bcd2
-//! A group's link (PLAN §4, U2's inventory, the deep_link.rs row; §3,
-//! 2026-10-04): short and opaque (u2-8). It carries only what the joiner
-//! cannot ask the issuer for, as one base64url [`Token`]: a [`Format`]
-//! byte, the issuer's key — the computer that redeems the link, dialled by
-//! key — and 16 secret bytes the link's signing key is derived from
-//! ([`Token::key`]); and the issuer's relay (DESIGN §8, risk 5), from a
-//! computer with address lookup or without it since relay-park (c), so a
-//! phone's page, which asks no lookup, dials it (§3, "Where a computer
-//! meets its groups"). The group's seed and the
-//! `Invite`'s id are the issuer's answer to the link's key
-//! (`svrngs_node::redeem::ask`).
-//!
-//! Two wrappers carry the one token, and neither depends on a hosted URL:
-//! the client's link, `svrngs://join/<token>`, upstream's
-//! `sovereign://join/<key>` shape (`build_join_link`, `:421-436`), which
-//! `new` and `link` always print; and `<origin>#<token>`, upstream's https
-//! form with the token in its fragment, printed beside it only for a group
-//! that keeps a page origin (u2-7, `group::write_origin`). A browser does
-//! not send the fragment to the server, so the origin's page sees the
-//! token only through its own script, and a computer never fetches the
-//! origin. `svrngs join` takes either, or the bare token. Upstream's
-//! fields, percent helpers and lapse are gone: the lapse is the issuer's
-//! `Invite`'s, and the issuer's node decides a redemption (DESIGN §6).
-//!
-//! In svrngs-core since u4-2 (DESIGN §3, "Joining", call 5), so the command and a
-//! browser's page parse a link with one body. The core has no iroh, so the
-//! two types it named are the ones iroh's wrap, imported under iroh's
-//! names: the issuer's key is the ed25519 key iroh's `PublicKey::from_bytes`
-//! checks (`iroh-base-1.0.2/src/key.rs:122-127`), and its relay the `Url`
-//! iroh's `RelayUrl::from_str` parses (`relay_url.rs:38-45`), so a token
-//! parses here as it did through iroh. Drawing a secret and dialling the issuer
-//! are the node's (`svrngs_node::invite`, `join`): the core draws nothing and dials
-//! nothing.
+//! A group's link: one short opaque base64url [`Token`] (issuer key, secret, relay) as `svrngs://join/` or `<origin>#`.
+//! Parsed here; no iroh, no dial.
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -65,9 +34,8 @@ pub enum Format {
     Bare,
     /// The issuer's key, the secret and its relay's URL.
     Relayed,
-    /// The issuer's key, the secret and two of the group's relays, the
-    /// issuer's home first, apart by a space, which no URL holds unescaped
-    /// (relay fallbacks). A build before it refuses the link by this byte.
+    /// The issuer's key, the secret and two group relays, home first, split by a space no URL holds unescaped (relay
+    /// fallbacks); older builds refuse it.
     Met,
 }
 
@@ -95,9 +63,8 @@ pub struct Token {
     pub issuer: PublicKey,
     /// The secret the link's signing key is derived from.
     pub secret: [u8; SECRET_LEN],
-    /// The group's relays the link carries, at most two, the issuer's
-    /// home first ([`crate::relay::Meeting::carried`]); as decoded, each
-    /// without its host's trailing dot ([`crate::relay`]).
+    /// The group's relays the link carries, at most two, issuer's home first ([`crate::relay::Meeting::carried`]);
+    /// decoded without hosts' trailing dots.
     pub relays: Vec<RelayUrl>,
 }
 
@@ -139,9 +106,8 @@ impl Token {
         };
         const FIXED: usize = 1 + 32 + SECRET_LEN;
         let rest = bytes.get(FIXED..);
-        // As many relays as the format says, each read without the root's
-        // dot, as WebKit reaches it (crate::relay): a computer of an earlier
-        // build carried n0's relay as iroh spells it.
+        // As many relays as the format says, each read without the root's dot, as WebKit reaches it (crate::relay);
+        // earlier builds carried n0's relay dotted.
         let said: Vec<&str> = match rest.map(core::str::from_utf8) {
             Some(Ok("")) => Vec::new(),
             Some(Ok(raw)) => raw.split(' ').collect(),
@@ -199,9 +165,8 @@ pub struct Link {
 }
 
 impl Link {
-    /// A link in any of its three forms: `svrngs://join/<token>`,
-    /// `<origin>#<token>` — the part left of the `#` read for nothing but
-    /// the origin — or the bare token.
+    /// A link in any of three forms: `svrngs://join/<token>`, `<origin>#<token>` (left of `#` read only for the
+    /// origin), or the bare token.
     pub fn parse(raw: &str) -> Option<Self> {
         let raw = raw.trim();
         let (origin, token) = match (raw.strip_prefix(CLIENT_PREFIX), raw.split_once('#')) {

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a line's signer may do as a person, in the log (capability-signed;
-//! DESIGN §1, "An entry's author is its signer"; demo/runs/authorship/
-//! 2026-10-24/DESIGN.md §4). New: upstream had one signer per person and no
-//! key acting for another.
-//!
-//! Original bytes and native app-act shaping. The shared authority profile
-//! interprets holder scope through Eudoxia; membership independently decides
-//! whether the original issuer stands at a line's place in the group.
+//! What a line's signer may do as a person (capability-signed; DESIGN §1). Holder scope is read through Eudoxia;
+//! membership decides if the issuer stands.
 
 use alloc::format;
 
@@ -35,18 +29,15 @@ pub fn bare_id(line: &crate::Op<crate::SignedOp>, group: &str) -> crate::OpId {
 }
 
 impl crate::Op<crate::SignedOp> {
-    /// The key whose standing this line counts under: its signer's, or for
-    /// a holder, its pass's signer's. Read only of a line admission kept, so
-    /// only where the shared authority resource committed its original line.
+    /// The key whose standing this line counts under: its signer's, or for a holder, its pass's signer's. Read only of
+    /// lines admission kept.
     pub fn stands_as(&self) -> &str {
         self.kind.grant.as_ref().map_or(&self.actor, |p| &p.person)
     }
 }
 
-/// The act an app `kind`'s page asks for, its body `{op}` or `{corrects,
-/// op}`, `op` null to void: `op`'s kind put under `<kind>/`. None for a
-/// body naming no `op`, or an `op` with no kind. The door and a phone's
-/// worker shape it here alike, so both say one act (DESIGN §3).
+/// The act an app `kind`'s page asks for (`{op}` or `{corrects, op}`; null `op` voids), kind under `<kind>/`; None with
+/// no `op` kind (DESIGN §3).
 pub fn app_act(kind: &str, body: &[u8]) -> Option<serde_json::Value> {
     let mut body: serde_json::Map<_, _> = serde_json::from_slice(body).ok()?;
     let mut op = body.remove("op")?;

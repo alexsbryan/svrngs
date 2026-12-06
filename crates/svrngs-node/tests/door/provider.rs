@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The local provider scene (`demo/provider-lending.md`). The baseline uses
-//! the same origin on both sides to distinguish refusal from an unavailable
-//! service. Its result is not independent-provider acceptance.
+//! The local provider scene (`demo/provider-lending.md`): one origin on both sides tells refusal from an unavailable
+//! service; not independent acceptance.
 
 use super::{bridge_as, header_values, lends_on, origins, raw_to, signing, start, unix_now, Pair};
 use svrngs_core::alpn::Alpn;

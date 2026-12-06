@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! #211, reproduced in svrngs-core's fold alone: no node, no clock, no
-//! network. Each test builds the acts the run wrote, folds them on the
-//! copies the run had (one holding every act, one lacking the leaver's last
-//! act), prints what each copy counts, and asserts what HEAD does: the
-//! divergence. A test here going red means HEAD's fold changed.
-//!
-//! Not in the crate: `demo/runs/leave/2026-10-21/repro.sh` copies it into
-//! `crates/svrngs-core/tests/`, runs it with `--features test-support`, and
-//! removes it.
+//! #211 reproduced in svrngs-core's fold alone; asserts HEAD's divergence, so red means the fold changed. Run by
+//! demo/runs/leave/2026-10-21/repro.sh.
 
 use std::collections::BTreeMap;
 
@@ -52,9 +45,8 @@ fn correct(target: &Op<SignedOp>) -> RailAct {
     }
 }
 
-/// A `Remove` of `k` naming its newest act held, as svrngs-core's `Leave`
-/// and `Removal` write one for each key (register.rs `removes`,
-/// `before.tips(k)`): signed by `k`, a leave; by the keeper, the cut.
+/// A `Remove` of `k` naming its newest held act (register.rs `removes`): signed by `k`, a leave; by the keeper, the
+/// cut.
 fn remove(k: u8, tip: &Op<SignedOp>) -> RailAct {
     RailAct::Remove {
         key: actor_of(&key(k)),
@@ -103,12 +95,8 @@ fn unheld(a: &Admission) -> Vec<OpId> {
         .collect()
 }
 
-/// **The run's story** (demo/runs/guests/2026-10-20-run, "What it found"
-/// 1), with a money entry and a correction of Bo's entry beside the
-/// visits. Kim hosts Sam and Jo; Ana's Max is past the house's bound (two
-/// guests on, three people); Kim stops Sam, writes a money entry, corrects
-/// Bo's typo, hosts Lee, and two seconds later leaves. Ana's copy holds
-/// every act but Lee's visit, as Ana's computer did in all six takes.
+/// The run's story (demo/runs/guests/2026-10-20-run, finding 1): Kim leaves two seconds after her last act, and Ana's
+/// copy lacks that last act.
 #[test]
 fn a_leave_ahead_of_its_last_act_costs_the_leavers_earlier_acts() {
     let k0 = signed(&key(2), FRI, 0, visit(2, "Sam", 9, FRI, 48));
@@ -140,12 +128,8 @@ fn a_leave_ahead_of_its_last_act_costs_the_leavers_earlier_acts() {
     assert!(!kims.membership().counts(&max.id), "Max past the bound");
     assert_eq!(applied(&kims), ["kim-paid-40"]);
 
-    // Ana's copy: the leave covers only itself (membership.rs `covered`,
-    // the prev chain stops at Lee's visit, which is not held), so every
-    // earlier act of Kim's is `Removed`; Max, judged with no visit before
-    // it, counts, and outlives Kim's cut since Ana hosts him; Kim's void
-    // of Bo's typo is gone, so the typo counts again; Kim's money entry
-    // counts nowhere.
+    // Ana's copy: the leave covers only itself (membership.rs `covered`), so Kim's earlier acts are `Removed`, Max
+    // counts, Bo's typo counts again.
     assert!([&k0, &k1, &k2, &k3, &k4].iter().all(|op| removed(&anas, op)));
     assert!(anas.membership().counts(&left.id), "the leave itself counts");
     assert_eq!(unheld(&anas), vec![lee.id.clone()]);
@@ -158,11 +142,8 @@ fn a_leave_ahead_of_its_last_act_costs_the_leavers_earlier_acts() {
     assert_eq!(applied(&healed), applied(&kims));
 }
 
-/// **The leaver's Admit too.** Kim admitted Dee; Dee writes; Kim writes
-/// once more, unsent, and leaves. On a copy lacking that last act Kim's
-/// Admit of Dee counts nowhere, so Dee is no member there: her act is an
-/// unknown signer's, and that copy's register refuses her sync and lends
-/// (`RingRail::standing`, the one answer the round, route and door ask).
+/// A leaver's Admit too: on a copy lacking the leaver's last act, her Admit of Dee counts nowhere, so Dee is refused
+/// there (`RingRail::standing`).
 #[test]
 fn a_leave_ahead_of_its_last_act_unseats_whoever_the_leaver_admitted() {
     let dee_in = signed(
@@ -188,11 +169,8 @@ fn a_leave_ahead_of_its_last_act_unseats_whoever_the_leaver_admitted() {
     assert!(applied(&anas).is_empty());
 }
 
-/// **A keeper's removal, beside it.** Ana keeps Oak and removes Kim, having
-/// held Kim's newest act; Bo's copy holds the cut and not that act. There,
-/// as on a leave, Kim's earlier act counts nowhere — but the act the cut
-/// names is the keeper's to hold, and the keeper stands, so Bo's next
-/// exchange with Ana carries it (sync.rs, author-blind), and the fold heals.
+/// A keeper's cut ahead of the act it names costs the same, but the keeper stands, so the next exchange carries the act
+/// (sync.rs) and it heals.
 #[test]
 fn a_keepers_cut_ahead_of_the_act_it_names_costs_the_same_until_it_arrives() {
     let early = signed(&key(2), FRI, 0, record("kim-early"));
@@ -209,14 +187,8 @@ fn a_keepers_cut_ahead_of_the_act_it_names_costs_the_same_until_it_arrives() {
     assert_eq!(unheld(&bos), vec![newest.id.clone()]);
 }
 
-/// **What a missing act decides, no fold can count** (option D's limit).
-/// Kim hosts Jo, then Lee, her last act; Bo hosts Pat a second later; Kim
-/// leaves. With Jo and Lee on, Pat is past the house's bound (two guests,
-/// three people: membership.rs, `on.len() + 1 < members`), so Kim's copy
-/// holds no visit of Pat's. Ana's copy lacks Lee's visit, and counts Pat:
-/// at HEAD, since Jo's visit counts nowhere there; and under a rule that
-/// counted Jo's (held, and below the leave), still, since one guest on is
-/// under the bound. Only Lee's visit arriving settles it.
+/// What a missing act decides, no fold can count (option D's limit): only Lee's visit arriving settles whether Pat is
+/// past the house's bound.
 #[test]
 fn a_missing_act_still_decides_what_turns_on_it() {
     let jo = signed(&key(2), FRI, 0, visit(2, "Jo", 10, FRI, 6));

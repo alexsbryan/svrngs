@@ -140,8 +140,8 @@ async fn http_body(planted: bool) {
     drop((body, server, sender));
 }
 
-// Same copy_bidirectional future as upgraded WebSocket and raw TCP carriage.
-// Byte streams are loopback TCP; this experiment does not test a WS handshake.
+// The same copy_bidirectional future as WebSocket and raw TCP carriage; streams are loopback TCP, so no WS handshake is
+// tested.
 async fn pair() -> (TcpStream, TcpStream) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let client = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();

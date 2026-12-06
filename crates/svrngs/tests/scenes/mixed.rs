@@ -1,35 +1,5 @@
-//! **Mixed** (svrn-docs `rings/current/APP_STATE.md` §11, W5, "No split on
-//! an upgrade"): one group whose computers run two builds. Ana's and Cy's
-//! run this build; Bo's runs the last release, [`LAST`], which keeps no app
-//! database. The group forms, and each one's line in the record reaches the
-//! other two, as it always did; Ana's and Cy's computers ask Bo's whether
-//! it holds the same lines before the record's exchange posts to it, at a
-//! route v1.13.3 doesn't serve, and its 404 runs the exchange as before.
-//! Ana carries Magnets and moves a word, and
-//! Cy's copy has it; Cy moves another, and Ana's has it. Bo's computer is in
-//! each round's exchange of the record, and Ana's and Cy's each ask it once
-//! a round for Magnets' database, at the members' route v1.13.3 doesn't
-//! serve. Its no ends that exchange alone: every round still ends, each
-//! member reached, Bo asked once in it and never again there. Bo's svrngs
-//! goes on as it did: his line reaches the others after the moves, theirs
-//! reach him, and his home page makes a link. Then Bo upgrades to this
-//! build, his data dir kept, and his computer opens Magnets' database and
-//! takes Ana's and Cy's moves.
-//!
-//! Last, the versions: Cy adds a column to Magnets' schema, a version 2
-//! that runs for her at once as its author, and writes a note with it. Ana,
-//! still on version 1, moves the same magnet, and the note stays on every
-//! copy; her `SELECT *` gets every column of the widest schema, pinned here.
-//!
-//! The invariant it relies on: **no split on an upgrade** (APP_STATE §11,
-//! W5, invariant 14). The record's format is v1.13.3's; a member that
-//! doesn't answer the state route ends only that exchange; a schema only
-//! adds, and every computer takes the widest a member runs.
-//!
-//! v1.13.3 runs as this build's people do: its own test binary as its
-//! src/main.rs's `main`, at the scenes' build relay on 127.0.0.1
-//! ([`last_release`]). The scene runs by name in the whole check's `mixed
-//! releases` step (`mixed::chromium`, scripts/check.sh).
+//! Mixed (APP_STATE §11, W5): one group on this build and the last release; no split on an upgrade, the widest schema
+//! taken everywhere.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -43,13 +13,8 @@ use crate::people::{Person, Scene};
 /// The last release, which keeps no app database.
 const LAST: &str = "v1.13.3";
 
-/// The release `tag`'s svrngs as `svrngs` here: its test binary that names
-/// its src/main.rs's `main` in the ignored `svrngs_here` (its
-/// tests/common/as_main.rs is this build's but for `installed_from`), where
-/// `last-release.sh <tag>` makes it, or for [`LAST`] at
-/// `SCENES_LAST_RELEASE`, run at the scenes' build relay as this build's
-/// people are. With neither, the scene never ran, said in its place with
-/// the command that makes it. mixed_record.rs runs v1.17.1 by it.
+/// The release `tag`'s svrngs test binary, from `last-release.sh <tag>` or `SCENES_LAST_RELEASE`; else the scene never
+/// ran, naming the command.
 pub(crate) fn last_release(scene: &Scene, tag: &str) -> Option<PathBuf> {
     let made = repo().join(format!("target/last-release/svrngs-{tag}-test-key"));
     let named = (tag == LAST).then(|| std::env::var_os("SCENES_LAST_RELEASE"));
@@ -140,12 +105,8 @@ fn number(line: &str, field: &str) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
-/// Each round `who`'s computer ended past `from` bytes of its log, at least
-/// two within two of a round's minutes, reached both other members and no
-/// member refused or failed it; and the state route of `bo`, the computer
-/// whose build has none, was asked within those rounds once a round at most,
-/// at a round's first chunk, and answered nothing. A round that ended late,
-/// past the bound, is the scene's late.
+/// Each round `who` ended past `from` reached both others, none refused, two or more in two minutes; `bo` was asked the
+/// state route at most once a round.
 async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
     let ended = |log: &str| {
         let rounds = log
@@ -224,9 +185,8 @@ async fn rounds_go_on(who: &Person, from: u64, bo: &str) {
         "{}'s computer exchanged the record with Bo's in those rounds",
         who.name
     );
-    // The ask before a post that gives nothing (ring_sync.rs `same`), at the members'
-    // route v1.13.3 doesn't serve: Bo's computer answers it 404, which is
-    // no, so the record's exchange above runs after it.
+    // The ask before a post (ring_sync.rs `same`), at a route v1.13.3 lacks: its 404 is no, so the record's exchange
+    // runs after it.
     let ask = |l: &&str| l.contains("ring sync: asked whether") && l.contains(&peer);
     let asks: Vec<&str> = log.lines().filter(|l| ask(l)).collect();
     assert!(
@@ -260,8 +220,7 @@ async fn rows(who: &Person, origin: &str, read: &Value, want: &Value) {
     )
 }
 
-/// `who`'s computer traced, past `from` bytes of its log, the files of
-/// Magnets that run as `person` as their yes, not their own change
+/// Whether `who`'s log past `from` traced Magnets' files running as `person` as their yes, not their own change
 /// (carried.rs `runs_as`).
 fn runs_their_yes(who: &Person, from: u64, person: &str) -> bool {
     let log = traced_since(who, from);
@@ -274,21 +233,8 @@ fn runs_their_yes(who: &Person, from: u64, person: &str) -> bool {
     })
 }
 
-/// The scene played as `scene!` plays one, in its place
-/// `target/scenes/mixed-chromium`, but ignored: it compares a release with
-/// the last one, so it is a release's recorded run (docs/DESIGN.md §7,
-/// beside each target's tests), run by name with `--ignored`, and the
-/// gate's scenes step lists it ignored and never runs it.
-///
-/// Planted, each watched failing, in ring_sync.rs `states`: a member that
-/// doesn't answer the state route asked again until it does (`for chunk in
-/// 1..`, `None => continue`), and Ana's computer asked Bo's 305,998 times
-/// in one round that never ended, so Cy's fridge never showed goose; asked
-/// again within the round's chunks alone (`None => continue`), and Ana's
-/// computer asked it at a round's second chunk ([`rounds_go_on`]). The
-/// ask's plant, in ring_sync.rs `same`, is a 404 taken as "same": Ana's
-/// ask of Bo's computer says yes, and her computer never exchanges the
-/// record with it.
+/// Ignored: a release's recorded run (DESIGN §7), run with `--ignored`. Plants in ring_sync.rs `states` and `same`:
+/// endless re-asks; 404 taken as same.
 #[expect(
     clippy::module_inception,
     reason = "named as scene! names a scene's test, <file>::<scene>::<engine>, which docs/seams.tsv and the gate's step read"
@@ -377,9 +323,8 @@ async fn mixed(engine: Engine) {
     let at_bo = bo.opens(&fridge, "magnets").await;
     shows(&bo, &at_bo, &[ANA_S, CY_S]).await;
 
-    // Cy adds a column to Magnets' schema, after its last, as the guide
-    // says: version 2, which runs for her at once as its author, and she
-    // writes a note with it.
+    // Cy adds a column after the last, as the guide says: version 2, running for her at once as author, and writes a
+    // note with it.
     let schema = cy.folder(&fridge).await.join("apps/magnets/schema.sql");
     let v1 = std::fs::read_to_string(&schema).unwrap();
     let v2 = v1.replace("  position INTEGER\n", "  position INTEGER,\n  note TEXT\n");
@@ -393,9 +338,8 @@ async fn mixed(engine: Engine) {
     let note = json!({ "write": [{ "update": "magnets", "key": { "id": ANA_S }, "set": { "note": "honk" } }] });
     assert_eq!(asked(&cy, &at_cy, note).await, json!({ "count": 1 }));
 
-    // Ana, still on version 1, moves the same magnet once her copy has the
-    // note, and it stays on every copy; her `SELECT *` gets every column of
-    // the widest schema, pinned.
+    // Ana, on version 1, moves the same magnet once she has the note, which stays on every copy; her `SELECT *` gets
+    // the widest schema's columns.
     let noted = json!([row(ANA_S, 1, json!("honk")), row(CY_S, 2, Value::Null)]);
     rows(&ana, &at_ana, &all, &noted).await;
     assert!(

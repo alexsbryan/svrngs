@@ -1,18 +1,5 @@
-//! A card: an app's own `compose.yaml` with an `x-svrngs` block (GIVE.md §4),
-//! read once into what give runs. A value of [`Card`] is a card give can run:
-//! every field it holds was read, and every field it could not run was
-//! refused, by name, before anything started.
-//!
-//! The card is a subset of compose. A field give does not know is refused
-//! rather than dropped, so an app never runs differently from its file
-//! without its author hearing why. Five are refused for what they would let
-//! an app do to the computer that keeps it: `build`, `privileged`, a custom
-//! network, host networking, and a bind mount from the host.
-//!
-//! A native card (`x-svrngs.native`) runs a program installed on this
-//! computer instead of services: svrngs-keeper keeps it in a user unit, and
-//! Give refuses it, since another computer may not have the program
-//! (svrn-docs HOSTING_AND_GIVE_BOUNDARY.md).
+//! A card: an app's `compose.yaml` with an `x-svrngs` block (GIVE.md §4), a compose subset; an unknown or unsafe field
+//! is refused by name, never dropped.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -39,14 +26,11 @@ pub struct Card {
     /// The program a native card runs. When it is here, the card has no
     /// services, volumes or asks: parsing refused any.
     pub native: Option<Native>,
-    /// The file's bytes, hashed (blake3, hex): each snapshot names the
-    /// version that wrote it, and a copy is started only by that version
-    /// (GIVE.md §4, "Versions and drift").
+    /// The file's bytes hashed (blake3, hex): each snapshot names the version that wrote it, and only that version
+    /// starts a copy (GIVE.md §4).
     pub version: String,
-    /// The file's bytes themselves, image digests and all: each snapshot
-    /// keeps them, so a copy names the exact card that wrote it, which a
-    /// start again parses by these same rules (docs/APP_ACCESS_AND_STOP.md
-    /// B5).
+    /// The file's exact bytes, kept by each snapshot so a copy names its card; a start again parses them by these rules
+    /// (APP_ACCESS_AND_STOP.md B5).
     pub text: String,
 }
 
@@ -122,9 +106,8 @@ pub struct Service {
     pub image: Image,
     pub environment: Vec<(String, String)>,
     pub mounts: Vec<Mount>,
-    /// The ports inside the app its `ports` lists. Only the door is
-    /// published, on this computer's loopback, whatever host port the file
-    /// gives; the rest are for `podman compose up` as the author tries it.
+    /// The ports inside the app. Only the door is published, on loopback, whatever host port the file says; the rest
+    /// serve the author's `podman compose up`.
     pub ports: Vec<(u16, Transport)>,
     pub health: Option<Healthcheck>,
     pub entrypoint: Option<Vec<String>>,
@@ -243,10 +226,8 @@ const NETWORK: &str = "give runs each app on a network of its own, so a custom n
 const NATIVE_ALONE: &str =
     "a native card runs its own program in its own folder, so it has no services, volumes or asks";
 
-/// `x-svrngs.native`: `command`, `folder`, and `argv0` and `environment` if
-/// it has them.
-/// Each value becomes a line of a systemd unit, so a control character, which
-/// could begin another line, is refused in all of them.
+/// `x-svrngs.native`: `command`, `folder`, optional `argv0` and `environment`. Each becomes a systemd unit line, so a
+/// control character is refused.
 fn read_native(v: &Value) -> Result<Native, Refused> {
     let at = "x-svrngs.native";
     let m = mapping(v, at)?;

@@ -1,32 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every lend at an origin of its own on this computer's loopback (u5-2;
-//! DESIGN §3, "Lent apps", call 1): `http://<label>.localhost:<port>/`, on
-//! the record API's listener and behind its one check, the port its own.
-//! New: upstream reached every lend of a lender through one bridge port
-//! (PLAN §4, U5's inventory), so one lent page could read every other's
-//! cookies and storage. A browser resolves `*.localhost` to loopback and
-//! keeps each host's cookies, storage and workers apart — Chromium, WebKit
-//! and Safari alike (`demo/runs/u5/2026-10-05-localhost/`).
-//!
-//! The lend the host's label names ([`svrngs_core::pass::Label`]) is
-//! reached by its lender's key: this computer's own through its door's rules
-//! — its secret injected and never let out, its limit counted — in the
-//! door's one body ([`door::lend_for`], as [`door::Who::Own`]); another
-//! computer's through the dial to its door, as this computer's key, its
-//! answer and any WebSocket carried back whole. A label naming a key that
-//! stands in no group held here reaches nothing, so no page can make this
-//! computer dial a stranger.
-//!
-//! **Which app asks** (sup-1; DESIGN §3, "Lent apps", call 6) is read from
-//! what the browser says of the page asking, which no page's script can set
-//! ([`app_of`]), and the page is kept to its own lend and the lends of the
-//! kinds its lender declared it reads ([`crate::surface::reaches`]), as a phone's pass
-//! keeps it. The app is carried as the door's [`Who::Own`] to this
-//! computer's own lend, and to another computer's in a pass this computer
-//! signs for itself ([`own_pass`]), so the far door reads it from the one
-//! carrier a phone's request brings too. A page stops its own app using a
-//! lend, `POST /svrngs-reads/<label>/svrngs-stop` at its origin (sup-2),
-//! carried the same way ([`crate::home::stop`]).
+//! Every lend at its own loopback origin, `http://<label>.localhost:<port>/` (u5-2; DESIGN §3), so lent pages can't
+//! read each other's storage.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -54,9 +28,8 @@ use crate::session::{peer, Shown, AS_PATH};
 use crate::surface::{seed_of, AppRoute};
 use crate::version::VERSION;
 
-/// Whether a lent app's answer may write entries as the person asking
-/// ([`APPEND_HEADER`]), by what the request proved: decided by the door
-/// that took it and handed to [`reach`] by each, never defaulted.
+/// Whether a lent app's answer may write entries as the asker ([`APPEND_HEADER`]), by what the request proved; decided
+/// by the door, never defaulted.
 #[derive(Clone, Debug)]
 pub(crate) enum Appending {
     /// This origin's own page, its session's proof carrying the person's
@@ -79,9 +52,8 @@ pub(crate) enum Unconsented {
     /// A page's read by the capability in its address: reach as that app,
     /// never a yes to sign the read lend's reply.
     Capability,
-    /// The room door (`crate::room`): it checks only that the caller is on
-    /// this computer's network and asks for the room's own address, which
-    /// prove no person.
+    /// The room door (`crate::room`): it checks only that the caller is on this computer's network and asks for the
+    /// room's address; proves no person.
     NetworkOnly,
     /// A program Play lets in at a lend's address (`crate::play::shown`):
     /// it reaches the lend as the person, and Play grants no yes to write.
@@ -119,15 +91,11 @@ impl Appending {
     }
 }
 
-/// How long a pass this computer signs for its own page lasts: one
-/// request's, signed afresh for each, so none is kept. A key a lend
-/// trusts accepts passes this long ([`crate::lend::trust`]).
+/// How long a pass this computer signs for its own page lasts: one request's, signed afresh each time, never kept; a
+/// lend's trusted key accepts it.
 pub const OWN_PASS_FOR: NonZeroU32 = NonZeroU32::new(300).expect("300 is not zero");
-/// How long a pass a borrow link's key signs here lasts: a minute short
-/// of what its library accepts, so a clock here up to a minute ahead of
-/// the library's is not refused as one that outlasts it. It bounds when
-/// the request it is signed for may start, never how long its answer
-/// lasts (door.rs `carry_vouched`).
+/// A borrow link's pass life: a minute under its library's limit, tolerating a clock a minute ahead. Bounds when the
+/// request may start, not its answer.
 pub const BORROWED_PASS_FOR: u32 = OWN_PASS_FOR.get() - 60;
 
 /// The suffix every lend's host on this computer ends in.
@@ -149,19 +117,8 @@ fn at(host: &str) -> Option<(Label, Option<String>)> {
     Some((Label::parse(name.strip_suffix(LOCALHOST)?)?, port))
 }
 
-/// The app asking for the lend `host` names, by DESIGN §3, "Lent apps", call 6, from
-/// what the browser says of the page asking: a typed address or a request
-/// from the lend's own origin is its own page's, and so is a navigation of
-/// the whole tab, a link the person follows, unless its `Origin` names
-/// another lend (a form that page posted); one from another lend's page is
-/// that page's, by its `Origin` at this listener's port, or a frame's, which
-/// sends none, by its `Referer`, whatever its `Sec-Fetch-Site` says (a
-/// worker's fetch on the page's behalf says its own); one from another page naming no lend (an
-/// `<img>`, a frame with its `Referer` withheld) is nobody's, `None`. So a
-/// page's frame or form is held to what its fetch is (capability-navigation).
-/// Asked only of a browser's request, with its session here
-/// ([`Shown::Session`]), so with `Sec-Fetch-Site`; a
-/// program's, which shows the token, is the lend's own ([`lent`]).
+/// The app asking for `host`'s lend, from browser-set headers no script can forge (DESIGN §3, call 6); `None` when no
+/// lend is named.
 fn app_of(headers: &HeaderMap, host: &Label) -> Option<Label> {
     let ([site, mode, origin, at_host], own) = fetch(headers);
     let port = at(at_host?)?.1;
@@ -175,9 +132,8 @@ fn app_of(headers: &HeaderMap, host: &Label) -> Option<Label> {
         .filter(|(_, p)| *p == port)
         .map(|(label, _)| label);
     let another = from.as_ref().is_some_and(|l| l != host);
-    // Another lend named outweighs `same-origin`: a service worker's fetch
-    // of a navigation it was shown no `Origin` of (WebKit) says its own
-    // site, the browser still sending the page's true `Origin`.
+    // Another lend named outweighs `same-origin`: a service worker's fetch of a navigation (WebKit) says its own site
+    // while sending the page's `Origin`.
     if own && !another && (matches!(site, Some("none" | "same-origin")) || !framed) {
         tracing::debug!(target: "origin", %host, ?site, ?mode, ?dest, "origin: a typed address, its own origin, or the whole tab going there that no other lend's page sent, so the lend's own page");
         return Some(host.clone());
@@ -187,11 +143,8 @@ fn app_of(headers: &HeaderMap, host: &Label) -> Option<Label> {
     from
 }
 
-/// What the browser says of the page asking, which no page's script can
-/// set — its `Sec-Fetch-Site`, `Sec-Fetch-Mode`, `Origin` and the `Host`
-/// it asked — and whether it is a navigation, a typed address or the page's
-/// own origin: read once for a lend's origin ([`app_of`]) and the home page
-/// (`crate::home`'s `only_itself`), each deciding the rest by its own rule.
+/// What the browser says of the asking page, which no script can set, and whether it is a navigation, typed address or
+/// own origin; read once.
 pub(crate) fn fetch(headers: &HeaderMap) -> ([Option<&str>; 4], bool) {
     let [site, mode, origin, host] = ["sec-fetch-site", "sec-fetch-mode", "origin", "host"]
         .map(|name| headers.get(name).and_then(|v| v.to_str().ok()));
@@ -199,11 +152,8 @@ pub(crate) fn fetch(headers: &HeaderMap) -> ([Option<&str>; 4], bool) {
     ([site, mode, origin, host], own)
 }
 
-/// A pass this computer signs for its own page of `app` to reach `label`
-/// at another computer's door: its key the person and the holder, so that
-/// door, dialled as this key, reads the app from it (`door.rs`'s `own_app`).
-/// Or, `by` given, signed by a borrow link's key, this computer the holder,
-/// which the library's door judges by the key it lists (`vouched_by`).
+/// A pass this computer signs for its own page of `app` to reach `label` at another door, which reads the app from it;
+/// or, with `by`, a borrow link's.
 fn own_pass(
     at: &Asking,
     by: Option<&crate::SigningKey>,
@@ -217,11 +167,8 @@ fn own_pass(
     HeaderValue::from_str(&pass.encode()).ok()
 }
 
-/// The person sent to the home page's `/to`, the lend `label` at `uri`,
-/// which opens it with a code for its origin only if the home page's own
-/// session or rule lets it (`crate::home`'s `only_itself`): a navigation,
-/// with the home page's session, which a lent page's fetch or frame never
-/// sends (DESIGN §7, "On a computer"). It says no yes.
+/// Sends the person to the home page's `/to` for lend `label`, which opens it only with the home page's session or rule
+/// (DESIGN §7). It says no yes.
 fn homeward(at: &Asking, label: &Label, uri: &Uri) -> Response {
     let tail: String = form_urlencoded::byte_serialize(uri.to_string().as_bytes()).collect();
     let home = crate::home::address(at.host.api_port) + "to?lend=" + label.as_str();
@@ -256,10 +203,8 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
     // A page's read of this lend, by the capability in its address
     // (`crate::surface::reads`), is taken off before anything is decided.
     let cap = capped(&mut req)?;
-    // A browser with this origin's session, else a program with the token,
-    // else one Play lets in, each the lend's own; none is carried on to
-    // the lend, nor the key a program Play lets in sent, which reaches the
-    // lend alone, never svrngs's own addresses here (`crate::play`).
+    // A browser with this origin's session, else a program with the token, else one Play lets in; none is carried on to
+    // the lend (`crate::play`).
     let mut shown = if at.sessions.socket(label.as_str(), &mut req) {
         Shown::Session
     } else {
@@ -348,9 +293,8 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
         _ => {}
     }
     if app != label {
-        // A page that reads the lend is told its person's yes is missing,
-        // so it can say what to do (capability-open); one that does not
-        // read it is told nothing of it.
+        // A page that reads the lend is told its person's yes is missing, so it can say what to do; one that does not
+        // read it is told nothing.
         let page = req.headers().get(header::ORIGIN).cloned();
         let unasked =
             |r: &Response| (r.headers().get(REFUSED_HEADER)).is_some_and(|k| k == "unasked");
@@ -370,10 +314,8 @@ async fn lent(State(at): State<Asking>, mut req: Request) -> Result<Response, Re
     reached
 }
 
-/// What a carried app's page is handed of a lend, by type: data a browser
-/// runs nothing of. A closed set, and what the browser is told is one of
-/// these words, never the lend's own spelling of it, so no type a browser
-/// reads differently from this check can arrive (ARCH 9, 10).
+/// The lend types a carried app's page is handed, data a browser runs nothing of: a closed set in svrngs's spelling,
+/// never the lend's (ARCH 9, 10).
 const DATA: [&str; 5] = [
     "application/json",
     "text/plain",
@@ -382,14 +324,12 @@ const DATA: [&str; 5] = [
     "image/webp",
 ];
 
-/// What a carried app's page may send a lend, by type (svrn-docs
-/// `rings/current/CONTRACTS.md` §7): its essence matched, svrngs's spelling
-/// sent, as [`DATA`] is.
+/// What a carried app's page may send a lend, by type (CONTRACTS.md §7): its essence matched, svrngs's spelling sent,
+/// as [`DATA`] is.
 const SEND: [&str; 1] = ["application/json"];
 
-/// The most a carried app's page sends a lend at once, read whole before
-/// anything is dialed, so a service never sees part of a request: 1 MiB,
-/// past Taste's batches of 64 films (apps/taste/index.js `RUN`).
+/// The most a carried page sends a lend at once (1 MiB), read whole before dialing so a service never sees part of a
+/// request; fits Taste's batches.
 pub(crate) const SEND_MAX: usize = 1 << 20;
 
 /// A `Content-Type`'s essence, as [`inert`] and [`routed`] match one: before
@@ -401,21 +341,16 @@ fn essence(given: &HeaderValue) -> String {
         .to_ascii_lowercase()
 }
 
-/// What every answer through [`routed`] says, whatever the lend said: at
-/// this origin a lend's answer is `'self'` to the browser, so it stays
-/// inert, and a Stop isn't outlived by the browser's cache.
+/// Headers every answer through [`routed`] carries: the lend's answer is `'self'` to the browser, so inert, and no
+/// cache outlives a Stop.
 const INERT: [(HeaderName, &str); 3] = [
     (header::CONTENT_SECURITY_POLICY, "sandbox"),
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     (header::CACHE_CONTROL, "no-store"),
 ];
 
-/// `answer` as a carried page may have it, made anew: its status, a type
-/// from [`DATA`], and its body; svrngs's own refusal's kind and
-/// `Retry-After` (web/lend.js `inert` too). No other header of the lend's
-/// reaches a browser at this origin, where one could set a cookie or clear
-/// the app's storage. A type outside [`DATA`] is refused; with none, the body is
-/// dropped and the status kept.
+/// `answer` rebuilt for a carried page: status, a [`DATA`] type and body only, so no lend header can set a cookie or
+/// clear storage here.
 fn inert(answer: Response) -> Handled {
     let (mut parts, body) = answer.into_parts();
     let lent = std::mem::take(&mut parts.headers);
@@ -445,14 +380,8 @@ fn inert(answer: Response) -> Handled {
     Ok(Response::from_parts(parts, body))
 }
 
-/// `req` at the carried app `label`'s [`AppRoute::Lend`], `read` at `tail`,
-/// from its own page alone: a read of the lend `read` at `tail`, or a send
-/// to it, as this computer's person ([`crate::surface::reaches`], [`reach`]),
-/// never signing its reply. The request is made anew too: its method, and
-/// of the page's headers only `Accept`, so "reads" is all it can express,
-/// or, for a send, JSON of [`SEND_MAX`] at most, typed as [`SEND`] spells
-/// it; what the method and path may be is the lender's door's ([`door::admit`],
-/// CONTRACTS §7). The answer comes back through [`inert`].
+/// A carried app's page reading or sending to lend `read` as this computer's person; rebuilt from only method, `Accept`
+/// or bounded JSON (CONTRACTS §7).
 async fn routed(
     at: &Asking,
     (label, app): (Label, Label),
@@ -493,12 +422,8 @@ async fn routed(
     inert(reach(at, read, label, appending, asked).await?)
 }
 
-/// svrngs's own answer to the page of another lend that reads this one —
-/// an answer marked [`REFUSED_HEADER`], which no service's carries (the
-/// door displaces a service's, mnp-1) — made readable by that page: its
-/// origin, `page`, alone allowed, never `*`, and the mark exposed (DESIGN
-/// §3, "What an app gets"). A preflight is a request like any other here,
-/// under the same rule. A service's own answer is left as it sent it.
+/// svrngs's own refusal (marked [`REFUSED_HEADER`]) made readable by another lend's page: only its origin allowed,
+/// never `*`. A service's answer is left.
 fn readable(answer: Result<Response, Response>, page: Option<HeaderValue>) -> Response {
     let mut answer = answer.unwrap_or_else(|refused| refused);
     let kind = answer.headers().get(REFUSED_HEADER).cloned();
@@ -525,11 +450,8 @@ fn capped(req: &mut Request) -> Result<Option<String>, Response> {
     Ok(Some(cap.into()))
 }
 
-/// `req` carried to the lend `label`, as this computer's person, for the
-/// page of the lend `app`: by the `Host` at its origin on loopback, or by
-/// the port at the room door (u6-1), one body for both (DESIGN §3, "The
-/// room", call 3). Each door says what its caller proved of entries the
-/// answer names, `appending`; none is assumed.
+/// `req` carried to lend `label` as this computer's person for app `app`'s page, via origin or room door (DESIGN §3);
+/// `appending` is never assumed.
 pub(crate) async fn reach(
     at: &Asking,
     label: Label,
@@ -560,9 +482,8 @@ pub(crate) async fn reach(
                 let lent = (&label, (Some(&link.lend), Some(link.from.as_str())));
                 let mut answer =
                     carried(at, req, &link.lender(), &target, lent, Alpn::Lend).await?;
-                // A pass the link's key signed just now, refused as a pass:
-                // the library lists that key no more (B5, B6). Refused as
-                // unvouched, it lists it still, and nothing is marked.
+                // A pass the link's key just signed, refused as a pass: the library no longer lists that key (B5, B6).
+                // Refused as unvouched, it still does.
                 let kind = answer.headers().get(REFUSED_HEADER);
                 if kind.is_some_and(|k| k == LendRefusal::Unvouched.as_str()) {
                     tracing::debug!(target: "origin", %label, "origin: refused — the library lists the link's key but did not take this pass, its clock and this one's apart or another reason of its own; said in the link's names, nothing marked");
@@ -600,10 +521,8 @@ pub(crate) async fn reach(
     appended(at, &label, &Serving::At(contact, lender), answer, appending).await
 }
 
-/// The header in which a lent app's answer names, as a JSON array, the
-/// acts it writes as the person asking: each `{group, op}` or `{group,
-/// corrects, op}`, as a carried app's page posts one (capability-signed,
-/// F1; DESIGN §3, "Lent apps").
+/// The header in which a lent app's answer names, as a JSON array, the acts it writes as the asker: `{group, op}` or
+/// `{group, corrects, op}`.
 pub(crate) const APPEND_HEADER: &str = "x-svrngs-append";
 
 /// Why a lent app's act is not written as the person asking, as they are
@@ -620,15 +539,8 @@ enum Unwritten {
     OtherPart,
 }
 
-/// `answer` from the lend `label`, its lender's computer at `contact`
-/// (none for this computer's own), with each act it names in
-/// [`APPEND_HEADER`] written by this computer's key as its own person,
-/// under the kind the lend declares, in a group its lender stands in too,
-/// and carried to the lender before the page sees the answer, which never
-/// carries the header on. One refused, none is written: the answer is
-/// withheld and the person told why. Past the app's budget, the same: its
-/// first act of an app in a group is written only if all of that answer's
-/// fit (EXTENSION_POINT §7, G1).
+/// Writes the acts `answer` names in [`APPEND_HEADER`] as this computer's person before the page sees it; one refused,
+/// none written (EXTENSION_POINT §7).
 async fn appended(
     at: &Asking,
     label: &Label,
@@ -671,9 +583,8 @@ async fn appended(
         // Only a group the lend reaches, never another both stand in.
         let reached = lend.clone().listed(|g| Some(g) == group);
         reached.then_some(()).ok_or(Unwritten::NotLent)?;
-        // A part the group's folders claim is theirs, whoever lends a
-        // server by that name; of the record, so every computer reads it
-        // alike. It stays a check at run time: the word came off the wire.
+        // A part the group's folders claim is theirs, whoever lends a server by that name; still checked at run time,
+        // since the word came off the wire.
         let app = AppName::of_lent(kind, read.runs());
         tracing::debug!(target: "origin", %label, %kind, group, folder = app.is_none(), "origin: whether a lent app's part is a folder in that group");
         let app = app.ok_or(Unwritten::OtherPart)?;
@@ -756,10 +667,8 @@ pub(crate) enum Serving {
 }
 
 impl Serving {
-    /// The contact dialled, none for this computer's own, and the lender's
-    /// key, `own` for this computer's. A borrowed lend's library stands in
-    /// no group here, so it is as this computer's: whatever is asked of a
-    /// group held here finds no lend by its label.
+    /// The contact dialled (none for this computer's own) and the lender's key; a borrowed lend's library stands in no
+    /// group here, so it counts as own.
     pub(crate) fn dialled<'a>(&'a self, own: &'a str) -> (Option<&'a Contact>, &'a str) {
         match self {
             Self::Own | Self::Borrowed(..) => (None, own),
@@ -768,11 +677,8 @@ impl Serving {
     }
 }
 
-/// Who serves `label` ([`Serving`]): a computer's lend its lender; a
-/// carried app this computer's own copy when it carries one, else the
-/// first computer [`Lenders`] names that is a contact here, so the app is
-/// one origin whichever computer answers (COMMUNITY_APPS §7). Not heard of
-/// yet, every group held here is asked what it lends first.
+/// Who serves `label`: a lend's lender; for a carried app, this computer's copy, else the first contact [`Lenders`]
+/// names (COMMUNITY_APPS §7).
 pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Response> {
     let key = match label.whose() {
         Whose::Computer(key) => hex::encode(key),
@@ -789,11 +695,8 @@ pub(crate) async fn serving(at: &Asking, label: &Label) -> Result<Serving, Respo
     if key == at.host.actor {
         return Ok(Serving::Own);
     }
-    // A pasted link first: it opens its lend as nobody whether or not the
-    // library is in a group held here (B3), and the group path would ask
-    // as this computer's person. Once marked stopped it gives way to a
-    // group that reaches the computer it names, so a link that computer
-    // lists nowhere cannot take that group's lend away.
+    // A pasted link first: it opens its lend as nobody, in a held group or not (B3); once stopped it yields to a group
+    // reaching the computer it names.
     let (root, contact) = (at.host.rail.root(), at.host.contact(&key));
     let link = crate::borrow::kept(root, label).map_err(|error| {
         tracing::error!(target: "origin", %label, %error, "origin: refused — the borrow link kept for this lend does not read back");
@@ -822,11 +725,8 @@ fn lender_of(at: &Asking, label: &Label, keys: Vec<String>) -> Result<String, Re
 /// A lend's name and its lender's, where they are known here.
 type Named<'a> = (Option<&'a LendName>, Option<&'a str>);
 
-/// Each lend's name by its label, which a label alone never says, and
-/// which computers carry each carried app, as the last listing of lends
-/// here said ([`Asking::lent`]): this computer's own copy first, then each
-/// other's; one that did not answer goes last ([`Self::away`]). A port's
-/// lend is carried by none.
+/// Each lend's name by label, and which computers carry each carried app per the last listing: own copy first,
+/// non-answerers last.
 #[derive(Clone, Default)]
 pub(crate) struct Lenders(tokio::sync::watch::Sender<BTreeMap<Label, (LendName, Vec<String>)>>);
 
@@ -880,14 +780,8 @@ fn uri_of(target: &str) -> Result<Uri, Response> {
         .map_err(|_| LendRefusal::bad_path("your computer cannot read that address"))
 }
 
-/// A lender standing in no group held here refused, so no page makes this
-/// computer dial a stranger; said as this computer's person reads it where
-/// a group held here cut this computer and the lender stands in it (#182):
-/// "You left Trip on 16 Oct", the day as the command says one (cli.rs
-/// `namesakes_said`), or the lenders' own words for a removal
-/// ([`door::gone`]). Groups that cannot be listed, or a register unreadable
-/// here, show no cut: [`crate::node::Host::contact`] has just said them at
-/// warn.
+/// A lender in no held group is refused, so no page makes this computer dial a stranger; said as a cut where a held
+/// group cut this computer (#182).
 fn refused(at: &Asking, label: &Label, lender: &str) -> Response {
     let (rail, me) = (&at.host.rail, at.host.actor.as_str());
     let cut = |r: &Register| r.removed.contains_key(me) && r.members.contains_key(lender);
@@ -915,11 +809,8 @@ pub(crate) fn away() -> Response {
     )
 }
 
-/// `req` carried to the door of the computer at `contact` as `target`, on
-/// a request on the stream, its answer back whole, a WebSocket spliced once
-/// both sides switch; `away` when it has no answer. The lend `label`, by
-/// its name and its lender's, where the caller knows them, as what it
-/// answered is kept ([`crate::events`]).
+/// Carries `req` to the door at `contact` as `target` on a stream, its answer whole, a WebSocket spliced on switch;
+/// `away` with no answer.
 async fn carried(
     at: &Asking,
     mut req: Request,

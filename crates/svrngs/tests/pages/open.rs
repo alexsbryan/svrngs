@@ -9,12 +9,8 @@ use crate::drive::drive;
 use crate::harness::{relay, relay_url, site, Engine};
 
 in_chromium!(
-    /// The group's link on a computer, on v2 (page-open (a)): the line
-    /// that gets svrngs, composed from the link's `#` part as v1's is
-    /// (web/app.js `offer`), and Copy (ui/copy.js), whose press writes the
-    /// line and says "Copied" in the button's place, its machine traced as
-    /// `COPY:`; under the page's one policy, with no violation and no page
-    /// error. Watched failing on v1 (`UI` flipped), which traces no COPY.
+    /// The group's link on a computer, on v2 (page-open (a)): the get-svrngs line as v1's, Copy writing it and saying
+    /// "Copied", traced `COPY:`. Red on v1.
     the_computer_s_line_is_offered_and_copied_on_v2
 );
 async fn the_computer_s_line_is_offered_and_copied_on_v2(engine: Engine) {
@@ -65,17 +61,8 @@ async fn the_computer_s_line_is_offered_and_copied_on_v2(engine: Engine) {
 }
 
 in_webkit!(
-    /// **Back on screen, the phone reads its group again** (page-open
-    /// (c); PAGE_STATE §3, 6). The seam is the claim: a read again through
-    /// the wasm endpoint the page bound, over a real relay. Bo's phone opens
-    /// house through ada's computer, which lends nothing; the page is
-    /// hidden, ada lends a shelf, and the page is shown again: it reads the
-    /// group a second time, and the shelf is in that read (`list`'s lines).
-    /// What the page says of each read, and that being shown asks the read
-    /// again: web/tests/pages/enter.test.mjs ('back on screen the list is
-    /// read again') and group-page.test.mjs ("Nobody in house lends
-    /// anything yet."). Watched failing on v1 (`UI` flipped), which reads
-    /// the group once (web/app.js@19b63b2b:436).
+    /// Back on screen, the phone reads its group again through the page's wasm endpoint over a real relay (page-open
+    /// (c); PAGE_STATE §3, 6). Red on v1.
     the_phone_reads_its_group_again_when_shown
 );
 async fn the_phone_reads_its_group_again_when_shown(engine: Engine) {

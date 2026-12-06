@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Whether a release's `SHA256SUMS` is signed by a key built into svrngs:
-//! one pure check, no I/O (DESIGN §7, "A computer updates only from a
-//! signed release"). It reads exactly one OpenPGP signature packet (RFC 4880
-//! §5.2) of the shape the release key makes, as `gpg --list-packets` shows
-//! v1.11.2's: version 4, over a binary document, EdDSA (algorithm 22) over
-//! the digest, SHA-512 or SHA-256. Anything else is refused, never skipped.
-//! Each refusal is one [`Refusal`], traced where the update raises it.
+//! Whether a release's `SHA256SUMS` is signed by a built-in key (DESIGN §7): one pure check of one OpenPGP v4 EdDSA
+//! signature; anything else refused.
 
 use ring::digest::{Algorithm, Context, SHA256, SHA512};
 use ring::signature::{UnparsedPublicKey, ED25519};
 
-/// The svrngs release key's Ed25519 point, fingerprint
-/// 46B4D67C5E6621093BB1AB2B057BF9082AA03CFB. `svrngs-release-key.asc` is
-/// its one home; a test reads that file and requires the two equal.
+/// The svrngs release key's Ed25519 point (fingerprint 46B4D67C...3CFB); `svrngs-release-key.asc` is its one home, and
+/// a test requires the two equal.
 const RELEASE_KEY: &str = "149160e9661a330f0b5215e6379a7211ecb8b494cfc2fd95e77fad5d8aa01348";
 
-/// The keys a release is signed by: the release key, or the one a build
-/// pins as 64 hex characters in `SVRNGS_RELEASE_KEY` at build time, so a
-/// fork that runs its own page updates from its own signatures. A second
-/// entry is for rotation only.
+/// Keys a release is signed by: the release key, or `SVRNGS_RELEASE_KEY` (64 hex) at build, so a fork updates from its
+/// own signatures; a 2nd: rotation.
 pub const RELEASE_KEYS: &[[u8; 32]] = &[unhex(match option_env!("SVRNGS_RELEASE_KEY") {
     Some(key) => key,
     None => RELEASE_KEY,
@@ -100,9 +92,8 @@ pub fn verify(sums: &[u8], sig: &[u8], keys: &[[u8; 32]]) -> Result<Signed, Refu
     }
 }
 
-/// The body of the signature packet (tag 2) `sig` begins with, and what
-/// follows it: its length said whole, in the old format or the new, never
-/// in parts nor left to the end.
+/// The body of the signature packet (tag 2) `sig` begins with, and what follows: its length given whole, old format or
+/// new, never partial or open.
 fn packet(sig: &[u8]) -> Result<(&[u8], &[u8]), Refusal> {
     let (&tag, rest) = sig.split_first().ok_or(Refusal::Packet)?;
     let (len, rest) = match tag {
@@ -115,9 +106,8 @@ fn packet(sig: &[u8]) -> Result<(&[u8], &[u8]), Refusal> {
     split(rest, len)
 }
 
-/// The one creation time among the hashed subpackets, refusing a critical
-/// one this check does not read (RFC 4880 §5.2.3.1). The issuer, by key ID
-/// or fingerprint, is read by trying each key instead.
+/// The one creation time in the hashed subpackets, refusing an unread critical one (RFC 4880 §5.2.3.1). The issuer is
+/// found by trying each key.
 fn created(mut at: &[u8]) -> Result<u32, Refusal> {
     let mut created = None;
     while !at.is_empty() {

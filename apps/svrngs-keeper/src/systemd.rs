@@ -1,23 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai shared/crates/host-kit/src/service.rs@8ed8d99b0
-//! A person's own systemd user manager, as svrngs and Give ask it: a
-//! `systemctl --user` verb or `show`, and whether the account lingers
-//! (FIVE_PROGRAMS §2c). Its unit-writing verbs went with Keeper's program;
-//! svrngs's controller writes and drives units itself (svrngs-node
-//! keep/systemd.rs).
-//!
-//! A user unit lives inside `user@<uid>.service`, and systemd stops that
-//! manager when the user's last session ends. So `WantedBy=default.target`
-//! means "at login", not "at boot": without lingering the program dies at
-//! logout and does not come back until someone logs in again.
-//! `loginctl enable-linger <user>` is what makes the user manager start at
-//! boot and outlive every session; it is also the only part of an install
-//! that a distro's polkit may refuse, so it is a warning and never a fatal
-//! error. Nothing here turns it back off: lingering is a property of the
-//! USER, and another of their units may be living on it.
-//!
-//! The argv deciders and output parses are pure and compiled on every
-//! platform, so a string is checkable from whatever host the suite runs on.
+//! A person's systemd user manager as svrngs and Give ask it: `systemctl --user` and linger (FIVE_PROGRAMS §2c).
+//! Without linger a unit dies at logout.
 
 use std::path::PathBuf;
 
@@ -50,9 +34,8 @@ impl SystemdUser {
             .map_err(|e| format!("systemctl {}: {e}", args.join(" ")))
     }
 
-    /// `systemctl --user <verb> <name>`, and what it said if it failed:
-    /// `start`, `restart`, and `enable --now` or `disable --now`, which make
-    /// a start or a stop last past the next boot.
+    /// `systemctl --user <verb> <name>`, with its output on failure: `start`, `restart`, or `enable --now`/`disable
+    /// --now`, which last past the next boot.
     pub fn ctl(&self, args: &[&str]) -> Result<(), String> {
         let out = self.systemctl(args)?;
         if out.status.success() {
@@ -85,10 +68,8 @@ impl SystemdUser {
         }
     }
 
-    /// Make this user's systemd manager outlive their sessions, so the unit
-    /// stays up across logout and comes back at boot. The probe runs first
-    /// and an already-lingering user is left alone (a repeat polkit prompt
-    /// on a desktop host is not harmless).
+    /// Make this user's manager outlive sessions, so the unit survives logout and returns at boot. Probes first: a
+    /// repeat polkit prompt is not harmless.
     pub fn ensure_linger(&self, prefix: &str, what: &str) {
         let Some(user) = current_username() else {
             eprintln!(
@@ -136,11 +117,8 @@ pub fn escape_specifiers(value: &str) -> String {
     value.replace('%', "%%")
 }
 
-/// PATH as seen by the shell that ran the install — the one environment
-/// where the operator's toolchain is known to resolve. Service managers start
-/// programs with a minimal PATH, which silently severed svrn's SCIP exporters
-/// (live incident 2026-08-06). Capturing at install time generalizes across
-/// toolchain managers instead of enumerating their directories.
+/// PATH from the installing shell, where the toolchain resolves: service managers give a minimal PATH, which severed
+/// svrn's SCIP exporters (2026-08-06).
 pub fn captured_path() -> String {
     std::env::var("PATH")
         .ok()
@@ -148,10 +126,8 @@ pub fn captured_path() -> String {
         .unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".to_string())
 }
 
-/// Argv that asks logind "does this user's manager survive logout?".
-///
-/// `show-user --property=Linger` answers for a user with no active session
-/// too, which is the state an install run from a remote shell is in.
+/// Argv asking logind whether this user's manager survives logout; `show-user --property=Linger` answers with no active
+/// session, as in a remote install.
 pub fn linger_probe_argv(user: &str) -> Vec<String> {
     vec!["show-user".into(), user.into(), "--property=Linger".into()]
 }
@@ -162,22 +138,16 @@ pub fn linger_enable_argv(user: &str) -> Vec<String> {
     vec!["enable-linger".into(), user.into()]
 }
 
-/// Is lingering already on, per `loginctl show-user` output?
-///
-/// Whole-line equality rather than `contains`: the block this parses also
-/// carries the word in its negative form, so a laxer `contains("Linger")`
-/// reads `Linger=no` as a yes and the install then skips the only step
-/// that was the point.
+/// Whether `loginctl show-user` output says lingering is on, by whole line: `contains("Linger")` reads `Linger=no` as
+/// yes and skips the install's point.
 pub fn linger_is_enabled(show_user_output: &str) -> bool {
     show_user_output
         .lines()
         .any(|line| line.trim() == "Linger=yes")
 }
 
-/// What the operator is told when lingering could not be turned on: the
-/// absence in the words of its consequence, not in logind's (ARCH principle
-/// 6). The manager's own stderr is kept, but the sentence that matters is
-/// what the user loses and the one command that fixes it.
+/// The warning when lingering can't be turned on: what the user loses and the one command that fixes it, logind's
+/// stderr kept (ARCH principle 6).
 pub fn linger_refusal_warning(prefix: &str, what: &str, user: &str, detail: &str) -> String {
     let detail = detail.trim();
     let because = if detail.is_empty() {
@@ -196,9 +166,8 @@ pub fn linger_refusal_warning(prefix: &str, what: &str, user: &str, detail: &str
     )
 }
 
-/// Whose manager we are asking logind to keep alive. `$USER` is set by every
-/// interactive shell; `id -un` covers the install run from something that is
-/// not one.
+/// Whose manager logind is asked to keep alive: `$USER` in an interactive shell; `id -un` for an install run from
+/// something else.
 fn current_username() -> Option<String> {
     for key in ["USER", "LOGNAME"] {
         if let Ok(name) = std::env::var(key) {

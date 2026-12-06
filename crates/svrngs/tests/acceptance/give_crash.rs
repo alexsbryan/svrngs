@@ -1,14 +1,11 @@
-//! Give: crash, reboot, shutdown (catalog §2.14): what a group keeps runs
-//! on, and stays lent, whatever happens to the program that keeps it or
-//! the computer it runs on.
+//! Give crash, reboot, shutdown (catalog §2.14): a group's app runs on, lent, whatever happens to its keeping program
+//! or computer.
 
 use crate::computer::{until, World};
 use crate::give::{elm, lines, opened, said_by, starts, GIVE};
 
-/// Once the group hears from `keeper`'s computer again, keeping what it
-/// keeps: two copies said past the `n` it had said (two, so neither is one
-/// a program cut short had in flight), as the keeper says each while the
-/// app runs there (keep.rs `Snapshot`).
+/// Once `keeper`'s computer says two copies past its `n` (two, so neither is one a cut-short program had in flight), as
+/// it does while the app runs.
 pub(crate) async fn copies_again(at: &crate::computer::Computer, id: &str, key: &str, n: usize) {
     until("the keeper says copies again", || async {
         (said_by(at, id, "copied", key).await.len() >= n + 2).then_some(())
@@ -16,10 +13,8 @@ pub(crate) async fn copies_again(at: &crate::computer::Computer, id: &str, key: 
     .await;
 }
 
-/// G-CRASH-02 — Give's controller restarted while keeping runs the app on,
-/// lent: Cy's controller killed and started again by what keeps it, the
-/// stand-in still runs there, is copied to the group again, and Bo opens
-/// it with every start it had (one more, at most, for a restart).
+/// G-CRASH-02: Give's controller killed and restarted while keeping: the app runs on, copied again; Bo opens it with
+/// every start (one more at most).
 #[tokio::test(flavor = "multi_thread")]
 async fn g_crash_02_give_restarted_runs_the_app_on_lent() {
     let world = World::new("g_crash_02");
@@ -44,10 +39,8 @@ async fn g_crash_02_give_restarted_runs_the_app_on_lent() {
     assert!(lines(&after) <= lines(&before) + 1, "{after}");
 }
 
-/// G-CRASH-03 — a computer whose power is cut while keeping runs the app
-/// again once it is back, lent: Cy's computer cut off and started again,
-/// its person logged in, the stand-in runs there from its own state, is
-/// copied to the group again, and Bo opens it.
+/// G-CRASH-03: after a power cut and login, Cy's computer runs the app again from its own state, copies it to the group
+/// again, lent; Bo opens it.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_crash_03_a_computer_back_from_a_power_cut_runs_the_app_lent() {
     let world = World::new("g_crash_03");
@@ -78,9 +71,8 @@ async fn g_crash_03_a_computer_back_from_a_power_cut_runs_the_app_lent() {
     );
 }
 
-/// G-CRASH-06 — svrngs killed under a running given app and started again
-/// by the OS leaves the app running, the same containers, and lent: Bo
-/// opens it with its one start.
+/// G-CRASH-06: svrngs killed and restarted by the OS leaves a given app running, the same containers, lent: Bo opens it
+/// with its one start.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_crash_06_svrngs_restarting_leaves_a_given_app_running_and_lent() {
     let world = World::new("g_crash_06");
@@ -112,11 +104,8 @@ async fn g_crash_06_svrngs_restarting_leaves_a_given_app_running_and_lent() {
     assert_eq!(ids(cy), was, "the same containers");
 }
 
-/// G-SHUT-01 — a clean shutdown keeps the last state, and the app comes
-/// back at the next login: Cy's person logs out and in, every program
-/// told to stop and waited for; the stand-in then runs on Cy from its own
-/// state (its start before, the line its stop wrote kept), lent, and Bo
-/// opens it.
+/// G-SHUT-01: a clean logout keeps the last state (the stop's line kept) and the app runs again at next login from it,
+/// lent; Bo opens it.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_shut_01_a_clean_shutdown_and_the_next_login() {
     let world = World::new("g_shut_01");

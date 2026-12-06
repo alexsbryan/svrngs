@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/tests_sealing.rs@e1a43bcd2
-//! The verifier seam, a seal held, and acting on behalf of a guest.
-//!
-//! Split out of `tests.rs`, which the ring-rail work pushed into the
-//! 800-1200 approach band (ARCH §3.1). Same crate, same fixtures.
+//! The verifier seam, a seal held, and acting on behalf of a guest; split from `tests.rs` for size (ARCH §3.1).
 
 use crate::*;
 
@@ -11,9 +8,7 @@ use crate::tests_support::*;
 
 // ── the verifier seam ────────────────────────────────────────
 
-/// A verifier whose answer is fixed, so what admission DOES with an answer can
-/// be pinned without a keypair standing in the way. One stub for both answers:
-/// two would be two spellings of the same nothing.
+/// A verifier with a fixed answer, so what admission does with an answer is pinned without a keypair.
 struct Says(bool);
 
 impl RingVerifier for Says {
@@ -25,11 +20,8 @@ impl RingVerifier for Says {
     }
 }
 
-/// **The seam is real or it is decoration.** Ops the shipped verifier admits
-/// must become gaps under a verifier that refuses them — which is false if
-/// `admit` asks [`verify_ring_op`](crate::sig) directly and takes the
-/// parameter for show. The first assertion is the negative control: without it
-/// the second passes on a fixture that was never admissible.
+/// **The seam is real or decoration**: ops become gaps under a refusing verifier. The first assertion is the negative
+/// control for the second.
 #[test]
 fn admission_asks_the_verifier_it_was_handed_and_not_a_hardcoded_one() {
     let ops = [
@@ -53,10 +45,8 @@ fn admission_asks_the_verifier_it_was_handed_and_not_a_hardcoded_one() {
     );
 }
 
-/// **A refusal is a refusal, never an absence (ARCH §18.3).** An op the rail
-/// cannot authenticate must be counted in `held`, reported as a gap, and make
-/// the answer say it covers a subset. Dropping it quietly is how an app states
-/// a wrong total with complete confidence.
+/// **A refusal is never an absence (ARCH §18.3)**: an unauthenticated op is counted in `held`, reported as a gap, and
+/// makes the answer a subset.
 #[test]
 fn a_signature_the_verifier_refuses_is_a_gap_and_never_a_silent_drop() {
     let f = admit(
@@ -75,10 +65,8 @@ fn a_signature_the_verifier_refuses_is_a_gap_and_never_a_silent_drop() {
     assert!(matches!(f.gaps(), [RailGap::BadSignature { .. }]));
 }
 
-/// **A verifier is not a roster.** The seam decides whether a key signed these
-/// bytes; the roster decides whether the ring claims that key. Swapping in a
-/// verifier that accepts everything must still leave a stranger out, or the
-/// seam has handed membership to whoever installs a verifier.
+/// **A verifier is not a roster**: an accept-all verifier still leaves a stranger out, or installing a verifier would
+/// grant membership.
 #[test]
 fn a_permissive_verifier_still_cannot_admit_a_stranger() {
     let f = admit(
@@ -102,12 +90,8 @@ fn sealed_then(seq: u64, what: &str) -> Vec<Op<SignedOp>> {
     vec![seal, above]
 }
 
-/// **A seal held retires nothing, and claims nothing complete** (arch-seal
-/// (c); svrn-docs A_RECORD_FOR_YEARS §6 q2). A copy holding alex's seal at
-/// seq 3 and an act above it, and nothing below, is missing seqs 0..=2: three
-/// holes, and alex absent from its digest, so a peer sends the lot. The seal
-/// is held as an act that applies nothing. The failing input: the seal sets
-/// alex's floor, as at the row's start, and the copy reads as whole.
+/// **A seal held retires nothing, claims nothing complete** (arch-seal (c); A_RECORD_FOR_YEARS §6 q2): seqs below it
+/// are holes. Planted: seal as floor.
 #[test]
 fn a_seal_held_retires_nothing_and_claims_nothing_complete() {
     let ops = sealed_then(3, "after");
@@ -128,10 +112,8 @@ fn a_seal_held_retires_nothing_and_claims_nothing_complete() {
 
 // ── whose words an act was ───────────────────────────────────
 
-/// The field is LAST and skipped when absent, so an act that names nobody
-/// signs the bytes it signed before the field existed. Stated here rather
-/// than trusted to serde's declaration order, because every op on every
-/// replica rests on it.
+/// The field is LAST and skipped when absent, so an act naming nobody signs its old bytes; stated, not trusted to
+/// serde, as every op rests on it.
 #[test]
 fn an_act_naming_nobody_signs_the_bytes_it_always_did() {
     let act = record("milk");
@@ -160,10 +142,8 @@ fn claimed_view(head_fill: char) -> crate::Digest {
     )]))
 }
 
-/// **The signed body carries the view, last.** The two with-view vectors are
-/// the wire contract (ROOT_CAUSE_FIXES A3): frozen by hand from the layout
-/// rule — act, then `on_behalf_of`, then `view`, each skipped when absent —
-/// and watched failing against the old bytes before the field reached them.
+/// **The signed body carries the view, last**: the with-view vectors are the wire contract (ROOT_CAUSE_FIXES A3),
+/// frozen by hand from the layout rule.
 #[test]
 fn the_signed_body_golden_vectors() {
     let act = record("milk");
@@ -195,10 +175,8 @@ fn the_signed_body_golden_vectors() {
     );
 }
 
-/// **A holder's pass is inside its line's id** (capability-signed), so no
-/// carrier can move a phone's line to another person's pass; and the line
-/// ships at its own version, which an older build names `NewerVersionLine`
-/// rather than count it as anyone's.
+/// **A holder's pass is inside its line's id**, so no carrier moves a line to another pass; an older build names the
+/// line `NewerVersionLine`.
 #[test]
 fn a_holder_s_pass_is_inside_its_line_s_id() {
     use crate::pass::{Label, Pass};
@@ -224,9 +202,7 @@ fn a_holder_s_pass_is_inside_its_line_s_id() {
     assert!(!Ed25519Verifier.verify(&moved.actor, &derived, &moved.kind.sig));
 }
 
-/// **The view is inside the signature.** A stamp a peer could rewrite in
-/// flight would make every act claim whichever history suited the carrier
-/// (ARCH §18.1 — the `on_behalf_of` rule one field later).
+/// **The view is inside the signature**: else a carrier could make an act claim any history (ARCH §18.1).
 #[test]
 fn a_view_rewritten_after_signing_is_refused() {
     let act = record("milk");
@@ -249,11 +225,8 @@ fn a_view_rewritten_after_signing_is_refused() {
     );
 }
 
-/// **An equivocation pair is its own evidence pack.** Two acts at one seq,
-/// each line carrying the view its author claimed when writing it: each act
-/// alone proves its own claimed history (it is signed over), and the pair
-/// shows the divergence with nothing but the two lines. Admission's half —
-/// both branches excluded — is already pinned where forks are audited.
+/// **An equivocation pair is its own evidence pack**: each line carries its signed claimed view, so the two lines alone
+/// show the divergence.
 #[test]
 fn an_equivocation_carries_two_claimed_views() {
     let (view_a, view_b) = (claimed_view('a'), claimed_view('b'));
@@ -297,10 +270,8 @@ fn an_equivocation_carries_two_claimed_views() {
     );
 }
 
-/// Leg 5's stamp half: the membership acts ship at the bumped line version
-/// and the original three keep the bytes they always had — so an un-upgraded
-/// node names exactly the acts it cannot read, and nothing else changes
-/// version.
+/// Leg 5: membership acts ship at the bumped line version and the original three keep their bytes, so an old node names
+/// exactly what it cannot read.
 #[test]
 fn the_membership_acts_ship_at_a_bumped_line_version() {
     let wrote = signed(&key(1), 100, 0, record("x"));
@@ -352,16 +323,8 @@ fn the_membership_acts_ship_at_a_bumped_line_version() {
     );
 }
 
-/// The no-membership-act path, pinned byte-for-byte: a ring with no
-/// `Admit` in its journal admits exactly these bytes. Frozen from this
-/// fixture's first post-landing fold (RFC style — generated once, then
-/// pinned); every field of the Admission is in the string, so any drift is
-/// a diff here rather than an invisible behaviour change. Each act's
-/// `person_key` added with capability-keys, its writer's first key.
-/// Re-pinned at release 2 (svrn-docs EUDOXIA_JUDGE §2a), when the
-/// interpreter became every group's one decider: bo's correction of
-/// alex's entry no longer counts (only its writer changes an entry), so
-/// alex's milk stays unvoided and bo's line is named `not_a_member`.
+/// The no-membership-act admission, pinned byte-for-byte so drift shows as a diff; re-pinned at release 2
+/// (EUDOXIA_JUDGE §2a).
 #[test]
 fn a_ring_with_no_membership_acts_admits_exactly_as_before() {
     let ops: Vec<Op<SignedOp>> = include_str!("fixtures/rail_ops_before_on_behalf_of.jsonl")
@@ -377,16 +340,8 @@ fn a_ring_with_no_membership_acts_admits_exactly_as_before() {
     );
 }
 
-/// Ops written before `on_behalf_of` existed, captured from this crate at
-/// f51b66112 and committed verbatim. Every replica holds lines like these;
-/// if adding the field moved a byte, they would all become `BadSignature`
-/// the day a node upgraded, and no test that constructs its ops with the
-/// NEW code could ever notice.
-///
-/// svrngs (U2): regenerated by [`emit_journal_fixture`] when an act's id
-/// became the whole hash and the signature moved onto it — no journal
-/// outside tests existed, so there was no older form to keep reading. It
-/// still pins what it always did: lines that name nobody verify unchanged.
+/// Ops written before `on_behalf_of`, kept verbatim: had the field moved a byte, every replica's lines would fail. Made
+/// by [`emit_journal_fixture`].
 #[test]
 fn rail_ops_written_before_on_behalf_of_still_verify() {
     let ops: Vec<Op<SignedOp>> = include_str!("fixtures/rail_ops_before_on_behalf_of.jsonl")
@@ -400,8 +355,7 @@ fn rail_ops_written_before_on_behalf_of_still_verify() {
         "the fixture predates the field"
     );
 
-    // Bo's correction of alex's entry does not count now (the interpreter's
-    // `Correction`), which is no signature's doing: what this pins is that
+    // Bo's correction of alex's entry not counting is the interpreter's `Correction`, not a signature's; this pins that
     // every line verifies.
     let f = admitted(&ops);
     assert!(
@@ -417,10 +371,8 @@ fn rail_ops_written_before_on_behalf_of_still_verify() {
     );
 }
 
-/// The name is inside the signature, so rewriting it in flight — the only
-/// way a peer could reattribute somebody's words — is a refusal and not a
-/// silent correction. The id is re-derived from the tampered body, so the
-/// ONLY thing wrong with this op is the signature.
+/// The name is inside the signature, so a name rewritten in flight is refused; the id is re-derived, so only the
+/// signature is wrong.
 #[test]
 fn a_name_rewritten_after_signing_is_refused() {
     // An act naming another person counts as nobody's now (the
@@ -447,9 +399,8 @@ fn a_name_rewritten_after_signing_is_refused() {
     assert!(f.ops().is_empty(), "nothing tampered reaches an app");
 }
 
-/// The generator for `fixtures/rail_ops_before_on_behalf_of.jsonl`: alex's
-/// record, bo's correction of it, cy's seal, as the lines a journal holds.
-/// Kept so the regeneration is reproducible.
+/// Generator for `fixtures/rail_ops_before_on_behalf_of.jsonl` (alex's record, bo's correction, cy's seal), kept so
+/// regeneration is reproducible.
 #[test]
 #[ignore = "fixture generator — run with --ignored --nocapture"]
 fn emit_journal_fixture() {

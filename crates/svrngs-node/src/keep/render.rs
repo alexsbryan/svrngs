@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A program's file, as text: pure, a value in and text out. A native
-//! program's systemd unit is Keeper's own render (svrngs-keeper unit.rs
-//! `native`), byte for byte, so a unit Keeper wrote is this controller's
-//! with nothing changed, and a lend kept to it is renewed with nothing
-//! asked (job.rs hashes every byte but `Added`'s). The six lines a rule adds
-//! are Keeper's alone (unit.rs `ruled`), in a container's unit too.
+//! A program's file as text, pure; a native unit is Keeper's render byte for byte (unit.rs `native`), so a lend kept to
+//! one renews with nothing asked.
 
 use svrngs_keeper::card::{HealthTest, Native as Given};
 use svrngs_keeper::rules::Rules;
@@ -36,10 +32,8 @@ pub fn text(name: &Name, program: &Program, host: &Host) -> String {
 /// What a change of a program's file takes to reach what runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Takes {
-    /// Its manager reading its files again, or nothing: the same text, or
-    /// on a running unit a new
-    /// most cores and a larger most memory so (Keeper's rules, measured
-    /// on Fedora 2026-12-03, unit.rs `settings`).
+    /// Its manager rereading its files, or nothing: same text, or on a running unit more cores and a larger memory cap
+    /// (Keeper's rules, measured 2026-12-03).
     Reload,
     /// A start: every other line, a memory size under what it holds now,
     /// a container's every line, and every line of a launchd agent.
@@ -86,9 +80,8 @@ pub fn takes(was: &str, now: &str, kind: Kind, state: &State) -> Takes {
     }
 }
 
-/// A Mac's launch agent for a native program: Keeper's own (its
-/// launchd.plist, the one home of what an agent says), its program and
-/// folder written out from `~`, its output beside its card as Keeper's.
+/// A Mac launch agent for a native program: Keeper's own (its launchd.plist), program and folder written out from `~`,
+/// its output beside its card.
 fn agent(name: &Name, native: &Given, agents: &Agents) -> String {
     let home = &agents.home;
     let path = |s: &str| match s.strip_prefix('~') {
@@ -105,11 +98,8 @@ fn agent(name: &Name, native: &Given, agents: &Agents) -> String {
     plist(name, &program, &args, &path(&native.folder), agents, "")
 }
 
-/// Keeper's plist (its launchd.plist, the one home of what an agent says)
-/// for `name`, running `program` with `args` in `folder`, its output
-/// beside its card as Keeper's.
-/// `exit`, after `KeepAlive`, is what a native agent leaves out, so its
-/// plist stays Keeper's byte for byte.
+/// Keeper's plist for `name`, running `program` with `args` in `folder`; a native agent leaves out `exit`, so it stays
+/// Keeper's byte for byte.
 fn plist(
     name: &Name,
     program: &str,
@@ -137,14 +127,8 @@ fn plist(
 /// exit.
 const STOP_MARGIN: u64 = 30;
 
-/// A Mac's launch agent for a program of images: Keeper's plist, its
-/// program `podman run` attached, so launchd keeps the container as it
-/// keeps a native program, starts it at login and again when it ends, and
-/// its stop reaches the container (`--sig-proxy`, Podman's default). The
-/// container is the one a Quadlet file names on Linux ([`container`]):
-/// its name and volumes the program's, its door on 127.0.0.1, the most its
-/// rules give it bounding it inside Podman's machine, and its label the
-/// program's name, by which [`super::launchd`] finds it.
+/// A Mac launch agent for images: Keeper's plist running `podman run` attached, so launchd keeps the container and its
+/// stop reaches it (`--sig-proxy`).
 fn images_agent(name: &Name, images: &Images, rules: &Rules, agents: &Agents) -> String {
     let card = images.card();
     let service = &card.services[0];
@@ -237,13 +221,8 @@ fn xml_escape(s: &str) -> String {
         .replace('\r', "&#13;")
 }
 
-/// A program of images as a Quadlet container (podman-systemd.unit(5),
-/// Podman 4.4 and later): Podman's generator makes the unit, runs the
-/// container in its cgroup (`--cgroups=split`), so the six lines of its
-/// rules hold the container itself, and removes it when the unit stops.
-/// Set to start at login only while its person wants it running, and its
-/// boot is a login's ([`Boot::at_login`]): the generator, not `systemctl
-/// enable`, reads `[Install]`.
+/// A program of images as a Quadlet container (Podman 4.4+), in its unit's cgroup so its rules bound it; `[Install]`
+/// only while wanted at login.
 fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot) -> String {
     let card = images.card();
     let service = &card.services[0];
@@ -309,10 +288,8 @@ fn container(name: &Name, images: &Images, rules: &Rules, want: Want, boot: Boot
             }
             HealthTest::Shell(line) => line.clone(),
         };
-        // As its one argument: Quadlet hands HealthCmd's value to
-        // `--health-cmd` whole, quotes and all, so a quoted list reached
-        // Podman as a shell line, `/bin/sh: ["wget",…]: not found`, and no
-        // card's health ever passed (G-START-01's first run on the node).
+        // As one argument: Quadlet passes HealthCmd whole to `--health-cmd`, so a quoted list ran as a shell line and
+        // no card's health passed (G-START-01).
         lines.push(format!("HealthCmd={}", escape_specifiers(&test)));
         lines.push(format!("HealthInterval={}ms", h.interval.as_millis()));
         lines.push(format!("HealthTimeout={}ms", h.timeout.as_millis()));

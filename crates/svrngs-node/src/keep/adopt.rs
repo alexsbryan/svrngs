@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a release before this one kept through Keeper (svrngs-keeper, the
-//! program svrngs asked before it kept programs itself), taken into this
-//! controller's intent and record as it starts, so an update asks its
-//! person nothing and starts and stops nothing that was running, but for
-//! a unit an older Keeper wrote (below).
-//!
-//! Keeper kept each program as its card, its rules and the seal of the
-//! unit it wrote (`$XDG_DATA_HOME/svrngs-keeper/<name>/compose.yaml`,
-//! `rules.json`, `unit.hash`; svrngs-keeper kept.rs `Places`). A native
-//! program's unit is this controller's render byte for byte (render.rs),
-//! at the same path, so one Keeper wrote is recorded as this controller's
-//! and nothing is done to it. One a Keeper before 1.18.0 wrote has none
-//! of the lines that put its person first (svrngs-keeper unit.rs
-//! `settings`), so the loop writes them and, where it runs, starts it
-//! once to take them, as 1.18.0's Keeper did (its kept.rs `refresh`): a
-//! unit changes slices only at a start. A program of images ran through
-//! Keeper's own program (`serve-card`), which a release no longer carries:
-//! Keeper's unit is retired ([`Os::retire`]) and the program started as
-//! this controller runs one, from the same volumes, once.
-//!
-//! Level, as the loop is: a name already in the intent is taken no more,
-//! and Keeper's files of it go only once its intent is saved, so a start
-//! interrupted between takes it up again where it stopped.
+//! Adopts what an older release kept through svrngs-keeper into this controller's intent at start, so an update asks
+//! nothing and stops nothing running.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -34,9 +13,8 @@ use super::{
     Program, Rules, Seen, Source, State, Unit, Want,
 };
 
-/// One program as Keeper kept it: its card and rules as a program of this
-/// controller's, wanted stopped until the OS is read, and the hashes of
-/// the texts its unit may hold and be Keeper's own.
+/// One program as Keeper kept it: card and rules as this controller's, wanted stopped until the OS is read, and the
+/// hashes its unit may hold as Keeper's.
 pub struct Kept {
     pub program: Program,
     pub seals: Vec<String>,
@@ -53,10 +31,8 @@ pub struct Adopted {
     pub retire: bool,
 }
 
-/// `kept` as this controller's, given how the OS says it stands (`seen`):
-/// wanted running where its unit starts at login or runs now, stopped
-/// otherwise, as its person last left it; its file this controller's where
-/// Keeper's seal holds it, or held as edited by another hand where not.
+/// `kept` as ours given `seen`: running where its unit starts at login or runs, else stopped; its file ours where
+/// Keeper's seal holds, else held edited.
 pub fn adopted(name: &Name, kept: Kept, seen: &Seen, host: &Host) -> Adopted {
     let running = match &seen.unit {
         Unit::Known {
@@ -81,9 +57,8 @@ pub fn adopted(name: &Name, kept: Kept, seen: &Seen, host: &Host) -> Adopted {
         (None, _) | (Some(_), true) => None,
         (Some(file), false) => {
             let text = render::text(name, &program, host);
-            // Its file as Keeper sealed it, or as this controller would
-            // write it, is this controller's; any other was changed by
-            // another hand, and is recorded so, to be left as it stands.
+            // Its file as Keeper sealed it, or as this controller would write it, is this controller's; any other was
+            // changed by another hand, recorded so and left.
             let text = match sealed || *file == text {
                 true => hash(file),
                 false => kept.seals.first().cloned().unwrap_or_else(|| hash(&text)),
@@ -124,10 +99,8 @@ pub fn program(card: Card, rules: Rules, boot: Boot, origin: &Origin) -> Result<
     })
 }
 
-/// Every program Keeper kept at `places` and this controller does not yet
-/// hold in `dir`, adopted there; each one that could not be is said why
-/// and left to Keeper's files for the next start. Nothing here stops svrngs
-/// starting.
+/// Every program Keeper kept at `places` not yet in `dir`, adopted; one that can't be is said why and left for next
+/// start. Never blocks svrngs starting.
 pub fn keepers(os: &dyn Os, places: &Places, dir: &Path, boot: Boot, origin: &Origin) {
     let names = match kept::names(places) {
         Ok(names) => names,

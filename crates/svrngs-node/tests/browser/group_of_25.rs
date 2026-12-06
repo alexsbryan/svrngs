@@ -1,10 +1,5 @@
-//! A home page on a real group of 25 (W6; svrn-docs
-//! rings/current/RING_OF_25.md §3; docs/CHECKS.md, "The group of 25"): the
-//! group the gate holds, [`GROUP_OF`] computers, [`ASLEEP_IN_IT`] of them
-//! asleep, each a real node in this process at the browser step's relay on
-//! 127.0.0.1, and one member's home page in Chromium. Every claim is a
-//! count or the page's own words; the only waits are hang guards, each
-//! saying what the page showed when spent (web/tests/group-of-25.mjs).
+//! A home page on a real group of 25 (W6; RING_OF_25.md §3; docs/CHECKS.md): real nodes, one member's page in Chromium;
+//! only hang-guard waits.
 use super::*;
 use svrngs_core::link::Link;
 use svrngs_node::group::{self, Name, Seed};
@@ -26,14 +21,8 @@ fn know(a: &Node, b: &Node) {
     a.transport().add_known_peer(b.endpoint().id(), addrs);
 }
 
-/// A real group of `n` computers: `house`, drawn by `p1` (member 0, key
-/// `signing(1)`), who lets in `p2` to `p<n>` (keys `signing(2)` on), each
-/// by a link its computer mints, as [`house`] lets bo in; then each
-/// computer keeps the group as a join keeps it and syncs `p1`'s record
-/// once, so every computer holds every member before any page opens;
-/// every computer told where every other listens; and each computer's own
-/// loop of rounds stopped, as scale.rs stops it, so the record moves only
-/// in a round the test runs.
+/// A real group of `n` computers, each let in by a link and synced once so all hold every member, each told where
+/// others listen, own round loop stopped.
 async fn group_of(n: usize, relay: &Server) -> (Vec<tempfile::TempDir>, Vec<Node>, Seed) {
     let dirs: Vec<_> = (0..n).map(|_| tempfile::tempdir().unwrap()).collect();
     let founder = browser_node(dirs[0].path(), relay_url(relay), 1, group::seed_text).await;
@@ -135,9 +124,8 @@ fn showed(seen: &Value) -> String {
     )
 }
 
-/// The names a page at member `me` draws on and off, of `members`
-/// computers, the last [`ASLEEP_IN_IT`] of the first [`GROUP_OF`] asleep:
-/// its own person "you" (question.js `called`).
+/// Names a page at member `me` draws on and off, of `members` computers, the last [`ASLEEP_IN_IT`] of the first
+/// [`GROUP_OF`] asleep; its own is "you".
 fn expected(members: usize, me: usize) -> (BTreeSet<String>, BTreeSet<String>) {
     let asleep = GROUP_OF - ASLEEP_IN_IT..GROUP_OF;
     let name = |i: usize| if i == me { "you".into() } else { person(i) };
@@ -157,14 +145,8 @@ async fn until_ready(ready: &Path, half: &tokio::task::JoinHandle<Value>, what: 
     .unwrap_or_else(|_| panic!("hang guard: {what} neither drew its door nor ended in 240 s"));
 }
 
-/// A reading's door against `on` and `off`, each "on now" or "did not
-/// answer" by name: `claim` said, and what the page showed in `seen`.
-/// Whether it was judged: an awake computer drawn "did not answer" may be
-/// one slower than ANSWER_WITHIN (node.rs, 3 s) on a loaded host, which the
-/// browser half has shown the page again for (group-of-25.mjs `again`).
-/// When `reader`'s own read now also names it unanswered, the claim is
-/// said could-not-judge and `false` answered; when it does not, the page
-/// drew a computer that answered as one that did not, and that fails.
+/// Judges a reading's door against `on`/`off`; an awake computer drawn "did not answer" that the reader also finds
+/// unanswered is could-not-judge.
 async fn holds(
     reading: &Value,
     (on, off): (BTreeSet<String>, BTreeSet<String>),
@@ -204,25 +186,8 @@ async fn holds(
 }
 
 in_chromium!(
-    /// **One home page on a real group of 25, 5 asleep** (W6): p2's home
-    /// page, at the group's own page, draws all 25 people in its door, the
-    /// 20 awake lit "on now" and the 5 asleep drawn off, "did not answer",
-    /// and its index says the 5 by name in the one line UNLISTED words them
-    /// (page/index.js), none "not heard of yours". A 26th computer, p26,
-    /// joins by a link p1's computer mints (join.rs `join`, over the relay)
-    /// while p2's page is open. p26's own page, opened right after, says
-    /// computers have not heard of it (only p1 holds its admission, every
-    /// computer's own loop stopped); p1's one round then carries it to every
-    /// awake computer (scale.rs W1), and the page, sent no event, reads
-    /// again by itself (group-reading.js `later`) until none is unheard,
-    /// drawing the 20 awake and itself on and the 5 asleep off. p2's page
-    /// learns of p26 when it is shown again (ui/view.js `onBack`): it reads
-    /// again by itself only while a computer has not heard of it, which no
-    /// computer it asks has, so the test sends that one act and asserts
-    /// after it, p26 on beside the 20. And the words of p2's group page
-    /// outside its lists' cells, the door's and the index's, are the same
-    /// at 25 people and at 26 (the operator, 2026-11-16: words outside a
-    /// list never grow with it; judge the UI at the large fixture).
+    /// One home page on a real group of 25, 5 asleep (W6), and a 26th joining; words outside list cells do not grow
+    /// from 25 to 26 (operator, 2026-11-16).
     a_home_page_on_a_group_of_25_draws_each_person_on_or_off
 );
 async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine) {
@@ -248,9 +213,8 @@ async fn a_home_page_on_a_group_of_25_draws_each_person_on_or_off(engine: Engine
         );
     }
 
-    // p26 joins by a link p1's computer mints, every awake computer told
-    // where it listens and it theirs, as the relay and the record tell them,
-    // its own loop stopped as theirs are.
+    // p26 joins by a link p1's computer mints; every awake computer and it are told where the other listens, its own
+    // loop stopped as theirs are.
     let dir = tempfile::tempdir().unwrap();
     let joiner = browser_node(
         dir.path(),

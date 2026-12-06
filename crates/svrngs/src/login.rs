@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What keeps svrngs running at login on this computer: its LaunchAgent on
-//! macOS, its systemd user unit on Linux, by the names svrngs-node's job.rs
-//! keeps (`LOGIN_AGENT`, `LOGIN_UNIT`). svrngs reads it to restart itself
-//! ([`entry`]), and the first time an installed svrngs is run where there
-//! is none, writes it and the opener beside it ([`step`], [`keep`];
-//! docs/DISTRIBUTION_SCOPE.md, "The prerequisite"), so a package and the
-//! pasted line end the same way, through this code.
+//! What keeps svrngs running at login (LaunchAgent, systemd user unit): read to restart, and written by an installed
+//! svrngs (DISTRIBUTION_SCOPE.md).
 
 use std::io::Error;
 use std::path::{Path, PathBuf};
@@ -34,21 +29,8 @@ impl Installed {
     }
 }
 
-/// What keeps svrngs running at login here, against one data dir: nothing;
-/// an entry that runs svrngs over that data dir, in the form [`keep`]
-/// writes, or one it can't judge; a LaunchAgent over that data dir in an
-/// older form, its program first and kept alive on any exit, as svrngs
-/// before 1.16 and the line before it wrote it, its program there; one over
-/// that data dir whose program, named by a whole path, is not there, as a
-/// build deleted since leaves it, which runs nothing; or an entry that runs
-/// it over another, or that can't be read, which svrngs never writes over.
-///
-/// launchd, asked to `kickstart` an agent whose program is not there, never
-/// returns: it holds the agent as `spawn scheduled`, its last exit 78
-/// (EX_CONFIG), and waits for the program to appear (seen on macOS 27.2,
-/// with and without `-k`, and still after the program was put back). So a
-/// [`Entry::Gone`] is never asked to start, and an [`Entry::Older`], whose
-/// program going would leave it so, is written again as [`keep`] writes it.
+/// What keeps svrngs at login over one data dir. launchd never returns from `kickstart` of a missing program, so Gone
+/// is never started, Older rewritten.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
     None,
@@ -73,19 +55,8 @@ pub enum Step {
     ByHand,
 }
 
-/// The step for a svrngs `installed` so, where `entry` keeps it: only an
-/// installed one keeps itself, and only where nothing keeps another.
-///
-/// An entry whose program is there is kept for the program it runs,
-/// whichever, a developer's own build too: what runs at login is the
-/// person's choice; an older one is only put in today's form. One whose
-/// program is gone is written again only by this install: a package's
-/// svrngs, or the line's that the person's `PATH` names `svrngs`
-/// (`on_path`, [`named`]). The line's record in the data dir says nothing
-/// of which program runs over it, so a build run by its own path over the
-/// same data dir, as a developer's checkout is, starts by hand and leaves
-/// the entry to the svrngs they installed, never naming itself where a
-/// deleted build was.
+/// Only an installed svrngs keeps itself, where nothing keeps another. A live entry's program is the person's; a gone
+/// one only this install rewrites.
 pub fn step(installed: Option<Installed>, on_path: bool, entry: &Entry) -> Step {
     match (installed, entry) {
         (None, _) | (_, Entry::Elsewhere) => Step::ByHand,
@@ -108,10 +79,8 @@ pub fn named(exe: &Path, path: &std::ffi::OsStr) -> Option<PathBuf> {
     found
 }
 
-/// `exe` as a login entry names it: as the person's `PATH` does
-/// ([`named`]). A package manager keeps that name on each new version,
-/// where the program's own file may be one version's and gone at the next.
-/// Else `exe` itself.
+/// `exe` as a login entry names it: by the person's `PATH` ([`named`]), which a package manager keeps across versions;
+/// else `exe` itself.
 pub fn stable(exe: &Path, path: &std::ffi::OsStr) -> PathBuf {
     named(exe, path).unwrap_or_else(|| exe.to_path_buf())
 }
@@ -130,11 +99,8 @@ pub fn file(home: &Path) -> PathBuf {
 /// (cli.rs `data_dir`).
 const DIR: &str = "SVRNGS_DIR";
 
-/// What keeps svrngs running at login, against `root`: the data dir its
-/// entry names by [`DIR`], else `~/.svrngs`, as a package's unit runs it.
-/// The entry is [`file`]; on Linux, with none there, the unit systemd
-/// knows, which is a package's. `svrngs restart` restarts through an entry
-/// only when it is [`Entry::Here`].
+/// What keeps svrngs at login against `root`: the entry's [`DIR`] else `~/.svrngs`. `svrngs restart` restarts through
+/// it only when [`Entry::Here`].
 pub fn entry(home: &Path, root: &Path) -> Entry {
     let at = file(home);
     #[cfg(target_os = "macos")]
@@ -202,13 +168,8 @@ pub fn entry(home: &Path, root: &Path) -> Entry {
     entry
 }
 
-/// Why the svrngs its login entry runs is not running, from what launchd
-/// or systemd `said` of the entry (cli.rs `restart` asks: `launchctl
-/// print`, `systemctl is-active`); none while it runs or is yet to. An
-/// agent runs while it has a pid, and is yet to while it never exited;
-/// else it stopped, though launchd may try it again. A unit stopped once
-/// it is `failed` or `inactive`, never while it starts or between its
-/// restarts.
+/// Why the entry's svrngs isn't running, from `launchctl print` or `systemctl is-active` output; `None` while it runs
+/// or is yet to (or between restarts).
 pub fn stopped(said: &str) -> Option<String> {
     let field = |key| said.lines().find_map(|line| line.trim().strip_prefix(key));
     let (state, exit) = (
@@ -228,19 +189,13 @@ pub fn stopped(said: &str) -> Option<String> {
     }
 }
 
-/// Where what runs at login finds Podman (its installer's place, then
-/// Homebrew's) and the system's tools, after svrngs's own folder: launchd
-/// and systemd give it no shell's `PATH`.
+/// Where a login run finds Podman (installer's, then Homebrew's) and system tools after svrngs's own folder: launchd
+/// and systemd give no shell `PATH`.
 const PATHS: &str =
     "/opt/podman/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
-/// What the LaunchAgent runs by `/bin/sh -c`, the program its last word:
-/// the program, while it is there. With the program gone, as after a
-/// package manager removed svrngs, it exits 0, and launchd, told to start
-/// svrngs again only after an exit that is not 0 (`KeepAlive`'s
-/// `SuccessfulExit`, as systemd's `Restart=on-failure`), tries no more
-/// until the next login or the next `svrngs`. Seen on macOS 27.2; with
-/// `[ -x "$0" ] && exec "$0"` it exits 1 and launchd tries forever.
+/// The LaunchAgent's `/bin/sh -c` line: with the program gone it exits 0, so `SuccessfulExit` stops launchd retrying
+/// forever (seen on macOS 27.2).
 #[cfg(target_os = "macos")]
 const WHILE_THERE: &str = r#"[ -x "$0" ] || exit 0; exec "$0""#;
 
@@ -251,16 +206,8 @@ fn text(path: &Path) -> Result<&str, Error> {
     path.to_str().ok_or_else(not)
 }
 
-/// svrngs kept: the entry ([`file`]) that runs `program` over `root`
-/// whenever this person logs in, started again if it fails, its words in
-/// the data dir's log; and the opener, which runs `program`'s `open` over
-/// `root` so the home page opens again with no terminal, an app in the
-/// person's Applications on macOS and an entry in their applications menu
-/// on Linux. Each is what web/install.sh wrote before svrngs did, but that
-/// the menu's entry names the program by `TryExec` too, so a menu shows it
-/// only while the program is there: a package manager that removes svrngs
-/// takes nothing from the person's home. Where the opener is, in the
-/// person's words.
+/// svrngs kept: the login entry running `program` over `root`, and a home page opener; the Linux menu entry uses
+/// `TryExec`, so removal leaves nothing.
 pub fn keep(home: &Path, root: &Path, program: &Path) -> Result<&'static str, Error> {
     let (root, entry) = (std::path::absolute(root)?, file(home));
     let (dir, run) = (text(&root)?, text(program)?);

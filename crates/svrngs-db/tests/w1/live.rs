@@ -1,11 +1,5 @@
-//! The live copy, `LiveCopy`: a real cr-sqlite database behind `Replica`,
-//! Fly's fork at the pin `change.rs` names, built from the submodule and
-//! loaded on every connection SQLite opens (`tests/crsqlite.rs`). The model
-//! copy emulates the engine branch by branch (`replica.rs`); here the engine
-//! itself is held to W1, and the `Pair` runs a model copy and a live copy in
-//! lockstep and says where they first part (svrn-docs APP_STATE.md §8,
-//! question 9: "The live engine is checked once slice A's build lands").
-//! cr-sqlite is cited under `vendor/cr-sqlite/core/`.
+//! `LiveCopy`, a real cr-sqlite database behind `Replica`; `Pair` runs model and live copies in lockstep, naming where
+//! they part (APP_STATE.md §8 q9).
 
 // Linked for its object, which holds cr-sqlite and the shim SQLite calls,
 // and closes each copy's connection as svrngs-db closes a database's.
@@ -25,8 +19,7 @@ use crate::rule::Rule;
 use crate::seeds::GATE;
 use crate::sim::{self, SCHEMA, TABLES};
 
-/// A table as the engine reads it from `SCHEMA`: its key columns in key
-/// order, the order `crsql_pack_columns` packs them in, and its non-key
+/// A table as the engine reads `SCHEMA`: key columns in key order (as `crsql_pack_columns` packs them), then non-key
 /// columns in schema order.
 struct Shape {
     name: &'static str,
@@ -121,12 +114,8 @@ impl LiveCopy {
             matches!(plant, Plant::None | Plant::EagerPrune),
             "a live copy plants only what it keeps, not {plant:?}"
         );
-        // cr-sqlite reads a connection's site at open, the crsql_site_id row
-        // at ordinal 0 (rs/core/src/bootstrap.rs:101-120), and that table's
-        // triggers fire only off ordinal 0 (:51-70). So the site is set on
-        // one connection, and a second one on the same database opens with
-        // it. Shared cache keeps an in-memory database while one connection
-        // to it stays open.
+        // cr-sqlite reads the site at open (bootstrap.rs:101-120), so it is set on one connection and a second opens
+        // with it; shared cache keeps the db alive.
         let name = format!(
             "file:w1-live-{}-{}?mode=memory&cache=shared",
             std::process::id(),
@@ -185,9 +174,8 @@ impl LiveCopy {
                 cols: t.cols,
             });
         }
-        // Equal values tie on site, as svrngs sets it (APP_STATE.md §4, "How
-        // it merges"; rs/core/src/changes_vtab_write.rs:95-106, :527-553)
-        // and as the model copy and the reference read the merge.
+        // Equal values tie on site, as svrngs sets it (APP_STATE.md §4; changes_vtab_write.rs:95-106, :527-553) and as
+        // the model and reference read the merge.
         let config = conn.query_row("SELECT crsql_config_set('merge-equal-values', 1)", [], |_| Ok(()));
         ok(config, "sets merge-equal-values");
         LiveCopy {
@@ -286,13 +274,8 @@ impl LiveCopy {
     }
 }
 
-/// The connection closed as svrngs-db closes a database's
-/// ([`svrngs_db::close`]), or the run stopped saying why. A connection
-/// SQLite can't close stays, with its database, for the process's life: a
-/// dropped copy's tables were still there to the next connection on its
-/// name, and before the fork's fix of `TableInfo::clear_stmts`
-/// (rs/core/src/tableinfo.rs:708-755), each copy that broke a tie on site
-/// kept its connection: 4,140 in 600 seeds.
+/// Closes the connection as svrngs-db does ([`svrngs_db::close`]) or stops the run saying why; an unclosed one lives
+/// with its database for the process.
 fn close(conn: Connection) {
     if let Err(e) = svrngs_db::close(conn)
         && !std::thread::panicking()
@@ -312,9 +295,8 @@ impl Replica for LiveCopy {
         self.site
     }
 
-    /// The ops in one transaction, and before it commits, the set it seals:
-    /// its rows at the version it writes, which cr-sqlite fixes at its first
-    /// change (rs/core/src/db_version.rs:51-81).
+    /// The ops in one transaction and, before it commits, the set it seals at the version cr-sqlite fixes at its first
+    /// change (db_version.rs:51-81).
     fn write(&mut self, ops: &[Op]) -> Option<ChangeSet> {
         let tx = ok(self.conn().unchecked_transaction(), "begins a write");
         for op in ops {
@@ -427,10 +409,8 @@ thread_local! {
     static PARTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A model copy and a live copy in lockstep. It answers as the model copy,
-/// so a run of pairs is the model's run, and after each write and take it
-/// holds the live copy to the model's: the set sealed, the state, the sets
-/// standing and those kept. Each pair says only its first disagreement.
+/// A model and a live copy in lockstep, answering as the model; after each write and take the live copy is held to it.
+/// Says only its first disagreement.
 pub struct Pair {
     model: ModelCopy,
     live: LiveCopy,
@@ -583,14 +563,8 @@ fn model(site: Site) -> ModelCopy {
     ModelCopy::new(site, TABLES)
 }
 
-/// The live engine on the gate's seeds, each run met in full and judged:
-/// 30 s in a debug build on an M-series Mac, the runs one after another.
-/// Shared among threads they took 86 s, the threads waiting on SQLite's one
-/// lock around every allocation, which it counted until /.cargo/config.toml
-/// set SQLITE_DEFAULT_MEMSTATUS=0 (libsqlite3-sys 0.39.1's build.rs:168-188
-/// leaves it at 1). Out of the gate: the pairs' test below runs every live
-/// copy of these seeds at every step, and fails where this would.
-/// Its plant, still in the gate: `the_gate_s_seeds_catch_a_live_prune_that_drops_a_set_still_standing`.
+/// The live engine on the gate's seeds, out of the gate: the pairs' test covers it. Its plant, in the gate:
+/// `the_gate_s_seeds_catch_a_live_prune_...`.
 #[test]
 #[ignore = "beside `the_live_copy_and_the_model_copy_agree_at_every_step_on_the_gate_s_seeds`, which the gate runs and which holds it at every step"]
 fn every_live_copy_ends_on_the_reference_on_the_gate_s_seeds() {
@@ -612,12 +586,8 @@ fn the_gate_s_seeds_catch_a_live_prune_that_drops_a_set_still_standing() {
     assert!(e.contains("sets it doesn't keep"), "{e}");
 }
 
-/// The model copy against the engine it emulates, at every write and take
-/// of the gate's seeds. Where they never part, the live copies' runs are the
-/// model's, so this also holds the one above. The seeds are shared among
-/// the computer's threads, which SQLite's allocation count kept waiting on
-/// one lock until it was turned off: 50 s on one thread in a debug build.
-/// Its plant: `the_pair_catches_a_model_copy_that_keeps_clocks_on_resurrect`.
+/// The model copy against its engine at every write and take of the gate's seeds; holds the test above too. Plant:
+/// `the_pair_catches_a_model_copy_...`.
 #[test]
 fn the_live_copy_and_the_model_copy_agree_at_every_step_on_the_gate_s_seeds() {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
@@ -670,14 +640,8 @@ struct Soaked {
     moments: usize,
 }
 
-/// The live engine's soak: seeds 0..100,000, or `W1_SEEDS` as
-/// `<first>..<end>`, each on model copies alone, live copies alone and
-/// pairs, shared among the computer's threads, every failure and
-/// disagreement said, and how many runs met question 9's moment
-/// (`ModelCopy::earlier`). Where no pair parts, the live copies' runs are
-/// the model's, so they met the same moments. Run it where there are many
-/// cores, the Fedora box: `cargo test --release -p svrngs-db --test w1 --
-/// --ignored live_engine_s_soak --nocapture`.
+/// The live engine's soak: seeds 0..100,000 or `W1_SEEDS`, model, live and pairs, across threads; run `--release` with
+/// `--ignored live_engine_s_soak`.
 #[test]
 #[ignore = "beside `the_live_copy_and_the_model_copy_agree_at_every_step_on_the_gate_s_seeds`, which the gate runs: 100,000 runs each of model copies, live copies and pairs"]
 #[expect(clippy::disallowed_methods, reason = "the soak's time, said")]
@@ -737,14 +701,8 @@ fn the_live_engine_s_soak() {
     assert!(said.is_empty());
 }
 
-/// The copies agree on the live engine, the fork's, which keeps N (`rule.rs`;
-/// svrn-docs APP_STATE.md §8, question 9): the fixed cases (`cases.rs`), then
-/// seeds 2706 and 5691, where W's soak found today's split, each on model
-/// copies alone, live copies alone and pairs, under the rule svrngs keeps.
-/// Its plants, each watched failing: the engine before its patch, the
-/// submodule at 6a59c477, where the live copies split as today's do; and the
-/// pairs' model copy under today's rule, kept in the gate below. Run `cargo
-/// test -p svrngs-db --test w1 -- copies_agree --nocapture`.
+/// The copies agree on the live engine, which keeps N (`rule.rs`; APP_STATE.md §8 q9). Plants: submodule at 6a59c477;
+/// pairs' model under today's rule.
 #[test]
 fn the_copies_agree_on_the_live_engine() {
     let mut failed = Vec::new();
@@ -801,10 +759,8 @@ fn the_copies_agree_on_the_live_engine() {
     assert!(failed.is_empty(), "failed: {failed:?}");
 }
 
-/// The plant of the test above, kept in the gate: pairs whose model copy
-/// keeps today's rule part from the engine on each fixed case, at the take
-/// that brings a row back where its re-add is missing. So the engine is not
-/// today's, and a pair would say so if a bump of the fork dropped its patch.
+/// The plant of the test above, in the gate: a model under today's rule parts from the engine on each fixed case, so a
+/// fork bump losing the patch shows.
 #[test]
 fn the_pair_catches_a_model_copy_under_today_s_rule() {
     let make = |site| Pair::ruled(site, Rule::Today);

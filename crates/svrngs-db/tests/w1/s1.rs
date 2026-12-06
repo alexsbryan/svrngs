@@ -1,21 +1,5 @@
-//! S1's recorded outcomes, rebuilt from the model (svrn-docs
-//! `rings/current/magnets-spikes/`, its README §S1, its harness
-//! `code/src/bin/s1.rs`, its run `data/s1-run-2000x80.txt`), under the rule
-//! the operator kept, Fly's (the operator, 2026-11-17; APP_STATE §4, "How it
-//! merges"). Only those rows are rebuilt: the others are merge-by-time
-//! patches svrngs doesn't run.
-//!
-//! The run records per-seed outcomes only as totals over 2,000 seeds, so the
-//! model can't be held to real cr-sqlite seed by seed. What can be rebuilt:
-//! - **the scripted cases**, each copy's final value as printed;
-//! - **the seeded run's totals** for the ten Fly rows whose runs S1's seed
-//!   fixes alone (`run_matches_s1_s_recorded_totals`). Fly's rule never reads
-//!   a stamp, so a clock changes those runs only by holding a set, which
-//!   only Hold with the 2 s skews did (lines 98 and 102).
-//!
-//! The spike's `the_merge_rule` is here too (svrn-docs
-//! `rings/current/app-state-spike/spike.patch:2139-2190`, its run
-//! `run-2026-11-17.txt:28`).
+//! S1's recorded outcomes rebuilt from the model under Fly's rule: the scripted cases and the seeded run's totals
+//! (magnets-spikes README §S1).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,12 +26,8 @@ const CARDS: &[Table] = &[Table {
 /// Every table S1's cases write, for the reference to read each by.
 const S1: &[Table] = &[T[0], MAGNETS[0], CARDS[0]];
 
-/// The engine S1 ran, Fly's fork before svrngs's patch: today's rule
-/// (`rule.rs`). Under N its totals part from the recorded ones: in seeds 172
-/// and 1554 of order Any, a column change cleared a value of the row's
-/// earlier life that today's engine keeps, and a later local update set it
-/// back to that value, a change under N and none under today's, so one more
-/// set each, 59311 and not 59309.
+/// The engine S1 ran, Fly's fork before svrngs's patch: today's rule. Under N, seeds 172 and 1554 each write one more
+/// set, 59311 not 59309.
 const S1_RULE: Rule = Rule::Today;
 
 /// A scripted case's devices, and every set written, in the order written.
@@ -360,9 +340,7 @@ fn the_reference(sets: &[&ChangeSet]) -> State {
     reference::state(S1, sets.iter().copied())
 }
 
-/// The plant MAGNETS_BUILD §3 names for W: a model that lets the later edit
-/// win. Sets come in the order written, so a change at the row's causal
-/// length or longer takes its cell from any before it.
+/// The plant MAGNETS_BUILD §3 names for W: a model where the later edit wins. Sets come in the order written.
 fn later_wins(sets: &[&ChangeSet]) -> State {
     // Each row's causal length, and its values at it.
     let mut rows: BTreeMap<RowKey, (i64, BTreeMap<String, Val>)> = BTreeMap::new();
@@ -407,9 +385,8 @@ fn a_model_that_lets_the_later_edit_win_misses_them() {
     }
 }
 
-/// S1's `causal_unstamped` (s1.rs:443-454): 200 fresh pairs, Ben's edit made
-/// after taking Ana's; S1's site ids were random, so here each pair's are
-/// two different numbers, either way round.
+/// S1's `causal_unstamped` (s1.rs:443-454): 200 fresh pairs, Ben's edit made after taking Ana's; site ids differ,
+/// either way round.
 #[test]
 fn the_edit_made_after_seeing_wins_in_200_fresh_pairs() {
     let mut lost = 0;
@@ -632,10 +609,7 @@ fn totals(order: Order, plant: Plant) -> Totals {
     t
 }
 
-/// s1-run-2000x80.txt:58, :66, :74, :82, :90 (order Any) and :62, :70, :78,
-/// :86, :94 (PerOrigin): "data equal 2000/2000", "clock rows equal
-/// 1046/2000" and "1501/2000", "column clocks equal 2000/2000", "sets 59309"
-/// and "59268", "causality violations 0", "unmapped 0".
+/// S1's recorded totals per order: s1-run-2000x80.txt:58-94 (Any at :58, :66, ...; PerOrigin at :62, :70, ...).
 fn s1_s(order: Order) -> Totals {
     let (clock_rows_equal, sets) = match order {
         Order::Any => (1046, 59309),
@@ -659,9 +633,8 @@ fn run_matches_s1_s_recorded_totals() {
     }
 }
 
-/// The totals' plant: cr-sqlite's resurrect without its zeroing. Its copies
-/// split, and leave the reference, as S1's patch without its guard did
-/// (README §S1, "The guard is needed").
+/// The totals' plant: cr-sqlite's resurrect without its zeroing; copies split and leave the reference (README §S1, "The
+/// guard is needed").
 #[test]
 fn clocks_kept_on_resurrect_miss_s1_s_totals() {
     let t = totals(Order::Any, Plant::KeepClocksOnResurrect);

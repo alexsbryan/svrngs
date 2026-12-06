@@ -1,32 +1,15 @@
-//! On a Mac, podman runs its containers in a small Linux machine of its own.
-//! Give makes it when there is none and starts it when it is stopped, sized
-//! for what it keeps, so nobody opens a terminal (GIVE.md §3, "The one
-//! install"). On Linux podman needs no machine.
-//!
-//! The decision is [`plan`], pure over what `podman machine list` says; the
-//! commands that carry it out are [`ensure`].
-//!
-//! A card whose image runs an amd64 build, as Factorio's does since its arm64
-//! build segfaulted making the map (cards/factorio/README.md), runs on a Mac
-//! with Apple silicon under Rosetta in the machine, which podman 5.6 and
-//! later leave off. The machine give makes has it on; on one give did not
-//! make, with it off, such a card is refused before it starts, by
-//! [`needs_rosetta`] and the machine's own `Rosetta`, so it never crashes
-//! there instead (give-install (c)).
+//! On a Mac, podman's own Linux machine, made and started by Give so nobody opens a terminal (GIVE.md §3); an amd64
+//! card needs its Rosetta on.
 
 use crate::card::Card;
 use crate::podman::{Podman, PodmanError};
 
-/// What `podman machine init` reads after the person's own containers.conf
-/// (containers.conf(5), `CONTAINERS_CONF_OVERRIDE`), so the machine give makes
-/// has Rosetta on. Podman keeps it with the machine
-/// (`AppleHypervisor.Vfkit.Rosetta` in its JSON, `Rosetta` in `podman machine
-/// inspect`, podman 6.0.1 here).
+/// Read by `podman machine init` after the person's containers.conf (`CONTAINERS_CONF_OVERRIDE`), so the machine give
+/// makes has Rosetta on.
 pub const ROSETTA_ON: &str = "[machine]\nrosetta = true\n";
 
-/// The memory `podman machine init` gives a machine when not told
-/// (podman-machine-init(1), `--memory`: 2048 MiB). Give asks for this, for
-/// the machine's own life, plus what the cards it keeps declare.
+/// `podman machine init`'s default memory (podman-machine-init(1): 2048 MiB); Give asks for this, for the machine
+/// itself, plus what its cards declare.
 pub const PODMANS_OWN: u64 = 2048 << 20;
 
 /// One row of `podman machine list --format json`.
@@ -74,10 +57,8 @@ pub enum MachineError {
     Conf(String, String),
 }
 
-/// Whether `card` needs Rosetta here: on a Mac with Apple silicon (`os` and
-/// `arch` as `std::env::consts` names them), a service that names the amd64
-/// build. Elsewhere podman runs that build natively, or not at all, and
-/// needs no machine.
+/// Whether `card` needs Rosetta here: a service naming the amd64 build on a Mac with Apple silicon (`os`, `arch` as
+/// `std::env::consts` names them).
 pub fn needs_rosetta(card: &Card, os: &str, arch: &str) -> bool {
     let amd64 = card
         .services
@@ -86,8 +67,7 @@ pub fn needs_rosetta(card: &Card, os: &str, arch: &str) -> bool {
     os == "macos" && arch == "aarch64" && amd64
 }
 
-/// Whether the machine podman uses has Rosetta off, as `podman machine
-/// inspect` says it: never, where there is no machine, since the one give
+/// Whether podman's machine has Rosetta off, per `podman machine inspect`; false with no machine, since the one give
 /// makes has it on.
 pub fn rosetta_off(podman: &Podman) -> Result<bool, MachineError> {
     let machines = read(&podman.run(&["machine", "list", "--format", "json"])?)?;

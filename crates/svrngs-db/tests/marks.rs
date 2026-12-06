@@ -1,10 +1,5 @@
-//! What a copy counts, and on whose word (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "What travels" and the four outcomes; §7,
-//! invariants 8, 11 and 12): what the wire says is parsed before anything in
-//! it is used, and a set's signature is checked first; a second set at a
-//! place this copy refused is judged; a mark moves only up to what this
-//! copy has counted, on a word it trusts; and a copy is synced only by a
-//! copy that is.
+//! What a copy counts, on whose word (APP_STATE.md §4; §7 inv. 8, 11, 12): parse first, signature first, marks only to
+//! what is counted, synced by synced.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -109,12 +104,8 @@ fn remade(set: &Set, by: &SigningKey, f: impl Fn(&mut Vec<Change>)) -> Set {
     set
 }
 
-/// **A set's signature is checked before anything in it is used**: H's
-/// second set is refused for good at Ben, so Ben keeps none of it, and Cy,
-/// pulling from Ben in full, counts that place on Ben's word without ever
-/// holding a set there. A set at that place signed by nobody is then
-/// dropped at Cy as not its device's, where it was passed by unread.
-/// Plant: the signature checked after the place is read (passed by, `Held`).
+/// **A set's signature is checked before anything in it is used**: an unsigned set at a vouched place is dropped.
+/// Plant: signature checked after place.
 #[test]
 fn a_set_is_judged_by_its_signature_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,13 +124,8 @@ fn a_set_is_judged_by_its_signature_first() {
     assert_eq!(took(&c, &alone(vec![forged])), [Took::NotItsDevice]);
 }
 
-/// **What the wire carries is parsed as it is read** (RUST_ARCH, "parse,
-/// don't validate"): a seq, and so a set's place or a mark, from 1 to
-/// `i64::MAX`, what SQLite holds; a device and a signature in lower-case hex
-/// of their length, as the record spells keys. Anything else doesn't decode,
-/// so no call naming it does, and nothing of it is judged, counted or
-/// adopted. Plants: `Seq`'s bound dropped (a seq past `i64::MAX` decodes);
-/// `Hex`'s case check dropped (an upper-case device decodes).
+/// **What the wire carries is parsed as it is read** (RUST_ARCH, parse don't validate). Plants: `Seq`'s bound dropped;
+/// `Hex`'s case check dropped.
 #[test]
 fn what_the_wire_carries_is_parsed_as_it_is_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -177,12 +163,8 @@ fn what_the_wire_carries_is_parsed_as_it_is_read() {
     );
 }
 
-/// **A second set at a place this copy refused is judged, and taken as a
-/// twin**: two sets signed at one seq, one past the 2^53 bound. Ben, handed
-/// the refused one first, takes the other as a twin; Cy, handed them the
-/// other way, takes the same one; both name the place in their asks, and
-/// they agree. Plant: a refused set not kept (Ben passes the other by,
-/// `Held`, and shows no card).
+/// **A second set at a place this copy refused is judged, and taken as a twin**, in either order. Plant: a refused set
+/// not kept (the other passed by).
 #[test]
 fn a_second_set_at_a_place_refused_here_is_taken_as_a_twin() {
     let dir = tempfile::tempdir().unwrap();
@@ -212,13 +194,8 @@ fn own(db: &Db) -> svrngs_core::set::Site {
     *db.ask().unwrap().marks.keys().next().unwrap()
 }
 
-/// **A full call's marks pass nothing this copy hasn't counted, on any
-/// word**: Ben holds Ana's one set. Her own computer's full call, which
-/// vouches for her site, claims her mark at 1,000,000,000, and so does Ben's
-/// call into Dee's new copy, which trusts its source. Ben's mark stays at 1,
-/// and so does Dee's, so Ana's next set, carried to Cy alone, reaches both
-/// through Cy, and the copies agree. Plant: the cap dropped (Ben's mark at
-/// 1,000,000,000, her next set passed by).
+/// **A full call's marks pass nothing this copy hasn't counted, on any word**. Plant: the cap dropped (mark at
+/// 1,000,000,000, next set passed by).
 #[test]
 fn a_full_call_s_marks_pass_nothing_this_copy_has_not_counted() {
     let dir = tempfile::tempdir().unwrap();
@@ -248,13 +225,8 @@ fn a_full_call_s_marks_pass_nothing_this_copy_has_not_counted() {
     }
 }
 
-/// **A newcomer adopts its source's marks up to what it has counted, its
-/// gaps filled**: Ana's first set, its one value outranked by her third, is
-/// pruned where it was written, so Ben is sent two of her three, and so is
-/// Cy's new copy, pulled from Ben in full, his call claiming her mark far
-/// past them. Cy's mark is 3, the highest he counted, and his ask names no
-/// gap. Plants: a newcomer's source not trusted (her two sets counted above
-/// a gap, and no mark); the cap dropped (Cy's mark at 1,000,000,000).
+/// **A newcomer adopts its source's marks up to what it has counted, gaps filled**. Plants: source not trusted (a gap);
+/// the cap dropped.
 #[test]
 fn a_newcomer_adopts_its_source_s_marks_up_to_what_it_has_counted() {
     let dir = tempfile::tempdir().unwrap();
@@ -273,13 +245,8 @@ fn a_newcomer_adopts_its_source_s_marks_up_to_what_it_has_counted() {
     assert_eq!(cards(&c), cards(&a));
 }
 
-/// **An established copy adopts a mark only on its site's own computer's
-/// word**: Cy has synced, and has Ana's first set; her second, its one
-/// value outranked by her third, is pruned where it was written. Ben's full
-/// call sends Cy her third and claims her mark at 3, and Cy counts the third
-/// above a gap his ask names, as Ben's word moves no established copy's
-/// mark. Her own computer's call closes the gap: it vouches for its own
-/// sets. Plant: any caller trusted (Cy's mark at 3 on Ben's word).
+/// **An established copy adopts a mark only on its site's own computer's word**. Plant: any caller trusted (mark moved
+/// on another's word).
 #[test]
 fn an_established_copy_adopts_a_mark_only_on_its_site_s_own_computer_s_word() {
     let dir = tempfile::tempdir().unwrap();
@@ -310,18 +277,8 @@ fn an_established_copy_adopts_a_mark_only_on_its_site_s_own_computer_s_word() {
     assert_eq!(cards(&c), cards(&a));
 }
 
-/// **A copy never adopts a mark for its own site**, though the word is its
-/// own key's: Ana's database copied beside its original writes a third and
-/// a fourth set. Her copy, sent the fourth, past the 2^53 bound too, finds
-/// it a set at her own site above every version she sealed: her file was
-/// copied, so it is set aside, never counted, and her file flagged to be
-/// made again (svrn-docs `sync-simplify-2026-11-22/`, change 5). The copy's
-/// full call, claiming her site's mark at 4, moves her mark not at all. So
-/// no set of her own site is ever counted above her mark, and the own-site
-/// guard in `ingest` stands beside the cap at what is counted, which alone
-/// holds it now. Plant, watched failing: the copied file not looked for in
-/// `take` (the set refused for good and counted above a gap, `Refused` for
-/// `Fault`).
+/// **A copy never adopts a mark for its own site**, even from its own key (sync-simplify-2026-11-22/ ch. 5). Plant:
+/// copied file not looked for in `take`.
 #[test]
 fn a_copy_never_adopts_a_mark_for_its_own_site() {
     let dir = tempfile::tempdir().unwrap();
@@ -353,10 +310,7 @@ fn a_copy_never_adopts_a_mark_for_its_own_site() {
     assert_eq!(a.ask().unwrap().marks[&own(&a)], seq(2), "her own site's mark, unmoved");
 }
 
-/// **A copy is synced only by a copy that is** (invariant 8): Ana holds the
-/// only card, and her computer is away. Ben's and Cy's new copies each
-/// answer the other in full with nothing, and both are still said syncing.
-/// Plant: the caller's synced flag unread (both said synced, an empty board
+/// **A copy is synced only by a copy that is** (invariant 8). Plant: the caller's synced flag unread (an empty board
 /// shown as the group's).
 #[test]
 fn a_full_call_from_a_copy_never_synced_makes_no_copy_synced() {
@@ -370,12 +324,8 @@ fn a_full_call_from_a_copy_never_synced_makes_no_copy_synced() {
     assert!(b.syncing() && c.syncing(), "neither has synced with a copy that has");
 }
 
-/// **The copy made as its app is carried is synced from the start; one
-/// made again on that computer is not**: Ana's root says nothing syncing,
-/// and Ben's copy syncs from it. Her database deleted and made again, as a
-/// page opens it, is syncing until a synced copy, Ben's, answers it in
-/// full, and then it holds her card again. Plant: a root made unsynced (Ana
-/// said syncing, and so Ben, for good).
+/// **The root is synced from the start; a copy remade on that computer is not** until a synced copy answers it in full.
+/// Plant: a root made unsynced.
 #[test]
 fn the_root_is_synced_from_the_start_and_a_copy_made_again_is_not() {
     let dir = tempfile::tempdir().unwrap();

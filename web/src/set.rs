@@ -1,30 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a phone signs for a write to a carried app's database (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "Phones"; MAGNETS_BUILD S2), run by the
-//! group's signer alone (web/sign.js), never by the app's page or its
-//! worker: a computer's prepare of the page's write list, taken only as a
-//! computer of the open signed it (svrngs-db `Db::prepare`), checked against
-//! that list, and signed as the phone's own set at the place the signer
-//! picks, the seq after the last it signed at that computer, its home
-//! there, for its store (svrn-docs `app-state-diligence/invariants-2026-11-22/`,
-//! change 5). Pure: the phone's key in, the set's bytes or the words for
-//! why not out. The set's form and its changes' are
-//! svrngs-db's own files, compiled here (`wire.rs`, `change.rs`).
-//!
-//! Every change row it signs is one the ops make (svrn-docs
-//! `app-state-diligence/security-review-2026-11-23/`, H1), each one op's,
-//! its table and its key packed as cr-sqlite packs one: the row's own
-//! change (`-1`) at an odd causal length only where an insert makes the
-//! row, at an even one only where a delete removes it last; any other, a
-//! column of a row that stands, at an odd causal length, that the ops name
-//! at the value they leave it, or, on a row an insert makes, one they don't
-//! name at NULL; and no version past half the bound every copy holds
-//! ([`MOST`]). An op with no row is a no-op only where its row stood, before
-//! the write, as the op would leave it. What the phone can't check is the
-//! residual (§4, "The residual"): the causal length and column version the
-//! computer set, the row a no-op stands on, and the order of a composite
-//! key's columns, each as that computer reads its copy, as it serves the
-//! app's page too.
+//! What a phone signs for a carried app's database write, checked against the ops (APP_STATE.md §4; security-review
+//! H1); run only by web/sign.js.
 
 use std::collections::BTreeMap;
 
@@ -44,10 +20,8 @@ mod wire;
 type Sql = change::Value;
 use change::{cell, pack};
 
-/// What the signer is asked to sign: the page's write list, in the group and
-/// app the open names, and the computer's prepare of it, its text as `by`
-/// signed it with `sig`; and the place the signer picked, its store's id
-/// and the seq it signs at `by`, its home.
+/// What the signer is asked to sign: the page's write list for the open's group and app, the computer's prepare signed
+/// by `by`, and the place it picked.
 #[derive(Deserialize)]
 pub struct Asked {
     pub group: String,
@@ -82,11 +56,8 @@ struct Op<'v> {
     named: Vec<(&'v String, Sql)>,
 }
 
-/// For `asked`, under the label `label` of the app whose page asked: what
-/// its open's approver signs, the set that signature goes in ([`sealed`]),
-/// postcard's bytes in base64, and its place, `home/seq`; none where
-/// the computer's prepare holds no change row and the ops, so checked,
-/// change nothing; or the words for why not.
+/// For `asked` under `label`: what the approver signs, the [`sealed`] set (postcard, base64) and `home/seq`; `None`
+/// where nothing changes; or why not.
 pub fn signed(label: &str, asked: &Asked) -> Result<Option<(Vec<u8>, String, String)>, String> {
     let why = |what| {
         format!(
@@ -103,11 +74,8 @@ pub fn signed(label: &str, asked: &Asked) -> Result<Option<(Vec<u8>, String, Str
     let listed = (p.ops == asked.ops).then(|| asked.ops.as_array()).flatten();
     let ops = listed.and_then(|l| l.iter().map(|o| op(o, &p.keys)).collect::<Option<Vec<_>>>());
     let ops = ops.ok_or_else(|| why("the computer prepared other ops than it asked"))?;
-    // Each change row is one the ops leave, in their order ([`Left`]): a
-    // row's own change at an odd causal length where an insert makes it, an
-    // even one where a delete removes it last; a column of a row that
-    // stands, at an odd one, at the value they name it, or NULL on a row an
-    // insert makes where they don't; each version at most [`MOST`].
+    // Each change row is one the ops leave ([`Left`]): odd causal length for an insert's row, even for a delete's,
+    // columns at their values; versions ≤ MOST.
     let net = (p.stands.len() == ops.len()).then(|| net(&ops, &p.stands));
     let net = net.ok_or_else(|| why("its prepare can’t be read"))?;
     for c in &rows {
@@ -125,10 +93,8 @@ pub fn signed(label: &str, asked: &Asked) -> Result<Option<(Vec<u8>, String, Str
             .then_some(())
             .ok_or_else(|| why("the computer’s rows hold a change it didn’t ask for"))?;
     }
-    // And each effect they have is there: a row they make has a change, and
-    // each column they name, unless NULL, its value's; one they leave as it
-    // stood, each column they name changed from how it stood; one they
-    // remove, its own.
+    // And each effect they have is there: a made row's change and each non-NULL named column; a standing row's named
+    // columns changed; a removed row's own.
     let made = |key: &(&str, &[u8]), cid: Option<&str>| {
         let at = |c: &&change::Change| (c.table.as_str(), &c.pk[..]) == *key;
         rows.iter().filter(at).any(|c| cid.is_none_or(|cid| c.cid == cid))
@@ -217,22 +183,16 @@ fn op<'v>(op: &'v Value, keys: &BTreeMap<String, Vec<String>>) -> Option<Op<'v>>
     Some(Op { kind, table, pk, named })
 }
 
-/// The most a version a phone signs may be: half the bound every copy
-/// holds (svrngs-db `change.rs`, `BOUND`), whatever the computer that
-/// prepared it says the cell held. An honest cell rises one a write, so no
-/// use comes near either half, and a cell a phone writes keeps at least as
-/// much room above it as below: no computer can have a phone sign a set
-/// that leaves a cell no room, as a version at the bound would freeze it.
+/// The most a phone signs a version at: half every copy's bound (change.rs `BOUND`), so no computer can make a phone
+/// freeze a cell at the bound.
 const MOST: i64 = change::BOUND / 2;
 
 /// A row as it stands: its columns to their values, none where there is
 /// no row.
 type Row = Option<BTreeMap<String, Sql>>;
 
-/// A row the ops touch, as they leave it: as it stood before them, by the
-/// computer's word (`stands`); whether it stands after, whether an insert
-/// made it, and whether a delete removed it last; and each column they name
-/// since it was made or removed, to the value they leave it.
+/// A row the ops touch, as they leave it: as it stood (`stands`), whether it stands after, insert-made or
+/// delete-removed, and each named column's value.
 #[derive(Default)]
 struct Left {
     before: Row,
@@ -242,12 +202,8 @@ struct Left {
     named: BTreeMap<String, Sql>,
 }
 
-/// Each row `ops` touch, by table and packed key, as they leave it, in
-/// their order, as the write form runs them (svrngs-db form.rs), against
-/// each op's row as it stood before any ran (svrngs-db `Db::prepare`): an
-/// insert makes a row of what it names, or sets that on a row there; an
-/// update sets what it names on a row there, and changes nothing where
-/// there is none; a delete removes it.
+/// Each row `ops` touch, by table and packed key, as they leave it in order (svrngs-db form.rs), against each row as it
+/// stood before (`Db::prepare`).
 fn net<'o>(ops: &'o [Op], stands: &[Value]) -> BTreeMap<(&'o str, &'o [u8]), Left> {
     let mut rows = BTreeMap::new();
     for (op, stood) in ops.iter().zip(stands) {

@@ -1,9 +1,5 @@
-//! Alex's computer and Sam's in one process, no relay, each on 127.0.0.1
-//! alone, Sam reached by seeded addresses: one copy, where home.rs and
-//! lend_origin.rs each wrote it out and peer.rs a third time
-//! (REVIEW-audit-arch-auto-1). Those and session.rs load it (`#[path]`),
-//! each using all of it but home.rs, whose computers meet on a wire, so
-//! it starts none here and lets Sam in by [`let_sam_in`] alone.
+//! Alex's and Sam's computers in one process, no relay, on 127.0.0.1, Sam reached by seeded addresses: one copy
+//! (REVIEW-audit-arch-auto-1).
 
 use std::path::Path;
 use svrngs_node::iroh::Net as _;

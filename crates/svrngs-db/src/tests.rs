@@ -20,17 +20,8 @@ fn board(dir: &Path) -> (States, Arc<Db>) {
     (states, db)
 }
 
-/// **A crash between a restore's moves leaves the app's name a whole
-/// database** (the delta review's D6): the board restored whole into a
-/// copy and its WAL folded in, as `States::restored` does, then as many of
-/// `moves` made as a crash allowed, none, one or both. svrngs, started
-/// again, opens the board by its name and schema, as the node's next ask
-/// does, and finds its card, in the live file or the copy, never a fresh,
-/// empty board; and a later restore, which drops what `board.db.old`
-/// names, keeps it. Plant, watched failing: the live file renamed aside
-/// first, as before (after one move the next ask made a fresh board under
-/// the name, its read `rows: []`, the card left in `board.db.old` for the
-/// next restore to delete).
+/// **A crash between a restore's moves leaves the app's name a whole database** (delta review D6). Plant: live file
+/// renamed aside first: empty board.
 #[test]
 fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
     for made in 0..=2 {
@@ -63,12 +54,8 @@ fn a_crash_between_a_restore_s_moves_leaves_the_app_s_name_a_whole_database() {
     }
 }
 
-/// **A page's read puts back every bound it sets, on every path out of
-/// it** (the delta review's N3): after a read answered, one stopped at
-/// `QUERY_MOST` and one refused as SQLite refuses a value past
-/// `ANSWER_MOST`, the connection holds SQLite's own limit on a value and
-/// no deadline, so svrngs's own statements, a merge among them, run under
-/// neither. Plant, watched failing: the read's two restores left out.
+/// **A page's read puts back every bound it sets, on every path out** (delta review N3), so merges run under neither.
+/// Plant: the two restores left out.
 #[test]
 fn a_page_s_read_puts_back_every_bound_it_sets() {
     let dir = tempfile::tempdir().unwrap();

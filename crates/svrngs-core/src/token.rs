@@ -1,20 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A sign-in token: what an app is told about the person the door already
-//! knows (SIGN_IN_WITH_SVRNGS §5, "The person's details the app is told").
-//!
-//! The claims are the door's identity headers and nothing else: `sub` the
-//! person's key, `preferred_username` their account, `name` their name,
-//! `groups` `["member"]` or `["guest"]`, and the token's own `iss`, `aud`,
-//! `exp` and `iat`; and the client's `nonce`, when it sent one, which is an
-//! ID token's own (§5a, "Echo a nonce if one is sent, and omit it
-//! otherwise"). There is no `email`: svrngs has none (§8 4). The issuer is
-//! handed in as one string, so every token of a lender's is byte-equal in
-//! `iss` to discovery (§5a, "One issuer string, exact").
-//!
-//! Pure and synchronous (RUST_ARCH §2): this module spells the header, the
-//! claims and the signing input. The node signs the input with the
-//! lender's ES256 key ([`Jwt::signed`]), and the core links no signature
-//! crate.
+//! A sign-in token: what an app is told of the person the door knows (SIGN_IN_WITH_SVRNGS §5); pure, the node signs
+//! with the lender's ES256 key.
 
 use alloc::string::String;
 
@@ -33,10 +19,8 @@ pub enum Group {
     Guest,
 }
 
-/// The person a token is about, as the door resolved them: their key, the
-/// name it shows, the account an app makes for them, and their group. The
-/// one spelling of the person a code is minted for and a token is made for
-/// (`Subject`, not `Person`: [`crate::Person`] is a name in the record).
+/// The person a token is about, as the door resolved them: key, shown name, account and group. Not [`crate::Person`],
+/// which is a name in the record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subject {
     /// The person's key, the same from every device: `x-svrngs-key`.
@@ -49,10 +33,8 @@ pub struct Subject {
     pub group: Group,
 }
 
-/// What a sign-in token says about the person, by the claims' own names:
-/// the one home of the token's format, written by [`Jwt::signing_input`]
-/// and read back by the node's key when it verifies one. Built only by
-/// [`Claims::new`], from the door's [`Subject`].
+/// What a sign-in token says about the person, by claim name: the token format's one home. Built only by
+/// [`Claims::new`] from a [`Subject`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claims {
     /// The lender's one issuer string, exact.
@@ -78,11 +60,8 @@ pub struct Claims {
 }
 
 impl Claims {
-    /// The claims for `who`, made by `issuer` for `audience` at `issued_at`,
-    /// live for `lifetime` seconds. Nothing else is added, so an app is told
-    /// no more than the door already sends it. The person's fields are
-    /// copied in, not a flattened [`Subject`], which would move `sub` after
-    /// `iat` in the token's JSON.
+    /// Claims for `who` by `issuer` for `audience`, live `lifetime` seconds; nothing added. Fields copied, not a
+    /// flattened [`Subject`], so `sub` stays first.
     pub fn new(issuer: &str, audience: &str, who: Subject, issued_at: i64, lifetime: i64) -> Self {
         tracing::debug!(target: "oidc", iss = issuer, sub = who.sub, aud = audience, group = ?who.group, iat = issued_at, exp = issued_at.saturating_add(lifetime), "oidc: the claims a token will carry");
         Self {
@@ -107,9 +86,8 @@ struct Header<'a> {
     kid: &'a str,
 }
 
-/// A token before its signature: the claims, and the key id that will
-/// verify it. [`Self::signing_input`] is the bytes the node's ES256 key
-/// signs, and [`Self::signed`] is the token an app receives.
+/// A token before its signature: the claims and the verifying key id. [`Self::signing_input`] is what ES256 signs;
+/// [`Self::signed`] what an app receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Jwt {
     /// What the app is told about the person.
@@ -127,9 +105,8 @@ impl Jwt {
         }
     }
 
-    /// `base64url(header) || "." || base64url(claims)`: what the key signs.
-    /// The header is `{"alg":"ES256","typ":"JWT","kid":…}`, In declaration
-    /// order, so a client sees the key the JWKS lists.
+    /// `base64url(header) || "." || base64url(claims)`: what the key signs; the header carries the `kid` the JWKS
+    /// lists.
     pub fn signing_input(&self) -> String {
         let header = Header {
             alg: "ES256",

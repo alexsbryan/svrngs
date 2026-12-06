@@ -1,7 +1,5 @@
-//! `svrngs remove` and `svrngs handover` (U7; DESIGN §6 "Removal has one
-//! decider"; PLAN §3, 2026-10-09: removing someone stays in the command), asked
-//! of svrngs running here as `share --folder` is. Here: the verbs' parse
-//! and their words; the asks and the fold's answers are tests/verbs/remove.rs's.
+//! `svrngs remove` and `svrngs handover` (U7; DESIGN §6), asked of svrngs running here: parsing and words here; the
+//! asks are tests/verbs/remove.rs's.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -100,8 +98,7 @@ fn remove_and_handover_parse() {
     assert!(cli::parse(argv(&["link", "trip", "--group", "trip"])).is_err());
 }
 
-/// **A person reads names and the group** (DESIGN §1): every outcome's
-/// words name the person, the group or who decides, and none of the words
+/// A person reads names and the group (DESIGN §1): every outcome names the person, group or decider, and uses no word
 /// kept from people.
 #[test]
 fn every_outcome_is_said_in_a_persons_words() {
@@ -158,12 +155,8 @@ fn every_outcome_is_said_in_a_persons_words() {
     );
 }
 
-/// **`svrngs leave` asks a group, and says what stays** (groups-leave (b)):
-/// `leave trip` parses, `leave` alone is refused, and a leave is told that
-/// its copy and folder stay and that this computer cannot rejoin yet. (Kept
-/// from `the_keeper_hands_on_then_leaves`, which pinned the old fold's
-/// keeper rules and went with it at release 2; the keeping scene,
-/// scenes/keeping.rs, plays a hand-on, its Accept and a leave.)
+/// `svrngs leave <group>` parses, bare `leave` is refused, and a leave says copy and folder stay and this computer
+/// can't rejoin yet (groups-leave (b)).
 #[test]
 fn leave_asks_a_group_and_says_what_stays() {
     assert_eq!(

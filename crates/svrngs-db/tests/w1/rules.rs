@@ -1,15 +1,5 @@
-//! Question 9's rules (`rule.rs`; svrn-docs APP_STATE.md §8 q9) on model
-//! copies, each built under a rule and judged by the reference under it: on
-//! the fixed cases slice B opens with (MAGNETS_BUILD.md §3, "Slice B"), the
-//! minimal case, two removals, column defaults and seeds 2706 and 5691; on
-//! the gate's seeds; and on the soak's.
-//!
-//! A seed names a run under one rule, and a rule that changes what a copy
-//! keeps changes the simulator's later draws. So each fixed seed is said
-//! with the step its run parts from today's, and the step of today's first
-//! moment where a column change brought a standing row into a new life with
-//! an earlier value in it (`ModelCopy::earlier`). A rule whose run is still
-//! today's at that step met the moment today's copies split on.
+//! Question 9's rules on model copies, each judged by the reference under the same rule, on slice B's fixed cases, the
+//! gate's seeds and the soak's.
 
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -113,9 +103,8 @@ fn n_and_h_keep_each_fixed_case_on_the_reference() {
     }
 }
 
-/// The plant of the test above and of the one below, and P's split: today's
-/// rule fails every fixed case, and P fails two removals, where the missing
-/// re-add is another device's, and nothing else.
+/// Plant for the tests around it, and P's split: today's rule fails every fixed case; P fails only two removals, where
+/// another device's re-add is gone.
 #[test]
 fn today_s_rule_fails_each_fixed_case_and_p_fails_two_removals() {
     let all: BTreeSet<String> = Case::ALL
@@ -127,10 +116,8 @@ fn today_s_rule_fails_each_fixed_case_and_p_fails_two_removals() {
     assert_eq!(failing(Rule::Contiguous), BTreeSet::from(["two removals".to_owned()]));
 }
 
-/// W1 on the fixed cases under the rule svrngs keeps, `Rule::default()`, N
-/// since the fork's patch (MAGNETS_BUILD §3, "Slice B"). Its plant is
-/// today's rule in its place, which fails each (above). Run `cargo test -p
-/// svrngs-db --test w1 -- rule_svrngs_keeps --nocapture`.
+/// W1 on the fixed cases under `Rule::default()`, N since the fork's patch (MAGNETS_BUILD §3). Plant: today's rule in
+/// its place, which fails each.
 #[test]
 fn the_fixed_cases_hold_under_the_rule_svrngs_keeps() {
     let failed = failing(Rule::default());
@@ -197,10 +184,8 @@ fn rules() -> Vec<Rule> {
     }
 }
 
-/// Only the rule svrngs keeps (`Rule::default()`) must hold every run. The
-/// others are the alternatives it was chosen over, so their tallies are said
-/// and not judged: today and H part on seeds the gate names. A run that
-/// never ran the kept rule judges nothing, and says so.
+/// Only the kept rule must hold every run; the others' tallies are said, not judged. A run that never ran the kept rule
+/// judges nothing, and says so.
 fn the_kept_rule_holds(tallies: Vec<(Rule, Vec<String>)>) {
     let kept = Rule::default();
     let (_, failed) = (tallies.iter().find(|(r, _)| *r == kept))
@@ -213,21 +198,16 @@ fn the_kept_rule_holds(tallies: Vec<(Rule, Vec<String>)>) {
     );
 }
 
-/// Each rule on the gate's seeds, a measure beside the gate, which runs the
-/// rule svrngs keeps on them (`seeds.rs`, `live.rs`). Run `cargo test -p
-/// svrngs-db --test w1 -- --ignored each_rule_on_the_gate --nocapture`,
-/// `W1_RULES` to name rules.
+/// Each rule on the gate's seeds, a measure beside the gate, which runs only the kept rule. `--ignored
+/// each_rule_on_the_gate`; `W1_RULES` names rules.
 #[test]
 #[ignore = "an instrument: each rule on the gate's seeds; the gate runs the rule svrngs keeps on them"]
 fn each_rule_on_the_gate_s_seeds() {
     the_kept_rule_holds(rules().into_iter().map(|r| (r, runs(r, GATE))).collect());
 }
 
-/// The soak under each rule: `W1_SEEDS` as `<first>..<end>`, else the
-/// 100,000 runs APP_STATE §11 names, model copies only, each rule's tally
-/// said and the rule svrngs keeps held to every run. Run `cargo test
-/// --release -p svrngs-db --test w1 -- --ignored each_rule_s_soak
-/// --nocapture`, `W1_RULES` to name rules.
+/// The soak under each rule: `W1_SEEDS` as `<first>..<end>`, else 100,000 runs (APP_STATE §11); the kept rule held to
+/// every run. `W1_RULES` names rules.
 #[test]
 #[ignore = "an instrument: 100,000 runs under each rule"]
 fn each_rule_s_soak() {

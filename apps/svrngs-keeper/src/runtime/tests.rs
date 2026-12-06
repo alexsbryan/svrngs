@@ -1,6 +1,5 @@
-//! What the runtime tells Podman before it copies or restores anything,
-//! read from a stand-in that records each call and answers as Podman does:
-//! no Podman is run.
+//! What the runtime tells Podman before copying or restoring, read from a stand-in that records each call; no Podman is
+//! run.
 
 use std::ffi::OsString;
 use std::sync::{Arc, mpsc};
@@ -11,10 +10,8 @@ use crate::podman::{Podman, Runs};
 /// What the runtime asks first: whether Podman runs rootless.
 const ROOTLESS: &str = "info --format {{.Host.ServiceIsRemote}} {{.Host.Security.Rootless}}";
 
-/// Podman as root, here or in its machine on a Mac, is refused: it is asked
-/// whether it runs rootless, and is told nothing more, and the refusal says
-/// how to make it so. Planted, watched failing: `rootless` taking
-/// "false false" as `unshare`.
+/// Podman as root, here or in a Mac machine, is refused after the rootless query alone, saying how to fix it. Plant:
+/// `rootless` taking "false false".
 #[test]
 fn podman_as_root_is_refused() {
     #[derive(Debug)]

@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a folder app's page asks that the policy on every answer
-//! ([`super::carried`]'s `POLICY`, `scripts/trust_floor.txt`) refuses,
-//! read from its files before anyone opens it (svrn-docs
-//! `rings/current/EXTENSION_POINT.md` §7, G3). The browser refuses it
-//! without a word to the page, so the page is blank, and a coding agent
-//! sees no console: `svrngs check <folder>` prints this, and the app's
-//! card on the home page says it. Read: `index.html`, and the scripts and
-//! style sheets it names among its own files. Not judged: what a script
-//! asks once it runs, such as a fetch built from a variable.
+//! What a folder app's page asks that the policy refuses, read before anyone opens it (EXTENSION_POINT §7, G3): the
+//! browser blanks the page silently.
 
 use std::path::Path;
 
@@ -24,9 +17,8 @@ pub enum Refused {
     /// `<link>`, or a style's `url(…)` that names no font
     /// (`img-src 'self' data:`).
     Image(String),
-    /// Data from another server, by its host: a script's `fetch`,
-    /// `XMLHttpRequest`, `WebSocket` or `EventSource` at an address written
-    /// out on that line (`connect-src 'self'`).
+    /// Data from another server, by host: `fetch`, `XMLHttpRequest`, `WebSocket` or `EventSource` at an address written
+    /// on that line (`connect-src 'self'`).
     Data(String),
     /// A script written inside the page: a `<script>` with no `src`, a
     /// handler such as `onclick=`, or a `javascript:` address.
@@ -55,10 +47,8 @@ impl Refused {
 /// One thing the policy refuses: the file it is in, its line from 1, what.
 pub type Finding = (String, usize, Refused);
 
-/// What the policy will refuse in the app at `dir`, by file and line: its
-/// `index.html`, and each style sheet and script beside it, which are all
-/// it may load; none when it holds no `index.html`. Not judged: `eval`,
-/// which the policy refuses too, and what a script asks once it runs.
+/// What the policy will refuse in the app at `dir`, by file and line; none without an `index.html`. Not judged: `eval`
+/// and what a script asks as it runs.
 pub fn check(dir: &Path) -> Option<Vec<Finding>> {
     let page = std::fs::read_to_string(dir.join("index.html")).ok()?;
     // Names, schemes and hosts are any case; a file name is no matter here.
@@ -107,10 +97,8 @@ pub fn check(dir: &Path) -> Option<Vec<Finding>> {
     Some(found)
 }
 
-/// The file of the app's own folder that `tag`'s `src=` or `href=` names,
-/// read from `raw`, the tag as written, since a file's name is any case:
-/// its path from the folder, with no query or fragment; none for an address
-/// with a scheme or a host, such as `data:` or `https://`, or none at all.
+/// The own-folder file `tag`'s `src=` or `href=` names, read from the raw tag since names keep case; none for a scheme
+/// or host address, or no attribute.
 fn named<'t>(tag: &str, raw: &'t str) -> Option<&'t str> {
     let attr = |a| {
         tag.match_indices(a)
@@ -128,10 +116,8 @@ const ENDS: [char; 7] = ['/', '?', '#', '"', '\'', ')', '>'];
 /// What a font's address names.
 const FONTS: [&str; 4] = ["font", ".woff", ".ttf", ".otf"];
 
-/// What loading the first address in `text` is refused as, when it names
-/// another server: data where a script `fetched` it, else a script where
-/// one is asked; else a font where it names one, else an image where it
-/// was `fetched`, else a style sheet.
+/// What loading the first address in `text` is refused as, when another server's: data, script, font, image or style
+/// sheet, in that order of checks.
 fn away(text: &str, script: bool, fetched: bool) -> Option<Refused> {
     let host = text[text.find("//")? + 2..].split(ENDS).next()?.trim();
     let font = FONTS.iter().any(|f| text.contains(f));
@@ -146,16 +132,12 @@ fn away(text: &str, script: bool, fetched: bool) -> Option<Refused> {
     })
 }
 
-/// What a script asks another server for data with, apart by spaces, the
-/// address on the same line: `XMLHttpRequest`'s is its `.open(`, but not `window.open(`,
-/// which opens a page and loads nothing into this one.
+/// What a script asks another server for data with, the address on the same line; `.open(` but not `window.open(`,
+/// which loads nothing into this page.
 const CALLS: &str = "fetch( XMLHttpRequest .open( WebSocket( EventSource(";
 
-/// Each thing `text`, a style sheet or a script, asks of another server,
-/// by its line, `first` being its first's: what it imports; a font or an
-/// image a style sheet's `url(…)` names; and data a script asks for at an
-/// address written out ([`CALLS`]). An address built as the script runs
-/// is not judged.
+/// Each thing a style sheet or script asks of another server, by line: imports, `url(…)` fonts and images, [`CALLS`].
+/// Runtime-built addresses unjudged.
 fn asks(text: &str, first: usize, script: bool) -> impl Iterator<Item = (usize, Refused)> + '_ {
     text.lines().zip(first..).filter_map(move |(line, at)| {
         let code = line.trim_start();

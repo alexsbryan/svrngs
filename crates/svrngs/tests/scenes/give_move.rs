@@ -1,24 +1,5 @@
-//! **Give, scene 3: moving it** (give-app-scenes; svrn-docs
-//! rings/current/GIVE.md §3 scene 3), with the stand-in card
-//! (give.rs `standin`): Cy and Bo share Elm, and each turns Give on, its
-//! apps kept by their computer's svrngs. Cy starts the stand-in for the
-//! group, and Bo opens it: its page shows the one start it has had. Cy is
-//! moving out: on the stand-in's row Cy presses **Move it to…**, then
-//! **Bo’s computer**, and reads "Waiting for Bo to say yes." Bo's row asks
-//! "Cy wants to move Stand-in to your computer." Bo presses **Keep it
-//! here**. Cy's computer copies it one last time and stops it; Bo's starts
-//! from exactly that copy. Each row then reads who keeps it, and Cy opens
-//! it by Give's own "Open Stand-in", through Cy's own svrngs, now lent by
-//! Bo's computer: its page shows the start it had on Cy's computer, and the
-//! one on Bo's after it.
-//!
-//! The scene runs Give as scene 1 does (give.rs): each person's computer
-//! a person's own, as their install runs svrngs. The copy goes from Cy's
-//! computer to Bo's through the group's folder, as svrngs syncs it.
-//!
-//! The invariant it relies on: **the computer a move goes to starts from
-//! the last copy of the one it leaves**, so the app's state after a move is
-//! its state before it: nothing played is lost.
+//! Give scene 3 (GIVE.md §3): Cy moves the stand-in to Bo's computer; the destination starts from the leaver's last
+//! copy, so nothing played is lost.
 
 use std::time::Duration;
 
@@ -28,8 +9,7 @@ use crate::give::{computer_of, elm, give_at, runs, steps, unkeeping, APP};
 use crate::harness::Engine;
 use crate::people::{Browsers, Person, Scene};
 
-/// The stand-in's starts, as `who`'s browser reads them at `lent`, once
-/// it serves them: each start adds its line before the app answers, so
+/// The stand-in's starts as `who`'s browser reads them at `lent`: each start adds its line before the app answers, so
 /// what it serves is its whole state.
 pub(crate) async fn starts(browsers: &mut Browsers, who: &str, lent: &str) -> Vec<String> {
     let at = format!("{}/starts", lent.trim_end_matches('/'));
@@ -72,13 +52,8 @@ pub(crate) async fn lenders(who: &Person, group: &str, want: &[&str]) {
 }
 
 scene!(
-    /// Planted, to be watched failing on the node: the computer a move goes
-    /// to starts from fresh state, not the copy it was given (custody/run.rs
-    /// `started`, its `Some(Copy { .. })` made `None`), and the stand-in Cy
-    /// opens on Bo's computer shows one start, not Cy's and Bo's. And,
-    /// watched failing on Give's program before: Give's Open built from the
-    /// address its page kept from before the move, Cy's (apps/give/page/
-    /// index.js `opener` from a stored keeper): no Open names Bo's.
+    /// Planted: a move starting fresh, not from its copy (custody/run.rs `started`), to watch on the node; on Give's
+    /// program, Open from a stale address.
     give_move
 );
 async fn give_move(engine: Engine) {
@@ -146,11 +121,8 @@ async fn give_move(engine: Engine) {
     )
     .await;
 
-    // Cy opens it from Give's own row, "Open Stand-in" (docs/
-    // APP_ACCESS_AND_STOP.md A4, "Open after move"): its link names Bo's
-    // computer, which keeps it now, and never Cy's, and followed through
-    // Cy's own svrngs it lands at Bo's lend: the start it had on Cy's, and
-    // the one on Bo's after it.
+    // Cy opens it from Give's own "Open Stand-in" (APP_ACCESS_AND_STOP.md A4): its link names Bo's computer, never
+    // Cy's, and lands at Bo's lend.
     lenders(&cy, &elm, &["Bo"]).await;
     let on_bos = cy.lent_by(&elm, "Bo", APP).await;
     let (bo_key, cy_key) = (computer_of(&bo, &elm).await, computer_of(&cy, &elm).await);

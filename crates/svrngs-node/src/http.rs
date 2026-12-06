@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The one HTTP client the node and the command ask a page with: the
-//! page's host when a group's origin is checked (`svrngs`'s
-//! `checked_page`), the invitation resolver ([`crate::publication`]), and
-//! when a new svrngs is fetched ([`crate::update`]).
-//! iroh's reqwest 0.13, already in the lock: its `rustls-no-provider`
-//! brings no TLS provider, and a client built without one panics, so its
-//! TLS is given ring and this computer's verifier here.
+//! The one HTTP client the node and command ask a page with; reqwest's `rustls-no-provider` panics with no provider, so
+//! ring and a verifier are set here.
 
 /// The client both callers use, or why this computer cannot make one.
 #[expect(clippy::disallowed_methods, reason = "dial: the one client")]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A synced folder's filesystem authority. cap-std resolves every parent beneath
-//! the opened directory, including across symlinks; ambient export paths cannot.
+//! A synced folder's filesystem authority: cap-std resolves every parent beneath the opened directory, symlinks
+//! included; ambient export paths cannot.
 use cap_std::fs::Dir;
 use std::{io, path::Path, time::SystemTime};
 

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The room's owner: one task for as long as the node runs ([`spawn`]),
-//! told by messages ([`Room`]), owning the lends on and each one's
-//! listener on this computer's network, bound by the lend's label alone
-//! and dropped as [`super::serves`] decides; and the listener's two
-//! layers, the caller on this network asking for the room's address
-//! ([`from_this_network`]) and the lend's body ([`in_room`],
-//! [`crate::origin::reach`]). And a lend's withdrawal ([`withdraw`]),
-//! which turns it off here first.
+//! The room's owner: one task for the node's life, told by messages ([`Room`]), owning the lends on and their
+//! listeners; and a lend's withdrawal.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -27,11 +21,8 @@ use crate::network::{guess, Whereabouts};
 use crate::node::Asking;
 use crate::origin::{Appending, Unconsented};
 
-/// How often the room reads which network this computer is on: the
-/// longest a lend stays served after this computer moves to another
-/// network that gives it the same address, which iroh's watch of its
-/// addresses (`Endpoint::watch_addr`) never sees ([`crate::network::
-/// LOOK_EVERY`], the cadence's one home).
+/// How often the room rereads the network: the longest a lend stays served after a move to a network giving the same
+/// address, unseen by iroh's watch.
 pub(crate) use crate::network::LOOK_EVERY;
 
 /// Each lend served, by its label: where, and its listener.
@@ -44,25 +35,16 @@ pub(crate) type Room = kept::Owner<Turn, InRoom>;
 /// lend's name.
 const ID: fn(&On) -> (&String, &LendName) = |o| (&o.key, &o.name);
 
-/// The room's one owner, for as long as the node runs: the lends on, read
-/// from [`ROOM_FILE`] as it starts and written there at each turn, each
-/// served as [`serve`] decides every [`LOOK_EVERY`] and at each ask.
+/// The room's one owner for the node's life: lends on, read from [`ROOM_FILE`] at start, written at each turn, served
+/// each [`LOOK_EVERY`] and each ask.
 pub(crate) fn spawn(at: Asking, asked: kept::Asks<Turn, InRoom>) -> AbortOnDropHandle<()> {
     let (file, mut listening) = (at.door.data_dir.join(ROOM_FILE), Listening::new());
     let served = async move |on: &[On]| serve(&at, on, &mut listening).await;
     AbortOnDropHandle::new(tokio::spawn(kept::run(file, asked, ID, served)))
 }
 
-/// This computer's lend `name`, `key` its key, turned off for the room by
-/// `off`, which tells the room's owner, then withdrawn
-/// ([`crate::lend::withdraw`]): so a lend shared again under that name
-/// starts off this computer's network, and its person opens it there again
-/// if they want it. The one way svrngs takes a lend back, by every path:
-/// the home page's Stop and its API's (home.rs), its owner told here
-/// ([`off`]); `svrngs unshare` (cli.rs), svrngs running here told at
-/// [`super::ROUTE`] as the home page tells it ([`super::RoomAsk::Off`]),
-/// else [`withdraw_stopped`]. Nothing is withdrawn while the room's owner
-/// can't be told, `off`'s words saying why.
+/// Turns lend `name` off for the room, then withdraws it, so a lend shared again starts off this network. The one way
+/// svrngs takes a lend back.
 pub async fn withdraw(
     dir: &Path,
     key: &str,
@@ -83,12 +65,8 @@ pub(crate) async fn off(room: &Room, key: String, name: LendName) -> Result<(), 
         .ok_or_else(|| "the room's owner has stopped".into())
 }
 
-/// [`withdraw`] with svrngs stopped here, while `svrngs unshare` holds the
-/// data dir `dir`: the room's store told by its own owner ([`kept::run`]),
-/// run for that one turn and serving nothing, as nothing listens while
-/// svrngs is stopped. So the store is changed as it always is, by its
-/// owner's turn, never written behind it, and svrngs started again opens
-/// none of it.
+/// [`withdraw`] with svrngs stopped: the room's store changed by its own owner's one turn, serving nothing, never
+/// written behind it.
 pub async fn withdraw_stopped(dir: &Path, key: &str, name: &LendName) -> Result<bool, LendError> {
     let (room, asked) = Room::new();
     // Its turn is answered after it is written, so it is let go then.
@@ -97,10 +75,8 @@ pub async fn withdraw_stopped(dir: &Path, key: &str, name: &LendName) -> Result<
     withdraw(dir, key, name, async |k, n| off(&room, k, n).await).await
 }
 
-/// Each lend `on` served or not, as [`serves`] decides at the network read
-/// now: its listener kept where it is served still, bound where it is
-/// served anew, and dropped, with `listening`'s rest, where it is not; and
-/// the room as it stands.
+/// Serves each lend `on` or not, as [`serves`] decides on the network read now: listeners kept, bound or dropped
+/// accordingly; and the room as it stands.
 async fn serve(at: &Asking, on: &[On], listening: &mut Listening) -> Vec<InRoom> {
     if on.is_empty() {
         tracing::debug!(target: "room", "room: no lend on, so no network read and no listener kept");
@@ -136,8 +112,7 @@ async fn serve(at: &Asking, on: &[On], listening: &mut Listening) -> Vec<InRoom>
     room
 }
 
-/// `label` served at `addr`, to callers on this network asking for `addr`
-/// ([`from_this_network`]): [`Served::At`], or [`Served::Taken`] when
+/// Serves `label` at `addr` to callers on this network asking for `addr`: [`Served::At`], or [`Served::Taken`] when
 /// another program holds the address.
 async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Listening) -> Served {
     let listener = tokio::net::TcpListener::bind(addr)
@@ -158,10 +133,8 @@ async fn listen(at: &Asking, label: Label, addr: SocketAddr, listening: &mut Lis
     Served::At(addr)
 }
 
-/// What a caller at the room door proves of the entries a lend's answer
-/// names to write as this computer's person: nothing. The door's one
-/// check, [`from_this_network`], is of the caller's address and the one
-/// it asks for, which prove no person, so each such answer is refused.
+/// A room door caller proves nothing of entries to write as this person: its one check is of addresses, which prove no
+/// person, so each is refused.
 pub(super) const IN_ROOM: Appending = Appending::Denied(Unconsented::NetworkOnly);
 
 /// A request at the room door, carried to its lend as at its origin, for
@@ -170,15 +143,8 @@ async fn in_room(State((at, label)): State<(Asking, Label)>, req: Request) -> Ha
     crate::origin::reach(&at, label.clone(), label, IN_ROOM, req).await
 }
 
-/// Serve a request only from a caller on this computer's network, asking
-/// for the room by its address `at`. The caller is one the door's own
-/// guess calls home ([`guess`]: private, link-local or unique-local), so
-/// "this network" has one decider. The address asked for, its `Host`, or
-/// its target's when it has no `Host` (HTTP/2's `:authority`), is `at`
-/// itself, the address [`Served::said`](super::Served::said) gives a
-/// device: a name could be made to point here by whoever answers for it,
-/// and an address cannot. Any other request is refused 403 before any
-/// lend is reached, and says what to type instead.
+/// Serves only a caller on this network ([`guess`]) asking for the room by its address `at`, not a name, which anyone
+/// could point here; else 403.
 pub(super) async fn from_this_network(at: SocketAddr, request: Request, next: Next) -> Response {
     let caller = crate::session::peer(&request).map(|c| c.ip());
     let host = request.headers().get(HOST).map(|h| h.to_str().ok());

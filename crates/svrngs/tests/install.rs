@@ -1,28 +1,5 @@
-//! A computer gets svrngs from the group's link (DESIGN §7; v1-onboarding
-//! (b)): `curl -fsSL <page>install.sh | sh -s -- '<link>'`, the line the
-//! group's page gives, piped from a page host on 127.0.0.1 that serves
-//! `web/install.sh` and, under `get/`, this build's `svrngs` as this
-//! computer's tarball beside its `SHA256SUMS`, as `scripts/build-release.sh`
-//! lays them out. Each run has a `HOME` of its own, and `launchctl` and
-//! `open` are stubs on its `PATH` — the first starting and stopping
-//! `svrngs` as launchd would, the second keeping what it was asked to
-//! open — so nothing of this computer's own login or browser is touched.
-//! svrngs keeps itself running at login and puts its opener in place the
-//! first time the line opens it (login.rs): only svrngs's own binary does,
-//! so the line is run with this build's for that claim
-//! ([`the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place`]),
-//! and where svrngs is the test binary or a stand-in, which keep nothing,
-//! an entry is one the test wrote ([`kept_at_login`]).
-//! Sam's computer is reached through a relay on 127.0.0.1 that the link
-//! names. Refused: a tarball that does not match its sum, by name, and a
-//! platform svrngs is not built for; run twice, it joins once. With
-//! `--relay` (relay-verb (c)) it keeps `svrngs relay` running beside
-//! svrngs on macOS, and on Linux prints the system unit, installing none;
-//! a relay's agent is recorded by the stub, never run, since it would take
-//! this computer's ports 80 and 443. Run where `$SHELL` names zsh or bash,
-//! it puts `~/.local/bin` on that shell's PATH, once. Where the claim is
-//! install.sh's own, the line runs with no listener: a `curl` stub answers
-//! the page's files, and svrngs is a stand-in that starts no node ([`line`]).
+//! A computer gets svrngs from the group's link via `curl ... install.sh | sh` from a 127.0.0.1 page host, with stubbed
+//! `launchctl`/`open` (DESIGN §7).
 // install.sh is a Unix shell installer; Windows has its own (issue #6, step 3).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
@@ -57,11 +34,8 @@ fn tarball() -> String {
     format!("svrngs-{os}-{}.tar.gz", std::env::consts::ARCH)
 }
 
-// Rehearsals can hold the downloaded payload to the same immutable product
-// artifact as their browser world, instead of Cargo's shared profile pathname.
-// Otherwise svrngs is as_main.rs's, this binary meeting at a relay on
-// 127.0.0.1, so nothing install.sh starts reaches n0: a program named
-// `svrngs`, made once for the binary, which the tarball carries.
+// A rehearsal may pin the payload to its browser world's artifact; else svrngs is as_main.rs's, meeting at a 127.0.0.1
+// relay, so nothing reaches n0.
 fn binary() -> PathBuf {
     static MADE: std::sync::OnceLock<(tempfile::TempDir, PathBuf)> = std::sync::OnceLock::new();
     std::env::var_os("SCENES_BINARY")
@@ -178,9 +152,8 @@ fn site_from(svrngs: impl FnOnce(&Path) -> PathBuf, sums: Option<&str>) -> tempf
         .status()
         .unwrap();
     assert!(made.success());
-    // Summed as install.sh sums (web/install.sh:92): sha256sum, else
-    // shasum, which a Mac has and a Linux computer may not (Fedora's is
-    // perl-Digest-SHA's). Both write `<sum>  <file>`.
+    // Summed as install.sh sums (web/install.sh:92): sha256sum, else shasum, which a Mac has and Linux may not; both
+    // write `<sum> <file>`.
     let tarballs = [tarball(), "install.sh".into()];
     let summed = std::process::Command::new("sha256sum")
         .args(&tarballs)
@@ -204,12 +177,8 @@ fn site_from(svrngs: impl FnOnce(&Path) -> PathBuf, sums: Option<&str>) -> tempf
     site
 }
 
-/// The stubs: `launchctl` runs the svrngs an agent of install.sh's shape
-/// names ([`kept_at_login`]) as launchd would, and stops it as launchd does: `bootout` returns at once, and until
-/// the service is gone `print` still finds it and `bootstrap` fails with 5
-/// (5 of 5 on real launchd, 2026-11-06). `open` keeps the address; `uname`, when `uname`
-/// is given, names another platform; and `sh` is dash where this computer
-/// has it, Debian's `/bin/sh`, which holds install.sh to POSIX.
+/// Stubs: `launchctl` as launchd (`bootout` returns at once, `bootstrap` fails 5 until gone), `open` keeps the address,
+/// `uname` fakes, `sh` is dash.
 #[cfg(unix)]
 fn stubs(home: &Path, uname: Option<&str>) -> PathBuf {
     let stubs = home.join("stubs");
@@ -361,12 +330,8 @@ fn holding(home: &Path) -> String {
     String::from_utf8_lossy(&lsof.unwrap().stdout).trim().into()
 }
 
-/// svrngs kept running at login in `home` as install.sh kept it before
-/// svrngs kept itself, and as computers that ran that line still have it:
-/// its LaunchAgent, or for a run on Linux, or one whose `uname` says so, its
-/// systemd unit,
-/// naming the svrngs in `~/.local/bin` over `~/.svrngs`, then started by the
-/// stub as launchd or systemd starts it.
+/// svrngs kept at login in `home` as older install.sh did: a LaunchAgent or systemd unit naming `~/.local/bin/svrngs`
+/// over `~/.svrngs`, started by stub.
 fn kept_at_login(home: &Path, linux: bool) {
     kept_at_login_as(home, linux, &home.join(".local/bin/svrngs"));
 }
@@ -402,10 +367,8 @@ fn kept_at_login_as(home: &Path, linux: bool, run: &Path) {
     );
 }
 
-/// Planted failure: a refused join after the installer has stopped an
-/// existing installation. Both service-manager paths must restart it.
-/// svrngs is the stand-in, which joins nothing, kept at login as the line
-/// kept it before svrngs kept itself ([`kept_at_login`]).
+/// Planted failure: a join refused after the installer stopped an existing installation; both service-manager paths
+/// must restart it.
 #[test]
 fn a_refused_join_restarts_the_existing_installation() {
     let site = stand_in_site(None);
@@ -442,14 +405,8 @@ fn a_refused_join_restarts_the_existing_installation() {
     }
 }
 
-/// A svrngs started by hand, which no launchd or systemd can stop, holds
-/// the data a join needs; older than the join route (2020f28e), it also
-/// cannot join for the line. The line stops it, and svrngs is started in
-/// its place. Here the first line's `svrngs open` started it by hand, the
-/// test binary keeping nothing at login. Watched failing: without the stop
-/// it ran on, unstopped; and, planted, `restart` keeping any program at
-/// login (cli.rs, no `STARTS_AS` in `own`), where the first line wrote an
-/// entry for the test binary and did not open svrngs.
+/// A hand-started svrngs, which no service manager can stop and older than the join route (2020f28e), is stopped by the
+/// line and replaced.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_svrngs_started_by_hand_is_stopped_by_the_line() {
     let site = site(None);
@@ -484,10 +441,8 @@ async fn a_svrngs_started_by_hand_is_stopped_by_the_line() {
 async fn native_arrival_retries_one_identity_and_opens_the_exact_group() {
     let site = site(None);
     let port = host(site.path().to_path_buf()).await;
-    // A Sam of its own key: with the_line_run_twice_…'s, also 1, both
-    // answered a relay their joiners shared, which handed one's ask to the
-    // other, refused NoInvite (2 of 12 runs once both met at one relay on
-    // 127.0.0.1, as_main.rs; the issuer's traces, redeem.rs `serve_ask`).
+    // A Sam of its own key: sharing a relay with another test's joiners, one's ask was handed to the other and refused
+    // NoInvite (2 of 12 runs).
     let (_relay, _, _dir, sam) = common::sams_computer(3).await;
     let page = Origin::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
     let (seed, printed) = made::new_group(
@@ -613,11 +568,8 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
     );
     assert!(said.contains(&address), "not said: {address}\n{said}");
 
-    // The first line started svrngs by hand. Stop it, and keep the
-    // installed one at login under a path that is gone, as a computer that
-    // ran the line from a checkout has it: the second line stops that
-    // entry, joins, and must write the entry again to the program it just
-    // put here, or `svrngs open` kicks the gone build and launchd says 78.
+    // Keep the installed svrngs at login under a gone path: the second line must rewrite the entry to the program it
+    // put here, or launchd says 78.
     let _ = std::process::Command::new("kill")
         .arg(holding(home.path()))
         .status();
@@ -655,9 +607,8 @@ async fn the_line_run_twice_installs_opens_home_and_joins_once() {
             String::from_utf8_lossy(&again.stderr)
         );
         let shown = shown.replace(&home.path().display().to_string(), "~");
-        // Not what the line says to a person: the stand-ins' test harness
-        // ("running 1 test") and the archive this test hands it in place
-        // of the page's download ("Using svrngs from ...").
+        // Not the line's words: the stand-ins' test harness ("running 1 test") and the archive this test hands in
+        // ("Using svrngs from ...").
         let shown: String = (shown.lines())
             .filter(|l| *l != "running 1 test" && !l.starts_with("Using svrngs from "))
             .map(|l| format!("{l}\n"))
@@ -701,17 +652,8 @@ fn as_linux(site: &Path) {
     std::fs::write(get.join("SHA256SUMS"), sums.stdout).unwrap();
 }
 
-/// **A founder's one line** (start-group (d)): someone with no link yet
-/// pastes the line the group's page gives with no link, the page's address
-/// in the link's place, `curl -fsSL <page>install.sh | sh -s -- '<page>'`.
-/// It installs svrngs, joins nothing, starts it — `svrngs open` does, by
-/// hand here, where svrngs is the test binary, which keeps nothing at
-/// login — keeps the page svrngs came from in the data dir, where a group
-/// made on the home page keeps it, and names and opens the home page,
-/// where "Make a group" is, with a session
-/// ([`the_line_opens_the_home_page_with_a_session`]). Planted, watched
-/// failing: install.sh as a136f60 left it, joining the page's address as a
-/// link and refusing.
+/// A founder's line, the page in the link's place, installs and starts svrngs, joins nothing, keeps the page, opens
+/// home. Plant: a136f60's install.sh.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_founder_s_line_installs_starts_svrngs_and_opens_the_home_page() {
     let site = site(None);
@@ -762,9 +704,8 @@ async fn a_founder_s_line_installs_starts_svrngs_and_opens_the_home_page() {
     }
 }
 
-/// What svrngs answers the open `url` redeemed as a browser's bootstrap
-/// redeems it, by a POST from its own origin (home/session.js): its status,
-/// and whether it gave the origin its key (session.rs `redeem`).
+/// svrngs's answer to the open `url` redeemed as a browser does, by POST from its own origin (home/session.js): status,
+/// and whether it gave the key.
 async fn redeemed(url: &str) -> (u16, bool) {
     let (host, path) = url
         .strip_prefix("http://")
@@ -783,11 +724,8 @@ async fn redeemed(url: &str) -> (u16, bool) {
     (reply[9..12].parse().unwrap(), set)
 }
 
-/// **install.sh opens the home page with a session** (give-session): what
-/// it opened is an open's address, whose code, redeemed, sets the home
-/// page's session once. Run with the stubs on `PATH`, so no browser of this
-/// computer's is opened. Red before `svrngs open`: the home page opened at
-/// its bare address, which a browser with no session is refused.
+/// install.sh opens the home page with a session (give-session): the open's code, redeemed, sets the session once. Red:
+/// the bare address is refused.
 async fn the_line_opens_the_home_page_with_a_session(home: &Path, address: &str) {
     let opened = std::fs::read_to_string(home.join("stubs/opened")).unwrap();
     let first = opened.lines().next().unwrap_or_default();
@@ -803,13 +741,8 @@ async fn the_line_opens_the_home_page_with_a_session(home: &Path, address: &str)
     assert_ne!(redeemed(first).await.0, 200, "a replayed open is refused");
 }
 
-/// The founder has the group's folder from `new` (bash-first-minute (d);
-/// Demo C's dry run, finding 7): `svrngs new trip`, this build's, in a
-/// `HOME` of its own, says where the folder is and makes it at
-/// `~/svrngs/trip`, where `join` puts everyone's; and `/v1/groups` — what
-/// the home page says it from — names the place, so a photo put there is
-/// shared with no `share --folder`. Watched failing: `new` before it
-/// placed the folder.
+/// `svrngs new trip` makes and names the group's folder at `~/svrngs/trip`, as join does, and `/v1/groups` names it
+/// (bash-first-minute (d)).
 #[tokio::test(flavor = "multi_thread")]
 async fn new_places_the_groups_folder() {
     use tokio::io::AsyncBufReadExt;
@@ -860,14 +793,8 @@ async fn new_places_the_groups_folder() {
     new.kill().await.unwrap();
 }
 
-/// Joining puts the group's folder at `~/svrngs/<group>` (v1-onboarding
-/// (d)), kept the same as everyone's: `svrngs join --no-run`, this build's,
-/// in a `HOME` of its own, says where and makes it; svrngs then run there
-/// as login runs it keeps it, and `/v1/groups` — what the home page says
-/// it from — names the place. A file of Sam's reaching it is measured in
-/// the onboarding run (demo/runs/onboarding/): a member is dialled by key
-/// through n0's lookup, which no test here reaches. Watched failing: join
-/// before it placed the folder.
+/// `svrngs join --no-run` puts the group's folder at `~/svrngs/<group>` and `/v1/groups` names it; file arrival is
+/// measured in demo/runs/onboarding/.
 #[tokio::test(flavor = "multi_thread")]
 async fn joining_places_the_groups_folder() {
     let (_relay, _, _dir, sam) = common::sams_computer(2).await;
@@ -933,11 +860,8 @@ async fn joining_places_the_groups_folder() {
     sam.endpoint().close().await;
 }
 
-// install.sh's own claims, over the page's files with no listener: it
-// fetches only by `curl -fsSL <url> [-o <file>]` (web/install.sh:90, 98),
-// so a `curl` stub answers from the site as the page host would; and where
-// the claim is install.sh's, svrngs is a stand-in that runs no node. A
-// child process alone: no socket, relay or QUIC (docs/CHECKS.md, X).
+// install.sh's own claims with no listener: it fetches only by `curl -fsSL` (web/install.sh:90, 98), so a stub answers;
+// svrngs is a no-node stand-in.
 
 /// The page these lines name. Never resolved: the `curl` stub answers it.
 const PAGE: &str = "http://127.0.0.1:4000/";
@@ -956,10 +880,8 @@ fn publisher_key(stubs: &Path, accepted: bool) {
         "0000000000000000000000000000000000000000"
     };
     executable(&stubs.join("gpg"), &format!("#!/bin/sh\ncase \" $* \" in *' --verify '*) echo '[GNUPG:] VALIDSIG {fingerprint}' ;; esac\n"));
-    // The checker install.sh takes first where a system has it, standing
-    // in as gpg's does: it accepts the manifest, or refuses it as
-    // ssh-keygen refuses one its key did not sign.
-    // Asked what it can do, it says it verifies, as OpenSSH from 8.1 does.
+    // A stand-in for the checker install.sh takes first: accepts the manifest or refuses it as ssh-keygen does; says it
+    // verifies, as OpenSSH 8.1+ does.
     let verdict = if accepted { 0 } else { 255 };
     executable(
         &stubs.join("ssh-keygen"),
@@ -967,15 +889,11 @@ fn publisher_key(stubs: &Path, accepted: bool) {
     );
 }
 
-/// An `ssh-keygen` from before OpenSSH 8.1, which has no `-Y`: whatever it
-/// is asked, `-Y verify` and what it can do among it, it says its usage,
-/// with no such line, and fails.
+/// An `ssh-keygen` from before OpenSSH 8.1, with no `-Y`: whatever it is asked, it prints usage and fails.
 const OLD_SSH_KEYGEN: &str = "#!/bin/sh\necho 'usage: ssh-keygen [-q] [-b bits] [-t dsa | ecdsa | ed25519 | rsa] [-f output_keyfile]' >&2\nexit 1\n";
 
-/// svrngs's stand-in: install.sh places, keeps and opens it. Run with
-/// nothing, as launchd and systemd run it, it waits to be stopped; `open`
-/// writes the api file svrngs writes at its start and says what svrngs
-/// says; anything else is refused.
+/// svrngs's stand-in: run bare it waits to be stopped; `open` writes svrngs's api file and says what svrngs says;
+/// anything else is refused.
 const STAND_IN: &str = r#"#!/bin/sh
 case "${1:-}" in
   "") exec sleep 600 ;;
@@ -989,11 +907,8 @@ fn stand_in_site(sums: Option<&str>) -> tempfile::TempDir {
     site_of(Some(STAND_IN), sums)
 }
 
-/// The page's line, as a person pastes it, run in `home` with the stubs
-/// and a `curl` that answers [`PAGE`]'s urls from `site`: the file at the
-/// url's path, to `-o` or said, each url kept in `stubs/fetched`; 22, as
-/// `-f` fails on a 404, for a file the site has not, and 6, a host not
-/// found, for any other host.
+/// The line run in `home` with stubs and a `curl` serving [`PAGE`] from `site`, logged to `stubs/fetched`: 22 for a
+/// missing file, 6 for other hosts.
 fn line(
     site: &Path,
     link: &str,
@@ -1005,9 +920,8 @@ fn line(
     line_on(site, link, more, home, (uname, shell), None)
 }
 
-/// [`line`], with `tools` where its `PATH` looks after the stubs, in place
-/// of this computer's own folders, and then no checker's stand-in added:
-/// what checks the release is what `tools` holds ([`stock`]).
+/// [`line`] with `tools` after the stubs on `PATH` in place of this computer's folders, and no checker stand-in:
+/// `tools` ([`stock`]) checks the release.
 #[cfg(unix)]
 fn line_on(
     site: &Path,
@@ -1117,11 +1031,8 @@ fn install_sh_refuses_a_platform_svrngs_is_not_built_for_before_any_fetch() {
     assert_eq!(fetched, format!("{PAGE}install.sh\n"));
 }
 
-/// **A refused open is said at once, not waited out**: where `svrngs open`
-/// refuses (exit 1; here a stand-in for any refusal of svrngs's own), the
-/// line stops with svrngs's own words, never retrying for
-/// 30 s and then calling it a start that did not come. Watched failing on
-/// install.sh before: "svrngs did not start within 30 seconds" after 30 tries.
+/// A refused `svrngs open` is said at once in svrngs's own words, never retried for 30 s and called a start that did
+/// not come.
 #[test]
 fn install_sh_says_a_refused_open_in_svrngs_s_words() {
     let opens = "open) printf 'http://127.0.0.1:4000' >\"$SVRNGS_DIR/api\" && echo \"Your home page is open in your browser.\" ;;";
@@ -1193,10 +1104,8 @@ fn default_install_takes_the_installer_and_archive_from_the_publisher_manifest()
     }
 }
 
-/// What each target system ships, and nothing a person installs: every
-/// program in this computer's own folders but those named `without`, by a
-/// link in `dir`, for a `PATH` of the stubs and this alone. So a test says
-/// which checker a newcomer's computer has, whatever this one has.
+/// What a target system ships: links in `dir` to this computer's programs but `without`, so a test says which checker a
+/// newcomer's computer has.
 #[cfg(unix)]
 fn stock(dir: &Path, without: &[&str]) {
     for folder in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] {
@@ -1233,17 +1142,8 @@ fn pinned(installer: &str) -> &str {
     line.split('\'').nth(1).unwrap()
 }
 
-/// **The line installs with what the system ships, and no GnuPG** (the
-/// operator, 2026-11-29: a Mac ships no `gpg`, so a newcomer there could
-/// not use the pasted line). With every stock tool on `PATH` and no `gpg`
-/// anywhere on it, the line checks the manifest with the system's own
-/// `ssh-keygen`, against the key install.sh pins, here a key of the
-/// test's own in the pinned line's place, and installs; it fetches no
-/// OpenPGP file. A manifest the key did not sign, a release with no
-/// `SHA256SUMS.sshsig`, and the true release key's pin against the test
-/// key's signature are each refused, with nothing installed. Watched
-/// failing on install.sh as v1.14.0 has it, which pins no key for
-/// ssh-keygen and refuses a computer with no GnuPG.
+/// The line installs with stock tools and no GnuPG, checking with the system's `ssh-keygen` against install.sh's pinned
+/// key (operator, 2026-11-29).
 #[test]
 fn the_line_checks_a_release_with_the_system_s_ssh_keygen_and_no_gpg() {
     let can_sign = std::process::Command::new("ssh-keygen").arg("-?").output();
@@ -1325,13 +1225,8 @@ fn the_line_checks_a_release_with_the_system_s_ssh_keygen_and_no_gpg() {
     }
 }
 
-/// **The line installs with GnuPG where a system has no `ssh-keygen`, and
-/// says the line to type where it has neither.** With every stock tool but
-/// `ssh-keygen` on `PATH` and `gpg` there, the manifest is checked by `gpg`
-/// against the release key's file, as before, and no SSH signature is
-/// fetched; with neither, nothing is fetched or installed, and the refusal
-/// says what stopped and what to install. Watched failing: install.sh
-/// asking `ssh-keygen` whether or not the system has it.
+/// With no `ssh-keygen` the line checks with `gpg`; with neither it fetches and installs nothing and says what to
+/// install.
 #[test]
 fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neither() {
     let site = stand_in_site(None);
@@ -1370,14 +1265,8 @@ fn the_line_checks_with_gpg_where_there_is_no_ssh_keygen_and_refuses_with_neithe
 /// What the line says where nothing on the computer can check a release.
 const NEITHER: &str = "svrngs checks a release before it installs it, with ssh-keygen from OpenSSH 8.1 or later, or with gpg, and this computer has neither. Install or update OpenSSH, then run this line again: on Debian or Ubuntu, sudo apt install openssh-client";
 
-/// **An `ssh-keygen` too old to verify is passed over for GnuPG, never
-/// taken for a bad signature.** Where the system's `ssh-keygen` is from
-/// before OpenSSH 8.1 and has no `-Y verify`, the line asks it what it can
-/// do, then checks a true release with `gpg` and installs, fetching no SSH
-/// signature; with no `gpg` either, it refuses as a computer with neither,
-/// with what to install, and fetches and installs nothing. Watched
-/// failing: install.sh taking any `ssh-keygen` on `PATH`, so a true release
-/// was refused as "not signed by the svrngs release key".
+/// An `ssh-keygen` too old to verify (pre-OpenSSH 8.1) is passed over for `gpg`, never read as a bad signature; with no
+/// `gpg` either, it refuses.
 #[test]
 fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
     let site = stand_in_site(None);
@@ -1413,16 +1302,8 @@ fn the_line_checks_with_gpg_where_ssh_keygen_is_too_old_to_verify() {
     }
 }
 
-/// **A release someone checked is installed as given, and the page only
-/// joins** (svrn-docs MARKETPLACE_REVIEW_SVRNGS.md §1): the page serves
-/// another svrngs, with sums that match it, as a page someone else runs
-/// could. With `--archive`, beside `--give` as an old Give page's line
-/// has it, svrngs installed is the given file's byte for byte, no file
-/// under the page's `get/` is fetched, the release kept is the given
-/// file's sum, and the page is still kept; `--archive` stands before the
-/// link as after it. Without them, the page's and its sum, as before.
-/// Watched failing on install.sh before `--archive`: the flag taken for
-/// join's, and the page's svrngs installed.
+/// With `--archive`, the given svrngs is installed byte for byte and the page only joins; nothing under `get/` fetched
+/// (MARKETPLACE_REVIEW_SVRNGS.md §1).
 #[test]
 fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
     let site = site_of(Some(&format!("{STAND_IN}# the page's\n")), None);
@@ -1485,11 +1366,8 @@ fn install_sh_installs_the_archive_it_is_given_and_never_the_page_s() {
     );
 }
 
-/// An archive the line cannot use is refused before anything is installed
-/// or fetched from the page's `get/`, saying what to give instead: a file
-/// that is not there, `--archive` with no file, a file holding no svrngs,
-/// and `--give-archive`, whose program svrngs took in. Watched failing on
-/// install.sh before `--archive`.
+/// An archive the line can't use (missing, no file given, no svrngs in it, `--give-archive`) is refused before anything
+/// is fetched or installed.
 #[test]
 fn install_sh_refuses_an_archive_it_cannot_use_and_installs_nothing() {
     let site = stand_in_site(None);
@@ -1614,10 +1492,8 @@ fn install_sh_prints_a_relay_s_system_unit_on_linux_and_installs_none() {
     );
 }
 
-/// **svrngs on the login shell's PATH** (the room's report, 3): install.sh's
-/// profile step, for zsh `~/.zshrc`, for bash `~/.bashrc` on Linux and
-/// `~/.bash_profile` on macOS: one PATH line, said once, then said to be
-/// there; what the profile held, kept.
+/// install.sh puts svrngs on the login shell's PATH once: `~/.zshrc`; `~/.bashrc` on Linux, `~/.bash_profile` on macOS;
+/// what was there kept.
 #[test]
 fn install_sh_puts_svrngs_on_the_login_shell_s_path_once() {
     let site = stand_in_site(None);
@@ -1674,12 +1550,8 @@ fn install_sh_puts_svrngs_on_the_login_shell_s_path_once() {
 /// What the line says to `--give`, the line an old Give page gives.
 const LEND_FROM_HERE: &str = "Give is part of svrngs now. To keep apps your groups give you, switch on Lend from this computer on your home page.";
 
-/// **An old Give page's line** (`--give`): svrngs keeps Give's apps
-/// itself, so the line installs svrngs as it does without `--give`, fetches
-/// and keeps no other program, and says where on the home page lending is
-/// switched on. Planted, watched failing: install.sh with its Give
-/// download back, `verified "give-$os-$arch.tar.gz"`, failed at "Could
-/// not download give-darwin-aarch64.tar.gz. Nothing was installed."
+/// An old Give page's line (`--give`) installs svrngs alone, since svrngs keeps Give's apps, and says where lending is
+/// switched on. Plant: Give download.
 #[test]
 fn install_sh_given_give_installs_svrngs_alone_and_says_where_lending_is() {
     let site = stand_in_site(None);
@@ -1711,16 +1583,8 @@ fn install_sh_given_give_installs_svrngs_alone_and_says_where_lending_is() {
     }
 }
 
-/// **`--uninstall`** where the link goes takes away what the line put
-/// here — what runs at login, svrngs and, as an earlier release's line
-/// left it, Give's program, the opener — and
-/// keeps the data dir and the profile's PATH line, each said, fetching
-/// nothing past install.sh itself; anything after it is refused before
-/// anything is taken, `--archive` included though it is taken out of the
-/// arguments before the link is read, and run again it finds nothing left
-/// to take.
-/// Planted, watched failing: install.sh as 94413a92 left it, which refuses
-/// `--uninstall` as a link that names no page.
+/// `--uninstall` removes what the line put here and keeps the data dir and PATH line, each said; trailing arguments are
+/// refused first. Plant: 94413a92.
 #[test]
 fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
     let site = stand_in_site(None);
@@ -1754,9 +1618,8 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
             ],
             Some(_) => vec![agents.join("svrngs.service"), agents.join("give.service")],
         };
-        // svrngs-keeper and Give's program and its agent, which the line no
-        // longer puts here, as an install by an earlier release left them:
-        // --uninstall still takes them away.
+        // svrngs-keeper and Give's program and agent, which only an earlier release's line put here: --uninstall still
+        // removes them.
         let old_keeper = bin.join("svrngs-keeper");
         assert!(
             !old_keeper.exists(),
@@ -1867,21 +1730,18 @@ fn install_sh_uninstalls_what_it_put_here_and_keeps_the_data() {
     }
 }
 
-/// This build's svrngs, the program a person gets: only it keeps itself
-/// running at login (cli.rs `restart`), the test binary and a stand-in
-/// keeping nothing.
+/// This build's svrngs, as a person gets it: only it keeps itself running at login (cli.rs `restart`); the test binary
+/// and stand-ins keep nothing.
 const BUILT: &str = env!("CARGO_BIN_EXE_svrngs");
 
-/// A key in `home`'s data dir that svrngs cannot read, so this build's
-/// svrngs, wherever a test or a stub starts it, stops before it meets
-/// anyone: it would meet at svrngs's own relay, off this computer.
+/// An unreadable key in `home`'s data dir, so this build's svrngs stops before meeting anyone: it would meet at
+/// svrngs's own relay, off this computer.
 fn starts_no_node(home: &Path) {
     std::fs::create_dir_all(home.join(".svrngs/identity")).unwrap();
 }
 
-/// What keeps svrngs running at login in `home`, as svrngs wrote it: the
-/// program it runs, the data dir it runs it over and its `PATH`, from its
-/// LaunchAgent or its systemd unit; and what the opener there runs.
+/// What keeps svrngs at login in `home`, from its LaunchAgent or systemd unit: the program, data dir and `PATH`; and
+/// what the opener runs.
 fn kept_as(home: &Path) -> ([String; 3], String) {
     #[cfg(target_os = "macos")]
     let (kept, opener) = {
@@ -1928,13 +1788,8 @@ fn kept_as(home: &Path) -> ([String; 3], String) {
 #[cfg(target_os = "macos")]
 const WHILE_THERE: &str = r#"[ -x "$0" ] || exit 0; exec "$0""#;
 
-/// What the opener in `home` is, for `program` over `dir`: on macOS the
-/// line that names them and the entry, then src/opener.sh, which opens
-/// the home page while the program is there; on Linux the menu's entry as
-/// install.sh wrote it, and the program by `TryExec` too, so a menu shows
-/// svrngs only while the program is there (the Desktop Entry
-/// Specification's key). Planted, watched failing on Linux: `keep` writing
-/// no `TryExec`.
+/// The opener in `home` for `program` over `dir`: macOS entry and src/opener.sh; Linux's menu entry with `TryExec`, so
+/// it shows only while installed.
 fn opens(program: &Path, dir: &Path, home: &Path) -> String {
     let (program, dir) = (program.display(), dir.display());
     let entry = svrngs::login::file(home);
@@ -1966,17 +1821,8 @@ const LOADED: &str = match cfg!(target_os = "macos") {
     false => "systemctl --user enable --now svrngs.service",
 };
 
-/// **The line's svrngs keeps itself running at login, and puts its opener
-/// in place** (docs/DISTRIBUTION_SCOPE.md, "The prerequisite"): install.sh
-/// writes no entry and no opener for svrngs. It keeps what it installed in
-/// the data dir and opens svrngs, and this build's svrngs, so installed and
-/// with nothing keeping it, writes its LaunchAgent or systemd unit — the
-/// program install.sh placed, its data dir, a PATH from the program's
-/// folder — and the opener that runs its `open`, each as install.sh wrote
-/// it, and asks launchd or systemd to load the entry. Nothing starts here
-/// ([`starts_no_node`]), so the line ends in svrngs's words for that.
-/// Planted, watched failing: `Installed::of` reading no record (login.rs),
-/// which wrote nothing and started svrngs by hand.
+/// The line's svrngs keeps itself at login and puts its opener in place; install.sh writes neither
+/// (docs/DISTRIBUTION_SCOPE.md). Plant: `Installed::of`.
 #[test]
 fn the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place() {
     let site = site_from(|_| BUILT.into(), None);
@@ -2007,12 +1853,8 @@ fn the_line_s_svrngs_keeps_itself_at_login_and_puts_its_opener_in_place() {
     assert_eq!(asked.matches(LOADED).count(), 1, "{asked}");
 }
 
-/// This build's svrngs as a package manager installs it under `prefix`:
-/// the program in a folder of its version's own, `bin/svrngs` a link to it
-/// that the manager moves to each new version, and with `marker` the
-/// package's marker beside the program, linked under `lib` as Homebrew
-/// links it (svrngs-node update.rs `UPDATED_BY`). The link, as a person's
-/// PATH finds it.
+/// This build's svrngs as a package manager installs it under `prefix`, `bin/svrngs` linking a versioned folder, with
+/// Homebrew's marker if `marker`.
 fn packaged(prefix: &Path, marker: bool) -> PathBuf {
     let version = prefix.join("Cellar/svrngs/1.15.0");
     for dir in [
@@ -2035,13 +1877,8 @@ fn packaged(prefix: &Path, marker: bool) -> PathBuf {
     prefix.join("bin/svrngs")
 }
 
-/// `svrngs open --print` in `home`, as a person runs a svrngs on their PATH
-/// for the first time: its `PATH` the stubs, then the program's folder,
-/// then the system's own, as [`line`]'s is, for what the stubs run;
-/// nothing else of this computer's in its environment, and no node started
-/// ([`starts_no_node`]), so `open` says it is starting svrngs and then,
-/// at once, that it `stopped`, how, and the end of its log. What it said,
-/// and what it asked of launchd or systemd.
+/// `svrngs open --print` in `home` as a first run off PATH, stubs first and no node started: what it said and what it
+/// asked of launchd or systemd.
 fn first_run(svrngs: &Path, home: &Path, stopped: &str) -> (String, String) {
     let stubs = stubs(home, None);
     starts_no_node(home);
@@ -2074,17 +1911,8 @@ fn first_run(svrngs: &Path, home: &Path, stopped: &str) -> (String, String) {
     (String::from_utf8_lossy(&out.stdout).into(), asked)
 }
 
-/// **A package's svrngs keeps itself running at login the first time it
-/// runs** (docs/DISTRIBUTION_SCOPE.md, "The flow from any package"): no
-/// installer ran, only a package's files are here, and `svrngs open` writes
-/// its LaunchAgent or systemd unit, naming the program by the PATH's link
-/// to it, never the version's own file, which the next version removes;
-/// over `~/.svrngs`, with a PATH from the link's folder; puts the opener in
-/// place; asks launchd or systemd to load the entry; and says so. Run
-/// again, it reads the entry it wrote as its own: it asks what keeps svrngs
-/// to start it, and writes and says nothing more. Planted, watched
-/// failing: `keep` naming the data dir by `SVRNGS_DATA` (login.rs), an
-/// entry with no `SVRNGS_DIR` for svrngs to read back.
+/// A package's svrngs keeps itself at login on first run, naming the program by its PATH link, never the versioned
+/// file; run again it only starts it.
 #[test]
 fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -2123,19 +1951,8 @@ fn a_package_s_svrngs_keeps_itself_at_login_the_first_time_it_runs() {
     assert_eq!(std::fs::read(&entry).unwrap(), wrote, "written once");
 }
 
-/// **A LaunchAgent svrngs wrote runs its program only while it is there,
-/// and the opener, its program gone, removes what svrngs left only when
-/// the person says so** (login.rs `WHILE_THERE`, src/opener.sh): a package
-/// manager that removes svrngs takes nothing from the person's home. The
-/// agent's own line, run as launchd runs it, becomes the program while it
-/// is there; with it gone it exits 0, which launchd, told to start svrngs
-/// again only after another exit, does not try again. The opener then
-/// says svrngs is not on this Mac and asks; answered "Leave it", or with
-/// the dialog closed, it removes nothing; answered "Remove", it asks
-/// launchd to let the agent go and removes the agent and itself. Its
-/// `osascript` and `launchctl` are stubs. Planted, watched failing: the
-/// line as `[ -x "$0" ] && exec "$0"`, which exits 1 with the program gone,
-/// where launchd tries forever; the opener removing on any answer.
+/// A LaunchAgent runs svrngs only while it is there (exit 0 when gone, so launchd stops); the opener removes leftovers
+/// only on "Remove" (login.rs).
 #[cfg(target_os = "macos")]
 #[test]
 fn with_its_program_gone_the_agent_stops_and_the_opener_offers_to_remove_what_is_left() {
@@ -2199,12 +2016,8 @@ fn uid() -> String {
     String::from_utf8_lossy(&id.stdout).trim().to_string()
 }
 
-/// **A svrngs nothing installed keeps nothing at login**: this build's,
-/// with no package's marker beside it and no record of the pasted line in
-/// its data dir, as a build someone runs by hand is, writes no entry and no
-/// opener, asks launchd and systemd to load nothing, and starts svrngs
-/// itself as before, which its log shows. Planted, watched failing:
-/// `step` writing for a svrngs not installed (login.rs).
+/// A svrngs nothing installed (no package marker, no line record) writes no login entry or opener and starts itself.
+/// Plant: `step` (login.rs).
 #[test]
 fn a_svrngs_nothing_installed_keeps_nothing_at_login() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -2220,12 +2033,8 @@ fn a_svrngs_nothing_installed_keeps_nothing_at_login() {
     assert!(log.is_ok_and(|log| !log.is_empty()), "started by hand");
 }
 
-/// **An entry that runs svrngs over another data dir is never written
-/// over**: a package's svrngs run over `~/.svrngs` where what keeps svrngs
-/// at login runs it over another folder leaves that entry byte for byte,
-/// asks launchd and systemd nothing of it, puts no opener in place, and
-/// starts svrngs itself. Planted, watched failing: `step` writing over
-/// `Entry::Elsewhere` (login.rs), which rewrote the entry for `~/.svrngs`.
+/// A login entry running svrngs over another data dir is never written over, nor loaded; svrngs starts itself. Plant:
+/// `step` over `Entry::Elsewhere`.
 #[test]
 fn an_entry_for_another_data_dir_is_left_as_it_is() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -2250,17 +2059,8 @@ fn an_entry_for_another_data_dir_is_left_as_it_is() {
     }
 }
 
-/// **An entry whose program is gone is written again for the svrngs that
-/// runs, and never asked to start** (login.rs `Entry::Gone`): what was left
-/// on a Mac on 2026-12-05, an entry over `~/.svrngs` in the older form
-/// naming a development build since deleted, which launchd holds and never
-/// starts, so a `kickstart` of it never returns (the stub's `spawn-failed`,
-/// as launchd did). A package's `svrngs open` lets the entry go, writes it
-/// for itself as the PATH names it, loads it, and says so in one line; on
-/// Linux it has systemd read the unit again first. Planted, watched
-/// failing: `entry` reading no program (login.rs), so the gone entry was
-/// Here and `open` asked launchd its kickstart, waited to the ceiling and
-/// was refused.
+/// An entry whose program is gone is rewritten for this svrngs, never kickstarted: launchd never starts it, so a
+/// kickstart hangs (`Entry::Gone`).
 #[test]
 fn an_entry_whose_program_is_gone_is_written_again_for_this_svrngs() {
     let (prefix, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -2297,14 +2097,8 @@ fn an_entry_whose_program_is_gone_is_written_again_for_this_svrngs() {
     assert_eq!(said, words);
 }
 
-/// **An entry in the older form whose program is there is written again in
-/// today's form for that program** (login.rs `Entry::Older`): an entry
-/// svrngs before 1.16 or the line wrote, naming another program than the
-/// one that runs, as a developer pointing it at their own build has it, is
-/// let go by a package's `svrngs open`, written again with the `/bin/sh -c`
-/// line that runs it only while it is there, still naming that program, and
-/// loaded, as a gone one is. Planted, watched failing: `step` giving `Load`
-/// for `Entry::Older`, which left the older form in place.
+/// An older-form entry whose program exists is rewritten in today's `/bin/sh -c` form, still naming that program
+/// (`Entry::Older`). Plant: `Load`.
 #[cfg(target_os = "macos")]
 #[test]
 fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
@@ -2332,11 +2126,8 @@ fn an_older_entry_is_put_in_today_s_form_for_the_program_it_runs() {
     assert_eq!(said, format!("svrngs runs now, and whenever you log in ({entry}).\nTo open your home page again, open svrngs from your Applications.\n"));
 }
 
-/// **One name each for what keeps svrngs running at login** (svrngs-node
-/// job.rs `LOGIN_AGENT`, `LOGIN_UNIT`): install.sh spells both in shell,
-/// and the Arch package ships its unit by the second, so `svrngs restart`
-/// asks the one each wrote. Planted, watched failing: `LOGIN_UNIT` as
-/// "svrngs-door.service", which neither spells.
+/// One name each for what keeps svrngs at login (job.rs `LOGIN_AGENT`, `LOGIN_UNIT`), spelled alike by install.sh and
+/// the Arch package.
 #[test]
 fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
     let repo = harness::repo();
@@ -2354,14 +2145,8 @@ fn install_sh_and_the_arch_package_name_what_keeps_svrngs_as_svrngs_does() {
     );
 }
 
-/// `svrngs restart` asks what keeps svrngs running to restart it (cli.rs
-/// `restart`), and where nothing does, and no svrngs runs, starts this one
-/// itself, apart from its terminal, and says once it answers as this build
-/// that it runs; where what it restarted never answers, where to read why.
-/// This build's svrngs, asked where the stand-in is kept at login
-/// ([`kept_at_login`]), which starts no node, then where nothing is. Planted, watched
-/// failing: 0ba18ef9 refused the second, "svrngs is not kept running at
-/// login here, so nothing can restart it: stop it where it runs (Ctrl-C)".
+/// `svrngs restart` asks the service manager to restart svrngs; where none keeps it and none runs, it starts this one
+/// itself. Plant: 0ba18ef9.
 #[test]
 fn restart_asks_launchd_or_systemd_and_starts_svrngs_where_neither_keeps_it() {
     let site = stand_in_site(None);

@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Joining from a phone (DESIGN §3, "Joining"; §6, "A link admits each
-//! person once"): what the page signs and believes, by svrngs-core's
-//! bodies, the ones `svrngs join` uses (call 5). The page dials the link's
-//! issuer on the redeem protocol ([`crate::connect_to_join`]), posts
-//! [`ask`]'s body to `/ask`, believes the answer by [`believe`], and posts
-//! [`redemption`]'s body to `/redeem`, naming itself a browser (call 2).
-//! The HTTP is the page's, over `http.rs`, as every request it makes.
-//!
-//! Every function here is pure: the key and the link in, JSON out. Each
-//! refusal is the error, in a person's words, and traced as the dial's
-//! layers are.
+//! Joining from a phone (DESIGN §3, "Joining"; §6): what the page signs and believes, by svrngs-core's join bodies;
+//! pure, refusals in a person's words.
 
 use svrngs_core::joining::{AskRequest, Asked, RedeemRequest};
 use svrngs_core::link::Token;
@@ -54,10 +45,8 @@ pub fn consent(key: Vec<u8>, token: String) -> Result<String, JsError> {
     Ok(sign_message(&guest, &visit_consent_message(&host, &actor_of(&guest))))
 }
 
-/// A group the issuer answered, believed: its id and its name, a device
-/// link's person, whom the phone joins as (bash-devices), who made it, so
-/// two of one name are told apart (v1ui-door (d)), and, for one an older
-/// svrngs made, the words that say nobody joins it now.
+/// A group the issuer answered, believed: id, name, a device link's person, its maker to tell same names apart
+/// (v1ui-door (d)), old-svrngs no-join words.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Group {
     #[wasm_bindgen(readonly)]
@@ -94,10 +83,8 @@ pub fn believe(asked: String) -> Result<Group, JsError> {
     })
 }
 
-/// The body of `POST /redeem`: the person's key joins the group `asked`
-/// names as `name`, through the link, held by a browser (DESIGN §3, call
-/// 2). A name that is not one is refused here, with why, before anything
-/// is sent.
+/// The body of `POST /redeem`: the key joins `asked`'s group as `name`, held by a browser (DESIGN §3, call 2); a bad
+/// name is refused here before sending.
 #[wasm_bindgen]
 pub fn redemption(key: Vec<u8>, token: String, asked: String, name: String) -> Result<String, JsError> {
     let joining = person(&key)?;

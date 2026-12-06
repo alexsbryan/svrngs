@@ -1,29 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A person's yes and stop to an app, kept by the lend's door and decided
-//! there (sup-2; svrn-docs `rings/current/SCOPED_USE_MADE_PRODUCTION.md` §4):
-//! the one decision at the resource, on the lender's disk and never in the
-//! record, since a private grant is not broadcast.
-//!
-//! Per person ([`PersonKey`]), per app, one [`Choice`], beside the lend's
-//! declaration ([`crate::lend::choices_path`]), written through one task
-//! ([`Choices`]) and read on each request for a lend that asks. A stop is
-//! kept as a stop, so an app says "you stopped this" rather than asking
-//! again; a yes replaces it. `svrngs unshare` removes them with the lend.
-//!
-//! Only the person says yes: `POST /choices/<lend>` on the members'
-//! protocol as the dialler's person, `{app, said}`. With a pass — a phone's
-//! on the pass holders' protocol, or a computer's own for its page — only
-//! a stop, for the pass's app: that body's type has no yes ([`Stopping`]).
-//! `GET /choices/<lend>` answers the dialler's own. A stop refuses every
-//! request the door receives after it; one it is already carrying, a live
-//! socket included, runs to its end.
-//!
-//! **A yes to an app reaching others' lends as its person** (capability-
-//! open; WHAT_CAN_ACT_AS_YOU §7.1) is kept here too, in the same shape and
-//! through the same task, per person and per app, never per version: on
-//! the computer the person opens it on, beside no lend, since that
-//! computer's door decides the reach ([`crate::surface::reaches`]). Opening
-//! the app from the home page says it ([`own_reaching`]).
+//! A person's yes and stop to an app, kept and decided at the lend's door on the lender's disk, never in the record
+//! (SCOPED_USE_MADE_PRODUCTION.md §4).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -60,21 +37,16 @@ enum Stopping {
 pub struct Choice {
     pub said: Said,
     pub at: i64,
-    /// The lends its open showed and the person left ticked, for a yes to
-    /// reaching (capability-connections §2): it covers these and nothing
-    /// since. Kept as `lends`, so a yes from before this, which named kinds
-    /// as `reads`, parses as naming none and covers nothing. Always written,
-    /// so "Security" tells a computer's yes that names none from a
-    /// phone's, which has no list (question.js `reading`).
+    /// The lends its open showed and the person ticked, for a yes to reaching: covers these, none since; an older yes
+    /// naming `reads` covers none.
     #[serde(rename = "lends", default)]
     pub reads: Vec<Label>,
     /// The lends its open showed and the person unticked: their next open
     /// draws them unticked, and no app is told them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Label>,
-    /// Of those ticked, the lends the person ticked apart for it to send to
-    /// (svrn-docs `rings/current/CONTRACTS.md` §6.6): a yes to reading never
-    /// covers a send, and one from before this names none.
+    /// Of those ticked, the lends ticked apart for it to send to: a yes to reading never covers a send (svrn-docs
+    /// `rings/current/CONTRACTS.md` §6.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<Label>,
 }
@@ -134,10 +106,8 @@ fn read(door: &Door, lend: &Lend) -> Result<Kept, Response> {
     })
 }
 
-/// The door's one check, by the design's §4 table, decided by the
-/// community profile's rules (`lend::choose`): a lend that asks nobody, or
-/// asked by its own pages, is carried; else the app the request names must
-/// have its person's yes. `Ok` to carry it, else svrngs's refusal.
+/// The door's one check (design §4, by `lend::choose`): a lend asking nobody, or asked by its own pages, is carried;
+/// else the app needs its person's yes.
 pub(super) fn check(
     door: &Door,
     lend: &Lend,
@@ -346,9 +316,8 @@ fn reaching_path(door: &Door) -> PathBuf {
     door.data_dir.join("reaching.json")
 }
 
-/// What this computer's person said of `app` reaching others' lends as
-/// them, `None` when nothing; a file that cannot be read is svrngs's
-/// refusal, never no yes.
+/// What this computer's person said of `app` reaching others' lends as them, `None` when nothing; an unreadable file is
+/// a refusal, never no yes.
 pub(crate) fn reaching(door: &Door, app: &Label) -> Result<Option<Choice>, Response> {
     Ok(reachings(door)?.remove(app))
 }
@@ -364,11 +333,8 @@ pub(crate) fn reachings(door: &Door) -> Result<BTreeMap<Label, Choice>, Response
     Ok(kept.remove(&person).unwrap_or_default())
 }
 
-/// This computer's person's `said` of `app` reaching others' lends as
-/// them: the home page's, when they open it there ([`crate::home`]). A yes
-/// says what this open showed, so it replaces the last yes's word on those
-/// lends alone: a lend its line did not show now, its lender not answering or
-/// in a group this row is not, keeps what was said of it.
+/// The home page's `said` of `app` reaching others' lends: replaces the last yes only on lends this open showed; the
+/// rest keep what was said of them.
 pub(crate) async fn own_reaching(door: &Door, app: Label, told: Told) -> Response {
     let (said, mut reads, mut left, mut sends) = told;
     let shown: Vec<Label> = reads.iter().chain(&left).cloned().collect();

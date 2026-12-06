@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A holder's pass and line, read for Eudoxia's community profile, which
-//! decides what the pass lets its holder do by rules (svrn-docs
-//! rings/current/EUDOXIA_JUDGE.md §3, R1); and a group's lines as the
-//! evidence its interpreter reads (R2). svrngs keeps the bytes: signatures,
-//! ids and labels. Group standing is the interpreter's, never a pass's.
+//! A holder's pass and line read for Eudoxia's community profile (EUDOXIA_JUDGE.md §3, R1, R2). svrngs keeps the bytes;
+//! standing is the interpreter's.
 use crate::{
     grant::bare_id,
     pass::{carried_name, Label, Pass, Whose},

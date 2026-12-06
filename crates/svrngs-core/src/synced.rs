@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A folder synced both ways (sy-1, the mesh-Dropbox spike; PLAN §2).
-//! Each change any member makes to a file names its path, its bytes by hash
-//! and size (none for a delete) and its base, the entry it replaces as its
-//! writer last held the path. An entry no other names as its base is a
-//! head; [`Admission::layout`] places each path's live heads, the first by
-//! key under its name and each other beside it named as a conflict, so no
-//! edit is lost and every member places the same files. The record names
-//! bytes and never what they are. A path is a [`SyncPath`], parsed on the
-//! write that makes it and again when any copy reads the act (syp-4 c).
+//! A folder synced both ways (sy-1; PLAN §2): each change names path, bytes by hash and base; every live head is
+//! placed, so no edit is lost.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
@@ -21,13 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::command::Command;
 use crate::{Admission, ContentHash, Person};
 
-/// A path under a synced folder (syp-4 c): named parts joined by `/`, so
-/// never empty, no root and no doubled `/` (an empty part), no `.` or `..`
-/// (a part that climbs), no `\` or NUL (a separator or an end another
-/// system reads), and no drive's prefix (`C:`) first. Made only by
-/// [`Self::parse`]; deserialising one runs it, so an act naming
-/// `../outside` is a [`crate::RailGap::MalformedLine`] on every copy, never
-/// placed, and a member's disk is written only under the folder.
+/// A path under a synced folder (syp-4 c): named parts only, nothing that climbs or another system reads as a
+/// separator. Made only by [`Self::parse`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct SyncPath(String);
@@ -139,10 +127,8 @@ pub struct Runs {
     /// first placed it, so a member's later change runs as nobody until
     /// they say yes to it.
     pub brought: BTreeMap<String, Files>,
-    /// As each person last said yes to it, by its kind and the person's
-    /// first key ([`crate::RailAct::Runs`]; capability-keys), never their
-    /// name, which two may share: signed by that person's own device, and
-    /// naming only files a folder act placed at their paths.
+    /// Each person's last yes, by kind and first key (never name, which two may share); signed on their own device,
+    /// naming only files a folder act placed.
     pub said: BTreeMap<(String, String), Files>,
     /// Who last changed its files, by first key and by name for display,
     /// and when (Unix seconds).
@@ -163,11 +149,8 @@ impl Runs {
     }
 }
 
-/// Every change, from the acts in admission's order, each with its
-/// writer's first key and person: each entry another names as its base,
-/// each file written, unplaced, with its writer's person, and what runs of
-/// each app. What [`Admission::layout`] and
-/// [`Admission::runs`] read.
+/// Every change in admission order: entries named as a base, files written unplaced with their writer, and app runs.
+/// Read by layout and runs.
 pub(crate) type Written = (BTreeSet<Entry>, Vec<(Placed, Person)>, Runs);
 
 pub(crate) fn written<'a>(
@@ -224,10 +207,8 @@ pub(crate) fn written<'a>(
     out
 }
 
-/// `dir/notes.txt` written by Ben, beside its path: `dir/notes (conflict
-/// Ben).txt`.
-/// A `/` or `\\` in the person's name is written `∕`, so it makes no part:
-/// a person cannot name a directory on another member's disk.
+/// `dir/notes.txt` by Ben becomes `dir/notes (conflict Ben).txt`; a `/` or `\` in the name becomes `∕`, so a person
+/// cannot name a directory.
 fn beside(path: &SyncPath, person: &Person) -> SyncPath {
     let person = person.as_str().replace(['/', '\\'], "∕");
     let (dir, file) = path.0.rsplit_once('/').unwrap_or(("", &path.0));
@@ -247,9 +228,8 @@ impl Admission {
         &self.synced.2
     }
 
-    /// Every synced folder's files where the record places them: each
-    /// path's live heads, the first by entry under its path and each other
-    /// beside it; a path whose heads are all deletes is absent.
+    /// Every synced file where the record places it: each path's live heads, the first at its path, others beside it;
+    /// all-delete heads are absent.
     pub fn layout(&self) -> Vec<Placed> {
         let (replaced, written, _) = &self.synced;
         let mut heads: Vec<&(Placed, Person)> = written

@@ -4,9 +4,8 @@ use crate::lend::LendName;
 use serde::Serialize;
 use std::num::NonZeroU16;
 
-/// How a lend open to no one yet is opened to a group of its lender's: the
-/// home page's control, then the command, said by the review and by
-/// `share` once it is lent.
+/// How a lend open to no one yet is opened to a group: the home page's control, then the command; said by the review
+/// and by `share`.
 pub fn open_it(name: &LendName, port: NonZeroU16) -> String {
     format!("To open it to one of your groups, open {name} under What you lend on your home page, check the group, and press Save who can open this; or run `svrngs share {port} --group <group>`.")
 }
@@ -31,9 +30,8 @@ pub(crate) const RUN_NOT_HERE: &str =
 pub(crate) const RUN_NOT_HERE: &str =
     "Keep it running didn’t start with svrngs on this computer, so nothing was started: quit svrngs and open it again, and its log says why if it still won’t.";
 
-/// The port of a lend shared only while its program runs, which the home
-/// page offers to have svrngs keep running (lent-row.js `Lent`): one
-/// kept to no job's restarts, on a system whose keeper can run it.
+/// The port of a lend shared only while its program runs, which the home page offers to keep running, on a system whose
+/// keeper can run it.
 pub(crate) fn shared_while(lend: &crate::lend::Lend) -> Option<std::num::NonZeroU16> {
     let crate::lend::Source::Port(port) = lend.source else {
         return None;
@@ -52,14 +50,12 @@ pub enum Rule {
     Memory,
 }
 
-/// A kept program's rules to change, each in the word its person typed
-/// (`off`, `0.5`, `64m`, `none`): read by the rules' one parser alone
-/// (svrngs-keeper rules.rs `Change`).
+/// A kept program's rules to change, each in the word its person typed (`off`, `0.5`, `64m`, `none`); read only by the
+/// rules' parser (rules.rs `Change`).
 pub type Rules = std::collections::BTreeMap<Rule, String>;
 
-/// Where `svrngs run` and `svrngs keep` ask the node running here to keep
-/// a program ([`KeepAsk`]); and where `svrngs rules` asks for its rules,
-/// `[name, rules]`, answered `[said, after]`.
+/// Where `svrngs run`/`keep` ask the node to keep a program ([`KeepAsk`]), and `svrngs rules` asks `[name, rules]`,
+/// answered `[said, after]`.
 pub const KEEP_ROUTE: &str = "/v1/keep";
 pub const RULES_ROUTE: &str = "/v1/keep/rules";
 

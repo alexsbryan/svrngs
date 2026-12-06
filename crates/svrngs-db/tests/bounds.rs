@@ -1,10 +1,5 @@
-//! What a copy's ask may carry, and who fills it (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "What travels"; §7, invariant 9): a set
-//! that waits for its schema is never sent on; a key the record doesn't bind
-//! stores nothing and adds no row; every key the record binds has an equal
-//! share of the room a call's ask may fill beside its sets; a device past
-//! its share is muted at that copy, named in its ask, so no member sends it
-//! more, and its sets before stand.
+//! What a copy's ask may carry (APP_STATE.md §4 "What travels"; §7 inv. 9): an equal share per bound key; a device past
+//! its share is muted.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -116,9 +111,8 @@ fn signed(set: &Set, by: &SigningKey, f: impl Fn(&mut Vec<Change>)) -> Set {
     set
 }
 
-/// **`ROW_MOST` is the most one row of an ask costs**: postcard's encoding
-/// of the largest twin, a place and its signature; and of the largest
-/// site's mark or have, and muted device. Plant: one byte fewer.
+/// **`ROW_MOST` is the most one ask row costs**: postcard's encoding of the largest twin, mark, have and muted device.
+/// Plant: one byte fewer.
 #[test]
 fn row_most_is_the_most_a_row_of_an_ask_costs() {
     let most = Seq::new(i64::MAX as u64).unwrap();
@@ -134,10 +128,8 @@ fn row_most_is_the_most_a_row_of_an_ask_costs() {
     }
 }
 
-/// **A set waiting for its schema is never sent on**: one naming a column
-/// this copy lacks is dropped here, kept nowhere, so it goes to no member
-/// that asks; its own device's copy, or one that took it, sends it. Plant:
-/// the set refused for good (counted, its place and signature kept).
+/// **A set waiting for its schema is never sent on**: dropped here, kept nowhere; its own device's copy sends it.
+/// Plant: the set refused for good.
 #[test]
 fn a_set_waiting_for_its_schema_is_never_sent_on() {
     const WIDER: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, note TEXT);";
@@ -152,11 +144,8 @@ fn a_set_waiting_for_its_schema_is_never_sent_on() {
     assert!(call(&d, &c).sets.is_empty(), "not sent on as it waits for its schema");
 }
 
-/// **A key the record doesn't bind stores nothing and adds no row to the
-/// ask**: sets signed by ten keys no record binds are each dropped as not
-/// bound yet, kept nowhere, counted nowhere and naming no device, however
-/// many come. Plant: such a set counted (a site's mark for each in Ben's
-/// ask).
+/// **A key the record doesn't bind stores nothing and adds no ask row**, however many sets come. Plant: such a set
+/// counted (a mark in Ben's ask).
 #[test]
 fn a_key_the_record_doesn_t_bind_stores_nothing_and_adds_no_row_to_the_ask() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,14 +160,8 @@ fn a_key_the_record_doesn_t_bind_stores_nothing_and_adds_no_row_to_the_ask() {
     assert!(kept.is_empty(), "nothing kept");
 }
 
-/// **A device past its share is muted at that copy, and its sets before
-/// stand**: one device's sets at a new site each, and then at one place,
-/// each a row of Ben's ask, are taken until its share is full; the next is
-/// dropped, the device named muted in Ben's ask, so a member keeping more of
-/// its sets sends him none, and his ask stays within the room; and a copy
-/// that keeps twins at one place has totals that are the count over its
-/// file. Plants: the share unchecked (every set taken, the ask past its
-/// room); the totals' triggers counting a twin as any other set.
+/// **A device past its share is muted at that copy; its earlier sets stand**, and the ask keeps its room. Plants: share
+/// unchecked; twins counted plainly.
 #[test]
 fn a_device_past_its_share_is_muted_and_its_sets_before_stand() {
     let dir = tempfile::tempdir().unwrap();
@@ -234,17 +217,8 @@ fn a_device_past_its_share_is_muted_and_its_sets_before_stand() {
     counted(&d, (dir.path(), 4));
 }
 
-/// **A file made again counts its retired site's sets in its device's
-/// share** (the operator's review of `41d94397`): a copy made again names
-/// every set kept at the site it retired in its ask, as twins
-/// (`sync.rs`, `ask`), so those rows count against its device's share of
-/// the room as any other. Ana's copy keeps three sets at the site it
-/// retires; a set of her key at another site, with a share of three rows,
-/// is then past her share. Her totals are the count over her file as she
-/// is made again, and once a write of hers drops a retired set. Plants,
-/// watched failing: the retired site's sets left out of the count (the set
-/// taken, the ask past its room); the totals' triggers counting a retired
-/// set as any other.
+/// **A remade file counts its retired site's sets in its device's share**, as the ask names them twins. Plants: retired
+/// sets uncounted; counted plainly.
 #[test]
 fn a_file_made_again_counts_its_retired_sites_sets_in_its_share() {
     let dir = tempfile::tempdir().unwrap();
@@ -271,15 +245,8 @@ fn all() -> Binds {
     Binds::new((0..=255).map(|n| (actor(n), actor(n), false)), 4 << 20)
 }
 
-/// **One device fills no more than its share of an app's database**
-/// (APP_STATE §7, invariant 9; the seat's decision 3 for slice E): with 256
-/// keys bound, each one's share is `SIZE_MOST / 256`. Bo's copy, binding his
-/// key alone, keeps five cards of about 60 KiB each. Ana's copy takes his
-/// first four; his fifth is past his share, dropped and his device muted,
-/// his sets before standing, and Cy's card is still taken. Ana's own fifth
-/// card is refused at the write, saying so, as every copy would drop it.
-/// Plant, watched failing: the size left out of a set's room (Bo's fifth
-/// taken, Ana's fifth written).
+/// **One device fills no more than its share of an app's database** (APP_STATE §7 inv. 9): past it sets drop, writes
+/// refuse. Plant: size not in room.
 #[test]
 fn one_device_fills_no_more_than_its_share_of_the_database() {
     let dir = tempfile::tempdir().unwrap();
@@ -306,19 +273,8 @@ fn taken_from(to: &Db, from: &Db) -> Vec<Took> {
     took(to, &call(from, to), &all())
 }
 
-/// **A device past its share at a copy comes back once what it holds there
-/// falls** (svrn-docs `app-state-diligence/invariants-2026-11-22/` §2.1,
-/// finding (b)): Wes writes a card, which Eve's copy takes, then a card
-/// twice, so its first set is pruned at his own copy, then twenty more. Ted's
-/// copy, with a roomier share, takes them all. Eve's, established, takes them through Ted's, every
-/// one above the gap that prune made, until Wes is past his share of her
-/// ask's rows: the rest are dropped, and her ask names him over. Wes's own
-/// full call then sends none of his sets, as her ask names him, and vouches
-/// for his mark, so the gap goes and his rows there fall. His next call
-/// brings the rest, and his next card is taken: Eve's board is his. Plant,
-/// watched failing: today's latch, the mute written once and never lifted,
-/// and no adoption for a muted device (his next card never sent to her,
-/// nor taken).
+/// **A device past its share comes back once its holdings fall** (invariants-2026-11-22 §2.1 (b)). Plant: mute latched
+/// forever, no adoption if muted.
 #[test]
 fn a_device_past_its_share_at_a_copy_comes_back_once_what_it_holds_falls() {
     let dir = tempfile::tempdir().unwrap();

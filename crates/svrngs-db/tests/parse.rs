@@ -1,17 +1,5 @@
-//! A set's changes are parsed before cr-sqlite sees them (svrn-docs
-//! `rings/current/APP_STATE.md` §4, the four outcomes): each change names one
-//! of the app's tables, a column of it or the row's sentinel, a key in
-//! cr-sqlite's packed form with the table's key columns and no NULL, and a
-//! `col_version` and causal length from 1 to 2^53, a column's causal length
-//! odd. A set that doesn't parse
-//! is refused for good, the same on every copy, and counted, so it is
-//! fetched once; a set written under a schema this copy doesn't hold, naming
-//! what it lacks, is dropped and sent again.
-//! The write's own seal parses its set with the same parser, so the writer's
-//! copy refuses what every other copy would.
-//!
-//! Its own binary: before the parse, the first case here stopped the whole
-//! test process inside cr-sqlite, which is built to abort on a panic.
+//! A set is parsed before cr-sqlite sees it (APP_STATE.md §4): unparseable sets refused alike on every copy. Own
+//! binary: cr-sqlite aborts on a panic.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -123,8 +111,7 @@ fn card(id: &str, title: &str) -> Value {
     json!([{ "insert": "cards", "row": { "id": id, "title": title } }])
 }
 
-/// `bad`, a set computer 9 signed, offered to two new copies: each refuses it
-/// for good, applies none of it, and counts it in its device's mark, so no
+/// `bad`, signed by computer 9, offered to two new copies: each refuses it for good, applies none, and counts it, so no
 /// member sends it again.
 fn refused_on_two_copies(dir: &Path, app: (&str, &str), bad: &Set, what: &str) {
     for n in [2, 3] {
@@ -145,12 +132,8 @@ fn refused_on_two_copies(dir: &Path, app: (&str, &str), bad: &Set, what: &str) {
     }
 }
 
-/// **A key cr-sqlite couldn't unpack is refused for good, on every copy,
-/// and nothing of it reaches cr-sqlite**: an empty key; a count with no
-/// column; an integer, or a text's length, said to take nine bytes; a text
-/// shorter than its length says; a type cr-sqlite has no number for; a text
-/// that isn't UTF-8. Each is signed by its own device's key, as a member
-/// can always sign its own.
+/// **A key cr-sqlite couldn't unpack is refused for good on every copy**, none reaching cr-sqlite; each signed by its
+/// own device, as a member can.
 #[test]
 fn a_key_cr_sqlite_cannot_unpack_is_refused_for_good_on_every_copy() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,10 +159,8 @@ fn a_key_cr_sqlite_cannot_unpack_is_refused_for_good_on_every_copy() {
     }
 }
 
-/// **A key of the wrong shape for its table is refused for good, on every
-/// copy**: a NULL for an `INTEGER PRIMARY KEY`, which cr-sqlite would give
-/// each copy's own next rowid; two columns for a table keyed by one; a
-/// byte after the key; an integer in more bytes than cr-sqlite packs it in.
+/// **A key of the wrong shape for its table is refused for good on every copy**; a NULL `INTEGER PRIMARY KEY` would get
+/// each copy's own next rowid.
 #[test]
 fn a_key_not_of_its_table_s_shape_is_refused_for_good_on_every_copy() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,12 +216,8 @@ fn a_key_not_of_its_table_s_shape_is_refused_for_good_on_every_copy() {
     assert_eq!(rows(&to, "SELECT * FROM p"), json!([]));
 }
 
-/// **A change its table can't hold is refused for good, not retried**: a
-/// column the table lacks, a table the app lacks, a key column named as a
-/// column, a `col_version` or causal length of 0, a NULL for a NOT NULL
-/// column. Each was a fault before, fetched again in every call while the
-/// copy said it was syncing. Refused, it is counted, fetched once, and the
-/// copy is no longer said syncing after a full call.
+/// **A change its table can't hold is refused for good, not retried**: counted and fetched once, so a full call ends
+/// syncing. It was a fault refetched.
 #[test]
 fn a_change_its_table_cannot_hold_is_refused_for_good_and_fetched_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -290,18 +267,8 @@ fn a_change_its_table_cannot_hold_is_refused_for_good_and_fetched_once() {
     assert!(!b.syncing(), "refused for good is no fault");
 }
 
-/// **A set written under a schema this copy doesn't hold, naming what it
-/// lacks, is dropped and sent again** (`Took::NotYet`), as a set of a key
-/// the record doesn't bind yet is, and the copy is still syncing: a set a newer version
-/// wrote, naming a column that version added. Nothing of it is kept or
-/// counted, so this copy's mark for its site doesn't move, and a call by
-/// marks sends it again once this copy takes the wider schema
-/// (`States::widen`). An older version's set at the wider copy, naming only
-/// what it holds, is taken. (A newer version's insert names every column of
-/// its own, NULL where the page gave none, so it names what an older copy
-/// lacks.) Plants: the lacking set refused for good, as the parse refuses
-/// any other (counted, so never sent again); every set under another schema
-/// dropped (the older version's card isn't taken).
+/// **A set under a schema this copy lacks is dropped and resent** (`Took::NotYet`); an older one is taken. Plants:
+/// refused for good; all others dropped.
 #[test]
 fn a_set_under_a_schema_this_copy_does_not_hold_is_dropped_and_sent_again() {
     const WIDER: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, note TEXT);";
@@ -336,11 +303,8 @@ fn a_set_under_a_schema_this_copy_does_not_hold_is_dropped_and_sent_again() {
     assert_eq!(rows(&w, "SELECT * FROM cards"), taken);
 }
 
-/// **Every key cr-sqlite packs from a write is one the parse takes**: integer
-/// keys at each width's edges and negative ones, text keys of each length's
-/// width, short blob keys and a float key, each written by its device and
-/// taken on another copy, which ends equal. So the parse refuses no honest
-/// set (the seal's own parse, and W1's seeds, hold the rest).
+/// **Every key cr-sqlite packs from a write is one the parse takes**, at each width's edges, so the parse refuses no
+/// honest set.
 #[test]
 fn every_key_cr_sqlite_packs_from_a_write_is_taken() {
     const KEYS: &str = "CREATE TABLE i (id INTEGER PRIMARY KEY NOT NULL, v TEXT); \
@@ -391,13 +355,8 @@ fn every_key_cr_sqlite_packs_from_a_write_is_taken() {
     }
 }
 
-/// **The write's own seal refuses what every other copy would refuse**, and
-/// tells the page why: a cell whose `col_version` stands at 2^53, the most
-/// any copy takes, can't take another write, so a write to it is refused
-/// whole, with words, and nothing is sealed. The copies stay together, and
-/// a write to another row is kept. A BLOB key cr-sqlite couldn't read back
-/// on another computer is refused at the write too, in words. Plant: the
-/// seal not parsing its set (the write answers `{count: 1}`).
+/// **The write's own seal refuses what every other copy would**, in words, nothing sealed: a cell at 2^53, a bad BLOB
+/// key. Plant: the seal not parsing.
 #[test]
 fn a_write_past_the_bound_is_refused_at_the_write_in_words() {
     let dir = tempfile::tempdir().unwrap();
@@ -444,18 +403,8 @@ fn a_write_past_the_bound_is_refused_at_the_write_in_words() {
     h.write(&key(127), &bound()).unwrap();
 }
 
-/// **Only a row's person starts it anew, and only a row's own change
-/// deletes it** (svrn-docs
-/// `app-state-diligence/security-review-2026-11-23/`, R): a column change
-/// at a causal length past its row's brings the row into its next life,
-/// every other column at its default, on every copy that takes it. On a
-/// row a person owns, a set signed by any other person's device is refused
-/// for good, so no member starts another's row anew. A column change at an
-/// even causal length, which cr-sqlite merges as the row's delete and no
-/// write makes, is refused for good on every copy. Plants, each watched
-/// failing: owned rows judged by their own change alone (the other's change
-/// taken, the note wiped); the parse taking any causal length (the card's
-/// title at 2 taken, the card deleted).
+/// **Only a row's person starts it anew; only its own change deletes it** (security-review-2026-11-23/, R). Plants:
+/// owned by own change; any length.
 #[test]
 fn only_a_row_s_person_starts_it_anew_and_only_its_own_change_deletes_it() {
     const VOTES: &str = "CREATE TABLE votes (person_key TEXT NOT NULL, film TEXT NOT NULL, yes INTEGER, \
@@ -502,15 +451,8 @@ fn as_device(set: &Set, n: u8, app: &str, f: impl Fn(&mut Vec<Change>)) -> Set {
     remade(&theirs, &key(n), app, f)
 }
 
-/// **A key is kept as its column's type, so copies holding the same sets
-/// end alike** (svrn-docs `app-state-diligence/security-review-2026-11-23/`,
-/// M2): an INTEGER key for a TEXT key column, which SQLite keeps as TEXT
-/// while cr-sqlite keys its clocks by the INTEGER, is refused for good on
-/// every copy, and two copies taking it and an honest card of that key in
-/// either order end on the honest card. A STRICT table holds no key to its
-/// type either, as it keeps an INTEGER in a TEXT column as TEXT. Plant,
-/// watched failing: the parse reading no key's type (the review's P8: the
-/// copies end on "bad" and "honest").
+/// **A key is kept as its column's type, so copies end alike** (security-review-2026-11-23/, M2). Plant: the parse
+/// reading no key's type (review P8).
 #[test]
 fn a_key_is_kept_as_its_column_s_type_so_copies_end_alike() {
     const STRICT: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT) STRICT;";
@@ -544,19 +486,8 @@ fn a_key_is_kept_as_its_column_s_type_so_copies_end_alike() {
     }
 }
 
-/// **A value is kept as its column's type, so a set every copy would fail
-/// alike is refused for good** (svrn-docs
-/// `app-state-diligence/security-review-2026-11-23/`, L1): a BLOB for a
-/// STRICT table's TEXT column, which SQLite refuses on every copy where the
-/// change wins, is refused at the parse, counted and never fetched again,
-/// not a fault fetched every round with the copy said syncing. And a value
-/// SQLite would convert where it is kept, an INTEGER for a TEXT column,
-/// which a copy then compares as the TEXT it kept against a tie's, where
-/// cr-sqlite ranks an INTEGER above any TEXT, so two copies taking it and a
-/// tie of another device in either order part, is refused for good on
-/// both, and they end alike. Plants, each watched failing: the parse
-/// holding no value to its column's type (the BLOB a fault, the copy
-/// syncing; the copies on "6" and "5").
+/// **A value is kept as its column's type** (security-review-2026-11-23/, L1): what every copy fails alike is refused
+/// for good. Plant: no type check.
 #[test]
 fn a_value_is_kept_as_its_column_s_type_so_a_set_every_copy_fails_is_refused() {
     const STRICT: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT) STRICT;";
@@ -588,13 +519,8 @@ fn a_value_is_kept_as_its_column_s_type_so_a_set_every_copy_fails_is_refused() {
     assert_eq!(took(&a, &[five]), [Took::Held], "refused for good, counted");
 }
 
-/// **A value past `VALUE_MOST` is refused for good on every copy, and at
-/// the write in words** (`fit`), so every row a copy holds fits a page's
-/// read (`Db::read`): computer 9's card, its title made 128 KiB and a byte, is
-/// refused by two copies whose record binds three keys, so the set is
-/// within its device's share and reaches the parse; none of it is applied;
-/// and the write of such a card is refused at the writer. Plant, watched
-/// failing: `fit` without its length arm (both copies take it).
+/// **A value past `VALUE_MOST` is refused for good on every copy, and at the write in words** (`fit`). Plant: `fit`
+/// without its length arm.
 #[test]
 fn a_value_past_value_most_is_refused_for_good_on_every_copy() {
     let dir = tempfile::tempdir().unwrap();
@@ -624,16 +550,8 @@ fn a_value_past_value_most_is_refused_for_good_on_every_copy() {
     assert_eq!(refused.said(), (422, "unkept"), "{refused}");
 }
 
-/// **A file column holds one spelling of a file's name, on every copy**
-/// (svrn-docs `rings/current/APP_FILES.md` §4, "A file column"; §7,
-/// invariant 2): a column named `file`, or ending in `_file`, holds 64
-/// lowercase hex, or null. Computer 9's card names its photo so, and is
-/// taken, as is one naming none; the same card, its name in upper case or
-/// in base32, as iroh-blobs also reads one, is refused for good by two
-/// copies, none of it applied; and a write of either is refused at the
-/// writer, in words naming the column. Plant, watched failing: the code
-/// before this commit (the upper-case name taken at the write and at
-/// apply).
+/// **A file column holds one spelling of a file's name** (APP_FILES.md §4; §7 inv. 2): 64 lowercase hex or null. Plant:
+/// code before this commit.
 #[test]
 fn a_file_column_holds_one_spelling_of_a_file_s_name() {
     const PHOTOS: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, photo_file TEXT);";

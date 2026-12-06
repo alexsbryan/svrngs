@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/rail/tests.rs@e1a43bcd2
-//! The rail doors' tests. (svrngs: upstream's fixtures built a mesh whose
-//! membership was every ring's roster; here a ring's roster is its seed
-//! file, which the register reads, PLAN §4, U1's inventory. The roster
-//! derivation's tests, the two-keys census and the sync doors' did not come
-//! over with what they test, and the two attestation tests went with the
-//! branch they tested.)
+//! The rail doors' tests; a ring's roster here is its seed file, which the register reads (PLAN §4, U1).
 
 use std::sync::Arc;
 
@@ -22,10 +17,8 @@ fn key(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
 }
 
-/// A rail over a tempdir signing as key 7, with `ledger` seeded with
-/// `members`, each a person and the seed of their key. The tempdir is
-/// returned BY VALUE and must be kept: the rail writes under it for as long
-/// as it lives. (svrngs: upstream installed a mesh as the default roster.)
+/// A rail over a tempdir signing as key 7, `ledger` seeded with `members`. Keep the returned tempdir alive: the rail
+/// writes under it while it lives.
 fn rail_with(members: &[(&str, u8)]) -> (tempfile::TempDir, Arc<RingRail>) {
     let dir = tempfile::tempdir().unwrap();
     let rail = Arc::new(RingRail::new(dir.path(), Arc::new(key(7))));
@@ -48,10 +41,7 @@ async fn body_of(resp: axum::response::Response) -> serde_json::Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-/// One act in, one admitted op out — and every field a client could try to
-/// choose for itself is this door's, not the body's. (svrngs: upstream's
-/// body named `on_behalf_of` among them, which it dropped; here an app
-/// names the person it serves, tested below.)
+/// One act in, one admitted op out: every field a client could choose for itself is the door's, not the body's.
 #[tokio::test]
 async fn append_signs_as_the_node_and_assigns_the_fields() {
     let (_dir, rail) = rail_with(&[("alex", 7)]);
@@ -78,15 +68,8 @@ async fn append_signs_as_the_node_and_assigns_the_fields() {
 
 const GUESTS: &[(&str, u8)] = &[("alex", 7), ("halo", 3)];
 
-/// **Only carry what you signed: the record API writes only as this
-/// computer's own person** (capability-signed; svrn-docs `rings/current/
-/// WHAT_CAN_ACT_AS_YOU.md` §3, shortfall 2). A program on this computer
-/// is this computer's person ("your computer is you", §4), so a body
-/// naming alex, whose computer this is, is written as alex's own act, the
-/// name dropped. A body naming halo, who stands in the group, would be
-/// alex's computer's word for halo: refused, `not_yours`, in words, and
-/// nothing written; so is a name of nobody in it. Planted: a standing
-/// person's name taken as the door's word again — halo's entry written.
+/// The record API writes only as this computer's own person (WHAT_CAN_ACT_AS_YOU.md §3, §4): naming another standing
+/// person is `not_yours`.
 #[tokio::test]
 async fn an_append_writes_only_as_this_computer_s_own_person() {
     let (_dir, rail) = rail_with(GUESTS);
@@ -135,11 +118,7 @@ async fn an_unstamped_append_carries_no_name() {
     assert_eq!(ops[0].on_behalf_of, None);
 }
 
-/// Nobody in the roster → every op this node writes would be unreadable to
-/// every peer, and the refusal is typed. (svrngs: upstream's sentence named
-/// its join verb, chosen for a derived roster; here a seed that names
-/// another key is a group this computer is held in but does not stand in,
-/// and the test asserts the type.)
+/// Nobody in the roster: every op this node wrote would be unreadable to every peer, so the refusal is typed.
 #[tokio::test]
 async fn append_outside_the_mesh_refuses_naming_the_join_verb() {
     let (_dir, rail) = rail_with(&[("halo", 3)]);
@@ -151,11 +130,8 @@ async fn append_outside_the_mesh_refuses_naming_the_join_verb() {
     assert_eq!(out["kind"], "not_in_roster", "{out}");
 }
 
-/// The register is asked before a journal is opened (svrngs, PLAN §4,
-/// U3's inventory): a group this computer does not hold is refused
-/// `not_held` and leaves nothing on disk, and one held with no seed is
-/// refused `no_seed`. The failing input: `journal_of` opening any
-/// namespace that is a name, as upstream's did.
+/// The register is asked before a journal opens (PLAN §4, U3): an unheld group is `not_held`, leaving nothing on disk;
+/// one with no seed is `no_seed`.
 #[tokio::test]
 async fn a_group_not_held_or_without_a_seed_is_refused_before_it_is_opened() {
     let (dir, rail) = rail_with(&[("alex", 7)]);
@@ -193,8 +169,7 @@ async fn the_namespace_must_be_a_name_the_journal_can_open() {
     );
 }
 
-/// Log ships the admitted order, the roster it was admitted against, and
-/// completeness — acts without their gaps would be a confident answer over
+/// Log ships the admitted order, its roster and completeness: acts without their gaps would be a confident answer over
 /// a subset.
 #[tokio::test]
 async fn log_ships_admitted_ops_gaps_and_the_roster() {
@@ -222,10 +197,7 @@ async fn log_ships_admitted_ops_gaps_and_the_roster() {
     );
 }
 
-/// An app's `{"op":"seal"}` is refused as not an app's to write, and retires
-/// nothing (arch-seal (b); WHO_KNOWS_WHOM §3, bar 10): the journal holds both
-/// records after it, and no seal. The failing input: the route seals, as it
-/// did, retiring both records.
+/// An app's `{"op":"seal"}` is refused as not an app's to write and retires nothing (WHO_KNOWS_WHOM §3, bar 10).
 #[tokio::test]
 async fn an_apps_seal_is_refused_and_retires_nothing() {
     let (_dir, rail) = rail_with(&[("alex", 7)]);
@@ -248,13 +220,8 @@ async fn an_apps_seal_is_refused_and_retires_nothing() {
     assert!(!held.contains("\"seal\""), "no seal on disk:\n{held}");
 }
 
-/// The people door answers who stands in the group from the register — the
-/// seed's founder and everyone an `Admit` let in — each with their key's hex,
-/// and refuses a group this computer does not hold (svrngs, DESIGN §3). Each
-/// row says what holds its key (v1ui-door (a)): cy, in from a phone's page,
-/// is a browser's. The failing inputs: the people read from the seed alone,
-/// which knows only the founder; a row with no `device`, so a page cannot
-/// draw a phone as one.
+/// The people door answers from the register (founder and every `Admit`), each with key hex and device, and refuses an
+/// unheld group (DESIGN §3).
 #[tokio::test]
 async fn the_people_door_answers_the_register_with_keys() {
     let (_dir, rail) = rail_with(&[("alex", 7)]);
@@ -355,9 +322,8 @@ fn the_live_buffer_evicts_the_oldest_and_reports_it() {
     assert!(mine.is_empty());
 }
 
-/// The record API over `rail`, as the node serves it, its members asked
-/// in this process and none served, so a fan-out reaches nobody
-/// (docs/CHECKS.md, harness 4): no endpoint is bound.
+/// The record API over `rail` as the node serves it, no endpoint bound, so a fan-out reaches nobody (docs/CHECKS.md,
+/// harness 4).
 fn api_of(rail: &Arc<RingRail>) -> RailApi {
     RailApi {
         rail: rail.clone(),
@@ -398,14 +364,8 @@ async fn pushed(api: &RailApi, namespace: &str, body: Vec<u8>) -> axum::response
     pushed.unwrap_or_else(|refused| refused)
 }
 
-/// The live lane's refusals are named, and its success honestly reports
-/// what was fanned out. (svrngs: upstream's daemon carried no fabric, and
-/// reported `peers: []`; here the push is offered to each key standing in
-/// the group but this node's, and the answer names each and whether it took
-/// it. Bo stands in `ledger` and no path reaches Bo's computer, so Bo is
-/// named, not delivered, with the reason; nothing is buffered here, and a
-/// group not held is refused as the append door refuses it. That a bare
-/// key with no lookup has no path is iroh/tests.rs's.)
+/// The live lane's refusals are named, and its success reports each peer offered and whether it took it; an unreachable
+/// peer is named, not delivered.
 #[tokio::test]
 async fn live_push_reports_each_peer_it_offered_the_payload() {
     let (_dir, rail) = rail_with(&[("ada", 7), ("bo", 3)]);
@@ -441,10 +401,7 @@ async fn live_push_reports_each_peer_it_offered_the_payload() {
     assert_eq!(out["dropped"], 0);
 }
 
-/// The live fan-out offers a payload to computers' keys and never to a
-/// browser's (u4-1; DESIGN §3 "Joining", call 2): of ada (this node), bo
-/// from a computer and cy from a browser, only bo is a peer. The failing
-/// input: a fan-out that offers every standing key.
+/// The live fan-out offers a payload to computers' keys, never a browser's (u4-1; DESIGN §3 "Joining", call 2).
 #[test]
 fn the_live_fan_out_never_offers_a_browser() {
     use crate::register::Member;

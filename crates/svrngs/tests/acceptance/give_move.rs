@@ -1,6 +1,5 @@
-//! Give: open and move (catalog §2.9, §2.10). A move is its two people's
-//! word on their own pages, and the app starts on the other computer from
-//! the state its keeper stopped with, the stop's own write in it.
+//! Give open and move (catalog §2.9, §2.10): a move is both people's word, and the app starts elsewhere from the state
+//! its keeper stopped with.
 
 use serde_json::json;
 
@@ -11,10 +10,8 @@ use crate::give::{
     APP,
 };
 
-/// G-MOVE-01 — Cy offers the stand-in to Bo's computer and Bo says yes:
-/// Cy stops it, its last state copied with what the stop wrote (`saved`),
-/// the record says the move, and Bo's computer starts it from exactly
-/// that copy and lends it; Cy runs none, and Cy opens Bo's.
+/// G-MOVE-01: on Bo's yes, Cy stops the stand-in, its last state copied with `saved`; Bo starts it from exactly that
+/// copy and lends it; Cy runs none.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_move_01_a_move_on_its_persons_yes_starts_from_the_last_state() {
     let world = World::new("g_move_01");
@@ -112,10 +109,8 @@ async fn g_move_03_a_no_leaves_it_where_it_was() {
     .await;
 }
 
-/// G-MOVE-04 — who may offer and answer: an offer by a person who does
-/// not keep it, an offer to the keeper's own computer, and an answer by
-/// anyone but the person it is offered to are each refused, and the app
-/// runs on where it was.
+/// G-MOVE-04: an offer by a non-keeper, an offer to the keeper's own computer, and an answer by anyone but the offeree
+/// are refused; the app runs on.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_move_04_who_may_offer_and_answer() {
     let world = World::new("g_move_04");
@@ -160,10 +155,8 @@ async fn g_move_04_who_may_offer_and_answer() {
     assert_eq!(runs(bo, &elm.image), 0, "Bo runs none");
 }
 
-/// G-OPEN-03 — Stop lending a given app on its keeper's home page, as
-/// today has it: the stand-in runs on unlent, so Bo opens nothing, while
-/// every Give page still reads it kept by Cy. The catalog leaves who may
-/// unlend a given app, and what it means, to a ruling.
+/// G-OPEN-03: Stop lending a given app on its keeper's home page: it runs on unlent, Bo opens nothing, pages still read
+/// it kept by Cy. Who may: a ruling.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_open_03_stop_lending_a_given_app_on_the_home_page() {
     let world = World::new("g_open_03");

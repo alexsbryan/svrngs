@@ -1,6 +1,5 @@
-//! What the home page's bring writes, on the wire: the node's half of
-//! browser::carried::the_home_page_brings_things_to_the_table, the bring
-//! posted as the page posts it (pages/shelf.test.mjs holds the page's).
+//! What the home page's bring writes, on the wire: the node's half of browser::carried's bring test
+//! (pages/shelf.test.mjs holds the page's).
 
 use serde_json::{json, Value};
 
@@ -45,13 +44,8 @@ async fn bring(ana: &Node, group: &str, apps: &[&str]) -> on_wire::Answer {
         .unwrap()
 }
 
-/// **Brought from the home page's shelf, Money, Events and House rules land
-/// in house's own folder, each with the look, House rules with canon's
-/// build as vendored, and the group lists each as its own**: Ana's computer
-/// in house, its folder kept, posts `/shelf` `[house, [Money, Events,
-/// House-rules]]` as the home page does, by each one's shelf.txt name; `apps/<name>/look.css` in each,
-/// House rules's folder `House-rules`, its `vendor/canon.js` byte for byte
-/// apps/canon's, and /v1/lends lists each, kind and group.
+/// **Brought from the shelf, Money, Events and House rules land in house's own folder, each with the look, House rules
+/// with canon vendored**, listed.
 #[tokio::test]
 async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,11 +90,8 @@ async fn the_shelf_brings_each_app_with_its_look_and_house_rules_with_canon() {
     ana.net().close().await;
 }
 
-/// **`svrngs card` puts an author's card on Give's shelf in the group's own
-/// folder here, once Give is brought, and says why not before**
-/// (carried.rs `shelve`): Ana's folder of house kept, Minecraft's card is
-/// refused with the step to bring Give; brought, it lands on
-/// `apps/give/cards.json` as the node's own entry for it.
+/// **`svrngs card` puts an author's card on Give's shelf once Give is brought, and says why not before** (carried.rs
+/// `shelve`).
 #[tokio::test]
 async fn an_author_s_card_goes_on_give_s_shelf_once_give_is_brought() {
     let dir = tempfile::tempdir().unwrap();

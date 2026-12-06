@@ -1,14 +1,5 @@
-//! A group is not a mesh (PLAN §4, U1): who may connect, who is synced and
-//! who may write come from the group's register — its seed, the founder's
-//! key alone, and the `Admit` acts written through its door — never a mesh.
-//! Nodes in one process on one wire (common/on_wire.rs; docs/CHECKS.md,
-//! harness 3), no endpoint and no socket: each node's acceptor and routes
-//! answer as they decide. That a refused dialer's QUIC connection is
-//! closed with no HTTP answer is accept.rs's
-//! (`a_refused_dialer_gets_its_connection_closed_with_no_http_answer`).
-//! The shape of upstream's
-//! `commonwealth/crates/commonwealth-rails/tests/ring_round.rs`, rewritten:
-//! upstream's is built on the mesh daemon.
+//! A group is not a mesh (PLAN §4, U1): who may connect, sync and write comes from the group's register, never a mesh;
+//! on one wire (CHECKS.md harness 3).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -34,9 +25,8 @@ fn signing(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
 }
 
-/// `seed`'s computer over `dir` on this test's wire. No link is asked
-/// about here: groups are seeded by hand, and no `seed.json` is kept in
-/// `dir`, so the seeds it reads are none.
+/// `seed`'s computer over `dir` on this test's wire; groups are seeded by hand and no `seed.json` is kept, so it reads
+/// no seeds.
 async fn start(seed: u8, dir: &tempfile::TempDir) -> Node {
     on_wire::start(seed, dir.path()).await
 }
@@ -87,9 +77,8 @@ fn digest(node: &Node, ns: &str) -> Digest {
     node.rail().digest(ns).unwrap()
 }
 
-/// `dialer`'s base URL for `served`, as a splice gave one: its requests
-/// asked of `served` on the members' protocol as `dialer`'s key
-/// (on_wire.rs `bridge_as`), decided by `served`'s acceptor and routes.
+/// `dialer`'s base URL for `served`: requests asked on the members' protocol as `dialer`'s key (on_wire.rs
+/// `bridge_as`), decided by `served`.
 async fn base_url(dialer: u8, served: &Node) -> String {
     let bridge = on_wire::bridge_as(&signing(dialer), served, Alpn::Member).await;
     format!("http://{}", bridge.local_addr())
@@ -101,13 +90,8 @@ async fn round(node: &Node) -> svrngs_node::ring_sync::RoundOutcome {
         .expect("a round finishes inside the hang guard")
 }
 
-/// A founds the group and admits B through its door; B holds only the seed.
-/// B's round dials A — the one key standing in B's copy — and A's acceptor
-/// and route serve B, who stands by A's `Admit`: B converges onto A's
-/// journal. B then writes through its own door, standing by the `Admit` it
-/// pulled, and its next round carries the act to A. The failing inputs:
-/// standing read as the seed alone (A refuses B), and the door asking the
-/// seed (B's door refuses B).
+/// A founds the group and admits B, who syncs by A's `Admit` and writes through its own door. Failing: standing as the
+/// seed alone; the door asking seed.
 #[tokio::test]
 async fn a_member_the_founder_admits_syncs_and_writes() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -130,11 +114,8 @@ async fn a_member_the_founder_admits_syncs_and_writes() {
     );
     assert_eq!(digest(&a, NS), digest(&b, NS), "B converged onto A");
 
-    // No wait: B writes at once, and its key sorts before A's, so in the
-    // rail's order, (ts_unix, actor, seq, id), an act stamped in its
-    // `Admit`'s second would sort before that `Admit` and not count (DESIGN
-    // §6). B's door signs one second past the newest act it holds, so it
-    // never is. At the wall clock this failed whenever B wrote in that second.
+    // B's key sorts before A's, so an act stamped in its `Admit`'s second would sort before it and not count (DESIGN
+    // §6); B's door signs a second past.
     assert!(
         actor_of(&signing(2)) < actor_of(&signing(1)),
         "control: the new key sorts first"
@@ -155,14 +136,8 @@ async fn a_member_the_founder_admits_syncs_and_writes() {
     assert_eq!(counted.person, Person::parse("bo").unwrap());
 }
 
-/// A browser's key dials and is never dialled (u4-1; DESIGN §3 "Joining",
-/// call 2). A founds the group, admits B's computer, and admits P's key by
-/// a redemption naming a browser; B and P hold the group's seed. A's round
-/// dials B alone, and A's list of what the group's people lend asks B alone,
-/// naming nobody whose computer did not answer. P — a node standing in for
-/// a page — dials A, and A's acceptor and sync route serve it, as they
-/// would a computer. The failing input: the round dialling every standing
-/// key, which leaves P unreachable and named unanswered.
+/// A browser's key dials and is never dialled (u4-1; DESIGN §3 "Joining", call 2). Failing input: the round dialling
+/// every standing key.
 #[tokio::test]
 async fn a_round_dials_a_computer_and_never_a_browser() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -246,15 +221,8 @@ async fn a_round_dials_a_computer_and_never_a_browser() {
     assert_eq!(digest(&a, NS), digest(&p, NS), "P converged onto A");
 }
 
-/// A computer that answered is never said not to have answered
-/// (bash-first-minute (c); Demo C's dry run, finding 6). A founds the
-/// group and admits Bo's, Cy's and Dee's computers. Bo's holds no group, so
-/// it has not heard A is in one, and closes A's connection as not admitted;
-/// Cy's holds the group and cannot read what it lends, and answers so;
-/// Dee's has no address A can reach. A's list names each by how: Dee's did
-/// not answer, Bo's has not heard of A, Cy's refused — and A's own ask
-/// carries no stranger's answer: Bo's acceptor still closes A with no HTTP
-/// answer. Watched failing with every one of the three named unanswered.
+/// A computer that answered is never said not to have (bash-first-minute (c); Demo C finding 6): unanswered, not heard
+/// of A, and refused said apart.
 #[tokio::test]
 async fn a_computer_that_refuses_is_said_apart_from_one_that_does_not_answer() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -308,14 +276,8 @@ async fn a_computer_that_refuses_is_said_apart_from_one_that_does_not_answer() {
     assert!(lends.lent.is_empty(), "{lends:?}");
 }
 
-/// **A lost answer is said, never dropped** (AGENTS.md 6): A founds the
-/// group and admits Bo's, Cy's and Dee's computers; Bo's lends `pad`. A's
-/// ask of Cy's panics, a fault planted in A's own fetch (on_wire
-/// `panics`), and Dee's computer is on no wire, so A's dial of it fails.
-/// Bo's lend still arrives, and Cy's and Dee's computers are each named
-/// unanswered — what they lend not known, never left out as lending
-/// nothing. Watched failing with the join's `Err` arm as it was, warned
-/// and dropped: Dee alone named, Cy nowhere.
+/// **A lost answer is said, never dropped** (AGENTS.md 6): a panicked or failed ask is named unanswered. Failing: the
+/// join's `Err` arm dropped.
 #[tokio::test]
 async fn a_lost_answer_is_named_unanswered_and_the_others_lends_arrive() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -378,13 +340,8 @@ async fn a_lost_answer_is_named_unanswered_and_the_others_lends_arrive() {
     );
 }
 
-/// C, admitted to nothing, has its connection closed by A's acceptor with no
-/// HTTP answer. D, admitted only to A's second group, is served that group
-/// and refused (403) the first — a header naming A makes D no more A — and
-/// a group A does not hold is refused in the same words, so the answer says
-/// nothing of what A holds. The failing inputs: the acceptor admitting any
-/// dialer (C answered), and the route skipping its group check (D served
-/// the first group).
+/// A stranger is closed with no HTTP answer; another group's member is refused 403, in words that reveal nothing.
+/// Failing: any dialer; no group check.
 #[tokio::test]
 async fn a_stranger_is_closed_and_a_member_of_another_group_is_refused() {
     let dir = tempfile::tempdir().unwrap();

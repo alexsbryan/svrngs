@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! One change row of a set as it travels and is kept, as postcard writes
-//! it: the one home of its form, of a value as the write form names one
-//! ([`cell`]), and of a key as cr-sqlite packs one ([`pack`], [`unpack`]).
-//! svrngs-db reads them (`parse.rs`, `form.rs`, `owned.rs`), and a phone's
-//! signer compiles this file too (`web/src/set.rs`, by `#[path]`), so what a
-//! phone checks before it signs is read as every copy reads it. Pure, of
-//! serde, serde_json and base64 alone, so it builds for the page as well:
-//! the module that declares it names `Sql`, the value a cell holds there,
-//! rusqlite's here.
+//! One change row as postcard writes it: the one home of its form, cell values and cr-sqlite key packing; a phone's
+//! signer compiles it too.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -28,11 +21,8 @@ pub(crate) struct Change {
     pub(crate) seq: i64,
 }
 
-/// A `col_version` or a causal length past this is refused for good: one at
-/// `i64::MAX` freezes its cell (svrn-docs
-/// `app-state-diligence/engine-and-sync.md`, C3), and every copy reads the
-/// bound alike from the set; a phone signs none past its half
-/// (`web/src/set.rs`).
+/// A `col_version` or causal length past this is refused for good: `i64::MAX` freezes a cell (engine-and-sync.md, C3);
+/// a phone signs none past half.
 pub(crate) const BOUND: i64 = 1 << 53;
 
 /// A cell's value, as postcard writes rusqlite's.
@@ -46,9 +36,8 @@ pub(crate) enum Value {
     Blob(Vec<u8>),
 }
 
-/// `v`, a value of the write form (svrn-docs `rings/current/APP_STATE.md`
-/// §4, "The write form"), as a cell holds it: null, a number, a string, or
-/// `{base64}`, its one key, for a BLOB; none for anything else.
+/// `v` in the write form (APP_STATE.md §4) as a cell holds it: null, number, string, or `{base64}` for a BLOB; `None`
+/// for anything else.
 pub(crate) fn cell(v: &serde_json::Value) -> Option<Sql> {
     use serde_json::Value as Json;
     Some(match v {
@@ -61,20 +50,14 @@ pub(crate) fn cell(v: &serde_json::Value) -> Option<Sql> {
     })
 }
 
-/// cr-sqlite's numbers for a packed column's type
-/// (`vendor/cr-sqlite/core/rs/sqlite-rs-embedded/sqlite_nostd/src/nostd.rs:221-227`);
-/// 5, NULL, is no key's.
+/// cr-sqlite's packed column type numbers (`sqlite_nostd/src/nostd.rs:221-227`); 5, NULL, is no key's.
 const INTEGER: u8 = 1;
 const FLOAT: u8 = 2;
 const TEXT: u8 = 3;
 const BLOB: u8 = 4;
 
-/// `values`, a key, as cr-sqlite's `pack_columns` packs one
-/// (`vendor/cr-sqlite/core/rs/core/src/pack_columns.rs:31-113`): the count;
-/// then each value's type, with its integer or length in the fewest bytes,
-/// as `num_bytes_needed_i64` and `_i32` count them, a length no longer than
-/// an `i32` holds; a float's eight bytes; a text's or blob's bytes. None
-/// for NULL, which no key holds, or past 255 values.
+/// `values` packed as cr-sqlite's `pack_columns` does (`pack_columns.rs:31-113`); `None` for NULL, which no key holds,
+/// or past 255 values.
 pub(crate) fn pack(values: &[Sql]) -> Option<Vec<u8>> {
     let mut out = vec![u8::try_from(values.len()).ok()?];
     for v in values {
@@ -94,13 +77,8 @@ pub(crate) fn pack(values: &[Sql]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `key`'s values, as cr-sqlite's `unpack_columns` reads them back
-/// (`pack_columns.rs:125-185`), where it is a key [`pack`] writes, byte for
-/// byte, so nothing but its values can differ between two copies' reading
-/// of it; none where it isn't, or where `unpack_columns` would read it
-/// otherwise: a blob's length it reads signed (`get_int`, `:143`), so one
-/// whose top bit is set, and a text that isn't UTF-8, which it assumes
-/// unchecked (`:176`).
+/// `key`'s values as `unpack_columns` reads them (`pack_columns.rs:125-185`); `None` unless [`pack`] wrote it exactly,
+/// so all copies read it alike.
 pub(crate) fn unpack(key: &[u8]) -> Option<Vec<Sql>> {
     let (&count, mut rest) = key.split_first()?;
     let mut values = Vec::new();

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Linux's executor: a program is a systemd user unit of its person's
-//! manager, written where Keeper writes one (`svrngs-keeper-<name>.service`
-//! in `~/.config/systemd/user`), or, for a program of images, a Quadlet
-//! container beside its person's own (`~/.config/containers/systemd`),
-//! which Podman's generator makes the same unit of. Read with `systemctl
-//! --user show` and Podman's own answers; changed with `systemctl --user`,
-//! by its one absolute path (never `PATH`, as job.rs), and Keeper's Podman.
+//! Linux's executor: each program a systemd user unit, or a Quadlet container for images; read by `systemctl --user
+//! show`, changed by absolute path.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -243,9 +238,8 @@ impl Os for Systemd {
     }
 
     fn retire(&self, name: &Name) -> Result<(), String> {
-        // Keeper's unit removed as this controller removes its own, which
-        // stops the pod while Keeper's program is here; then the pod, where
-        // that program is gone and its stop left it.
+        // Keeper's unit removed as this controller removes its own, stopping the pod while Keeper's program is here;
+        // then the pod, where that program is gone.
         let kind = Kind::Unit;
         self.apply(&Effect::Remove {
             name: name.clone(),

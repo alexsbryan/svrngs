@@ -1,10 +1,5 @@
-//! A copy killed as it takes a member's sets (svrn-docs
-//! `rings/current/APP_STATE.md` §11, W1, "It crashes a copy mid-apply"): a
-//! copy in a process of its own takes a member's sets a few at a time, and
-//! is killed by SIGKILL wherever it is, its file left as the kill leaves it.
-//! A child process killed is no seam (docs/CHECKS.md, "Seam migration
-//! ledger"): SQLite's file under a real kill, and no socket, so where a kill
-//! lands changes no verdict.
+//! A copy SIGKILLed mid-apply (APP_STATE.md §11, W1). A killed child process is no seam (docs/CHECKS.md, Seam migration
+//! ledger).
 
 #[path = "common/held.rs"]
 mod held;
@@ -73,11 +68,8 @@ fn synced(from: &Db, to: &Db) {
     panic!("never synced");
 }
 
-/// Not a check: computer 2's copy in a process of its own, which the test
-/// below starts and kills. Under `KILLED_DIR`, it takes computer 1's sets a
-/// call of [`BUDGET`] at a time, each call once a line on stdin lets it,
-/// saying `took <n>` on stdout as call `n` is taken, and `done` once none
-/// is left. Without `KILLED_DIR`, nothing.
+/// Not a check: computer 2's copy in its own process, which the test below starts and kills; under `KILLED_DIR` it
+/// takes sets [`BUDGET`] at a time.
 #[test]
 #[ignore = "a process of its own: the copy the kill loop below starts and kills"]
 fn taking_until_killed() {
@@ -100,22 +92,8 @@ fn taking_until_killed() {
     }
 }
 
-/// **A copy killed as it takes a member's sets keeps each set whole, and
-/// syncs on to equal the member's** (APP_STATE §11, W1; §7, invariant 3):
-/// computer 1 writes [`WRITES`] times, cards inserted, retitled and deleted,
-/// drawn from [`SEED`]. Computer 2's copy takes its sets in a process of
-/// its own ([`taking_until_killed`]), a few a call, and is killed by
-/// SIGKILL [`KILLS`] times, each after 1 to 8 calls are taken and up to
-/// 2 ms into the next, drawn from the seed, so a kill lands anywhere in a
-/// call, its commit among them; and started again over its file. The copy
-/// takes a call only as the loop lets it, one past each `took`, so however
-/// loaded this computer is, it never runs ahead of the loop to the end. Then, here, it syncs
-/// on: its cards equal the member's, the member has nothing left to send
-/// it, its totals are the count over its file, and a newcomer synced from
-/// it alone ends equal to it, so every row it holds has its set kept.
-/// Plant, watched failing: a set kept and committed before its rows are
-/// merged, in a transaction of their own (the copy claims sets whose rows
-/// it lacks, and never equals the member's).
+/// **A copy killed mid-take keeps each set whole and syncs on to equal the member's** (APP_STATE §11 W1; §7 inv. 3).
+/// Plant: set committed before rows.
 #[test]
 fn a_copy_killed_as_it_takes_sets_keeps_each_whole_and_syncs_on() {
     use std::io::{BufRead as _, Write as _};

@@ -1,7 +1,5 @@
-//! Give: takeover, and a returning keeper (catalog §2.11, §2.12). A
-//! keeper gone is judged by the page's own clock, an input to its one
-//! fold ([`view`]): the scenario reads the page at a time past GONE and
-//! never waits fifteen minutes. The system keeps real time.
+//! Give takeover and a returning keeper (catalog §2.11, §2.12): GONE is judged by the page's own clock ([`view`]), so
+//! no scenario waits fifteen minutes.
 
 use serde_json::{json, Value};
 
@@ -13,9 +11,8 @@ use crate::give::{
 /// The page's GONE, in seconds: three copies missed (give_fold::GONE).
 const GONE: i64 = give_fold::GONE as i64;
 
-/// G-TAKE-02 — before GONE no takeover is offered, and at GONE it is: Bo's
-/// page, read at its keeper's last answer plus GONE less a second, says
-/// the keeper not gone; at plus GONE, gone.
+/// G-TAKE-02: Bo's page read at the keeper's last answer plus GONE less a second says not gone; at plus GONE, gone and
+/// a takeover offered.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_take_02_before_gone_no_takeover_is_offered() {
     let world = World::new("g_take_02");
@@ -35,19 +32,15 @@ async fn g_take_02_before_gone_no_takeover_is_offered() {
     assert_eq!(late["apps"][APP]["gone"], true, "{late}");
 }
 
-/// Cy keeps the stand-in and a copy of it is named; Cy's power cut; Bo's
-/// page, read at GONE past Cy's last answer, offers to keep it here from
-/// its newest copy, and Bo's person says yes. Its lines before the cut,
-/// and the copy Bo keeps it from.
+/// Cy keeps the stand-in with a named copy, loses power; Bo takes it over from the newest copy past GONE. Returns its
+/// lines before the cut and that copy.
 pub(crate) async fn taken_over(elm: &mut Elm) -> (usize, Value) {
     let (bo, id) = (&elm.bo, &elm.id);
     starts(&elm.cy, id).await;
     ready(bo, id).await;
     let before = lines(&opened(bo, id, "cy", |s| lines(s) >= 1).await);
-    // The copy the page names, carried whole to Bo before Cy is gone: a
-    // copy named but not yet here is one Bo waits for with no one to send
-    // it (keep.rs "waits for the copy it starts from", G-TAKE-05's run of
-    // 2026-12-04 under load).
+    // Carry the named copy whole to Bo before Cy is gone: a copy named but not here leaves Bo waiting with no one to
+    // send it (G-TAKE-05, 2026-12-04).
     let named = next_copy(bo, id).await;
     carried(&elm.cy, bo, id, named["from"].as_str().unwrap()).await;
     elm.cy.cut_power();
@@ -69,9 +62,8 @@ pub(crate) async fn taken_over(elm: &mut Elm) -> (usize, Value) {
     (before, next)
 }
 
-/// G-TAKE-01 — the keeper gone, a member keeps it from the newest copy:
-/// Bo runs it from that copy, its lines Cy's and Bo's one start, lends it,
-/// and every page reads it kept by Bo.
+/// G-TAKE-01: the keeper gone, Bo keeps it from the newest copy: Cy's lines plus one start of Bo's, lent, every page
+/// reading it kept by Bo.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_take_01_the_keeper_gone_a_member_keeps_it_from_the_newest_copy() {
     let world = World::new("g_take_01");
@@ -95,9 +87,8 @@ async fn g_take_01_the_keeper_gone_a_member_keeps_it_from_the_newest_copy() {
     assert_eq!(runs(bo, &elm.image), 1);
 }
 
-/// G-HAD-01 — the old keeper back starts nothing, and keeps what it had
-/// apart: Cy powered on after Bo took it over runs and lends nothing, and
-/// every page lists the stand-in as Cy's computer had it.
+/// G-HAD-01: the old keeper back starts nothing: Cy powered on after Bo's takeover runs and lends nothing; every page
+/// lists the stand-in as Cy had it.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_had_01_the_old_keeper_back_starts_nothing() {
     let world = World::new("g_had_01");
@@ -137,9 +128,8 @@ async fn g_had_01_the_old_keeper_back_starts_nothing() {
     .await;
 }
 
-/// G-HAD-02 — Start instead runs the state the old keeper had, and keeps
-/// the taker's apart: Bo takes it from Cy's had copy, runs Cy's lines and
-/// its own one start, and Bo's state since the takeover is listed as had.
+/// G-HAD-02: Start instead runs the old keeper's state and keeps the taker's apart: Bo runs Cy's had copy; Bo's state
+/// since takeover is listed as had.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_had_02_start_instead_runs_the_state_the_old_keeper_had() {
     let world = World::new("g_had_02");

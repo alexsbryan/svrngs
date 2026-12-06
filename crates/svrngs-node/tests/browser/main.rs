@@ -1,17 +1,5 @@
-//! The page in a browser (DESIGN §3, "Joining"; PLAN §4, U4): the built page,
-//! in Playwright's headless Chromium and in its WebKit as an iPhone (u4-7),
-//! each test once in each, dials a node by key as a person who stands in
-//! its group. Everything runs on this computer: iroh's relay
-//! server on 127.0.0.1, plain HTTP, and a node whose only relay it is;
-//! the page is served on 127.0.0.1 and its link carries that relay. The
-//! browser halves are `web/tests/drive.mjs` and, for the runtime (u4-6),
-//! `web/tests/runtime.mjs`, which fail naming the install command when
-//! Playwright or its browsers are absent — they never skip; the runtime's
-//! film is made by ffmpeg, whose absence fails naming its install too.
-//!
-//! Each test builds the page first with `scripts/build-web.sh`, once per
-//! run, so no test reads a stale build; the gate builds it once for all its
-//! steps and hands it in as `SVRNGS_TEST_SITE` (harness.rs `site`).
+//! The page in a browser (DESIGN §3, "Joining"; PLAN §4, U4), Chromium and WebKit, all on this computer; no Playwright
+//! or ffmpeg fails, never skips.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 // The door's tests' services: this binary lends the Range origin, the
@@ -87,10 +75,8 @@ fn no_seed(_: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-/// The published page reaches nothing on this computer (v1patch-loopback;
-/// svrn-docs WHAT_RUNS_AS_YOU.md §2): the `index.html` `scripts/build-web.sh`
-/// writes, the build `scripts/release.sh` ships, holds no `127.0.0.1`
-/// and no `localhost` in its `connect-src`.
+/// The published page reaches nothing on this computer (WHAT_RUNS_AS_YOU.md §2): built `index.html` has no `127.0.0.1`
+/// or `localhost` in `connect-src`.
 #[test]
 fn the_published_page_allows_no_loopback() {
     let page = std::fs::read_to_string(site().join("index.html")).expect("the built page");
@@ -114,10 +100,8 @@ fn the_published_page_allows_no_loopback() {
     );
 }
 
-/// A node whose one relay is `relay`, listening on 127.0.0.1 alone, its
-/// group founded by ada (its own key) and holding `admitted` as bo's key,
-/// written directly as U1's tests write an `Admit`. Returned once it is
-/// online at the relay.
+/// A node whose one relay is `relay`, on 127.0.0.1 only, its group founded by ada with `admitted` as bo, written as
+/// U1's tests do; returned once online.
 async fn node(dir: &Path, relay: &Server, admitted: &SigningKey) -> Node {
     computer(dir, relay, admitted, 1, "ada").await
 }
@@ -133,8 +117,7 @@ async fn computer(
     computer_on(dir, relay_url(relay), admitted, me, founder).await
 }
 
-/// A node of key `signing(me)`, its one relay `relay`, a URL, listening on
-/// 127.0.0.1 alone, its group seeded with `founder` holding
+/// A node of key `signing(me)`, its one relay `relay`, on 127.0.0.1 alone, its group seeded with `founder` holding
 /// `signing(founder_key)`.
 async fn seeded(dir: &Path, relay: String, me: u8, founder: &str, founder_key: u8) -> Node {
     let node = browser_node(dir, relay, me, no_seed).await;
@@ -194,10 +177,8 @@ async fn computer_on(
     node
 }
 
-/// A computer of ada's group: its key `signing(me)` admitted as `person`
-/// by `ada`, and ada's record synced to it once, so each lists and lets in
-/// the other's people (u5-2: the page lists cy's lends, and a pass names
-/// them, only when cy is in the group the phone opened).
+/// A computer of ada's group: `signing(me)` admitted as `person` by ada, ada's record synced once, so each lists and
+/// lets in the other's people (u5-2).
 async fn joined(dir: &Path, relay: &Server, ada: &Node, me: u8, person: &str) -> Node {
     joined_on(dir, relay_url(relay), ada, me, person).await
 }
@@ -271,11 +252,8 @@ fn token(issuer: &SigningKey, relay: &Server) -> String {
     .encode()
 }
 
-/// Drive `home.mjs` in `engine` at `at`'s home page, as `args` say: on the
-/// view `args["at"]` names as the page's own links do (grouped.js
-/// `address`: [`COMPUTER`], [`group_page`]), else on the overview. The one
-/// layout shows each thing on one view only: what this computer lends,
-/// runs and its address on This computer, a group's things on its page.
+/// Drives `home.mjs` in `engine` at `at`'s home page on the view `args["at"]` names, else the overview; the layout
+/// shows each thing on one view only.
 async fn home_page(engine: Engine, at: &Node, mut args: Value) -> Value {
     let view = args["at"].as_str().unwrap_or_default().to_string();
     args["ask"] = json!(format!(
@@ -299,12 +277,8 @@ async fn keep_folder(at: &Node, folder: &Path) {
     keep_folder_in(at, folder, NS).await;
 }
 
-/// A node as [`node`] makes it, but its group a real one, as production
-/// holds it: house's seed drawn by ada, `signing(1)`, kept and read back
-/// by `seed_text`, so the node knows the group's name and its own folder's;
-/// `admitted` let in as bo. The node, once online, and the group's id. No
-/// seed can have `NS` as its id, so a test that needs the group's name
-/// holds this group, not `NS`.
+/// A [`node`] with a real group: house's seed drawn by ada, kept and read back, `admitted` as bo. Use it, not `NS`,
+/// when a test needs the group's name.
 async fn house(dir: &Path, relay: &Server, admitted: &SigningKey) -> (Node, String) {
     use svrngs_node::group::{draw, Name};
     let node = browser_node(dir, relay_url(relay), 1, svrngs_node::group::seed_text).await;
@@ -346,12 +320,8 @@ async fn keep_folder_in(at: &Node, folder: &Path, group: &str) {
 }
 
 in_webkit!(
-    /// The page holds bo's key, opens the link, and dials the node by key
-    /// through the relay the token carries; the node admits bo on the members'
-    /// protocol and answers `GET /people/lends` 200 (u4-5; `GET /lends` until
-    /// then). The failing input is
-    /// upstream's one path fact (commonwealth-ai `ralph/DECISIONS.md:9977-9983`):
-    /// the send half finished before the response.
+    /// A page holding bo's key dials the node through the token's relay and gets `GET /people/lends` 200 (u4-5). Fails
+    /// if the send half finishes first.
     a_page_holding_a_standing_key_dials_the_node_and_gets_its_lends
 );
 async fn a_page_holding_a_standing_key_dials_the_node_and_gets_its_lends(engine: Engine) {
@@ -387,9 +357,8 @@ async fn a_page_holding_a_standing_key_dials_the_node_and_gets_its_lends(engine:
         lines.contains(&bound.as_str()),
         "the page's endpoint must be bo's key, the one its store holds:\n{seen:#}"
     );
-    // The page's hybrid key exchange, in Rust alone, meets the node's
-    // through the relay. Planted: a node whose endpoint has ring's provider
-    // (guest.rs as it was), and the line says `Some(X25519)`.
+    // The page's hybrid key exchange, in Rust alone, meets the node's through the relay. Planted: ring's provider on
+    // the node, and it says `Some(X25519)`.
     let kx: Vec<&&str> = lines
         .iter()
         .filter(|line| line.starts_with("LAYER tls/kx: "))
@@ -452,10 +421,8 @@ fn lend_reading(dir: &Path, name: &str, port: u16, reads: &[&str]) {
     .unwrap();
 }
 
-/// svrngs's question for the app lent as `app` and the lend `lend`, each
-/// `[person, name, kind]`, as its one source words it
-/// (`crates/svrngs-node/src/home/question.js`, which the home page and
-/// the group's page both load), asked of node (lean-4 (c)).
+/// svrngs's question for app `app` and lend `lend`, each `[person, name, kind]`, as its one source words it
+/// (`src/home/question.js`), asked of node.
 fn question(app: [&str; 3], lend: [&str; 3]) -> String {
     let as_lend =
         |[person, name, kind]: [&str; 3]| json!({ "person": person, "name": name, "kind": kind });
@@ -486,15 +453,12 @@ fn in_question(call: &str, args: Value) -> Value {
 
 // Pure row/alias/source contracts are web/tests/question.test.mjs's.
 
-/// What the home page and the group's page say of an ask naming an app or
-/// a lend not lent there, or not asking: one wording for both, chosen in
-/// onair-economize (d) (ralph/REVIEW_FINDINGS.md #113), where the home page
-/// said "groups" and the group's page "group".
+/// What both pages say of an ask naming an app or lend not lent there: one wording for both (onair-economize (d);
+/// REVIEW_FINDINGS.md #113).
 const UNLENT: &str = "That app, or what it asks to use, is not lent here now.";
 
-/// Where the phone opens `name`, lent by the computer whose key is `seed`'s:
-/// an origin of its own, `https://<label>.<page host>:<port>/` (u5-2;
-/// harness.rs `PAGE_HOST`).
+/// Where the phone opens `name`, lent by `seed`'s computer: its own origin, `https://<label>.<page host>:<port>/`
+/// (u5-2; harness.rs `PAGE_HOST`).
 fn label(seed: u8, name: &str) -> String {
     svrngs_core::pass::Label::of(signing(seed).verifying_key().as_bytes(), name).to_string()
 }
@@ -511,14 +475,8 @@ fn at_origin(url: &Value, label: &str) -> bool {
 }
 
 in_webkit!(
-    /// HTTP over the dial (u4-4): bo's page speaks hyper's HTTP/1, as cy,
-    /// through the node's door to the door's tests' services
-    /// (tests/door/origins.rs). A range of a 64 MiB file arrives sha-exact and
-    /// in chunks, never whole; a 206 and a 416 come back whole, status and
-    /// `Content-Range`; a chunked answer that never ends is decoded as it
-    /// streams; and an 8 MiB upload reaches the service while the page holds at
-    /// most 1 MiB of it, then arrives sha-exact. Planted: the response
-    /// buffered whole; `Range` dropped.
+    /// HTTP over the dial (u4-4): ranges stream in chunks sha-exact, 206/416 whole, endless chunked decoded live,
+    /// uploads held to 1 MiB. Planted: buffering.
     a_page_speaks_http_through_the_door_streaming_both_ways
 );
 async fn a_page_speaks_http_through_the_door_streaming_both_ways(engine: Engine) {
@@ -527,11 +485,8 @@ async fn a_page_speaks_http_through_the_door_streaming_both_ways(engine: Engine)
     let relay = relay().await;
     let bo = signing(7);
     let node = node(dir.path(), &relay, &bo).await;
-    // The checks dial as cy, a second person of the group, under a key of
-    // their own: the page already holds an endpoint as bo (web/app.js
-    // `enter`), and a relay keeps one client per key, so a second as bo
-    // was cut when the page's took the key back, 16-24 s on (arch-stream
-    // (a), demo/runs/stream/2026-10-15/README.md, 1).
+    // The checks dial as cy, with her own key: the page already holds bo's endpoint, and a relay keeps one client per
+    // key (arch-stream (a), 2026-10-15).
     let cy = signing(2);
     svrngs_core::tests_support::let_in_by(NS, &cy, "cy", |act| {
         let act = svrngs_core::tests_support::Fixture { act };
@@ -641,10 +596,8 @@ async fn a_page_speaks_http_through_the_door_streaming_both_ways(engine: Engine)
     drop(node);
 }
 
-/// A film for `<video>`: 60 s of H.264 at about 4 Mb/s, 29 MB — noise keeps
-/// the encoder from shrinking it, so a seek needs bytes not yet fetched —
-/// with a keyframe each second and its index first. Made by ffmpeg, which
-/// this test needs.
+/// A `<video>` film: 60 s of noisy H.264 at ~4 Mb/s, 29 MB, so a seek needs unfetched bytes; a keyframe each second,
+/// index first. Needs ffmpeg.
 fn film(path: &Path) -> u64 {
     let made = std::process::Command::new("ffmpeg")
         .args(["-v", "error", "-y", "-f", "lavfi"])
@@ -718,10 +671,8 @@ fn kept_at(
 
 type KeptHeads = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
-/// A lent page and its film at one origin (u5-2: each lend an origin of
-/// its own, as a lent app serves its pages and its media): `/` answered by
-/// `page`, every other path by `film`, a request head read to choose and
-/// the rest spliced.
+/// A lent page and its film at one origin (u5-2): `/` to `page`, every other path to `film`, the request head read to
+/// choose and the rest spliced.
 async fn one_origin(
     page: std::net::SocketAddr,
     film: std::net::SocketAddr,
@@ -800,21 +751,14 @@ fn ranges(heads: &std::sync::Mutex<Vec<String>>) -> Vec<(u64, Option<u64>)> {
 /// lend's page fetch (page.mjs `fetched`), its first MiB: what it asks.
 const FILM_PART: (u64, u64) = (0, MIB - 1);
 
-/// `FILM_PART` of the film `mp4` as the lend's page fetched it (page.mjs
-/// `fetched`, `json!({"path": "title.mp4", ...})` from `film_args`), through
-/// the lend's worker: 206, the film's type, the part named of the whole, and
-/// the file's bytes; the page's `<video>` sourced from the same file. What
-/// a test asserts of a lent film in place of the browser decoding it: that
-/// a browser plays it is the playback step's (playback.rs; demo/runs/
-/// flakes/2026-11-12), and decoding varies with the host's load and media
-/// stack where the bytes do not.
+/// Checks `FILM_PART` of `mp4` as the lend's page fetched it via its worker: 206, type, range, bytes. Playing is
+/// playback.rs's: decoding varies by load.
 fn film_answered(answer: &Value, mp4: &Path, what: &str, shown: &Value) {
     film_part_answered(answer, mp4, FILM_PART, what, shown);
 }
 
-/// [`film_answered`]'s judgment of `part` of the film `mp4`, for a test
-/// that fetches another part (webrtc-page's close: eight of the film's
-/// mebibytes, so the close is mid-film).
+/// [`film_answered`]'s judgment of `part` of `mp4`, for a test that fetches another part (webrtc-page's close: eight
+/// MiB in, so mid-film).
 fn film_part_answered(answer: &Value, mp4: &Path, part: (u64, u64), what: &str, shown: &Value) {
     let film = std::fs::read(mp4).unwrap();
     let (from, to) = part;
@@ -886,9 +830,8 @@ fn stopped_and_ran_again(seen: &Value, shown: &Value) {
     );
 }
 
-/// A check this test could not judge, said on its output and added to
-/// `target/could-not-judge/browser.txt`, which scripts/check.sh prints apart:
-/// never a pass (AGENTS.md 6).
+/// A check this test could not judge: said, and added to `target/could-not-judge/browser.txt`, which scripts/check.sh
+/// prints apart. Never a pass.
 fn could_not_judge(line: &str) {
     use std::io::Write;
     eprintln!("could-not-judge: {line}");
@@ -902,19 +845,11 @@ fn could_not_judge(line: &str) {
     writeln!(file, "{line}").unwrap();
 }
 
-// Calibration cases moved unchanged to tests/seek_judgment.rs; the actual timed
-// seeks consume this instrument against real playback in playback.rs alone.
+// Calibration cases moved unchanged to tests/seek_judgment.rs; the timed seeks use this instrument against real
+// playback in playback.rs alone.
 
-/// The measurement an open relay's per-client rate is set from (relay-verb
-/// (b); `demo/runs/relay-rate/`): ada's computer lends a film at Demo A's
-/// bitrate, 3,730,555 bit/s (Jellyfin's conversion for WebKit,
-/// `demo/runs/a/2026-10-11/README.md:38`), and a phone's page in Chromium
-/// plays it through a relay on 127.0.0.1 and seeks three times, as Demo A's
-/// people do. The relay's bytes received from its clients
-/// (`iroh-relay` `bytes_recv`) are sampled every 50 ms; their most in any
-/// one second bounds the most any one client sent in it. Written to
-/// `$RELAY_RATE_OUT`; a measurement, so ignored by `cargo test`:
-///   RELAY_RATE_OUT=<file> cargo test -p svrngs-node --test browser -- --ignored a_films_peak_through_a_relay
+/// Measures the peak per-client relay rate for a film at Demo A's bitrate with three seeks (relay-verb (b)); writes
+/// `$RELAY_RATE_OUT`. Ignored.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by demo/runs/relay-rate/2026-10-12/README.md: relay-verb's measurement"]
 async fn a_films_peak_through_a_relay() {
@@ -1031,27 +966,8 @@ fn trace_of<'a>(seen: &'a Value, key: &str) -> &'a str {
 }
 
 in_webkit!(
-    /// Safari's worker (u4-10; the operator's iPhone, 2026-10-05, in
-    /// demo/runs/u4/2026-10-05-phones/): it read nothing its page had kept,
-    /// and never dialled. Since u5-2 the worker that dials is the lend's, at
-    /// the lend's own origin, and it reads its origin's store; here it is
-    /// planted to read that store empty, its pages not
-    /// (web/tests/handover.mjs). The page opens ada's lent page from its
-    /// list; the lend's start page hands its worker the pass in memory, and
-    /// the worker dials with it: the film's bytes come. The browser stops
-    /// the worker and the lend's address is opened again: the worker holds no
-    /// pass and reads none, so it sends the page to its start page, which
-    /// reads the pass, hands it over and opens the address again, and the
-    /// film's bytes come again (`film_answered`); before that, a fetch from
-    /// a page it serves is answered by the worker itself, 503, marked svrngs's, a pass refused (mnp-1).
-    /// The group's page's own unseal still opens bo's key after, and the
-    /// lend's origin keeps the holder as a key, never its bytes. Planted:
-    /// the handed pass ignored (lend.js reading only its store); the
-    /// worker's mark off. Safari's worker on an iPhone 2026-10-30, which
-    /// loses every CryptoKey handed it (`messageerror` in its place,
-    /// demo/runs/ios/2026-10-30-observe/keyprobe/phone.log), its start page
-    /// handing the holder's bytes instead and the group's page signing to
-    /// a new holder after a stop, is web/tests/lend-worker.test.mjs's.
+    /// A lend worker that reads no store dials with the pass its start page hands it (u4-10, mnp-1). Planted: the
+    /// handed pass ignored; the worker's mark off.
     a_lend_worker_that_reads_no_store_dials_with_the_pass_its_start_page_hands_it
 );
 async fn a_lend_worker_that_reads_no_store_dials_with_the_pass_its_start_page_hands_it(
@@ -1171,23 +1087,8 @@ async fn a_lend_worker_that_reads_no_store_dials_with_the_pass_its_start_page_ha
 }
 
 in_webkit!(
-    /// A lent page told the lends it reads, and one opened at a path (mnp-2;
-    /// DESIGN §3, "Lent apps", call 6). Ada lends a page reading kind `k`,
-    /// cy a shelf of it; dee stands in the group and her computer never
-    /// answers. The phone opens ada's page from its list, and at its own
-    /// origin the page asks `/svrngs-reads`: cy's shelf, its kind, name and
-    /// lender, at an address under the page's own origin, and dee as not
-    /// having answered — neither the pass nor its holder key, which the
-    /// origin keeps beside them. A fetch at that address reaches cy's shelf
-    /// as bo; the page navigated to a path under it lands on cy's shelf's
-    /// own origin at that path, its query and fragment kept — through the
-    /// group's page, which signs its pass, and its start page, which goes
-    /// there — though this phone never opened the shelf, and one Back
-    /// returns to ada's page. The phone's open is its yes to the page
-    /// reaching cy's shelf as bo (capability-open), and its button says so
-    /// (red at 392be359: the name alone). Planted: the whole handoff answered (the pass
-    /// in it); the unanswered answered none; the start page going to the
-    /// lend's root, the path dropped.
+    /// A lent page is told the lends it reads and opens one at a path (mnp-2; DESIGN §3, call 6). Planted: handoff
+    /// whole; unanswered none; path lost.
     a_lent_page_is_told_the_lends_it_reads_and_opens_one_at_a_path
 );
 async fn a_lent_page_is_told_the_lends_it_reads_and_opens_one_at_a_path(engine: Engine) {
@@ -1299,11 +1200,8 @@ fn told_in(head: &str, name: &str) -> Option<String> {
     })
 }
 
-/// A lent app that writes a link into itself (events-links (a)): `/`
-/// answers a page holding `<page>#open=<label>&at=/at/a/path?n=1`, its
-/// page the house's in `x-svrngs-pages` and its label `x-svrngs-label`, or
-/// no link when either is not told; any other path a page titled "the app
-/// at a path". Each request's head kept.
+/// A lent app writing a link into itself (events-links (a)): `/` holds a `#open=` link when `x-svrngs-pages` and
+/// `x-svrngs-label` are told. Heads kept.
 async fn linking_app() -> (std::net::SocketAddr, KeptHeads) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -1355,22 +1253,8 @@ async fn linking_app() -> (std::net::SocketAddr, KeptHeads) {
 }
 
 in_both_engines!(
-    /// **A lend's address opens cold in a browser that joined** (svrn-docs
-    /// `rings/current/IN_THE_BROWSER.md` §4, the cold bookmark; DESIGN §3,
-    /// "Lent apps", call 1). Bo's browser holds the house and has opened
-    /// no lend, so no lend's worker is in it: its address, as a bookmark
-    /// opens it, at a path, `/?n=1`, reaches the page's host, whose page
-    /// sends the browser to the group's page at `#open=<label>&at=<path>`,
-    /// which signs a pass and comes back: the app, at that path, at its own
-    /// origin. With the worker taken away again at once, its address opened
-    /// a second time is said, and never sent to the group's page twice
-    /// within the minute. A deep path of it, which the page's host has no
-    /// file for, opens the same way in a tab of its own, as the site's
-    /// 404.html is the page (scripts/build-web.sh); at the group's own
-    /// address such a path says there is no page there. Red on 07eafbd7,
-    /// the address's page saying "Open this page from your group’s link.";
-    /// the deep path red on 597a8d70, answered 404 with nothing (the
-    /// operator's iPhone and curl at group.svrnme.sh: Vercel's NOT_FOUND).
+    /// A lend's address opens cold in a browser that joined (IN_THE_BROWSER.md §4; DESIGN §3, call 1), deep paths too.
+    /// Red on 07eafbd7 and 597a8d70.
     a_lends_address_opens_cold_in_a_browser_that_joined
 );
 async fn a_lends_address_opens_cold_in_a_browser_that_joined(engine: Engine) {
@@ -1427,23 +1311,8 @@ async fn a_lends_address_opens_cold_in_a_browser_that_joined(engine: Engine) {
 }
 
 in_both_engines!(
-    /// **A lend's alias opens it from the group's page** (svrn-docs
-    /// `rings/current/IN_THE_BROWSER.md`, "Decided"; DESIGN §3, "Lent
-    /// apps", call 1). Two people called ada each lend `app` in the house,
-    /// the second let in by hand. Bo's page opens each by its alias at
-    /// `#open=<alias>`, the name at whose it is, told apart as the page
-    /// tells the two adas apart, by when each joined: `app@ada (started
-    /// the group)` the founder's app, `app@ada (joined <day>)` the
-    /// other's, each at its own origin. The bare `app@ada`, which names
-    /// both, and `nothing@ada`, which names nothing, are said in the
-    /// page's words, never opened as a nearest match. In a computer's
-    /// browser each row gives its alias as the address to keep, "Bookmark
-    /// this.", and each opened lands on its own app, the first from the
-    /// group's page itself; "How this reaches you" is there, in the page's
-    /// words. On a phone neither: it keeps the group's page on its Home
-    /// Screen. Red on 3587c98f, where
-    /// `#open=` read a label alone, so every alias opened nothing and said
-    /// nothing; the keeping red on a27fd4a5, which gave no address.
+    /// A lend's alias opens it from the group's page, two adas told apart by join date; ambiguous or unknown aliases
+    /// said, never guessed. Red on 3587c98f.
     a_lends_alias_opens_it_from_the_groups_page
 );
 async fn a_lends_alias_opens_it_from_the_groups_page(engine: Engine) {
@@ -1474,9 +1343,8 @@ async fn a_lends_alias_opens_it_from_the_groups_page(engine: Engine) {
     });
     let seen = drive(engine, "cold.mjs", args, None).await;
     eprintln!("the aliases' run: {seen:#}");
-    // Each row's address to keep, its alias, and the one line for it
-    // (IN_THE_BROWSER §4, "Saying it"); each opened lands on its own app.
-    // On a phone none: it keeps the group's page on its Home Screen.
+    // Each row's address to keep, its alias, and its one line (IN_THE_BROWSER §4); each lands on its own app. A phone
+    // keeps the group's page instead.
     let line = " Bookmark this.";
     let kept: Vec<String> = serde_json::from_value(seen["keep"].clone()).unwrap_or_default();
     let mut shown: Vec<String> = kept
@@ -1538,31 +1406,12 @@ async fn a_lends_alias_opens_it_from_the_groups_page(engine: Engine) {
     drop((ada, other));
 }
 
-// Alias collisions and time zones, a link's token with what it opens, and a
-// fragment the page cannot read are Node laws (question.test.mjs,
-// pages/enter.test.mjs); the alias and cold-open tests above still land in
-// the browser.
+// Alias collisions, time zones, link tokens and unreadable fragments are Node laws (question.test.mjs, enter.test.mjs);
+// these still run in the browser.
 
 in_webkit!(
-    /// A lent page asks its person through the group's page, and is stopped
-    /// (sup-3; DESIGN §3, "What an app gets"). Ada lends a page reading kind
-    /// `k`, cy a shelf of it that asks, in cy's words. At its origin ada's
-    /// page is told the shelf's words and an `ask` address, `…/svrngs-ask?
-    /// lend=<shelf>&app=<page>`, and is refused `unasked`. Sent there with
-    /// `&back=`, the group's page asks "Let ada's page use cy's shelf?"
-    /// around cy's words; its Yes is posted to cy's door as bo, and the page
-    /// opens again at the path it gave, carried now, cy's shelf told the app.
-    /// The group's page's "What apps use" says so, and its Stop refuses the
-    /// page `stopped`; said yes again, the page's own stop, sent by the
-    /// worker with the pass, refuses it again. The group's page framed by
-    /// the lent page is not shown in the frame, and its origin keeps no
-    /// text that is its pass's holder key, only a key object that cannot
-    /// be copied (capability-signed (H); a pass's own yes is refused in
-    /// tests/door/refusals.rs). Asked of an app and a lend not lent, the group's page
-    /// says [`UNLENT`], as the home page does (onair-economize (d); red at
-    /// a20ed46: "... in your group now."). Planted, each watched failing: a
-    /// holder's yes accepted at the door; the group's page framed (no
-    /// `frame-ancestors`); the ask's `back` dropped.
+    /// A lent page asks its person through the group's page and is stopped (sup-3; DESIGN §3). Planted: holder's yes
+    /// accepted; page framed; `back` dropped.
     a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped
 );
 async fn a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped(engine: Engine) {
@@ -1585,11 +1434,8 @@ async fn a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped(eng
     )
     .unwrap();
     let (page_label, shelf_label) = (label(1, "page"), label(2, "shelf"));
-    // Bo stopped 200 other apps on the shelf before: what apps use is then
-    // about 19 KB, past the page's first read of an answer (hyper's 8 KiB),
-    // so its body comes after its head on every run, as a lost or late
-    // packet makes it come on a busy host or a phone's link
-    // (bash-film-load).
+    // 200 other apps stopped first make what-apps-use ~19 KB, past hyper's 8 KiB first read, so its body always follows
+    // its head, as on a lossy link.
     let stopped: serde_json::Map<String, Value> = (0..200)
         .map(|i| {
             (
@@ -1694,10 +1540,8 @@ async fn a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped(eng
         json!([]),
         "the group's page must never show in a lent page's frame:\n{seen:#}"
     );
-    // What its origin keeps (capability-signed (H); DESIGN §3): no text
-    // kept with its pass is the key the pass names as its holder, so no
-    // page there copies it to act as bo elsewhere, and the key object kept
-    // in its place gives up no bytes.
+    // The origin keeps no text that is the pass's holder key, so no page copies it to act as bo elsewhere; the key
+    // object gives up no bytes (DESIGN §3).
     let kept = &seen["kept"];
     let pass = svrngs_core::pass::Pass::decode(kept["pass"].as_str().unwrap_or_default())
         .unwrap_or_else(|| panic!("the origin keeps its pass: {seen:#}"));
@@ -1718,19 +1562,8 @@ async fn a_lent_page_asks_its_person_through_the_group_s_page_and_is_stopped(eng
 }
 
 in_chromium!(
-    /// The group's link on a computer (v1-onboarding (c); DESIGN §7): the
-    /// page offers the one line that gets svrngs, composed from the
-    /// link's `#` part, and a button that copies it, which puts it on the
-    /// clipboard. On Windows an unsigned site offers no command, and on a
-    /// phone it offers none. No request these pages make,
-    /// the worker's and the relay's included, carries the token, and the
-    /// page host's answer to `/` previews the link as an invitation,
-    /// naming no group. The link here lets nobody in, so each page settles
-    /// on its refusal. Watched failing: the page before the offer, and the
-    /// line sent in a request. In Chromium alone, whose clipboard a test
-    /// may read: the line, its words, Copy and a phone's none are
-    /// web/tests/pages/group-page.test.mjs's ('a computer is offered one
-    /// line'), for both engines.
+    /// The group's link on a computer (v1-onboarding (c); DESIGN §7): one copyable line to get svrngs, and no request
+    /// carries the token. Watched failing.
     the_page_offers_a_computer_one_line_and_sends_the_token_nowhere
 );
 async fn the_page_offers_a_computer_one_line_and_sends_the_token_nowhere(engine: Engine) {
@@ -1804,19 +1637,8 @@ async fn alone(dir: &Path, relay: &Server) -> Node {
 }
 
 in_chromium!(
-    /// **The home page in no group, as a person first sees it**
-    /// (start-home; the operator, 2026-10-26), the home page's one test in
-    /// a real browser (docs/CHECKS.md, seam B): it loads under its policy
-    /// (home.rs `POLICY`) with no page error and no refusal of the policy's,
-    /// and what only layout decides holds. One look in June's forty words
-    /// (demo/xenia/people/june.md), in xenia's order, things to tap first,
-    /// starts at the box for the link someone sent her (page.mjs
-    /// `firstLook`; the fifth set's June read 80-119 words there,
-    /// demo/xenia/findings/wordy-home.md); and look.css hides "Done in a
-    /// terminal", as nobody is there to remove. Its words, and what the
-    /// page draws in no group, are web/tests/pages/home.test.mjs's ('the
-    /// page says what it is for'). Planted, watched failing: index.html
-    /// and home.js as c6c2212 left them; red at 5c6e3b0d, making first.
+    /// The home page in no group, as first seen (start-home), its one real-browser test (docs/CHECKS.md, seam B): loads
+    /// under its policy, first look short.
     the_home_page_says_what_it_is_for
 );
 async fn the_home_page_says_what_it_is_for(engine: Engine) {
@@ -1841,17 +1663,8 @@ async fn the_home_page_says_what_it_is_for(engine: Engine) {
 }
 
 in_chromium!(
-    /// **A lend's link opens its own page in a tab, by keyboard and by
-    /// mouse** (docs/APP_ACCESS_AND_STOP.md A1, §5; start-home): Ada lends
-    /// her shelf; her home page's link "your shelf (k)", under the caption
-    /// that says what opening one does, opens the shelf's own page in a
-    /// tab, by the keyboard and by the mouse. The link's words and target
-    /// are web/tests/pages/home.test.mjs's; "Open shared files"
-    /// asking this computer's opener the folder is tests/home.rs `folder`'s,
-    /// and its words home.test.mjs's ('the shared folder opened twice is
-    /// said opened once'). Planted, watched failing: the link by other
-    /// words than the driver is given, "Open your shelf (k)", as
-    /// lend-name.js said it while each row carried its own verb.
+    /// A lend's link opens its own page in a tab, by keyboard and mouse (APP_ACCESS_AND_STOP.md A1, §5). Planted: the
+    /// link in other words than the driver's.
     the_home_page_opens_the_group_s_folder
 );
 async fn the_home_page_opens_the_group_s_folder(engine: Engine) {
@@ -1881,35 +1694,20 @@ async fn the_home_page_opens_the_group_s_folder(engine: Engine) {
     drop(ada);
 }
 
-/// V1_UI_BUILD §7's 3.3 bar with margin (v1ui-race (a)): how long the
-/// phone may take, with its link's computer stopped, to list the group's
-/// things and open one through another person's computer. The bar is 15 s;
-/// this is the link's cap, `dial::LINK_WITHIN`, 10 s, as the page dials
-/// every computer it knows at once and so never waits that cap out, where
-/// dialling one after another it waited all of it before asking the next,
-/// and missed 15 s by 347 and 705 ms in a full check
-/// (`demo/runs/v1ui-voice/2026-10-15/check-1.out`). The line a reach's time
-/// is read against, never a verdict (the operator's ruling, 2026-11-30: no
-/// test fails on a time load can move): that the page dials every computer
-/// at once is judged with no clock run, by
-/// web/tests/pages/group-page.test.mjs 'with the link’s computer silent,
-/// the page goes through whoever answers, at once, and says whose'.
+/// V1_UI_BUILD §7's 3.3 bar with margin: the link's cap, `dial::LINK_WITHIN`. A reading, never a verdict (operator,
+/// 2026-11-30).
 const REACHED_WITHIN: Duration = svrngs_node::dial::LINK_WITHIN;
 
-/// How long the phone took from the address given to `what` shown, as
-/// reach.mjs timed it (`opened.ms`): a `TIMING` reading against
-/// [`REACHED_WITHIN`], said when the page answered one.
+/// How long the phone took from address to `what` shown (reach.mjs `opened.ms`): a `TIMING` reading against
+/// [`REACHED_WITHIN`], said when answered.
 fn reached_in(what: &str, seen: &Value) {
     if let Some(ms) = seen["opened"]["ms"].as_u64() {
         timing::timing(what, Duration::from_millis(ms), Some(REACHED_WITHIN));
     }
 }
 
-/// Bo's phone opens ada's group while every computer answers, then again
-/// once each of ada's and cy's that `stops` names is stopped: reach.mjs's
-/// run. Ada's computer made bo's link;
-/// cy's lends a shelf. What the relay carried over the second visit is
-/// said, the dials' cost (v1ui-race (a)).
+/// Bo's phone opens ada's group with all awake, then with those `stops` names stopped (reach.mjs); the relay's traffic
+/// on the second visit is said.
 async fn with_stopped(engine: Engine, stops: [bool; 2]) -> Value {
     let site = site();
     let relay = relay().await;
@@ -1972,16 +1770,8 @@ async fn with_stopped(engine: Engine, stops: [bool; 2]) -> Value {
 }
 
 in_webkit!(
-    /// The phone reaches whoever's awake (v1ui-reach (b)-(c); V1_UI_BUILD
-    /// §3.3). Ada's computer made bo's link; cy's lends a shelf. Bo's phone
-    /// opens the group while ada's answers, then again once ada's is
-    /// stopped: it lists cy's shelf through cy's computer, says so and says
-    /// ada's did not answer, and opens the shelf; how long that took is a
-    /// reading against [`REACHED_WITHIN`]. Planted: the page dialling only
-    /// the link's computer, as before this row, which waits as iroh does,
-    /// 30 s, then says it did not answer. The page dialling the others only
-    /// once the link's cap ran out, as before v1ui-race, is the law's
-    /// ([`REACHED_WITHIN`]).
+    /// The phone reaches whoever's awake (v1ui-reach (b)-(c); V1_UI_BUILD §3.3). Planted: dialling only the link's
+    /// computer, which waits 30 s as iroh does.
     the_phone_reaches_whoever_s_awake
 );
 async fn the_phone_reaches_whoever_s_awake(engine: Engine) {
@@ -2008,9 +1798,8 @@ async fn the_phone_reaches_whoever_s_awake(engine: Engine) {
     );
 }
 
-/// What the page's dials cost with every computer awake (v1ui-race (a)):
-/// [`with_stopped`]'s line on the relay over the second visit, stopping
-/// nobody, for `demo/runs/race/`. An instrument, not a check.
+/// What the page's dials cost with all awake (v1ui-race (a)): [`with_stopped`]'s relay line, nobody stopped, for
+/// `demo/runs/race/`. An instrument.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "an instrument: v1ui-race (a)'s measurement, run by name"]
 async fn the_dials_cost_with_everyone_awake() {
@@ -2019,12 +1808,8 @@ async fn the_dials_cost_with_everyone_awake() {
     }
 }
 
-/// A way to `relay` shut to a browser until `open` says true: a connection
-/// that opens with TLS (0x16), which here only a browser's does
-/// ([`harness::relay`]: nodes ask a relay in the clear), is kept, not passed
-/// on, until then, and passed on then; a node's passes as it comes. So a
-/// page reaches nothing through it while it is shut, by no clock, and the
-/// computer whose relay it is stays online and in reach of the others.
+/// A way to `relay` shut to browsers (TLS-first connections held) until `open` is true; nodes pass in the clear, so the
+/// relay's computer stays online.
 async fn gated_way(relay: &Server, open: tokio::sync::watch::Receiver<bool>) -> String {
     let to = harness::relay_at(relay);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2051,14 +1836,8 @@ async fn gated_way(relay: &Server, open: tokio::sync::watch::Receiver<bool>) -> 
     format!("http://{at}/")
 }
 
-/// A way to `relay` on which each part the relay sends arrives `late`
-/// after it was sent, `late` as it stood then, in the order sent; what is
-/// sent to the relay passes as it comes. A plant's: a computer whose relay
-/// this is answers a dial that much later, as one starved by a loaded host
-/// does. Its caller keeps `late` under the 5 s a relay's client waits for
-/// a pong (iroh-relay-1.4.2 src/ping_tracker.rs `PING_TIMEOUT`), and at
-/// nothing while the computer comes online, since each step of the relay's
-/// handshake would wait it.
+/// A way to `relay` delaying what the relay sends by `late`, in order: a plant for a starved computer. Keep `late`
+/// under iroh-relay's 5 s pong timeout.
 async fn late_way(relay: &Server, late: tokio::sync::watch::Receiver<Duration>) -> String {
     use tokio::io::AsyncReadExt;
     let to = harness::relay_at(relay);
@@ -2108,15 +1887,8 @@ async fn late_way(relay: &Server, late: tokio::sync::watch::Receiver<Duration>) 
 /// port in both engines' runs of [`the_home_page_lends_what_runs_here`].
 static JELLYFIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// A stand-in llama-server started by hand, found and lent from the page,
-/// its fields filled with the name svrngs's table knows it by; its lend's
-/// page offers to keep it running, and Keep it running asks its command and
-/// folder, both empty while the copy runs: svrngs reads nothing of how it
-/// was started (web/tests/run-prefill.mjs). The person types them. Nothing
-/// starts until Start; Start, the hand-started copy still on the port, is
-/// refused and leaves it alone.
-/// Plant: `SVRNGS_PREFILL_PLANT=start` presses Start before the count of
-/// Run's posts is read.
+/// A hand-started stand-in llama-server, lent from the page: Keep it running asks command and folder, empty, as svrngs
+/// reads nothing of how it started.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
@@ -2178,18 +1950,8 @@ async fn run_prefill_waits_for_confirmation_in_webkit() {
 
 // The isolated user manager and packaged keeper are supplied by the demo
 // driver. No test in the standard browser suite touches a login manager.
-/// Ada starts a page by hand, finds it with Lend an app and lends
-/// it to house; its lend's page, through Change on its line, offers to
-/// keep it running. Keep it running
-/// asks the command and folder, empty though her copy runs; she types them,
-/// and Start is refused while her copy holds the port, leaving it alone.
-/// She quits it; Keep it running asks the two fields again, and Start runs
-/// it as the lend's name and port. What answers then is
-/// svrngs's job for the lend, so the page approves it at once (keep-running.js
-/// `carry`): the lend is kept to that unit, through restarts. Stop and
-/// Start on its page write no lend, and Bo then opens it,
-/// the share renewed for the restarted job. Plant: `SVRNGS_RUN_PAGE_PLANT`
-/// unbalances the command's quotes, so Start is refused.
+/// Keep it running from the lend's page: Start is refused while a hand copy holds the port; then runs as the lend's
+/// job, approved, kept through restarts.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: keeper e2e, in the gate image"]
@@ -2343,10 +2105,8 @@ async fn share_then_keep_it_running_in_webkit() {
     println!("WebKit Alex opened: {}", opened["opened"]);
 }
 
-/// `program`, as a terminal starts it: in a scope of the private user
-/// manager's, not in the test's own unit, so svrngs names it a program
-/// started by hand, shared only while it runs (job.rs `unit_of`: none for
-/// a scope).
+/// `program` as a terminal starts it, in a user-manager scope, so svrngs names it a program started by hand (job.rs
+/// `unit_of`: none for a scope).
 #[cfg(target_os = "linux")]
 fn by_hand(program: &Path) -> tokio::process::Command {
     let mut command = tokio::process::Command::new("systemd-run");
@@ -2361,9 +2121,8 @@ fn field_on(row: &str, key: &str, value: &str) -> Value {
     json!([format!("{row} input[name={key}]"), value])
 }
 
-/// A port from 20000 up that nothing on this host holds now, inside the
-/// probe's span and below the system's own (Linux's from 32768), with its
-/// listener: dropped, nothing listens there.
+/// A port from 20000 up that nothing here holds now, inside the probe's span and below the system's own (Linux's from
+/// 32768), with its listener.
 async fn free_here(from: u16) -> tokio::net::TcpListener {
     for port in from..30000 {
         if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
@@ -2374,25 +2133,8 @@ async fn free_here(from: u16) -> tokio::net::TcpListener {
 }
 
 in_chromium!(
-    /// **Lend from the page** (v1ui-lend (b); V1_UI_BUILD §3.2 and §7's
-    /// 3.2 bar). On ada's computer a stand-in for Jellyfin listens on
-    /// 8096 and something svrngs does not know on a port of its own. Her
-    /// home page looks for them only once she asks, its look knocking at
-    /// every address here; then, under "What you lend", each on a
-    /// line she opens, it names the first by the table with what it needs
-    /// first (its own accounts, and how to make one) and lends it after
-    /// review; the second it lends only once she has
-    /// given it a name and said what it is, refusing it before. No
-    /// terminal: each is declared through the page's `/running`, and the
-    /// share line under "Done in a terminal" is gone. A found row only
-    /// lends; the lend's row then offers to keep it running, as one lent
-    /// by hand is shared only while it runs. Then bo, on his own
-    /// computer, opens ada's jellyfin from his home page in a tab. Nothing
-    /// is offered where nobody listens: neither a port gone before the
-    /// page asked nor the table's Navidrome and Calibre-Web unless they
-    /// run on this host. Planted, watched failing: the page offering the
-    /// table's ports whether or not anything answers on them; the page
-    /// looking as it loads.
+    /// Lend from the page (v1ui-lend (b); V1_UI_BUILD §3.2): looks only when asked, offers only what listens. Planted:
+    /// dead ports offered; looks on load.
     the_home_page_lends_what_runs_here
 );
 async fn the_home_page_lends_what_runs_here(engine: Engine) {
@@ -2429,9 +2171,8 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     let ada = node(ada_dir.path(), &relay, &signing(7)).await;
     let bo = standing(bo_dir.path(), &relay, &ada, 7, "bo").await;
     let row = |port: u16| format!("#running li:has-text('localhost:{port}')");
-    // Kept running where a Keeper runs (plan/words.rs `shared_while`: Linux
-    // and the Mac), and offered only there: Windows has none yet, and its
-    // run waited for the offer (run 46596187921).
+    // Kept running only where a Keeper runs (plan/words.rs `shared_while`: Linux and the Mac); Windows has none yet,
+    // and its run waited (run 46596187921).
     let keeps = cfg!(any(target_os = "linux", target_os = "macos"));
     let press = |port: u16| json!([format!("{} button", row(port)), null, true]);
     let fill = |port: u16, n: &str, v: &str| json!([format!("{} input[name={n}]", row(port)), v]);
@@ -2453,11 +2194,8 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
                  tick(chores.port()), press(chores.port()),
                  fill(chores.port(), "name", "chores"), fill(chores.port(), "kind", "chore-wheel"),
                  press(chores.port()), press(chores.port())],
-            // The running row answers before HOME's lending reread. An old
-            // list still matches `#lent h2 ~ *` (grouped-home check.log).
-            // Its group has no seed, so no name the page can read: who can
-            // open it is held below by the lend's file. Read once chores'
-            // line, by its Change's name, is listed.
+            // The running row answers before HOME's lending reread; an old list matches `#lent h2 ~ *`. With no group
+            // seed, the lend's file says who opens it.
             "after": ["#lent li:has(> a[aria-label='Change chores'])", "chores · Group "],
             "text": true,
         }),
@@ -2520,8 +2258,7 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
         "jellyfin and chores each say they are lent: {seen:#}"
     );
     let page = seen["text"].as_str().unwrap_or_default();
-    // The command's words, `svrngs share <port>`: not "svrngs shares", which
-    // Windows's word on keeping it running says (plan/words.rs
+    // The command's words are `svrngs share <port>`, not "svrngs shares", Windows's keep-running word (plan/words.rs
     // `RUN_NOT_HERE`; run 46627990209).
     assert!(
         !page.contains("svrngs share "),
@@ -2589,11 +2326,8 @@ async fn the_home_page_lends_what_runs_here(engine: Engine) {
     drop((ada, bo));
 }
 
-/// A stand-in for llama-server's chat page (`demo/runs/start/
-/// 2026-10-13-story/` 9): `415 Unsupported Media Type` to a request that
-/// does not ask for gzip, and to one that does, its page gzipped, as
-/// llama-server answers `GET /`. The page is "llama chat", gzip's bytes of
-/// `<!doctype html><title>llama chat</title><p>Unpacked on the phone.`.
+/// A stand-in for llama-server's chat page (start/2026-10-13-story 9): 415 unless asked for gzip, then its page
+/// gzipped, as llama-server answers `GET /`.
 async fn gzip_only() -> std::net::SocketAddr {
     const PAGE: [u8; 81] = [
         31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 179, 81, 76, 201, 79, 46, 169, 44, 72, 85, 200, 40, 201,
@@ -2630,12 +2364,8 @@ async fn gzip_only() -> std::net::SocketAddr {
 }
 
 in_webkit!(
-    /// **A phone opens a lend that answers only in gzip** (V1.1.3; the
-    /// story run's finding, `demo/runs/start/2026-10-13-story/` 9 and §4):
-    /// ada lends a stand-in for llama-server's chat page, which answers
-    /// 415 unless asked for gzip, and bo's phone opens it from the group's
-    /// list: its page, unpacked, "llama chat". Planted: HEAD before it,
-    /// whose worker never asked for gzip, so the phone was shown the 415.
+    /// A phone opens a lend that answers only in gzip (V1.1.3; start/2026-10-13-story). Planted: the old worker, never
+    /// asking for gzip, so it showed 415.
     a_phone_opens_a_lend_that_answers_only_in_gzip
 );
 async fn a_phone_opens_a_lend_that_answers_only_in_gzip(engine: Engine) {

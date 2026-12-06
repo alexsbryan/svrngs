@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The name a computer joins as with no `--as` (bash-person (e)): the
-//! command's choice and its words, on the wire, no process started. A
-//! binary of its own, since it sets `USER` as a person's shell gives it,
-//! and no other test here reads it.
+//! The name a computer joins as with no `--as` (bash-person (e)); its own binary, since it sets `USER` and no other
+//! test here may read it.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
@@ -13,9 +11,8 @@ use svrngs::group;
 use svrngs_node::node::{Node, Wire};
 use svrngs_node::SigningKey;
 
-/// The account's full name as this system shows it, asked as a person
-/// would: `id -F` on macOS, the GECOS field of `getent passwd` up to its
-/// first comma elsewhere; empty when it shows none.
+/// The account's full name as the system shows it: `id -F` on macOS, GECOS up to its first comma elsewhere; empty when
+/// none.
 fn full_name_shown(user: &str) -> String {
     let local = format!("(Get-LocalUser -Name '{user}').FullName");
     let (cmd, args) = if cfg!(target_os = "macos") {
@@ -45,10 +42,8 @@ fn full_name_shown(user: &str) -> String {
     }
 }
 
-/// What `svrngs new house`, given no `--as`, says of its founder, with
-/// `USER` as given: the name `new` takes when none is typed
-/// (`cli::user_name`, as cli.rs `serve` takes it), founding house on a
-/// computer on the wire, and the first line `new` prints.
+/// What `svrngs new house` with no `--as` says of its founder under `USER`: the name `cli::user_name` takes, and the
+/// first line `new` prints.
 async fn founded_as(user: &str) -> String {
     let argv = ["svrngs", "new", "house"].map(String::from);
     let Ok(Verb::New {
@@ -75,16 +70,8 @@ async fn founded_as(user: &str) -> String {
     format!("{}\n", made.to_string().lines().next().unwrap())
 }
 
-/// **A computer is named as its person reads themselves** (bash-person
-/// (e); Demo C's dry run, finding 4; `demo/runs/onboarding/2026-10-11/`,
-/// finding 1): with no `--as`, `new` makes its founder the account's full
-/// name as the system shows it — "Alex Home" for this host's `alexsbryan`
-/// — and an account the system does not know is named by `USER` alone.
-/// Red at bash-person's base: "Made house, with you as alexsbryan." On a
-/// host whose account's full name is its login, or none, the first half
-/// cannot tell the two apart; the second still holds. Watched failing on
-/// two plants: `user_name` taking `USER` alone, and `Said::Made`'s words
-/// changed (both cli.rs).
+/// With no `--as`, `new` names its founder by the account's full name, else `USER` (bash-person (e)). Plants: `USER`
+/// alone; `Said::Made`'s words.
 #[tokio::test]
 async fn new_with_no_name_takes_the_accounts_full_name() {
     let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" })

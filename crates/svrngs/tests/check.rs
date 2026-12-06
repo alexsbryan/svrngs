@@ -1,6 +1,5 @@
-//! `svrngs check <folder> [<earlier>]` run as a developer runs it: an app's
-//! `schema.sql` held to the rule its database is made by
-//! (svrngs-db `schema.rs`), beside what its page asks.
+//! `svrngs check <folder> [<earlier>]` as a developer runs it: an app's `schema.sql` held to svrngs-db's rule
+//! (`schema.rs`), beside its page's findings.
 
 use std::path::Path;
 use std::process::Command;
@@ -33,16 +32,8 @@ fn checked(args: &[&Path]) -> (bool, String) {
     (ran.status.success(), said.into_owned())
 }
 
-/// **`svrngs check` reads schema.sql by svrngs-db's rule**: a schema it
-/// takes is named table by table, owned or shared, each file column said;
-/// a NOCASE key is refused
-/// with its fix, beside the page's findings, and the exit code says so, as
-/// a row schema.sql inserts is, since it only declares, and a CHECK, an
-/// index of an expression and a table past 32 columns are, each with its
-/// fix; a schema that drops a column of the version it follows is refused, and a
-/// folder named as that version that is no app's is said, never taken for
-/// one with no schema. Plant, watched failing: `checked` not reading
-/// schema.sql, and no table is named.
+/// `svrngs check` reads schema.sql by svrngs-db's rule: names each table, refuses what the rule refuses with its fix.
+/// Plant: schema.sql not read.
 #[test]
 fn svrngs_check_reads_schema_sql_by_svrngs_db_s_rule() {
     let root = tempfile::tempdir().unwrap();

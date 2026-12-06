@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A borrow link (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "The
-//! model"): the key a group borrows one lend by. The library draws a link
-//! as it draws any ([`crate::invite::draw`]), lists the key the link's
-//! secret derives ([`Token::key`]) on that one lend under the name its
-//! librarian typed ([`lend::trust`]), and keeps nothing of the secret:
-//! the lend's list holds the key's public half, as it holds any key's. No
-//! route takes the link at the library; whoever holds it signs passes
-//! with its key.
-//!
-//! `svrngs://borrow/<token>?lend=&from=&to=` says what it is, and carries
-//! the lend's label, the library's name and the group's, so the
-//! borrower's computer asks nobody what it is for. A member's computer
-//! keeps a pasted link ([`keep`]) and its origin opens the lend with it
-//! (`crate::origin`'s `Serving::Borrowed`).
+//! A borrow link, the key a group borrows one lend by (LENDING_CLUB_BORROW.md): the library lists the key's public
+//! half, keeps no secret, takes no link.
 
 use std::path::Path;
 
@@ -34,11 +22,8 @@ pub struct Borrow {
     pub to: String,
 }
 
-/// Whether `words` are a name a person typed, as a name is anywhere here
-/// ([`svrngs_core::Name::parse`]: something, at most 64 bytes, and no
-/// control character, which would break the line it is said on), with no
-/// character that hides text or turns it around, which could make one
-/// name read as another.
+/// Whether `words` are a typed name ([`svrngs_core::Name::parse`]) with no character that hides or reverses text, which
+/// could make names read alike.
 pub fn said(words: &str) -> bool {
     let hides = |c| matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
     let hides = |c: char| c.is_control() || hides(c);
@@ -53,8 +38,7 @@ impl Borrow {
         format!("{PREFIX}{token}?lend={lend}&from={from}&to={to}")
     }
 
-    /// The link [`Self::encode`] wrote, or `None`: another kind of link,
-    /// one cut short, or one naming other than a lend, a library and a
+    /// The link [`Self::encode`] wrote, or `None`: another kind, cut short, or not naming a lend, a library and a
     /// group, in that order.
     pub fn parse(raw: &str) -> Option<Self> {
         let (token, query) = raw.trim().strip_prefix(PREFIX)?.split_once('?')?;
@@ -79,24 +63,20 @@ impl Borrow {
     }
 }
 
-/// The words for a key's limit reached, `from` the library, `to` the
-/// group: one sentence, said at the library's door and, in the link's
-/// names, on the member's computer.
+/// The words for a key's limit reached: one sentence, said at the library's door and, in the link's names, on the
+/// member's computer.
 pub fn said_busy(from: &str, to: &str, lend: &LendName) -> String {
     format!("Everyone {from} lets {to} have at once is using {lend}. Try again in a moment.")
 }
 
-/// The words for a pass the library `from` refused while it lists the
-/// key the link for `to` carries: most often the two computers' clocks
-/// apart. Said on the member's computer, in the link's names.
+/// The words for a pass the library refused while listing the link's key: most often the two clocks apart. Said on the
+/// member's computer.
 pub fn said_unvouched(from: &str, to: &str, lend: &LendName) -> String {
     format!("{from} did not take this computer's ask for {lend}, though it still lends it to {to}. Check that this computer sets its date and time automatically, then try again. If it goes on, tell {from}.")
 }
 
-/// The link for `to` to borrow `name` from `from`, this computer, at
-/// `issuer` and `relays`: drawn, and its key listed on that lend alone in
-/// `to`'s name. The lend's refusal when it lists nothing new: unlent here,
-/// not a page, or a key in `to`'s name listed already.
+/// Draws the link for `to` to borrow `name` from this computer, its key listed on that lend alone; refused if unlent,
+/// not a page, or `to` already listed.
 pub fn lend_to(
     data_dir: &std::path::Path,
     (issuer, relays): (crate::iroh::PublicKey, Vec<svrngs_core::relay::Url>),
@@ -118,9 +98,8 @@ pub fn lend_to(
     Ok(Some(made).filter(|_| found == Trusting::Added).ok_or(found))
 }
 
-/// Where a member's computer keeps each borrow link pasted on it, one
-/// file a lend's label: the link whole, readable by this computer's
-/// person alone ([`crate::declared::write_secret`]), in no group's record.
+/// Where a member's computer keeps each pasted borrow link, one file per lend label, readable by its person alone, in
+/// no group's record.
 const KEPT: &str = "borrowed";
 
 impl Borrow {
@@ -135,9 +114,8 @@ impl Borrow {
         Contact::named(crate::join::key(&self.token), &meets, None)
     }
 
-    /// Where the computer whose data is `root` marks this link stopped:
-    /// a file named by the public half of its key, so a new link for that
-    /// lend is not, and the same link pasted again still is.
+    /// Where this link is marked stopped: a file named by its key's public half, so a new link for that lend isn't
+    /// stopped and the same link again is.
     fn mark(&self, root: &Path) -> std::path::PathBuf {
         root.join(KEPT)
             .join(format!("stopped-{}", crate::actor_of(&self.token.key())))
@@ -149,25 +127,22 @@ impl Borrow {
         self.mark(root).exists()
     }
 
-    /// This link marked stopped on the computer whose data is `root`: its
-    /// library refused a pass its key had just signed. The library's door
-    /// keeps nothing of a key it took away; this computer knows the names.
+    /// Marks this link stopped: its library refused a pass its key just signed. The library keeps nothing of a key it
+    /// took away; this computer has the names.
     pub(crate) fn stop(&self, root: &Path) -> std::io::Result<()> {
         crate::declared::write_secret(&self.mark(root), b"").map_err(|(_, e)| e)
     }
 
-    /// What a member is told of a link its library no longer takes. The
-    /// names are the link's own, which the library's refusal does not
-    /// vouch for: said as what the link claims.
+    /// What a member is told of a link its library no longer takes; the names are the link's own, unvouched by the
+    /// refusal, so said as what it claims.
     pub fn said_stopped(&self) -> String {
         let (from, to) = (&self.from, &self.to);
         format!("The library this link names, “{from}”, does not take it for “{to}”: it was stopped, or never lent. Ask them for a new link.")
     }
 }
 
-/// `link` kept on the computer whose data is `root`, by the label of the
-/// lend it opens: whether it was not kept already. The same link again
-/// changes nothing; a new link for that lend takes the old one's place.
+/// Keeps `link` by its lend's label; true if not kept already. The same link again changes nothing; a new link for that
+/// lend replaces the old.
 pub fn keep(root: &Path, link: &Borrow) -> std::io::Result<bool> {
     let (path, text) = (root.join(KEPT).join(link.label().as_str()), link.encode());
     let new = std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str());
@@ -178,9 +153,8 @@ pub fn keep(root: &Path, link: &Borrow) -> std::io::Result<bool> {
     Ok(new)
 }
 
-/// The link kept on the computer whose data is `root` for the lend
-/// `label`: none where none was pasted, and the fault where the file kept
-/// there does not read back as that lend's link.
+/// The link kept for lend `label`: none where none was pasted, and a fault where the kept file does not read back as
+/// that lend's link.
 pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>> {
     let text = match std::fs::read_to_string(root.join(KEPT).join(label.as_str())) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -191,9 +165,8 @@ pub(crate) fn kept(root: &Path, label: &Label) -> std::io::Result<Option<Borrow>
     link.map(Some).ok_or_else(odd)
 }
 
-/// The link kept for the lend `label` taken off the computer whose data is
-/// `root`, its stopped mark first: whether one was kept. Nothing is told
-/// to its library, and the same link pasted again is kept as any is.
+/// Removes the link kept for `label`, its stopped mark first; true if one was kept. Its library is told nothing;
+/// pasting it again keeps it as any.
 pub fn remove(root: &Path, label: &Label) -> std::io::Result<bool> {
     let gone = |path: std::path::PathBuf| match std::fs::remove_file(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -208,9 +181,8 @@ pub fn remove(root: &Path, label: &Label) -> std::io::Result<bool> {
     Ok(link.is_some())
 }
 
-/// Every link kept on the computer whose data is `root`, by its lend's
-/// label: none where none was pasted, and the fault of the first kept
-/// file that does not read back ([`kept`]), never a list missing it.
+/// Every link kept here by its lend's label: empty where none was pasted, and the first unreadable file's fault
+/// ([`kept`]), never a list missing it.
 pub fn all(root: &Path) -> std::io::Result<Vec<Borrow>> {
     let files = match std::fs::read_dir(root.join(KEPT)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

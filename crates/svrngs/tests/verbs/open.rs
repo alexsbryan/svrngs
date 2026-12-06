@@ -1,8 +1,5 @@
-//! `svrngs open` on the wire: what its opener is handed and who can use it,
-//! and install.rs's claim that a second browser is told how to come in, and
-//! can, asked of a node's routes in this process (cli.rs `Here`;
-//! docs/seams.tsv). The pasted line that installs and starts svrngs stays
-//! install.rs's.
+//! `svrngs open` on the wire: what its opener is handed, who can use it, and how a second browser comes in (cli.rs
+//! `Here`; docs/seams.tsv).
 
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
@@ -16,9 +13,8 @@ use tower::ServiceExt;
 
 use crate::{computer, no_relay, Running};
 
-/// svrngs running here as [`Running`] answers it, with an opener that takes
-/// whatever it is handed and keeps it, as `open` or `xdg-open` would get it
-/// in its arguments: no browser is started.
+/// svrngs running here, as [`Running`] answers it, with an opener that keeps what it is handed, as `open` or `xdg-open`
+/// would; no browser starts.
 struct Opener<'a>(Running<'a>, RefCell<Vec<OsString>>);
 
 impl cli::Here for Opener<'_> {
@@ -63,14 +59,8 @@ impl Opener<'_> {
     }
 }
 
-/// **The opener is handed the open, and only this account's browser can
-/// use it** (svrn-docs LEND_OWNER §3): `svrngs open` gives the program that
-/// opens addresses the open's own address, its code in it, where any
-/// account can read it in the opener's arguments; posted from a socket of
-/// another account, the code lets nothing in and stays unspent, and from
-/// this account's it lets the browser in, once (svrngs-node session.rs
-/// `Sessions::ours`). Watched failing on ffe54450's page: the opener handed
-/// a `file://` page, not the open.
+/// The opener is handed the open, usable only by this account's browser (LEND_OWNER §3); another account's socket lets
+/// nothing in. Failed on ffe54450.
 #[tokio::test]
 async fn the_opener_is_handed_the_open_and_only_this_account_s_browser_can_use_it() {
     use svrngs_node::uid::Owner;
@@ -100,12 +90,8 @@ async fn the_opener_is_handed_the_open_and_only_this_account_s_browser_can_use_i
     );
 }
 
-/// **Bare `svrngs` at a terminal opens the home page**, in one line, as
-/// `svrngs open` does, where svrngs runs already; where none runs, `open`
-/// starts it first (address.rs
-/// `open_starts_svrngs_where_none_runs_and_opens_it`). Planted, watched
-/// failing: 0ba18ef9's reminder, "svrngs is already running. Your home
-/// page is at …", two lines, and no browser.
+/// Bare `svrngs` at a terminal opens the home page in one line, as `svrngs open` does. Watched failing: 0ba18ef9's
+/// two-line reminder, no browser.
 #[tokio::test]
 async fn bare_svrngs_at_a_terminal_opens_the_home_page() {
     let wire = Wire::default();
@@ -120,9 +106,8 @@ async fn bare_svrngs_at_a_terminal_opens_the_home_page() {
     assert!(handed.contains("/svrngs-open?code="), "{handed}");
 }
 
-/// `method` of `path` at `host`, asked of `node`'s routes as a browser on
-/// this computer asks them, with `origin` as its page's: status, whether
-/// it gave the origin its key (session.rs `redeem`), and the body.
+/// `method` of `path` at `host` asked of `node`'s routes as a local browser asks, `origin` its page's: status, whether
+/// it got a key (`redeem`), body.
 async fn browsed(
     node: &svrngs_node::node::Node,
     (method, host, path): (&str, &str, &str),
@@ -146,14 +131,8 @@ async fn browsed(
     (status, body.contains("\"key\":"), body)
 }
 
-/// **A second browser is told how to come in, and can** (give-session):
-/// it has no session, so the home page refuses it with a page that says
-/// what that is and to run `svrngs open --print`; that shows an open,
-/// launching nothing, and the open, redeemed as a browser's bootstrap
-/// redeems it from its own origin, lets it in with a key. Watched failing
-/// on two plants: the open read from no field of the answer (cli.rs
-/// `open`), and the refusal page's `svrngs open --print` line gone
-/// (session.rs).
+/// A second browser is told to run `svrngs open --print`; redeeming that open lets it in (give-session). Planted: the
+/// open unread; the refusal line gone.
 #[tokio::test]
 async fn another_browser_is_told_how_to_come_in_and_can() {
     let wire = Wire::default();

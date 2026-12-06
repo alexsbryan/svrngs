@@ -1,8 +1,5 @@
-//! `svrngs new` and `svrngs link` (PLAN §4, U2): the verbs parsed, the
-//! help and the refusals in a person's words, the build's relays, and a
-//! page's host asked whether it serves the page at every name under it (a
-//! listener). A group made and its links, decided by `made::new_group` and
-//! `made::link_to`, are verbs/new.rs's, on the wire (docs/seams.tsv).
+//! `svrngs new` and `svrngs link` (PLAN §4, U2): parsing, help, refusals, build relays, and page-host checks; groups
+//! and links are verbs/new.rs's.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
@@ -40,12 +37,8 @@ fn name(s: &str) -> Name {
     Name::parse(s).unwrap()
 }
 
-/// A link carries its issuer's home relay, with address lookup or without
-/// it (relay-park (c)), so a phone's page, which asks no lookup, opens it:
-/// its home relay, or the build's first while it reports none, read
-/// without the root's dot (u4-9, svrngs_node::relay); with neither, the key
-/// alone (relay fallbacks: `Meeting::carried`, of a group naming none).
-/// Planted: the key alone from a computer with lookup, as before.
+/// A link carries its issuer's home relay, lookup or not, so a phone's page opens it; else the build's first, else the
+/// key alone (relay-park (c)).
 #[test]
 fn a_link_carries_its_issuer_s_relay_with_lookup_or_without() {
     let url = |u: &str| svrngs_core::relay::Url::parse(u).unwrap();
@@ -74,11 +67,8 @@ fn a_link_carries_its_issuer_s_relay_with_lookup_or_without() {
         .is_empty());
 }
 
-/// The build's relays, which no group's record names and a joiner's file
-/// keeps none of (`Host::keep_group`), so none outlasts the operator's
-/// switch (relay-park (c)): n0's four at n0's, svrngs's own at svrngs's,
-/// none without either. Planted: `RelayConfig::build` answering the
-/// configured URLs alone, and n0's four were missing at n0's.
+/// The build's relays, kept in no record or joiner's file (relay-park (c)): n0's four at n0's, svrngs's at svrngs's.
+/// Plant: `RelayConfig::build`.
 #[test]
 fn the_build_s_relays_are_n0_s_at_n0_s_and_svrngs_s_at_svrngs_s() {
     let n0: Vec<RelayUrl> = svrngs_node::relay::n0_relays().urls();
@@ -100,11 +90,8 @@ fn the_build_s_relays_are_n0_s_at_n0_s_and_svrngs_s_at_svrngs_s() {
     assert!(no_relay().build().is_empty());
 }
 
-/// A group's seed or origin that cannot be read is refused, never read as
-/// none kept (ARCH 6): none kept is only no file there (#20). Each is
-/// planted as a directory, which no read opens; the seed's refusal names
-/// its file. The origin is asked of `kept_page`, the reader every caller
-/// runs, each saying its own refusal.
+/// An unreadable group seed or origin is refused, never read as none kept (ARCH 6); none kept means only no file there
+/// (#20).
 #[test]
 fn an_unreadable_seed_or_origin_is_refused_never_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -195,14 +182,8 @@ fn the_verbs_parse() {
     assert_eq!(cli::parse(argv("--help")).unwrap(), Verb::Help);
 }
 
-/// **`--help` opens with how to build an app, and `guide` prints the
-/// guide whole** (svrn-docs `rings/current/EXTENSION_POINT.md` §7, G4,
-/// G6): in one agent run (2026-11-09), `--help` was all it read, and it
-/// never learned of a folder app or that the group's folder is kept by
-/// every member. The help's first paragraph names the folder, the route,
-/// the permanence, a group of one's own and `svrngs guide`, which the
-/// binary answers with docs/guide/build.md byte for byte. Planted, watched
-/// failing: the help as 25444fb6 left it, and `guide` as an unknown command.
+/// `--help` opens with how to build an app, and `guide` prints docs/guide/build.md whole (EXTENSION_POINT.md §7, G4,
+/// G6). Plant: 25444fb6's help.
 #[test]
 fn the_help_opens_with_how_to_build_an_app_and_the_guide_prints_whole() {
     let opening = cli::USAGE.split("\n\n").nth(1).unwrap();
@@ -284,9 +265,8 @@ fn refusals_use_only_a_persons_words() {
     }
 }
 
-/// A stand-in for a page's host on 127.0.0.1, at `localhost`, whose every
-/// name this computer answers: at `localhost` itself it serves the page;
-/// at every other name, what `elsewhere` says.
+/// A stand-in page host on 127.0.0.1 at `localhost`, every name of which resolves here: the page at `localhost`, what
+/// `elsewhere` says elsewhere.
 async fn page_host(elsewhere: Elsewhere) -> Origin {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     const PAGE: &str = "<!doctype html><title>the group's page</title>";
@@ -344,13 +324,8 @@ enum Elsewhere {
     Nothing,
 }
 
-/// **Each app at an address of its own only where the page opens there**
-/// (the u5-10 row; DESIGN §7): a host whose every name serves the page
-/// opens each app at an address of its own; one whose every name resolves
-/// but serves something else, or nothing, is refused, the reason saying
-/// what the host must do — as `www.svrnme.sh/g/` was not, its every name resolving
-/// while none but its own served the page. Planted: today's check, which
-/// asked only whether a name nobody made resolves.
+/// Apps get their own address only where every name serves the page; else refused, saying what the host must do (u5-10;
+/// DESIGN §7). Plant: resolve-only.
 #[tokio::test]
 async fn each_app_opens_at_its_own_address_only_where_the_page_opens_there() {
     let host = page_host(Elsewhere::Page).await;
@@ -367,15 +342,8 @@ async fn each_app_opens_at_its_own_address_only_where_the_page_opens_there() {
     }
 }
 
-/// **Where a group's apps open on a phone** (the u5-2 row; DESIGN §7): a
-/// page origin whose host serves the page at every name under it — a
-/// stand-in at `localhost`, whose every name this computer answers, as
-/// group.svrnme.sh's are — opens each app at an address of its own, and
-/// the link carries nothing more, then or on the next; an origin at an
-/// address no name falls under is refused, the reason saying what its host
-/// must do; a page address that does not give the page is not judged (exit
-/// 3). `new` prints where the apps open. Planted: an IP address taken as a
-/// name, so 127.0.0.1's page is asked for and not judged (u6-00).
+/// A page origin serving every name opens apps at their own addresses; one with no names is refused; one not serving
+/// the page, not judged (u5-2).
 #[tokio::test]
 async fn a_page_origin_says_where_its_apps_open_or_is_refused() {
     let page = |raw: &str| Some(Origin::parse(raw).unwrap());
@@ -437,13 +405,8 @@ async fn a_page_origin_says_where_its_apps_open_or_is_refused() {
     node.endpoint().close().await;
 }
 
-/// **`link --origin` is asked of svrngs running here** (the operator's C1
-/// (c); it was refused as the lock's own refusal): the page checked here,
-/// the link asked of the node's route by the product's `Here`, the data
-/// dir's API and token; its https link on the page and where the apps open
-/// said, as `new --origin` says them, and the page kept for the next link.
-/// Red on the plant: home.rs `Asking::linked` passing `Host::link` no page,
-/// so the https link is on none.
+/// `link --origin` is asked of svrngs running here, said as `new --origin` says, the page kept for the next link (C1
+/// (c)). Plant: `Asking::linked`.
 #[tokio::test]
 async fn link_origin_is_asked_of_svrngs_running_here() {
     let page = page_host(Elsewhere::Page).await;
@@ -480,11 +443,8 @@ async fn link_origin_is_asked_of_svrngs_running_here() {
     node.endpoint().close().await;
 }
 
-/// **`room` names lends, and says who can open them in a person's words**
-/// (u6-1): one name or more, each a lend's; with none, or one that is not
-/// a name, an error. Each lend on is said with where the room serves it,
-/// in the one wording the home page says too (room.rs `Served::said`). What it prints and its refusals use no word DESIGN §1
-/// keeps from people.
+/// `room` names one or more lends, else errors, and says who can open each in the home page's wording (u6-1; room.rs
+/// `Served::said`), no DESIGN §1 word.
 #[test]
 fn room_names_lends_and_says_who_can_open_them() {
     let lend = |n: &str| svrngs_node::lend::LendName::parse(n).unwrap();

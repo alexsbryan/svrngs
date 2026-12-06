@@ -6,9 +6,8 @@ fn json(s: &str) -> Value {
     serde_json::from_str(s).unwrap()
 }
 
-/// **The property the type exists for.** Two spellings of one act must
-/// serialize to identical bytes, or two nodes sign different messages for
-/// the same fact.
+/// **The property the type exists for.** Two spellings of one act serialize to identical bytes, or two nodes sign
+/// different messages for one fact.
 #[test]
 fn key_order_does_not_survive_construction() {
     let a = Payload::new(json(r#"{"b":1,"a":2}"#)).unwrap();

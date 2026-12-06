@@ -1,38 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-media/src/declared.rs@e1a43bcd2
-//! Headers this node adds to requests reaching a service it lends: the
-//! lender's own credential for its own service, which the member door
-//! injects after it has set who is asking, and which never leaves this
-//! computer (DESIGN §3; PLAN §4, U3's inventory, its declared.rs row). It is never
-//! logged, and never in the record: the record is copied to every member.
-//!
-//! Layout, one directory per lend, under the data dir
-//! (`crate::lend::secret_dir`; upstream kept one, `~/.svrnmesh/secrets/media/`):
-//!
-//! ```text
-//!   <data dir>/secrets/lends/<lend>/authorization    0600   the value
-//!   <data dir>/secrets/lends/<lend>/                 0700
-//! ```
-//!
-//! For Jellyfin 12 the value is the whole credential the header carries,
-//! `MediaBrowser Token="<key>"`, not the bare key.
-//!
-//! (svrngs: and how this node writes any file it keeps whole,
-//! [`write_whole`].)
+//! The lender's credential headers the door adds to requests for its own service: 0600 files under secrets/lends/,
+//! never logged, never in the record.
 
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 const SECRET_MODE: u32 = 0o600;
 const DIRECTORY_MODE: u32 = 0o700;
 
-/// A header name the wire can carry and a path cannot escape: RFC 9110 token
-/// characters minus the ones no origin uses, lowercased.
-///
-/// This is the ONLY thing standing between a filename and a request head, so
-/// it rejects rather than sanitizes — a name that needed cleaning is a name
-/// nobody meant, and silently repairing it would produce a header the operator
-/// did not write. `..`, `/`, and every control byte fail the same test as a
-/// stray space.
+/// A header name the wire carries and no path escapes: RFC 9110 token chars minus unused ones, lowercased. Rejects,
+/// never sanitizes a name nobody meant.
 pub fn valid_header_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -41,11 +18,8 @@ pub fn valid_header_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Every declared header, as the member door adds them. Empty when the
-/// directory is absent, which is the common case and not an error.
-///
-/// Order is stable (sorted by name) so a head is byte-reproducible across
-/// runs; a directory iteration order is not.
+/// Every declared header, as the member door adds them; empty when the directory is absent, the common case. Sorted by
+/// name so a head is reproducible.
 pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -73,12 +47,8 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
         if value.is_empty() {
             continue;
         }
-        // The value is a secret: log THAT one is set, never what it is. Same
-        // discipline as `PUT /v1/mcp/servers/{name}/token`. (svrngs: at
-        // debug, where upstream's was info: the door reads the store on
-        // every request, so a running node sees a lend declared or
-        // withdrawn without a restart, and an info line per request would
-        // drown the log.)
+        // The value is a secret: log that one is set, never what. At debug, since the door reads the store on every
+        // request and info would drown the log.
         tracing::debug!(
             target: "media",
             header = %name,
@@ -90,10 +60,8 @@ pub fn read_declared_in(dir: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// Store a declared header's value in `dir`, hardening the file and the
-/// directory. Writing an empty value deletes the declaration — so `unpublish`
-/// and "I typed the wrong key" are the same operation, and neither leaves a
-/// stale secret behind.
+/// Stores a declared header's value in `dir`, hardening file and directory. An empty value deletes it, so unpublish or
+/// a wrong key leaves no stale secret
 pub fn write_declared_in(dir: &Path, name: &str, value: &str) -> std::io::Result<()> {
     let name = name.to_ascii_lowercase();
     if !valid_header_name(&name) {
@@ -109,11 +77,8 @@ pub fn write_declared_in(dir: &Path, name: &str, value: &str) -> std::io::Result
             other => other,
         };
     }
-    // svrngs: a hardening that fails fails the write, where upstream
-    // ignored it (`let _ =`) and left a secret readable by others, reported
-    // as stored (ARCH 6). The file is created owner-only, so the value is
-    // never in a wider file even for a moment; a file already there with
-    // wider modes is narrowed after the write.
+    // A failed hardening fails the write (ARCH 6). The file is made owner-only, so the value never sits in a wider
+    // file; a wider existing one is narrowed.
     secret_dir(dir)?;
     write_secret(&path, value.trim().as_bytes()).map_err(|(_, e)| e)
 }
@@ -139,12 +104,8 @@ pub fn secret_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// `bytes` at `path`, owner-only and whole: written to a fresh random partial
-/// created 0600 and renamed into place, so no reader sees half of it, nor a
-/// value another user can read — the one way this node writes a secret
-/// (a lend's declaration, and the sign-in key). An error names the file
-/// that failed, the partial or `path`. The parent is private before creation;
-/// the partial is born 0600, synced, then renamed. No old inode is reused.
+/// Writes `bytes` owner-only and whole: a fresh 0600 partial, synced, renamed in, in a private parent; the node's one
+/// secret writer. Errors name a file.
 #[expect(
     clippy::disallowed_methods,
     reason = "the secret-file adapter draws a fresh partial name, never reusing a readable inode"
@@ -166,9 +127,7 @@ pub fn write_secret(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::
     written
 }
 
-/// `value` at `path`, the file created owner-only (0600) where the system
-/// has modes. (svrngs, lean-4: upstream wrote this, and each `harden`, once
-/// per `cfg`.)
+/// Writes `value` at `path`, the file created owner-only (0600) where the system has modes.
 fn write_owner_only(path: &Path, value: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut open = std::fs::OpenOptions::new();
@@ -185,12 +144,8 @@ fn write_owner_only(path: &Path, value: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// `bytes` at `path`, whole: written to `.<its name>.partial` beside it and
-/// renamed into place, so no reader sees half of it — the one way this node
-/// writes a file whole (REVIEW_FINDINGS #107: the API's address, a lend's
-/// declaration, its choices, and a synced folder's kept state,
-/// events-economize). An error names the file that failed, the partial or
-/// `path`.
+/// Writes `bytes` whole: a `.<name>.partial` renamed into place, so no reader sees half; the node's one whole-file
+/// writer (#107). Errors name the file.
 pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let partial = path.with_file_name(format!(".{name}.partial"));
@@ -198,9 +153,8 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std
     std::fs::rename(&partial, path).map_err(|e| (path.to_path_buf(), e))
 }
 
-/// The JSON at `path`, or `None` when no file is there: the one way this
-/// node reads a file it keeps whole ([`write_whole`]). A file that cannot
-/// be read or parsed is why, never nothing kept.
+/// The JSON at `path`, or `None` when no file is there: the one reader of files [`write_whole`] keeps. Unreadable or
+/// unparsable is an error, never none.
 pub(crate) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     let bytes = match std::fs::read(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),

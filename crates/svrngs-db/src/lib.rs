@@ -1,47 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // `journal_size_limit`: ported from superfly/corrosion crates/corro-types/src/sqlite.rs@e7295ff0 (`setup_conn`)
-//! An app's database in a group: SQLite tables beside the group's record, a
-//! copy on every member's computer, merged by cr-sqlite (svrn-docs
-//! `rings/current/APP_STATE.md` §4).
-//!
-//! cr-sqlite is built from its source, the submodule `vendor/cr-sqlite`, by
-//! `build.rs`, into one object linked here whose one global is a shim in C
-//! (`shim.c`). SQLite calls the shim as it opens each connection, so cr-sqlite is loaded on
-//! every connection and no Rust in svrngs calls it: nothing here is `unsafe`.
-//! `tests/crsqlite.rs` holds that, with its plant; a database opened where
-//! cr-sqlite's functions are missing is refused ([`Refused::Unbuilt`]). A
-//! database's connection closes as it drops, cr-sqlite's statements
-//! finalized first ([`close`]).
-//!
-//! Each carried app in each group gets a SQLite file on this computer
-//! ([`States`]), opened from the `schema.sql` beside its `index.html`, its
-//! tables made CRDTs by cr-sqlite, all in one transaction or none of it
-//! ([`Db::open`]). A page asks it at its own origin
-//! ([`asked`]): SQL to read ([`Db::read`]), and a write in the write
-//! form, by key ([`Db::write`], `form.rs`). What SQL may do has one decider,
-//! SQLite's authorizer ([`page_rule`]), asked as the page's statement is
-//! prepared, and a statement that writes is refused, its words naming the
-//! form ([`Refused::NotARead`]); a query runs under a progress handler that
-//! stops it at [`QUERY_MOST`], and under SQLite's own limit on a value,
-//! [`ANSWER_MOST`] bytes, and gives at most [`ROWS_MOST`] rows, saying
-//! when there were more. rusqlite takes both by `&mut`, so each is
-//! installed once, at open, and the statement at hand is told them through
-//! a [`Gate`].
-//!
-//! Moved from the app-state spike's `state.rs` (svrn-docs
-//! `rings/current/app-state-spike/spike.patch`), the half that keeps a
-//! database on one computer. Each write is sealed as a change set in its own
-//! transaction, signed by this computer, and travels to the group's other
-//! computers, which take it by the four outcomes (`sync.rs`). A database is
-//! made with a nonce of its own, so its site, which names its writes, is
-//! derived from its device's key and that nonce (`svrngs_core::set::site`).
-//!
-//! Its tests came first, in `tests/w1/`: the reference model every copy of a
-//! database is checked against, and the seeded simulator of deliveries that
-//! drives the copies. They come before the code they judge, because "copies
-//! agree, on the right state" (APP_STATE §11, W1) is the riskiest promise the
-//! database makes, and tests count against no budget
-//! (`scripts/lean_check.py`, `code_lines`).
+//! An app's database in a group: SQLite beside the record, a copy on every member's computer, merged by cr-sqlite
+//! (APP_STATE.md §4); nothing `unsafe`.
 
 #![deny(unsafe_code)]
 
@@ -80,20 +40,14 @@ pub const SCHEMA: &str = "schema.sql";
 pub const QUERY_MOST: Duration = Duration::from_millis(250);
 /// The most rows a page is given at once.
 pub const ROWS_MOST: usize = 1000;
-/// The most bytes of text and blobs one read answers, past which it stops,
-/// saying there were more: this number's one home. Provisional: the ask's
-/// room (`svrngs-node` `peer_wire.rs`, `ASK_ROOM_BYTES`), [`ROWS_MOST`] rows
-/// of 4 KiB, until Magnets' recorded answers set it.
+/// Most bytes of text and blobs one read answers before it stops, saying there were more. Provisional: the ask's room,
+/// [`ROWS_MOST`] rows of 4 KiB.
 pub const ANSWER_MOST: usize = 4 << 20;
-/// The most columns a table, an index or a page's answer has, by SQLite's
-/// own limit on every connection a page's statement or a schema runs on
-/// ([`narrow`]): this number's one home. With [`VALUE_MOST`], every row a
-/// copy holds fits one answer whole, and a sorted read of it.
+/// Most columns a table, index or answer has, by SQLite's limit on every connection ([`narrow`]); with [`VALUE_MOST`],
+/// any row fits one answer whole.
 pub const COLUMNS_MOST: usize = 32;
-/// The most bytes of one value, or of a row's key, a copy keeps:
-/// [`ANSWER_MOST`] over [`COLUMNS_MOST`], held where a value is taken, a
-/// write, a phone's prepare and every copy's apply, by one parse
-/// (`parse.rs`, `fit`), a fixed ceiling every copy shares.
+/// Most bytes of one value or row key a copy keeps: [`ANSWER_MOST`] over [`COLUMNS_MOST`], held by one parse wherever a
+/// value is taken.
 pub const VALUE_MOST: usize = ANSWER_MOST / COLUMNS_MOST;
 
 /// Why a page's ask was not run, said to the page in its words: what
@@ -211,13 +165,8 @@ pub fn asked(body: &Value) -> Result<Asked<'_>, Refused> {
     }
 }
 
-/// A database's name in its directory, its group's or its app's: one part
-/// of a path under a folder, as the folder's own rule reads one
-/// (`svrngs_core::SyncPath::parse`), and no `/`. So it is never empty, `.`
-/// or `..`, and holds no `\`, NUL or drive, and a database is opened under
-/// its group's directory and nowhere else, as `Path::join` would put one
-/// named by an absolute path wherever it names. Parsed where a name comes
-/// in, the wire's included.
+/// A database's name: one part of a path as `SyncPath::parse` reads it, no `/`, so a database opens under its group's
+/// directory only. Parsed at entry.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String")]
 pub struct Name(String);
@@ -248,10 +197,8 @@ pub struct States {
     dbs: std::sync::Mutex<BTreeMap<(String, String), Opened>>,
 }
 
-/// A database's place among [`States`]': opened once, by the first to ask,
-/// while any other who asks for it meanwhile waits for that one, and no
-/// one else does; refused, the place is let go, so the next open tries it
-/// again.
+/// A database's place in [`States`]: opened once by the first to ask while others wait; refused, the place is let go so
+/// the next open retries.
 type Opened = Arc<std::sync::OnceLock<Result<Arc<Db>, Refused>>>;
 
 impl States {
@@ -263,25 +210,19 @@ impl States {
         }
     }
 
-    /// `app`'s database in `group`, made with `schema` the first time, or,
-    /// with none, only one already on this computer's disk; refused, a new
-    /// one keeps none of it, and the next open tries it again. One made here
-    /// is synced only by a synced copy's full call.
+    /// `app`'s database in `group`, made with `schema` the first time, or with none only one already on disk; refused,
+    /// nothing is kept and next open retries.
     pub fn open(&self, group: &str, app: &str, schema: Option<&str>) -> Result<Arc<Db>, Refused> {
         self.made(group, app, (schema, false))
     }
 
-    /// `app`'s database in `group` made from `schema` synced from the start,
-    /// as the computer that carries its schema first makes it, as it carries
-    /// it: the root every other copy is synced from (APP_STATE §7, invariant
-    /// 8). One already on this disk is opened as it is.
+    /// `app`'s database made from `schema` synced from the start, by the computer carrying its schema: the root every
+    /// copy syncs from (APP_STATE §7, inv. 8).
     pub fn carry(&self, group: &str, app: &str, schema: &str) -> Result<Arc<Db>, Refused> {
         self.made(group, app, (Some(schema), true))
     }
 
-    /// [`Self::open`] and [`Self::carry`]: a new one made `root` or not, made
-    /// again where it was copied, in its place ([`Opened`]), the map of
-    /// places held only to find it.
+    /// [`Self::open`] and [`Self::carry`]: a new one made `root` or not, remade where copied, in its [`Opened`] place.
     fn made(&self, group: &str, app: &str, (schema, root): (Option<&str>, bool)) -> Result<Arc<Db>, Refused> {
         let names = Name::parse(group).zip(Name::parse(app));
         tracing::debug!(target: "state", group, app, plain = names.is_some(), "state: an app's database asked by its group's and app's names, opened only by plain ones");
@@ -309,12 +250,8 @@ impl States {
         opened.clone()
     }
 
-    /// `db`, a file found copied ([`Db::copied`]), made again with a fresh
-    /// nonce, so a site of its own (svrn-docs
-    /// `app-state-diligence/sync-simplify-2026-11-22/`, change 5): restored
-    /// whole ([`Self::restored`]), then on the copy its own site made one it
-    /// retired, another's to its clocks, kept as it was with its sets and
-    /// mark, and a new nonce's site in its place.
+    /// `db`, found copied ([`Db::copied`]), remade with a fresh nonce and so a site of its own
+    /// (sync-simplify-2026-11-22/, change 5), restored whole.
     pub fn remake(&self, db: &Db) -> Result<(), Refused> {
         tracing::warn!(target: "state", group = db.group, app = db.app, "state: a database found copied from another computer's is made again with a fresh nonce");
         let (old, nonce) = (db.conn().file.site, drawn()?);
@@ -344,16 +281,8 @@ impl States {
         })
     }
 
-    /// `db` made wider by `schema`, a version a standing member runs, where
-    /// it adds to what `db` holds: its file restored whole
-    /// ([`Self::restored`]) and `schema` made on the copy, a wider version's
-    /// tables, columns and indexes, each as a copy made from `schema` has
-    /// it (`schema.rs`, `widen`). Nothing where `schema` adds nothing, and
-    /// refused where it doesn't only add. Judged once against each file
-    /// `db` holds: a version that adds nothing, is refused or whose widening
-    /// faulted is answered as it was, until the file is made wider or
-    /// svrngs starts again, so no member's version is made again at every
-    /// round and every page's ask.
+    /// `db` widened by a member's `schema` where it only adds, refused where it does more; each verdict is kept per
+    /// file so no version is redone every ask.
     pub fn widen(&self, db: &Db, schema: &str) -> Result<(), Refused> {
         let hash = svrngs_core::set::schema(schema);
         let conn = db.conn();
@@ -371,20 +300,8 @@ impl States {
         judged
     }
 
-    /// `db`'s file restored whole, `change` made on the restored copy, and
-    /// the copy put in its place once it opens as this computer's (svrn-docs
-    /// `app-state-diligence/e-build-2026-11-22/`, from the operator's review
-    /// of `41d94397`): every row, clock, mark and kept set carried as the
-    /// file holds them, never replayed from the sets it
-    /// keeps, which prune has thinned. All under `db`'s one lock, so no
-    /// statement runs on the file between the copy and the swap, and every
-    /// holder of `db`, a page's subscription among them, has the new file at
-    /// its next ask, told it changed. On any failure before the copy opens
-    /// in the file's place, the old file stays, open as it was, and the copy
-    /// goes: `db` never holds no connection outside its lock. Windows renames
-    /// no file a handle holds open without `FILE_SHARE_DELETE`, as SQLite's
-    /// VFS opens its files, so there the live connection closes for the moves
-    /// and opens again on the old file where the copy doesn't open.
+    /// `db`'s file copied whole, changed, and swapped in under `db`'s one lock (e-build-2026-11-22/); on failure the
+    /// old file stays open as it was.
     fn restored(&self, db: &Db, change: impl FnOnce(&Connection) -> Result<(), Refused>) -> Result<(), Refused> {
         let mut live = db.conn();
         let (names, path) = (
@@ -409,13 +326,8 @@ impl States {
                 .then_some(())
                 .ok_or_else(|| fault("the restored copy's WAL stayed open"))
         })();
-        // Then swapped in only once it opens in the live file's place: the
-        // live file's WAL folded into it and gone, its connection kept open
-        // on it in rollback mode, so the copy opens with WAL files of its
-        // own; the live file kept under a second name meanwhile ([`moves`]),
-        // so the app's name always holds a whole database, and put back
-        // where the copy doesn't open, its connection still on it. So `live`
-        // always holds a connection that works, the old one or the copy's.
+        // Swapped in only once it opens in the live file's place, the live file kept under a second name meanwhile, so
+        // `live` always holds a working connection.
         let old = path.with_extension("db.old");
         let moved = made.and_then(|()| {
             live.execute_batch("PRAGMA journal_mode=DELETE").map_err(fault)?;
@@ -456,11 +368,8 @@ impl States {
         Ok(())
     }
 
-    /// Each database of `group` this computer has open closed, as it drops,
-    /// and its file left on disk: a group this computer left, or was removed
-    /// from, keeps its other files held and readable here, none of it live
-    /// (svrngs-node removal.rs `leave`). One a page's subscription still
-    /// holds closes as that ends. How many it let go.
+    /// Closes each open database of `group`, leaving files on disk readable but not live (removal.rs `leave`); returns
+    /// how many it let go.
     pub fn close(&self, group: &str) -> usize {
         let mut dbs = self.dbs.lock().expect("the databases' lock");
         let open = dbs.len();
@@ -470,9 +379,7 @@ impl States {
         closed
     }
 
-    /// Every database this computer keeps in `group`, as it syncs them:
-    /// each one on its disk, opened if it isn't yet. One that won't open
-    /// is left out, said at warn.
+    /// Every database this computer keeps in `group`, opened if not yet; one that won't open is left out, said at warn.
     pub fn held(&self, group: &str) -> Vec<Arc<Db>> {
         let dir = Name::parse(group).map(|g| self.dir.join(g.as_str()));
         let files = dir
@@ -492,11 +399,8 @@ impl States {
 /// One step of a restore on disk, from one name to another.
 type Move = fn(&Path, &Path) -> std::io::Result<()>;
 
-/// A restore's moves on disk, in order (`States::restored`): the live file
-/// at `path` given a second name, `old`, then the restored `copy` renamed
-/// onto `path`, which is atomic. So after each, as after a crash between
-/// them, `path` names a whole database, the live one and then the copy, and
-/// a later restore drops what `old` still names.
+/// A restore's moves in order: live `path` linked to `old`, then `copy` renamed onto `path` atomically, so `path`
+/// always names a whole database.
 fn moves<'a>(path: &'a Path, copy: &'a Path, old: &'a Path) -> [(Move, &'a Path, &'a Path); 2] {
     [
         (|p, o| std::fs::hard_link(p, o), path, old),
@@ -504,18 +408,14 @@ fn moves<'a>(path: &'a Path, copy: &'a Path, old: &'a Path) -> [(Move, &'a Path,
     ]
 }
 
-/// One app's database in one group on this computer: its device, the key
-/// that signs its sets, the nonce it was made with and its site, and the
-/// hash of the schema it was made from.
+/// One app's database in one group on this computer: device, signing key, nonce and site, and the hash of its schema.
 pub struct Db {
     pub group: String,
     pub app: String,
     device: Device,
     key: SigningKey,
-    /// Its file and what the file names, under the one lock every statement
-    /// takes, so a file made again or wider is swapped in whole, under it,
-    /// and every holder of this `Db` has the new one at its next ask (svrn-docs
-    /// `app-state-diligence/invariants-2026-11-22/` §2.2).
+    /// Its file under the one lock every statement takes, so a remade or widened file swaps in whole
+    /// (invariants-2026-11-22/ §2.2).
     #[expect(clippy::disallowed_types, reason = "one connection, one statement at a time")]
     live: std::sync::Mutex<Live>,
     changed: watch::Sender<u64>,
@@ -534,9 +434,8 @@ pub struct Db {
 /// whether its database opened or was refused.
 struct Open(Option<Connection>);
 
-/// A `Db`'s file as it holds it: its connection, the query gate the
-/// connection's handlers read, what the file names, and how each version's
-/// schema judged against it went (`States::widen`).
+/// A `Db`'s file: its connection, the query gate its handlers read, what the file names, and each schema version's
+/// verdict (`States::widen`).
 pub(crate) struct Live {
     open: Open,
     gate: Arc<Gate>,
@@ -589,10 +488,8 @@ impl Drop for Open {
 }
 
 impl Open {
-    /// Its connection closed now, as it drops. Taken out and dropped bare it
-    /// never closes: cr-sqlite's statements hold it, and its file stays open,
-    /// which on Windows no restore's move renames over (issue #6, run
-    /// 46488398752: `board.db.new to board.db: Access is denied`).
+    /// Closes its connection now; dropped bare it never closes, as cr-sqlite's statements hold it, and Windows then
+    /// blocks a restore's rename (issue #6).
     pub(crate) fn shut(&mut self) {
         let Some(conn) = self.0.take() else { return };
         let path = conn.path().unwrap_or_default().to_owned();
@@ -604,23 +501,15 @@ impl Open {
     }
 }
 
-/// `conn`, a connection cr-sqlite is loaded on, closed, or SQLite's words
-/// for why not. cr-sqlite's statements are finalized first, so SQLite can
-/// close it: only libSQL's build of cr-sqlite finalizes them itself
-/// (`vendor/cr-sqlite/core/src/crsqlite.c:31-36`, `:80-83`, under `#ifdef
-/// LIBSQL`). A statement left open makes `sqlite3_close` refuse, and
-/// rusqlite drops a connection without a word when it does (rusqlite 0.41
-/// `inner_connection.rs:401-406`), so the connection and its file stay
-/// open for the life of the process. `Connection::close` flushes rusqlite's
-/// own cache of statements (rusqlite 0.41 `lib.rs:821-826`).
+/// Closes `conn`, cr-sqlite's statements finalized first, else `sqlite3_close` refuses and rusqlite leaves the file
+/// open silently (crsqlite.c:31-36).
 pub fn close(conn: Connection) -> Result<(), rusqlite::Error> {
     conn.query_row("SELECT crsql_finalize()", [], |_| Ok(()))?;
     conn.close().map_err(|(_, e)| e)
 }
 
-/// What the authorizer and the progress handler, each installed once at
-/// open, read of the statement at hand: whether the page's rule decides
-/// it, and when it must stop, in µs past `since` (`u64::MAX`: never).
+/// What the once-installed authorizer and progress handler read of the statement at hand: whether the page's rule
+/// applies, and its deadline in µs.
 struct Gate {
     page: AtomicBool,
     until: AtomicU64,
@@ -635,9 +524,8 @@ impl Gate {
     }
 }
 
-/// `conn` held to [`COLUMNS_MOST`] columns in a table, an index and a
-/// statement's answer, by SQLite's own limit, which refuses one of more as
-/// it is prepared, so no read makes a row of more values at once.
+/// Holds `conn` to [`COLUMNS_MOST`] columns per table, index and answer by SQLite's own limit, refused at prepare, so
+/// no read makes a wider row.
 fn narrow(conn: &Connection) -> Result<(), Refused> {
     let columns = rusqlite::limits::Limit::SQLITE_LIMIT_COLUMN;
     conn.set_limit(columns, COLUMNS_MOST as i32).map(drop).map_err(fault)
@@ -657,13 +545,8 @@ fn internal(table: &str) -> bool {
         || t.contains("__crsql_")
 }
 
-/// What `schema.sql` may do: declare. Make tables and indexes in `main`,
-/// with what SQLite reads of them and writes of its own schema to do it,
-/// the `REINDEX` it asks for as it makes an index included (svrn-docs
-/// `magnets-spikes/README.md`, S5), write no row of any other table, and
-/// call no function, so no expression of it makes data on any copy
-/// (`schema.rs`, `limits`, holds the rest). What it refuses is said by the
-/// check (`schema.rs`, [`schema::Unmade`]).
+/// What `schema.sql` may do: declare tables and indexes in `main`, write no other row and call no function (`schema.rs`
+/// `limits`; [`schema::Unmade`]).
 fn schema_rule(ctx: AuthContext<'_>) -> Authorization {
     let main = ctx.database_name.is_none_or(|d| d == "main");
     let own = |t: &str| t == "sqlite_master" || t == "sqlite_schema";
@@ -685,12 +568,8 @@ fn schema_rule(ctx: AuthContext<'_>) -> Authorization {
     }
 }
 
-/// What a page's SQL may do (APP_STATE §4, "What SQL may do"): read,
-/// insert, update and delete the app's own tables, select, recurse and call
-/// functions but `load_extension` and cr-sqlite's own; and whatever
-/// cr-sqlite's own triggers on those tables do. Nothing else: no schema
-/// change, ATTACH, PRAGMA, transaction or extension. It decides only while
-/// the page's statement is prepared ([`Gate`]); svrngs's own run as asked.
+/// What a page's SQL may do (APP_STATE §4): read and write the app's tables, call functions but `load_extension` and
+/// cr-sqlite's; no schema or PRAGMA.
 fn page_rule(
     tables: BTreeSet<String>,
     gate: Arc<Gate>,
@@ -742,50 +621,38 @@ impl Db {
     ) -> Result<Self, Refused> {
         let (group, app) = names;
         let conn = Connection::open(path).map_err(fault)?;
-        // cr-sqlite, loaded on each connection by SQLite itself (shim.c): a
-        // build without the shim holds none of its functions, and a database
-        // opened there would merge nothing, so none is.
+        // cr-sqlite is loaded on each connection by SQLite (shim.c); a build without the shim would merge nothing, so
+        // it opens none.
         let loaded = conn.query_row("SELECT crsql_site_id()", [], |_| Ok(()));
         tracing::debug!(target: "state", group, app, loaded = loaded.is_ok(), "state: a database opened only where cr-sqlite is loaded");
         if let Err(e) = loaded {
             tracing::error!(target: "state", group, app, %e, "state: this svrngs was built without cr-sqlite, so no database opens");
             return Err(Refused::Unbuilt);
         }
-        // Closed as it drops from here, refused below or not: cr-sqlite
-        // prepared statements on it as it loaded
-        // (`vendor/cr-sqlite/core/src/ext-data.c:24-29`), which only
-        // [`close`] finalizes. Without cr-sqlite, above, it has none.
+        // Closed as it drops from here: cr-sqlite prepared statements on load (`ext-data.c:24-29`), which only
+        // [`close`] finalizes.
         let mut open = Open(Some(conn));
         narrow(&open)?;
         let conn = open.0.as_mut().expect("just opened");
-        // Corrosion's: a WAL folded in is cut back to 1 GiB (`tidy.rs`). And
-        // the fixed ceiling no file passes, 1 GiB in SQLite's 4 KiB pages,
-        // far above every share of `SIZE_MOST`, which may rise to it: a copy
-        // full to it faults a set, its mark held, and refuses none.
+        // Corrosion's: a folded WAL is cut back to 1 GiB (`tidy.rs`); 1 GiB in 4 KiB pages is the fixed ceiling, above
+        // every share of `SIZE_MOST`.
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA journal_size_limit=1073741824; PRAGMA max_page_count=262144;")
             .map_err(fault)?;
-        // A database without svrngs's own tables is new: its schema applied,
-        // its tables made cr-sqlite's, and svrngs's made, its nonce and site
-        // with them, in one transaction, begun and ended with no authorizer,
-        // as `schema_rule` refuses one in `schema.sql`. Refused at any step,
-        // none of it is kept, so the next open finds the database new again,
-        // and refuses it in the same words.
+        // A database without svrngs's tables is new: schema, CRRs and svrngs's tables made in one transaction with no
+        // authorizer; refused, nothing is kept.
         let device = svrngs_core::actor_of(&key);
         let new = "SELECT count(*) = 0 FROM sqlite_master WHERE name = 'svrngs_db'";
         let fresh: bool = conn.query_row(new, [], |r| r.get(0)).map_err(fault)?;
         tracing::debug!(target: "state", group, app, fresh, "state: a database opened; its schema applied only when new");
         if fresh {
             let schema = schema.ok_or(Refused::NotHere)?;
-            // Its pages given back as sets are pruned (`tidy.rs`): set before
-            // the first table, as Corrosion sets it (corro-agent
-            // `setup.rs:89-91`), but cr-sqlite made its own as the connection
-            // opened, so the file is made again under it.
+            // Freed pages are pruned (`tidy.rs`); set before the first table as Corrosion does (`setup.rs:89-91`), but
+            // cr-sqlite made its own, so VACUUM remakes it.
             conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")
                 .map_err(fault)?;
             conn.execute_batch("BEGIN IMMEDIATE").map_err(fault)?;
             let made = new_tables(conn, (schema, root), (group, app, &device));
-            // `crsql_as_crr` refusing a table rolls back the whole transaction
-            // itself (`vendor/cr-sqlite/core/rs/core/src/lib.rs:783`), so
+            // `crsql_as_crr` rolls back the whole transaction itself on refusal (`core/rs/core/src/lib.rs:783`), so
             // only one still open is rolled back here.
             let still_open = !conn.is_autocommit();
             let ended = match &made {
@@ -797,9 +664,8 @@ impl Db {
             // A COMMIT or ROLLBACK that fails is this computer's fault.
             ended.map_err(fault)?;
             made?;
-            // cr-sqlite reads its site as a connection opens
-            // (`vendor/cr-sqlite/core/rs/core/src/bootstrap.rs:101-120`), so
-            // the new database is opened again, with its own.
+            // cr-sqlite reads its site as a connection opens (`bootstrap.rs:101-120`), so the new database is reopened
+            // with its own.
             drop(open);
             return Self::open(path, names, (None, false), key);
         }
@@ -809,12 +675,8 @@ impl Db {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, Vec<u8>>(3)?, r.get(4)?))
         });
         let (nonce, hash, synced, site, copied): ([u8; 16], [u8; 32], bool, _, bool) = own.map_err(fault)?;
-        // The file's own identity: one that isn't the one recorded as it was
-        // made, or as svrngs last swapped one in (`States::restored`), was
-        // copied, restored or moved, and is made again before it serves
-        // anything (`States::made`; svrn-docs
-        // `app-state-diligence/invariants-2026-11-22/` §2.4). One with none
-        // recorded takes its own.
+        // A file whose identity differs from the recorded one was copied, restored or moved, and is remade before
+        // serving (invariants-2026-11-22/ §2.4).
         let same = "UPDATE svrngs_db SET file = coalesce(file, ?1) RETURNING file = ?1";
         let same: bool = conn.query_row(same, [identity(path)?], |r| r.get(0)).map_err(fault)?;
         let copied = copied || !same;
@@ -887,9 +749,8 @@ impl Db {
         self.changed.subscribe()
     }
 
-    /// The page's `sql` with `params`, one statement that only reads:
-    /// `{rows, more}`. A statement that writes is refused, before it runs,
-    /// in words that name the write form.
+    /// The page's read-only `sql` with `params`: `{rows, more}`. A statement that writes is refused before it runs, in
+    /// words naming the write form.
     pub fn read(&self, sql: &str, params: &[Value]) -> Result<Value, Refused> {
         let params = (params.iter().enumerate()).map(|(i, v)| form::value(v, &format!("params[{i}]")));
         let params = params.collect::<Result<Vec<_>, _>>()?;
@@ -903,12 +764,8 @@ impl Db {
         if !stmt.readonly() {
             return Err(Refused::NotARead);
         }
-        // Each value it makes at most `ANSWER_MOST`, refused by SQLite
-        // (`SQLITE_TOOBIG`) before it is made, as no copy keeps a larger one
-        // (`parse.rs`); svrngs's own statements, a set applied among them,
-        // run under SQLite's, so a merged row is never refused on one copy.
-        // The limit is set before the deadline, and both are put back with
-        // no return between, so no path out of a read leaves either.
+        // Each value capped at `ANSWER_MOST` (`SQLITE_TOOBIG`), as no copy keeps larger; svrngs's own statements run
+        // under SQLite's. Both limits reset at once.
         let length = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
         let was = conn.set_limit(length, ANSWER_MOST as i32).map_err(fault)?;
         gate.until
@@ -921,11 +778,8 @@ impl Db {
         Ok(json!({ "rows": rows, "more": more }))
     }
 
-    /// The page's write, `ops` in the write form, as one transaction:
-    /// `{count}`, the rows changed in all, and the seq of the set it sealed,
-    /// none where it changed nothing; or refused, nothing of it kept, as
-    /// where it changes an owned row the record `binds` doesn't give this
-    /// computer's person (`owned.rs`).
+    /// The page's write-form `ops` as one transaction: `{count}` and the sealed set's seq, none if unchanged; refused
+    /// if it changes an owned row not ours.
     pub fn write(&self, ops: &Value, binds: &Binds) -> Result<(Value, Option<Seq>), Refused> {
         let (sealed, count) = self.run(ops, false, |tx, file, count, _| {
             // Its set sealed in its own transaction (APP_STATE §4): refused,
@@ -940,25 +794,8 @@ impl Db {
         Ok((json!({ "count": count }), sealed))
     }
 
-    /// A phone's write, `ops`, prepared for its signer, as a phone holds no
-    /// copy (svrn-docs APP_STATE §4, "Phones"; MAGNETS_BUILD S2): run as
-    /// [`Self::write`] runs one, in a whole transaction rolled back, never a
-    /// savepoint in one that commits, which spends a version, so clocks and
-    /// `db_version` stay as they were. `{prepared, by, sig}`, whether or not
-    /// it changes anything: this computer's signature over `prepared`, the
-    /// text it is ([`svrngs_core::set::prepared`]), so the signer takes it
-    /// from a computer and never from the app's page, and checks every
-    /// prepare, one with no change rows too. Its
-    /// text holds the ops, the set's changes as the parse every copy runs
-    /// takes them, the schema's hash, each table's key columns in order, the
-    /// rows changed, each op's row as it stood before them, null where there
-    /// was none, so an op with no change row is a no-op only where its row
-    /// already stood as the op would leave it (§4, "A no-op is told from a
-    /// missing effect"). No place: the phone's signer picks the place it
-    /// signs the set at, as this computer, its home, keeps no count of the
-    /// phone's (svrn-docs `app-state-diligence/invariants-2026-11-22/`,
-    /// change 5). Refused, as a write is, where it changes an owned row the
-    /// record `binds` doesn't give the phone, `phone`, its person.
+    /// A phone's write prepared and signed by this computer, rolled back whole so clocks stay (APP_STATE §4 "Phones");
+    /// refused as a write is for owned rows.
     pub fn prepare(&self, ops: &Value, (phone, binds): (&str, &Binds)) -> Result<Value, Refused> {
         let (made, stands, count, file) = self.run(ops, true, |tx, file, count, stands| {
             let seq = tx.query_row("SELECT crsql_peek_next_db_version()", [], |r| r.get(0));
@@ -980,11 +817,8 @@ impl Db {
         Ok(json!({ "prepared": text, "by": self.device, "sig": sig }))
     }
 
-    /// `ops`, in the write form, run whole in one transaction, which `then`
-    /// is handed with the rows they changed and, where it `stands`, each
-    /// op's row as it stood before, to commit or drop; rolled back as it
-    /// drops on any refusal, or a COMMIT that fails (rusqlite 0.41
-    /// `transaction.rs:220-229`), so no write leaves its transaction open.
+    /// Runs `ops` whole in one transaction handed to `then` to commit or drop; rolled back on drop, refusal or failed
+    /// COMMIT, so none stays open.
     fn run<T>(
         &self,
         ops: &Value,
@@ -1014,18 +848,8 @@ impl Db {
     }
 }
 
-/// svrngs's own tables in a database, made with it: the nonce it was made
-/// with, its schema's hash, whether it has synced in full once, whether it
-/// was found copied, and the site it retired when it was made again
-/// (`States::remake`); the sets
-/// it keeps, as postcard's bytes (APP_STATE §4, "Sealed and signed"), named
-/// by site, seq and signature so two at one seq are both kept, and how each
-/// is kept (`sync.rs`, `Kept`), a refused one with no bytes; each site's
-/// mark, and the sets counted above a mark; each site's device and its home
-/// (`sync.rs`, `keep`). No count of a phone's places: its signer keeps its
-/// own (svrn-docs `app-state-diligence/invariants-2026-11-22/`, change 5). No
-/// device is stored muted: one over its share is worked out from what it
-/// holds now (`sync.rs`, `Db::held`).
+/// svrngs's own tables in each database: nonce, schema hash, sync state, kept sets by site/seq/signature, marks and
+/// devices (APP_STATE §4, `sync.rs`).
 const OWN: &str = "CREATE TABLE svrngs_db (nonce BLOB NOT NULL, schema BLOB NOT NULL, synced INTEGER NOT NULL,
       copied INTEGER NOT NULL DEFAULT 0, retired BLOB, file TEXT);
     CREATE TABLE svrngs_sets (site BLOB NOT NULL, seq INTEGER NOT NULL, sig TEXT NOT NULL, kept INTEGER NOT NULL,
@@ -1034,10 +858,8 @@ const OWN: &str = "CREATE TABLE svrngs_db (nonce BLOB NOT NULL, schema BLOB NOT 
     CREATE TABLE svrngs_above (site BLOB NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (site, seq));
     CREATE TABLE svrngs_sites (site BLOB PRIMARY KEY, device TEXT NOT NULL, home TEXT NOT NULL);";
 
-/// A new database's tables: `schema` made as `svrngs check` makes it
-/// (`schema.rs`, `made`), and svrngs's own made ([`OWN`]), with a
-/// nonce drawn for it and its site, `device`'s with that nonce, and synced
-/// from the start where it is the `root`; or the first refusal.
+/// A new database's tables: `schema` as `svrngs check` makes it, and [`OWN`] with a fresh nonce and site, synced from
+/// start if `root`; or the refusal.
 fn new_tables(conn: &mut Connection, (schema, root): (&str, bool), names: (&str, &str, &str)) -> Result<(), Refused> {
     let (group, app, device) = names;
     schema::made(conn, schema)?;
@@ -1052,13 +874,8 @@ fn new_tables(conn: &mut Connection, (schema, root): (&str, bool), names: (&str,
         .map(drop)
 }
 
-/// The identity of the file at `path`: its inode, and its birth time where
-/// the filesystem keeps one, so a copy, a restore that makes a new file or a
-/// move is a file of its own. A file overwritten in place, a disk's clone or
-/// a rolled-back snapshot keeps both, and is found by what it writes
-/// (`sync.rs`, `take`). Windows's inode is the volume's serial and the
-/// file's index on it, which std keeps unstable (`windows_by_handle`): a
-/// copy is a new index, a rename on the volume, as svrngs swaps one in, not.
+/// The file's identity, inode plus birth time, so a copy, restore or move is a new file; an in-place overwrite or
+/// snapshot is caught by its writes.
 fn identity(path: &Path) -> Result<String, Refused> {
     let meta = std::fs::metadata(path).map_err(fault)?;
     let born = meta.created().map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default());
@@ -1079,9 +896,8 @@ fn drawn() -> Result<svrngs_core::set::Nonce, Refused> {
     drawn.map(|()| nonce).map_err(fault)
 }
 
-/// Each of the app's tables in `conn`, with its columns and key, as the
-/// write form names them, and its NOT NULL columns and each column's kind,
-/// as the parse reads them.
+/// Each app table in `conn`: columns and key as the write form names them, NOT NULL columns and each column's kind as
+/// the parse reads them.
 fn tables_of(conn: &Connection) -> Result<BTreeMap<String, Table>, Refused> {
     let each = "SELECT t.name, c.name, c.pk, c.\"notnull\", c.type, l.strict FROM sqlite_master AS t, \
         pragma_table_info(t.name) AS c, pragma_table_list(t.name) AS l \
@@ -1116,12 +932,8 @@ fn said(e: rusqlite::Error) -> Refused {
     }
 }
 
-/// The statement's rows, at most [`ROWS_MOST`] and [`ANSWER_MOST`] bytes of
-/// their text and blobs, and whether there were more: counted cell by cell,
-/// so the row that would pass it is left out whole, and no row is read
-/// after it; but the first row answered whole, so a page always gets past
-/// it. Every row a copy holds fits [`ANSWER_MOST`] ([`VALUE_MOST`]); a
-/// row a statement works out holds at most [`COLUMNS_MOST`] values of it.
+/// The statement's rows up to [`ROWS_MOST`] and [`ANSWER_MOST`] bytes, and whether there were more; whole rows only,
+/// but the first row always answered.
 fn rows(stmt: &mut rusqlite::Statement<'_>, params: &[Sql]) -> Result<(Vec<Value>, bool), Refused> {
     let names: Vec<String> = stmt.column_names().map(String::from).collect();
     let mut found = stmt.query(rusqlite::params_from_iter(params)).map_err(said)?;

@@ -1,25 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every kind of act as svrngs writes it on 2026-10-24, frozen before
-//! authorship by signature changes what an act is (capability-authorship;
-//! `demo/runs/authorship/2026-10-24/DESIGN.md`). One group's journal,
-//! `fixtures/acts_2026-10-24.jsonl`, one line per act a computer holds
-//! today: each link and redemption, a device link and a phone's
-//! redemption, a plain `Admit`, records and corrections with and without
-//! `on_behalf_of`, a folder's change and a member's change to a carried
-//! app, a yes to its version for another person and for oneself and one
-//! naming files no folder placed, a relay and none, a visit and its Stop,
-//! an older build's seal, a cut and a hand-on.
-//!
-//! The lines are bytes every copy already holds, so they must keep their
-//! bytes, their ids, their signatures and their line versions; and they
-//! must fold as they do today, `fixtures/acts_2026-10-24.fold.json`. A
-//! change that moves either is red here: the design names each act whose
-//! fold it moves, and the operator says yes to that move before it lands.
-//! Release 2 moved the fold (svrn-docs EUDOXIA_JUDGE §2a, the operator's
-//! "We can break existing groups"): an older svrngs made this group, so it
-//! stands nobody and no act counts, and `fold.json` is that answer now.
-//! Only the public API, as a computer on a newer svrngs reads an older
-//! journal.
+//! Every kind of act as svrngs wrote it on 2026-10-24, frozen: lines keep bytes, ids, signatures, versions and fold; a
+//! move needs the operator's yes.
 
 use std::collections::BTreeMap;
 
@@ -32,9 +13,8 @@ use svrngs_core::{
 const NS: &str = "golden";
 const JOURNAL: &str = include_str!("fixtures/acts_2026-10-24.jsonl");
 const FOLD: &str = include_str!("fixtures/acts_2026-10-24.fold.json");
-/// The keeper's cutover written past that journal, and acts past it
-/// (capability-signed; DESIGN §1, "An entry's author is its signer"): a
-/// second fixture beside the first, never in place of it.
+/// The keeper's cutover and acts past the frozen journal (DESIGN §1): a second fixture beside the first, never in place
+/// of it.
 const CUTOVER: &str = include_str!("fixtures/acts_2026-10-24.cutover.jsonl");
 /// The first act's time; each next act is one second on, so the record's
 /// order is the order written.
@@ -48,10 +28,8 @@ fn person(name: &str) -> Person {
     Person::parse(name).unwrap()
 }
 
-/// alex started the group: the seed names alex's computer alone, and no
-/// policy, as an older svrngs wrote every seed. Since release 2 (svrn-docs
-/// EUDOXIA_JUDGE §2a) nobody stands in such a group, so the frozen fold is
-/// that answer: every line held and verified, and none counting.
+/// A seed naming alex's computer and no policy, as older svrngs wrote; since release 2 (EUDOXIA_JUDGE §2a) nobody
+/// stands, so no line counts.
 fn seed() -> Roster {
     let members = BTreeMap::from([(person("alex"), vec![actor_of(&key(1))])]);
     Roster {
@@ -81,10 +59,8 @@ fn lines(of: &str) -> Vec<(String, Op<SignedOp>)> {
         .collect()
 }
 
-/// What a computer folds of the journal, every part an app or a page
-/// reads: the acts in their order as the record API gives them, the gaps,
-/// who stands and how, what runs of each app as whom, and where the folder
-/// places each file.
+/// What a computer folds of the journal: every part an app or page reads, from acts and gaps to standing, app runs and
+/// file placement.
 fn fold(ops: &[Op<SignedOp>]) -> serde_json::Value {
     let a = svrngs_core::admit(&ActSet::of(ops), &[], &seed(), NS, &Ed25519Verifier);
     let runs = a.runs();
@@ -125,10 +101,8 @@ fn fold(ops: &[Op<SignedOp>]) -> serde_json::Value {
     })
 }
 
-/// Given the journal as svrngs wrote it on 2026-10-24, when a computer
-/// reads each line, then the line serialises back to its own bytes, derives
-/// the id it carries, verifies under its actor's key and names the line
-/// version its kind ships at.
+/// Each 2026-10-24 line serialises to its own bytes, derives its id, verifies under its actor and names its kind's line
+/// version.
 #[test]
 fn every_kind_of_act_written_today_keeps_its_bytes_id_signature_and_version() {
     let lines = journal();
@@ -155,9 +129,8 @@ fn every_kind_of_act_written_today_keeps_its_bytes_id_signature_and_version() {
     );
 }
 
-/// Given the same journal, when a computer folds it, then every act counts,
-/// voids, is refused and is attributed as it is today: `fold.json` holds
-/// the whole answer, so any move in what an old act means is a diff here.
+/// The 2026-10-24 journal folds as it does today: `fold.json` holds the whole answer, so any move in an old act's
+/// meaning is a diff.
 #[test]
 fn every_kind_of_act_written_today_folds_as_it_does_today() {
     let ops: Vec<Op<SignedOp>> = journal().into_iter().map(|(_, op)| op).collect();
@@ -184,9 +157,8 @@ fn the_frozen_fold_holds_whatever_order_the_lines_arrive_in() {
     );
 }
 
-/// Given the frozen journal and, past it, the keeper's cutover and four
-/// acts, when a computer reads each new line, then it keeps its bytes, id,
-/// signature and line version, the cutover at version 12.
+/// The keeper's cutover and the four acts past it keep bytes, id, signature and line version, the cutover at version
+/// 12.
 #[test]
 fn the_keepers_cutover_and_the_acts_past_it_keep_their_bytes_id_signature_and_version() {
     let lines = lines(CUTOVER);
@@ -236,12 +208,7 @@ fn correct(id: &OpId, replacement: Option<serde_json::Value>) -> RailAct {
     RailAct::from_json(body).unwrap()
 }
 
-/// The generator for `fixtures/acts_2026-10-24.jsonl` and its fold: the acts
-/// each command and route signs today (cli.rs, `register.rs`, `rail.rs`
-/// `append_act`, `carried.rs`'s `ACTS` and `says`, `folder`'s sync, a
-/// relay, a visit), in one group: alex started it on computer 1; bo joins
-/// on computer 2 and adds a phone, 4; cy joins on computer 3 and is cut.
-/// Kept so the freeze is reproducible; it prints the journal, then a line
+/// Generator for `fixtures/acts_2026-10-24.jsonl` and its fold, kept so the freeze is reproducible; prints the journal,
 /// `--`, then the fold.
 #[test]
 #[ignore = "fixture generator — run with --ignored --nocapture"]
@@ -398,12 +365,8 @@ fn emit_golden_journal() {
     println!("{}", serde_json::to_string_pretty(&fold(&ops)).unwrap());
 }
 
-/// The generator for `fixtures/acts_2026-10-24.cutover.jsonl` and its
-/// fold: each chain picked up where the frozen journal leaves it; bo, whom
-/// alex handed the keeping to, writes the cutover naming every key's newest
-/// act, as `register.rs`'s `Cutover` does; then alex's computer writes a
-/// record for bo and one of its own, and bo one naming bo. It prints the new
-/// lines, then `--`, then the fold of the whole.
+/// Generator for `fixtures/acts_2026-10-24.cutover.jsonl` and its fold, continuing each chain of the frozen journal;
+/// prints lines, `--`, then the fold.
 #[test]
 #[ignore = "fixture generator — run with --ignored --nocapture"]
 fn emit_cutover_journal() {

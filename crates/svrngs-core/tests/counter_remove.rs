@@ -1,10 +1,5 @@
-//! **Removal wins.** A person's Removes of their own keys never void each
-//! other (Eudoxia `community/src/history.rs` `exits`, from 560b0c2): a
-//! device removed by another device of its person, or cut by the keeper,
-//! stays out after signing a back-dated Remove of its remover, and two
-//! Leaves of one person at once leave every key of theirs out. Red at
-//! e995acd, the pin before: three of these four stood the device again.
-//! Through the public path a computer folds with: `admit`.
+//! **Removal wins**: a person's Removes of their own keys never void each other (Eudoxia `history.rs` `exits`,
+//! 560b0c2). Red at e995acd.
 use std::collections::BTreeMap;
 
 use svrngs_core::{
@@ -75,9 +70,7 @@ fn show(what: &str, a: &Admission) {
     );
 }
 
-/// A person's own removal, as svrngs's Leave writes it from bo's computer 2:
-/// a Remove of 4, then of 2. Computer 4, which never saw it, signs a Remove
-/// of 2 on its own chain.
+/// bo's own Leave from computer 2 removes 4, then 2; computer 4, never seeing it, signs a Remove of 2 on its own chain.
 #[test]
 fn a_device_its_person_removed_stays_out_after_a_back_dated_remove_of_its_remover() {
     let other = remove(2, 0, None, 10, 4, &[]);

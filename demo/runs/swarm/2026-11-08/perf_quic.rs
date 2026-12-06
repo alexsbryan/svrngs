@@ -3,9 +3,8 @@
 #[test]
 #[ignore = "an instrument the perf run's driver starts"]
 fn perf_quic() {
-    // Step 1's diagnostic: one stream of PERF_SIZE over a shaped path, with
-    // PERF_CC bbr3 or cubic, printing the sender's cwnd and controller each
-    // second, so a run's ping can be read against what the controller did.
+    // Step 1's diagnostic: one stream of PERF_SIZE over a shaped path with PERF_CC bbr3 or cubic, printing cwnd each
+    // second to read ping against.
     use iroh::endpoint::{presets, QuicTransportConfig};
     use noq_proto::congestion::{Bbr3Config, CubicConfig};
     use std::sync::Arc;

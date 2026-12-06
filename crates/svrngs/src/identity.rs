@@ -1,26 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-transport/src/identity.rs@e1a43bcd2
-//! Node identity keys — the Ed25519 keypair behind
-//! [`commonwealth_core::ids::NodePubkey`].
-//!
-//! The 32-byte seed persisted at `<data_dir>/identity` is, byte for
-//! byte, a valid iroh `SecretKey`: when the dial-by-key transport
-//! lands, THIS file is the node's transport identity — verifying a
-//! peer's key and being able to dial it become the same fact. Until
-//! then the pubkey rides along in `MemberRecord` so the trust ring
-//! is transport-ready.
-//!
-//! Persistence mirrors `sovereign-mesh::persist::
-//! load_or_generate_self_node_id` exactly: tmp-then-rename, 0600 on
-//! Unix.
-//!
-//! svrngs (PLAN §4, U2's inventory, the identity.rs row): this is the
-//! command's device key, and the key every group on this computer knows it
-//! by (`svrngs_node::node`, "One key signs and dials"). Upstream fell back
-//! to a fresh key nobody keeps when the file could not be read or the
-//! fresh one could not be written; here both refuse, naming the file
-//! ([`KeyError`]), so a computer never silently becomes someone new
-//! (ARCH 6). Only an absent file mints a key.
+//! The device key: a 32-byte Ed25519 seed at `<data_dir>/identity`, also its iroh key. Unreadable or unwritable
+//! refuses, never a silent new key (ARCH 6).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,9 +9,8 @@ use std::path::{Path, PathBuf};
 use ed25519_dalek::SigningKey;
 use svrngs_node::actor_of;
 
-/// File name under the daemon data dir, sibling of `node_id`. (svrngs: the
-/// file a refusal names, so it is called what a person may read — DESIGN
-/// §1 keeps "node" and "key" from them; upstream's was `node_key`.)
+/// File name under the data dir: what a refusal names, so called what a person may read (DESIGN §1 keeps node and key
+/// from them).
 pub const NODE_KEY_FILE: &str = "identity";
 
 fn load_key(path: &Path) -> std::io::Result<Option<SigningKey>> {
@@ -64,9 +44,8 @@ pub enum KeyError {
     },
 }
 
-/// This computer's key: the one at `<data_dir>/identity`, or, when there
-/// is no file there, a fresh one written there first. A file that cannot
-/// be read, and a fresh key that cannot be written, refuse.
+/// This computer's key from `<data_dir>/identity`, or a fresh one written there first if absent. An unreadable file or
+/// unwritable fresh key refuses.
 #[expect(clippy::disallowed_methods, reason = "draws a device key")]
 pub fn load_or_generate_node_key(data_dir: &Path) -> Result<SigningKey, KeyError> {
     let path = data_dir.join(NODE_KEY_FILE);

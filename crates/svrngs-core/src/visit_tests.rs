@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A guest, for a visit (guests-visit; svrn-docs `rings/current/GUESTS.md`
-//! §3, §5): a `Visit` the host's computer signs, folded beside membership,
-//! so every copy agrees who is visiting as it agrees who is a member.
+//! A guest, for a visit (GUESTS.md §3, §5): a host-signed `Visit` folded beside membership, so every copy agrees who is
+//! visiting.
 use super::*;
 use crate::tests_support::{key, p, run, NS};
 use crate::{actor_of, admit, Admission, Ed25519Verifier, Roster};
@@ -49,9 +48,8 @@ fn visiting(a: &Admission, at: i64) -> Vec<(String, String, i64)> {
         .collect()
 }
 
-/// **A guest, asked** (part (a)): Kim hosts Sam until Sunday, and the fold
-/// says Sam is visiting, Kim's guest, until Sunday. Sam's key never
-/// stands. Red at HEAD, since the record has no such act.
+/// **A guest, asked** (part (a)): Kim hosts Sam until Sunday and the fold says so; Sam's key never stands. Red at HEAD:
+/// no such act.
 #[test]
 fn kim_hosts_sam_until_sunday_and_the_fold_says_so() {
     let ops = run(&key(2), FRI, [visit(2, "sam", 9, SUNDAY)]);
@@ -68,13 +66,8 @@ fn kim_hosts_sam_until_sunday_and_the_fold_says_so() {
     );
 }
 
-/// **A visit begins when its act is written** (guests-first, #214): Kim's
-/// visit is timed as far past Kim's clock as svrngs times a new act, one
-/// past a line [`crate::command::AHEAD_SECS`] ahead, and the fold says Sam
-/// is visiting at Kim's clock; a visit timed one further is not begun, so
-/// no clock far ahead lengthens a visit past its 48 hours. Planted: the
-/// visit begun only at its own time (red at Kim's clock); begun at any time
-/// (red one further).
+/// **A visit begins when its act is written** (#214): one timed up to [`crate::command::AHEAD_SECS`] ahead is on now,
+/// no further, so no clock adds time.
 #[test]
 fn a_visit_is_on_from_when_its_act_is_written_and_no_earlier() {
     let ahead = crate::command::AHEAD_SECS + 1;
@@ -103,11 +96,8 @@ fn names(a: &Admission, at: i64) -> Vec<String> {
     names
 }
 
-/// **Two a computer, and no cap on the group**: with three members, Kim's
-/// Sam, Bo's Tia and Alex's Uma are all guests, since each computer has its
-/// own two slots (the cap of guests fewer than members is gone); Kim's
-/// third at once is no guest, and once Kim stops Sam, Kim's next is. Plant:
-/// the fold counting no guests.
+/// **Two guests a computer, no cap on the group**: each computer has two slots; a third at once is no guest until one
+/// stops. Plant: no guests counted.
 #[test]
 fn two_guests_a_computer_and_no_cap_on_the_group() {
     let mut ops = run(&key(2), FRI, [visit(2, "sam", 9, SUNDAY)]);
@@ -163,10 +153,8 @@ fn two_guests_a_computer_and_no_cap_on_the_group() {
     );
 }
 
-/// **A visit ends on time** (GUESTS §3.6; §7 bar 6's first half): a visit
-/// of 48 hours is one, and one of 49 hours, or the 72 a page might offer,
-/// is no visit, wherever it was written, since the fold reads the bound
-/// and no page does. Plant: `until` unchecked.
+/// **A visit ends on time** (GUESTS §3.6; §7 bar 6): 48 hours is a visit, 49 or 72 none; the fold reads the bound, not
+/// a page. Plant: `until` unchecked.
 #[test]
 fn a_visit_past_48_hours_is_none() {
     for (hours, is) in [(48, true), (49, false), (72, false)] {
@@ -184,11 +172,8 @@ fn a_visit_past_48_hours_is_none() {
     );
 }
 
-/// **The host's leave, or their Stop, ends the visit** (GUESTS §3.1, §5;
-/// §7 bar 4's core half): Kim leaves an hour after Sam arrives, and Sam is
-/// visiting before and not after; Kim's Correct of the visit stops it, and
-/// Bo's ends nothing. Plants: a host's leave leaving the visit live; the
-/// Stop unread.
+/// **The host's leave, or their Stop, ends the visit** (GUESTS §3.1, §5; §7 bar 4); another's Stop ends nothing.
+/// Plants: leave ignored; Stop unread.
 #[test]
 fn the_hosts_leave_or_stop_ends_the_visit() {
     let came = run(&key(2), FRI, [visit(2, "sam", 9, SUNDAY)]);
@@ -241,9 +226,8 @@ fn the_hosts_leave_or_stop_ends_the_visit() {
     );
 }
 
-/// **A visit's key is fresh, and never stands** (GUESTS §3.3, §3.8,
-/// §3.9): a visit naming Bo's key, or the key of an earlier visit, is no
-/// visit; and no visit binds its key. Plant: the key's freshness unread.
+/// **A visit's key is fresh, and never stands** (GUESTS §3.3, §3.8, §3.9): a member's or earlier visit's key is no
+/// visit. Plant: freshness unread.
 #[test]
 fn a_visits_key_is_fresh_and_never_stands() {
     let a = folded(&run(&key(2), FRI, [visit(2, "bo", 3, SUNDAY)]));
@@ -264,11 +248,8 @@ fn a_visits_key_is_fresh_and_never_stands() {
     assert!(!a.membership().standing.contains(&actor_of(&key(9))));
 }
 
-/// **A copy of a guest's key takes nothing**: Kim has Tia over; Bo writes a
-/// visit of his own with Tia's key and Kim's consent copied. Bo's is no
-/// visit, since Tia's key consented to Kim alone, and Tia stays Kim's
-/// guest. Plant: the consent's message naming no host
-/// (`visit_consent_message`), so Bo's copy verifies.
+/// **A copy of a guest's key takes nothing**: the guest consented to one host only, so Bo's copied visit is none.
+/// Plant: consent naming no host.
 #[test]
 fn another_member_s_copy_of_a_guest_s_key_takes_nothing() {
     let kims = run(&key(2), FRI, [visit(2, "tia", 10, SUNDAY)]);

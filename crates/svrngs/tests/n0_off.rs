@@ -1,26 +1,5 @@
-//! The `svrngs` command with n0 out of its path, for relay-n0-off's run
-//! (`demo/runs/n0-off/2026-10-12/run.py`). `the_command` is what
-//! `src/main.rs` runs — `cli::parse`, `cli::data_dir`, `cli::run`, its
-//! exit codes and its tracing — save its relay: `RelayConfig { relay_urls:
-//! [$N0OFF_RELAY], n0_services: false }`, the command's own posture since
-//! relay-default (`cli::reach`), its relay this run's on 127.0.0.1.
-//! `the_relay` is iroh's relay on 127.0.0.1, plain HTTP, as the browser
-//! tests' harness starts it. `the_verbs_relay` is `svrngs relay`'s own
-//! `relay::run` over `$SVRNGS_DIR`, at an address of this host's, plain
-//! HTTP (`relay::At::Here`), for relay-run's run
-//! (`demo/runs/c/no-n0-2026-10-13/run.py`): the verb as typed takes a name
-//! and serves TCP 80 and 443 and UDP 7842 on every interface with Let's
-//! Encrypt's certificate (`src/relay.rs`, `spawn`), which this host cannot
-//! be given and must not open. Ignored: `scripts/check.sh` never runs
-//! them; a run's driver does, each a process of its own, by name:
-//!
-//! ```text
-//! N0OFF_RELAY_AT=<file> <test binary> --ignored --exact the_relay
-//! N0OFF_RELAY=<url> N0OFF_ARGS=<the args, a line each> HOME=<home> \
-//!   <test binary> --ignored --exact the_command --nocapture
-//! SVRNGS_DIR=<data> RELAY_AT=<127.0.0.1:port> [RELAY_OPEN=1] \
-//!   <test binary> --ignored --exact the_verbs_relay --nocapture
-//! ```
+//! The `svrngs` command with n0 out of its path, on a relay on 127.0.0.1, for the n0-off runs
+//! (demo/runs/n0-off/2026-10-12/run.py).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

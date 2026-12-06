@@ -1,38 +1,5 @@
-//! **Magnets** (apps/magnets; svrn-docs `rings/current/MAGNETS.md`, its
-//! build `MAGNETS_BUILD.md` §3, slice A; demo/magnets.md): a fridge of word
-//! magnets in a group of one, on a real svrngs. Ana makes Fridge and carries
-//! Magnets in its folder, as a creator carries a folder app. She opens it and
-//! puts three words after "I can explain the". She restarts her svrngs,
-//! opens it again, and the sentence is still there: it lives in Magnets'
-//! database on her computer, and her group's record has no line from it.
-//! Then Magnets' own tests, the board's laws and its page in Chromium and in
-//! WebKit as an iPhone, pass against her real route as they pass against
-//! the stand-in (web/tests/route.mjs). This is the scene's first beat.
-//!
-//! The invariant it relies on: **the database is never in the record**
-//! (APP_STATE §7, invariant 1): a move is a write by key to the app's own
-//! database, beside the record, kept across a restart.
-//!
-//! **The lid closes** ([`magnets_lid`]; MAGNETS_BUILD §3, slices B and C,
-//! proof 2 whole: two computers, a phone, the lid) is its second beat: Ana
-//! moves a word, and once Bo's computer has it, Ana's lid closes. Cy joins
-//! from her phone by Bo's link, opens the fridge from the group's page
-//! through Bo's computer, and taps another word, her phone's own write,
-//! signed on her phone. Ana opens her lid and sees it.
-//! It relies on **a closing lid stranding no write** (APP_STATE §11, W2):
-//! every computer whose person runs Magnets keeps its database, a page
-//! opened there or not, and a write wakes the round, so a member holds it
-//! within the round's seconds.
-//!
-//! **Show the source** ([`magnets_fork`]; MAGNETS_BUILD §3, slice D, proof
-//! 3) is its third beat: Magnets' lines are counted by its own law, at most
-//! 1,000. Ana copies it to a folder of her own and changes its prompt and
-//! five words in `pack.json`, then brings the fork to a second group of
-//! hers, Office, under the same folder name, while Magnets stays in Fridge.
-//! Office's fridge opens fresh under its own prompt; Bo joins Office; a word
-//! moved in each group appears in neither other's fridge, on any computer.
-//! It relies on **each group's board being a database of its own** (APP_STATE
-//! §4, "Where it lives"): a database is named by its group and its folder.
+//! Magnets (MAGNETS_BUILD.md §3): an app database never in the record, kept across restarts, no write stranded by a
+//! closed lid, one board per group.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -59,10 +26,8 @@ pub(crate) fn carry(folder: &Path) {
     }
 }
 
-/// The words of the sentence the page `seen` said, after its prompt and
-/// before its hint: none where it shows its blank, `____`, nor the "new"
-/// a screen reader hears before a word another person just placed
-/// (index.js `mark`), which no magnet in pack.json is.
+/// The sentence's words the page `seen` said, between prompt and hint: not the blank `____`, nor the "new" read before
+/// another's word (index.js `mark`).
 fn sentence(seen: &Value) -> Vec<String> {
     let said = seen["said"].as_str().unwrap_or_default();
     let after = said.split_once("I can explain the").map(|(_, s)| s);
@@ -109,11 +74,8 @@ async fn record(who: &Person, group: &str) -> Vec<Value> {
 }
 
 scene!(
-    /// Planted, watched failing: the route writing each move through the
-    /// record's `append_act` as well (Ana's record gains a line a move);
-    /// Magnets' database file kept in a directory a restart empties (the
-    /// sentence gone after the restart); route.mjs's `database()` leaving
-    /// the board as it found it (Magnets' tests fail on Ana's three words).
+    /// Planted, watched failing: each move also written to the record; the database kept where a restart empties it;
+    /// route.mjs's `database()` not resetting.
     magnets
 );
 async fn magnets(engine: Engine) {
@@ -189,10 +151,8 @@ async fn magnets(engine: Engine) {
         "apps/magnets/tests/board.test.mjs",
         "apps/magnets/tests/page.test.mjs",
     ];
-    // One file at a time: the route has one database, which each test
-    // empties as it opens it (web/tests/route.mjs `database`), so a file run
-    // beside another, as node --test runs them unless told, empties the
-    // board under the other's moves.
+    // One file at a time: each test empties the route's one database (route.mjs `database`), so parallel files would
+    // empty the board under each other.
     let ran = tokio::process::Command::new("node")
         .current_dir(repo())
         .args(["--test", "--test-concurrency=1", "--test-reporter=spec"])
@@ -265,10 +225,8 @@ pub(crate) async fn shows(who: &Person, origin: &str, want: &[&str]) {
 }
 
 scene!(
-    /// Planted, each watched failing: the members' route answering no app
-    /// database (ring_routes.rs `ring_state` refusing each as not held), so
-    /// Bo's computer never has Ana's move; the group's signer signing no set
-    /// (sign.js `setsSigned` refusing), so Cy's tap never moves.
+    /// Planted, each watched failing: the members' route serving no app database (`ring_state`), so Bo never has Ana's
+    /// move; the signer signing no set.
     magnets_lid
 );
 async fn magnets_lid(engine: Engine) {
@@ -298,10 +256,8 @@ async fn magnets_lid(engine: Engine) {
     shows(&bo, &at_bo, &[ANA_S]).await;
     ana.lid(true);
 
-    // Cy joins from her phone by Bo's link, opens the fridge from the
-    // group's page through Bo's computer, Ana's word on it, and taps
-    // another word: her phone's own write, prepared by Bo's computer and
-    // signed on her phone (svrn-docs APP_STATE §4, "Phones").
+    // Cy joins by phone via Bo's link, opens the fridge through Bo's computer, taps a word: prepared by Bo's computer,
+    // signed on her phone (APP_STATE §4).
     let mut browsers = Browsers::driven(
         "demo/runs/canon/2026-10-17-house/people.mjs",
         engine,
@@ -359,9 +315,8 @@ fn fork(dir: &Path) {
 }
 
 scene!(
-    /// Planted, watched failing: svrngs-db keeping an app's database in one
-    /// file for every group (lib.rs `States::made`), and Office's fridge is
-    /// refused, "this app's database here was made under another key".
+    /// Planted, watched failing: svrngs-db keeping one database file for every group (`States::made`), so Office's
+    /// fridge is refused as another key's.
     magnets_fork
 );
 async fn magnets_fork(engine: Engine) {

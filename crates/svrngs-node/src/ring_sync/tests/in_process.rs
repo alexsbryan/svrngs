@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The round's exchange and its peer route with the member asked in this
-//! process (docs/CHECKS.md, harness 4): the peer's own `ring_routes`
-//! router, asked by `oneshot` through [`InProcess`] with the asker's
-//! `Dialer` inserted as the acceptor inserts it, its body limit and
-//! standing check as served. No endpoint, no socket, no clock. That a
-//! request rides QUIC at all stays iroh/tests.rs's.
+//! The round's exchange and peer route with the member asked in-process via `oneshot`, as served (CHECKS.md, harness
+//! 4); no endpoint, socket or clock.
 
 use super::*;
 use crate::iroh::tests::InProcess;
@@ -60,9 +56,8 @@ fn stand_in(
     Member::of(app, &SigningKey::from_bytes(&[1u8; 32]))
 }
 
-/// **The gate the ceiling measured.** A 10,000-op journal, past the
-/// one-exchange ceiling, converges onto a peer that has never seen this
-/// ring, through the real route and the real loop.
+/// The gate the ceiling measured: a 10,000-op journal, past the one-exchange ceiling, converges onto a fresh peer
+/// through the real route and loop.
 #[tokio::test]
 async fn a_journal_past_the_one_exchange_ceiling_converges_onto_a_fresh_peer() {
     const N: usize = 10_000;
@@ -89,11 +84,8 @@ async fn a_journal_past_the_one_exchange_ceiling_converges_onto_a_fresh_peer() {
     );
 }
 
-/// **A seal another member signs retires nothing here, and every act under
-/// it still counts** (arch-seal (c); svrn-docs A_RECORD_FOR_YEARS §6 q2).
-/// Bo, a member, writes three records and then a seal; Ana's computer
-/// pulls the seal and keeps all four lines, the seal held as an act that
-/// does nothing.
+/// A seal another member signs retires nothing here and every act under it still counts (A_RECORD_FOR_YEARS §6 q2): the
+/// seal is held as a no-op act.
 #[tokio::test]
 async fn a_seal_another_member_signs_retires_nothing_here() {
     let (ana, bo) = (
@@ -282,9 +274,7 @@ async fn a_second_call_that_fails_still_reports_what_the_first_call_pulled() {
     assert_eq!(journal.read().unwrap().0.len(), 8, "3 held + 5 pulled");
 }
 
-/// 403 and 413 are answers, not unreachability; a member no path reaches
-/// is Failed. (That a dial to a dead address is no answer at all is
-/// iroh/tests.rs's, over QUIC; here, what the exchange makes of none.)
+/// 403 and 413 are answers, not unreachability; a member no path reaches is Failed.
 #[tokio::test]
 async fn a_peer_that_answers_403_or_413_is_refused_rather_than_unreachable() {
     let dir = tempfile::tempdir().unwrap();
@@ -347,9 +337,8 @@ async fn a_peer_whose_digest_never_moves_stops_the_loop_instead_of_spinning() {
     );
 }
 
-/// `router`, each request counted in `posts`, an ask (ring_sync.rs `same`)
-/// as a post, and `between` run before each with how many came before it:
-/// a write on the peer between two requests.
+/// `router` with each request (an ask too) counted in `posts`, and `between` run before each with the count so far: a
+/// peer write between requests.
 fn counted(
     router: axum::Router,
     posts: Arc<std::sync::atomic::AtomicUsize>,
@@ -363,12 +352,8 @@ fn counted(
     ))
 }
 
-/// **A peer in step is asked once, and a write reaches it in two posts**
-/// (svrn-docs group-scale/RECHECK_TIER1.md §3): in step, the ask before the
-/// first post is answered "same" (ring_sync.rs `same`); after a write, the
-/// ask is answered no, then the empty post, then the push, whose answer
-/// settles it. Before, a third post asked again what the push's answer had
-/// said.
+/// A peer in step is asked once, and a write reaches it in two posts (RECHECK_TIER1.md §3): the empty post, then the
+/// push whose answer settles it.
 #[tokio::test]
 async fn a_write_reaches_a_peer_in_step_in_two_posts() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -402,11 +387,8 @@ async fn a_write_reaches_a_peer_in_step_in_two_posts() {
     );
 }
 
-/// **No answer's acts are dropped** (RECHECK_TIER1.md §3; ADVERSARIAL_TIER1
-/// 4.1): a peer answering the push as `ring_routes.rs` `told_cut` does, with
-/// the asker's own digest and an act it lacks, leaves the writer holding
-/// that act; judged on the answer's digest alone, the exchange would end
-/// there without it.
+/// No answer's acts are dropped (RECHECK_TIER1.md §3): an act the push's answer carries is taken, not lost to judging
+/// on its digest alone.
 #[tokio::test]
 async fn an_act_the_push_s_answer_carries_is_taken() {
     let gift = ops_in(NS, &SigningKey::from_bytes(&[9u8; 32]), 1).remove(0);
@@ -437,10 +419,8 @@ async fn an_act_the_push_s_answer_carries_is_taken() {
     );
 }
 
-/// **Every answer is ingested before the end is judged** (RECHECK_TIER1.md
-/// §3): over pairs of journals, small and past one budget either way, each
-/// side holding acts the other lacks, and the peer writing one more before
-/// the second post, one exchange leaves both holding every line either held.
+/// Every answer is ingested before the end is judged: one exchange, with a peer write between posts, leaves both
+/// holding every line (RECHECK_TIER1 §3).
 #[tokio::test]
 async fn one_exchange_leaves_both_holding_every_line_with_a_write_between_posts() {
     let (ana, bo) = (
@@ -490,9 +470,8 @@ async fn one_exchange_leaves_both_holding_every_line_with_a_write_between_posts(
     }
 }
 
-/// A member that stops every ask one way: its answer's body never ending,
-/// read through [`crate::iroh::whole`] as every answer is, or its dial not
-/// answered within the cap.
+/// A member that stops every ask one way: its answer's body never ending (read through [`crate::iroh::whole`]), or its
+/// dial unanswered within the cap.
 enum Stops {
     Late,
     Asleep,
@@ -530,12 +509,8 @@ fn oplog_under(dir: &std::path::Path) -> Option<std::path::PathBuf> {
         .find_map(|e| found(e.path()))
 }
 
-/// **An exchange says how it stopped, each way apart** (svrn-docs
-/// group-scale/RECHECK_TIER1.md §5): a member whose whole answer does not
-/// come within the bound is late, at the bound on tokio's paused clock; one
-/// whose dial is not answered is asleep; a member reached while this
-/// computer's own journal cannot be read is stopped here, never asleep or
-/// unreached.
+/// An exchange says how it stopped, each way apart (RECHECK_TIER1.md §5): late, asleep, or stopped here by an
+/// unreadable journal of our own.
 #[tokio::test(start_paused = true)]
 async fn late_asleep_and_stopped_here_are_said_apart() {
     let dir = tempfile::tempdir().unwrap();
@@ -602,15 +577,8 @@ fn held(rail: &Arc<RingRail>) -> std::collections::BTreeSet<OpId> {
         .collect()
 }
 
-/// **An ask after a write, on the same handles, sees the write** (svrn-docs
-/// `SETTLE_HASH_FIRST.md` §3). Two copies in step exchange, a
-/// line lands on the member's, they exchange again, a line lands on ours,
-/// and again: every exchange asks first, the handles kept throughout. The
-/// lines each holds after are the lines a member of an older build, asked
-/// nothing but the sync route, leaves them holding, and every act moved:
-/// a 404 to the ask runs the exchange. Watched failing on a hash kept in
-/// the journal's index and not refolded when a line entered (step 2 says
-/// "same" and moves nothing), and on a 404 taken as "same".
+/// An ask after a write on the same handles sees the write (SETTLE_HASH_FIRST.md §3); a 404 to the ask runs the
+/// exchange.
 #[tokio::test]
 async fn an_ask_after_a_write_on_the_same_handles_sees_the_write() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -644,14 +612,8 @@ async fn an_ask_after_a_write_on_the_same_handles_sees_the_write() {
     assert_eq!(runs[0], runs[1], "the lines held, with the ask and without");
 }
 
-/// **A line above a hole is one differing round, never a cliff** (svrn-docs
-/// `SETTLE_HASH_FIRST.md` §2). Three copies in step; a fresh
-/// key's line at seq 1, no seq 0, lands on one. After that copy's round
-/// every copy holds it, and the next round of every copy is one post an
-/// exchange, the ask answered "same". Watched failing on the hash with
-/// the side test "nothing above a mark" in place of the leaves, as the
-/// first design had it: never "same" again, the ask and two posts an
-/// exchange, 18.
+/// A line above a hole costs one differing round, never a cliff (SETTLE_HASH_FIRST.md §2): after it, each exchange is
+/// one ask answered "same".
 #[tokio::test]
 async fn a_line_above_a_hole_costs_one_round_and_then_one_post_an_exchange() {
     let key = SigningKey::from_bytes(&[1u8; 32]);
@@ -708,15 +670,8 @@ async fn ask_raw(member: &Member, same: crate::Same) -> (u16, String) {
     (answer.status().as_u16(), body)
 }
 
-/// **The ask is answered only to an asker standing in the group, and a
-/// cut computer still learns its cut.** Asked with the member's own hash,
-/// a key the group never named and the same key at a computer holding no
-/// such group get one 403 in one sentence, never "same"; a member asked
-/// gets its yes. Bo, cut by the keeper while his computer was away, asks:
-/// refused, so his exchange runs and is told the `Remove` naming him.
-/// Watched failing on the hashes compared before standing is asked (the
-/// stranger is answered), and on a 403 to the ask taken as the end of the
-/// exchange (Bo's computer is told nothing).
+/// The ask answers only a standing asker, one 403 in one sentence otherwise, never "same"; a cut computer's exchange
+/// still runs and tells it its cut.
 #[tokio::test]
 async fn the_ask_is_answered_only_to_a_standing_asker_and_a_cut_one_is_told_its_cut() {
     let (sam, bo) = (
@@ -785,10 +740,8 @@ fn answering_the_ask(answer: &'static str, gift: Vec<Op<SignedOp>>) -> Member {
     )
 }
 
-/// **Only a parsed yes ends an exchange.** A member answering the ask 200
-/// with a body that is not the ask's answer, or with `"same": false`, is
-/// exchanged with, and its acts come over. Watched failing on any 200
-/// taken as "same".
+/// Only a parsed yes ends an exchange: a 200 with any other body, or `"same": false`, is exchanged with and its acts
+/// come over.
 #[tokio::test]
 async fn only_a_parsed_yes_to_the_ask_ends_an_exchange() {
     let gift = ops_in(NS, &SigningKey::from_bytes(&[9u8; 32]), 2);

@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Keep: what this computer's person keeps running here, as intent on the
-//! one controller ([`super::control`]). Run it, Start, Stop, Remove and its
-//! rules each edit the person's intent, then wait for the loop to bring the
-//! computer to it and say what became of it, in the words Keeper said
-//! (svrn-docs rings/current/HOSTING_AND_GIVE_BOUNDARY.md, "The architecture
-//! from first principles"). Nothing here starts, stops or writes a unit:
-//! the loop's plan alone decides that, and the OS runs what it writes.
-//!
-//! Only what is verified is kept (svrn-docs KEEPER_ENTRY_POINT.md F1): a
-//! Run starts the program under its manager, waits for an HTTP answer on
-//! its port, and keeps it only once every listener there is the program's
-//! own run ([`super::os::Os::answers`]); anything else is removed again,
-//! and why is said with how it ended and what it last printed.
+//! Keep: the person's programs as intent on the one controller, kept only once verified answering on their own port
+//! (KEEPER_ENTRY_POINT.md F1).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,9 +20,8 @@ use super::{
 /// The origin a person's own program is kept under: Keep's, not a group's.
 const MINE: &str = "mine";
 
-/// How many looks a change is waited for, a tenth of a second apart: a
-/// guard on a hang, never the claim (can-831cdf60283f). A start's own
-/// readiness wait is Keeper's 30 s.
+/// How many looks a change is waited for, a tenth of a second apart: a guard on a hang, never the claim
+/// (can-831cdf60283f). A start's own wait is 30 s.
 const LOOKS: u32 = 900;
 
 /// This computer's controller, and the OS it reads a run's witness from.
@@ -124,10 +112,8 @@ impl Keep {
         })
     }
 
-    /// Run: `asked` kept as `name`, answering on `port`, started now and at
-    /// login, before login too where `at_boot`; verified, or removed again
-    /// and said why. `then` is what the person does after stopping their
-    /// own copy: press Start, or run the command again. When it comes back.
+    /// Run: `asked` kept as `name` on `port`, started now and at login (before login where `at_boot`); verified, or
+    /// removed and said why.
     pub fn run(
         &self,
         name: &Name,
@@ -354,16 +340,14 @@ fn running(report: &Report, name: &Name) -> Option<(String, Option<u64>)> {
 /// What a terminal asks before a run where [`asks_at_boot`].
 pub const AT_BOOT_ASK: &str = "Start it when this computer starts, even before you log in? That lets your account run programs while nobody is logged in.";
 
-/// Whether to ask [`AT_BOOT_ASK`]: on Linux, where this account doesn't
-/// start programs before login already, or that can't be read. A Mac
-/// starts what it keeps at login.
+/// Whether to ask [`AT_BOOT_ASK`]: on Linux, where this account doesn't already start programs before login, or that's
+/// unreadable. A Mac starts at login.
 pub fn asks_at_boot() -> bool {
     !lingers()
 }
 
-/// When a program of its person's comes back: before login where they
-/// asked, and where the account starts programs then already, asked or
-/// not, as a run says after.
+/// When a person's program comes back: before login where they asked, or where the account already starts programs
+/// then; as a run says after.
 fn boot(asked: bool) -> Boot {
     match asked || lingers() {
         true => Boot::AtBoot,
@@ -464,10 +448,8 @@ fn said(n: &str, rules: &Rules, took: Took) -> (String, String) {
     (said, after)
 }
 
-/// A program svrngs runs, as a row of the page's What you lend
-/// (running-here.js `Run`): its words; its presses, Start or Stop as it
-/// stands and then Remove, each with its button's words, the first of
-/// which is `button`; and its rules.
+/// A program svrngs runs, as a row of the page's What you lend (running-here.js `Run`): its words, its presses with
+/// button words, and its rules.
 #[derive(Debug, Serialize)]
 pub struct Row {
     name: String,
@@ -481,11 +463,8 @@ pub struct Row {
 
 const FOR_MEMORY: &str = "oom-kill";
 
-/// `name`'s row: whether it runs, and whether memory was why it stopped;
-/// then each rule set for it. One left stopped for memory says which it
-/// was, more than the size its person gave it or this computer short, and
-/// what to do; one left stopped after crashing says so, whatever result
-/// its manager gave (K-CRASH-02), alike on Linux and a Mac.
+/// `name`'s row: whether it runs and whether memory stopped it, then its rules; a crash stop says so whatever the
+/// manager's result (K-CRASH-02).
 fn row(
     name: &Name,
     program: &Program,

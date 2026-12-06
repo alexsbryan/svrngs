@@ -1,7 +1,5 @@
-//! The controller (svrngs-node keep.rs), with no layer above it yet: a
-//! test's own intent drives its loop over a real computer's manager, and
-//! the computer is read only by its person's own tools. Not a scenario of
-//! the catalog: what Keep and Give will stand on once they are layers.
+//! The controller (svrngs-node keep.rs) driven by a test's intent over a real computer's manager: not a catalog
+//! scenario; what Keep and Give stand on.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -48,9 +46,8 @@ fn intend(control: &Control, intent: &Intent) {
     }
 }
 
-/// Kept by the loop, a program runs in its own unit in the slice its
-/// person comes first by and answers; stopped by its person, it stops, is
-/// no longer started at login, and stays so however often the loop plans.
+/// A kept program runs in its own unit in its person's slice and answers; stopped by its person, it stays stopped, off
+/// at login, whatever the loop does.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_loop_keeps_a_program_and_never_undoes_its_person_s_stop() {
     // Every decision the loop makes, said with the test's output.

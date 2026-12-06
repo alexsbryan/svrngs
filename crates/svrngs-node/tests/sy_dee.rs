@@ -1,13 +1,5 @@
-//! Dee's probe, the mesh-Dropbox spike's instrument (sy-1;
-//! `demo/runs/sy/2026-10-09/README.md` §2, S4): a node outside the group,
-//! on Dee's data dir and iroh's public relays, given a member's key, the
-//! group's id and a file's hash, asks that member for the group's record on
-//! the member protocol and for the file's bytes on the blobs protocol, and
-//! keeps what it is given in its data dir. Each answer is one JSON line on
-//! stdout. Run by the spike's script alone, which names what to ask:
-//!
-//!   SY_DEE_DIR=<dir> SY_MEMBER=<actor hex> SY_GROUP=<namespace> SY_HASH=<hex> \
-//!     cargo test -p svrngs-node --test sy_dee -- --ignored --nocapture
+//! Dee's probe for the mesh-Dropbox spike (sy-1; `demo/runs/sy/2026-10-09/README.md` §2): an outsider asks a member for
+//! record and bytes. Ignored.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 

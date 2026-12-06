@@ -1,21 +1,5 @@
-//! cr-sqlite on every connection from the process's first open on, however
-//! many threads open at once (the W1 live tests' failure at
-//! `tests/w1/live.rs:55`, after a rebuild: svrn-docs
-//! `app-state-diligence/e-build-2026-11-22/`). SQLite ran the shim named by
-//! `SQLITE_EXTRA_INIT` after it marked itself started and left its mutexes
-//! (bundled SQLite 3.54.1, `sqlite3Initialize`), so a second thread's first
-//! open could find SQLite started and cr-sqlite not yet registered, and open
-//! a connection without it. `SQLITE_EXTRA_INIT_MUTEXED`, inside the init
-//! mutex, deadlocks, as the shim's `sqlite3_auto_extension` starts SQLite
-//! again. Named by `SQLITE_EXTRA_AUTOEXT`, the shim is a built-in extension
-//! SQLite runs as it opens each connection: no step at start to race.
-//!
-//! Each run is a process of its own, where SQLite has not started: this test
-//! runs its own binary again as children, each opening from 32 threads at a
-//! barrier, and every connection of every child must have cr-sqlite's
-//! functions. Plant, watched failing: the shim registered at start, by
-//! `SQLITE_EXTRA_INIT`, as before (3 of 100 processes had connections
-//! without it).
+//! cr-sqlite on every connection from the first open, however many threads race (e-build-2026-11-22/), via
+//! `SQLITE_EXTRA_AUTOEXT`. Plant: EXTRA_INIT.
 
 // Linked for its object, which holds cr-sqlite and the shim SQLite calls.
 extern crate svrngs_db;

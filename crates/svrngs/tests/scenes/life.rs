@@ -1,26 +1,5 @@
-//! **The group's life** (demo/c.md; its run, demo/runs/c/dry-2026-10-12-
-//! rerun/): Sam makes lake-trip on the group's page's address and lends
-//! his films; Ana joins by its link, lends her music and puts the trip's
-//! thirty photos in the group's folder on her disk. Alex, Bo and Dee join
-//! one at a time: each home page lists the group, its folder and both
-//! lends, Sam's films open from it, and the trip is on their disk. Cy
-//! joins on a phone, through the group's page, and opens Sam's films
-//! there; Alex, who joined by the client's link, adds his phone from his
-//! home page. Sam removes Bo. Ana's computer stops, as a lid shut; Eve joins
-//! and gets every photo all the same, from whoever holds them.
-//!
-//! Sam's films and Ana's music here are a page each served on a port, not
-//! Jellyfin and Navidrome: svrngs lends any app
-//! on a port, and the films scenes (demo/a.md, demo/b.md) play Jellyfin
-//! where it is installed.
-//!
-//! The invariant it relies on: **a removal cuts the removed person off
-//! everywhere, and nothing new reaches them** (demo/c.md, "Removed"):
-//! after Sam's `svrngs remove Bo` (demo/c.md: within 30 s; waited here
-//! inside the hang guard), Sam's films and Ana's music each refuse Bo with
-//! svrngs's refusal, Bo's home page says he is no
-//! longer in lake-trip, and a photo Sam puts in the folder after reaches
-//! every member's disk but Bo's.
+//! The group's life (demo/c.md): joins, lends, a shared folder, a lid closed; a removal cuts the person off everywhere
+//! and nothing new reaches them.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -35,9 +14,8 @@ const GROUP: &str = "lake-trip";
 /// (capability-signed, F1; question.js `named`, `agreed`).
 const OPEN_FILMS: &str = "Sam’s films";
 
-/// The home page's link to Sam's films: its name, the app's way in, in a
-/// cell under the caption that says what opening one does (docs/DESIGN.md
-/// §3, "the index").
+/// The home page's link to Sam's films: its name, in a cell under the caption saying what opening one does
+/// (docs/DESIGN.md §3, "the index").
 const OPEN_FILMS_HERE: &str = "Sam’s films";
 
 /// The home page's way to the group's folder, Finder's on a Mac and the
@@ -125,10 +103,8 @@ async fn lends(scene: &Scene, who: &Person, name: &str) -> tokio::process::Child
     served
 }
 
-/// `who`'s page of `group` on their home page, which reads its groups
-/// again each second, once it says `words`, within people.mjs's hang
-/// guard: what it says. A group's things, its folder and who did not answer
-/// are on its page, as is its line once you are removed (group.js `below`).
+/// `who`'s home page for `group`, re-read each second, once it says `words`, within the hang guard: what it says
+/// (group.js `below`).
 async fn home_says(browsers: &mut Browsers, who: &Person, group: &str, words: &str) -> String {
     let url = who.group_page(group);
     let got = browsers
@@ -193,9 +169,8 @@ async fn refused(browsers: &mut Browsers, who: &Person, at: &str, within: Durati
 }
 
 scene!(
-    /// Planted, watched failing: a hand edit, the door's and the origin's
-    /// refusals of a removed person taken out (door.rs `gone`'s two
-    /// callers, door.rs:1082, origin.rs:275), reverted after.
+    /// Planted, watched failing: the door's and origin's refusals of a removed person removed (door.rs `gone` callers,
+    /// door.rs:1082, origin.rs:275).
     life
 );
 async fn life(engine: Engine) {
@@ -231,9 +206,8 @@ async fn life(engine: Engine) {
     let link = links["client"].as_str().unwrap();
     let _films = lends(&scene, &sam, "films").await;
 
-    // 2. Ana joins, lends her music, and puts the trip in the group's folder.
-    // Exercise the collision that the old guessed trip path raced: this local
-    // directory is not the group's, and must never become shared by accident.
+    // 2. Ana joins, lends music and fills the folder; a local dir at the old guessed trip path is not the group's and
+    // must never be shared by accident.
     let unrelated = scene.scratch("ana/svrngs/lake-trip");
     std::fs::create_dir_all(&unrelated).unwrap();
     std::fs::write(unrelated.join("private.txt"), "not part of the trip").unwrap();
@@ -277,9 +251,8 @@ async fn life(engine: Engine) {
         "Cy's phone opens Sam's films through the group's page: {cy:#}"
     );
     let [alex, bo, dee] = <[Person; 3]>::try_from(newcomers).ok().unwrap();
-    // Alex joined by the client's link, so his computer keeps no page of
-    // lake-trip's, but it came from the group's page by the install line:
-    // he adds his phone from his home page, and it opens the group.
+    // Alex joined by the client's link, so keeps no page of lake-trip's, but got it via the install line: he adds his
+    // phone from his home page.
     let device = json!({ "group": group, "device": true });
     let his = alex.on_home_page("/link", &device).await;
     assert!(

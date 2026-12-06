@@ -1,6 +1,5 @@
-//! A browser half run, and the JSON line it printed: the browser tests'
-//! own, and the demo scenes' (crates/svrngs/tests/scenes), which include
-//! this file by path.
+//! Runs a browser half and reads the JSON line it printed; also included by path by the demo scenes
+//! (crates/svrngs/tests/scenes).
 
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
@@ -11,9 +10,8 @@ use crate::harness::{browsers, repo, Engine};
 /// and its token, the latest for a port first (give-session).
 static COMPUTERS: std::sync::Mutex<Vec<(u16, String)>> = std::sync::Mutex::new(Vec::new());
 
-/// The computer whose record API is at `port`, holding `token`: a browser
-/// half whose args name it is opened there, as the person's browser is once
-/// svrngs opened it ([`drive`]).
+/// Names the computer at `port` holding `token`, so a browser half whose args name it is opened there, as svrngs opens
+/// the person's browser ([`drive`]).
 pub fn opens_at(port: u16, token: &str) {
     COMPUTERS
         .lock()
@@ -21,10 +19,8 @@ pub fn opens_at(port: u16, token: &str) {
         .insert(0, (port, token.trim().into()));
 }
 
-/// An address that opens the host first named `name` (`svrngs`, or a
-/// lend's label) on the computer at `port`, at the path `at`, minted by
-/// its svrngs as you as `svrngs open` asks it (give-session); none
-/// for a computer [`opens_at`] never named.
+/// An address opening host `name` (`svrngs` or a lend's label) at path `at` on the computer at `port`, minted as
+/// `svrngs open` does; none if never named.
 #[allow(dead_code)]
 pub fn open_at(port: u16, name: &str, at: &str) -> Option<String> {
     use std::io::{Read, Write};
@@ -46,9 +42,8 @@ pub fn open_at(port: u16, name: &str, at: &str) -> Option<String> {
     Some(answer["open"].as_str()?.to_string())
 }
 
-/// What svrngs opens for a half run on `args`: each computer [`opens_at`]
-/// named whose port they name, with its home page and each lend's host they
-/// name there, as `[{port, token, names}]` (web/tests/page.mjs `launch`).
+/// What svrngs opens for a half run on `args`: each named computer's port, token and hosts, as `[{port, token, names}]`
+/// (web/tests/page.mjs `launch`).
 pub fn opens(args: &Value) -> Value {
     let said = args.to_string();
     let mut seen = std::collections::BTreeSet::new();
@@ -74,9 +69,8 @@ pub fn opens(args: &Value) -> Value {
     Value::Array(named.collect())
 }
 
-/// Run the browser half `web/tests/<script>` in `engine` on `args`, and
-/// read the JSON line it printed. When `release` fires, the browser half is told `go`
-/// (its upload's tail, u4-4).
+/// Runs the browser half `web/tests/<script>` in `engine` on `args` and reads its JSON line; when `release` fires, the
+/// half is told `go` (u4-4).
 pub async fn drive(
     engine: Engine,
     script: &str,

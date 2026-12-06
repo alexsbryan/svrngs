@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A link to a group, made in one place for `svrngs link` and the home page
-//! (start-home): its token drawn, the relays it carries, and its `Invite`
-//! written in the group's record. Moved from the command, behaviour kept:
-//! [`draw`] was svrngs's `issuer::mint`, `carried` its `cli::link_relay`
-//! (now svrngs-core's `Meeting::carried`, relay fallbacks),
-//! [`Host::mint`] and [`Host::own_person`] its `cli::mint` and
-//! `cli::own_person`, asked through [`crate::node::Node::host`], and
-//! [`kept_page`] its group.rs `read_origin`; [`Host::link`] its `cli::link_to`
-//! and `cli::mint` (arch-command-relay (b)). The command keeps what is its
-//! own: the group a name finds, the wait for a relay, and its words.
+//! A link to a group, made in one place for `svrngs link` and the home page (start-home): its token drawn, its relays,
+//! and its `Invite` in the record.
 
 use std::path::Path;
 
@@ -19,33 +11,28 @@ use crate::node::Host;
 use crate::{actor_of, MintInvite, Person, RailError, Refused};
 use svrngs_core::relay::Url;
 
-/// How long a link lets people in: upstream's one invite lapse
-/// (`commonwealth-discovery/src/membership.rs:53` at `e1a43bcd2`, a day;
-/// the core decides any lapse it is handed, u2-4b).
+/// How long a link lets people in: a day, upstream's one invite lapse (commonwealth-discovery membership.rs:53); the
+/// core decides any lapse (u2-4b).
 pub const LINK_LIFE_SECS: i64 = 24 * 60 * 60;
 
-/// How many secrets [`draw`] draws before answering one whose token spells
-/// a kept word: the issuer's key is fixed, so its part may spell one that
-/// no secret changes.
+/// How many secrets [`draw`] tries before answering one whose token spells a kept word: the issuer's fixed key part may
+/// spell one no secret changes.
 const DRAWS: usize = 256;
 
-/// Where this computer keeps the links it made for a guest (guests-link;
-/// GUESTS §5), under its journals' root, one file a link named by the
-/// link's key: off the record, as nobody but this computer redeems one.
+/// Where this computer keeps the guest links it made, one file per link key (GUESTS §5): off the record, as only this
+/// computer redeems one.
 pub const VISIT_LINKS: &str = "visit-links";
 
-/// A link made for a guest, as kept until it is redeemed or lapses: its
-/// group, how long the visit lasts from when the guest opens it, in
-/// seconds, and when it was made.
+/// A guest link as kept until redeemed or lapsed: its group, the visit's length in seconds from when the guest opens
+/// it, and when it was made.
 pub type VisitLink = (String, i64, i64);
 
 /// The one spelling of the file in a group's directory that keeps the page
 /// its https links print on (u2-7; group.rs `write_origin` writes it).
 pub const ORIGIN_FILE: &str = "origin";
 
-/// The page `dir`, a group's directory, keeps for its https links, or
-/// `None` when it keeps none; why it cannot be read, never an absence
-/// (ARCH 6). Moved from svrngs's group.rs `read_origin`.
+/// The page a group's directory `dir` keeps for its https links, `None` when none; an unreadable file is an error,
+/// never an absence (ARCH 6).
 pub fn kept_page(dir: &Path) -> Result<Option<Origin>, String> {
     let Some(raw) = crate::group::kept(&dir.join(ORIGIN_FILE)).map_err(|e| e.to_string())? else {
         tracing::debug!(target: "group", dir = %dir.display(), "group: no origin kept");
@@ -74,10 +61,8 @@ pub enum Unminted {
     Unkept(String),
 }
 
-/// A fresh token for `issuer`, reached through `relays`, the group's its
-/// meeting carries ([`svrngs_core::relay::Meeting::carried`]): its secret drawn again, up to
-/// [`DRAWS`] times, while the token spells a word DESIGN §1 keeps from
-/// people.
+/// A fresh token for `issuer` via `relays`: its secret redrawn, up to [`DRAWS`] times, while the token spells a word
+/// DESIGN §1 keeps from people.
 #[expect(clippy::disallowed_methods, reason = "draws a link's secret")]
 pub fn draw(issuer: PublicKey, relays: Vec<Url>) -> Token {
     let mut token = Token {
@@ -99,11 +84,8 @@ pub fn draw(issuer: PublicKey, relays: Vec<Url>) -> Token {
 }
 
 impl Host {
-    /// A link to `group` carrying `relays`: an `Invite` for a fresh token's
-    /// key that lapses [`LINK_LIFE_SECS`] after `now`, signed by this
-    /// computer, adding a device of the person `device_of` when given; the
-    /// token. The issuer's newer `Invite` closes their last one from its
-    /// place in the order (u2-4b, `membership`).
+    /// An `Invite` for a fresh token lapsing [`LINK_LIFE_SECS`] after `now`, signed here, maybe adding `device_of`'s
+    /// device; it closes the issuer's last.
     pub fn mint(
         &self,
         group: &str,
@@ -142,16 +124,8 @@ impl Host {
         Ok(token)
     }
 
-    /// A link to `group`, for the home page (start-home) and `svrngs link`
-    /// and `new` alike: the https one on `page`, kept from now on, when
-    /// given (`link --origin`), else on the group's kept page, else on this
-    /// computer's; with `device`, a device link, and whose; with `visit`, a
-    /// guest's link for
-    /// a visit that long, kept here ([`VisitLink`]) in place of an
-    /// `Invite`, so it lets nobody join, and on the group's page alone. Its
-    /// relays are where the group meets, the one reached now first, with no
-    /// wait: a running computer has reached it, the command waits first,
-    /// or a link carrying none is said.
+    /// A link to `group` for the home page, `link` and `new`: https on the asked, kept or own page; a device or guest
+    /// link; relays, the reached one first.
     pub fn link(
         &self,
         group: &str,
@@ -163,10 +137,8 @@ impl Host {
         self.link_held(group, device, page, visit)
     }
 
-    /// `seed`'s group kept ([`Host::keep_group`]) and its first link made,
-    /// with no link minted between, `new`'s: a link the home page makes the
-    /// moment the group shows waits for this one, so it is the newer and the
-    /// open one. The keeping's refusal, else the link or why none was made.
+    /// `seed`'s group kept and `new`'s first link made, none minted between, so a link the home page makes at once is
+    /// the newer. The refusal, or the link.
     pub fn keep_linked(
         &self,
         seed: &crate::group::Seed,
@@ -179,13 +151,8 @@ impl Host {
         Ok(self.link_held(&seed.id(), false, None, None))
     }
 
-    /// The page `group`'s https links print on: its own, else the page this
-    /// computer came from, which install.sh keeps and the home page's groups
-    /// keep (Asking::found), since a joiner by the client's link keeps none
-    /// of the group's and a phone opens only an https link
-    /// (capability-scenes-found (b)); a carried app is told it too
-    /// (give-page-host). The group's own is read first, so a computer's
-    /// unreadable page never hides it.
+    /// The page `group`'s https links print on: its own, read first, else this computer's origin, since a phone opens
+    /// only an https link (give-page-host).
     pub(crate) fn printed_page(&self, group: &str) -> Result<Option<Origin>, String> {
         let dir = self.rail.group_dir(group).map_err(|e| e.to_string())?;
         kept_page(&dir)?.map_or_else(|| kept_page(self.rail.root()), |p| Ok(Some(p)))
@@ -251,10 +218,8 @@ impl Host {
         })
     }
 
-    /// The guest's link whose key is `link`, claimed: removed as it is
-    /// read, so of two redeeming it at once one has it, and it lets one
-    /// guest in, once (guests-link). None when this computer never made it,
-    /// it was claimed, or it lapsed [`LINK_LIFE_SECS`] after it was made.
+    /// The guest link keyed `link`, claimed: removed as read, so it admits one guest once. None if never made here,
+    /// already claimed, or lapsed.
     pub(crate) fn claim_visit(&self, link: &str, now: i64) -> Option<VisitLink> {
         let at = self.rail.root().join(VISIT_LINKS).join(link);
         let kept = (std::fs::read(&at).ok()).filter(|_| std::fs::remove_file(&at).is_ok());
@@ -264,9 +229,8 @@ impl Host {
         kept.filter(|_| lapsed == Some(false))
     }
 
-    /// This computer's person in `group`, by their first key and name, as
-    /// the register names them (bash-devices): whom a device link adds a
-    /// device of. A computer that stands there as nobody makes none.
+    /// This computer's person in `group`, by first key and name (bash-devices): whom a device link adds a device of.
+    /// Standing as nobody makes none.
     pub fn own_person(&self, group: &str) -> Result<(String, Person), Unminted> {
         let me = actor_of(self.rail.signer());
         let standing = (self.rail.standing(group)).map_err(|e| Unminted::Unkept(e.to_string()))?;

@@ -1,9 +1,5 @@
-//! The command's verbs on the wire (docs/CHECKS.md, harness 3; the
-//! ledger's unit 7): each claim whose decision is a verb's, its function
-//! called in this process, as `made::new_group` asks the node, on computers met on one
-//! [`Wire`]: no endpoint, no relay, no socket. What stays on a real one is
-//! each source file's seam: a process asked while it runs, a relay, a
-//! listener (docs/seams.tsv names where each claim went).
+//! The command's verbs on one [`Wire`], no endpoint, relay or socket (docs/CHECKS.md, harness 3); real-socket seams
+//! stay per file (docs/seams.tsv).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -80,10 +76,8 @@ pub fn name(s: &str) -> Name {
     Name::parse(s).unwrap()
 }
 
-/// `method` of `path` asked of `node`'s record API, as the command asks svrngs
-/// running here (cli.rs `Here::asked`): as you, on a connection svrngs
-/// proved itself on first (svrngs-node's `as_you`), the caller on
-/// loopback, the routes asked by `oneshot`. The status and the body.
+/// `method` of `path` asked of `node`'s record API as the command asks running svrngs (cli.rs `Here::asked`): as you,
+/// on loopback. Status and body.
 pub async fn ask(
     node: &Node,
     method: &str,
@@ -103,10 +97,8 @@ pub async fn ask(
     (status, String::from_utf8(body.unwrap().to_vec()).unwrap())
 }
 
-/// svrngs running over `0`'s data dir as the command reaches it
-/// (cli.rs `Here`): each ask answered by its node's routes, as [`ask`]
-/// asks them, the API's socket aside; every port said to listen, and
-/// nobody at the terminal.
+/// svrngs over `0`'s data dir as the command reaches it (cli.rs `Here`): asks go to its node's routes; every port
+/// listens; no one at the terminal.
 pub struct Running<'a>(pub &'a Computer);
 
 impl cli::Here for Running<'_> {
@@ -121,9 +113,8 @@ impl cli::Here for Running<'_> {
         let (status, text) = ask(&self.0.node, method, route, &body).await;
         Ok((status.as_u16(), text))
     }
-    /// What answers on every port is the wire's test socket, as svrngs-node's
-    /// on-wire computers read it (`node::answering`): a test of a lend says
-    /// what its service is.
+    /// Every port answers with the wire's test socket (`node::answering`), so a test of a lend says what its service
+    /// is.
     fn answering(&self, _: Raw, _: NonZeroU16, _: Option<u32>) -> Answered {
         Ok(svrngs_node::node::answering())
     }

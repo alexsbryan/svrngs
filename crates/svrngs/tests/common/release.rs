@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A page on 127.0.0.1 serving a release signed by a test key, as a
-//! group's page serves `get/` (update.rs `latest`): moved whole from
-//! upgrade/main.rs, so this build's own `svrngs update` (tests/updating.rs)
-//! is read against the same page as the last release's (upgrade/). Each
-//! binary that includes it uses a part.
+//! A 127.0.0.1 page serving a release signed by a test key, as a group's page serves `get/` (update.rs `latest`), for
+//! tests/updating.rs and upgrade/.
 #![allow(dead_code)]
 
 #[path = "../../../svrngs-node/tests/common/signing.rs"]
@@ -66,12 +63,8 @@ pub async fn host(site: PathBuf) -> u16 {
     port
 }
 
-/// The page's release, under `dir`: its tarball of `svrngs` as `svrngs`,
-/// the one program a release holds (update.rs `PROGRAM`), with what
-/// scripts/build-release.sh puts beside it for the updaters of v1.14.0 to
-/// v1.18.0 (packaging/svrngs-keeper), the sums naming it, and their
-/// signature by the test key of `seed`, made now, after the builds'
-/// commits. The page's folder.
+/// The page's release under `dir`: `svrngs` tarball (update.rs `PROGRAM`), what build-release.sh puts beside it, sums
+/// signed by `seed`'s key. Its folder.
 pub fn signed(dir: &Path, svrngs: &Path, seed: u8) -> PathBuf {
     let (stage, get) = (dir.join("stage"), dir.join("site/get"));
     std::fs::create_dir_all(&stage).unwrap();

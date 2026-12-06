@@ -35,16 +35,8 @@ fn this_agent(label: &str) -> Read {
     })
 }
 
-/// **A Mac lend is kept through restarts only to the launch agent
-/// svrngs-keeper runs it under, and only when every process approved is
-/// that agent's** (`kept`, the one decider for Share and an approval): the
-/// agent's root itself and a child of it are; the process that started
-/// this test is not, and one of it beside the agent's grants nothing, nor
-/// does none approved. A lender who chooses again after each restart, or a
-/// UDP share, asks for no agent at all; no agent, or a unit's scope, grants
-/// none. Planted, watched failing: `theirs` asking only that a process be
-/// approved, never whether it descends from the agent's root (the
-/// process beside the agent's, "one outside it", granted).
+/// A Mac lend is kept through restarts only to its svrngs-keeper agent, when every approved process descends from it.
+/// Planted: `theirs` ignoring descent.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_mac_lend_is_kept_only_to_its_agent_and_only_for_the_agent_s_processes() {

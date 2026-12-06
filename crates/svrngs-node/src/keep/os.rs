@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The one boundary between the controller and an operating system: what
-//! the OS says ([`Os::observe`]) and one effect done there ([`Os::apply`]).
-//! Two implement it, the OS's own service managers ([`super::systemd`],
-//! [`super::launchd`]); a third, a test's, models one. An implementation
-//! decides nothing: it reads what it is asked, does what it is told, and
-//! says how that went.
+//! The one boundary between the controller and an OS: observe, and apply one effect; systemd and launchd implement it,
+//! a test models one. No decisions.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -13,33 +9,28 @@ use std::path::Path;
 use super::{Effect, Intent, Name, Observed};
 
 pub trait Os: Send + Sync {
-    /// What the OS says now of this computer and of each of `names`, the
-    /// programs `intent` or a record names; or why it could not be read,
-    /// in which case nothing is done until it can.
+    /// What the OS says now of this computer and each of `names`; or why it can't be read, and then nothing is done
+    /// until it can.
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String>;
 
     /// `effect` done, or why not.
     fn apply(&self, effect: &Effect) -> Result<(), String>;
 
-    /// Whether `name`'s run alone answers on `port`: every listener there
-    /// is in what its manager runs it as, the witness a program is kept
-    /// by, never an approval to share it.
+    /// Whether `name`'s run alone answers on `port`, every listener in what its manager runs: the witness a program is
+    /// kept by, never approval to share it.
     fn answers(&self, name: &Name, port: u16) -> Result<bool, String> {
         let _ = (name, port);
         Err("this computer can't say which program answers".into())
     }
 
-    /// The Podman a program of images runs by here, as this executor runs
-    /// it; or why there is none. A layer that reads or copies what such a
-    /// program holds (custody) asks this, never finds a Podman of its own.
+    /// The Podman a program of images runs by here, or why none; a layer reading or copying such a program's data
+    /// (custody) asks this, never finds its own.
     fn podman(&self) -> Result<svrngs_keeper::podman::Podman, String> {
         Err("this computer runs no program of images".into())
     }
 
-    /// Keeper's own unit for `name`, a program of images an older release
-    /// ran through Keeper's program: stopped, its pod with it, and its file
-    /// gone, so this controller writes its own (adopt.rs). Its volumes
-    /// stay. None where there is none.
+    /// Keeper's own unit for an images program an older release ran: stopped with its pod, its file gone, so this
+    /// controller writes its own. Volumes stay.
     fn retire(&self, name: &Name) -> Result<(), String> {
         let _ = name;
         Err("this computer runs no program of images yet".into())
@@ -53,11 +44,8 @@ pub trait Os: Send + Sync {
     }
 }
 
-/// `text` as the file at `path`, written whole: a temporary file of its
-/// own beside it, synced, then renamed over it, so an interrupted write
-/// leaves the old file or the new one, never part of either; its person's
-/// alone (0600), in a folder its person's alone (0700) where one is made.
-/// A unit's text can hold the command its person gave, secrets and all.
+/// `text` written whole at `path` via a synced temp file renamed over it, so a crash leaves old or new; 0600 in a 0700
+/// folder, as units may hold secrets.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let failed = |e: std::io::Error| format!("write {}: {e}", path.display());
@@ -102,10 +90,8 @@ pub fn tail(text: &str) -> Option<String> {
     (!last.is_empty()).then_some(last)
 }
 
-/// Whether Podman's machine runs, from `podman machine list --format json`
-/// (Give's reader, machine.rs `read`): the default one, else the first, as
-/// Podman picks it. Where none runs, why, in its person's words, with the
-/// fix; nothing here makes or starts one.
+/// Whether Podman's machine runs (`podman machine list --format json`): the default, else the first; if not, why and
+/// the fix. Never makes or starts one.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn machine_runs(listed: &str) -> Result<(), String> {
     let machines = svrngs_keeper::machine::read(listed).map_err(|e| e.to_string())?;
@@ -118,12 +104,8 @@ pub fn machine_runs(listed: &str) -> Result<(), String> {
     }
 }
 
-/// Whether a program of images runs here: Podman itself answering
-/// (`answered`, `podman info`), by the connection it resolves, its default
-/// machine's or the one CONTAINER_HOST or CONTAINER_CONNECTION names where
-/// they are set. Where it doesn't, why, in its person's words: its machines
-/// (`listed`, `podman machine list --format json`, one HOME's list, not
-/// what Podman reaches) read only to word it.
+/// Whether images can run: Podman answering by the connection it resolves (CONTAINER_HOST/CONTAINER_CONNECTION); if
+/// not, why, `listed` only to word it.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn podman_runs(
     answered: Result<(), String>,

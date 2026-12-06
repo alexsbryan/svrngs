@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Lend a service, u3-5's bar (PLAN §4, U3): Sam shares a service on
-//! Sam's computer; Alex, in Sam's group, runs the bare command and reads
-//! "Sam's <name>" with an address on Alex's own computer, and a request
-//! there reaches Sam's service as Alex, with Sam's password added and none
-//! of it sent back. Sam stops sharing, and the next ask lists nothing. The
-//! command itself, as a person runs it: `share` with svrngs not running
-//! (it runs) and running (it declares and leaves), the password read from
-//! a prompt — never the command line — and found in no log line and no file
-//! but its own 0600 store. Nodes in one process, no relay, for the first;
-//! the program, for the second.
+//! Lend a service, U3's bar (PLAN §4): a member reaches a lent service as themselves, the lender's password added, and
+//! it never leaves its 0600 store.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -157,9 +149,8 @@ fn address_in(line: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Nothing a person reads says a word DESIGN §1 keeps from them, in
-/// svrngs's own words: a path a line reports is the person's own (where a
-/// lent program runs, a checkout named `relay-link`), so it is not judged.
+/// Nothing a person reads uses a word DESIGN §1 keeps from them; a path a line reports is the person's own, so it is
+/// not judged.
 fn plain(said: &[String]) {
     for line in said {
         let words = line.split_whitespace().filter(|w| !w.starts_with('/'));
@@ -302,15 +293,8 @@ async fn sam_shares_and_alex_reaches_it_as_alex_until_sam_stops() {
     alex.node.endpoint().close().await;
 }
 
-/// **A friend's llama-server, lent by its kind alone** (start-llama (a)):
-/// Sam types `--kind llama-server` and no path, and Alex's request to each
-/// route start-measure (b) found shows one person's chats to the others or
-/// changes the server for everyone (`demo/runs/start/2026-10-13/README.md`
-/// §3 (b) 6 and §4) is refused in svrngs's words, never reaching it; every
-/// other route a chat page or a program asks reaches it. The routes are
-/// written here from the run, not read from the table, so a table that
-/// drops one fails. Red at start-llama's base: nothing kept back, `GET
-/// /slots` answered 200.
+/// llama-server lent by kind refuses routes showing others' chats or changing it for all
+/// (demo/runs/start/2026-10-13/README.md §3-4).
 #[tokio::test(flavor = "multi_thread")]
 async fn llama_server_lent_by_its_kind_keeps_back_what_shows_one_person_s_chats() {
     let sam = computer(3).await;
@@ -490,12 +474,8 @@ fn share_takes_no_password_on_the_command_line() {
     assert!(cli::parse(argv(&["room", "x", "--sign-in", "9000"])).is_err());
 }
 
-/// **A sign-in of the lender's own is refused** (oidc-hook-cut; the
-/// operator, 2026-10-21): `share --sign-in <port>` named the hook a lend
-/// declared, which sign-in with svrngs makes userless. It is refused in a
-/// person's words, and the flag still reads its value, so `--sign-in` alone
-/// says it wants one. Red at HEAD, where it lent the port. Planted: the arm
-/// removed, so the flag is unknown rather than gone.
+/// `share --sign-in <port>` is refused in a person's words (oidc-hook-cut); the flag still reads its value. Planted:
+/// the arm removed.
 #[test]
 fn share_refuses_a_sign_in_the_lender_ran_itself() {
     let argv = |rest: &[&str]| {
@@ -520,11 +500,8 @@ fn share_refuses_a_sign_in_the_lender_ran_itself() {
     );
 }
 
-/// **A lend that asks** (sup-2 (a)): `share --ask "<words>"` keeps its
-/// lender's words in the declaration, read back whole, and says them;
-/// words that are none, or a control character, are refused, and `--ask`
-/// is `share`'s alone. `unshare` takes it back. Planted, watched failing:
-/// the declaration not writing `asks`.
+/// `share --ask "<words>"` keeps the lender's words whole in the declaration (sup-2 (a)); empty or control-character
+/// words are refused.
 #[tokio::test]
 async fn a_lend_that_asks_keeps_its_lender_s_words() {
     let argv = |rest: &[&str]| {
@@ -620,13 +597,8 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
-/// **A misspelled program is told at share time** (CAPABILITY_CONNECTIONS
-/// §3): a typo matches no `keeps:` row and silently loses every protection
-/// the table holds. A name the table has is told nothing; a slip, a case
-/// or a letter or two, names the row it likely meant; any other name is
-/// told to check its spelling, and is still lent (the lend's `kept_of`
-/// empties, never a refusal). Planted: `share::unrecognized` answering
-/// `None` for every name.
+/// A typo matching no `keeps:` row loses every protection (CAPABILITY_CONNECTIONS §3): share names the likely row or
+/// says check the spelling.
 #[test]
 fn a_misspelled_program_is_told_at_share_time() {
     let told = |name: &str| share::unrecognized(&LentProgram::parse(name).unwrap());
@@ -646,10 +618,8 @@ fn a_misspelled_program_is_told_at_share_time() {
     }
 }
 
-/// A program on 127.0.0.1 that accepts each connection and holds it, as a
-/// service does: on a Mac, share reads whose a program is from the socket
-/// it accepted (svrngs-node uid.rs), and a listener that never accepts holds
-/// none.
+/// A 127.0.0.1 listener that accepts and holds each connection: on a Mac share reads a program's owner from a socket it
+/// accepted (svrngs-node uid.rs).
 fn accepting() -> std::net::TcpListener {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let taking = listener.try_clone().unwrap();
@@ -660,11 +630,8 @@ fn accepting() -> std::net::TcpListener {
     listener
 }
 
-/// `svrngs share` as a person runs it, twice: with svrngs not running it
-/// declares the lend and runs; then, with that one running, a second
-/// share declares its lend and leaves. Each reads the password from its
-/// prompt, never the command line; it is in no log line, no output, and
-/// no file but its own 0600 store.
+/// `svrngs share` run twice: it runs svrngs when none runs, else declares and leaves; the password comes from a prompt
+/// and lives only in its 0600 store.
 #[cfg(unix)]
 #[test]
 fn share_runs_when_svrngs_does_not_and_leaves_when_it_does() {
@@ -806,19 +773,8 @@ fn room_of(dir: &Path) -> serde_json::Value {
     serde_json::from_str(body).unwrap_or_else(|_| panic!("the room said {answer:?}"))
 }
 
-/// **`svrngs room` asks the svrngs running here, and the room stays on
-/// across a restart** (the room's report, 1 and 2: on a computer
-/// install.sh set up, its LaunchAgent runs svrngs and holds the data dir,
-/// so `room` refused, Busy; and the room lived only while `room` ran).
-/// With `svrngs share` running and lending `pad`, `svrngs room pad` turns
-/// it on there, says who can open it and where, and leaves, exit 0,
-/// running nothing. That svrngs stops, and the bare command starts over
-/// the same data, as login starts it: asked nothing, its room serves `pad`
-/// where it said, on the same network (`/v1/room`, and its address takes a
-/// connection). With nothing running, `svrngs room pad` runs svrngs and
-/// says the same. Planted, watched failing: cli.rs as e01c070a left it,
-/// which claimed the data dir first and refused, "svrngs is already
-/// running on this computer".
+/// `svrngs room` asks the running svrngs and leaves; the room stays on across a restart. Planted, watched failing:
+/// cli.rs at e01c070a.
 #[cfg(unix)]
 #[test]
 fn room_asks_svrngs_running_here_and_keeps_it_across_a_restart() {
@@ -919,14 +875,8 @@ fn sign_in_stand_in(listener: std::net::TcpListener) -> Arc<Mutex<Vec<(String, S
     asked
 }
 
-/// **The readers' account, signed in once** (MOVIE_NIGHT_FOR_TEN, "The
-/// spike"): `share --kind jellyfin --readers` asks the account's name and
-/// password and signs in as the table's row says, with the Authorization
-/// Jellyfin 12.0.0 answered 400 without; it keeps what apps reading it are
-/// let in with, owner-only, and the password nowhere. A wrong password is
-/// refused by name, and nothing is kept for readers. Planted: the row's
-/// Authorization dropped (the stand-in told no Client); the token field
-/// misnamed (refused: its answer has no such field).
+/// `share --kind jellyfin --readers` signs in once (MOVIE_NIGHT_FOR_TEN): the readers' token kept owner-only, the
+/// password nowhere.
 #[cfg(unix)]
 #[test]
 fn share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with() {
@@ -1012,15 +962,8 @@ fn share_readers_signs_in_once_and_keeps_what_readers_are_let_in_with() {
     );
 }
 
-/// **A `sends:` is kept only on its lender's yes** (svrn-docs
-/// `rings/current/CONTRACTS.md` §2, "The lend is the yes"): llama-server's
-/// terms let apps send to `POST /v1/embeddings` and `POST
-/// /v1/chat/completions`, and `svrngs share` with
-/// no terminal to answer y keeps none of it: apps read it only, and its
-/// lender is told so, that their group still uses all of it but what's
-/// kept back, and how to say yes. Planted, watched failing:
-/// `sends_said` answering yes with no terminal (the declaration holds the
-/// row).
+/// A `sends:` is kept only on its lender's yes (CONTRACTS.md §2): share with no terminal to answer y keeps apps
+/// read-only and says how to say yes.
 #[cfg(unix)]
 #[test]
 fn a_send_is_kept_only_on_its_lender_s_yes() {

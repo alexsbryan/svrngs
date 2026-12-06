@@ -1,12 +1,5 @@
-//! A store keeps what it held across a stop (syp-4 d; the sy README §8's
-//! fourth part: three times a member's store gave nothing of a file its
-//! directory held, after `kill -9` and after SIGTERM). Ana and Ben each a
-//! member process of their own (`common/member.rs`, perf-1's), Cy a node in
-//! this one, all on loopback in one group: a file Ana takes and a file she
-//! fetches, then her process stopped by SIGTERM, and again by `kill -9`,
-//! started each time, and Cy asking her provider for each. A process killed
-//! and a path iroh drops are these tests' claims (QUIC, a socket); a restart
-//! that claims neither runs on one wire in this process.
+//! A store keeps what it held across a stop (syp-4 d; the sy README §8): member processes stopped by SIGTERM and `kill
+//! -9`, then asked for their files.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -45,10 +38,8 @@ fn kept_member() {
 /// running.
 struct Member(Child);
 
-/// `member` stopped by `sig`: on Unix by `kill`; on Windows TERM is
-/// Ctrl-Break to its process group, which the node waits on as SIGTERM
-/// (node.rs `asked_to_stop`), and KILL is TerminateProcess, `Child::kill`,
-/// as Task Scheduler's End and a logoff stop it.
+/// `member` stopped by `sig`: on Unix by `kill`; on Windows TERM is Ctrl-Break, which the node takes as SIGTERM, and
+/// KILL is TerminateProcess.
 fn stop(member: &mut Member, sig: &str) {
     #[cfg(windows)]
     if sig == "TERM" {
@@ -244,12 +235,8 @@ async fn get(
         .map_err(|e| format!("{e:?}"))
 }
 
-/// **A store keeps what it held across a stop**: Ana takes a file and
-/// fetches one Ben wrote, her kept state naming both; her process is
-/// stopped by SIGTERM, started, and her provider gives Cy both, whole;
-/// then the same after `kill -9`. Red with the step's writes left to the
-/// store's batch (its commit at most 500 ms later): the fetched file's
-/// bytes lost at each stop, `sent … done=false payload=0`.
+/// **A store keeps what it held across a stop**: SIGTERM and `kill -9`. Red with the step's writes left to the store's
+/// batch (commit up to 500 ms later).
 #[tokio::test]
 async fn a_store_keeps_what_it_held_across_a_stop() {
     let root = tempfile::tempdir().unwrap();
@@ -314,21 +301,8 @@ async fn a_store_keeps_what_it_held_across_a_stop() {
     );
 }
 
-/// **A member restarted is answered at once** (syp-6 b): Ana's process
-/// fetches Cy's file, holding its connection into Cy open, as Ben's held
-/// his into Ana in S3, and Cy fetches Ana's; Ana's process is
-/// stopped by SIGTERM, as a service manager and syp-5's driver stop it,
-/// and started, on another port; Cy asks her for the file at once, and is
-/// answered, how soon a `TIMING` reading against
-/// [`svrngs_node::node::ANSWER_WITHIN`] (common/timing.rs). Once red with the
-/// process gone on SIGTERM, its endpoint left open (d4fb5bf): Cy's iroh
-/// sends only to the path in use, the dead process's, until it idles out
-/// at 15 s (iroh-1.0.2 `remote_state.rs:799`, `socket.rs:117`), so the ask
-/// is not answered in time — now a WARNING on that line, about 15 s
-/// against 3 s, not a failure: syp-5's S3, Ana dialling Ben's last process
-/// (`demo/runs/syp/2026-10-10/rerun/README.md` §6, item 3). The failure
-/// says the addresses Cy's iroh holds for Ana. On Windows the stop is
-/// Ctrl-Break (`stop`).
+/// **A member restarted is answered at once** (syp-6 b); iroh's stale path idles out at 15 s, now a TIMING WARNING, not
+/// a failure (syp rerun README §6).
 #[tokio::test]
 async fn a_member_restarted_is_answered_at_once() {
     let root = tempfile::tempdir().unwrap();
@@ -387,9 +361,8 @@ async fn a_member_restarted_is_answered_at_once() {
     let (ana, ana_addr) = spawn(&ana_dir, 0).await;
     tell(&[&ana_addr, &ben_addr, &cy_addr], &dirs, &cy).await;
     let t0 = std::time::Instant::now();
-    // Answered is the claim, inside the hang guard; how soon a reading,
-    // ANSWER_WITHIN its line, past which a page takes her as asleep
-    // (common/timing.rs): a loaded host only makes it later.
+    // Answered is the claim, inside the hang guard; how soon a reading against ANSWER_WITHIN, past which a page takes
+    // her as asleep (common/timing.rs).
     let within = svrngs_node::node::ANSWER_WITHIN;
     let asked = get(&cy, &ana_addr, hash, root.path().join("after"));
     let after = tokio::time::timeout(timing::HANG_GUARD, asked).await;
@@ -437,23 +410,8 @@ async fn synced(who: &Node, dir: &Path, group: &str) {
     panic!("{} never synced {}", who.net().id(), dir.display());
 }
 
-/// **A restart resumes a synced directory unasked** (syp-4 e): Ana syncs
-/// her directory and her file reaches Ben; her computer is stopped and
-/// started, nobody asking it again; Ben writes a file, and once his act is
-/// written Ana writes one of her own, which her resumed step takes and
-/// sends, its act nudging her round to pull Ben's; Ben's file then reaches
-/// her directory. Red with the directories it syncs not kept (sy-1: the
-/// command asked again at each start): her edit is never served, and Ben's
-/// file never reaches her.
-///
-/// And **a change made while stopped is found at the start** (perf-2 f):
-/// Ana's file edited while her computer is stopped, no watcher running, is
-/// found by her loop's first step, and her provider gives Cy the edit,
-/// which only a record placing it allows.
-///
-/// On one wire (common/on_wire.rs), no endpoint and no socket: stopped is
-/// her node closed and dropped, started a node over the same data dir,
-/// which a store held past its node kept from opening (node.rs `Stop`).
+/// **A restart resumes a synced directory unasked** (syp-4 e), and **a change made while stopped is found at the
+/// start** (perf-2 f). Red (sy-1): unkept.
 #[tokio::test]
 async fn a_restart_resumes_a_synced_directory_unasked() {
     let root = tempfile::tempdir().unwrap();
@@ -531,16 +489,8 @@ impl std::io::Write for Traced {
     }
 }
 
-/// **A node dropped leaves nothing of its folders running** (node.rs
-/// `Stop`): Ana syncs a directory, her file is taken and its act written;
-/// her node is closed and dropped; she edits the file and waits past three
-/// of the store's sweeps (folder.rs `SWEEP`, 1 s). No act is written into
-/// her record, no step of her directory's loop runs and the sweep asks her
-/// node nothing: the `folder` target says nothing at all after the drop.
-/// Red with `Host::stopping` not cancelled at the drop: the old loop
-/// steps at the edit, finds it, and stops short only because the store is
-/// shut, so no act is written; the act count alone would not see it. On
-/// one wire, Ana alone in her group.
+/// **A node dropped leaves nothing of its folders running** (node.rs `Stop`): the `folder` target silent after it. Red:
+/// `Host::stopping` uncancelled.
 #[tokio::test]
 async fn a_node_dropped_leaves_no_task_of_its_folders_running() {
     let root = tempfile::tempdir().unwrap();

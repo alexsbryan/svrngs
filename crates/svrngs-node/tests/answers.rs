@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What svrngs running here answers the command, byte for byte: each
-//! outcome of a join it was asked (join.rs, `JOINS_ROUTE`) and a link it
-//! made (home.rs, `LINKS_ROUTE`), as an older command reads them. Each is
-//! read back as itself. Red on the plant of any field renamed, reordered
-//! or dropped, or a variant's tag respelt.
+//! What svrngs answers the command, byte for byte (join and link outcomes), as an older command reads them. Red on any
+//! field or tag renamed or dropped.
 
 use svrngs_node::group::Name;
 use svrngs_node::home::LinkMade;

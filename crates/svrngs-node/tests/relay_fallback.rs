@@ -1,25 +1,5 @@
-//! A group's advertised public fallback reaches its issuer while a local
-//! primary relay exists (relay fallbacks; CHARTER.md "Reuse and feasibility"):
-//! the smallest existing-transport way, with the **actual authenticated ask**
-//! (`Host::join`'s ask and redeem over `Alpn::Redeem`), not a `/ping`.
-//!
-//! What pinned iroh holds (inventory): an `Endpoint`'s `RelayMap` takes a
-//! set, `insert_relay` adds one (`iroh-1.0.2/src/endpoint.rs:982`), and a
-//! relay client connection is kept to every relay in the map while it is
-//! used — but only the **home** relay's connection is kept for good
-//! (`iroh-1.0.2/src/socket/transports/relay/actor.rs:5`, "Unless it is for
-//! the home relay, this one never exits"); a non-home connection closes
-//! after 60 s idle (`:64-65`), and the relay server drops a packet to any
-//! endpoint with no connected client (`iroh-relay-1.0.2/src/server/
-//! clients.rs:200-210`). So the browser-compatible way is the charter's:
-//! the public fallback is this computer's **home** while online, and the
-//! local primary sits beside it in the map and takes over when the
-//! fallback stops answering (iroh's net report re-homes, the same move
-//! `tests/relay_tiers.rs` measures).
-//!
-//! Planted (watched failing first): the issuer relieved of the fallback
-//! before the join leaves the fallback-holding joiner `IssuerAway` — so
-//! the fallback, not the joiner's own reach, is what carried the ask.
+//! A group's public fallback carries the real join ask to its issuer beside a local primary: the fallback is home, as
+//! only home relays stay connected.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -111,16 +91,8 @@ fn carried(link: &Link) -> Vec<String> {
     link.token.relays.iter().map(ToString::to_string).collect()
 }
 
-/// **A joiner holding only the public fallback reaches the issuer through
-/// it while the local primary answers, and the local primary carries the
-/// join once the fallback is gone.** Sam starts homed at the fallback
-/// R_pub alone, keeps an unowned group (so its build tier is held whatever
-/// answers), and gets R_own added beside it — `insert_relay`, the call
-/// `tiers.rs` already makes. A link minted now carries R_pub alone; Alex
-/// holds R_pub alone and is let in. Control: Sam relieved of R_pub, the
-/// relay stopped, leaves the fallback-only joiner `IssuerAway`, and Sam's
-/// home moves to R_own; a link minted then carries R_own and R_pub beside
-/// it, and Bo holding R_own alone is let in.
+/// **A joiner holding only the public fallback reaches the issuer through it, and the local primary carries the join
+/// once the fallback is gone.**
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
     let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
@@ -140,9 +112,8 @@ async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
     sam.host()
         .keep_group(&house, None, &[])
         .expect("Sam keeps house at no relay of its own");
-    // The local primary, added beside the fallback home by the pinned call
-    // `tiers.rs` makes; the home stays R_pub (iroh keeps where it is while
-    // the alternative is not much better).
+    // The local primary, added beside the fallback home as `tiers.rs` does; home stays R_pub (iroh keeps it while the
+    // alternative is not much better).
     let own_url: RelayUrl = r_own.parse().unwrap();
     sam.endpoint()
         .insert_relay(own_url.clone(), Arc::new(own_url.clone().into()))
@@ -173,9 +144,8 @@ async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
         "Alex reaches Sam through the fallback alone, and Sam's ask answers: {joined:?}"
     );
 
-    // Control, the plant: Sam relieved of R_pub, the relay itself stopped
-    // (a removed non-home connection lingers up to 60 s, iroh-1.0.2
-    // actor.rs:64-65), leaves a fallback-only joiner nowhere to ask.
+    // Control: the relay is stopped too, as a removed non-home connection lingers up to 60 s (iroh-1.0.2
+    // actor.rs:64-65); a fallback-only joiner can't ask.
     let pub_url: RelayUrl = r_pub.parse().unwrap();
     sam.endpoint().remove_relay(&pub_url).await;
     _pub.shutdown().await.unwrap();
@@ -190,9 +160,8 @@ async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
         "with Sam off R_pub, the fallback-only joiner cannot reach it: {alone:?}"
     );
 
-    // The local primary takes over: the keeper names it where the group
-    // meets (`Host::meet`, the one owner of a group's own relays), a link
-    // minted now carries R_own, and a joiner holding only R_own is let in.
+    // The local primary takes over: `Host::meet`, the one owner of a group's relays, names it, a new link carries
+    // R_own, and an R_own-only joiner gets in.
     sam.host()
         .meet(&house.id(), &[own_url.clone()])
         .expect("the keeper names the local primary");
@@ -216,16 +185,8 @@ async fn a_fallback_home_reaches_the_issuer_and_the_local_primary_takes_over() {
     bo.endpoint().close().await;
 }
 
-/// **A fresh contribution syncs after the public reach is cut** (the
-/// relay-fallback charter: a native computer's local recovery when the
-/// internet disappears). Ada's group is met at A, its own relay; her
-/// build's fallback is B, where she and Bo are homed while it answers. B is
-/// stopped: both move to A (the move `relay_tiers` measures), and a record
-/// Ada writes then reaches Bo through A. Both nodes are loopback-only, so
-/// every dial is relay-carried; neither has connected before the cut, so
-/// no direct path is cached. Planted, watched failing: `Meeting::decide`
-/// keeping the build's fallback when it does not answer, so neither home
-/// moves and nothing is reached (red: not homed at A within 30 s).
+/// **A fresh contribution syncs after the public reach is cut**: both move to the group's own relay A and the record
+/// arrives; every dial is relayed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fresh_contribution_syncs_after_the_public_reach_is_cut() {
     cut_and_contribute().await;
@@ -289,13 +250,8 @@ async fn cut_and_contribute() {
     bo.endpoint().close().await;
 }
 
-/// **A group that knows only the public relay pins nobody to it**
-/// (KEEP_GOING_AT_HOME 8): the same cut, with Ada and Bo each in a second
-/// group naming no relay of its own. Both still move to A, and the record
-/// still arrives. On one wire (common/on_wire.rs): each relay the wire's
-/// (`Wire::relay`), the clock paused, no relay process or endpoint.
-/// Planted: `Meeting::decide` keeping the fallback unanswered, and
-/// `Meeting::join` emptying the own tier for a group naming none.
+/// **A group that knows only the public relay pins nobody to it** (KEEP_GOING_AT_HOME 8): with a no-relay second group,
+/// both still move to A.
 #[tokio::test(start_paused = true)]
 async fn a_public_only_group_does_not_pin_a_computer_to_a_relay_that_is_gone() {
     use svrngs_node::node::Relaying;

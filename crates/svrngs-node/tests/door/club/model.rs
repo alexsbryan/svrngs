@@ -1,25 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The lending club's allocation path against a real model (svrn-docs
-//! LENDING_CLUB_FIRST_PROOF, "Also exercise the same allocation path with
-//! one real, bounded local model; report that run separately"). The scene's
-//! door, rings and allocator ([`Scene::lending`]) in front of a real
-//! `llama-server` with two slots, Qwen2.5-0.5B-Instruct Q4_K_M, in place of
-//! the fixture backend. A chat's `max_tokens` is the most a job may charge.
-//!
-//! The model cannot be held, fed or told what to report, so each case is
-//! the bar's shape with what the model really does: an answer the test
-//! keeps open asks for more tokens than it can give in the time judged
-//! (`ignore_eos`), and each settlement is held to the usage the model
-//! itself reported in the answer the asker read. The model's own word on
-//! what ran is its `/slots` and its `/metrics` count of tokens predicted.
-//!
-//! Each bar ends in one verdict, as the scene's do. C4's model half, that
-//! nothing of svrngs reaches the model, needs a backend that says what
-//! headers came; llama-server says none, so it is could-not-judge here and
-//! the fixture's C4 judges it. Never-ran where llama-server or the model is
-//! not where `crate::model::here` finds them, or llama-server does not come up.
-//!
-//! `cargo test -p svrngs-node --test door club::model -- --ignored --nocapture`
+//! The club's allocation path on a real llama-server (LENDING_CLUB_FIRST_PROOF), settlements held to the model's own
+//! reported usage; C4 could-not-judge.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -279,10 +260,8 @@ async fn c3(s: &mut Scene) {
     if !(film.carries("\"content\":", SOON).await && waller.carries("\"content\":", SOON).await) {
         unjudged!("the two live answers did not both stream");
     }
-    // Nora's ask asks little, so it still fits Film Club's allowance once
-    // Mei's cut answer is charged all it reserved: whether it starts is
-    // then the line's and the door's alone. Its head comes about 400 ms
-    // after Mei's, so the door's checks of the two are that far apart.
+    // Nora's ask fits Film Club's allowance even with Mei's cut answer charged in full, so whether it starts is the
+    // line's and door's alone; ~400 ms after.
     tokio::time::sleep(Duration::from_millis(400).saturating_sub(mei_at.elapsed())).await;
     let short = s.request(&s.pass(FILM_KEY, NORA), &body(SHORT, 48, false), "");
     let mut queued = s.ask(&mut nora, &short).await;
@@ -518,10 +497,8 @@ async fn the_club_lends_a_real_model() {
     for (bar, verdict) in bars.iter().zip(&verdicts) {
         eprintln!("{bar}: {verdict}");
     }
-    // No llama-server or model is never-ran, said where check.sh fails on it
-    // (common/unjudged.rs), never a pass. Started, the model's three bars
-    // must each pass: one the backend left unjudged fails here, since the
-    // gate image holds the backend. C4 is not this test's to judge (above).
+    // No llama-server or model is never-ran, failed by check.sh, never a pass; started, each of the three bars must
+    // pass: the gate image holds the backend.
     if let Verdict::NeverRan(why) = &verdicts[0] {
         return crate::unjudged::never_ran(&format!("{}: {why}", bars[0]));
     }

@@ -1,7 +1,5 @@
-//! One member of a group as a process of its own (perf-1's instrument,
-//! moved here from tests/perf.rs at syp-4 (d), unchanged, for the test of
-//! a store across a stop to start too); its environment as perf.rs's
-//! module docs say.
+//! One member of a group as a process of its own (perf-1's instrument, moved from tests/perf.rs at syp-4 (d)); its
+//! environment as perf.rs's docs say.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

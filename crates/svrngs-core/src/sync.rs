@@ -1,55 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/sync.rs@e1a43bcd2
-//! Replication — what a node tells a peer it has, and what the peer sends back.
-//!
-//! # Why this is not the mesh store's snapshot push
-//!
-//! The existing app-state replication ships a **full snapshot to every online
-//! peer every ten seconds** (`gossip.rs` Step 4, 8,640 rounds/day). A household
-//! writes on the order of 3,500 ops a year — call it 1.5 MB — so riding that
-//! path would cost roughly **246 GB/day of egress per node**, and would tax
-//! every other namespace on the same push forever. Bandwidth is the binding
-//! constraint here and it binds on day one, not at scale.
-//!
-//! So the journal gets its own, slower push (sixty seconds is ample for money)
-//! and syncs by **digest**, not by snapshot: about 600 bytes regardless of how
-//! long the journal is.
-//!
-//! # The digest is a CONTIGUOUS high-water mark, and that word is load-bearing
-//!
-//! Per actor, the highest `n` such that this node needs nothing at or below
-//! `n` — **not** the highest seq it holds. A maximum cannot express a hole: a
-//! node holding seq 0 and 2 would advertise `2`, the peer would answer
-//! "nothing above 2", and seq 1 would never arrive. It would sit in the
-//! admission report as a permanent [`SequenceHole`](crate::RailGap::SequenceHole)
-//! while both nodes believed they were in sync.
-//!
-//! An actor missing from the digest means "I hold nothing of theirs", so the
-//! peer sends everything. Absence is a request, never a default.
-//!
-//! # The run starts at zero: a seal sets no floor
-//!
-//! Upstream counted the run from the seq of the actor's own highest
-//! [`Seal`](crate::RailAct::Seal), so a copy could delete what the seal
-//! retired and still make a claim. svrngs removed that (arch-seal; svrn-docs
-//! `rings/current/A_RECORD_FOR_YEARS.md` §2, §6 q2): a seal retires nothing
-//! here, so every run counts from zero, and a copy missing an actor's first
-//! acts is absent from its digest for that actor and is sent them.
-//!
-//! An older build still claims from its floor, in [`View::from`], and
-//! [`ops_missing_from_within`] keeps to the window a peer claims: an older
-//! copy that pruned below its floor is not sent what it pruned every round,
-//! to prune again.
-//!
-//! # Everyone republishes everything they hold
-//!
-//! [`ops_missing_from_within`] does not filter by author. A node that has been
-//! offline gets its ops back from whoever holds them, and a housemate who
-//! leaves the ring does not take their half of the journal with them. This is
-//! also why there is no own-origin skip to get wrong: the mesh store's
-//! `origin` field names the last republisher rather than the author, which is
-//! a trap for anyone syncing through it — this path has no origin field at
-//! all, because the op carries its author in a signature.
+//! Replication by digest: a per-actor contiguous high-water mark, ~600 bytes, not snapshot push. A missing actor asks
+//! for all; everyone republishes all.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
@@ -60,17 +12,8 @@ use crate::op::{Op, OpId};
 
 use crate::{ContentHash, Digest, RingVerifier, SignedOp, View, DIGEST_V};
 
-/// The ops whose signature verifies under their claimed actor — the ONE
-/// reading of "what this node honestly holds" (ARCH 8). [`DigestFold`] folds
-/// a head over it, and [`ops_missing_from_within`] must fold the peer's window
-/// over the same set: a check that folded everything held would compare a
-/// forged line against a head that never counted it, see a mismatch no
-/// exchange can heal, and resend the actor's whole window every call.
-///
-/// Each beside the id its content derives in `namespace` (svrngs, U2): the
-/// signature is over that id, so verifying derives it, and every reader of
-/// the set — the view's heads — takes it from here rather than from the
-/// line.
+/// Ops whose signature verifies under their claimed actor, with derived ids: the one reading of what this node honestly
+/// holds, shared by both folds.
 pub(crate) fn authentic<'a>(
     ops: &'a [Op<SignedOp>],
     namespace: &str,
@@ -82,27 +25,8 @@ pub(crate) fn authentic<'a>(
         .collect()
 }
 
-/// What this node can honestly claim to need nothing below, per actor,
-/// kept: each authentic act's derived id by actor and seq, folded in as
-/// acts arrive, so a journal that keeps one beside its cursor answers its
-/// digest for the acts appended since (svrngs-runtime journal.rs `Held`).
-/// An actor's view is folded again only when one of its acts arrives.
-///
-/// An op that does not verify under its claimed actor counts for nothing —
-/// not toward a floor, not toward a mark. Until verification the `actor`
-/// field is only what the line claimed, and a digest that believed it would
-/// advertise history its holder does not have: a forged line at the next
-/// contiguous seq silently loses the real op there.
-///
-/// See the module docs: this is the **contiguous** mark, so a hole below the
-/// maximum lowers it and the peer re-sends from there. Healing a hole is
-/// therefore automatic rather than a separate repair path. The tests hold it
-/// to the same fold over a whole journal at once (`tests_support::digest`),
-/// so the two cannot part.
-///
-/// The same fold answers [`DigestFold::same`], a hash of the verified
-/// holdings, so the digest and the hash are two read-outs of one fold
-/// and cannot part (ARCH 8).
+/// Per-actor verified holdings, folded as acts arrive: the contiguous mark and [`DigestFold::same`] from one fold (ARCH
+/// 8). Forged ops count for nothing.
 #[derive(Debug, Default)]
 pub struct DigestFold {
     runs: BTreeMap<String, BTreeMap<u64, BTreeSet<OpId>>>,
@@ -110,21 +34,16 @@ pub struct DigestFold {
     actors: BTreeMap<String, Actor>,
 }
 
-/// One actor's entry: its view, when it holds the actor's seq 0,
-/// and its leaf, the hash of that view and of the id of every verified line
-/// above its mark. Both are made in one step from one run and inserted as
-/// one value, so a view and a leaf of different moments have no
-/// representation, and `stale` is the one thing that refolds either.
+/// One actor's entry: its view (when it holds seq 0) and its leaf, made in one step and inserted as one value, so they
+/// can't drift; `stale` refolds both.
 #[derive(Debug)]
 struct Actor {
     view: Option<View>,
     leaf: ContentHash,
 }
 
-/// A copy's verified holdings, hashed ([`DigestFold::same`]): two copies'
-/// are equal exactly when they hold the same verified lines, by derived id.
-/// Made only by the fold, or read off the wire as 64 hex; compared, never
-/// built by hand.
+/// A copy's verified holdings hashed ([`DigestFold::same`]): equal exactly when two copies hold the same verified
+/// lines. Made by the fold or read as hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct Same(ContentHash);
@@ -142,10 +61,8 @@ impl DigestFold {
     fn refold(&mut self) {
         for actor in core::mem::take(&mut self.stale) {
             let seqs = &self.runs[&actor];
-            // Absent from the digest is the honest answer when the actor's
-            // first act is missing: "I have some of their ops but not from
-            // where their history starts" is "send me theirs" for the
-            // purpose of asking. With no mark, each of its lines is above one.
+            // Absent from the digest when the actor's first act is missing: some ops but not their start means "send me
+            // theirs". With no mark, every line is above.
             let mark = (0..).take_while(|n| seqs.contains_key(n)).last();
             let held = seqs
                 .iter()
@@ -175,12 +92,8 @@ impl DigestFold {
         views.collect::<BTreeMap<_, _>>().into()
     }
 
-    /// The hash of everything added, made from the leaves on every ask and
-    /// never kept: each actor with a verified line, as the digest keys it
-    /// (never decoded: a key in either hex case is two actors there), beside
-    /// its leaf. It covers what the digest does not, a line above a hole or
-    /// of an actor with no seq 0, so two copies that agree hold the same
-    /// verified lines, and today's exchange between them would append none.
+    /// The hash of the leaves, made per ask, never kept: each verified actor as the digest keys it, with its leaf;
+    /// covers lines past holes the digest misses.
     pub fn same(&mut self) -> Same {
         self.refold();
         let count = (self.actors.len() as u64).to_be_bytes();
@@ -192,20 +105,8 @@ impl DigestFold {
         Same(ContentHash::of(&all))
     }
 
-    /// Whether [`ops_missing_from_within`] would send `theirs` no verified
-    /// line, judged without the journal: `newest` is each actor's highest
-    /// seq among the verified lines held, as the runtime passes it
-    /// (svrngs-runtime journal.rs `Held::newest`, U7).
-    ///
-    /// Equal digests are not the whole test (svrn-docs
-    /// `rings/current/THE_CEILING.md`, fix 1): with `theirs` ours no window
-    /// mismatches, since both heads fold the same authentic set over the
-    /// same run, so what is still sent is every line of an actor absent from
-    /// the digest and every line above its actor's mark. A verified one
-    /// there, a line past a hole, is the slow path's to answer, so this says
-    /// nothing is missing only when none sits there. A forged one there is
-    /// not sent on this path: it moves no fold, so a copy whose verified
-    /// lines are ours lacks nothing that counts.
+    /// Whether [`ops_missing_from_within`] would send `theirs` no verified line, judged without the journal; `newest`
+    /// is per actor, verified (THE_CEILING).
     pub fn missing_nothing<'a>(
         &mut self,
         theirs: &Digest,
@@ -217,66 +118,12 @@ impl DigestFold {
     }
 }
 
-/// The budget that never binds: with it, [`ops_missing_from_within`] is the
-/// honest TOTAL, what a caller wants when it is measuring, not sending.
-///
-/// Named rather than spelled `usize::MAX` at the call site because it is also
-/// the value the pricing fast path tests for: costing every op is a second
-/// whole serialisation of the journal, and a caller that cannot be cut short
-/// must not pay for it.
+/// The budget that never binds: [`ops_missing_from_within`] gives the honest total. Named, as the pricing fast path
+/// tests for it and skips costing.
 pub const NO_BUDGET: usize = usize::MAX;
 
-/// Every op this node holds that `theirs` says the peer is missing, stopped
-/// at `budget_bytes` of serialised ops. Ordered by `(actor, seq)` so the wire
-/// payload is deterministic — two nodes with the same holdings produce
-/// byte-identical bodies, which makes a diff of two captures mean something.
-///
-/// Returns `(ops, more)`. **`more` is the whole reason this is not a
-/// `Vec`**: "here is everything you lack" and "here is as much of it as fits"
-/// are different facts, and a truncation the caller cannot see is a silent
-/// substitution (ARCH §18.3). The receiver's body limit answers an oversized
-/// exchange at the extractor, so nothing downstream of a quiet truncation
-/// would ever have said otherwise.
-///
-/// # Why repeating this terminates (the sync loop's whole safety argument)
-///
-/// Per call — one exchange carries both directions — every non-empty
-/// selection delivers at least one op at least one side did not hold, or the
-/// call is empty and the sides fold equal.
-///
-/// **`seq > mark` keeps the original property**: a mark of `n` means the run
-/// is contiguous THROUGH `n`, so `n + 1` is not held; the selection orders by
-/// `(actor, seq)`, so the first such op is exactly one the peer lacks.
-///
-/// **A mismatching window travels as one atomic per-actor unit**, and that is
-/// the rest of the argument. Both folds run over AUTHENTICATED ops — the
-/// peer's head by [`DigestFold`], ours here by the same [`authentic`] filter —
-/// because holdings the two folds count differently can never agree: a forged
-/// line in the window once read as a permanent fork and resent the whole unit
-/// every call. A fold mismatch at the same `(from, mark)` then means the
-/// authenticated sets differ in the window, so the two directions' units cannot
-/// both be subsets of the other side's holdings — the all-duplicates
-/// direction is paid for by the reverse direction's progress in the same
-/// call. Atomicity is what makes that unconditional under a budget: a split
-/// window could ship the same duplicate prefix forever with the difference
-/// past the cut, so a unit that does not fit is deferred whole (`more`)
-/// unless it is alone in the chunk — then it goes whole, exactly as a single
-/// oversized op does below, and the receiver's body limit refuses it by name
-/// rather than the sender quietly stopping. Holdings only grow (ingest only
-/// adds) and are finite, so the caller's loop
-/// (`sovereign-mesh/src/ring_sync.rs::exchange`) stops.
-///
-/// # The budget is in WIRE bytes, and one op is never split
-///
-/// Cost is `serde_json` length plus the array's separating comma — the same
-/// serialisation the receiver's limit compares against, because any other
-/// number would be a second implementation of "how big is this" (ARCH §10.6).
-/// A window unit's cost is the sum over its ops.
-///
-/// An op that alone exceeds the budget is still sent. A chunk of none would
-/// be the spin this exists to prevent, and the honest failure for an op too
-/// large for any exchange is the receiver's refusal — not a sender that
-/// quietly stops.
+/// Ops `theirs` lacks, by `(actor, seq)`, up to `budget_bytes` of wire bytes; `more` says it was cut (ARCH §18.3).
+/// Windows go whole; repeating ends.
 pub fn ops_missing_from_within(
     ops: &[Op<SignedOp>],
     namespace: &str,
@@ -287,15 +134,11 @@ pub fn ops_missing_from_within(
     let cost_of = |op: &Op<SignedOp>, budget_bytes: usize| match serde_json::to_vec(op) {
         // `+ 1` for the comma the enclosing array puts between elements.
         Ok(bytes) => bytes.len() + 1,
-        // Unreachable for an op that came off a wire or out of a journal, but
-        // a price that cannot be computed must not read as free: charge the
-        // whole budget so such an op is only ever sent alone, and let the
-        // receiver — not a silent drop — judge it.
+        // Unreachable for real ops, but an unpriceable op must not read as free: charge the whole budget so it goes
+        // alone, and the receiver judges it.
         Err(_) => budget_bytes,
     };
-    // (svrngs, lean-4: the two walks below were written twice upstream.)
-    // Each op onto `out` while it fits the budget — one always fits an empty
-    // `out` — and `false` at the first that does not.
+    // Each op onto `out` while it fits the budget (one always fits an empty `out`); `false` at the first that does not.
     let fill = |ops: Vec<&Op<SignedOp>>, out: &mut Vec<Op<SignedOp>>, spent: &mut usize| {
         for op in ops {
             let cost = cost_of(op, budget_bytes);
@@ -313,11 +156,8 @@ pub fn ops_missing_from_within(
 
     let trusted = authentic(ops, namespace, verifier);
 
-    // Actors in order, and ops within an actor by `(seq, id)` so the wire
-    // payload is deterministic — two nodes with the same holdings produce
-    // byte-identical bodies, which makes a diff of two captures mean
-    // something (and orders a fork's two branches the same on every node).
-    // By the DERIVED id (svrngs, U2), never the one a line carries.
+    // Actors in order, ops by `(seq, id)` with the derived id (U2), so equal holdings give byte-identical bodies and
+    // forks order alike everywhere.
     let mut by_actor: BTreeMap<&str, Vec<(OpId, &Op<SignedOp>)>> = BTreeMap::new();
     for op in ops {
         by_actor
@@ -351,9 +191,8 @@ pub fn ops_missing_from_within(
         };
         let window = held_at(&|seq| seq >= view.from && seq <= view.mark);
         let over = held_at(&|seq| seq > view.mark);
-        // Folded over what is AUTHENTIC in the window, exactly as the peer's
-        // head was ([`authentic`]); the unit below still carries everything
-        // held — author-blind, store it and gossip it.
+        // Folded over the window's authentic ops, as the peer's head was ([`authentic`]); the unit still carries
+        // everything held, author-blind.
         let mismatch = View::of(
             actor,
             view.from,
@@ -368,9 +207,8 @@ pub fn ops_missing_from_within(
             }
             continue;
         }
-        // The mismatching window is ONE per-actor unit (the termination
-        // argument above): what is in the claimed run first, then what is
-        // above the mark — all of it in this call, or none of it.
+        // The mismatching window is one per-actor unit (the termination argument): the claimed run, then above the
+        // mark, all in this call or none.
         let unit: Vec<&Op<SignedOp>> = window.into_iter().chain(over).collect();
         tracing::debug!(
             actor = %crate::actor_prefix(actor),

@@ -1,7 +1,5 @@
-//! A first group and its first lend survive the normal home-page update.
-//! Each journey runs in both engines (harness.rs `in_both_engines!`): a
-//! computer's home page is Chromium's or, on a Mac, Safari's, so WebKit's
-//! is opened as Desktop Safari (web/tests/page.mjs `launch`'s `device`).
+//! A first group and its first lend survive the normal home-page update, in both engines; WebKit opens as Desktop
+//! Safari (page.mjs `launch`).
 use super::{as_main, host, repo, sha256, site, tarball, ORIGIN_FILE, RELEASE_FILE};
 use crate::harness::Engine;
 use std::path::PathBuf;
@@ -20,24 +18,16 @@ async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
 }
 
 in_chromium!(
-    /// **A svrngs started by hand, which nothing starts again, becomes the
-    /// one its home page's Update puts in its place** (svrngs-node update.rs
-    /// `replaced`, cli.rs `again`): Sam's svrngs on this build, started by
-    /// `svrngs restart` with no login entry (cli.rs `BY_HAND`), takes the
-    /// signed release from the home page's Update; the same process, by
-    /// exec, holds the data dir again, and the group, its files and Bo's bookmark to Sam's lend work after, as in
-    /// the journey (web/tests/upgrade-journey.mjs `by-hand`). Planted,
-    /// watched failing: `again` returning without its exec, which left no
-    /// svrngs running.
+    /// A svrngs started by hand becomes the one its home page's Update puts in place, by exec (update.rs `replaced`,
+    /// cli.rs `again`).
     a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place
 );
 async fn a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place(engine: Engine) {
     journey(std::env::current_exe().unwrap(), "by-hand", engine).await;
 }
 
-/// `mode`: `fresh` is first use alone; `update` and `by-hand` then take
-/// the home page's Update, Sam's svrngs started by a supervisor that
-/// starts it again on exit 75, or by `svrngs restart`, which nothing does.
+/// `mode`: `fresh` is first use alone; `update` and `by-hand` take the home page's Update, under a supervisor (exit 75)
+/// or by `svrngs restart`.
 async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
     let update = mode != "fresh";
@@ -108,14 +98,8 @@ async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
 }
 
 in_both_engines!(
-    /// **A friend joins by the group's line, and both their home pages show
-    /// the group and its lend with no reload by hand** (web/tests/
-    /// upgrade-joined.mjs): the one the line opens, and the one left open from
-    /// before, after svrngs is stopped, put in place again, the link joined
-    /// and svrngs started, as install.sh does, and the person's window comes
-    /// back in front of the Terminal they pasted it in. Red before
-    /// ui/view.js `onBack`: the page left open said "You're in no group yet"
-    /// until a reload, as it read again only on `visibilitychange`.
+    /// A friend joins by the line; the new home page and the one left open show the group with no reload
+    /// (upgrade-joined.mjs; red before view.js `onBack`).
     a_friend_joins_by_the_line_and_the_page_left_open_shows_it
 );
 async fn a_friend_joins_by_the_line_and_the_page_left_open_shows_it(engine: Engine) {
@@ -124,9 +108,8 @@ async fn a_friend_joins_by_the_line_and_the_page_left_open_shows_it(engine: Engi
 }
 
 in_both_engines!(
-    /// The same line taken from the last release: the page it opens shows the
-    /// group and its lend. The page left open runs the last release's script,
-    /// which no build after it changes, so it is recorded, not asserted.
+    /// The same line taken from the last release; its left-open page runs that release's fixed script, so it is
+    /// recorded, not asserted.
     a_friend_on_the_last_release_joins_by_the_line_with_no_reload
 );
 async fn a_friend_on_the_last_release_joins_by_the_line_with_no_reload(engine: Engine) {
@@ -134,9 +117,8 @@ async fn a_friend_on_the_last_release_joins_by_the_line_with_no_reload(engine: E
 }
 
 in_both_engines!(
-    /// **A friend who joined on the last release, from their home page, sees
-    /// the group there once their svrngs restarts on this build**, the page
-    /// left open across the restart, with no reload by hand.
+    /// A friend who joined on the last release sees the group on their open home page once their svrngs restarts on
+    /// this build, with no reload.
     a_friend_who_joined_on_the_last_release_sees_it_after_the_update
 );
 async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update(engine: Engine) {
@@ -144,15 +126,8 @@ async fn a_friend_who_joined_on_the_last_release_sees_it_after_the_update(engine
 }
 
 in_both_engines!(
-    /// **A home page left open across this build's `svrngs update` shows the
-    /// group again by itself** (INTERFACE §9 item 1, the browser half): Bo, on
-    /// this build, joins from the page, which shows the group; Bo takes `svrngs
-    /// update` in a Terminal from the page the world serves (upgrade/main.rs
-    /// `site`, signed by the tests' key), which puts the release in place and
-    /// execs its `svrngs restart`, stopping the svrngs running and starting
-    /// the new one apart from the terminal; the page left open, its window
-    /// back in front, lists the group and Sam's menu with no reload by hand,
-    /// and `release` keeps the page's tarball's hash.
+    /// A home page left open across this build's `svrngs update` lists the group again by itself (INTERFACE §9 item 1);
+    /// `release` keeps the tarball's hash.
     a_home_page_left_open_comes_back_after_svrngs_update
 );
 async fn a_home_page_left_open_comes_back_after_svrngs_update(engine: Engine) {
@@ -172,10 +147,8 @@ fn previous() -> PathBuf {
     PathBuf::from(std::env::var_os("SVRNGS_TEST_PREVIOUS").expect("run upgrade/gate.sh"))
 }
 
-/// Sam on this build makes a group and lends; Bo, on `bo`, joins by
-/// `order`, ending on this build; each page in `pages` shows both, in
-/// `engine`. The world, whose page serves this build's release where
-/// `order` updates.
+/// Sam on this build makes a group and lends; Bo, on `bo`, joins by `order`, ending on this build; each page in `pages`
+/// shows both, in `engine`.
 async fn joined(
     order: &str,
     bo: &std::path::Path,

@@ -1,11 +1,5 @@
-//! One svrngs per data dir (`cli::claim`). A binary of its own: the claim
-//! is a `flock` on the lock file's open file, and a child that any other
-//! thread of the process spawns is given a copy of it, kept until its exec
-//! closes it (std opens every file close-on-exec). So a claim let go while
-//! a sibling test spawns is still held, by that child: beside new.rs's
-//! help, which spawns `svrngs guide`, "free again" was Busy in 9 runs of
-//! 40; traced, each refusal came while that child still ran the test's own
-//! image, and the claim was free again just before the spawn returned.
+//! One svrngs per data dir (`cli::claim`), in its own binary: a child spawned by another test thread inherits the
+//! `flock` until exec, holding the claim.
 
 use svrngs::cli::{self, Refusal, Refused};
 

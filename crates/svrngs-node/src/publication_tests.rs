@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use super::*;
 
-/// A computer whose data dir has no `join-resolver` file publishes to
-/// svrngs's own, as a page needs no host of ours set (DESIGN §3, the
-/// short-invitation publication); one that names another uses it as
-/// named; and a file that is there but cannot be read is said, never
-/// passed over for ours.
+/// With no `join-resolver` file a computer publishes to svrngs's own (DESIGN §3); one named is used; an unreadable file
+/// is said, never passed over.
 #[test]
 fn a_computer_naming_no_resolver_publishes_to_svrngs_s_own() {
     let dir = tempfile::tempdir().unwrap();

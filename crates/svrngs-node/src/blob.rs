@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Bytes an app places in a group, by hash, with a lifetime (onair-blob;
-//! svrn-docs `rings/current/ON_AIR.md` §4.1): `PUT /v1/blob?group=&keep=`
-//! and `GET /v1/blob/<hash>?group=` on the record API. The moving is the
-//! folders' (folder.rs): the same store, the same provider and its one
-//! rule, [`Folders::serves`], taught what an app placed, and the same
-//! verified fetch, [`Folders::hold`]. What is new is that the app names the
-//! hash, not a synced directory, and that the hash lapses `keep` seconds
-//! after it was put, on every computer holding it: a member asked for it
-//! first asks the group's other computers ([`ASKED`]) who holds it and for
-//! how long yet, fetches it from those, and holds it no longer than they
-//! do. What an app placed is kept in this process's memory alone: not the
-//! record, not a folder, and nothing of it past a restart, at which the
-//! store's sweep drops its bytes.
+//! Bytes an app places in a group by hash, lapsing `keep` seconds after the put on every holder (ON_AIR §4.1); kept in
+//! memory only, gone at restart.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -29,9 +18,8 @@ use crate::node::{Host, ANSWER_WITHIN};
 use crate::register::Member;
 use crate::ring_routes::err;
 
-/// Where a member asks another whether it holds a hash an app placed in a
-/// group, and for how long yet: on the members' protocol, answered to a
-/// dialer standing in the group alone.
+/// Where a member asks another whether it holds an app's hash in a group and for how long yet; answered only to a
+/// dialer standing in the group.
 pub(crate) const ASKED: &str = "/internal/ring/blob/{hash}";
 
 /// Each hash an app placed in a group, and when it lapses there. Kept
@@ -107,9 +95,8 @@ impl Folders {
         }
     }
 
-    /// Each other computer standing in `group` asked at once, for at most
-    /// [`ANSWER_WITHIN`], what it holds of `hash`: its key, and its answer
-    /// or why there is none.
+    /// Asks each other computer standing in `group` at once, within [`ANSWER_WITHIN`], what it holds of `hash`: its
+    /// key, and its answer or why there is none.
     async fn ask_group(&self, hash: Hash, group: &str, people: &People) -> Replies {
         let relay = |a: &str| people.get(a)?.relay.as_ref();
         let path = format!("{}?group={group}", ASKED.replace("{hash}", &hash.to_hex()));
@@ -201,10 +188,8 @@ pub(super) async fn put(
     Ok(Json(json!({ "hash": hash })).into_response())
 }
 
-/// `GET /v1/blob/<hash>?group=<id>`: the bytes, from this computer's
-/// store, else fetched, verified, from a computer of the group holding
-/// them, and held here until they lapse there; the holder named in
-/// `x-svrngs-holder`. Refused as [`refused`] says.
+/// `GET /v1/blob/<hash>?group=<id>`: bytes from the store, else fetched verified from a holder, held until they lapse
+/// there; `x-svrngs-holder` names it.
 #[expect(
     clippy::disallowed_methods,
     reason = "a get's lapse is read from the clock at the route, its adapter"

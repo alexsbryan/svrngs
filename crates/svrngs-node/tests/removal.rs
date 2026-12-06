@@ -1,8 +1,5 @@
-//! Removal through the node, as the command asks it (U7; DESIGN §6
-//! "Removal has one decider"): `POST /v1/removals` and `/v1/handovers` on
-//! the record API, three nodes in one process on one wire
-//! (common/on_wire.rs; docs/CHECKS.md, harness 3), no endpoint and no
-//! socket, each API asked of its routes as the command asks it.
+//! Removal through the node (U7; DESIGN §6 Removal has one decider): `/v1/removals` and `/v1/handovers` on the record
+//! API, three nodes on one wire.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -114,13 +111,8 @@ async fn knit(nodes: &[Node; 3], ns: &str, seed: &Roster, admitted: [(&str, u8);
     }
 }
 
-/// **Only the person who decides makes a removal count, and the removed
-/// computer is told** (U7 (e)). Ana asks to remove Bo: written, Bo stands,
-/// the answer names Sam as who decides. Sam asks the same: Bo is out, and
-/// Bo's own computer, told the cut, holds Bo out too; then Bo's
-/// removal of Ana is refused there, as Bo is not in the group. Red with the
-/// fold's keeper check out (membership.rs, `let keeps = true`): Ana's ask
-/// is the cut.
+/// **Only the person who decides makes a removal count, and the removed computer is told** (U7 (e)): others' asks are
+/// written but stand; Sam's cuts.
 #[tokio::test]
 async fn the_keeper_removes_and_the_removed_computer_is_told() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -139,9 +131,8 @@ async fn the_keeper_removes_and_the_removed_computer_is_told() {
         }
     );
     assert!(stands(&ana, 3), "Ana's ask cuts nobody");
-    // The ask as /v1/groups lists it (svrngs-runtime register.rs `Removing`):
-    // who asked and of whom, each by first key, which a page tells two of
-    // one name apart by (web/tests/pages/home-acts.test.mjs).
+    // The ask as /v1/groups lists it (register.rs `Removing`): who asked and of whom, by first key, which tells two of
+    // one name apart (home-acts.test.mjs).
     let removals = ana.rail().register(NS).unwrap().removals;
     let named: Vec<_> = (removals.iter())
         .map(|r| (r.by_key.as_str(), r.of_key.as_str()))
@@ -193,9 +184,8 @@ async fn the_keeper_removes_and_the_removed_computer_is_told() {
     assert!(stands(&sam, 2), "Ana stands");
 }
 
-/// **Only the person who decides hands deciding on** (U7 (e)). Ana's
-/// hand-on is refused, naming Sam; Sam's to Ana is offered, Ana accepts it,
-/// and then Ana's removal of Sam is the cut. A person not in the group is said so.
+/// **Only the person who decides hands deciding on** (U7 (e)): Ana's hand-on is refused naming Sam; Sam's to Ana,
+/// accepted, lets Ana remove Sam.
 #[tokio::test]
 async fn only_the_keeper_hands_on() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -246,14 +236,8 @@ async fn holds_cut(node: &Node, seed: u8, within: Duration) -> bool {
     .is_ok()
 }
 
-/// **A removal goes now, not at the next round** (U7 (e); u7-removal (f)'s
-/// run, demo/runs/u7/2026-10-11/README.md, take 1: Ana's lend refused Bo
-/// 43.3 s after Sam's command, at Ana's next round). Ana's ask reaches Sam,
-/// Sam's cut reaches Ana, and Sam's hand-on to Ana reaches her, each within
-/// 5 s, with every round 60 s apart and none asked for. Red with the
-/// removal route waking no round (removal.rs at 7412588). On a held clock
-/// (tokio's, paused: it moves only when every task waits), 5 s is an order,
-/// each before any timed round, whatever the host's load.
+/// **A removal goes now, not at the next round** (U7 (e); demo/runs/u7/2026-10-11): ask, cut and hand-on each arrive
+/// within 5 s on a held clock.
 #[tokio::test(start_paused = true)]
 async fn a_removal_reaches_every_computer_without_waiting_for_a_round() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -313,9 +297,8 @@ fn seed_path(node: &Node) -> PathBuf {
     node.rail().group_dir(NS).unwrap().join("roster.json")
 }
 
-/// The plant for #123: armed with a thread and a seed, a layer that makes
-/// the seed unreadable as the core gives that thread its hand-on verdict,
-/// so the commit reads the register and the read after it cannot.
+/// The plant for #123: a layer making the seed unreadable as the core gives the armed thread its hand-on verdict, so
+/// the read after the commit fails.
 static ARMED: Mutex<Option<(ThreadId, PathBuf)>> = Mutex::new(None);
 
 struct Unreadable;
@@ -347,11 +330,8 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Unreadable {
     }
 }
 
-/// The plant is the process's one subscriber, set before any node starts.
-/// Set per test with `set_default`, it missed the verdict in 5 of 60 runs
-/// under load, only beside the file's other tests: a line another thread
-/// met first as it was set was cached as never wanted (tracing-core
-/// 0.1.36 callsite.rs `register`, `DISPATCHERS.rebuilder()`).
+/// The plant is the process's one global subscriber: per test with `set_default` it missed the verdict under load
+/// (tracing-core 0.1.36 callsite cache).
 fn plant() {
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
@@ -360,11 +340,8 @@ fn plant() {
     });
 }
 
-/// **A register that cannot be read is said as itself** (REVIEW_FINDINGS
-/// #123). Ana's hand-on is refused, and her computer cannot read the
-/// register to name who decides: she is told so, not told the words of a
-/// group nobody decides. The seed is made unreadable between the core's
-/// refusal and the read that names who decides (the plant, [`Unreadable`]).
+/// **A register that cannot be read is said as itself** (#123): Ana's refused hand-on says the register is unreadable,
+/// not that nobody decides.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unreadable_register_is_said_on_a_hand_on() {
@@ -386,11 +363,8 @@ async fn an_unreadable_register_is_said_on_a_hand_on() {
     assert_eq!(after, (409, Outcome::NotDeciderUnread));
 }
 
-/// #211, a leave that outruns its leaver's last act (the survey,
-/// demo/runs/leave/2026-10-21/SURVEY.md, whose `leave_race_node.rs` this
-/// is): three computers with background sync stopped, so the test controls
-/// which writes have travelled before a cut. Leave and removal each drive
-/// the writer's real round after their HTTP response.
+/// #211, a leave that outruns its leaver's last act (demo/runs/leave/2026-10-21/SURVEY.md): background sync stopped, so
+/// the test controls what travels.
 mod leave_race {
     use super::*;
     use svrngs_core::tests_support::{applied, record, Batch};
@@ -462,9 +436,8 @@ mod leave_race {
         outcome
     }
 
-    /// Whether `node`'s copy holds `seed`'s key cut, polled inside the hang
-    /// guard (common/timing.rs): the cut was already sent, by the wake its
-    /// write made, and load only makes it later.
+    /// Whether `node`'s copy holds `seed`'s key cut, polled inside the hang guard: the cut was already sent by its
+    /// write's wake; load only delays it.
     async fn holds_cut(node: &Node, seed: u8) -> bool {
         let cut = || {
             node.rail()
@@ -519,15 +492,8 @@ mod leave_race {
         entries
     }
 
-    /// **A leave reaches every copy with the acts it covers** (#211). Kim's
-    /// first entry reaches everyone by a round; her last is written with no
-    /// round, and she leaves. Only her leave's telling can carry that entry:
-    /// after it her round tells only the leave, nobody dials a key cut
-    /// (ring_sync.rs, `standing.names`), and the sync route takes none of a
-    /// cut asker's acts (ring_routes.rs `told_cut`). Red at 153ce69d, the
-    /// leave told as its `Remove` alone (removal.rs `tell`): Ana's and Bo's
-    /// copies applied `[]` for good. Planted with the tell's acts the leave's
-    /// lines alone, or `told_with` keeping only the `Remove`s: red here.
+    /// **A leave reaches every copy with the acts it covers** (#211): only the leave's telling can carry Kim's last
+    /// unsynced entry (removal.rs `tell`).
     #[tokio::test]
     async fn a_leave_reaches_every_copy_with_the_acts_it_covers() {
         let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -549,13 +515,8 @@ mod leave_race {
         assert_eq!(bos, kims, "Bo's copy agrees with Kim's");
     }
 
-    /// **It heals when a copy that stands holds the act** (passes before
-    /// #211's fix and after). Bo's copy took Kim's last entry before her
-    /// leave; Ana's did not. After Ana's round with Bo (sync.rs:
-    /// author-blind), Ana's copy agrees with Kim's. Before #211's fix the
-    /// round was what healed it, Kim's entries counting nowhere on Ana's copy
-    /// until then; with it the leave reaches Ana with them, so the copy is
-    /// not read between.
+    /// **It heals when a standing copy holds the act** (passes before #211's fix and after): after Ana's round with Bo,
+    /// Ana's copy agrees with Kim's.
     #[tokio::test]
     async fn a_leave_heals_where_a_standing_copy_holds_its_last_act() {
         let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -572,11 +533,8 @@ mod leave_race {
         assert_eq!(says("Kim", &kim).await, ["kim-paid", "kim-last"]);
     }
 
-    /// **A keeper's removal carries what it names** (HEAD; passes). Ana keeps
-    /// Oak and holds Kim's entry `kim-seen`; Bo's copy does not; `kim-unseen`
-    /// reached nobody. Ana removes Kim: her round's exchange gives Bo the cut
-    /// and what it names together, and `kim-unseen`, above what the cut names,
-    /// counts nowhere on any copy, Kim's included. The copies agree.
+    /// **A keeper's removal carries what it names**: Bo gets the cut and what it names together; an entry above the cut
+    /// counts nowhere. Copies agree.
     #[tokio::test]
     async fn a_keepers_removal_reaches_every_copy_with_what_it_names() {
         let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -596,12 +554,8 @@ mod leave_race {
         }
     }
 
-    /// **The leaver's computer takes nothing more of the group** (#211;
-    /// LEAVING.md §3.4, "no round, no sync"). Bo writes an entry with no
-    /// round; Kim leaves. Her tell asks each computer's digest first, and
-    /// Bo's answer carries Bo's entry: Kim's copy must not hold it, while
-    /// Ana's and Bo's hold Kim's entry. Red with the tell keeping the first
-    /// answer's acts (removal.rs `told`, `ingest_all` of the answer).
+    /// **The leaver's computer takes nothing more of the group** (#211; LEAVING.md §3.4): Kim's copy must not keep acts
+    /// from her tell's answers.
     #[tokio::test]
     async fn a_leave_takes_nothing_more_of_the_group() {
         let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
@@ -623,16 +577,8 @@ mod leave_race {
         assert_eq!(says("Bo", &bo).await, ["kim-last", "bo-unsent"]);
     }
 
-    /// **A person's other computer is told the leave of the key that signed
-    /// it** (#179, #211). Kim stands on two computers (keys 2 and 4, one seed
-    /// row); the first cannot reach the second, so the second, off as far as
-    /// the first can tell, hears the leave when it asks Ana to sync
-    /// (ring_routes.rs `told_cut`). `Leave` writes the second's `Remove`
-    /// before the signing key's own (svrngs-core register.rs `Leave`), so the
-    /// second must be told through the signer's highest `Remove`: its copy
-    /// holds both keys cut. Red with the selection naming the signer's first
-    /// `Remove` (ring_routes.rs `told_with`, `.min()` for `.max()`): key 2
-    /// stands on the second computer's copy.
+    /// **A person's other computer is told the leave of its signing key** (#179, #211): told through the signer's
+    /// highest `Remove`, both keys cut.
     #[tokio::test]
     async fn a_persons_other_computer_is_told_the_signing_keys_leave() {
         let dirs = [(); 4].map(|_| tempfile::tempdir().unwrap());
@@ -671,9 +617,8 @@ mod leave_race {
                 .removed
                 .contains_key(&actor_of(&signing(seed)))
         };
-        // Read once a round of each other computer has ended past the
-        // leave, a known event after any send of it to the second, so no
-        // wait judges it: the second holds the cut only by its own ask.
+        // Read once each other computer's round has ended past the leave, so no wait judges it: the second holds the
+        // cut only by its own ask.
         let mut rounds = Vec::new();
         for n in [kim, ana, &nodes[2]] {
             let round = tokio::time::timeout(super::timing::HANG_GUARD, n.round());
@@ -708,12 +653,8 @@ async fn state_as_bo(to: &Node) -> u16 {
         .as_u16()
 }
 
-/// **A removed computer is refused an app's database** (svrn-docs
-/// `rings/current/APP_STATE.md` §7, invariant 6): Bo's computer, standing,
-/// passes the state route's gate at Sam's (404 there, as Sam keeps no such
-/// database); once Sam cuts Bo, it is refused, 403, as the record's sync
-/// refuses it, and nothing of what it sends is taken. Plant: the route's
-/// standing check skipped (Bo's call answered 404 after the cut).
+/// **A removed computer is refused an app's database** (APP_STATE.md §7, invariant 6): once cut, Bo is refused 403 and
+/// nothing it sends is taken.
 #[tokio::test]
 async fn a_removed_computer_is_refused_an_app_s_database() {
     let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());

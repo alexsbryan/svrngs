@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai mesh-reach/src/alpn.rs@e1a43bcd2
-//! The protocols a node's endpoint speaks. Upstream named five here, one per
-//! class of traffic (`RPC_ALPN`, `CLIENT_ALPN`, `GUEST_ALPN`, `OFFER_ALPN`
-//! beside this one); svrngs carries two, the enum this file promised when a
-//! second protocol came (docs/PLAN.md §4, U2's inventory, the acceptor
-//! row): the members' protocol, and the one a key standing in no group may
-//! speak, to redeem a link. It lives in svrngs-core since u4-2, so a page
-//! dialling from a browser spells each name as the node does (PLAN §4,
-//! U4's inventory, the `kernel-types/src/alpn.rs` row).
+//! The protocols a node's endpoint speaks: the members' and a link redeemer's (docs/PLAN.md §4); in svrngs-core so a
+//! browser page names them alike.
 
 /// A protocol the node speaks, by the ALPN its connection negotiated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,11 +20,8 @@ pub enum Alpn {
     /// A lent port's own bytes, raw (give-udp): UDP datagrams, served to
     /// a dialer standing in a group held there.
     Port,
-    /// A page's WebRTC offer, answered on the group's existing dial
-    /// (webrtc-node; RELAY_COMMONS design 4): the one route that answers
-    /// with this computer's SDP answer, served to a dialer holding a pass
-    /// for a lend this computer lends, as the door's own routes are
-    /// (webrtc-page).
+    /// A page's WebRTC offer on the group's dial (RELAY_COMMONS design 4): answered with this computer's SDP, for a
+    /// dialer with a pass for a lend it lends.
     WebRtc,
 }
 
