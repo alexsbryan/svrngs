@@ -8,12 +8,16 @@
 // `svrngs restart`, which asks the login service to restart svrngs
 // (cli.rs `restart`). launchctl and systemctl are stubs on Sam's PATH that
 // are that service for svrngs's own entry and pass anything else on.
+// In `restarted` mode the menu Sam lent on the last release is stopped
+// before the home page's Update and started again after it, before any
+// request: Bo's bookmark must still open it (door/bound.rs `judged`).
 import assert from 'node:assert/strict';
 import { execFile as exec, spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import http from 'node:http';
+import { once } from 'node:events';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { svrngs } from '../../apps/client/svrngs.mjs';
@@ -185,19 +189,44 @@ async function fileOn(folder, name, text) {
   );
 }
 
+// The menu Sam lends: a program of its own, apart from this script, so it
+// can be stopped and started again as a person's program is (`restarted`).
+// Each request Bo makes for its page is a line on its stdout, counted here
+// as `menuReads`: what the actual app receives, independently of what the
+// home page claims.
+const MENU = `
+const port = Number(process.argv.at(-1));
+require('node:http')
+  .createServer((req, res) => {
+    if (req.url === '/' && req.headers['x-svrngs-person'] === 'Bo') console.log('read');
+    res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ menu: 'Pizza menu', person: req.headers['x-svrngs-person'], key: req.headers['x-svrngs-key'] }));
+  })
+  .on('error', (e) => { console.log(e.code); process.exit(1); })
+  .listen(port, '127.0.0.1', () => console.log('listening'));
+`;
 let menuReads = 0;
-const app = http.createServer((req, res) => {
-  // What the actual app receives, independently of what the home page claims.
-  if (req.url === '/' && req.headers['x-svrngs-person'] === 'Bo') menuReads++;
-  res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
-  res.end(
-    JSON.stringify({
-      menu: 'Pizza menu',
-      person: req.headers['x-svrngs-person'],
-      key: req.headers['x-svrngs-key'],
-    }),
-  );
-});
+const menuApp = { port: 0, child: null };
+// The menu started on `port`, once it listens there; null where it can't.
+async function startMenu(port) {
+  const child = spawn(process.execPath, ['-e', MENU, String(port)], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const said = await new Promise((resolve) => {
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      if (line === 'read') menuReads++;
+      else resolve(line);
+    });
+    child.once('exit', () => resolve('exited'));
+  });
+  return said === 'listening' ? child : null;
+}
+async function stopMenu() {
+  const child = menuApp.child;
+  menuApp.child = null;
+  child.kill();
+  if (child.exitCode === null && child.signalCode === null) await once(child, 'exit');
+}
 const get = join(world, 'site', 'get');
 const waiting = join(world, 'signed-release');
 await rename(get, waiting);
@@ -233,17 +262,10 @@ const { context, close } = await launch(engine, {
 });
 try {
   // Use a port inside the range scanned by “Already running here”.
-  for (let port = 38000; ; port++) {
-    try {
-      await new Promise((resolve, reject) => {
-        app.once('error', reject);
-        app.listen(port, '127.0.0.1', resolve);
-      });
-      app.removeAllListeners('error');
-      break;
-    } catch (err) {
-      if (err.code !== 'EADDRINUSE' || port >= 38100) throw err;
-    }
+  for (let port = 38000; !menuApp.child; port++) {
+    if (port > 38100) throw new Error('no port of 38000-38100 is free for the menu');
+    menuApp.child = await startMenu(port);
+    menuApp.port = port;
   }
   const sam = computer('sam', mode === 'by-hand', mode === 'cli');
   const bo = computer('bo');
@@ -306,7 +328,7 @@ try {
     })
     .click();
   const row = host.locator('#running details').filter({
-    has: host.locator('summary', { hasText: new RegExp(`localhost:${app.address().port}$`) }),
+    has: host.locator('summary', { hasText: new RegExp(`localhost:${menuApp.port}$`) }),
   });
   await row.locator('summary').click();
   await row.getByLabel('Its name:').fill('menu');
@@ -347,8 +369,7 @@ try {
       // Gone already: what a failed exec leaves.
     }
   }
-  app.closeAllConnections();
-  app.close();
+  menuApp.child?.kill();
   await close();
 }
 
@@ -429,6 +450,10 @@ async function onTheHomePage({ sam, host, menu, pizza, first, installed }) {
     'Retry: the signed candidate loads in the same tab and the group and app still work.',
   );
   await rename(realArchive, join(get, archive));
+  // `restarted`: the lent program stops across the update and starts again
+  // after it, before any request reaches it, so what svrngs knows of it is
+  // only the last release's approval.
+  if (mode === 'restarted') await stopMenu();
   const reply = host.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/update',
     limit,
@@ -446,6 +471,10 @@ async function onTheHomePage({ sam, host, menu, pizza, first, installed }) {
     throw error;
   }
   await host.getByRole('heading', { name: /^(?:group )?Pizza night(?: \(|$)/i }).waitFor();
+  if (mode === 'restarted') {
+    menuApp.child = await startMenu(menuApp.port);
+    assert.ok(menuApp.child, `the menu starts again on ${menuApp.port}`);
+  }
   assert.equal(host.url(), home, 'the original browser tab returns to its home');
   // By hand, nothing restarts svrngs: the same process holds the data dir.
   if (mode === 'by-hand')
