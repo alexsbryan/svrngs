@@ -1509,7 +1509,6 @@ fn every_dial_of_a_share_s_port_goes_through_its_check() {
         ("apps/svrngs-keeper/src/host.rs", "the local readiness probe waits at the edge"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot is named for when it was taken"),
         ("apps/svrngs-keeper/src/runtime.rs", "a snapshot times its pause"),
-        ("apps/svrngs-keeper/src/runtime.rs", "the runtime is podman's adapter: it waits on the clock"),
         ("crates/svrngs-node/src/api.rs", "draws the record's token"),
         ("crates/svrngs-node/src/api.rs", "a challenge or a nonce drawn"),
         ("crates/svrngs-node/src/blob.rs", "a get's lapse is read from the clock at the route, its adapter"),
