@@ -53,6 +53,143 @@ without duplicating membership, sign out and in, and open svrngs from
 Start. Check that a tampered download and an expired invitation are
 refused. Record the run under `demo/runs/`.
 
+## V1.19.0, 6 December 2026
+
+V1.19.0 lets you keep an app for your group from your home page with
+nothing else to install, puts what you lend first on This computer, and
+keeps a lend open when its program starts again.
+
+**This computer starts with what you lend.** Lin opens **This computer**
+on her home page. First comes **What you lend**, with **Lend an app**
+beside the heading: it finds what's running on her computer, and she
+lends one by ticking House and pressing **Lend it to House**, then **Yes,
+lend it**. Each lend is one line: menu, a **Group** badge for
+House and one for Trip, and how many use it now. A lend her friends can't
+open says **Closed** or **Not running**, and one that waits on her says
+**Needs you**. **Change** opens the lend's own page, with "This computer"
+and its name across the top: who can open it, lending it by a link, its
+settings, and **Stop lending**. Below her lends are **What you can use**,
+each of her groups and how many apps it has; **On your network**, what
+she has opened to her WiFi or on this computer, each with its address and
+**Stop**, then direct connections for phones and **Check the connection**;
+and **Security**, folded, with the apps that use her access, her devices
+and new versions to review. The form for making a group says "Group name
+(can’t be changed later)". With no group yet, **All your groups** starts
+with joining from a link. Thanks to tkreek, whose report shaped this page.
+
+![Lin's home page, This computer: What you lend, with Lend an app beside the heading and one line for each lend: menu, with a Group badge for House and one for Trip and how many use it, and notes, marked Not running, each with Change. Beside it, What you can use lists House and Trip, then On your network, and Security, folded. Then menu's own page, with This computer and menu across the top: who can open it, Lend by link, More settings and Stop lending.](docs/pictures/home/this-computer.gif)
+
+**Keep an app for the group with nothing else to install.** Give is part
+of svrngs now. Cy wants an app on Elm's Give shelf, such as Minecraft, to
+run on her computer. Under **What you lend** she ticks **Lend from this
+computer**: "Your groups can keep their apps running on this computer.
+Each app asks you before it starts." When someone in Elm puts an app on
+Give's shelf, **New versions to review**, under **Security**, lists Give,
+and she presses **Open the new version** to say yes to the apps on its
+shelf. A new app, or a new version of one,
+asks again. On Give's page she presses **Start it for the group** on the
+app's row, which then says "kept by your computer"; on Bo's computer it
+says "kept by Cy’s computer". svrngs keeps the app in rootless Podman, on
+Linux and on a Mac. **Move it to…** stops the app before it copies it, so
+the copy holds its last save. After a restart or a power cut, the app
+comes back on the same port, so the group's lend of it still opens. If
+Podman runs as root, svrngs keeps nothing and says how to run Podman as
+you. To put your own app on Give's shelf, run `svrngs card <folder>
+--group <group>`. See [Keep a game for the group, with
+Give](docs/guide/games.md#keep-a-game-for-the-group-with-give).
+
+![Cy's home page: under What you lend she ticks Lend from this computer, and the line under it says each app asks her before it starts. Bo has put an app on Give's shelf in Elm, so under Security, New versions to review lists Give, with Open the new version. On Give's page Cy presses Start it for the group on the row of Start log, a small app that keeps a line for each time it starts, and the row says kept by your computer. Then Bo's Give page in Elm, the same row saying kept by Cy’s computer, and Bo opening the app's page through his own svrngs.](docs/pictures/give/lend-from-here.gif)
+
+**A lend stays open when its program starts again.** Lin lends the house
+menu, a small program she runs from a terminal. When it starts again,
+after an update or after her computer restarts, svrngs sees the same
+program: the same file, under the same account, with the same command
+line. The lend stays open with nothing for her to press. If another
+program takes the port, even another script on the same runtime, svrngs
+closes the lend, and its line says **Closed**. Its page says "A program
+you haven’t chosen took its port, so svrngs closed it." and what answers
+now, with one button, **Share this program instead**. Bo, opening it
+meanwhile, reads "Lin’s menu is closed for now: a program Lin didn’t
+choose was on its port on Lin’s computer. Try again once Lin chooses what
+it shares." A UDP lend still closes when its program starts again, until
+you approve it. `--ask-after-restart` is gone from `svrngs share` and
+`svrngs approve`, since every lend follows its program.
+
+![Lin's home page, This computer: the menu's line, lent to House, once Bo has opened it. She starts the menu again, and the line stays open, with nothing to press. Then another script takes the menu's port: the line says Closed and Needs you, and the menu's page says "A program you haven’t chosen took its port, so svrngs closed it.", what answers now, and the button Share this program instead. Bo, opening the menu meanwhile, reads that it is closed for now, because a program Lin didn’t choose was on its port. Last, Lin presses Share this program instead, and Bo's same link opens what she shares now.](docs/pictures/lend/follows.gif)
+
+Update as you always do, with **Update and restart** on your home page or
+`svrngs update`; a package manager updates the package. Your phone's page
+updates itself. What you kept running with Keep it running is taken over
+where it runs, and the separate Keeper program is removed. A program that
+was running keeps running, though one from an image, or one kept since
+before V1.18.0, is started once as it moves over. One you stopped stays
+stopped, on a Mac too; one that had failed stays stopped until you start
+it; and one set to start only when you start it stays that way. A lend of
+a program from an image keeps its approval. If your computer kept
+apps with Give's own program, the update stops that program and takes
+over its apps, with their data and your yes to them; where Give's program
+started at login, Lend from this computer is switched on for you. Apps
+already on a group's Give shelf keep their place and your yes. Each lend
+you approved before follows its program from the moment svrngs starts
+after the update. A lend made before V1.13.1 that you never chose a
+program for opens again by itself: svrngs approves the program answering
+on its port. If a script of yours passes `--ask-after-restart` to `svrngs
+share` or `svrngs approve`, take it out. On Arch, the update turns
+`svrngs-give-bin` into an empty package with no question, which takes
+Give's program and service away; you can remove it after with `sudo pacman
+-R svrngs-give-bin`.
+
+If you started svrngs yourself rather than at login, update with `svrngs
+update` in a terminal. **Update and restart** on V1.18.0's home page stops
+such a svrngs without starting the new one; run `svrngs open` to bring it
+back. From this release on, **Update and restart** starts the new svrngs
+in its place.
+
+Also in this release:
+
+- A phone opening a lent app is no longer left on "Opening…": its page
+  finds its way to the app, or says "This could not be opened. Open it
+  again from your group's page."
+- If your home page's files fail to load, as Safari can when it stops
+  the page's worker, the page loads again once by itself, instead of
+  staying on "Reading your groups…".
+- A phone's group page keeps what it needs to open from its first load,
+  so it still opens when the group's site can't be reached.
+- On a Mac, approving a lend or carrying a connection to it no longer
+  fails with "this account's programs can't be read" while a program
+  such as `sudo`, `top` or `ps` runs. A lend whose program hands each
+  connection to a process it starts, as a forking server does, opens too.
+- A lend you open to your WiFi answers only at the address its line
+  shows, and tells anyone who typed another name for it what to type.
+- Pasting an invitation into your home page to see what it's for no
+  longer changes which relays your computer uses. Only joining does. Your
+  home page looks an invitation up only for its own join box.
+- **Stop lending** on a lend's page takes you back to This computer,
+  which says "You stopped lending menu." once.
+- A group an older svrngs made says so on its card in **All your
+  groups**: "… was made by an older svrngs, so nothing in it changes now.
+  To carry on, make it again and invite people by link."
+- `svrngs open` no longer waits forever on a login entry whose program is
+  gone: it writes the entry again and says so. Every wait on launchd or
+  systemd says what it waits for every 5 seconds, and stops with how to
+  see why.
+- Each computer keeps a short history of its lends in `events.jsonl`, in
+  svrngs's folder (`~/.svrngs` by default): each start of svrngs and its
+  release, each change to a lend and what made it, and each time a lend
+  opened or closed. svrngs's first line names its release: "Running svrngs
+  1.19.0 (…) for House." A friend's list of lends says why a closed one is
+  closed, and which release their svrngs runs.
+- A UDP lend with nothing on its port is listed as not running.
+- When a computer takes an app over or has it moved to it, it starts the
+  app from a copy it checked itself, held apart from the group's shared
+  folder. Stopping an app on a Mac removes its container from Podman's
+  machine.
+- A first pull request from outside asks its author to sign the
+  contributor agreement once, by replying with a sentence. See
+  [Licensing](CONTRIBUTING.md#licensing).
+- Each release is built only from a commit whose whole check passed on a
+  Mac and on Linux.
+
 ## V1.18.0, 4 December 2026
 
 V1.18.0 lets you set how much of your computer a program you keep for the
