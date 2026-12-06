@@ -26,6 +26,8 @@ command -v node >/dev/null ||
     said never-ran "node is not on PATH, and the pages and notes run in it: install the Node .nvmrc names"
 sh crates/svrngs/tests/scenes/last-release.sh "$tag" >/dev/null 2>"$out/last-release.log" ||
     said never-ran "$tag's svrngs did not build: $out/last-release.log says why"
+sh crates/svrngs/tests/canonical/page.sh "$tag" >/dev/null 2>"$out/page.log" ||
+    said never-ran "$tag's page did not build: $out/page.log says why"
 rm -f target/scenes/canonical-*/never-ran.txt target/scenes/canonical-*/could-not-judge.txt
 echo "canonical gate: this build and $tag, the transcript in $out/gate.log"
 CANONICAL_LAST_RELEASE=$tag cargo test -p svrngs --test scenes -- \

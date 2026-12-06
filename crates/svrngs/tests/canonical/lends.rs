@@ -4,9 +4,9 @@
 //! then the other way round; Ana lends notes, a plain web page that sends
 //! back what is posted to it. Each computer's list of House's lends is read
 //! three ways: as that computer reads it (its own `/v1/lends`); as a page
-//! of each release reads it (that release's own web/page/hand.js
-//! `holderOf`, in Node, page.mjs); and by a reader that refuses any object
-//! holding one key twice. Then each computer opens notes at its origin, as
+//! of each release reads it (that release's own built page, its
+//! web/page/hand.js `holderOf` and its wasm, in Node, page.mjs); and by a
+//! reader that refuses any object holding one key twice. Then each computer opens notes at its origin, as
 //! a program on it does, and gets its exact bytes and its echo back.
 //!
 //! Why both ways: a lend whose lender's release was named `version`, beside
@@ -67,6 +67,21 @@ mod lends {
         std::fs::write(&ana, "2026-12-05T00:00:00Z INFO svrngs: up\n").unwrap();
         let said = super::at_n0(&[("Ana", ana)]).expect("not judged");
         assert!(said.contains("traced no tier"), "{said}");
+    }
+
+    /// This build's page reads a list with its own wasm: a lend on a
+    /// computer at wire version 2 or more takes a holder's link, one below
+    /// or naming none is handed the holder as bytes (version.rs `links`).
+    #[test]
+    fn a_page_reads_by_its_own_wasm() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("lends.json");
+        let lent = r#"{"lent":[{"person":"Ana","name":"notes","label":"a","version":2},
+            {"person":"Bo","name":"films","label":"b","version":1},{"person":"Cy","name":"board","label":"c"}]}"#;
+        std::fs::write(&list, lent).unwrap();
+        let read = super::page(crate::harness::site(), &list).expect("the page reads");
+        let raw: Vec<_> = read.iter().map(|l| l["raw"].clone()).collect();
+        assert_eq!(raw, [false, true, true], "{read:?}");
     }
 
     /// The strict reader, on what it must refuse and what it must take.
@@ -132,10 +147,10 @@ async fn fresh(
     let _notes = notes(&scene, &ana).await;
     for who in [&ana, &cy] {
         let (list, kept) = listed(&scene, who, &house, &build(&who.name)).await;
-        for (release, hand) in &pages {
+        for (release, site) in &pages {
             as_a_page(
                 release,
-                hand,
+                site,
                 &kept,
                 &format!("{}'s computer ({})", who.name, build(&who.name)),
             );
@@ -197,30 +212,30 @@ fn at_n0(logs: &[(&str, PathBuf)]) -> Option<String> {
     None
 }
 
-/// Each release's web/page/hand.js, by name: this build's from the tree,
-/// the last release's from its tag, both read by page.mjs before a round,
-/// so a release whose page cannot be read is said never-ran, not failed.
+/// Each release's page as it shipped, by name: this build's as the page
+/// tests build it (harness.rs `site`), the tag's as canonical/page.sh
+/// built it from the tag, each read by page.mjs before a round, so a
+/// release whose page cannot be read is said never-ran, not failed.
 fn pages(scene: &Scene, tag: &str) -> Option<Vec<(String, PathBuf)>> {
-    let shown = std::process::Command::new("git")
-        .current_dir(repo())
-        .args(["show", &format!("{tag}:web/page/hand.js")])
-        .output()
-        .expect("git runs");
-    if !shown.status.success() {
-        let why = String::from_utf8_lossy(&shown.stderr);
-        scene.never_ran(&format!("git shows no web/page/hand.js at {tag}: {why}"));
+    let theirs = repo().join(format!("target/last-release/site-{tag}"));
+    if !theirs.is_dir() {
+        scene.never_ran(&format!(
+            "{tag}'s page isn't at {}: `sh crates/svrngs/tests/canonical/page.sh {tag}` builds it",
+            theirs.display()
+        ));
         return None;
     }
-    let theirs = scene.scratch(&format!("hand-{tag}.js"));
-    std::fs::write(&theirs, &shown.stdout).unwrap();
     let empty = scene.scratch("empty.json");
     std::fs::write(&empty, r#"{"lent":[]}"#).unwrap();
     let pages = vec![
-        ("this build".to_string(), repo().join("web/page/hand.js")),
+        (
+            "this build".to_string(),
+            crate::harness::site().to_path_buf(),
+        ),
         (tag.to_string(), theirs),
     ];
-    for (release, hand) in &pages {
-        let never = match page(hand, &empty) {
+    for (release, site) in &pages {
+        let never = match page(site, &empty) {
             Err(why) => Some(why),
             Ok(lines) => (lines.first()).and_then(|l| l["never"].as_str().map(str::to_string)),
         };
@@ -232,13 +247,13 @@ fn pages(scene: &Scene, tag: &str) -> Option<Vec<(String, PathBuf)>> {
     Some(pages)
 }
 
-/// What page.mjs prints of the list at `list`, read by `hand`: a line a
-/// lend; else why node said nothing it could read.
-fn page(hand: &Path, list: &Path) -> Result<Vec<Value>, String> {
+/// What page.mjs prints of the list at `list`, read by the page built at
+/// `site`: a line a lend; else why node said nothing it could read.
+fn page(site: &Path, list: &Path) -> Result<Vec<Value>, String> {
     let reader = repo().join("crates/svrngs/tests/canonical/page.mjs");
     let out = std::process::Command::new("node")
         .arg(reader)
-        .arg(hand)
+        .arg(site)
         .arg(list)
         .output()
         .map_err(|e| format!("node does not run: {e}"))?;
@@ -320,10 +335,10 @@ async fn listed(scene: &Scene, who: &Person, group: &str, build: &str) -> (Value
     )
 }
 
-/// The list at `kept` read by `release`'s page, at `hand`: every lend on
+/// The list at `kept` read by `release`'s page, built at `site`: every lend on
 /// it is on a computer that takes a holder's link, so none is `raw`.
-fn as_a_page(release: &str, hand: &Path, kept: &Path, whose: &str) {
-    let read = page(hand, kept).unwrap_or_else(|why| panic!("{release}'s page: {why}"));
+fn as_a_page(release: &str, site: &Path, kept: &Path, whose: &str) {
+    let read = page(site, kept).unwrap_or_else(|why| panic!("{release}'s page: {why}"));
     assert!(
         !read.is_empty(),
         "{release}'s page read no lend in {whose} list, {}",
@@ -332,7 +347,7 @@ fn as_a_page(release: &str, hand: &Path, kept: &Path, whose: &str) {
     for lend in read {
         assert!(
             lend["raw"] == false,
-            "{release}'s page (web/page/hand.js `holderOf`) takes {}'s {}, in {whose} list, for a lend on an older svrngs, its version read as {}: it would hand the holder as bytes; the list is {}",
+            "{release}'s page (web/page/hand.js `holderOf`, its wasm's `links`) takes {}'s {}, in {whose} list, for a lend on an older svrngs, its version read as {}: it would hand the holder as bytes; the list is {}",
             lend["person"],
             lend["name"],
             lend["version"],

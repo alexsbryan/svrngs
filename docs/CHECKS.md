@@ -471,8 +471,11 @@ The last release is the tag of the version HEAD^ builds as, its
 (`last-release.sh last tag`); a clone without that tag says never-ran and
 `git fetch --tags`, never an older tag it holds. Its svrngs is that tag's own code, built as a test binary by
 `crates/svrngs/tests/scenes/last-release.sh <tag>` and meeting at a relay
-on 127.0.0.1, never the signed download. The first run builds it, a few
-minutes; later runs copy it from `~/.cache/svrngs/last-release/` (under
+on 127.0.0.1, never the signed download. Its page is the tag's own too,
+built by the tag's `scripts/build-web.sh` in
+`crates/svrngs/tests/canonical/page.sh <tag>`. The first run builds both,
+a few minutes for svrngs and under one for the page (45 s for v1.13.3's
+cold); later runs copy them from `~/.cache/svrngs/last-release/` (under
 `$XDG_CACHE_HOME` when that is set).
 
 **What it proves.** The test is `canonical::lends::both_ways` in the
@@ -488,19 +491,15 @@ sends a POST's body back. In each round, for each computer:
 2. **No key twice.** A strict reader refuses the answer if any object in
    it holds one key twice. JavaScript's `JSON.parse` and serde_json's
    `Value` both keep the last of two, so neither notices.
-3. **As a page.** Each release's own `web/page/hand.js` (this tree's, and
-   the tag's from git) reads the same bytes: its `holderOf`, cut from the
-   file and run in Node by `canonical/page.mjs`, must take no lend for one
-   on an older svrngs (`raw`), since every computer here takes a holder's
-   link.
+3. **As a page.** Each release's own built page (this tree's, as the page
+   tests build it, and the tag's) reads the same bytes: its
+   `web/page/hand.js` `holderOf`, cut from the file and run in Node by
+   `canonical/page.mjs` with that build's own wasm, must take no lend for
+   one on an older svrngs (`raw`), since every computer here takes a
+   holder's link.
 4. **Opened.** The computer opens notes at its origin, as a program on it
    does (`apps/client/svrngs.mjs`): a GET gets the exact bytes back, a
    POST its own body.
-
-One part is a stand-in: the page's wasm. page.mjs gives `holderOf` the
-rule `links` of `crates/svrngs-node/src/version.rs` (a version of 2 or
-more), handed a value as wasm-bindgen hands it; it does not load each
-release's built wasm.
 
 Why both readers: a lend whose lender's release was named `version`, beside
 the `version` a member's lend carries for the page (`node.rs` `Lending`),
@@ -517,8 +516,9 @@ Planted, the gate must fail on it: `#[serde(rename = "version")]` on
   computer, on which build, read by which release's page, and where the
   answer is kept. Exit 1.
 - `never-ran`: git names no release tag before this commit, `node` isn't
-  on `PATH`, the last release didn't build (`target/canonical/last-release.log`
-  says why), a release's `hand.js` couldn't be read, or no test ran by its
+  on `PATH`, the last release's svrngs or page didn't build
+  (`target/canonical/last-release.log` or `page.log` says why), a
+  release's `hand.js` or wasm couldn't be loaded, or no test ran by its
   name. The line says what to do. Exit 1.
 - `could-not-judge`: a round met off this host. When the test relay on
   127.0.0.1 does not answer a computer, it meets its groups at n0's
@@ -541,8 +541,10 @@ written under one name. A page that "takes Ana's notes ... for a lend on
 an older svrngs" would hand the lend's holder as bytes: read what version
 it read, in the kept list.
 
-**Where it runs.** On a Mac or a Linux computer with Rust, Node and git, as
-is, from the checkout. On Linux it is judged in the gate image
+**Where it runs.** On a Mac or a Linux computer with Rust, Node and git,
+and the page's build tools, which `scripts/build-web.sh` names with the
+line that installs each (the wasm target, wasm-bindgen, on a Mac an LLVM
+clang), as is, from the checkout. On Linux it is judged in the gate image
 (`scripts/gate/README.md`), from a clone of its own, with that README's
 `podman run` flags and this command in place of the image's own, which
 fetches cr-sqlite as the image's own command does, then runs the gate:

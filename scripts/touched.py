@@ -68,10 +68,19 @@ def main(base, given=None):
         targets = [t for t in p["targets"] if "test" in t["kind"]]
         owns = {t["name"]: Path(t["src_path"]) for t in targets}
         owns = {n: (s.parent if s.name == "main.rs" else s.with_suffix("")) for n, s in owns.items()}
-        # A file under tests/ in no binary's own folder is every binary's (common/).
-        shared = [f for f in (ROOT / home[p["name"]]).glob("tests/*/**/*") if not any(f.is_relative_to(o) for o in owns.values())]
+        # A file under tests/ in no binary's own folder is every binary's
+        # (common/), but in a folder one binary alone includes a file of by
+        # `#[path]` (scenes' canonical/): that binary's alone.
+        pathed = {}
+        for t in targets:
+            for f in [Path(t["src_path"]), *owns[t["name"]].glob("**/*.rs")]:
+                for to in re.findall(r'#\[path = "([^"]+)"\]', text(f)):
+                    pathed.setdefault((f.parent / to).resolve().parent, set()).add(t["name"])
+        alone = {d: n for d, n in pathed.items() if len(n) == 1}
+        loose = [f for f in (ROOT / home[p["name"]]).glob("tests/*/**/*") if not any(f.is_relative_to(o) for o in owns.values())]
         for t in targets:
             own = owns[t["name"]]
+            shared = [f for f in loose if all(t["name"] in n for d, n in alone.items() if f.is_relative_to(d))]
             body = "".join(text(f) for f in [Path(t["src_path"]), *own.glob("**/*"), *shared])
             bins[(p["name"], t["name"])] = (own.relative_to(ROOT).as_posix(), body, t["test"])
     check = (ROOT / "scripts/check.sh").read_text()
