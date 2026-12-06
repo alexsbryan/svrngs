@@ -132,6 +132,21 @@ changes had broken (e1ce2353). The cheap step `reach`
 The touched tier reaches such a step from a file in the folder it builds,
 and the tunnel's from svrngs-node, which it builds on.
 
+### Comments
+
+No comment in a tracked Rust file is over 150 characters. The cheap step
+`comments` (`cargo xtask comments`, `xtask/src/main.rs`) holds it. A comment
+is a run of comment lines of one kind (`//`, `///`, `//!`) with no blank or
+code line between, a comment after code on its line, or one `/* */` block;
+its length is its text without the markers. A Rust doctest in a doc comment
+is code and is not counted; a `text`, `json` or `sh` fence is. An
+`SPDX-License-Identifier:` line and a `ported from <source>@<commit>` line
+are attribution, not prose: each is its own comment and counts nothing, so
+the rule never rewrites what a license scanner or rule 11 reads. What a
+comment cannot say in 150 characters, a type, a test or a doc it points to
+says. The planted input: a 151-character `//` line at the end of
+`crates/svrngs-core/src/sig.rs` fails the step; 150 passes.
+
 ### Times are readings
 
 A test claims that a thing happens, never how soon (the operator,

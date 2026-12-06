@@ -173,6 +173,8 @@ step "format" sh -c 'test -x web/node_modules/.bin/oxfmt || { echo "oxfmt is not
 # refuses an empty tier; *.integration.test.mjs has its own step below.
 step "page laws" node web/tests/run.mjs unit
 step "rustfmt"  cargo fmt --all --check
+# No comment in a tracked Rust file is over 150 characters (AGENTS.md 3; docs/CHECKS.md, "Comments").
+step "comments" cargo xtask comments
 # The scripts' own laws (scripts/tests: advisories, the touched tier's plans,
 # one Node: what the gate runs and every ask for it, .nvmrc's; the interface's record; the scoreboard; the slow steps' scheduler;
 # what the gate reaches; a whole run's verdict on its commit; what a release

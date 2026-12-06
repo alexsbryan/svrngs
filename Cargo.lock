@@ -6194,6 +6194,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xtask"
+version = "1.18.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "yasna"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

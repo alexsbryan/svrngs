@@ -166,7 +166,7 @@ def counted(base, kinds=CODE):
                 or "/node_modules/" in f"/{rel}" or rel in GENERATED
                 or (rel.startswith("web/vendor/") and rel.endswith(".d.ts"))
                 or (rel.startswith("apps/") and not ships)
-                or (rel.startswith("scripts/") and rel not in scripts)
+                or (rel.startswith("scripts/") and rel not in scripts) or rel.startswith("xtask/")
                 or rel.startswith(("target/", "demo/runs/", "docs/diagrams/src/", "docs/brand/src/"))
                 or re.search(r"(^|/)tests?(_\w+)?\.rs$|_tests?\.rs$|\.test\.m?js$", rel)):
             continue
@@ -185,8 +185,8 @@ def unshipped():
 
 
 def tooling():
-    return sum(len(code((ROOT / r).read_text(errors="replace"))) for r in unshipped()
-               if r.startswith("scripts/") and Path(r).suffix in CODE | RUNG_KINDS["js"] and "/tests/" not in r)
+    return sum(len(code(f.read_text(errors="replace"))) for f in [*files(ROOT / "xtask"), *(ROOT / r for r in unshipped()
+               if r.startswith("scripts/") and "/tests/" not in r)] if f.suffix in CODE | RUNG_KINDS["js"])
 
 
 def backdoors():
@@ -304,7 +304,7 @@ def main():
             print(f"  {LABEL[rung]:<24} {n:>7,}   most {cap - 1:>7,}")
             if n >= cap:
                 broken.append(f"{LABEL[rung]} has {n:,} lines of code, over the {cap - 1:,} it may have: raised only by the operator, with the reason in the commit")
-        print(f"  {"the check's tooling":<24} {tooling():>7,}   not counted (scripts/, apart from what makes the release)")
+        print(f"  {"the check's tooling":<24} {tooling():>7,}   not counted (scripts/ and xtask/, apart from what makes the release)")
     except Unjudged as e:
         unread = e
     for b in broken: print(f"BROKEN  {b}")
