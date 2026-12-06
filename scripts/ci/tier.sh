@@ -16,7 +16,12 @@ case $tier in
       python3 /tmp/base/scripts/lean_check.py >"$out/lean-base.txt" 2>&1
     else echo "the base tree $BASE could not be checked out" >"$out/lean-base.missing"; fi ;;
   touched) scripts/check.sh --touched "$BASE"; e=$? ;;
-  whole) scripts/check.sh; e=$? ;;
+  whole)
+    # The HolyArrs scene says never-ran without its images, which it never
+    # pulls itself (apps/holyarrs/README.md); a fresh runner has none.
+    sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs |
+      xargs -rn1 podman pull -q
+    scripts/check.sh; e=$? ;;
   ui)
     e=0
     for scale in house large; do
