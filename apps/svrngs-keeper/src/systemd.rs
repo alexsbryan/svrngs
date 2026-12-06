@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai shared/crates/host-kit/src/service.rs@8ed8d99b0
-//! A person's own systemd user manager, as svrngs and Give ask it: a
-//! `systemctl --user` verb or `show`, and whether the account lingers
-//! (FIVE_PROGRAMS §2c). Its unit-writing verbs went with Keeper's program;
-//! svrngs's controller writes and drives units itself (svrngs-node
-//! keep/systemd.rs).
+//! A person's own systemd user manager, as svrngs asks it: whether the
+//! account lingers (FIVE_PROGRAMS §2c). Its `systemctl` verbs went with
+//! Keeper's program: svrngs's controller writes and drives units itself
+//! (svrngs-node keep/systemd.rs).
 //!
 //! A user unit lives inside `user@<uid>.service`, and systemd stops that
 //! manager when the user's last session ends. So `WantedBy=default.target`
@@ -21,45 +20,19 @@
 
 use std::path::PathBuf;
 
-/// The two programs a user-unit install drives. [`Self::system`] is the
-/// host's; a test points each at a stand-in.
+/// The program that says and sets whether this person's manager outlives
+/// their sessions: the host's `loginctl`, resolved on `PATH`.
 #[derive(Debug, Clone)]
 pub struct SystemdUser {
-    systemctl: PathBuf,
     loginctl: PathBuf,
 }
 
 impl SystemdUser {
-    /// The host's `systemctl` and `loginctl`, resolved on `PATH`.
+    /// The host's `loginctl`, resolved on `PATH`.
     pub fn system() -> Self {
-        Self::at("systemctl", "loginctl")
-    }
-
-    /// Named programs, for a test's stand-ins.
-    pub fn at(systemctl: impl Into<PathBuf>, loginctl: impl Into<PathBuf>) -> Self {
         Self {
-            systemctl: systemctl.into(),
-            loginctl: loginctl.into(),
+            loginctl: "loginctl".into(),
         }
-    }
-
-    fn systemctl(&self, args: &[&str]) -> Result<std::process::Output, String> {
-        std::process::Command::new(&self.systemctl)
-            .args(args)
-            .output()
-            .map_err(|e| format!("systemctl {}: {e}", args.join(" ")))
-    }
-
-    /// `systemctl --user <verb> <name>`, and what it said if it failed:
-    /// `start`, `restart`, and `enable --now` or `disable --now`, which make
-    /// a start or a stop last past the next boot.
-    pub fn ctl(&self, args: &[&str]) -> Result<(), String> {
-        let out = self.systemctl(args)?;
-        if out.status.success() {
-            return Ok(());
-        }
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        Err(format!("systemctl {} failed: {}", args.join(" "), stderr.trim()))
     }
 
     /// Whether this user's manager outlives their sessions, so what it
