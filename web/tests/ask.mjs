@@ -188,7 +188,17 @@ try {
   );
   console.log(JSON.stringify({ ...out, logs }));
 } catch (e) {
-  console.error(`the page did not finish: ${e}\n${JSON.stringify(out)}\n${logs.join('\n')}`);
+  // What the lend's worker traced (lend.js `TRACE`), read on a page of its
+  // own: the failed page may be away.html, whose policy refuses a fetch.
+  const worker = out.opened
+    ? await context
+        .newPage()
+        .then(async (p) => (await p.goto(new URL('/svrngs-trace', out.opened).href)).text())
+        .catch((e) => `the worker's trace was not read: ${e}`)
+    : 'no lend was opened, so no worker ran';
+  console.error(
+    `the page did not finish: ${e}\n${JSON.stringify(out)}\n${logs.join('\n')}\nthe worker's trace:\n${worker}`,
+  );
   process.exitCode = 1;
 } finally {
   clearTimeout(watchdog);
