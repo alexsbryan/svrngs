@@ -39,9 +39,11 @@ menu `/usr/share/applications/svrngs.desktop` with its icon
 updates it, so svrngs never replaces itself. That's the trade:
 `svrngs update` says how to update instead of updating.
 
-Give was once a package of its own, `svrngs-give-bin`. `svrngs-bin`
-replaces it, so installing svrngs-bin removes it: svrngs itself keeps
-what your groups give you.
+Give was once a package of its own, `svrngs-give-bin`. svrngs itself
+keeps what your groups give you now, so `svrngs-give-bin` is an empty
+package: the update upgrades it, which takes Give's program and service
+away with nothing to answer. You can remove it after:
+`sudo pacman -R svrngs-give-bin`.
 
 Your groups, lends and keys in `~/.svrngs`, and your groups' folders in
 `~/svrngs`, are yours, not pacman's. Installing, updating and removing
@@ -50,7 +52,8 @@ leave them as they are.
 ## Update
 
 Pull this repository, build and install the same way, then run
-`svrngs restart`.
+`svrngs restart`. If you installed Give too, `makepkg -si` updates both
+packages, and that takes Give away.
 
 ## Remove
 

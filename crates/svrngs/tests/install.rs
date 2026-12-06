@@ -2363,30 +2363,25 @@ const LAST_ARCH_PACKAGE: &str = "bf17aed76";
 
 /// **An Arch computer on the last release's packages updates to this
 /// build's by the package's own steps, with no step more**
-/// (packaging/arch/README.md, "Update"): in an
-/// archlinux container booted by systemd, under podman, a person builds
-/// and installs the last release's `svrngs-bin` and `svrngs-give-bin` from
-/// its signed download ([`LAST_ARCH_PACKAGE`]), keeps svrngs and Give
-/// running at login, and makes a group; then builds and installs this
-/// checkout's package, its source this build's svrngs (tests/arch-update.sh),
-/// and runs `svrngs restart`. svrngs runs throughout, by its user unit,
-/// which stays enabled; this build answers after the restart with the same
-/// group and the same keys; `svrngs-give-bin` is gone with all its files,
-/// and `svrngs-keeper`; nothing in the person's units points at a file the
-/// update took away; and pacman asked nothing its own answers refuse.
-/// Plant, not run here: `replaces` and `svrngs-give-bin` out of
-/// PKGBUILD's `conflicts`, so pacman leaves the old package installed.
-/// Before it was written, pacman's refusal was watched on two stand-in
-/// packages shaped as these are, in archlinux:latest on 2026-12-06:
-/// `pacman -U --noconfirm` of one that conflicts with and replaces an
-/// installed other asks "Remove x-give-bin? [y/N]" and, by its default,
-/// fails with "unresolvable package conflicts detected". So it is a known
-/// failure, run by name with `--ignored` on Linux x86_64 with podman, the
-/// gate image's (docs/CHECKS.md, "A known failure"); its fix's commit
-/// marks it "run by name by scripts/check.sh: linux host, in the gate
-/// image" and names it in that step.
+/// (packaging/arch/README.md, "Update"): in an archlinux container booted
+/// by systemd, under podman, a person builds and installs the last
+/// release's `svrngs-bin` and `svrngs-give-bin` from its signed download
+/// ([`LAST_ARCH_PACKAGE`]), keeps svrngs and Give running at login, and
+/// makes a group; then builds and installs this checkout's packages, their
+/// source this build's svrngs (tests/arch-update.sh), with pacman's own
+/// answers, and runs `svrngs restart`. pacman asks nothing; svrngs runs
+/// throughout, by its user unit, which stays enabled; this build answers
+/// after the restart with the same group and the same keys;
+/// `svrngs-give-bin`, now empty, holds no file, and Give's program and
+/// service and `svrngs-keeper` are gone; nothing in the person's units
+/// points at a file the update took away (the node retires a give.service
+/// left enabled). Plant: svrngs-bin's `conflicts` and `replaces` naming
+/// `svrngs-give-bin` again, which brings back pacman's "Remove
+/// svrngs-give-bin? [y/N]", whose own answer refuses the update; watched on
+/// stand-in packages shaped as these, archlinux:latest under podman,
+/// 2026-12-06.
 #[test]
-#[ignore = "known failure: this package conflicts with svrngs-give-bin, and pacman's own answer to removing it is no, so the README's update with no step more (`makepkg -si --noconfirm`) refuses"]
+#[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
 fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         unjudged::unjudged("install.rs: an archlinux container runs this build's svrngs, which is Linux x86_64's: the gate image judges it");
@@ -2515,9 +2510,9 @@ fn an_arch_computer_on_the_last_release_s_packages_updates_to_this_one() {
         "the same group and the same keys"
     );
     assert_eq!(
-        [said("give_package"), said("left").trim()],
-        ["gone", ""],
-        "svrngs-give-bin and its files, and svrngs-keeper, are gone"
+        [said("give_files").trim(), said("left").trim()],
+        ["", ""],
+        "svrngs-give-bin holds no file, and Give's and svrngs-keeper are gone"
     );
     assert_eq!(
         said("dangling").trim(),

@@ -91,7 +91,7 @@ else
     }
 fi
 said running_after_update "$(as_b systemctl --user is-active svrngs || true)"
-said give_package "$(pacman -Q svrngs-give-bin >/dev/null 2>&1 && echo installed || echo gone)"
+said give_files "$(pacman -Qlq svrngs-give-bin 2>/dev/null | grep -v '/$' | tr '\n' ' ')"
 said left "$(ls /usr/bin/give /usr/bin/svrngs-keeper /usr/lib/systemd/user/give.service 2>/dev/null | tr '\n' ' ')"
 
 # Then `svrngs restart`, as the package says after an update.

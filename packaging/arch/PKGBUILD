@@ -7,11 +7,14 @@
 #
 # svrngs-bin installs svrngs, which keeps programs running itself and
 # keeps what its groups give it. Give was a package of its own,
-# svrngs-give-bin, until svrngs took it in: svrngs-bin replaces it, so an
-# update takes it away (README.md).
+# svrngs-give-bin, until svrngs took it in. svrngs-give-bin stays, empty,
+# so an update upgrades it to nothing and takes Give's files away with no
+# question: pacman -U asks before it removes a package another conflicts
+# with or replaces, and its own answer is no (crates/svrngs/tests/install.rs
+# `an_arch_computer_on_the_last_release_s_packages_updates_to_this_one`).
 # Podman is needed only to keep a program from images, as Give's apps are.
 pkgbase=svrngs-bin
-pkgname=(svrngs-bin)
+pkgname=(svrngs-bin svrngs-give-bin)
 pkgver=1.18.0
 pkgrel=1
 pkgdesc="Keep what your group shares on your own computers"
@@ -39,8 +42,7 @@ sha256sums_aarch64=('554c7d2a7df480f9889fc5983f096bf1caccb25a5326c1b715b3e384683
 
 package_svrngs-bin() {
   provides=('svrngs')
-  conflicts=('svrngs' 'svrngs-give-bin')
-  replaces=('svrngs-give-bin')
+  conflicts=('svrngs')
   optdepends=('podman: to keep apps your groups give you, and programs from images')
   install=svrngs-bin.install
   install -Dm755 svrngs "$pkgdir/usr/bin/svrngs"
@@ -55,4 +57,10 @@ package_svrngs-bin() {
   # The menu entry's icon (Icon=svrngs): the app icon, which
   # docs/brand/src/build.mjs writes here beside docs/brand/icon.svg.
   install -Dm644 svrngs.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/svrngs.svg"
+}
+
+# Empty: kept only so an update moves Give into svrngs (above).
+package_svrngs-give-bin() {
+  pkgdesc="Transitional: kept only so an update moves Give into svrngs-bin; you can remove it"
+  depends=('svrngs-bin')
 }

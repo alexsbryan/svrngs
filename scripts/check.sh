@@ -280,8 +280,10 @@ step "acceptance" sh crates/svrngs/tests/acceptance/gate.sh
 # What else only the gate image's Linux holds, each test by name: another
 # account (a range in /etc/subuid, `unshare --map-auto`), a network
 # namespace whose ::1 is off, curl and Node on PATH, and llama-server with
-# its model (scripts/gate/Containerfile).
-step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model
+# its model (scripts/gate/Containerfile); and an archlinux container under
+# podman, the last release's pacman packages updated to this build's
+# (install.rs).
+step "linux host" python3 -B crates/svrngs-node/tests/keeper_gate.py --by-name -p svrngs --test address another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token --test play curl_and_node_reach_a_lend_s_address_with_play_on another_account_s_program_is_refused_at_a_lend_s_address -p svrngs-node --lib api::tests::linux_holds_ipv6_s_loopback_while_it_is_off uid::tests::another_account_s_listener_is_approved_by_its_cookie --test carried a_carried_taste_sends --test door club::model::the_club_lends_a_real_model -p svrngs --test install an_arch_computer_on_the_last_release_s_packages_updates_to_this_one
 # What only a Mac's Podman holds, by name: a new container behind gvproxy,
 # the one forwarder a Mac's Podman puts in front of every published port, is
 # held (uid_tests.rs). Its containers are busybox's, on a free port, removed
