@@ -305,6 +305,42 @@ impl Os for Launchd {
         }
     }
 
+    /// Give's agent (`sh.svrnme.give`, `install.sh --give`'s): booted out,
+    /// which returns before launchd lets go (web/install.sh `stop`), so
+    /// waited for while Give copies each app it keeps (`ExitTimeOut` 0),
+    /// said as it goes; then its file gone.
+    fn retire_give(&self) -> Result<bool, String> {
+        let label = crate::job::label("sh.svrnme.give");
+        let (plist, target) = (
+            self.folder.join(format!("{label}.plist")),
+            format!("{}/{label}", self.domain),
+        );
+        let here = plist.symlink_metadata().is_ok();
+        tracing::debug!(target: "keep", here, "keep: whether Give's own program from a release before is kept at login here");
+        if !here {
+            return Ok(false);
+        }
+        tracing::info!(target: "keep", "Stopping Give's program from before this release: it copies each app it keeps to the group first, then svrngs keeps them.");
+        if self.launchctl(&["print", &target]).is_ok() {
+            self.launchctl(&["bootout", &target])?;
+        }
+        for looked in 1.. {
+            if self.launchctl(&["print", &target]).is_err() {
+                break;
+            }
+            if looked % 20 == 0 {
+                tracing::info!(target: "keep", "Still waiting for Give's program from before to finish copying the apps it kept.");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        match std::fs::remove_file(&plist) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("remove {}: {e}", plist.display()))
+            }
+            _ => Ok(true),
+        }
+    }
+
     /// Keeper's witness on a Mac (host/mac.rs `owns`): every process
     /// holding `port` descends from the agent's own. A container's port is
     /// held by Podman's forwarder, gvproxy, for every container alike: so

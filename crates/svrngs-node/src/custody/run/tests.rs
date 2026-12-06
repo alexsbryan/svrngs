@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use svrngs_keeper::runtime;
 
-use super::{name, take_copy, Unstarted};
+use super::{name, take_copy, waits_on_machine, Unstarted};
 
 /// A test's computers name each app's program apart, by the labels it
 /// gives each (job.rs `label`), so two on one Mac never run one container
@@ -93,4 +93,41 @@ fn a_copy_named_outside_the_group_s_folder_is_refused() {
         assert!(refused, "{from:?} not refused");
         assert!(!at.exists(), "{from:?} was read");
     }
+}
+
+/// An app kept here whose program waits for Podman, its machine stopped,
+/// has the machine started for it, as Give's program started it; one that
+/// runs, or that its person stopped, or that waits on anything else, never
+/// starts it. Planted, watched failing: `waits_on_machine` without its
+/// status (a running app's round started the machine again).
+#[test]
+fn only_a_kept_app_waiting_on_podman_has_its_machine_started() {
+    use crate::keep::{Boot, Images, Origin, Program, Rules, Source, Status, Waits, Want};
+    let text = include_str!("../../../../../apps/give/cards/minecraft/compose.yaml");
+    let card = crate::keep::Card::parse(text).unwrap();
+    let images = Images::of(card, 25565, true).unwrap();
+    let program = |want| Program {
+        source: Source::Images {
+            images: images.clone(),
+            from: None,
+            when_stopped: None,
+        },
+        rules: Rules::default(),
+        boot: Boot::WhenAsked,
+        want,
+        origin: Origin("give".into()),
+    };
+    let running = program(Want::Running { starts: 1 });
+    let stopped = program(Want::Stopped);
+    let waits = Status::Waits(Waits::NoContainers("Podman's machine is stopped".into()));
+    assert!(waits_on_machine(&running, Some(&waits)).is_some());
+    for (p, status) in [
+        (&running, Some(&Status::Running)),
+        (&running, None),
+        (&stopped, Some(&waits)),
+    ] {
+        assert!(waits_on_machine(p, status).is_none(), "{status:?}");
+    }
+    let linger = Status::Waits(Waits::Linger);
+    assert!(waits_on_machine(&running, Some(&linger)).is_none());
 }

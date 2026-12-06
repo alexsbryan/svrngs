@@ -356,7 +356,6 @@ async fn g_stop_03_a_failed_stop_names_its_step_and_finishes() {
 /// to this build, Bo's Give says the stop as the same stop, with the same
 /// copy, once; nothing runs, and Cy's had copy is listed still.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known failure: this build has no Give program, and its node doesn't yet take up what a release's Give kept, so Bo's stop, written down in ~/.give, is never said"]
 async fn k_up_05_an_update_adopts_what_give_keeps() {
     let world = World::new("k_up_05");
     let release = match Release::last() {
@@ -430,4 +429,74 @@ async fn k_up_05_an_update_adopts_what_give_keeps() {
         let what = format!("{}'s page lists Cy's as had still", at.name);
         keeping(at, &id, &what, had).await;
     }
+}
+
+/// K-UP-06 — an update keeps what the last release's Give runs, its state
+/// where it was and its person's yes with it: on the last release Bo, who
+/// never brought Give's shelf, keeps the stand-in, started once, its volume
+/// counting that start. Both updated to this build, Bo's svrngs stops that
+/// Give, takes its keeping as its own and lends from Bo's computer, nothing
+/// asked of Bo, no yes among them: the stand-in runs again from the same
+/// volume, its count two starts, never one (its volume wiped), by the same
+/// act, started once; Give's unit is stopped and gone, with its pod and
+/// `~/.give`; one container runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn k_up_06_an_update_keeps_what_give_runs_with_its_state() {
+    let world = World::new("k_up_06");
+    let release = match Release::last() {
+        Ok(release) => release,
+        Err(why) => return crate::unjudged::never_ran(&format!("k_up_06: {why}")),
+    };
+    let Some(mut elm) = elm_of(&world, &["bo"], None, &[], Some(&release)).await else {
+        return;
+    };
+    let id = elm.id.clone();
+    let kept = starts(&elm.bo, &id).await;
+    opened(&elm.cy, &id, "bo", |s| lines(s) == 1).await;
+
+    elm.cy.updated().await;
+    elm.bo.updated().await;
+    let (cy, bo) = (&elm.cy, &elm.bo);
+    until("Bo's svrngs lends the stand-in it took up", || async {
+        (bo.give_said(&format!("{APP} lent to")) > 0).then_some(())
+    })
+    .await;
+    assert_eq!(
+        bo.give_said("say yes to Give's cards"),
+        0,
+        "no yes asked of Bo"
+    );
+    let read = opened(cy, &id, "bo", |s| lines(s) > 0).await;
+    assert_eq!(
+        lines(&read),
+        2,
+        "the same volume, started once more: {read}"
+    );
+    let bo_key = bo.key().await;
+    let now = keeping(cy, &id, "Bo keeps it still", |k| {
+        k["keeper"] == bo_key.as_str()
+    })
+    .await;
+    assert_eq!(now["act"], kept["act"], "the same act: {now}");
+    let started = said_by(cy, &id, "started", &bo_key).await;
+    assert_eq!(started.len(), 1, "started once: {started:?}");
+    assert!(
+        bo.home.join(".svrngs/custody/lending").is_file(),
+        "lending from Bo's computer is on"
+    );
+    let give = bo.job("give.service");
+    assert!(
+        !give.running && !give.at_login,
+        "Give's own program is stopped: {give:?}"
+    );
+    for gone in [".config/systemd/user/give.service", ".give"] {
+        assert!(!bo.home.join(gone).exists(), "{gone} is gone");
+    }
+    let pod = bo.podman(&["pod", "exists", &format!("give-{APP}")]);
+    assert_ne!(pod.code, 0, "Give's pod is gone: {pod:?}");
+    assert_eq!(
+        (runs(cy, &elm.image), runs(bo, &elm.image)),
+        (0, 1),
+        "one runs"
+    );
 }

@@ -17,6 +17,19 @@ use svrngs_keeper::runtime::{rootless, App};
 use super::os::{read, tail, write_whole, Os};
 use super::{Effect, Host, Intent, Invocation, Kind, Name, Observed, Seen, Source, State, Unit};
 
+/// Give's own unit, in a release before svrngs kept Give's apps.
+const GIVE: &str = "give.service";
+
+/// `said`, a unit its manager no longer knows having nothing to stop.
+fn loaded(said: Result<String, String>) -> Result<String, String> {
+    said.or_else(
+        |e| match e.contains("not loaded") || e.contains("does not exist") {
+            true => Ok(String::new()),
+            false => Err(e),
+        },
+    )
+}
+
 /// The slice every kept program runs in (Keeper's unit.rs `SLICE`).
 const SLICE: &str = svrngs_keeper::unit::SLICE;
 
@@ -209,14 +222,7 @@ impl Os for Systemd {
                     Kind::Container => self.systemctl(&["stop", &unit(name)]),
                     _ => self.systemctl(&["disable", "--now", &unit(name)]),
                 };
-                // A unit its manager no longer knows has nothing to stop.
-                stop.or_else(|e| {
-                    if e.contains("not loaded") || e.contains("does not exist") {
-                        Ok(String::new())
-                    } else {
-                        Err(e)
-                    }
-                })?;
+                loaded(stop)?;
                 let _ = self.systemctl(&["reset-failed", &unit(name)]);
                 match std::fs::remove_file(self.file(name, *kind)) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -240,6 +246,37 @@ impl Os for Systemd {
                 .restore(&from.path)
                 .map_err(|e| e.to_string()),
         }
+    }
+
+    /// Give's unit (`give.service`): the file `install.sh --give` wrote,
+    /// or the link `systemctl --user enable give` made to Arch's, which
+    /// its package's update took away. Its stop waits for Give's own
+    /// (`TimeoutStopSec=infinity`), each app it keeps copied first.
+    fn retire_give(&self) -> Result<bool, String> {
+        let files = [
+            self.units.join(GIVE),
+            self.units.join("default.target.wants").join(GIVE),
+        ];
+        let here = files.iter().any(|f| f.symlink_metadata().is_ok());
+        tracing::debug!(target: "keep", here, "keep: whether Give's own program from a release before is kept at login here");
+        if !here {
+            return Ok(false);
+        }
+        tracing::info!(target: "keep", "Stopping Give's program from before this release: it copies each app it keeps to the group first, then svrngs keeps them.");
+        loaded(self.systemctl(&["stop", GIVE]))?;
+        // Its file gone already (Arch's), `disable` can't read it: the link goes below.
+        let disabled = self.systemctl(&["disable", GIVE]);
+        let _ = self.systemctl(&["reset-failed", GIVE]);
+        for file in files {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("remove {}: {e}", file.display()))
+                }
+                _ => {}
+            }
+        }
+        tracing::debug!(target: "keep", ?disabled, "keep: Give's own program stopped, and taken off what runs at login");
+        self.apply(&Effect::Reload).map(|()| true)
     }
 
     fn retire(&self, name: &Name) -> Result<(), String> {

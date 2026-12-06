@@ -92,6 +92,11 @@ impl Keep {
         self.os.podman()
     }
 
+    /// A release's Give program retired here ([`Os::retire_give`]).
+    pub fn retire_give(&self) -> Result<bool, String> {
+        self.os.retire_give()
+    }
+
     fn report(&self) -> Result<Report, String> {
         self.control
             .report()

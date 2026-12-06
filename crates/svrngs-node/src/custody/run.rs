@@ -31,7 +31,9 @@ use tokio::runtime::Handle;
 
 use super::{cards, plan, readiness, resay, Held, Running, Step, APP, EVERY, KEEP};
 use crate::keep::control::{Control, Report};
-use crate::keep::{Boot, Card, Copy, Images, Name, Origin, Program, Rules, Source, Status, Want};
+use crate::keep::{
+    Boot, Card, Copy, Images, Name, Origin, Program, Rules, Source, Status, Waits, Want,
+};
 use crate::node::Asking;
 
 /// How long a round waits for the next: Give's keeper program's.
@@ -54,6 +56,8 @@ struct Memo {
     /// The failure last said of each stop, by its act.
     said_stop: BTreeMap<String, String>,
     folders: BTreeMap<String, PathBuf>,
+    /// Whether what Give's own program left here was taken up this run.
+    taken_up: bool,
 }
 
 /// The layer, its rounds run beside the node's: nothing is done until a
@@ -129,6 +133,13 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let Some(keep) = at.keep.get() else {
         return tracing::trace!(target: "custody", "custody: no controller runs here, so nothing is kept for a group");
     };
+    // Nothing is done for a group while Give's own program may still run:
+    // a start of an app it keeps, with no keeping of custody's for it,
+    // would remove the volumes that program runs the app from.
+    memo.taken_up = memo.taken_up || take_up(keep, data_dir, &mut memo.told);
+    if !memo.taken_up {
+        return tracing::debug!(target: "custody", "custody: Give's program from before this release may still run, so nothing is kept for a group yet");
+    }
     let lends = lending(data_dir);
     let Some(report) = keep.control().report() else {
         return tracing::warn!(target: "custody", "custody: the controller has stopped, so nothing is kept for a group");
@@ -188,6 +199,7 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     }
     let held = here.held();
     let running = here.running(&held, memo);
+    here.machine(&running);
     let failed = &memo.failed;
     let steps = plan(&here.me, &folds, &running, &held, failed, here.now, every());
     tracing::debug!(target: "custody", groups = folds.len(), held = held.len(), steps = steps.len(), "custody: what this computer does for its groups' apps now");
@@ -208,6 +220,33 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
         .collect();
     tracing::debug!(target: "custody", ?changed, "custody: apps a step changed this round, lent at a later one");
     here.lend_kept(&running, memo);
+}
+
+/// What Give's own program left here taken up, before anything else
+/// ([`super::adopt`]): it retired, and the pod it ran each app in whose
+/// files were taken removed where its stop left one, its volumes kept, so
+/// the app runs only as custody's program. Whether it was taken up; where
+/// it could not be retired, why is said once.
+fn take_up(keep: &crate::keep::mine::Keep, data_dir: &Path, told: &mut BTreeSet<String>) -> bool {
+    let retired = keep.retire_give();
+    match &retired {
+        Err(why) if told.insert("give retire".into()) => {
+            tracing::warn!(target: "custody", "Give's program from before this release could not be stopped, so svrngs keeps no group's app until it is: {why}")
+        }
+        _ => {}
+    }
+    let give = std::env::var_os("HOME").map(|h| super::adopt::dir(Path::new(&h)));
+    let Some(taken) = super::adopt::take_up(data_dir, give.as_deref(), retired) else {
+        return false;
+    };
+    for app in taken {
+        let (Some(name), Ok(podman)) = (name(&app), keep.podman()) else {
+            continue;
+        };
+        let pod = podman.run(&["pod", "rm", "--force", "--ignore", name.as_str()]);
+        tracing::debug!(target: "custody", app, ?pod, "custody: the pod Give's own program ran it in removed, its volumes kept");
+    }
+    true
 }
 
 /// How often a kept app is copied: [`EVERY`], or a test's
@@ -364,6 +403,23 @@ impl Here<'_> {
         }
         tracing::debug!(target: "custody", running = ?running.keys().collect::<Vec<_>>(), "custody: what this computer keeps now");
         running
+    }
+
+    /// Podman's machine started for each app kept here that waits on it
+    /// ([`waits_on_machine`]), as Give's program started it: a Mac's
+    /// machine stops with the Mac, and a kept app comes back with it.
+    fn machine(&self, running: &BTreeMap<String, Running>) {
+        for app in running.keys() {
+            let Some((name, program)) = self.program(app) else {
+                continue;
+            };
+            let card = waits_on_machine(program, self.report.programs.get(&name));
+            let (Some(card), Ok(podman)) = (card, self.podman()) else {
+                continue;
+            };
+            let made = svrngs_keeper::machine::ensure(podman, card);
+            tracing::debug!(target: "custody", app, ?made, "custody: Podman's machine made ready for an app kept here that waits on it");
+        }
     }
 
     fn step(&self, step: Step, cannot: &BTreeMap<String, Value>, memo: &mut Memo) {
@@ -542,6 +598,10 @@ impl Here<'_> {
             }
             _ => None,
         };
+        // Podman's machine made ready on a Mac, as Give's program made it.
+        let machine = svrngs_keeper::machine::ensure(self.podman()?, &card);
+        tracing::debug!(target: "custody", app, ?machine, "custody: Podman's machine made ready for a start, on a Mac");
+        machine.map_err(|e| e.to_string())?;
         // Podman as root starts nothing, and touches no pod or volume.
         self.ready()?;
         if !holds && from.is_none() {
@@ -594,7 +654,13 @@ impl Here<'_> {
         // one this computer can't run is told to the group (G-START-06),
         // never left reading as starting on every page.
         let told = |why: String| Unstarted::Failed(why, true);
-        cards::card(runs.as_deref(), now.as_deref(), app, wanted).map_err(|missing| match missing {
+        let decided = match cards::card(runs.as_deref(), now.as_deref(), app, wanted) {
+            Err(cards::Missing::Unsaid) => {
+                (self.carried(app, k, now.as_deref())).ok_or(cards::Missing::Unsaid)
+            }
+            decided => decided,
+        };
+        decided.map_err(|missing| match missing {
             cards::Missing::Unsaid => Unstarted::Waits(
                 format!("{}#yes", k.act),
                 format!("{app} waits for you to say yes to Give's cards in {group}, on your home page."),
@@ -609,6 +675,17 @@ impl Here<'_> {
                 "its card on the group's shelf can't be read ({why}). Put a card that reads on the shelf, then start it again"
             )),
         })
+    }
+
+    /// The shelf's card of `app` the keeping `k` names, where Give's own
+    /// program ran it here on its person's yes before this release: the
+    /// act `yes/<app>` names, written as it was taken up (custody/adopt.rs).
+    fn carried(&self, app: &str, k: &Keeping, now: Option<&[u8]>) -> Option<Card> {
+        let ran = std::fs::read_to_string(dir(&self.at.door.data_dir).join("yes").join(app));
+        let yes = ran.as_deref().is_ok_and(|ran| ran.trim_end() == k.act);
+        tracing::debug!(target: "custody", app, act = k.act, ran = ?ran.as_ref().ok(), yes, "custody: a card its person hasn't said yes to here, run where Give's program ran it on their yes");
+        yes.then(|| cards::card(now, now, app, &k.card).ok())
+            .flatten()
     }
 
     /// Say in `group` that `app`, started by `act`, did not start here.
@@ -1191,6 +1268,19 @@ impl Here<'_> {
     }
 }
 
+/// The card whose machine `program` waits on: one of images wanted
+/// running, which its controller can't run while Podman doesn't answer.
+pub(crate) fn waits_on_machine<'a>(
+    program: &'a Program,
+    status: Option<&Status>,
+) -> Option<&'a Card> {
+    let waits = matches!(status, Some(Status::Waits(Waits::NoContainers(_))));
+    let wanted = matches!(program.want, Want::Running { .. });
+    images_of(program)
+        .filter(|_| waits && wanted)
+        .map(Images::card)
+}
+
 /// A program's images, where it runs a card of them.
 fn images_of(program: &Program) -> Option<&Images> {
     match &program.source {
@@ -1355,7 +1445,7 @@ fn remove(path: &Path) {
     }
 }
 
-fn write(path: &Path, text: &str) -> bool {
+pub(super) fn write(path: &Path, text: &str) -> bool {
     let written = crate::keep::os::write_whole(path, text);
     if let Err(why) = &written {
         tracing::warn!(target: "custody", %why, "custody: a file of its own could not be written");

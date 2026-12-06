@@ -53,6 +53,16 @@ pub trait Os: Send + Sync {
         Ok(())
     }
 
+    /// Give's own program from a release before svrngs kept Give's apps
+    /// (`give keep`, kept at login by `install.sh --give` or Arch's
+    /// svrngs-give-bin): stopped as its person's stop stops it, so it
+    /// copies each app it keeps first, waited for, and taken off what runs
+    /// at login, so it never keeps an app beside this controller nor is
+    /// left naming a program gone (custody/adopt.rs). Whether it was here.
+    fn retire_give(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+
     /// How `name`'s last run ended and the last it printed, where the OS
     /// says: for a person told why it was not kept.
     fn ended(&self, name: &Name) -> (Option<String>, Option<String>) {

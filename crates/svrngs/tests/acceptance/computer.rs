@@ -739,7 +739,8 @@ impl Computer {
     /// This build put in place of the release this computer ran, as
     /// `svrngs update` puts it, and svrngs started again as the update
     /// does; once svrngs answers. What it kept stays as it was, and so does
-    /// a release's Give program, which no update of svrngs's touches.
+    /// a release's Give program until svrngs, started, retires it
+    /// (svrngs-node custody/adopt.rs).
     pub async fn updated(&mut self) {
         let bin = self.program.parent().unwrap().to_path_buf();
         let here = bin.join("svrngs-acceptance");

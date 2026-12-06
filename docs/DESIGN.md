@@ -3697,7 +3697,24 @@ computer** on their home page. Give's page tells a computer that cannot
 keep yet so, with a link to the one other install it needs, Podman
 (`apps/give/page/index.js`). `--give`, on the line older Give pages gave,
 installs svrngs as the line without it does and says where lending is
-switched on.
+switched on. A computer that ran Give's own program (`give keep`, 1.18.0
+and before) keeps its apps through the update with nothing asked
+(`custody/adopt.rs`): before custody does anything for a group, svrngs
+stops that program as its person's stop does, so it copies each app it
+keeps, waits for it, and takes it off what runs at login, its unit,
+Arch's link or its agent; while it can't,
+custody keeps nothing, since a start with no keeping of its own would
+remove the volumes that program runs the app from. Then what it kept in
+`~/.give` moves into custody's own files, any pod its stop left goes and
+its volumes, named as custody names them, stay, and lending is switched
+on where it was kept at login, so each app starts again from its own
+state and a stop it wrote down is said as custody's. Files alone, left by
+a Give no longer kept, are taken up with lending left off. Its person's
+yes carries to the card of the keeping that program held
+(`custody/yes/<app>` names its act), so the app starts with nothing
+asked, and a keeping started since, of a newer version, asks again. On a Mac custody makes and starts Podman's machine for an app
+it starts or keeps that waits on it, as that program did
+(svrngs-keeper `machine::ensure`).
 
 A release begins as a commit: its RELEASES.md section and Cargo.toml's
 version, pushed. The whole `scripts/check.sh` then runs on that commit on a

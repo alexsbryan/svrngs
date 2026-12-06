@@ -34,3 +34,14 @@ fn systemctl_show_reads_into_what_the_manager_knows() {
     assert_eq!(known(shown.get("svrngs-keeper-c.service")), Unit::Unknown);
     assert_eq!(known(None), Unit::Unknown);
 }
+
+/// A computer where no release's Give was kept at login has nothing of it
+/// retired, and its manager is not asked. Planted, watched failing: Give
+/// taken as here everywhere (it asked a manager this test has none of).
+#[test]
+fn where_no_give_was_kept_at_login_none_is_retired_and_nothing_is_asked() {
+    let config = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(config.path().join("systemd/user/default.target.wants")).unwrap();
+    std::fs::write(config.path().join("systemd/user/svrngs.service"), "").unwrap();
+    assert_eq!(Systemd::at(config.path(), vec![]).retire_give(), Ok(false));
+}

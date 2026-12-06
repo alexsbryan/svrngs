@@ -13,6 +13,7 @@
 //! (`give/` in the record), a contract every page and computer of the
 //! group reads.
 
+pub mod adopt;
 pub mod cards;
 pub mod run;
 
