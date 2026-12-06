@@ -25,21 +25,35 @@
 # the program its svrngs kept programs through, which a release before
 # svrngs kept them itself put beside it: K-UP-01 and K-UP-03 keep programs
 # through it, then update to a build that has none.
-# The tag `last` is the last release before this commit: HEAD^'s, so a
+# The tag `last` is the last release before this commit: the version HEAD^
+# builds as (Cargo.toml's, which a release's own commit sets), so a
 # release's own tagged commit is updated to from the one before it, not
-# from itself (the upgrade gate's and the acceptance suite's).
+# from itself (the upgrade gate's and the acceptance suite's). Never the
+# newest tag this clone happens to hold: `git describe` in a clone with no
+# v1.18.0 tag named v1.17.0, whose Keeper wrote units without the slice's
+# lines, so K-UP-01 saw pad started again to take them (2026-12-05). A
+# tag missing here stops this, said. `last-release.sh last tag` prints the
+# tag alone (the canonical gate's).
 set -eu
 tag=${1:-v1.13.3}
 if [ "$tag" = last ]; then
-    tag=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 HEAD^)
+    tag=v$(git show HEAD^:Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
+    git rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
+        echo "last-release.sh: $tag, the release HEAD^ builds as (its Cargo.toml), is no tag in this clone: git fetch --tags" >&2
+        exit 1
+    }
 fi
 what=${2:-svrngs}
 case $what in
+    tag)
+        echo "$tag"
+        exit 0
+        ;;
     svrngs) name=svrngs-$tag-test-key kept_name=svrngs-$tag ;;
     give) name=give-$tag kept_name=give-$tag ;;
     keeper) name=svrngs-keeper-$tag kept_name=svrngs-keeper-$tag ;;
     *)
-        echo "last-release.sh: $what is not svrngs, give or keeper" >&2
+        echo "last-release.sh: $what is not svrngs, give, keeper or tag" >&2
         exit 2
         ;;
 esac

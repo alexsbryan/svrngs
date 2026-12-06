@@ -16,10 +16,11 @@ said() {
     [ "$1" = passed ]
     exit $?
 }
-# The last release before this commit, as the upgrade gate finds it: HEAD^'s,
-# so a release's own tagged commit is judged against the one before it.
-tag=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 HEAD^) ||
-    said never-ran "git names no release before this commit: git fetch --tags"
+# The last release before this commit, as the acceptance suite finds it
+# (last-release.sh `last`): HEAD^'s version, so a release's own tagged
+# commit is judged against the one before it.
+tag=$(sh crates/svrngs/tests/scenes/last-release.sh last tag 2>"$out/last-release.log") ||
+    said never-ran "$(cat "$out/last-release.log")"
 command -v node >/dev/null ||
     said never-ran "node is not on PATH, and the pages and notes run in it: install the Node .nvmrc names"
 sh crates/svrngs/tests/scenes/last-release.sh "$tag" >/dev/null 2>"$out/last-release.log" ||

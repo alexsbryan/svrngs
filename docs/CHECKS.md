@@ -466,9 +466,10 @@ people sessions separately.
 last release can share a group without breaking each other's lends. Run
 it before a release. `scripts/check.sh` never runs it.
 
-The last release is the tag before this commit, found as the upgrade gate
-finds it: `git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0
-HEAD^`. Its svrngs is that tag's own code, built as a test binary by
+The last release is the tag of the version HEAD^ builds as, its
+`Cargo.toml`'s, found as the acceptance suite finds it
+(`last-release.sh last tag`); a clone without that tag says never-ran and
+`git fetch --tags`, never an older tag it holds. Its svrngs is that tag's own code, built as a test binary by
 `crates/svrngs/tests/scenes/last-release.sh <tag>` and meeting at a relay
 on 127.0.0.1, never the signed download. The first run builds it, a few
 minutes; later runs copy it from `~/.cache/svrngs/last-release/` (under
