@@ -1,27 +1,14 @@
-//! The group's page in two tabs of one browser (groups-tabs (a);
-//! ralph/REVIEW_FINDINGS.md #176): one person's key, from that browser's
-//! store, and a relay that keeps one connection per key
-//! (iroh-relay-1.0.2/src/server/clients.rs:80-92).
+//! The group's page in two tabs of one browser (groups-tabs (a); REVIEW_FINDINGS #176): one key, and a relay keeping
+//! one connection per key.
 
 use super::*;
 
-/// How long both tabs are asked after the second opens: past the 16-24 s
-/// at which arch-stream's page endpoint took its key back
-/// (demo/runs/stream/2026-10-15/README.md, 1).
+/// Past the 16-24 s at which arch-stream's page endpoint took its key back (demo/runs/stream/2026-10-15/README.md, 1).
 const FOR: u64 = 60_000;
 
 in_webkit!(
-    /// **Two tabs of the group's page reach the group** (#176). Bo opens
-    /// house's page, then opens it again in a second tab of the same
-    /// browser. For 60 s, and on until at least four asks are kept however
-    /// long each took, each tab in turn asks "What apps use" of ada's
-    /// shelf, which asks, so each dials ada's computer through its page's
-    /// own endpoint. Every ask in tab one is answered, and in tab two too,
-    /// or tab two says house is open in another tab and asks nothing; then
-    /// its "Open it here" opens house there, answers an ask, and tab one
-    /// says house is open in another tab (groups-tabs (b)). Red at
-    /// c43d2cc7, each tab its own endpoint: tab one's every ask "did not
-    /// answer" (demo/runs/tabs/2026-10-16/).
+    /// **Two tabs of the group's page reach the group** (#176, groups-tabs (b)): both answer, or the second defers to
+    /// the first. demo/runs/tabs/2026-10-16/.
     the_group_s_page_in_two_tabs_reaches_the_group_from_one
 );
 async fn the_group_s_page_in_two_tabs_reaches_the_group_from_one(engine: Engine) {

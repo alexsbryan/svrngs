@@ -1,23 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A group's folders' bytes (gf-1, group folders' second spike, kept for
-//! sy-1's synced folder; PLAN §2). A synced folder is one group's
-//! (syp-4): its files go into this computer's iroh-blobs store, and its
-//! acts, written in that group alone, name them by hash
-//! ([`svrngs_core::SyncFolder`]). The provider serves a hash to a dialer
-//! only while a synced folder of a group the dialer stands in places it,
-//! asked of the record on every request. A fetch takes what the store lacks
-//! of a hash, verified, from a holder the record names; bytes that do not match
-//! the hash never reach the store, and each holder asked is named with why
-//! it gave nothing. A group whose record cannot be read is said by name,
-//! never read as one placing nothing (#115, #119). The store keeps what a
-//! layout places and a synced directory holds, and drops every other
-//! version once what it keeps changes (syp-4 b). Streaming a folder by range on loopback,
-//! and the one-way share it served, were dropped at syp-1 (operator,
-//! 2026-10-10): a group's folder is synced onto its members' disks. Bytes
-//! an app places in a group by hash ride the same store, provider and
-//! fetch, held until they lapse (blob.rs, onair-blob): the provider's one
-//! rule serves a dialer a hash a synced folder or an app placed in a group
-//! it stands in.
+//! A group's synced folders' bytes in the iroh-blobs store, served only to dialers whose group places the hash, fetched
+//! verified (PLAN §2; #115, #119).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::fs::Metadata;
@@ -64,12 +47,8 @@ mod confined;
 #[path = "synced.rs"]
 mod synced;
 
-/// How long a holder that did not answer within [`ANSWER_WITHIN`] is
-/// taken as asleep: asked last, after every other holder, for this long
-/// (syp-4 f). The one decider of who is asleep: the node's lends keep
-/// none, asking every computer at once and waiting on none past
-/// [`ANSWER_WITHIN`] (node.rs `Lends`), where a fetch asks its holders in
-/// turn, and would wait out an asleep writer at every file.
+/// How long a holder that missed [`ANSWER_WITHIN`] is taken as asleep, asked last (syp-4 f); the one decider of who is
+/// asleep.
 const ASLEEP_FOR: Duration = Duration::from_secs(60);
 
 /// How often the store asks whether what it keeps has changed, and drops
@@ -126,10 +105,8 @@ pub struct Folders {
     pub(crate) host: Arc<Host>,
     pub(crate) nudge: Arc<Notify>,
     pub(crate) data_dir: PathBuf,
-    /// Where a group's folder is placed ([`Self::place`]): `~/svrngs`, read
-    /// from `$HOME` once by the command, the edge, so no test that starts a
-    /// node can place one in the person's own (it gives its own); none when
-    /// the computer names no home.
+    /// Where a group's folder is placed: `~/svrngs`, read from `$HOME` once at the edge so no test places one in the
+    /// person's own; none with no home.
     pub(crate) places: Option<PathBuf>,
     /// The directories this computer syncs (syp-4 e), written by `both_ways`
     /// alone.
@@ -145,9 +122,8 @@ pub struct Folders {
     pub(crate) woken: watch::Sender<BTreeMap<String, u64>>,
     /// What apps placed, by hash and group, and when each lapses (blob.rs).
     carried: watch::Sender<blob::Carried>,
-    /// The tag of each put carried since the keeper last took them, held
-    /// from the store's sweep until the keeper's next answer (blob.rs
-    /// `put`, [`Self::keeper`]).
+    /// The tag of each put carried since the keeper last took them, held from the store's sweep until the keeper's next
+    /// answer (blob.rs `put`).
     fresh: watch::Sender<Vec<TempTag>>,
     /// How many files no member gave, by each folder's writer (synced.rs).
     waiting: watch::Sender<synced::Waiting>,
@@ -162,13 +138,8 @@ pub struct Folders {
 /// A group, an app of it, and a person's first key.
 pub(crate) type Asker = (String, String, String);
 
-/// A group's synced folders' files where its record places them, what
-/// runs of the apps it carries (`svrngs_core::Runs`), the set of the
-/// hashes of both, and the record's digest when they were read: equal
-/// digests hold equal acts (svrngs-core view.rs, `View`), as the store's
-/// sweep reads them ([`Folders::read_at`]). Read again only when the
-/// digest moved, which [`Folders::layout`] asks before each answer, so a
-/// layout the record has moved past never answers.
+/// A group's synced files and app runs where its record places them, with the record's digest: re-read only when the
+/// digest moved ([`Folders::layout`]).
 #[derive(Clone)]
 struct Layout {
     at: Digest,
@@ -181,9 +152,8 @@ struct Layout {
 /// and its metadata then.
 type Found = (String, PathBuf, std::fs::Metadata);
 
-/// What the store's keep is read from: each synced group's digest, each
-/// synced directory's kept state by its size and mtime, and what apps
-/// placed that has not lapsed.
+/// What the store's keep is read from: each synced group's digest, each synced dir's kept state by size and mtime, and
+/// app placements not lapsed.
 type ReadAt = (
     Vec<(String, Digest)>,
     Vec<(PathBuf, u64, std::time::SystemTime)>,
@@ -191,9 +161,8 @@ type ReadAt = (
 );
 
 impl Folders {
-    /// The store under `data_dir/blobs`, its sweep, and its provider; a
-    /// group's folder placed under `places`. The store is the node's to
-    /// shut ([`crate::node::Stop`]), and the sweep ends with the node.
+    /// The store under `data_dir/blobs`, its sweep and provider; a group's folder placed under `places`. The node shuts
+    /// the store; the sweep ends with it.
     pub(crate) async fn start(
         (data_dir, places): (&Path, Option<PathBuf>),
         host: Arc<Host>,
@@ -241,22 +210,15 @@ impl Folders {
         Ok((folders, blobs, fs))
     }
 
-    /// Each of the store's sweeps answered with what it keeps, `None` to
-    /// keep everything: none when no record and no directory moved since
-    /// the last answer, nor when what it keeps is as it was then. A put's
-    /// tag is let go here alone, as the first ask after its put was carried
-    /// ends: a sweep asks only once the last is done (iroh-blobs `run_gc`),
-    /// so one that asked before the put found its tag held, and this one is
-    /// answered with the put carried, or told to keep everything.
+    /// Answers each store sweep with what it keeps, `None` to keep all; a put's tag is let go only here, after the
+    /// first ask following its put (`run_gc`).
     async fn keeper(self, mut keep_asked: mpsc::UnboundedReceiver<KeepAsk>) {
         let (mut last, mut read_at) = (None, None);
         while let Some(answer) = keep_asked.recv().await {
             // Taken before what is kept is read, so this answer carries each
             // one's put; let go as this ask ends.
             let fresh = self.fresh.send_replace(Vec::new());
-            // Each sweep reading every group's layout cost each node a
-            // whole record's admission a second: 25 nodes of 10,000 acts
-            // reached none of 24 in the ceiling's canary (syp-4).
+            // A sweep reading every group's layout cost each node a whole record's admission a second (syp-4 canary).
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the sweep's adapter reads when it asks, so a lapse is read against it"
@@ -280,11 +242,8 @@ impl Folders {
         }
     }
 
-    /// Every synced folder's files where the record of `group` places
-    /// them, read whole only when its digest moved since the last read: a
-    /// whole read once a get was 6.5 ms at 1,000 files and 399.6 at 100,000
-    /// (perf-1's README §9). A record that cannot be read is said by the
-    /// group's name, never read as one placing nothing (#115, #119).
+    /// Every synced file `group`'s record places, read whole only when its digest moved (perf-1 README §9); an
+    /// unreadable record is named (#115, #119).
     fn layout(&self, group: &str) -> Result<Layout, FolderError> {
         let unread =
             |e: svrngs_runtime::RailError| FolderError::Unread(group.into(), e.to_string());
@@ -313,8 +272,7 @@ impl Folders {
         Ok(read)
     }
 
-    /// Every file under `from`, by its path under the synced directory,
-    /// `from_rel` being `from`'s. A link is not followed, since it may reach
+    /// Every file under `from`, by its path under the synced directory; a link is not followed, since it may reach
     /// outside the folder.
     fn walk(&self, from: &Path, from_rel: &str) -> Result<Vec<Found>, FolderError> {
         let mut files = Vec::new();
@@ -342,13 +300,8 @@ impl Folders {
         Ok(files)
     }
 
-    /// The files at or under each of `paths` the OS named under `dir`, as
-    /// [`Self::walk`] gives them, and each path's own path under `dir`: a
-    /// file held under one but not found is a delete. A file written is
-    /// itself; a directory moved in, or written whole, is walked; a path
-    /// gone, a file deleted or renamed away or a directory moved out, finds
-    /// nothing, so what was held under it is deleted. A save by rename names
-    /// both its paths, the new file found at the one it replaced.
+    /// The files at or under each OS-named path under `dir`: a held file not found is a delete; a save by rename names
+    /// both paths.
     fn look_at(
         &self,
         dir: &Path,
@@ -376,21 +329,8 @@ impl Folders {
         Ok((files, scopes))
     }
 
-    /// The file at `path` copied into the store, held from the sweep
-    /// while its tag lives. Copied, not referenced: the store serves a
-    /// version after the directory has overwritten it — to a member still
-    /// fetching it, or as a conflict's other side — and a referenced file
-    /// edited in place would answer its old hash with new bytes, which
-    /// every fetch refuses, so the version would reach no one.
-    ///
-    /// `None` when the file is not as `was` says through the take: written
-    /// as it was taken, what the store hashed may be what neither stat saw,
-    /// and an act sent 0 bytes of a 100 MiB hash so that no member's file
-    /// matched what it held again (perf-2 h). A file the store would hold
-    /// inline is read here, never past a byte more than `was`: the store
-    /// reads one that small whole after a stat of its own, and holds one
-    /// that grew between the two inline, or panics where debug asserts
-    /// (iroh-blobs 0.103 `import_path_impl`, `finish_import_impl`).
+    /// Copies `path` into the store, not referenced, so old versions stay servable; `None` when the file changed in the
+    /// take (perf-2 h; iroh-blobs 0.103).
     async fn take(&self, path: &Path, was: &Metadata) -> Result<Option<TempTag>, FolderError> {
         let read = |e| FolderError::Read(path.to_path_buf(), e);
         let tag = if was.len() <= self.inline {
@@ -417,9 +357,8 @@ impl Folders {
         Ok(same.then_some(tag))
     }
 
-    /// The groups a directory here syncs: a version is in the store only
-    /// as one of their directories took or fetched it, so no other group's
-    /// layout is read for what it keeps. `Err` when the list cannot be read.
+    /// The groups a directory here syncs: only their layouts say what the store keeps. `Err` when the list cannot be
+    /// read.
     fn synced_groups(&self) -> Result<BTreeSet<String>, String> {
         let syncing = self.syncing.borrow();
         let kept = syncing
@@ -428,12 +367,8 @@ impl Folders {
         Ok(kept.keys().map(|(group, _)| group.clone()).collect())
     }
 
-    /// What [`Self::keep`] is read from, cheaply: each synced group's
-    /// digest, since equal digests hold equal acts (svrngs-core view.rs,
-    /// `View`), and each kept state's size and mtime, since a step writes
-    /// its kept state whenever it changes (perf-2 f), not each kept state
-    /// read whole each second; and what apps placed that has not lapsed at
-    /// `now`. `None` when any cannot be read, so `keep` is read and says why.
+    /// What [`Self::keep`] is read from, cheaply: group digests, kept states' size and mtime (perf-2 f), unlapsed
+    /// placements; `None` if any is unreadable.
     fn read_at(&self, now: Instant) -> Option<ReadAt> {
         let groups = self.synced_groups().ok()?;
         let rail = &self.host.rail;
@@ -444,12 +379,8 @@ impl Folders {
         Some((digests.collect::<Option<_>>()?, kept, self.carrying(now)))
     }
 
-    /// What the store keeps: every version a synced folder's layout places
-    /// in a group a directory here syncs, or a carried app runs at, a conflict's other side among
-    /// them, and every version a synced directory holds as last taken or
-    /// written, and every hash an app placed that has not lapsed at `now`;
-    /// `None`, said, when any of it cannot be read, so nothing is dropped
-    /// on a guess.
+    /// What the store keeps: every version a synced layout, carried app, synced dir or unlapsed app placement holds;
+    /// `None`, said, when any is unreadable.
     fn keep(&self, now: Instant) -> Option<HashSet<Hash>> {
         let groups = self.synced_groups();
         let groups = groups.inspect_err(|e| tracing::warn!(target: "folder", error = %e, "folder: the store keeps everything — the directories synced here cannot be listed")).ok()?;
@@ -492,12 +423,8 @@ impl Folders {
         Ok(done)
     }
 
-    /// Whether a synced folder of a group `dialer` stands in places `hash`,
-    /// whoever wrote it, or a version of an app it carries that runs holds
-    /// it ([`Layout`]), or an app placed it in that group and it has not
-    /// lapsed at `now` (blob.rs): the one rule of who receives a group's
-    /// bytes. Who stands where is [`Host::standings`]'s, and a group whose
-    /// record cannot be read places nothing it serves, said by its name.
+    /// Whether a group `dialer` stands in places `hash` by synced folder, running app or unlapsed placement: the one
+    /// rule of who receives a group's bytes.
     fn serves(&self, hash: Hash, dialer: &str, now: Instant) -> bool {
         let groups = self.host.rail.standings().unwrap_or_default();
         for (ns, _) in groups.iter().filter(|(_, m)| m.contains_key(dialer)) {
@@ -519,12 +446,8 @@ impl Folders {
         false
     }
 
-    /// Make `hash` held here whole, verified, in one get of what the store
-    /// lacks, asking each holder in turn, one that did not answer lately
-    /// last; a holder that stops mid-file leaves what the store still lacks
-    /// to the next (perf-2 a). `Ok` names the holder it came from, or none
-    /// when the store held it; `Err` names each holder asked and why it gave
-    /// nothing.
+    /// Make `hash` held here whole, verified, asking holders in turn, a lately silent one last (perf-2 a). `Ok` names
+    /// the source; `Err` each holder and why.
     #[expect(
         clippy::disallowed_methods,
         reason = "the fetch is an adapter: it times what a holder takes, and when one did not answer"
@@ -579,12 +502,8 @@ impl Folders {
         Ok((!local.is_complete()).then(|| local.missing()))
     }
 
-    /// `request` asked of `key` on its open connection, else one dialled;
-    /// its dial, first byte and last byte, and the path iroh selected for
-    /// the connection, traced (perf-1). The dial and the first byte wait
-    /// [`ANSWER_WITHIN`], and each next byte as long after the last, never
-    /// the whole file: 100 MiB at 25 MB/s takes 4 s (perf-1's README §10,
-    /// candidate 1), and a large file's holder is not asleep.
+    /// `request` asked of `key`, its dial, first and last byte traced (perf-1); each byte waits [`ANSWER_WITHIN`] after
+    /// the last, never the whole file.
     #[expect(
         clippy::disallowed_methods,
         reason = "times the fetch's dial, first byte and last byte for their trace (perf-1); no decision reads it"
@@ -643,23 +562,15 @@ enum Nothing {
 /// fetcher a byte within [`ANSWER_WITHIN`] or be taken as asleep.
 const SENDS_LOOK_EVERY: Duration = Duration::from_secs(1);
 
-/// How many looks a turn lasts, about 3 s. A change of turn briefly queues
-/// two windows, so a turn long beside that keeps it out of the ping's p95:
-/// over a 40 Mbit/s uplink four fetchers at once read 116 ms at 3 s and 114
-/// at 6 (`demo/runs/swarm/2026-11-09/`), so the shorter, which a small file
-/// waits less behind.
+/// How many looks a turn lasts, about 3 s: long beside a turn change's two queued windows, short so small files wait
+/// less (demo/runs/swarm/2026-11-09/).
 const LOOKS_A_TURN: u32 = 3;
 
 /// A get, by its connection and its request on it.
 type Get = (u64, u64);
 
-/// One large get sends at a time, across every fetcher of this computer, so
-/// its uplink queues one receive window and not one for each get: four
-/// fetchers at once read a ping p95 of 430 ms without this and 116 with it,
-/// the fetch no slower (`demo/runs/swarm/2026-11-09/`). What it costs: this
-/// computer's sends together go at one stream's rate, window ÷ RTT, so many
-/// medium files over an open 40 ms path took 41% longer there. `A` is what
-/// answers a get's ask to send, a parameter so the turns are tested alone.
+/// One large get sends at a time across fetchers, so the uplink queues one window, not one per get; costs throughput
+/// (`demo/runs/swarm/2026-11-09/`).
 struct Sends<A> {
     turn: Option<Get>,
     waiting: VecDeque<(Get, A)>,
@@ -668,9 +579,8 @@ struct Sends<A> {
 }
 
 impl<A> Sends<A> {
-    /// `get` asks to send `size` more bytes; the answer is handed back if it
-    /// may. A get's first window goes without a turn: a small file cannot
-    /// queue more than itself, and would wait a turn for nothing.
+    /// `get` asks to send `size` more bytes; the answer is handed back if it may. A get's first window needs no turn: a
+    /// small file queues only itself.
     fn ask(&mut self, get: Get, size: u64, asker: A) -> Option<A> {
         let sent = self.sent.entry(get).or_default();
         *sent += size;
@@ -707,9 +617,8 @@ impl<A> Sends<A> {
     }
 }
 
-/// The provider: every get asked of the record for its dialer, and its
-/// bytes logged. Each connection's dialer is kept by its id from its
-/// connect, which the provider awaits before it reads a request.
+/// The provider: every get asked of the record for its dialer, its bytes logged; each connection's dialer is kept by id
+/// from its connect.
 #[expect(
     clippy::disallowed_methods,
     reason = "times each get's read of the record for its trace (perf-1); no decision reads it"
@@ -778,9 +687,8 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
             let hash = asked.inner.request.hash;
             let ranges = format!("{:?}", asked.inner.request.ranges);
             let (conn, request) = (asked.inner.connection_id, asked.inner.request_id);
-            // Each get asked of the record in a task of its own, so gets at
-            // once are answered at once: in this one task 10,000 gets of a
-            // member fetching 8 at once queued 1,178 ms of checks (perf-2 g).
+            // Each get is checked against the record in its own task, so concurrent gets are answered at once (perf-2
+            // g).
             let (dialer, folders, ended) =
                 (dialers.get(&conn).cloned(), folders.clone(), ended.clone());
             tokio::spawn(async move {
@@ -814,9 +722,8 @@ fn provider(store: &Store, folders: Folders) -> (Store, EventSender) {
     (store.clone(), events)
 }
 
-/// The directories this computer keeps in step with `group`'s folders, as
-/// kept under `data_dir` (synced.rs `syncing_in`, the one list), for
-/// `/v1/groups`; or why that list cannot be read.
+/// The directories this computer keeps in step with `group`'s folders (synced.rs `syncing_in`, the one list), for
+/// `/v1/groups`; or why unreadable.
 pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, String> {
     let kept =
         synced::syncing_in(data_dir).map_err(|(at, why)| format!("{}: {why}", at.display()))?;
@@ -826,11 +733,8 @@ pub(crate) fn dirs_of(data_dir: &Path, group: &str) -> Result<Vec<PathBuf>, Stri
         .collect())
 }
 
-/// `rel`, a path under a synced directory, as the folder names it: its
-/// parts joined by `/` on every system. Windows's walk joins them by `\`,
-/// which [`svrngs_core::SyncPath::parse`] refuses, so no file there
-/// was shared (issue #6, run 46457532951); a `\` in a Unix name stays in its
-/// part, and is refused.
+/// `rel` as the folder names it: parts joined by `/` on every system; Windows's `\` is refused by `SyncPath::parse`
+/// (issue #6).
 fn as_synced(rel: &Path) -> String {
     let parts: Vec<_> = rel
         .components()
@@ -839,10 +743,8 @@ fn as_synced(rel: &Path) -> String {
     parts.join("/")
 }
 
-/// Every directory this computer syncs, for Run, which keeps nothing in
-/// one; or why the list cannot be read. A name that is not UTF-8 is read as
-/// near as it can be: what is in it isn't UTF-8 either, and the keeper
-/// keeps no path that isn't.
+/// Every directory this computer syncs, for Run; or why the list cannot be read. A non-UTF-8 name is read lossily; the
+/// keeper keeps none.
 pub(crate) fn synced(data_dir: &Path) -> Result<Vec<String>, String> {
     let kept = synced::syncing_in(data_dir);
     let kept = kept.map_err(|(at, why)| format!("{UNSYNCED} ({}: {why})", at.display()))?;
@@ -850,9 +752,8 @@ pub(crate) fn synced(data_dir: &Path) -> Result<Vec<String>, String> {
 }
 const UNSYNCED: &str = "svrngs can't read which folders it syncs, so nothing was kept";
 
-/// The record API's folder and blob routes: what this computer's apps
-/// ask. POST keeps a directory in step with its folder; a blob is put and
-/// got by hash (blob.rs), a put's body as large as the app sends.
+/// The record API's folder and blob routes for this computer's apps: POST syncs a directory; blobs put and got by hash,
+/// a put's body unbounded.
 pub(crate) fn router(folders: Folders) -> Router {
     let put = axum::routing::put(blob::put).layer(axum::extract::DefaultBodyLimit::disable());
     Router::new()
@@ -870,10 +771,8 @@ pub(crate) fn members_router(folders: Folders) -> Router {
     Router::new().route(blob::ASKED, asked).with_state(folders)
 }
 
-/// What `svrngs share --folder <dir> --group <group>` asks of the running
-/// node, the one process that writes this computer's acts: keep `dir` in
-/// step with the folder of its name in the group whose id is `group`
-/// (sy-1; syp-4), `{"dir": dir, "group": id}`.
+/// What `svrngs share --folder <dir> --group <group>` asks of the running node, the one writer of acts: keep `dir` in
+/// step with that group's folder.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FolderAsk {
     pub dir: PathBuf,

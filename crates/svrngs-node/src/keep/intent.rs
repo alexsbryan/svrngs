@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What this computer's people decided, kept across restarts: a file a
-//! program, written only by the loop that owns the intent ([`super::control`]),
-//! whole and its person's alone (0600, in a folder of 0700), since a native
-//! program's card holds the command its person gave, secrets and all.
-//!
-//! A program is saved as the card it runs, its text whole, and read back
-//! through the card's one parser (`Card::parse`) and the same constructors
-//! a layer made it with ([`super::Native::of`], [`super::Images::of`]), so
-//! what is read is a program that could have been asked for, or none.
+//! What this computer's people decided, kept across restarts: a file per program, 0600 in a 0700 folder (cards hold
+//! secrets), read via `Card::parse`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -116,9 +109,8 @@ fn program(text: &str) -> Result<Program, String> {
     })
 }
 
-/// Every program saved in `dir`, and each file there that could not be
-/// read as one, with why: a program unread is never read as none, so the
-/// loop holds it as it stands rather than remove what it runs.
+/// Every program saved in `dir`, and each file there unreadable as one, with why: unread is never read as none, so the
+/// loop holds rather than removes it.
 pub fn load(dir: &Path) -> Result<(Intent, BTreeMap<Name, String>), String> {
     let mut intent = Intent::new();
     let mut unread = BTreeMap::new();

@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A share's port, written to only through its check (svrn-docs
-//! SHARE_BINDING §5.2, §5.7). The transport opens an [`Unchecked`]
-//! connection, which nothing but [`bound`] opens, at the address its
-//! approval names: it reads the port's sockets and what took the
-//! connection, and [`eudoxia_community::binding::check`] decides, before any byte is
-//! sent. A [`Bound`] is what the door's HTTP, its WebSocket upgrade, its raw
-//! TCP and the lender's credentials (share.rs `tried`, `sign_in_readers`) are
-//! written on; a UDP share's datagrams go only through a [`Flow`], checked
-//! before and after each, and each answer before it is carried. A program
-//! not approved seen where the door reaches a UDP share holds it until its
-//! lender approves again ([`decided`]); a TCP connection is judged alone. A
-//! path that dials unchecked doesn't build: each dial is a disallowed
-//! method, allowed only where door/tests.rs lists it.
+//! A share's port, written only through its check (SHARE_BINDING §5.2, §5.7): only [`bound`] connects, checked before
+//! any byte; UDP via [`Flow`].
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroU16;
@@ -28,9 +17,7 @@ use crate::share::ShareRefusal;
 use crate::uid::{Conn, Unread};
 use eudoxia_community::binding::{self, Approved, Chosen, Held, Read, Took};
 
-/// How long a share's port has to take a connection; once connected, a
-/// body takes as long as it takes, as upstream's `forward_stream` bounded
-/// only its connect.
+/// How long a share's port has to take a connection; a body then takes as long as it takes.
 pub(crate) const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 
 /// A connection to a share's port that nothing has checked: what
@@ -68,9 +55,8 @@ pub enum Unsent {
 /// folder its lend is kept in, where a hold is kept, and the lend.
 pub(crate) type Judged<'a> = (&'a dyn Net, &'a Path, &'a Lend);
 
-/// `lend`'s TCP port, connected within [`CONNECT_WITHIN`] at the address
-/// its approval names and checked: a [`Bound`] when what is on it and what
-/// took the connection are what its lender approved, else why not, at warn.
+/// `lend`'s TCP port, connected within [`CONNECT_WITHIN`] at the approved address and checked: [`Bound`] if what is
+/// there was approved, else why not.
 pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent> {
     let at = reached(lend)?;
     let taken = tokio::time::timeout(CONNECT_WITHIN, net.service(at)).await;
@@ -82,15 +68,8 @@ pub(crate) async fn bound((net, dir, lend): Judged<'_>) -> Result<Bound, Unsent>
     judged((net, dir, lend), read).await.map(|()| Bound(stream))
 }
 
-/// [`decided`], and where it is held, approved afresh as its lender's
-/// approval would be: a TCP lend kept to a unit and held [`Hold::Another`],
-/// with the unit read now ([`Net::job`], [`renewed`]); a TCP lend whose
-/// approval follows its program and held so, and a lend approved for
-/// nothing, with what answers read now ([`Net::answering`], [`adopted`]);
-/// never where it is unjudged or away. A TCP lend carried whose approval
-/// was made before svrngs recorded what it follows has that recorded from
-/// what answers now ([`followed`]), so its program's next restart is
-/// followed.
+/// [`decided`], and where held, approved afresh as its lender would: by its unit ([`renewed`]) or by what answers
+/// ([`adopted`], [`followed`]).
 pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Result<(), Unsent> {
     let checked = decided(dir, lend, read.clone());
     let tcp = lend.raw() == Raw::Tcp;
@@ -126,16 +105,8 @@ pub(crate) async fn judged((net, dir, lend): Judged<'_>, read: PortRead) -> Resu
     }
 }
 
-/// `lend`, kept to `keep`'s unit and held [`Hold::Another`] on `now`,
-/// approved afresh from that read, as the unit is now (svrn-docs
-/// KEEP_SHARING_ON_RESTART §2): never over a hold, and only with its files
-/// as granted, else [`Hold::Changed`]; only on a connection whose taker was
-/// read; with every socket on its address and what took the connection in
-/// the unit's subtree now, at the address approved before; and only while
-/// its approval is still the one judged, or carried by the one made since
-/// ([`written`]). Its grant is written with it as one made now, so a grant
-/// the last release made is taken once ([`crate::job::Now::grants`]). Every
-/// branch traced.
+/// Approves a unit-kept lend held [`Hold::Another`] afresh from its unit as now (KEEP_SHARING_ON_RESTART §2), only
+/// while judged ([`written`]); traced.
 pub(crate) fn renewed(
     dir: &Path,
     lend: &Lend,
@@ -327,10 +298,8 @@ pub async fn here(dir: &Path, lend: &Lend) -> Result<Bound, Unsent> {
     decided(dir, lend, read).map(|()| Bound(stream))
 }
 
-/// Where `lend`'s TCP service is dialled: its port, at the address its
-/// approval names, or, approved for nothing, at 127.0.0.1, where what
-/// answers is approved by svrngs itself ([`adopted`]). One of another kind
-/// is refused, and nothing dialled.
+/// Where `lend`'s TCP service is dialled: its port at the approved address, or 127.0.0.1 if approved for nothing
+/// ([`adopted`]). Another kind is refused.
 fn reached(lend: &Lend) -> Result<SocketAddr, Unsent> {
     let port = lend.port().filter(|_| lend.raw() == Raw::Tcp);
     let approved = lend.terms.approved.as_ref();
@@ -350,11 +319,8 @@ fn away(lend: &Lend) -> impl FnOnce(std::io::Error) -> Unsent + '_ {
     }
 }
 
-/// A share's port as `read`, judged against `lend`'s approval ([`binding::check`]),
-/// each branch traced; an unread port, or one with a socket whose holder
-/// can't be read, held [`Hold::Unjudged`]. A program not approved seen
-/// there holds a UDP share in `dir` too, until its lender approves again
-/// ([`hold`]); a TCP connection is judged alone, so it holds only itself.
+/// Judges a share's port against its approval, traced; unread is [`Hold::Unjudged`]. An unapproved program seen holds a
+/// UDP share until reapproved.
 pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Unsent> {
     let approved = lend.terms.approved.as_ref();
     let checked = match &read {
@@ -374,11 +340,8 @@ pub(crate) fn decided(dir: &Path, lend: &Lend, read: PortRead) -> Result<(), Uns
     checked
 }
 
-/// `lend` held in its file until its lender approves again, so neither the
-/// program going nor svrngs starting again opens it (SHARE_BINDING_REVIEWS
-/// §6 #3): only while its approval is still the one judged, so an approval
-/// made since is never held for what it didn't see ([`mutated`]); past
-/// that wait, the check that saw it has refused its datagram all the same.
+/// Holds `lend` in its file until reapproved, across restarts (SHARE_BINDING_REVIEWS §6 #3), only while its approval is
+/// the one judged ([`mutated`]).
 fn hold(dir: &Path, lend: &Lend) {
     let kept = mutated(dir, &lend.name, |now| {
         let judged = now.terms.approved == lend.terms.approved;
@@ -405,21 +368,16 @@ fn mutated(
     kept
 }
 
-/// One UDP flow's socket on 127.0.0.1, connected to a share's port alone
-/// at the address its approval names: written to only by [`Flow::send`],
-/// checked before and after, and its answers given only by [`Flow::recv`].
+/// One UDP flow's socket on 127.0.0.1, connected to the share's approved port alone: written only by [`Flow::send`],
+/// read only by [`Flow::recv`].
 pub(crate) struct Flow {
-    /// Its own socket among its lend's open flows, which each check names
-    /// ([`Took::Flow`]): a server's socket for one is answering it. First,
-    /// as a struct's fields drop in the order they are declared: so it
-    /// leaves the flows before `socket` closes, and a flow that takes the
-    /// socket's port after it is never taken out with it.
+    /// Its own socket among the lend's open flows ([`Took::Flow`]). Declared first so it drops first: it leaves the
+    /// flows before `socket` closes.
     open: crate::door::Flowing,
     socket: UdpSocket,
     port: u16,
-    /// An answer read and not yet given, its length in `buf`: kept while it
-    /// is checked, so a check a `select!` drops loses none
-    /// (SHARE_BINDING_REVIEWS §6 #4).
+    /// An answer read and not yet given, its length in `buf`: kept while checked, so a check a `select!` drops loses
+    /// none (SHARE_BINDING_REVIEWS §6 #4).
     answer: Option<usize>,
     buf: Vec<u8>,
 }
@@ -444,11 +402,8 @@ impl Flow {
         })
     }
 
-    /// What the share's port answers this flow, given once its sockets are
-    /// checked as for a datagram sent (SHARE_BINDING §5.2): a check failing
-    /// drops the answer and holds the flow; one that can't be read is away.
-    /// Cancel-safe: an answer read while a check was dropped is checked and
-    /// given at the next call.
+    /// The port's answer to this flow, given once its sockets check (SHARE_BINDING §5.2); a failed check drops it and
+    /// holds the flow. Cancel-safe.
     pub(crate) async fn recv(&mut self, judged: Judged<'_>) -> Result<&[u8], Unsent> {
         if self.answer.is_none() {
             let got = self.socket.recv(&mut self.buf).await.map_err(|e| {
@@ -462,13 +417,8 @@ impl Flow {
         checked.map(|()| &self.buf[..got])
     }
 
-    /// `first`, and each datagram queued behind it in `more`, sent to the
-    /// share's port, its sockets read and checked against `lend`'s
-    /// approval just before the first and just after each batch
-    /// (SHARE_BINDING §5.2): a batch queued while one went out is sent on
-    /// the check after it, so each datagram has a check just before it and
-    /// one just after. A check failing sends nothing more, and a datagram
-    /// the port refuses is traced.
+    /// Sends `first` and queued `more`, checking sockets just before the first and after each batch (SHARE_BINDING
+    /// §5.2); a failed check sends no more.
     pub(crate) async fn send(
         &self,
         judged: Judged<'_>,
@@ -495,10 +445,8 @@ impl Flow {
     }
 }
 
-/// A UDP share's `port` read as each of its checks judges it, a flow's and
-/// its lender's list's alike: with the flows `using` names for `lend` by
-/// this read, each by its own socket's address, so a server's socket
-/// answering one is known ([`Took::Flow`]).
+/// A UDP share's `port` as each check reads it, with the flows `using` names for `lend` by socket address, so a
+/// server's socket answering one is known.
 pub(crate) async fn udp_port(net: &dyn Net, port: u16, of: (&Using, &LendName)) -> PortRead {
     let read = net.read_port(Raw::Udp, port, None).await;
     let now = read.as_ref().ok().map(|(now, _)| &now.sockets);

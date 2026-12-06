@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Signatures a test makes over a page's `SHA256SUMS` with a key of its
-//! own, shaped as the release key's (update/signed.rs `verify` reads
-//! them): tests/update.rs's, and the upgrade gate's, whose last release
-//! pins such a key (crates/svrngs/tests/upgrade.rs).
+//! Signatures a test makes over a page's `SHA256SUMS` with its own key, shaped as the release key's (update/signed.rs
+//! `verify`).
 
 use ring::digest;
 use ring::signature::{Ed25519KeyPair, KeyPair};

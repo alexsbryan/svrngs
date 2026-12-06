@@ -52,10 +52,8 @@ fn an_app_cannot_write_the_registers_acts_or_a_seal() {
     }
 }
 
-/// **A commit signs no view** (arch-view; svrn-docs A_RECORD_FOR_YEARS §3).
-/// bo writes after alex, so a view would name alex; the line bo's commit
-/// makes holds none, carries no `view` on the wire, and verifies. The failing
-/// input: the commit stamps its signer's view, as at the row's start.
+/// **A commit signs no view** (arch-view; A_RECORD_FOR_YEARS §3): bo's line carries no `view` and verifies. Plant: the
+/// commit stamps its signer's view.
 #[test]
 fn a_commit_signs_no_view() {
     let store = Memory::holding(&[]);
@@ -75,11 +73,8 @@ fn a_commit_signs_no_view() {
     assert!(admitted(&all).gaps().is_empty(), "and it verifies");
 }
 
-/// **Every act a commit signed with its view still verifies** (arch-view;
-/// fence 3). `fixtures/rail_ops_with_a_view.jsonl` is two lines `commit`
-/// wrote at c276c34f, the row's start, which stamped each signer's view:
-/// alex's record, then bo's, whose view names alex. They are held, admitted
-/// whole and counted, as every journal on disk holding them is.
+/// **Every act signed with a view still verifies** (arch-view; fence 3): fixtures/rail_ops_with_a_view.jsonl, from
+/// c276c34f, is admitted whole.
 #[test]
 fn acts_signed_with_a_view_still_verify() {
     let ops: Vec<Op<SignedOp>> = include_str!("fixtures/rail_ops_with_a_view.jsonl")

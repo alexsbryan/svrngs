@@ -1,7 +1,5 @@
-//! Keep: adopting an update (catalog §2.6). A computer kept programs
-//! through the last release's Keeper, then updates to this build, which
-//! keeps them itself: what ran runs on, what was stopped stays stopped,
-//! each shows its row and takes its person's rules.
+//! Keep adopting an update (catalog §2.6): programs the last release's Keeper kept run on or stay stopped under this
+//! build, each with its row and rules.
 
 use serde_json::{json, Value};
 
@@ -40,15 +38,8 @@ fn keepers_card(at: &Computer, name: &str) -> std::path::PathBuf {
         .join("compose.yaml")
 }
 
-/// K-UP-01 — programs the last release kept carry, with nothing started
-/// again: on the last release Ana keeps pad and notes from the home page,
-/// sets each of pad's rules (cores, memory, her own work not first), then
-/// stops notes. Updated to this build, pad runs on as the same run, held to
-/// those rules, which its row shows; notes stays stopped; each has its row;
-/// Keeper's cards are gone; pad takes new cores as it runs; and svrngs
-/// started once more changes nothing. Plant for the rules: keep/adopt.rs
-/// `read_kept` taking `Rules::default()` in place of `kept::rules_of`, so
-/// pad's row shows no rules and its next unit drops them.
+/// K-UP-01: what the last release kept carries with nothing restarted: pad runs on, same run, same rules; notes stays
+/// stopped; Keeper's cards gone.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again() {
     let world = World::new("k_up_01");
@@ -163,17 +154,8 @@ async fn k_up_01_programs_the_last_release_kept_carry_with_nothing_started_again
     assert!(ana.listeners(notes_port).is_empty(), "notes stays stopped");
 }
 
-/// K-UP-03 — a program of images the last release kept moves to svrngs
-/// once and stops and starts after: on the last release Ana keeps the
-/// stand-in's card through Keeper (`svrngs-keeper run --card`, as
-/// its Run did). Updated, it is
-/// started again once, as svrngs runs a program of images, from the same
-/// volume; its row says svrngs runs it; Stop frees its port and Start
-/// brings it back. Ana lends it to Elm on the release (`svrngs share`,
-/// which approves what answers), and Bo, on this build, opens it there:
-/// once svrngs runs it, he opens it again with nothing asked of Ana, its
-/// approval carried to the unit svrngs runs it as (keep/adopt.rs
-/// `carried`).
+/// K-UP-03: an images program the last release's Keeper kept is restarted once by svrngs from the same volume, its
+/// approval carried; Stop and Start work.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts() {
     let world = World::new("k_up_03");

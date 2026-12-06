@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! One held QUIC connection, several requests on it (LENDING_CLUB_FIRST_PROOF,
-//! C3: "no new request for that enrollment is admitted, on an existing
-//! connection or a fresh one"). A [`bridge_as`] port dials afresh for each
-//! TCP connection made to it (`node/tests_support.rs` `splice`), so nothing
-//! sent through one is on a connection already held. [`Held`] dials once
-//! and opens a stream of that connection for each request, as the door
-//! serves them: one bi-stream, one HTTP/1 connection (`iroh.rs`
-//! `serve_stream`).
-//!
-//! [`Held::one`] says it was one connection from iroh's own count of the
-//! connections its endpoint opened, not from the helper's bookkeeping, so a
-//! helper that dials again for a later request fails it.
-//!
-//! [`bridge_as`]: super::super::common::bridge_as
+//! One held QUIC connection, several requests on it (LENDING_CLUB_FIRST_PROOF, C3); [`Held::one`] counts by iroh's own
+//! connections, not bookkeeping.
 
 use iroh::endpoint::{Builder as EndpointBuilder, Connection, Endpoint, RecvStream, SendStream};
 use svrngs_node::guest::crypto_provider;
@@ -121,9 +109,8 @@ impl Held {
     }
 }
 
-/// A pass holder asks a lend twice on one held connection, and both are
-/// answered; the lender's computer accepted one connection for the two,
-/// where a bridge's port accepts one a request.
+/// A pass holder asks a lend twice on one held connection; both are answered, and the lender's computer accepted one
+/// connection for the two.
 #[tokio::test]
 async fn two_requests_share_one_held_connection() {
     use svrngs_core::alpn::Alpn;

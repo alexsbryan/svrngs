@@ -1,11 +1,5 @@
-//! A newcomer let in by every lender at once (mnp-1 (b);
-//! `demo/runs/mn/2026-10-08/README.md` §9, 3). Ada's computer, A, admits
-//! nia; bo's computer, B, which holds the group and lends `shelf`, has not
-//! heard of her, and its own round runs every 60 s
-//! (`ring_sync::DEFAULT_RING_SYNC_INTERVAL`). Nia's page's first request
-//! through B's door, on the pass holders' protocol, is timed from her
-//! admission until B's door answers it as nia: the ring round over QUIC,
-//! the seam this contained test holds (docs/seams.tsv).
+//! A newcomer let in by every lender at once (mnp-1 (b); demo/runs/mn/2026-10-08/README.md §9): timed from admission to
+//! B's door answering as nia.
 
 use std::time::{Duration, Instant};
 use svrngs_node::iroh::Net as _;
@@ -19,24 +13,8 @@ use svrngs_core::pass::{Label, Pass};
 use svrngs_node::iroh::EndpointAddr;
 use svrngs_node::{actor_of, Person, Roster};
 
-/// Nia, admitted at A, asks B's `shelf` with her pass seconds after, Cy in
-/// the group and Cy's computer asleep (asleep-1-none-held (a);
-/// `demo/runs/mnp/2026-10-09/README.md`, "What no prediction named" 1): B's
-/// door, meeting a signer it does not know, asks the group's ring once
-/// before it answers, and nia's first request is answered as nia, refused
-/// never — let in as soon as A, which knows her, has answered B's round,
-/// not when Cy's dial gives up. How soon is a `TIMING` reading, [`SOON`]
-/// its line (common/timing.rs): a loaded host only makes it later, and the
-/// claim is the count of refusals. A pass whose
-/// signer stands in no group is still refused, after the same ask. Folded
-/// in: a_newcomer_s_first_request_through_a_second_lender_is_answered_within_seconds
-/// (its 10 s bar, which this one's 2 s holds, and its stranger).
-/// Cy's key sorts before A's, so a round dialling its members one by one in
-/// key order dials Cy first. Planted: the round's members dialled one by
-/// one and the door waiting on the round's end (ring_sync.rs and door.rs
-/// before this row), which refused nia once at about 10 s, as Dee's door
-/// refused Ben; the door refusing at once (door.rs before mnp-1), which
-/// refuses nia until B's round.
+/// Nia, admitted at A, asks B's `shelf` while Cy sleeps (asleep-1-none-held (a)): answered, never refused; how soon a
+/// `TIMING` reading against [`SOON`].
 #[tokio::test]
 async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
     const SOON: Duration = Duration::from_secs(2);
@@ -97,14 +75,8 @@ async fn a_newcomer_is_let_in_while_a_computer_of_the_group_sleeps() {
         )
     };
 
-    // B's round woken by the sync above dials asleep Cy, and ends only when
-    // that dial gives up, at DIAL_WITHIN: an ask begun meanwhile waits for
-    // the next round (docs/PLAN.md, the row "skipping a round's members
-    // known offline"), the half this test does not hold. So nia is admitted
-    // once that round is over, as Dee's was when Movie Night's people
-    // joined: B's first packet at Cy's address says a round dialling her
-    // has begun, and B's count of its rounds, which run one at a time,
-    // says when that one ended, however long a loaded host takes.
+    // B's round dials asleep Cy and ends at DIAL_WITHIN; an ask meanwhile waits for the next round (docs/PLAN.md), so
+    // nia is admitted after that round ends.
     let mut rounds = pair.b.rounds();
     let mut packet = vec![0u8; 1 << 16];
     tokio::time::timeout(super::timing::HANG_GUARD, asleep.recv_from(&mut packet))

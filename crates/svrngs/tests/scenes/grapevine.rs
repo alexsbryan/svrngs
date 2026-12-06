@@ -1,16 +1,5 @@
-//! **Grapevine** (demo/grapevine.md; its run, demo/runs/grapevine/
-//! 2026-10-16/): Sam and Jo are 1400 Page; Jo and Kim are Waller block.
-//! Each runs their own grapevine, apps/grapevine/server.mjs, on their own
-//! computer. Kim lists her tile saw; Sam asks for one, one ring away; Jo
-//! carries the ask to Waller block with one tap; Kim offers hers. Sam reads
-//! the offer, sealed; Jo's page says only that a sealed message went by.
-//! Both say yes, and only then see each other's names. Sam takes the ask
-//! back, and it leaves Kim's page too.
-//!
-//! The invariant it relies on: **Jo passes their messages on and can't
-//! read them** (demo/grapevine.md, "What everyone in a group sees"): no
-//! word of the offer or of either name is in Jo's copy of either group's
-//! record, though every reply went through it.
+//! Grapevine (demo/grapevine.md): an ask carried between two groups by Jo, who passes their messages on and can't read
+//! them.
 
 use serde_json::{json, Value};
 
@@ -26,9 +15,8 @@ const SEALED: [&str; 4] = [
 ];
 const NAME: &str = "Your name, which they’ll see once you’ve both said yes";
 
-/// The app as `apps/grapevine/` holds it, copied into the scene's place
-/// whole, with the plant `SCENES_PLANT=grapevine:<name>` names applied:
-/// the run's own (run.py `PLANTS`).
+/// apps/grapevine copied whole into the scene's place, with the `SCENES_PLANT=grapevine:<name>` plant applied (run.py
+/// `PLANTS`).
 fn app(dir: &std::path::Path) -> std::path::PathBuf {
     let to = dir.join("grapevine");
     let copied = std::process::Command::new("cp")
@@ -82,9 +70,8 @@ async fn started(app: &std::path::Path, who: &Person) -> (String, tokio::process
     (first["at"].as_str().unwrap().to_string(), server)
 }
 
-/// One of the run's commands (doc.py `tell`): an `await` met, a `press`
-/// found its button and was not refused; else the scene fails, with the
-/// page's words.
+/// One of the run's commands (doc.py `tell`): an `await` met, or a `press` that found its button unrefused; else the
+/// scene fails with the page's words.
 async fn tell(browsers: &mut Browsers, command: Value) -> Value {
     let got = browsers.tell(command.clone()).await;
     let text = got["text"].as_str().unwrap_or_default();
@@ -128,9 +115,8 @@ async fn unread(browsers: &mut Browsers, jo: &Person, groups: &[&str], sealed: &
 }
 
 scene!(
-    /// Planted, watched failing: the run's `unsealed` plant (run.py
-    /// `PLANTS`), every reply written as its words, `SCENES_PLANT=
-    /// grapevine:unsealed`: Jo's copy of Waller block holds Kim's offer.
+    /// Planted, watched failing: `SCENES_PLANT=grapevine:unsealed` (run.py `PLANTS`), replies written in clear: Jo's
+    /// copy of Waller block holds Kim's offer.
     grapevine
 );
 async fn grapevine(engine: Engine) {
@@ -255,11 +241,8 @@ async fn grapevine(engine: Engine) {
     )
     .await;
 
-    // 12. Jo's svrngs restarts, as an upgrade or a crash restarts it, and
-    // Sam asks again at once: the ask reaches Jo's copy by a round it woke,
-    // never a timed one (`DEFAULT_RING_SYNC_INTERVAL`), as each computer's
-    // log says ([`no_timed_round`]); how soon is a reading against a
-    // restart's bound.
+    // 12. Jo's svrngs restarts and Sam asks at once: the ask reaches Jo by a woken round, never a timed one
+    // ([`no_timed_round`]); how soon is a reading.
     let marks = [mark(&sam), mark(&jo), mark(&kim)];
     let jo = scene.again(jo, &[]).await;
     tell(&mut browsers, json!({ "do": "press", "who": "sam", "within": [["section", "Ask your groups"], ["div.kind", "tool"]],
@@ -281,32 +264,20 @@ async fn grapevine(engine: Engine) {
     drop((running, sam, jo, kim));
 }
 
-/// How soon an append reaches a member whose svrngs restarted: a request
-/// on the connection kept to its old self fails within `DIAL_WITHIN` of
-/// silence (dial.rs `held`), the one dialled again answers within
-/// `DIAL_WITHIN`, and the exchange on it within `ANSWERED_WITHIN`, well
-/// inside the round's 60 s. A reading's line, never a claim.
+/// How soon an append reaches a restarted member: two `DIAL_WITHIN` plus `ANSWERED_WITHIN`, well inside the round's 60
+/// s. A reading, never a claim.
 pub(crate) const RESTARTED_WITHIN: std::time::Duration = std::time::Duration::from_secs(
     2 * svrngs_node::dial::DIAL_WITHIN.as_secs() + svrngs_node::iroh::ANSWERED_WITHIN.as_secs(),
 );
 
-/// Where `who`'s `svrngs.log` ends now: what [`no_timed_round`] reads
-/// past. Its svrngs writes each line as it traces it (stderr, no buffer),
-/// and a restart appends to the same file (people.rs `Scene::start`).
+/// Where `who`'s `svrngs.log` ends now, for [`no_timed_round`]: svrngs writes lines unbuffered, and a restart appends
+/// to the same file.
 pub(crate) fn mark(who: &Person) -> u64 {
     std::fs::metadata(who.log()).map_or(0, |m| m.len())
 }
 
-/// How many rounds each of `who`'s computers began, in its log past its
-/// mark up to now, that neither an append woke nor its start ran: timed
-/// rounds, by ring_sync.rs `spawn_ring_sync_loop`'s own lines. Each round
-/// begins with "ring sync: round membership" (info); the loop runs one at
-/// once after "ring sync: loop started" (info), and one an append or an
-/// ask wakes after "ring sync: woken by a journal change or explicit ask
-/// rather than the interval" (debug, as people.rs `TRACED` keeps
-/// `svrngs_node::ring_sync`); a round with neither line since the round
-/// before was begun by the interval. The log is read from its first line,
-/// so a round woken just before the mark is not taken for timed.
+/// Timed rounds in `who`'s log past `from`: rounds begun with neither a start nor a wake line before them
+/// (ring_sync.rs); the log is read from line one.
 fn timed_rounds(who: &Person, from: u64) -> Vec<String> {
     let log = std::fs::read(who.log()).unwrap_or_default();
     let (mut at, mut asked, mut timed) = (0u64, false, Vec::new());
@@ -324,12 +295,8 @@ fn timed_rounds(who: &Person, from: u64) -> Vec<String> {
     timed
 }
 
-/// `what` arrived, read now, by a round an append woke or a restart ran,
-/// on every computer that could carry it, `(who, mark)` each: none of them
-/// began a timed round past its mark. One that did could have carried it,
-/// the minute a restart's redial (iroh.rs `fetch`: "sent again, once, on
-/// one dialled afresh") exists not to wait. A load slow enough to let a
-/// round's 60 s pass first fails it too; the hang guard is not this.
+/// `what` arrived by a woken or restart round on every computer in `each`, none starting a timed round past its mark; a
+/// load past 60 s fails it too.
 pub(crate) fn no_timed_round(each: &[(&Person, u64)], what: &str) {
     for (who, from) in each {
         let timed = timed_rounds(who, *from);

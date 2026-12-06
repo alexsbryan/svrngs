@@ -1,23 +1,5 @@
-//! **A group of three: "not listed yet" clears by itself.** Ana makes
-//! Elm; Bo joins; Cy joins while Bo's computer is off. Cy's home page, open on Elm, says
-//! Bo's computer "has not heard of yours yet, so what they lend is not
-//! listed yet" (home/page/index.js `UNLISTED.unheard`) for as long as Bo's
-//! computer has not heard of Cy's. Once it has, the page must stop saying
-//! so with nothing done by Cy: no reload, no window brought back.
-//!
-//! Reached deterministically, never by a race: the scene holds Bo's
-//! hearing back by the one means it controls, who is running. Bo's
-//! computer is stopped before Cy joins and started again only once Ana's,
-//! the one computer that admitted Cy, is stopped, so nothing Bo's can
-//! reach holds Cy's admission; Cy's node is asked until it names Bo
-//! unheard (`/v1/lends` `unheard`) before the page is read. Ana's started
-//! again releases it, and Cy's node is asked until it no longer names Bo
-//! so, before the page is judged.
-//!
-//! The page is read with no event sent to it. HOME reads a group's lends
-//! once a round (home/page/group-reading.js), and while a computer has not
-//! heard of this one it asks again 5 s on (its `later`). The wait for
-//! the line to clear is a hang guard, not a bound on the claim.
+//! "Not listed yet" clears by itself, with nothing done by Cy; reached by who is running, never a race
+//! (home/page/group-reading.js `later`).
 
 use std::time::Duration;
 
@@ -72,10 +54,8 @@ async fn on_cy(browsers: &mut Browsers, steps: Value) -> Vec<Value> {
 }
 
 scene!(
-    /// Planted, watched failing: group-reading.js with no `later`, which
-    /// keeps the line after Bo's computer has heard; and `unheard` in
-    /// index.js `UNLISTED` cut to "is off", which fails the read of the
-    /// held state.
+    /// Planted, watched failing: group-reading.js with no `later`, which keeps the line; and index.js
+    /// `UNLISTED.unheard` cut to "is off".
     unheard
 );
 async fn unheard(engine: Engine) {
@@ -91,9 +71,8 @@ async fn unheard(engine: Engine) {
     let (ana, elm) = scene.founds("Ana", "Elm").await;
     let bo = scene.joins("Bo", &ana.invites(&elm).await, "Elm").await;
     bo.stop().await;
-    // Cy joins by Ana's link while Bo's computer is off, so Bo's record
-    // has no Cy; then Ana's goes off, and Bo's comes back with nobody it
-    // can hear Cy's admission from.
+    // Cy joins while Bo's computer is off, so Bo's record has no Cy; Ana's goes off before Bo's returns, so Bo can hear
+    // of Cy's admission from nobody.
     let cy = scene.joins("Cy", &ana.invites(&elm).await, "Elm").await;
     ana.stop().await;
     let bo = scene.start("Bo", &[]).await;

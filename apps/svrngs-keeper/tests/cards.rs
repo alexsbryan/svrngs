@@ -1,5 +1,4 @@
-//! The shelf's two cards read as give runs them, each pinned (GIVE.md §4).
-//! Whether each runs is `give check`'s, recorded in
+//! The shelf's two cards read as give runs them, each pinned (GIVE.md §4); whether each runs is recorded in
 //! demo/runs/give/2026-10-26-cards/.
 
 use svrngs_keeper::card::{Card, Protocol};

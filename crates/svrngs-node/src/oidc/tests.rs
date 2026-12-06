@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The lender's key, its JWKS and the tokens it signs (SIGN_IN_WITH_SVRNGS
-//! §5, §8 3): the key is owner-only and survives a restart; a token verifies
-//! only under the key that signed it; the JWKS is that key.
+//! The lender's key, JWKS and tokens (SIGN_IN_WITH_SVRNGS §5, §8 3): the key is owner-only and survives a restart; a
+//! token verifies only under its key.
 use super::*;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -48,9 +47,8 @@ fn the_key_is_owner_only_and_survives_a_restart() {
     assert_eq!(first.kid, second.kid);
 }
 
-/// A token is signed by this key and by no other: given two lenders'
-/// computers, when each signs the same input, then each token verifies only
-/// under its own point.
+/// A token verifies only under the key that signed it: two lenders signing the same input each verify only under their
+/// own.
 #[test]
 fn a_token_signed_by_another_key_does_not_verify() {
     let ours = load_or_create(tempfile::tempdir().unwrap().path()).unwrap();
@@ -62,9 +60,8 @@ fn a_token_signed_by_another_key_does_not_verify() {
     assert!(!verifies(&ours.point, &their_token));
 }
 
-/// The JWKS is the key that signs: given a token, when its `kid` and its
-/// `x`/`y` are read from the JWKS, then they name the signing key, and the
-/// point they rebuild verifies the token it lists.
+/// The JWKS is the signing key: the `kid` and `x`/`y` read from it name the signing key, and the point they rebuild
+/// verifies the token.
 #[test]
 fn the_jwks_key_verifies_the_token_it_lists() {
     let key = load_or_create(tempfile::tempdir().unwrap().path()).unwrap();
@@ -114,9 +111,8 @@ fn the_token_subs_the_person_not_a_device() {
     assert_ne!(payload["sub"], DEVICE, "sub is the device's key");
 }
 
-/// The front channel's answer to an ask whose `redirect_uri` is `redirect`
-/// (form-encoded into the query here, as a client sends it), for Ana at a
-/// lend on port 8096, the browser on `browser`: its status and `Location`.
+/// The front channel's status and `Location` for a `redirect_uri` of `redirect`, for Ana at a lend on port 8096, the
+/// browser on `browser`.
 fn authorized(redirect: &str, browser: Option<&str>) -> (u16, Option<String>) {
     let dir = tempfile::tempdir().unwrap();
     let key = std::sync::Arc::new(crate::SigningKey::from_bytes(&[1; 32]));
@@ -151,12 +147,8 @@ fn authorized(redirect: &str, browser: Option<&str>) -> (u16, Option<String>) {
     (answer.status().as_u16(), location)
 }
 
-/// A redirect a browser would read as another host's is refused 400 at the
-/// authorize path, and no code is answered: `//` after the lend's own
-/// address, on the service's or the browser's origin, or `\`, which a
-/// browser reads as `/`. Red at 3f313267: each answered 302 with
-/// `Location: //evil.example/cb?code=…`, or `/\evil.example/cb?code=…`, a
-/// protocol-relative URL off the lend's origin (front.rs:59-69, 88).
+/// A redirect a browser would read as another host's (`//` or `\` after the lend's address) is refused 400 with no code
+/// (front.rs:59-69, 88).
 #[test]
 fn a_redirect_a_browser_reads_as_another_hosts_is_refused() {
     const BROWSER: &str = "http://umfrj1nx.localhost:6473";
@@ -173,20 +165,16 @@ fn a_redirect_a_browser_reads_as_another_hosts_is_refused() {
     }
 }
 
-/// A control byte in the redirect, `%0A` in the ask, is refused 400, not a
-/// panic of the request's task. Red at 3f313267: it panicked at
-/// front.rs:103-104's `expect`, "a path and a URL-safe code are a header".
+/// A control byte in the redirect (`%0A`) is refused 400, not a panic of the request's task (front.rs:103-104's
+/// `expect`, at 3f313267).
 #[test]
 fn a_control_byte_in_the_redirect_is_refused_not_a_panic() {
     let (status, location) = authorized("http://localhost:8096/cb\n", None);
     assert_eq!((status, location.as_deref()), (400, None));
 }
 
-/// The service's own address is the door's one set of hosts, `localhost`,
-/// `127.0.0.1` and `[::1]`, case ignored, as a `Location` the door makes a
-/// path reads it: a redirect on any is answered relative to the lend's
-/// origin. Red at 3f313267: front.rs:59 took `http://localhost:<port>`
-/// alone, exact, and refused each of these 400.
+/// The service's own address is the door's set of hosts (`localhost`, `127.0.0.1`, `[::1]`, case ignored); a redirect
+/// on any is answered relative.
 #[test]
 fn the_services_own_address_is_the_doors_one_set_of_hosts() {
     for redirect in [
@@ -211,14 +199,8 @@ fn browser_at(host: &str) -> String {
     format!("{}://{host}", crate::door::scheme_of(host))
 }
 
-/// The authorize path takes a redirect on the lend's own origin, the
-/// browser's, as it takes one on the service's own address: a computer's
-/// `<label>.localhost` in http, a page host's name in https, the room's
-/// address in http; answered relative to that origin. Another lend's
-/// origin, the label on a host that is not the browser's, and the browser's
-/// host in the other scheme are refused 400, no code (tests/door at 5e20d0b3, at 5e20d0b3,
-/// oidc.rs:536-593, 686-688). Planted, watched failing: `LendPath::parse`
-/// reading no browser origin, as the front channel before oidc-jellyfin.
+/// The authorize path takes a redirect on the lend's own origin as on the service's address; another lend's origin or
+/// scheme is refused 400.
 #[test]
 fn the_authorize_path_takes_the_lend_s_own_origin_and_no_other() {
     const AT: &str = "umfrj1nx.localhost:6473";
@@ -250,9 +232,8 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 /// `S256` of [`VERIFIER`].
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-/// Ada's computer (key 1), holding the house with bo (key 2), lending
-/// `media` and `other` to it, each signing people in with svrngs; and its
-/// provider, on the same data dir and rail.
+/// Ada's computer (key 1), in the house with bo (key 2), lending `media` and `other` with svrngs sign-in; and its
+/// provider on the same data dir.
 struct Lender {
     dir: tempfile::TempDir,
     rail: std::sync::Arc<crate::RingRail>,
@@ -384,15 +365,8 @@ fn id_claims(answer: &serde_json::Value) -> serde_json::Value {
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap()
 }
 
-/// A code the front channel minted for the door's person redeems at the
-/// token route, once, for that person's claims and the ask's nonce, never a
-/// `sub` the ask names; at another lend's route, with another login's
-/// verifier, or for another redirect, it is refused; once its person is
-/// removed from the group it was minted through, or the lend is no longer
-/// lent there, `invalid_grant` (tests/door at 5e20d0b3, oidc.rs:163-301, 445-456,
-/// 481-491). In process, no socket. Planted, watched failing, one at a
-/// time: the token route not asking the code's person's standing; not
-/// asking `reached`.
+/// A front-channel code redeems once for the door's person and the ask's nonce, never a `sub` the ask names, only while
+/// the door would let them in.
 #[tokio::test]
 async fn a_code_redeems_for_the_door_s_person_only_while_the_door_would_let_them_in() {
     use svrngs_core::token::Group;
@@ -458,12 +432,8 @@ async fn a_code_redeems_for_the_door_s_person_only_while_the_door_would_let_them
     );
 }
 
-/// A guest's code names the guest, never the host, and is held to the
-/// guest's visit by the door's one decision (`guest_admitted`): Sam's code,
-/// Kim's visit live, redeems for Sam's visit key, account and name, group
-/// `guest`; a guest code for a key no visit here names is refused for the
-/// visit (tests/door at 5e20d0b3, oidc.rs:797-805, 873-888). Planted, watched failing:
-/// the token route holding a guest's code to the audience alone.
+/// A guest's code names the guest, never the host, and holds to their visit by the door's one decision
+/// (`guest_admitted`).
 #[tokio::test]
 async fn a_guest_s_code_names_the_guest_and_holds_to_their_visit() {
     use svrngs_core::token::Group;
@@ -513,14 +483,8 @@ async fn a_guest_s_code_names_the_guest_and_holds_to_their_visit() {
     assert!(why.contains("guest"), "refused for the visit: {answer:#}");
 }
 
-/// **While this computer's clock cannot be read, no code is minted and none
-/// redeemed**, a sign-in's or an open's: when one lapses cannot be judged.
-/// The store is given the time: with none, a mint answers no code and
-/// keeps nothing, and a redemption is refused in those words with the code
-/// left unspent, so the same code is redeemed once the clock is read, once,
-/// until its time and not at it. Planted, each watched failing: a mint
-/// reading no clock as 0 (a code minted); a redemption reading no clock as
-/// 0 (the code redeemed, not refused).
+/// While the clock cannot be read no code is minted or redeemed, as lapsing cannot be judged; the code stays unspent
+/// until the clock reads.
 #[test]
 fn a_code_is_neither_minted_nor_redeemed_while_the_clock_cannot_be_read() {
     use super::provider::{Codes, CODE_LIFETIME};

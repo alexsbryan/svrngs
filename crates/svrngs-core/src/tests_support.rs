@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/tests_support.rs@e1a43bcd2
-//! Fixtures shared by the rail's test modules.
-//!
-//! One ring, one set of builders. Two copies of "what does a signed op look
-//! like" would be two answers to the question the signature exists to settle
-//! (ARCH §10.6), and the sync tests and the admission tests must be talking
-//! about the same op or neither proves anything.
-//!
-//! The payloads here are deliberately NOT expenses. The rail does not know
-//! what an expense is, and a fixture that quietly assumed one would let a
-//! money rule creep back into this layer without anyone noticing.
+//! Fixtures shared by the rail's tests: one set of builders so every test means the same op (ARCH §10.6). Payloads are
+//! deliberately not expenses.
 
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -56,12 +48,8 @@ pub fn record(what: &str) -> RailAct {
     }
 }
 
-/// Build the op a node would have written, without going through the journal.
-///
-/// Its previous act (svrngs, U2) is none at seq 0 and [`absent_parent`]
-/// above it: a parent no test holds, which admission does not judge — a
-/// parent not held is the `SequenceHole`. A test that holds the parent builds
-/// the act with [`after`] or [`run`], or admission names it `WrongPrevious`.
+/// The op a node would write, outside the journal; its parent above seq 0 is [`absent_parent`]. To hold the parent use
+/// [`after`] or [`run`].
 pub fn signed(k: &SigningKey, ts: i64, seq: u64, act: RailAct) -> Op<SignedOp> {
     signed_in(NS, k, ts, seq, act)
 }
@@ -70,10 +58,8 @@ pub fn signed_in(ns: &str, k: &SigningKey, ts: i64, seq: u64, act: RailAct) -> O
     signed_for(ns, k, ts, seq, act, None)
 }
 
-/// [`signed_in`], stating whose words the act was. [`sign_act`] and not a
-/// local hash because the signed bytes have one definition (ARCH §10.6) — a
-/// fixture that spelled them itself would keep verifying after the real rule
-/// changed.
+/// [`signed_in`], stating whose words the act was; uses [`sign_act`] so the signed bytes have one definition (ARCH
+/// §10.6).
 pub fn signed_for(
     ns: &str,
     k: &SigningKey,
@@ -86,10 +72,8 @@ pub fn signed_for(
     sign_act(k, ns, ts, seq, prev, act, on_behalf_of, None, None)
 }
 
-/// The digest of a whole journal at once: every act that verifies under
-/// its claimed actor, folded. No product path builds one: the journal keeps
-/// a [`DigestFold`] beside its cursor (svrngs-runtime journal.rs `Held`),
-/// and this is what that kept fold must always equal.
+/// Digest of a whole journal at once; no product path builds one, and the journal's kept [`DigestFold`] must always
+/// equal it.
 pub fn digest(ops: &[Op<SignedOp>], namespace: &str, verifier: &dyn RingVerifier) -> Digest {
     let mut fold = DigestFold::default();
     for (id, op) in crate::sync::authentic(ops, namespace, verifier) {
@@ -103,9 +87,7 @@ pub fn absent_parent() -> OpId {
     stray_id(0xab)
 }
 
-/// `op`'s line as text, stating `v` in place of the version its author
-/// stamped: what a copy that rewrote the one field outside the id and the
-/// signature would send or keep.
+/// `op`'s line stating version `v`: what a copy rewriting the one field outside the id and signature would send.
 pub fn stating(op: &Op<SignedOp>, v: u32) -> serde_json::Value {
     let mut line = serde_json::to_value(op).unwrap();
     line["v"] = v.into();
@@ -166,10 +148,8 @@ pub fn run_in(
     out
 }
 
-/// A line that claims to be `claims`'s act but carries `signs`'s signature
-/// over its id — the line a hostile peer pushes, which admission must refuse
-/// as a bad signature. Made by [`sign_act`] like every other fixture, so the
-/// forgery is of the act as the rail defines it, never of a local copy.
+/// A line claiming `claims`'s act with `signs`'s signature: the hostile push admission refuses as a bad signature.
+/// Built by [`sign_act`].
 pub fn forged(
     signs: &SigningKey,
     claims: &SigningKey,
@@ -189,9 +169,7 @@ pub fn stray_id(fill: u8) -> OpId {
     serde_json::from_value(serde_json::Value::String(format!("{fill:02x}").repeat(32))).unwrap()
 }
 
-/// Each op beside its id, for a function that takes ids its caller derived.
-/// A fixture's line carries the id its content derives, so the line's own
-/// serves here.
+/// Each op beside its id; a fixture line carries the id its content derives.
 pub fn with_ids<'a>(
     ops: impl IntoIterator<Item = &'a Op<SignedOp>>,
 ) -> impl Iterator<Item = (&'a OpId, &'a Op<SignedOp>)> {
@@ -209,10 +187,8 @@ pub fn wire_ops(a: &Admission) -> Vec<crate::AdmittedOp> {
         .expect("an app reads back what the wire carries")
 }
 
-/// Every op `ops` holds that `theirs` says the peer is missing:
-/// [`ops_missing_from_within`] with no budget, the honest TOTAL a test
-/// measures. (Moved here from `sync.rs` in lean-3: nothing but tests asked
-/// for it, and everything that puts ops on a wire uses the budgeted form.)
+/// Every op the peer is missing: [`ops_missing_from_within`] with no budget, the honest total a test measures. Wire
+/// paths use the budgeted form.
 pub fn ops_missing_from(
     ops: &[Op<SignedOp>],
     namespace: &str,
@@ -222,9 +198,8 @@ pub fn ops_missing_from(
     ops_missing_from_within(ops, namespace, verifier, theirs, NO_BUDGET).0
 }
 
-/// The marks projection of a digest — what most sync bars assert on. The
-/// content commitment is asserted where it is the point (`view`'s tests and
-/// the fork bars); everywhere else the mark is the claim under test.
+/// The marks projection of a digest, what most sync bars assert on; the content commitment is asserted where it is the
+/// point.
 pub fn marks(d: &crate::Digest) -> BTreeMap<String, u64> {
     entries(d)
         .into_iter()
@@ -239,8 +214,6 @@ pub fn entries(d: &crate::Digest) -> BTreeMap<String, crate::View> {
     serde_json::from_value(wire["entries"].take()).expect("a digest's entries read back")
 }
 
-/// The `what` of every act an app's reducer would see, in order — the shape
-/// most of these tests assert on.
 /// Whether `key(k)` stands in the register `a` folds.
 pub fn standing(a: &Admission, k: u8) -> bool {
     a.membership().standing.contains(&actor_of(&key(k)))
@@ -333,24 +306,12 @@ impl crate::Command for Batch {
 // Op::new ported from commonwealth-ai oplog-types/src/lib.rs@e1a43bcd2, out of op.rs
 // so the budget counts no test code.
 impl<K: crate::Journaled> crate::Op<K> {
-    /// Build an op, deriving its content-addressed [`OpId`] from the
-    /// (prefix, ts, actor, body) tuple.
-    ///
-    /// svrngs: test-only, so no production path can build a ring act whose id
-    /// hashes the line, signature included — a ring act's id is
-    /// [`crate::act_id`]'s (U2). The journal's own tests build envelopes of
-    /// other kinds with it.
-    ///
-    /// Two byte-identical acts at the same second by the same actor collide by
-    /// design — callers append in real time, so this does not arise in
-    /// practice (the same birthday-bound caveat the atom content-hash ids
-    /// carry).
+    /// Build an op, deriving its [`OpId`] from (prefix, ts, actor, body). Test-only: a ring act's id is
+    /// [`crate::act_id`]'s (U2). Same-second twins collide.
     pub fn new(kind: K, ts_unix: i64, actor: impl Into<String>) -> Self {
         let actor = actor.into();
-        // serde_json writes fields in declaration order, so the body string —
-        // and therefore the id — is deterministic across runs and builds. A
-        // kind failing to serialise is unreachable; silent `""` would derive
-        // an id over empty bytes (ROOT_CAUSE_FIXES C4).
+        // serde_json writes fields in declaration order, so the id is deterministic; a silent `""` would derive an id
+        // over empty bytes (ROOT_CAUSE_FIXES C4).
         let body = serde_json::to_string(&kind)
             .expect("a kind serialises — an id over empty bytes is the named catastrophe");
         let input = alloc::format!("{}|{ts_unix}|{actor}|{body}", K::ID_PREFIX);
@@ -363,9 +324,8 @@ impl<K: crate::Journaled> crate::Op<K> {
     }
 }
 
-/// A redeeming `Admit` of `joining` as `person` under the `Invite` `inv`,
-/// its joiner's consent covering `device`: how a key comes to stand now
-/// that no bare `Admit` counts.
+/// A redeeming `Admit` of `joining` as `person` under `inv`, its consent covering `device`: how a key comes to stand,
+/// since no bare `Admit` counts.
 pub fn redeeming(
     inv: &Op<SignedOp>,
     person: &str,
@@ -389,10 +349,7 @@ pub fn invite_of(link: &SigningKey, until: i64, device_of: Option<String>) -> Ra
     }
 }
 
-/// `joining`, a computer, let in as `person` in `ns` by a link the
-/// committer mints: `commit` writes each act as a fixture and answers its
-/// line's id. The `Admit` is written as given, so no name is weighed, as a
-/// key let in by hand was before release 2 counted no bare `Admit`.
+/// `joining` let in as `person` by a link the committer mints; the `Admit` is written as given, so no name is weighed.
 pub fn let_in_by(
     ns: &str,
     joining: &SigningKey,
@@ -410,11 +367,8 @@ pub fn let_in_by(
     commit(admit);
 }
 
-/// `joining` let in as `person`, held by `device`, by a link the issuer
-/// (the committer's key, `issuer`) mints, as a link does with no network:
-/// `mint` commits the [`MintInvite`] and answers its `Invite`'s id, and
-/// `redeem` commits the redeeming [`Redeem`]. A group counts no `Admit`
-/// but one under an invitation its joiner consented to.
+/// `joining` let in as `person` on `device` by an offline link; a group counts only an `Admit` under an invitation its
+/// joiner consented to.
 pub fn let_in(
     (ns, issuer): (&str, &str),
     (joining, person, device): (&SigningKey, &str, Device),
@@ -440,13 +394,8 @@ pub fn let_in(
 }
 
 impl pass::Pass {
-    /// This grant naming `line`, signed by `approver`, the key this pass
-    /// names, when it may approve it at `now`, its own clock: before the pass
-    /// lapses, by its holder, appending only its app's part (HOLDER_APPROVAL
-    /// §2; [`approving`]). The holder's own timestamp is no evidence of when
-    /// it wrote, so a line stamped after the pass lapses gets none either.
-    /// Only tests approve so; a page approves through
-    /// [`crate::authority::approve_in_open`].
+    /// This grant approving `line` by `approver` at its own clock `now`, before lapse (HOLDER_APPROVAL §2). Tests only;
+    /// pages use `approve_in_open`.
     pub fn approve(
         &self,
         approver: &SigningKey,

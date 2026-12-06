@@ -1,7 +1,5 @@
-//! Keep: rules, its person first (catalog §2.2): what a kept program may
-//! use of its computer, read back from what the OS's own tool says of its
-//! job. Linux's: a computer that can't bound a job's cores and memory (no
-//! controllers handed to its manager) never runs these.
+//! Keep rules, its person first (catalog §2.2), read back from the OS's own tool; a Linux computer that can't bound
+//! cores and memory never runs these.
 
 use serde_json::{json, Value};
 
@@ -30,8 +28,7 @@ fn said<'a>(job: &'a Job, key: &str) -> &'a str {
     job.said.get(key).map(String::as_str).unwrap_or_default()
 }
 
-/// K-RULE-01 — with nothing set, a kept program steps back for its person:
-/// its job is in a slice weighed at 1 for CPU and IO, first to go when
+/// K-RULE-01: with nothing set, a kept program steps back: its slice weighs 1 for CPU and IO and is first to go when
 /// memory runs short.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_rule_01_with_nothing_set_it_steps_back() {
@@ -54,9 +51,8 @@ async fn k_rule_01_with_nothing_set_it_steps_back() {
     );
 }
 
-/// K-RULE-02 — cores and memory reach a running program with no restart,
-/// from the page and from `svrngs rules`: its job's quota and memory
-/// bound, no swap, the same run; the answer says it took them as it runs.
+/// K-RULE-02: cores and memory reach a running program with no restart, from the page and `svrngs rules`: quota and
+/// memory bound, no swap, the same run.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_rule_02_cores_and_memory_reach_it_as_it_runs() {
     let world = World::new("k_rule_02");
@@ -132,9 +128,8 @@ async fn k_rule_06_the_same_rules_again_change_nothing() {
     assert_eq!(now.run, was.run);
 }
 
-/// K-RULE-12 — a refused rule change leaves everything as it was: a size
-/// that is none, and no cores, each refused in words, its job's bounds and
-/// run unchanged.
+/// K-RULE-12: a refused rule change (a size that is none, no cores) is refused in words, its job's bounds and run
+/// unchanged.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_rule_12_a_refused_rule_changes_nothing() {
     let world = World::new("k_rule_12");

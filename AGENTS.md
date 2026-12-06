@@ -24,7 +24,8 @@ there moves the demo that follows it, and work that moves no demo waits.
    preserves behaviour is its own commit, apart from any change in behaviour —
    a forked piece lands with its behaviour kept, then changes (DESIGN §4).
 3. **Write for the next reader.** A doc changes in the commit that changes what
-   it describes; a comment says why, in a way someone can check. A change of
+   it describes; a comment says why, in a way someone can check, in at most 150
+   characters (`cargo xtask comments`). A change of
    direction rewrites `docs/DESIGN.md`; it never adds a section that overrides
    the rest.
 4. **Cite, don't recall.** A claim in a commit body cites a file and line, a

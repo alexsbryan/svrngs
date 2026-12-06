@@ -54,13 +54,8 @@ fn a_new_group_commits_its_source_policy_in_its_actual_seed_identity() {
     assert!(seed::Seed::from_text(&serde_json::to_string(&file).unwrap()).is_err());
 }
 
-/// **A group an older svrngs made stands nobody, and refuses a write and a
-/// join in words that say the way on** (svrn-docs EUDOXIA_JUDGE §2a). Alex's
-/// seed names no policy, as an older svrngs wrote every seed; its journal
-/// holds alex's record and alex's link. Nobody stands and nothing counts,
-/// and the fold says why; alex's write and a joiner's redemption of the
-/// link are refused `Older`, said in the same words, and nothing is
-/// written. Planted: `Roster::older` answering false.
+/// **An older svrngs's group stands nobody** (EUDOXIA_JUDGE §2a): a write and a join are refused `Older`, saying the
+/// way on. Planted: `older` false.
 #[test]
 fn an_older_svrngs_group_stands_nobody_and_refuses_a_write_and_a_join() {
     use crate::tests_support::{after, invite_of, key, p, record, signed, Fixture, Memory, NS};

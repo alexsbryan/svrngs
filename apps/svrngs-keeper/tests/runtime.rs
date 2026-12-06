@@ -1,15 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs, and waits on it")]
-//! A card's app is snapshotted, restored and removed: its state the same
-//! across a restore, and an app left paused unpaused and removed. The
-//! runtime's decisions are judged over tests/fake's podman, so they run
-//! anywhere.
-//!
-//! One test needs podman, the contained test of give's seam with it
-//! (docs/CHECKS.md, seam D): that real podman answers the commands the
-//! runtime runs as tests/fake answers them. Where podman does not answer,
-//! it is never-ran with its reason, a failure of the gate and never a
-//! pass. Every container, pod and volume it makes is named
-//! `svrngs-test-*` and removed by it.
+//! A card's app snapshotted, restored and removed over tests/fake; one test needs real podman (docs/CHECKS.md, seam D):
+//! never-ran without it, a fail.
 
 mod fake;
 
@@ -70,11 +61,8 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// The stand-in run as svrngs's controller runs a card of images: a
-/// container of its own, `<name>-<service>`, its door on 127.0.0.1, its
-/// state the volume `<name>-<volume>`, its healthcheck the card's, the
-/// flags a Mac's launch agent gives `podman run` (svrngs-node
-/// keep/render.rs `images_agent`; a Quadlet file names the same on Linux).
+/// The stand-in as svrngs's controller runs a card of images: its own container, door on 127.0.0.1, flags as
+/// keep/render.rs `images_agent` gives.
 fn run_kept(podman: &Podman, card: &Card, name: &Name, at: u16) {
     let (n, s) = (name.as_str(), &card.services[0]);
     let mut args = vec![
@@ -107,10 +95,8 @@ fn run_kept(podman: &Podman, card: &Card, name: &Name, at: u16) {
         .unwrap();
 }
 
-/// The stand-in as Keeper and Give ran one before the controller: a pod
-/// of its name, its door published there, its service a container in it
-/// with its state mounted. One a computer may still hold, so a snapshot
-/// pauses it and a removal unpauses it (runtime.rs `unpause`).
+/// The stand-in as Keeper and Give ran one before the controller, in a pod of its name; a computer may still hold one.
+/// Snapshot pauses, removal unpauses.
 fn run_in_pod(podman: &Podman, card: &Card, name: &Name, at: u16) {
     let (n, s) = (name.as_str(), &card.services[0]);
     let publish = format!("127.0.0.1:{at}:{}/tcp", card.door.port);
@@ -153,15 +139,8 @@ fn healthy(app: &App, card: &Card) {
     }
 }
 
-/// Real podman keeps the stand-in as the runtime asks and as tests/fake
-/// answers: run as the controller runs it and healthy, snapshotted whole
-/// (its card version named), stopped and gone, restored the same, run
-/// again from the state it had, its own folder still its user's. Run in a
-/// pod as Keeper and Give ran one, a snapshot pauses it and leaves it
-/// running; left paused by a keeper killed in a snapshot's pause, whole
-/// (the pod "Paused") or half, killed inside `pod pause` itself (the pod
-/// "Degraded"), podman's `pod rm` refuses it ("cannot remove container …
-/// as it is paused", podman 6.0.1), and the runtime still removes it.
+/// Real podman keeps the stand-in as the runtime asks and tests/fake answers: snapshot, restore, rerun; a paused pod
+/// `pod rm` refuses is still removed.
 #[test]
 fn the_stand_in_keeps_its_state_across_a_restore() {
     let podman = podman_here();
@@ -260,9 +239,8 @@ fn kept<'a>(podman: &'a Podman, card: &'a Card, test: &str) -> (App<'a>, svrngs_
     (app, snapshot, dir)
 }
 
-/// A copy is started only by the card version that wrote it (GIVE.md §4):
-/// a snapshot naming another version is refused before podman is asked
-/// anything, so the state the app has stays as it is.
+/// A copy is started only by the card version that wrote it (GIVE.md §4): another version's snapshot is refused before
+/// podman is asked anything.
 #[test]
 fn a_copy_another_card_version_wrote_is_refused() {
     let (fake, card) = (Arc::new(fake::Podman::default()), Card::parse(STANDIN).unwrap());
@@ -282,11 +260,8 @@ fn a_copy_another_card_version_wrote_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An app a keeper left paused, whole (killed in a snapshot's pause) or
-/// half (killed inside `pod pause`, the pod "Degraded"), is unpaused, then
-/// removed: podman's `pod rm` refuses a pod with a paused container
-/// (tests/fake answers so, and
-/// `the_stand_in_keeps_its_state_across_a_restore` holds podman to it).
+/// An app left paused, whole or half (pod "Degraded"), is unpaused then removed: `pod rm` refuses a paused container
+/// (the stand-in test checks podman).
 #[test]
 fn a_paused_app_is_unpaused_then_removed() {
     let (fake, card) = (Arc::new(fake::Podman::default()), Card::parse(STANDIN).unwrap());

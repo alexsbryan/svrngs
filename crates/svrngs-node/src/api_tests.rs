@@ -3,14 +3,8 @@
 use super::*;
 use axum::routing::{any, get};
 
-/// **svrngs starts without ::1 only where this computer has no IPv6 at
-/// all** (V1.13.3's second practice review, finding 5): the family refused
-/// (`EAFNOSUPPORT`), and no program here can listen at ::1 either. Every
-/// other refusal of ::1 at svrngs's port stops it starting, ::1 off among
-/// them (`EADDRNOTAVAIL`), since another account could take ::1 there once
-/// it is on and answer every `<label>.localhost` first. Planted, watched
-/// failing: the candidate's rule, any refusal but "in use" carried on
-/// alone (`EADDRNOTAVAIL` was let start).
+/// svrngs starts without ::1 only with no IPv6 at all (`EAFNOSUPPORT`); ::1 off (`EADDRNOTAVAIL`) stops it. Plant: any
+/// refusal but "in use" carried on.
 #[test]
 fn svrngs_starts_without_ipv6_s_loopback_only_where_there_is_no_ipv6() {
     // errno.h: EAFNOSUPPORT, EADDRNOTAVAIL, EACCES, EPERM, EINVAL.
@@ -26,15 +20,8 @@ fn svrngs_starts_without_ipv6_s_loopback_only_where_there_is_no_ipv6() {
     }
 }
 
-/// **Linux holds ::1 at svrngs's port while it is off, so nothing else
-/// takes it once on**: in a network namespace whose ::1 is off, svrngs
-/// binds 127.0.0.1 and ::1 (`IPV6_FREEBIND`); once ::1 is on, another
-/// program's bind there is refused as in use, and a connection to ::1
-/// reaches svrngs's listener. The test runs itself again in that
-/// namespace, as root of a user namespace of its own (`unshare
-/// --map-root-user --net`), its ::1 turned off there and never on this
-/// computer's. Planted, watched failing in the gate image: `listening`
-/// without `IPV6_FREEBIND` (svrngs refused to start, ::1 off).
+/// Linux holds ::1 at svrngs's port while off, so nothing else takes it once on; runs in its own user+net namespace.
+/// Plant: `listening` without FREEBIND.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
@@ -87,9 +74,8 @@ async fn linux_holds_ipv6_s_loopback_while_it_is_off() {
     eprintln!("RESULT: ::1 held while off, svrngs's once on, at {six}");
 }
 
-/// The proof's vectors, which every maker and checker of it asserts:
-/// this one decider, svrngs's command through it ([`asked`]), and the
-/// Omarchy plugin's copy.
+/// The proof's vectors, asserted by every maker and checker of it: this decider, svrngs's command, and the Omarchy
+/// plugin's copy.
 const VECTORS: [(&str, &str, &str, &str); 2] = [
     (
         "00",
@@ -105,9 +91,8 @@ const VECTORS: [(&str, &str, &str, &str); 2] = [
     ),
 ];
 
-/// The ask's vectors, which every maker and checker of its code asserts:
-/// this one decider, svrngs's command through it, Give's copy, the
-/// Omarchy plugin's and apps/client/svrngs.mjs. The nonce, then the ends.
+/// The ask's vectors, asserted by every maker and checker of its code (here, the command, Give, Omarchy plugin,
+/// svrngs.mjs). The nonce, then the ends.
 const ASKED: [(&str, &str, &str, &str); 2] = [
     (
         "11",
@@ -127,10 +112,8 @@ fn challenged(byte: &str) -> Challenge {
     Challenge::try_from(byte.repeat(32)).unwrap()
 }
 
-/// **The ask's code is the one decider's, to its vectors** (`ask`): the
-/// token `test-token`, a nonce of 32 repeated bytes and a connection's two
-/// ends; never the proof's for the same bytes. Planted, watched failing:
-/// the proof's message in the ask's place.
+/// The ask's code meets its vectors and is never the proof's for the same bytes. Plant: the proof's message in the
+/// ask's place.
 #[test]
 fn the_ask_meets_its_vectors() {
     for (byte, client, server, want) in ASKED {
@@ -143,10 +126,8 @@ fn the_ask_meets_its_vectors() {
     }
 }
 
-/// **The proof is the one decider's, to its vectors** (`proof`): the
-/// token `test-token`, a challenge of 32 repeated bytes, and a
-/// connection's two ends as Rust prints them, each a `SocketAddr` that
-/// prints as the vector's.
+/// The proof meets its vectors: token `test-token`, a challenge of 32 repeated bytes, and two ends as Rust prints each
+/// `SocketAddr`.
 #[test]
 fn the_proof_meets_its_vectors() {
     for (byte, client, server, want) in VECTORS {
@@ -161,18 +142,8 @@ fn the_proof_meets_its_vectors() {
     }
 }
 
-/// **The command asks only on a connection whose own ends the proof was
-/// made for, with the nonce it gave** (`proven`, as `asked` checks
-/// svrngs's answer): a vector's proof proves its connection, and no other,
-/// such as the one a relay opened to svrngs (planted: a proof over the
-/// challenge alone, which a relay's connection proved too), and gives its
-/// nonce, if it names the command's own build; one naming another is
-/// another build, the one it names; a proof with no nonce, or one that
-/// isn't 64 lowercase hex, or no build, and 404 are a svrngs older than the
-/// command, naming none; no answer is svrngs away, and none in time is
-/// unanswered; anything else is not svrngs proving itself. Asked to stop
-/// (surface.rs `STOP_ROUTE`), a proof of another build is taken. Planted,
-/// watched failing: the build left unread, and a proof of 1.12.2 taken.
+/// The command asks only where the proof was made for this connection's ends, with its nonce and build. Plants: proof
+/// over the challenge; build unread.
 #[test]
 fn the_command_asks_only_where_svrngs_proved_this_connection() {
     let said =
@@ -265,11 +236,8 @@ fn a_challenge_is_64_lowercase_hex_characters() {
     }
 }
 
-/// The proof's route and one route that asks for a code `token` makes,
-/// as [`router`] layers them, served by [`serve`] on 127.0.0.1 and ::1 once `after` has
-/// passed since they were bound, as svrngs serves after it binds. Without
-/// the proof's route, a route it doesn't serve is 404 without the token,
-/// as svrngs 1.13.2 answers `POST /v1/proof` (9be0fcc7, asked 2026-11-21).
+/// The proof route and one code-asked route, on 127.0.0.1 and ::1 `after` binding. Without the proof route, 404, as
+/// svrngs 1.13.2 answered (9be0fcc7).
 async fn proving(
     token: &Bearer,
     proves: bool,
@@ -319,17 +287,8 @@ async fn relay(to: SocketAddr) -> (SocketAddr, tokio::task::JoinHandle<Vec<u8>>)
     (at, carried)
 }
 
-/// **svrngs proves it holds the token on a connection, and only then is
-/// asked on it, with the code for it** (`asked` against `POST /v1/proof` served
-/// as svrngs serves it): on 127.0.0.1 and on ::1, svrngs is asked and
-/// answers; serving 300 ms after it binds, as a starting svrngs does,
-/// waited for and asked, never refused (V1.13.3's fix review, findings 1
-/// and 2); a relay that carries the challenge to svrngs on a connection of
-/// its own carries back a proof for that connection, so it is refused and
-/// carries none of the token (planted, watched failing: a proof over the
-/// challenge alone, which sent the relay the token); a svrngs with no
-/// proof route is older; a page in a browser and a challenge that isn't
-/// one are refused.
+/// svrngs proves it holds the token per connection before it is asked; a slow start is waited for; a relay refused.
+/// Plant: proof over the challenge.
 #[tokio::test(flavor = "multi_thread")]
 async fn svrngs_proves_it_holds_the_token_before_it_is_asked() {
     let dir = tempfile::tempdir().unwrap();
@@ -442,18 +401,8 @@ async fn nonce_of(on: &mut tokio::net::TcpStream) -> Challenge {
     Challenge::try_from(answer["nonce"].as_str().unwrap().to_string()).unwrap()
 }
 
-/// **A code asks only on the connection, and after the proof, it was made
-/// for; and svrngs's token itself is refused** (`Bearer::asked`, `as_whom`,
-/// `holds_the_token`, served as svrngs serves them): each answered 401 in
-/// words that say what to do, a Bearer that isn't the token as no code.
-/// Planted, each watched failing: another Bearer said to be the token; a
-/// code with
-/// none of its connection's ends in it (the relay's, made for the asker's
-/// own ends, was taken); one nonce for every connection, the last proof's
-/// (a code for an unproved connection was taken); every nonce svrngs gave
-/// kept, not this connection's alone (another connection's was taken); a
-/// second proof keeping the first's nonce (the code before it was taken);
-/// the first `Authorization` alone read (its code, then the token, taken).
+/// A code asks only on its connection after its proof; the token itself is refused, each 401 in words. Plants: other
+/// Bearers, endless or shared nonces.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_code_asks_only_on_the_connection_and_after_the_proof_it_was_made_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -575,12 +524,8 @@ async fn a_code_asks_only_on_the_connection_and_after_the_proof_it_was_made_for(
     );
 }
 
-/// **svrngs's answer to its command is never cut short in silence** (the
-/// never-send-the-key review, finding 6): an answer of 3 MiB, past what is
-/// read of anything before it proves itself, is read whole once svrngs has
-/// proved itself, as `svrngs ask` prints it. Planted, watched failing: the
-/// proved answer read as an unproved one is, its status alone, 200 and
-/// nothing, which `svrngs ask` printed as an empty success.
+/// A proved answer is read whole, 3 MiB past the unproved cap (review finding 6). Plant: the proved answer read as
+/// unproved, printed as an empty success.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_long_answer_is_read_whole_once_svrngs_proved_itself() {
     let dir = tempfile::tempdir().unwrap();
@@ -592,14 +537,8 @@ async fn a_long_answer_is_read_whole_once_svrngs_proved_itself() {
     assert_eq!((status, said.len()), (200, 3 << 20));
 }
 
-/// **A svrngs proving itself with no nonce is older than the command, told
-/// apart from what never proves itself, and neither is asked anything
-/// more** (the never-send-the-key review's gate): on real sockets, a right
-/// proof and no nonce, as dd2efe63's svrngs answers, is `Another`, which the
-/// command restarts for or says to update; a proof under another token is
-/// `Unproven`; and nothing past the proof is sent to either. Planted,
-/// watched failing: a proof with no nonce taken (the ask sent, with a code
-/// for no nonce).
+/// A proof with no nonce is an older svrngs (`Another`), told from `Unproven`; neither is asked more. Plant: a
+/// nonce-less proof taken, the ask sent.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_proof_and_none_are_told_apart_and_neither_is_asked_more() {
     use std::sync::atomic::{AtomicUsize, Ordering};

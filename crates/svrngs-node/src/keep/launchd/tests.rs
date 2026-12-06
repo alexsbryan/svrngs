@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A Mac's executor against its real launchd and Podman's machine: a
-//! program of images kept, answering, stopped and removed through the plan,
-//! as the loop does it. Run by name by check.sh's `mac images`, never in
-//! the tests step: it makes a launch agent of its own label and a container.
-//! Beside it, run in the tests step, what a stand-in `podman` that runs as
-//! root leaves running: nothing.
+//! A Mac's executor against real launchd and Podman's machine; run by name by check.sh's `mac images`, never in the
+//! tests step, as it makes an agent.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -64,15 +60,8 @@ fn until(what: &str, done: impl Fn() -> bool) {
     assert!(looked.is_some(), "{what}: not within the hang guard");
 }
 
-/// **A program of images on a Mac is kept by its agent, in Podman's
-/// machine** (keep.rs `kind`): written, its image pulled, started; it alone
-/// answers on its port, through gvproxy ([`Launchd::answers`]); stopped,
-/// no container of it is left in the machine, so none holds its volumes,
-/// and its port is free; removed, its agent and its container are gone.
-/// Planted, watched failing: `out` booting the agent out alone (its
-/// container still up once stopped). For the seat to plant and watch
-/// failing: `--rm` dropped from the agent's run (render.rs
-/// `images_agent`), which leaves the container behind.
+/// A program of images on a Mac is kept by its agent in Podman's machine; stopped, no container is left. Planted: `out`
+/// booting the agent out alone.
 #[test]
 #[ignore = "run by name by scripts/check.sh: mac images, on a Mac with Podman's machine running; it makes a launch agent"]
 fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
@@ -131,12 +120,8 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
     assert_eq!(left().trim(), "", "its container is gone");
 }
 
-/// **Podman's machine as root runs no program of images**: a stand-in
-/// `podman` that answers, its machine remote and not rootless (`true
-/// false`), leaves every program of images waiting, saying how to make it
-/// rootless (svrngs-keeper's `runtime::rootless`); rootless (`true true`),
-/// they run. Planted, watched failing: `containers` not asking
-/// `rootless` (the rootful machine taken).
+/// Podman's machine as root runs no program of images; they wait, saying how to go rootless. Planted: `containers` not
+/// asking `rootless`.
 #[test]
 fn podman_s_machine_as_root_runs_no_program_of_images() {
     let dir = tempfile::tempdir().unwrap();

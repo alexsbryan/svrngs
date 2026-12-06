@@ -22,10 +22,8 @@ pub fn loopback_sockets(endpoint: &Endpoint) -> Vec<SocketAddr> {
         .collect()
 }
 
-/// A computer that never answers, as an asleep one in the field: a socket
-/// bound on loopback that nobody reads, so a dial to it is neither refused
-/// nor answered and waits out its own timeout. Held for as long as it
-/// should stay asleep.
+/// A computer that never answers, as an asleep one: a loopback socket nobody reads, so a dial waits out its own
+/// timeout. Held while it should sleep.
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some sleep a computer"
@@ -36,9 +34,8 @@ pub fn never_answers() -> (std::net::UdpSocket, Vec<SocketAddr>) {
     (socket, vec![at])
 }
 
-/// A port nothing listens on, as a stopped program's: bound, read and let
-/// go, so a connection to it is refused. One copy, where home.rs and
-/// lend_origin.rs each wrote it out (REVIEW-audit-v1ui-auto-3).
+/// A port nothing listens on, as a stopped program's: bound, read and let go, so a connection is refused. One copy
+/// (REVIEW-audit-v1ui-auto-3).
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some stop a program"
@@ -52,14 +49,8 @@ pub fn stopped() -> SocketAddr {
 #[allow(dead_code, reason = "each test binary compiles this file")]
 pub const READS: usize = 3;
 
-/// `read`, asked again, [`READS`] times at most, while `slow` says it named
-/// unanswered a computer the test keeps awake: a lends read gives each
-/// computer node.rs `ANSWER_WITHIN` (3 s), and an awake one slower than
-/// that on a loaded host is named unanswered as an asleep one is, so that
-/// read judges nothing of it. `None` when every read did: the caller says
-/// its claim could-not-judge (common/unjudged.rs), never failed. `slow`
-/// names only computers that are awake, so one the claim expects
-/// unanswered, or one that should not be asked at all, is judged.
+/// `read`, retried [`READS`] times while `slow` names an awake computer unanswered (`ANSWER_WITHIN`, 3 s); `None` means
+/// could-not-judge, never failed.
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some read lends"
@@ -84,9 +75,8 @@ pub fn names_any(unanswered: &[svrngs_node::node::Named], awake: &[String]) -> b
     unanswered.iter().any(|n| awake.contains(&n.person_key))
 }
 
-/// A port on this computer's loopback spliced to `to`'s door on `alpn`
-/// ([`svrngs_node::node::splice`]), dialling as `key`: a member's, or a pass
-/// holder's.
+/// A loopback port spliced to `to`'s door on `alpn` ([`svrngs_node::node::splice`]), dialling as `key`: a member's, or
+/// a pass holder's.
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some reach a door"
@@ -175,12 +165,8 @@ pub fn traced() {
     }
 }
 
-/// What `filter` traces while the guards live, kept to be read: one
-/// copy, where three tests in home.rs each wrote it out
-/// (REVIEW-audit-v1ui-auto-2), moved here for carried.rs's (v1ui-polish (c)).
-/// A second dispatcher kept alive: with one, tracing-core 0.1.36
-/// (callsite.rs:545, `has_just_one`) asks only the registering thread's,
-/// so a callsite another test's thread reaches first is cached unheard.
+/// What `filter` traces while the guards live; a second dispatcher kept, since with one tracing-core 0.1.36 caches
+/// other threads' callsites unheard.
 #[allow(
     dead_code,
     reason = "each test binary compiles this file, only some read their trace"
@@ -198,12 +184,8 @@ pub fn heard(filter: &str) -> (Said, (tracing::subscriber::DefaultGuard, tracing
     (said, (guard, two))
 }
 
-/// svrngs's `token` as each way a program may send it as its key, a
-/// header's line each: `Authorization` with its scheme in any case, or
-/// none, more whitespace, or words after it; and each other header a
-/// program sends a key in, as Play takes them off (play.rs `KEYS`). One
-/// copy, for the record, the home page and a lend's address alike
-/// ("Never send the key", V1.13.3; its review's finding 1).
+/// svrngs's `token` each way a program may send a key (play.rs `KEYS`): one copy for record, home page and lend address
+/// ("Never send the key", V1.13.3).
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some send the token"
@@ -224,9 +206,8 @@ pub fn keyed(token: &str) -> Vec<String> {
     shown.iter().map(|s| s.replace('@', token)).collect()
 }
 
-/// Protocol fixture: enroll an origin key and prove each request, or use an
-/// independent read capability when another app is named. Browser-client
-/// eligibility is tested in JavaScript; these tests exercise the node's checks.
+/// Protocol fixture: enroll an origin key and prove each request, or use an independent read capability when another
+/// app is named.
 #[allow(
     dead_code,
     clippy::disallowed_types,
@@ -261,9 +242,8 @@ impl<'a> Browser<'a> {
         self.api
     }
 
-    /// The line a program on this computer asking svrngs as you sends
-    /// ([`svrngs_node::node::AS_YOU`]): its transport puts the code for its
-    /// connection in its place ([`as_you_in`]).
+    /// The line a program asking svrngs as you sends ([`svrngs_node::node::AS_YOU`]); its transport puts its
+    /// connection's code there ([`as_you_in`]).
     pub fn as_you(&self) -> String {
         svrngs_node::node::AS_YOU.to_string()
     }
@@ -341,13 +321,8 @@ impl<'a> Browser<'a> {
     }
 }
 
-/// The headers home/session-worker.js adds to a request from `host` (a
-/// `<name>.localhost:<port>` origin) whose enrolled key is `key`, as it
-/// computes them (session.js `proof`): the boot challenge read from
-/// `/svrngs-session-epoch`, a timestamp and single-use nonce, the body's
-/// SHA-256, and the write intent, `no` for a tab's navigation. The one
-/// copy every Rust test that models a browser without one uses (the node's
-/// tests here, and the scenes' people.rs by path).
+/// The headers home/session-worker.js adds from `host` with enrolled `key` (session.js `proof`): the one copy for every
+/// Rust test modelling a browser.
 #[allow(
     dead_code,
     clippy::disallowed_methods,
@@ -445,10 +420,8 @@ pub async fn proved(
     headers(&proof)
 }
 
-/// The key an open enrolls at the home page (`lend` none) or the lend
-/// `lend`'s origin: `/v1/open`, asked as you as `svrngs open` asks it
-/// (svrngs-node api.rs `asked`), its code redeemed by a POST from that
-/// origin, as home/session.js redeems it (session.rs `redeem`).
+/// The key an open enrolls at the home page (`lend` none) or `lend`'s origin: `/v1/open` asked as you, its code
+/// redeemed by a POST (session.rs `redeem`).
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some model a browser"
@@ -488,10 +461,8 @@ pub async fn redeemed_at(api: SocketAddr, open: &[u8]) -> Vec<u8> {
         .unwrap()
 }
 
-/// `text`, a raw request, with [`svrngs_node::node::AS_YOU`] in it made the
-/// code for `stream`'s connection, once svrngs has proved itself on it
-/// ([`svrngs_node::node::as_you_on`]): what a test's socket sends a program's
-/// ask as you as.
+/// `text`, a raw request, with [`svrngs_node::node::AS_YOU`] made the code for `stream`'s connection once svrngs has
+/// proved itself on it.
 #[allow(
     dead_code,
     reason = "each test binary compiles this file; only some ask as you on a socket"

@@ -1,23 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from superfly/corrosion crates/corro-agent/src/agent/handlers.rs@e7295ff0
-//! A database's file kept near the size of what it keeps (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "What is kept": "The file shrinks only
-//! with `auto_vacuum=INCREMENTAL`, a `journal_size_limit`, and Corrosion's
-//! WAL truncation and incremental vacuum, forked"). A new database is made
-//! with `auto_vacuum=INCREMENTAL` and every connection keeps Corrosion's
-//! `journal_size_limit` (`lib.rs`, `Db::open`); [`Db::tidy`] gives back the
-//! pages that pruned sets free and truncates a WAL grown past its bound.
-//!
-//! Forked from Corrosion's `vacuum_db` (handlers.rs:541-595), `wal_checkpoint`
-//! (:514-535) and `wal_checkpoint_over_threshold` (:651-676), trimmed. A
-//! database here has one connection, so there is no pool and no priority
-//! connection; it is asked between a round's exchanges, so no sleep between
-//! vacuum steps; its cache isn't raised for the vacuum; no metrics; and a
-//! database made before `auto_vacuum` was set here is left as it is, said at
-//! debug, where Corrosion refuses one. A WAL busy past its timeout is said at
-//! warn, as Corrosion says it. Corrosion's numbers are kept, each at its source,
-//! until slice E sets svrngs's own with the size cap, from a recorded run
-//! (MAGNETS_BUILD §3, "Slice E").
+//! Keeps a database's file near the size of what it keeps (APP_STATE.md §4 "What is kept"), forked from Corrosion's
+//! vacuum and WAL checkpoint, trimmed.
 
 use rusqlite::Connection;
 
@@ -35,16 +19,13 @@ const STEP: &str = "PRAGMA incremental_vacuum(1000)";
 /// `wal_threshold_mb`, 5 GiB (corro-types `config.rs:45-48`).
 const WAL_MOST: u64 = 5 << 30;
 
-/// How long a truncation waits for the database, in ms: Corrosion's base
-/// busy timeout (handlers.rs `calc_busy_timeout`, :678-700), which only a
-/// WAL gigabytes past its bound raises, and that is the size cap's to stop.
+/// How long a truncation waits for the database, in ms: Corrosion's base busy timeout (handlers.rs `calc_busy_timeout`,
+/// :678-700).
 const BUSY_MS: u64 = 30_000;
 
 impl Db {
-    /// This database's free pages given back, a step at a time, while
-    /// [`FREE_MOST`] or more are free, where it was made to give them back;
-    /// and its WAL truncated, once past [`WAL_MOST`]. The pages given back,
-    /// and whether the WAL was truncated.
+    /// Gives back free pages stepwise while [`FREE_MOST`] or more are free, and truncates the WAL past [`WAL_MOST`];
+    /// returns pages freed and if truncated.
     pub fn tidy(&self) -> Result<(u64, bool), Refused> {
         self.tidied(&self.conn()).map_err(fault)
     }
@@ -65,9 +46,8 @@ impl Db {
         Ok((before - free, wal > WAL_MOST && self.truncate(conn)?))
     }
 
-    /// Corrosion's `wal_checkpoint`: the WAL folded in and truncated, under
-    /// [`BUSY_MS`]'s timeout, then the connection's own put back; whether it
-    /// was, or the database was busy past the timeout.
+    /// Corrosion's `wal_checkpoint`: the WAL folded in and truncated under [`BUSY_MS`], the connection's timeout
+    /// restored; false if busy past it.
     fn truncate(&self, conn: &Connection) -> rusqlite::Result<bool> {
         let busy: u64 = conn.pragma_query_value(None, "busy_timeout", |r| r.get(0))?;
         conn.pragma_update(None, "busy_timeout", BUSY_MS)?;

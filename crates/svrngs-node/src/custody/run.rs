@@ -1,22 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Custody at its edge: each round reads the groups this computer holds,
-//! folds Give's acts in each ([`give_fold`]), plans ([`super::plan`]) and
-//! does each step through what svrngs already is. A kept app is a program
-//! of the node's one controller ([`crate::keep::control`]), `give-<app>`,
-//! so the OS keeps it and its port stays its own across restarts; its
-//! copies are the controller's too, stopped then copied as one sequence;
-//! its acts are said in the group's record as this computer's person
-//! ([`crate::rail::append_act`]); its door is lent in process, as `svrngs
-//! share` lends a port ([`crate::plan::run::Share`]), once it is healthy; whether svrngs has heard from the group is the ring's
-//! rounds ([`crate::ring_sync::Progress`]).
-//!
-//! Its own files, in the data dir's `custody/`: `lending`, its person's
-//! "Lend from this computer"; `held/<app>`, the keeping the app's volumes
-//! hold here; `stopping/<app>`, a stop asked of it and the copy taken of
-//! it; `copy/<app>`, the copy a start restores, taken out of the group's
-//! folder, which any member can change, and checked here. Every step is
-//! level: a round that ends part way is taken up by the next from what the
-//! controller, the record and these files say.
+//! Custody at its edge: each round folds Give's acts, plans, and acts through the controller, record and lends. Every
+//! step is level across rounds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -106,10 +90,8 @@ pub fn lend_from_here(data_dir: &Path, on: bool) -> Result<(), String> {
     done.map_err(|e| format!("{}: {e}", at.display()))
 }
 
-/// The program a kept app runs as: `give-<app>`, after a test's labels
-/// where it sets them ([`crate::job::label`]), as its containers and
-/// volumes are named by it. A test's computers on one Mac share its
-/// person's launchd and Podman's one machine, so each names its own apart.
+/// The program a kept app runs as: `give-<app>`, with a test's labels, so a test's computers sharing one Mac's launchd
+/// and Podman name theirs apart.
 pub fn name(app: &str) -> Option<Name> {
     Name::new(&crate::job::label(&format!("give-{app}"))).ok()
 }
@@ -203,10 +185,8 @@ fn round(at: &Asking, handle: &Handle, memo: &mut Memo) {
     let failed = &memo.failed;
     let steps = plan(&here.me, &folds, &running, &held, failed, here.now, every());
     tracing::debug!(target: "custody", groups = folds.len(), held = held.len(), steps = steps.len(), "custody: what this computer does for its groups' apps now");
-    // An app a step starts or stops this round is lent at a later one, read
-    // again: this round's report is from before the step, so it would lend
-    // what the step just unlent (G-HAD-02's first run on the node lent the
-    // stopped stand-in again, held by the door as another's run).
+    // An app a step starts or stops is lent at a later round: this round's report predates the step and would relend
+    // what it just unlent (G-HAD-02).
     let changed: BTreeSet<String> = (steps.iter())
         .filter_map(Step::changes)
         .map(str::to_owned)
@@ -258,9 +238,8 @@ fn every() -> Duration {
     set.map_or(EVERY, Duration::from_secs)
 }
 
-/// Give's acts in `group`, the prefix off each kind, as its carried page
-/// reads them ([`crate::folder::carried::own_acts`]); none where the
-/// record can't be read.
+/// Give's acts in `group`, kinds without the prefix, as its carried page reads them; none where the record can't be
+/// read.
 fn acts(at: &Asking, group: &str) -> Option<Vec<Value>> {
     let admission = at.host.rail.admission(group).ok()?;
     let ops = crate::rail::ops_json(&admission)?;
@@ -271,10 +250,8 @@ fn acts(at: &Asking, group: &str) -> Option<Vec<Value>> {
 enum Unstarted {
     /// It waits on something, said once by its key.
     Waits(String, String),
-    /// It failed, and why; and whether the group is told, so its people
-    /// can choose again: a copy that can't start, so they can try the one
-    /// before, or a card this computer can't run, so they can start it
-    /// with one it can, or on another computer.
+    /// It failed and why; and whether the group is told so its people can choose again: a copy that won't start, or a
+    /// card this computer can't run.
     Failed(String, bool),
 }
 
@@ -313,9 +290,8 @@ impl Here<'_> {
         dir(&self.at.door.data_dir).join("copy").join(app)
     }
 
-    /// Each copy under `copy/` no restore waits on, removed: its app's
-    /// program restored from it, or starts from none. Read before this
-    /// round's steps, so one a start just took waits for the next.
+    /// Removes each copy under `copy/` no restore waits on. Read before this round's steps, so one a start just took
+    /// waits for the next.
     fn tidy_copies(&self) {
         let Ok(read) = std::fs::read_dir(dir(&self.at.door.data_dir).join("copy")) else {
             return;
@@ -361,9 +337,8 @@ impl Here<'_> {
             .map(Images::card)
     }
 
-    /// What this computer keeps now: each app whose volumes hold a keeping
-    /// not copied away, its program wanted running, or stopping and copied
-    /// as the layer asked and not yet said.
+    /// What this computer keeps now: each app whose volumes hold an uncopied keeping, its program wanted running, or
+    /// stopping and copied but not yet said.
     fn running(&self, held: &BTreeMap<String, Held>, memo: &mut Memo) -> BTreeMap<String, Running> {
         let mut running = BTreeMap::new();
         for (app, h) in held.iter().filter(|(_, h)| !h.copied) {
@@ -381,10 +356,8 @@ impl Here<'_> {
             if program.want == Want::Stopped && when_stopped.is_none() {
                 continue;
             }
-            // Ended with no failure, and not started by this svrngs: it ran
-            // until the computer went down, and nothing starts it but a
-            // round (Boot::WhenAsked). Not kept now, so one that heard from
-            // its group starts it again, or copies it as had.
+            // Ended cleanly but not started by this svrngs: it ran until the computer went down (Boot::WhenAsked). Not
+            // kept now, so a round restarts or copies it.
             let name = name(app);
             let status = name.as_ref().and_then(|n| self.report.programs.get(n));
             if matches!(status, Some(Status::Ended(None))) && !memo.began.contains_key(app) {
@@ -473,11 +446,8 @@ impl Here<'_> {
         }
     }
 
-    /// The cards on a group's shelf (`shelf`, its bytes) this computer
-    /// can't run now, each with why: one that needs Rosetta where Podman's
-    /// machine has it off (give-install (c)). Said with `ready`, so the
-    /// page says what to turn on; where it can't be read, nothing is said
-    /// of it, and why is traced.
+    /// Shelf cards this computer can't run now, with why (Rosetta off in Podman's machine; give-install (c)); said with
+    /// `ready`. An unreadable one is traced.
     fn cannot(&self, shelf: Option<&[u8]>) -> Value {
         use svrngs_keeper::machine::{needs_rosetta, rosetta_off};
         let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
@@ -559,10 +529,8 @@ impl Here<'_> {
         }
     }
 
-    /// `app` asked of the controller as `k` keeps it in `group`, on its
-    /// port: from the copy `k` names, else from the state its volumes hold
-    /// for `k`, else from none, what they held before removed; or why not.
-    /// Lent once healthy ([`Self::lend_kept`]).
+    /// Starts `app` for keeping `k` on its port: from `k`'s copy, else its volumes' state, else from none; or why not.
+    /// Lent once healthy (`lend_kept`).
     fn started(&self, group: &str, app: &str, k: &Keeping, memo: &Memo) -> Result<u16, Unstarted> {
         let name = name(app).ok_or_else(|| format!("{app} is not a program's name"))?;
         let card = self.card(group, app, k, memo)?;
@@ -650,9 +618,8 @@ impl Here<'_> {
             None
         });
         let wanted = &k.card;
-        // A card new here waits for its person's yes (can-e71d529ac3eb);
-        // one this computer can't run is told to the group (G-START-06),
-        // never left reading as starting on every page.
+        // A card new here waits for its person's yes (can-e71d529ac3eb); one this computer can't run is told to the
+        // group (G-START-06), never left as starting.
         let told = |why: String| Unstarted::Failed(why, true);
         let decided = match cards::card(runs.as_deref(), now.as_deref(), app, wanted) {
             Err(cards::Missing::Unsaid) => {
@@ -700,10 +667,8 @@ impl Here<'_> {
         }
     }
 
-    /// An app started within [`give_fold::plan::EARLY`]: one its manager gave up on,
-    /// that exited, or whose health has not passed in the time its card
-    /// gives it, did not start. It is unlent and stopped, and, started
-    /// from a copy, the record told.
+    /// An app that gave up, exited or failed health within [`give_fold::plan::EARLY`] did not start: unlent, stopped,
+    /// and, if from a copy, the record told.
     fn check(&self, app: &str, memo: &mut Memo) {
         let (Some(r), Some((name, program))) = (self.held().remove(app), self.program(app)) else {
             return;
@@ -792,11 +757,8 @@ impl Here<'_> {
         }
     }
 
-    /// `app`'s program stopped, then its stopped state copied into a new
-    /// folder under `into`, as one sequence the controller runs, for the
-    /// act `act`: true once the copy is taken, false while it is under way;
-    /// why where it failed. An attempt is named by the act and when it was
-    /// asked, so one asked again after a failure copies again.
+    /// Stops `app` then copies its state under `into`, as one controller sequence for `act`: true once copied, false
+    /// while under way, else why it failed.
     fn stopped_into(&self, app: &str, act: &str, into: &Path) -> Result<bool, String> {
         let (name, program) = self
             .program(app)
@@ -866,12 +828,8 @@ impl Here<'_> {
         }
     }
 
-    /// Lend what listens on `port` as `app` to `group`, by its id, the one
-    /// group that keeps it, as `svrngs share <port> --name <app> --program
-    /// <app> --group <group>` lends it: a page for an
-    /// HTTP door, a port as it is for a TCP or UDP one, for this run, under
-    /// the group's own terms for the program (crates/svrngs/src/cli.rs,
-    /// `share`'s arm).
+    /// Lends `port` as `app` to its one keeping `group`, as `svrngs share` does: a page for HTTP, a raw port for
+    /// TCP/UDP, under the group's terms.
     fn lend(&self, app: &str, port: u16, protocol: Protocol, group: &str) -> Result<(), String> {
         use crate::plan::{self, run, Availability};
         let said = |e: &dyn std::fmt::Display| e.to_string();
@@ -909,11 +867,8 @@ impl Here<'_> {
             terms: plan::Terms {
                 groups: [(group.to_string(), named)].into(),
                 limit: None,
-                // Kept to its program's unit through its restarts, as a
-                // lend from the home page is kept (home.rs `lend_one`): a
-                // lend held as one run is refused at the door once its
-                // unit starts it again (G-CRASH-01), and its home page
-                // offers Keep it running for an app svrngs keeps (SH-12).
+                // Kept to its unit through restarts, as a home-page lend is: a one-run lend is refused once its unit
+                // restarts it (G-CRASH-01); Keep it running offered.
                 availability: Availability::Keep,
             },
             pid: None,
@@ -944,9 +899,8 @@ impl Here<'_> {
         }
     }
 
-    /// Lend each app kept here, healthy, that is not lent from its port to
-    /// its group; nothing else is ever lent. One not healthy yet is lent
-    /// at a round after it is, so no app's start holds back another's.
+    /// Lends each healthy kept app not yet lent to its group; nothing else is ever lent. One not healthy yet waits a
+    /// round, so no start holds back another.
     fn lend_kept(&self, running: &BTreeMap<String, Running>, memo: &mut Memo) {
         for (app, r) in running {
             let Some((name, program)) = self.program(app) else {
@@ -955,9 +909,8 @@ impl Here<'_> {
             let Some(card) = images_of(program).map(Images::card) else {
                 continue;
             };
-            // A stop written down here is never lent again, though its lend
-            // ended with the run that made it (G-STOP-03's first run on the
-            // node lent it again after svrngs started again, mid-stop).
+            // A stop written down here is never lent again, though its lend ended with the run that made it
+            // (G-STOP-03).
             let stopping = dir(&self.at.door.data_dir).join("stopping").join(app);
             if program.want == Want::Stopped
                 || stopping.exists()
@@ -983,10 +936,8 @@ impl Here<'_> {
         }
     }
 
-    /// Move `app` on the yes to its offer: unlent, stopped, its stopped
-    /// state copied, the move said naming that copy. A step that fails is
-    /// said, the app started again on its own port and lent again, and the
-    /// move tried again after RETRY.
+    /// Moves `app` on the yes to its offer: unlent, stopped, copied, said. A failed step is said, the app restarted and
+    /// relent, the move retried after RETRY.
     fn hand(&self, app: &str, k: &Keeping, memo: &mut Memo) {
         let (Some(yes), Some(h)) = (k.offer.as_ref(), self.held().remove(app)) else {
             return;
@@ -1069,11 +1020,8 @@ impl Here<'_> {
         remove(&self.held_at(app));
     }
 
-    /// Carry out the stop its person asked of `app`, kept by `k` in
-    /// `group` (docs/APP_ACCESS_AND_STOP.md §4): written down here and said
-    /// in the record before anything is done, then unlent, stopped and
-    /// its stopped state copied apart, under `stopped/`, by the controller,
-    /// and the stop said naming that copy. Each step is safe to take again.
+    /// Carries out a person's stop of `app` (APP_ACCESS_AND_STOP §4): written and said first, then unlent, stopped,
+    /// copied under `stopped/`. Steps repeat.
     fn halt(&self, group: &str, app: &str, k: &Keeping, memo: &mut Memo) {
         let give_fold::State::StopPending(stop) = &k.state else {
             return;
@@ -1141,10 +1089,8 @@ impl Here<'_> {
             .folder(group, memo)
             .map_err(|why| (StopStep::Copy, why))?;
         let into = folder.join("give").join(app).join(&self.me).join("stopped");
-        // As Podman says it, never as the controller's report does: that
-        // reads a program asked to stop as Stopped while it still runs
-        // (keep.rs `Want::Stopped`), so a stop whose file could not be
-        // written was said a failed copy (G-STOP-03's first run on the node).
+        // As Podman says, never the controller's report, which reads a stop-asked program as Stopped while it runs
+        // (`Want::Stopped`; G-STOP-03).
         let running = self.program(app).is_some_and(|(name, program)| {
             let card = images_of(program).map(Images::card);
             let health = card.map(|card| self.health(card, name));
@@ -1194,10 +1140,8 @@ impl Here<'_> {
         }
     }
 
-    /// Its person lends from this computer no more: each app kept here
-    /// unlent, stopped, its state copied to its group and said, as Give's
-    /// program did as it stopped (its keep.rs `stop_all`, in releases before
-    /// svrngs took Give in), level across rounds. Lent from again, each starts from its state here.
+    /// Its person lends from here no more: each kept app unlent, stopped, its state copied to the group and said, level
+    /// across rounds; relent, it restarts.
     fn rest(&self, memo: &mut Memo) {
         for (app, r) in self.running(&self.held(), memo) {
             let copied = (self.unlend(&app))
@@ -1234,9 +1178,8 @@ impl Here<'_> {
         }
     }
 
-    /// The state held here for `app`, kept by `act`, which another computer
-    /// keeps now: unlent, stopped, copied under `had/` as this computer had
-    /// it, and said.
+    /// The state held here for `app` under `act`, which another computer keeps now: unlent, stopped, copied under
+    /// `had/`, and said.
     fn had(&self, group: &str, app: &str, act: &str, memo: &mut Memo) {
         let copied = (self
             .unlend(app)
@@ -1326,9 +1269,8 @@ pub(crate) fn read_stopping(path: &Path) -> Option<(String, Option<(String, Stri
     Some((act, lines.next().zip(lines.next())))
 }
 
-/// The card the copy at `copy` keeps, read by the card's rules and the
-/// version `card` names, before it is restored (docs/APP_ACCESS_AND_STOP.md
-/// B5). A copy from before copies kept their card has none to check.
+/// Checks the card a copy keeps by the card's rules and `card`'s version before restore (APP_ACCESS_AND_STOP.md B5).
+/// Older copies have none to check.
 fn pinned(copy: &Path, card: &str) -> Result<(), String> {
     let at = copy.join(runtime::CARD);
     let text = match std::fs::read_to_string(&at) {
@@ -1341,10 +1283,8 @@ fn pinned(copy: &Path, card: &str) -> Result<(), String> {
         .ok_or_else(|| format!("it is version {kept}, and the act names {card}"))
 }
 
-/// The copy a start restores: the one the group's folder holds at `from`,
-/// taken into `at`, which only this computer writes, and summed and its
-/// card checked there, so what is restored is what was checked, whatever
-/// the group's folder holds by then.
+/// Takes the group folder's copy into `at`, which only this computer writes, and sums and checks it there, so what is
+/// restored is what was checked.
 fn take_copy(
     app: &str,
     (folder, from): (&Path, &str),
@@ -1379,9 +1319,8 @@ fn take_copy(
     Ok(at.to_path_buf())
 }
 
-/// The files of the copy at `from` copied into `into`, what it held
-/// before removed, and their sum: files only, as [`runtime::sum`] reads
-/// them, never a link.
+/// Copies the copy's files at `from` into `into`, clearing it first, and returns their sum: files only, as
+/// [`runtime::sum`] reads them, never a link.
 fn take(from: &Path, into: &Path) -> Result<String, String> {
     let io = |e: std::io::Error| e.to_string();
     match std::fs::remove_dir_all(into) {

@@ -1,8 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
-//! The accept loop admits on the dialer's verified key and serves the caller's
-//! router on the stream (PLAN §4, U1's inventory, the iroh row): two
-//! hermetic endpoints in one process, no relay, B dialling A through the
-//! loopback bridge with reqwest.
+//! The accept loop admits on the dialer's verified key and serves the router on the stream (PLAN §4, U1): two hermetic
+//! endpoints, one process, no relay.
 
 mod common;
 #[path = "common/timing.rs"]
@@ -78,9 +76,8 @@ fn client() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().build().unwrap()
 }
 
-/// B's request reaches A's handler with B's key in the extension, and a
-/// header naming C changes nothing the handler sees. The failing inputs are
-/// an extension filled from a request header, or none at all.
+/// B's request reaches A's handler with B's key in the extension; a header naming C changes nothing. Fails if a header
+/// fills the extension, or none does.
 #[tokio::test]
 async fn a_handler_reads_the_dialers_verified_key_and_no_header_names_another() {
     let (b, c) = (key(2), key(3));
@@ -114,9 +111,7 @@ async fn a_handler_reads_the_dialers_verified_key_and_no_header_names_another() 
     assert_eq!(served.load(Ordering::SeqCst), 2);
 }
 
-/// A dialer the admit decision refuses has its connection closed: reqwest
-/// gets no HTTP answer at all, and A's handler never runs. The failing input
-/// is an acceptor that serves whatever the decision says.
+/// A dialer the admit decision refuses has its connection closed with no HTTP answer, and A's handler never runs.
 #[tokio::test]
 async fn a_refused_dialer_gets_its_connection_closed_with_no_http_answer() {
     let (a, _acceptor, served) = spawn_a(key(2)).await;

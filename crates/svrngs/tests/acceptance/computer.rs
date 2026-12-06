@@ -1,13 +1,5 @@
-//! A scenario's computers ([`World`], [`Computer`]): each a real computer's
-//! operating system of its own ([`Os`]), svrngs of this build kept running
-//! in it as a person's login keeps it, as an install puts it, and a person
-//! at it, who runs `svrngs` in a terminal,
-//! presses what the home page offers, and reads what their own tools say.
-//!
-//! [`Os`] is the one boundary between the scenarios and an operating
-//! system: Linux's private systemd user manager ([`crate::linux`]) today;
-//! a Mac's launchd, with a scratch home and labels of the scenario's own,
-//! behind the same trait next. Nothing above it names systemd or launchd.
+//! A scenario's computers ([`World`], [`Computer`]), each with its own OS, svrngs and person; [`Os`] is the one
+//! boundary to systemd or launchd.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -41,9 +33,8 @@ impl Said {
     }
 }
 
-/// A scenario: its place under `target/acceptance/<name>`, emptied first and
-/// kept after, so each computer's logs can be read; its time said as it
-/// ends (timing.rs: a reading, never a claim).
+/// A scenario under `target/acceptance/<name>`, emptied first and kept after so its logs can be read; its time is a
+/// reading, never a claim (timing.rs).
 pub struct World {
     name: String,
     dir: PathBuf,
@@ -150,12 +141,8 @@ struct Seams {
 /// Where a computer's seams keep their files, in its home.
 const SEAMS: &str = ".svrngs-gate";
 
-/// A release's svrngs and Give, as `last-release.sh <tag>` and `<tag> give`
-/// build them (crates/svrngs/tests/scenes/last-release.sh): its svrngs the
-/// tag's `address` test binary, run as svrngs as this build's is
-/// (as_main.rs `svrngs_here`); and its Keeper, as `<tag> keeper` builds it,
-/// where the step named one: the program a release's svrngs keeps programs
-/// through, which this build has none of.
+/// A release's svrngs, Give and, where named, Keeper, as `last-release.sh <tag>` builds them
+/// (tests/scenes/last-release.sh); this build has no Keeper.
 pub struct Release {
     pub svrngs: PathBuf,
     pub give: PathBuf,
@@ -163,9 +150,8 @@ pub struct Release {
 }
 
 impl Release {
-    /// The last release before this commit, as the acceptance step names it
-    /// (acceptance/gate.sh: `SVRNGS_TEST_PREVIOUS`, `GIVE_TEST_PREVIOUS`);
-    /// or why it isn't here.
+    /// The last release before this commit (acceptance/gate.sh: `SVRNGS_TEST_PREVIOUS`, `GIVE_TEST_PREVIOUS`); or why
+    /// it isn't here.
     pub fn last() -> Result<Release, String> {
         let named = |var: &str| {
             let at = std::env::var_os(var).map(PathBuf::from);
@@ -197,10 +183,8 @@ impl Computer {
         std::fs::create_dir_all(&bin).unwrap();
         let here = bin.join("svrngs-acceptance");
         linked(&exe, &here);
-        // A release's svrngs, where one is named, beside this build's, to
-        // which [`Computer::updated`] moves the computer; and the release's
-        // Keeper beside it, as its install put it, where one is named
-        // ([`Release::keeper`]): this build has none.
+        // A named release's svrngs beside this build's, for [`Computer::updated`] to move to, and its Keeper as its
+        // install put it: this build has none.
         let run = match release {
             Some(release) => {
                 let old = bin.join("svrngs-release");
@@ -258,10 +242,8 @@ impl Computer {
         self.session = self.opened(None).await;
     }
 
-    /// `route` of svrngs's API asked as a program here asks it, its answer:
-    /// by this build's own client, which asks only a svrngs of its build
-    /// (svrngs-node api.rs `proven`); on a computer still running a release
-    /// ([`World::computer_of`]), by that release's `svrngs ask`.
+    /// `route`'s answer from svrngs's API: by this build's client, which asks only its own build (api.rs `proven`); on
+    /// a release's computer, by `svrngs ask`.
     async fn asked(&self, route: &str, body: Option<String>) -> Option<Vec<u8>> {
         if self.release {
             let mut args = vec!["ask", route];
@@ -325,9 +307,8 @@ impl Computer {
         }
     }
 
-    /// `svrngs <args>` in a terminal of this person's, in `folder`, which a
-    /// scenario reads and types into ([`Terminal`]). The terminal is
-    /// Python's `pty`, which the gate image has.
+    /// `svrngs <args>` in this person's terminal in `folder` ([`Terminal`]); the terminal is Python's `pty`, which the
+    /// gate image has.
     pub fn terminal(&self, args: &[&str], folder: &Path) -> Terminal {
         let spawn = "import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)";
         let mut run = tokio::process::Command::new("python3");
@@ -352,9 +333,8 @@ impl Computer {
         }
     }
 
-    /// `method <path>` on the home page, `body` as its script sends it,
-    /// from its exact origin with its session's proof (home.rs
-    /// `only_itself`): the status and the answer.
+    /// `method <path>` on the home page from its exact origin with its session's proof (home.rs `only_itself`): the
+    /// status and the answer.
     pub async fn home_page(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
         let page = format!("svrngs.localhost:{}", self.api.port());
         let body = body.map(|b| b.to_string()).unwrap_or_default();
@@ -390,9 +370,8 @@ impl Computer {
         (status, answer)
     }
 
-    /// `method <path>` sent to the home page's address by another page,
-    /// from `origin`, or by a program with no page (no origin), neither
-    /// holding the home page's session: the status.
+    /// `method <path>` to the home page's address from another page's `origin`, or from no origin, without the home
+    /// page's session: the status.
     pub async fn home_page_from(
         &self,
         origin: Option<&str>,
@@ -507,9 +486,8 @@ impl Computer {
         self.at_origin(origin, "GET", path, None).await
     }
 
-    /// `method <path>` at `origin`, a lend's or a carried app's, `body` as
-    /// its page's script sends it, as this computer's browser sends it from
-    /// that origin's own page: the status and the body.
+    /// `method <path>` at a lend's or carried app's `origin`, as this computer's browser sends it from that origin's
+    /// page: the status and the body.
     pub async fn at_origin(
         &self,
         origin: &str,
@@ -722,9 +700,8 @@ impl Computer {
         self.answering().await;
     }
 
-    /// Give's program, of the release this computer runs, put beside
-    /// svrngs here as that release's install put it (its web/install.sh
-    /// `put`, --give). This build has none: svrngs keeps Give's apps.
+    /// Give's program of this computer's release, as its web/install.sh `put` --give placed it. This build has none:
+    /// svrngs keeps Give's apps.
     fn give_program(&self) -> PathBuf {
         let give = (self.give.as_ref())
             .unwrap_or_else(|| panic!("{} runs this build, which has no Give program", self.name));
@@ -736,11 +713,8 @@ impl Computer {
         here
     }
 
-    /// This build put in place of the release this computer ran, as
-    /// `svrngs update` puts it, and svrngs started again as the update
-    /// does; once svrngs answers. What it kept stays as it was, and so does
-    /// a release's Give program until svrngs, started, retires it
-    /// (svrngs-node custody/adopt.rs).
+    /// This build put in place of the release as `svrngs update` does, once svrngs answers; what it kept stays, and its
+    /// Give program until svrngs retires it.
     pub async fn updated(&mut self) {
         let bin = self.program.parent().unwrap().to_path_buf();
         let here = bin.join("svrngs-acceptance");
@@ -760,13 +734,8 @@ impl Computer {
             .unwrap_or_else(|why| panic!("{} on {}: {why}", name, self.name));
     }
 
-    /// Give turned on here for its person (the catalog's adapter seam 1,
-    /// `give_enabled`): on this build, lending from this computer and the
-    /// yes to Give's cards ([`Computer::lends_from_here`]); on a release's
-    /// computer, `give keep --card <card>...` kept running beside svrngs at
-    /// login, as that release's `install.sh --give` kept it (started again
-    /// on failure, waited for as it stops), copying every [`GIVE_EVERY`]
-    /// seconds.
+    /// Give turned on (adapter seam 1, `give_enabled`): on this build, [`Computer::lends_from_here`]; on a release,
+    /// `give keep` kept running at login.
     pub async fn give_on(&self, cards: &[&Path], impl_: Give) {
         if let Give::Node = self.give_of(impl_) {
             return self.lends_from_here(cards).await;
@@ -777,10 +746,8 @@ impl Computer {
         for card in cards {
             run.extend(["--card".into(), card.display().to_string()]);
         }
-        // Its PATH its person's, as install.sh writes the shell's into the
-        // unit: Give runs `svrngs` and `podman` by name (lend.rs `Svrngs`),
-        // and without it could not run svrngs at all ("No such file or
-        // directory", the second run of g_start_01).
+        // Give needs its person's PATH, as install.sh writes it into the unit: it runs `svrngs` and `podman` by name
+        // (lend.rs `Svrngs`) and fails without it.
         let path = self.os.env().into_iter().find(|(k, _)| k == "PATH");
         let mut path = path.map(|(_, v)| v).unwrap_or_default();
         // The scenario's seam, where it asked for it: the folder of the
@@ -811,10 +778,8 @@ impl Computer {
         }
     }
 
-    /// Lend from this computer turned on by its person on their home page
-    /// (can-02ce7fa3e4e7), and their yes said to Give's shelf in each of
-    /// their groups once it carries each of `cards` as their folder has it
-    /// (can-e71d529ac3eb): what keeping a group's apps here asks of them.
+    /// Lending turned on from the home page (can-02ce7fa3e4e7) and yes said to Give's shelf in each group once it
+    /// carries `cards` (can-e71d529ac3eb).
     async fn lends_from_here(&self, cards: &[&Path]) {
         let (status, said) = self
             .home_page("POST", "/run/lending", Some(json!(true)))
@@ -858,13 +823,8 @@ impl Computer {
         }
     }
 
-    /// `podman` as a release's Give runs it here, a program in the folder
-    /// put first on Give's PATH that runs the real one, but for a command
-    /// the scenario holds ([`Computer::hold`]): the smallest seam at the
-    /// OS's own boundary, since that Give runs podman by name
-    /// (svrngs-keeper's podman.rs `Podman::default`). Only Give's: the
-    /// person's own tools, svrngs included, run the real one. Asked before
-    /// [`Computer::give_on`].
+    /// A `podman` first on Give's PATH alone, running the real one but for commands held ([`Computer::hold`]). Call
+    /// before [`Computer::give_on`].
     pub fn give_faults(&mut self) {
         let faults = self.home.join(SEAMS).join("faults");
         std::fs::create_dir_all(faults.join("bin")).unwrap();
@@ -888,11 +848,8 @@ impl Computer {
         self.seams.lock().unwrap().faults = Some(faults);
     }
 
-    /// The folder `dir` here refused to every write of this computer's
-    /// svrngs, as a full or read-only disk refuses it, or, `refused` false,
-    /// written to again: the fault a step of the node's meets where it
-    /// writes. svrngs runs as the scenario's own user, never root, so the
-    /// folder's mode binds it.
+    /// `dir` refuses every svrngs write, as a full or read-only disk does, or (`refused` false) takes them again;
+    /// svrngs never runs as root, so mode binds.
     pub fn unwritable(&self, dir: &Path, refused: bool) {
         use std::os::unix::fs::PermissionsExt;
         let mode = if refused { 0o555 } else { 0o755 };
@@ -900,10 +857,8 @@ impl Computer {
         set.unwrap_or_else(|e| panic!("{}: {} made mode {mode:o}: {e}", self.name, dir.display()));
     }
 
-    /// The job `unit` refused a stop asked of it by name, as one something
-    /// else needs refuses it (`RefuseManualStop=` in a drop-in of its
-    /// person's), or, `refused` false, stopped as asked again: the fault a
-    /// stop of the node's meets that writes no file.
+    /// `unit` refuses a stop by name (`RefuseManualStop=` in a drop-in), or (`refused` false) stops as asked again: a
+    /// stop fault that writes no file.
     pub fn refuses_stop(&self, unit: &str, refused: bool) {
         let dir = self.home.join(format!(".config/systemd/user/{unit}.d"));
         match refused {
@@ -948,11 +903,8 @@ impl Computer {
             .unwrap_or_else(|| panic!("{}'s Give faults were not asked for first", self.name))
     }
 
-    /// The lines of what Give said here (its words to its person, and its
-    /// traces) holding `text`: a person reads them in their journal.
-    /// On the node, its words to its person alone: custody's lines at info
-    /// and warn in svrngs's log, never its debug traces, which may hold the
-    /// same words.
+    /// How many of Give's lines hold `text`. On the node, only custody's info and warn lines in svrngs's log count,
+    /// never debug traces with the same words.
     pub fn give_said(&self, text: &str) -> usize {
         let read = |log: &str| std::fs::read_to_string(self.home.join(log)).unwrap_or_default();
         match self.give_of(crate::give::GIVE) {
@@ -967,11 +919,8 @@ impl Computer {
         }
     }
 
-    /// Give brought to the group `name` from here, with `card` on its
-    /// shelf (the catalog's adapter seam 1, `give_brought`): on this build,
-    /// from the home page's shelf ([`Computer::shelves_give`]); on a
-    /// release's computer, `give page <group> --card <card>`, as that
-    /// release's Give README said anyone does once.
+    /// Give brought to group `name`, `cards` on its shelf (seam 1, `give_brought`): on this build,
+    /// [`Computer::shelves_give`]; on a release, `give page`.
     pub async fn give_brought(&self, name: &str, cards: &[&Path], impl_: Give) {
         if let Give::Node = self.give_of(impl_) {
             return self.shelves_give(name, cards).await;
@@ -998,10 +947,8 @@ impl Computer {
         );
     }
 
-    /// Give brought to the group `name` from the shelf on this computer's
-    /// home page, as its person brings it (carried.rs `bring`), and each of
-    /// `cards` put on Give's shelf in the group, as an author puts one there:
-    /// `svrngs card <card> --group <name>`.
+    /// Give brought to group `name` from the home page's shelf (carried.rs `bring`), each of `cards` put on its shelf
+    /// by `svrngs card <card> --group`.
     async fn shelves_give(&self, name: &str, cards: &[&Path]) {
         let id = self.group(name).await;
         let (status, said) = self
@@ -1019,10 +966,8 @@ impl Computer {
         }
     }
 
-    /// Give's controller here killed, `kill -9`, as a crash ends it, and
-    /// left to what keeps it running to start again (the catalog's
-    /// `kill(c, controller, -9)`): a release's `give keep`, or svrngs, as
-    /// the job each is kept in says it.
+    /// Give's controller killed with `kill -9`, as a crash ends it, left for what keeps it (a release's `give keep`, or
+    /// svrngs) to start again.
     pub fn controller_killed(&self, impl_: Give) {
         let job = self.controller(impl_);
         let pid = job
@@ -1031,11 +976,8 @@ impl Computer {
         self.kill("KILL", pid);
     }
 
-    /// Whether Give's controller here runs now, a new run since `was`, as
-    /// what keeps it says (see [`Computer::controller_killed`]).
-    /// Read from its job, never from what holds svrngs's port, which
-    /// nothing holds while it starts again (G-STOP-03's first run on the
-    /// node: "svrngs holds its API's port").
+    /// Give's controller job, read from the job, never from svrngs's port, which nothing holds while it starts again
+    /// (G-STOP-03 on the node).
     pub fn controller(&self, impl_: Give) -> Job {
         match self.give_of(impl_) {
             Give::Release => self.os.job("give.service"),
@@ -1180,11 +1122,8 @@ fn past_header(out: &[u8]) -> String {
     said.strip_prefix(&first).unwrap_or(&said).to_string()
 }
 
-/// `from` at `to`, linked where both are on one disk, else copied: each
-/// computer's own program files, as an install puts them. Never over a
-/// file already at `to`: a copy onto a link of `from` truncates `from`
-/// itself, as one left by an earlier run emptied the build's
-/// svrngs-keeper for every computer after it.
+/// `from` linked at `to` on one disk, else copied. Never over an existing `to`: a copy onto a link of `from` truncates
+/// `from` itself.
 fn linked(from: &Path, to: &Path) {
     match std::fs::hard_link(from, to) {
         Ok(()) => {}
@@ -1195,10 +1134,8 @@ fn linked(from: &Path, to: &Path) {
     }
 }
 
-/// Every folder below `dir` writable by its owner, so an earlier run's
-/// can be removed: a computer's podman (vfs) keeps an image's root at
-/// 0555, which no one may empty (`.local/share/containers/storage/vfs/dir/
-/// <layer>`, after one run of G-STOP-01 on the arm64 runner).
+/// Every folder under `dir` made owner-writable so it can be removed: podman's vfs keeps an image root at 0555
+/// (G-STOP-01 on the arm64 runner).
 fn writable(dir: &Path) {
     use std::os::unix::fs::PermissionsExt;
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {

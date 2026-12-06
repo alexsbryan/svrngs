@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The limit and the share, on values: given who asked when and from
-//! where, when one more asks, then what each is told. The time is an
-//! argument, so the window is crossed without waiting it out.
+//! The limit and the share, on values; the time is an argument, so the window is crossed without waiting it out.
 #![allow(clippy::disallowed_methods)]
 
 use std::net::IpAddr;
@@ -67,10 +65,8 @@ fn three_streaming(lend: &Lend, t0: Instant) -> Counts {
     counts
 }
 
-/// Three people streaming are each told a third of the declared upload —
-/// ada too, whose second request (a seek) is in flight beside her first:
-/// four requests, three people. Planted: the share divided by requests
-/// (ada told a quarter).
+/// Three people streaming are each told a third of the upload, ada's seek beside her first request too. Planted: the
+/// share divided by requests.
 #[test]
 fn three_people_streaming_are_each_told_a_third() {
     let (lend, t0) = (shelf(Some(30_000_000)), Instant::now());
@@ -145,10 +141,8 @@ fn one_stops_and_after_the_window_the_fourth_is_let_in() {
     );
 }
 
-/// A viewer whose path is a private, link-local or unique-local address is
-/// guessed home: let in past the limit, uncounted, and the three are still
-/// told a third. Public, loopback and relayed paths are away. Planted: the
-/// local guess skipped (every viewer away).
+/// A viewer on a private, link-local or unique-local address is guessed home: let in, uncounted. Planted: the local
+/// guess skipped.
 #[test]
 fn a_viewer_on_a_private_address_is_not_counted() {
     let home: [&str; 7] = [
@@ -208,10 +202,8 @@ fn an_end_of_no_one_s_request_frees_nothing() {
     assert_eq!(counts.used(&(lend.name.clone(), None), t0 + WINDOW).0, 3);
 }
 
-/// **An app reads a lend a burst at once, then one each refill** (G2): the
-/// read past the burst waits one refill, and is let in after it; the same
-/// app reading another lend, another app, or another person, each has its
-/// own. Planted: `Reads::read` always none, and the read past it is let in.
+/// An app reads a lend a burst at once, then one per refill; each lend, app and person has its own (G2). Planted:
+/// `Reads::read` always none.
 #[test]
 fn an_app_reads_a_burst_at_once_then_one_each_refill() {
     let (t0, each) = (Instant::now(), Duration::from_secs(60) / READS_A_MINUTE);
@@ -238,14 +230,8 @@ fn an_app_reads_a_burst_at_once_then_one_each_refill() {
     );
 }
 
-/// **A key's computers are said to its lender after their answers end**
-/// (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the librarian
-/// does" 2: "used from 6 computers, last used 3 minutes ago"). Two
-/// computers under Film Club's key: while both answers are open, two
-/// computers and two answers; once both end, still two computers, none
-/// open, and the seconds since the last ended. The lend's own people are
-/// counted as before, inside the window alone. Planted, watched failing:
-/// a key's computers dropped once their answers end (none said after).
+/// A key's computers are said to its lender after their answers end (LENDING_CLUB_BORROW.md). Planted: a key's
+/// computers dropped once answers end.
 #[test]
 fn a_key_s_computers_are_said_after_their_answers_end() {
     let lend = shelf(None);

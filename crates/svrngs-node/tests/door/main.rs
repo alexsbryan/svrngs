@@ -1,25 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The identity tests: ported from commonwealth-ai commonwealth/crates/commonwealth-transport/src/iroh_identity_forward.rs@e1a43bcd2
-//! The member door, through it (DESIGN §3; PLAN §4, U3's inventory; the u3-4
-//! row) (docs/CHECKS.md, "Seam migration ledger", unit 2). A lends a
-//! service; a key standing in A's group dials A by key and asks, as a
-//! member's browser will. What the door decides is asked on one wire
-//! (common/on_wire.rs): A's services answered there (harness 2), each key's
-//! ask a wire's bridge, no socket (the forged identity, the refusals, the
-//! lists, the authorize path). Over QUIC, each its seam's own: bytes both
-//! ways, a live answer cut, a newcomer while a computer sleeps; nodes in one
-//! process, no relay, each listening on 127.0.0.1 alone: on a wildcard, iroh
-//! may carry the requests on this computer's private address, and the door
-//! guesses a viewer there is home and counts no one
-//! (ralph/REVIEW_FINDINGS.md #33).
-//!
-//! Each rule the door applies is judged on its own from explicit inputs in
-//! `src/door/tests.rs`, `src/oidc/tests.rs`, `src/door/limit/tests.rs`,
-//! `src/door/choices/tests.rs` and `src/lend/tests.rs`; here, only that the
-//! door applies them to a verified dialer's request and refuses before the
-//! service is asked. `docs/seams.tsv` names where each retired test's
-//! assertions now are. Every byte a member receives is scanned for A's
-//! secret ([`clean`]).
+//! The member door, through it (DESIGN §3; PLAN §4; u3-4; CHECKS.md unit 2): the door applies its rules to a verified
+//! dialer, refusing before a service.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod borrow;
@@ -283,10 +265,8 @@ fn last(heads: &std::sync::Mutex<Vec<String>>) -> String {
         .expect("the service was asked")
 }
 
-/// Ada's computer, A (key 1), and the groups it holds, each seeded before it
-/// starts: the house (ada, and bo on two devices, keys 2 and 6), trip (ada
-/// and bo), yard (ada and cy, key 3), bos (bo alone, so ada stands not in it)
-/// and gone (cy alone). `before` writes declarations A finds as it starts.
+/// Ada's computer, A (key 1), and its groups, seeded before it starts: house, trip, yard, bos and gone. `before` writes
+/// declarations A finds at start.
 struct World {
     a: Node,
     dir: tempfile::TempDir,
@@ -484,13 +464,8 @@ fn sha_of(range: std::ops::Range<u64>) -> [u8; 32] {
     Sha256::digest(&bytes).into()
 }
 
-/// Bytes cross the door over QUIC both ways, sha-exact: upstream's Range
-/// origin over a 64 MiB file, the whole file 200, a range 206 with its
-/// `Content-Range`, an unsatisfiable range 416; and a 64 MiB upload, which
-/// the service reads the first byte of while the member still holds its
-/// tail back, then whole (this is the test's memory bound: a door that holds
-/// a body whole never lets the first byte through). Planted: `Range` dropped
-/// (the 206 is a 200); the request body buffered whole.
+/// Bytes cross the door over QUIC both ways, sha-exact; an upload's first byte reaches the service before its tail.
+/// Planted: `Range` dropped; buffering.
 #[tokio::test]
 async fn a_range_is_served_206_and_416_through_the_door_sha_exact() {
     let pair = Pair::new().await;
@@ -575,9 +550,8 @@ async fn a_range_is_served_206_and_416_through_the_door_sha_exact() {
     assert_eq!(reply.status, 200, "{}", reply.text);
     let want = format!("{FILE_BYTES} {}", hex::encode(Sha256::digest(&body)));
     assert!(reply.text.ends_with(&want), "{}", reply.text);
-    // The member's programmatic upload and ranged reads pass through the
-    // same door as a browser. The origin's SHA check above is the byte judge;
-    // the local ledger must count those bytes without changing the answers.
+    // Programmatic uploads and ranged reads pass the same door as a browser; the SHA check judges the bytes; the ledger
+    // counts them, answers unchanged.
     let db = rusqlite::Connection::open(pair.dir.path().join("usage.sqlite")).unwrap();
     tokio::time::timeout(timing::HANG_GUARD, async {
         loop {
@@ -642,8 +616,7 @@ async fn beside(pair: &Pair, ns: &str, seed: u8, person: &str) -> (Node, tempfil
             .transport()
             .add_known_peer(node.endpoint().id(), loopback_sockets(node.endpoint()));
     }
-    // Its admission in its own record too, synced from A as a computer that
-    // joined holds it: one its record does not name lends nothing through
+    // Its admission in its own record too, synced from A: a computer its record does not name lends nothing through
     // that group (door.rs `lends`, `reached`).
     let a = pair.addr();
     let synced = node.host().sync_with(ns, &a).await;
@@ -675,22 +648,8 @@ fn unix_now() -> i64 {
         .as_secs() as i64
 }
 
-/// **What a lend's service and a member receive through the door**, in
-/// one crossing (a trust-floor gate, scripts/trust_floor.txt): THE failing
-/// input (iroh_identity_forward.rs:584), a client that types the identity
-/// headers itself, is answered by exactly one person and one key, the
-/// door's, however cased, the rest of the prefix gone; and every other rule
-/// of the head that `src/door/tests.rs` judges on its own is shown applied
-/// by `forward` and `lend_for` to a verified dialer's request. Each step
-/// names the test it came from, retired at its move (docs/seams.tsv).
-/// Planted, each watched failing when its test was its own: the door's
-/// strip skipped; `Range` dropped; the door's drop of an echoed secret
-/// skipped; `Host` passed as the client sent it; `tell_origin` telling
-/// every lend; every group bo stands in told (`pages` unfiltered); the
-/// door taking a pass for any lend; the door reading no link; the lend's
-/// own secret sent in place of none; `Admit::Readers` dropping the key;
-/// the door naming the pass's first read; the guest's key put in
-/// `Standing`.
+/// **What a lend's service and a member receive through the door** (scripts/trust_floor.txt): a forged identity header
+/// replaced by the verified one.
 #[tokio::test]
 async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
     use svrngs_core::alpn::Alpn;
@@ -726,10 +685,8 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
         !pages.contains("trip") && !pages.contains("yard"),
         "{pages}"
     );
-    // An app writes a link into itself from its label and its group's page,
-    // `none` where the group keeps none (events-links (a); browser/main.rs
-    // at 58b950a3, `a_lent_app_writes_a_link_into_itself_that_opens_on_a_phone`;
-    // its pages door/tests.rs a_service_is_told_the_page_of_each_group_its_asker_stands_in).
+    // An app writes a link into itself from its label and group's page, `none` where the group keeps none (events-links
+    // (a); browser/main.rs at 58b950a3).
     assert_eq!(pages, format!("{NS}=none"), "{head}");
     assert_eq!(
         header_values(&head, "x-svrngs-label"),
@@ -846,9 +803,8 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
         200
     );
 
-    // the_service_is_asked_on_its_own_address_and_its_redirect_comes_back_a_path
-    // (main.rs:1646-1651) and a_services_redirect_off_its_own_origin_is_never_made_a_path
-    // (main.rs:1667-1680).
+    // the_service_is_asked_on_its_own_address_and_its_redirect_comes_back_a_path (main.rs:1646-1651); off-origin
+    // redirects never a path (1667-1680).
     let guarded = origins::host_origin().await.port();
     world.lend(
         "guarded",
@@ -898,8 +854,8 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
         "{head}"
     );
 
-    // the_browser_origin_is_told_to_the_service_as_forwarded_headers (oidc.rs:632-645)
-    // and a_rooms_address_is_told_http_and_its_origin_passes_authorize (oidc.rs:669).
+    // the_browser_origin_is_told_to_the_service_as_forwarded_headers (oidc.rs:632-645) and
+    // a_rooms_address_is_told_http_and_..._authorize (669).
     let (media, media_heads) = origins::head_origin().await;
     world.lend(
         "media",
@@ -1068,9 +1024,8 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
     );
     world.lend("shelf", shelf_json);
 
-    // a_readers_key_goes_in_its_own_header_only_on_another_app_s_read
-    // (main.rs:1428-1442) and the_readers_secret_goes_only_to_another_app_s_get
-    // (main.rs:1477-1519), one readers' account holding both.
+    // a_readers_key_goes_in_its_own_header_only_on_another_app_s_read (main.rs:1428-1442) and
+    // the_readers_secret_goes_only_to_another_app_s_get (1477-1519).
     const KEY: &str = "immich-api-key-for-apps";
     const READERS: &str = r#"MediaBrowser Token="the-group""#;
     let readers = lend::readers_dir(world.dir.path(), &LendName::parse("shelf").unwrap());
@@ -1110,9 +1065,8 @@ async fn a_forged_identity_header_is_replaced_by_the_verified_one() {
         );
     }
 
-    // sam_opens_kims_jellyfin_as_kims_guest (guests.rs:109-127), the guest
-    // ada's here, and Sam's open told no group's page
-    // (sams_visit_key_syncs_nothing_and_reads_no_person_presence_or_record, guests.rs:316-319).
+    // sam_opens_kims_jellyfin_as_kims_guest (guests.rs:109-127), and Sam's open told no group's page
+    // (guests.rs:316-319).
     world.visit(&["shelf"]);
     let sams_holder = world.as_key(11, Alpn::Lend).await;
     let sams = pass(SAM, 11, &shelf, &[], unix_now() + 3600);

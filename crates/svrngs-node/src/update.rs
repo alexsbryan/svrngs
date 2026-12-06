@@ -1,26 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Getting the newest svrngs from the page this computer came from
-//! (PLAN §1, the update row): the page's `get/SHA256SUMS` is the one
-//! decider of what the release is, and `release` in the data dir is the one
-//! record of what this computer installed. A computer whose record is that
-//! hash is current; one whose record differs downloads the tarball the
-//! sums name, checks it, and stages svrngs beside the running one before
-//! renaming it into place. The page is not the trust: its sums
-//! are read only once [`signed`] finds them signed by a key built into
-//! svrngs, the signature made no earlier than the svrngs running: its own
-//! commit ([`BUILT`]), or the signature this computer last accepted, which
-//! `release` keeps, whichever is later (DESIGN §7, "A computer updates only
-//! from a signed release"). The release running is never put over itself.
-//!
-//! A refusal keeps the running binary. A check that cannot be judged — no
-//! page kept, no line for this platform, a page that does not answer — is
-//! never said as "current" (ARCH 6). The caller restarts the node into the
-//! new binary; this module only puts it in place.
-//!
-//! Whoever installed svrngs updates it. A package that puts svrngs in
-//! `<prefix>/bin` puts [`UPDATED_BY`] in `<prefix>/lib/svrngs`, saying how
-//! it is updated; this svrngs then never replaces itself, and says that
-//! instead (svrn-docs `rings/current/SVRNGS_PACKAGE.md`).
+//! Updates svrngs from its own page, trusting only sums signed by a built-in key no earlier than the floor (DESIGN §7).
+//! A package's owner updates it.
 
 use std::fs::{self, File};
 use std::io::ErrorKind;
@@ -36,39 +16,27 @@ pub mod signed;
 
 pub use refusal::UpdateError;
 
-/// What `install.sh` writes, and the updater reads and writes: the hash of
-/// the tarball this computer installed, under the data dir, and on a second
-/// line the time of the signature an update accepted it under, which
-/// `install.sh` never writes. `web/install.sh` spells the same file in
-/// shell; `tests/install.rs` pins the pair.
+/// What install.sh writes and the updater reads and writes: the installed tarball's hash, then the accepted signature's
+/// time. tests/install.rs pins it.
 pub const RELEASE_FILE: &str = "release";
 
-/// When this svrngs's own commit was made, in seconds since 1970, as
-/// build.rs reads it: a release's exactly, as scripts/build-release.sh says
-/// it; a dev build's no later. No release signed before it is installed,
-/// whatever [`RELEASE_FILE`] keeps or lacks. A release is signed after its
-/// commit, so its own still passes.
+/// When this svrngs's commit was made, Unix seconds (build.rs): no release signed earlier is installed; a release is
+/// signed after its commit, so passes.
 pub const BUILT: u32 = include!(concat!(env!("OUT_DIR"), "/built.rs"));
 
-/// What a package beside svrngs's binary says of how it is updated, from
-/// the binary's own directory: `/usr/bin/svrngs` reads
+/// Where a package beside svrngs's binary says how it is updated, relative to its dir: `/usr/bin/svrngs` reads
 /// `/usr/lib/svrngs/updated-by`.
 pub const UPDATED_BY: &str = "../lib/svrngs/updated-by";
 
 /// Said when [`UPDATED_BY`] is there but says nothing that can be read.
 const PACKAGED: &str = "svrngs updates with this computer's system updates.";
 
-/// What svrngs exits with when a newer svrngs is in place of it, for what
-/// keeps it running at login to start that one: non-zero, so systemd's
-/// `Restart=on-failure` does, as launchd's `KeepAlive` does on any exit.
+/// The exit code when a newer svrngs is in place: non-zero, so systemd's `Restart=on-failure` restarts it, as launchd's
+/// `KeepAlive` does on any exit.
 pub const REPLACED: i32 = 75;
 
-/// How the svrngs running here becomes the one put in its place
-/// ([`replaced`]), as svrngs's command sets it for a svrngs `restart`
-/// started by hand, which nothing else starts again (svrngs cli.rs
-/// `again`): the node starts no program itself. Unset where launchd,
-/// systemd, Windows's sign-in task or a stand-in for them starts it on
-/// [`REPLACED`]. Returns only where it could not.
+/// How a hand-started `svrngs restart` becomes the new one ([`replaced`]); unset where a service manager restarts on
+/// [`REPLACED`]. Returns on failure.
 pub static RESTARTS: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
 
 /// This svrngs stopped for the one an update or a package put in its place
@@ -126,12 +94,8 @@ pub fn packaged(exe: &Path) -> Option<String> {
 pub trait Get: AsyncFn(&str, usize) -> Result<Vec<u8>, UpdateError> {}
 impl<F: AsyncFn(&str, usize) -> Result<Vec<u8>, UpdateError>> Get for F {}
 
-/// At start: the svrngs an update put aside on Windows, which runs no
-/// more, removed; and elsewhere what an earlier release put beside svrngs
-/// under Keeper's name, Keeper or what a release holds in its place for
-/// the updaters that unpack it (packaging/svrngs-keeper), which nothing
-/// runs now: what Keeper kept is this computer's controller's
-/// (keep/adopt.rs).
+/// At start: removes a Windows svrngs an update put aside, and elsewhere Keeper files an earlier release left, which
+/// nothing runs now (keep/adopt.rs).
 pub async fn complete(_dir: PathBuf) {
     #[cfg(windows)]
     let _ = std::env::current_exe().map(|e| fs::remove_file(e.with_extension("exe.old")));
@@ -180,9 +144,8 @@ pub async fn apply(dir: &Path) -> Result<Outcome, UpdateError> {
     apply_at(dir, &exe, fetch, signed::RELEASE_KEYS).await
 }
 
-/// [`apply`] over `exe`, the page's files read by `get`, its sums signed by
-/// one of `keys`: for a test whose svrngs is not the running one, whose
-/// page is no socket, and whose release a key of its own signed.
+/// [`apply`] over `exe`, files from `get`, sums signed by one of `keys`: for tests whose svrngs isn't the running one
+/// and whose release has its own key.
 pub async fn apply_at(
     dir: &Path,
     exe: &Path,
@@ -243,9 +206,8 @@ pub async fn apply_at(
             .and_then(|_| fs::OpenOptions::new().write(true).open(&file)?.sync_all())
             .map_err(refused("the new release cannot be made runnable"))?;
     }
-    // Windows renames nothing over a running program, but renames the
-    // running one aside: there it goes aside first and comes back if the
-    // new one does not go in, and the next start deletes it (`complete`).
+    // Windows renames nothing over a running program but can rename it aside: aside first, back if the new one fails,
+    // and `complete` deletes it.
     #[cfg(windows)]
     let aside = exe.with_extension("exe.old");
     #[cfg(windows)]
@@ -262,10 +224,8 @@ pub async fn apply_at(
     placed.map_err(refused(
         "the new svrngs cannot replace this one; run the verified installer to repair it",
     ))?;
-    // Keep the hash of the release now in place, and when its signature was
-    // made, the floor the next is held to. A failure here is said and not
-    // fatal: the bytes are already the release, and the next check reads
-    // the page and the running bytes again.
+    // Keeps the installed hash and signature time, the next floor. Failure is said, not fatal: the bytes are already
+    // the release; the next check rereads.
     let path = dir.join(RELEASE_FILE);
     let created = latest.signed.created();
     if let Err(e) = fs::write(&path, format!("{}\n{created}\n", latest.want)) {
@@ -275,9 +235,8 @@ pub async fn apply_at(
     Ok(Outcome::Updated)
 }
 
-/// The page’s release, its sums read only once found signed by one of
-/// `keys` no earlier than the floor [`installed`] decides, and this
-/// computer’s record of what it installed.
+/// The page's release, its sums read only once signed by one of `keys` no earlier than [`installed`]'s floor, and this
+/// computer's install record.
 async fn latest(dir: &Path, get: &impl Get, keys: &[[u8; 32]]) -> Result<Latest, UpdateError> {
     let page = page(dir)?;
     let platform =
@@ -318,10 +277,8 @@ async fn latest(dir: &Path, get: &impl Get, keys: &[[u8; 32]]) -> Result<Latest,
     })
 }
 
-/// What this computer last installed, as `release` keeps it, the tarball’s
-/// hash, and the floor: the one decider of it, the later of [`BUILT`] and
-/// the time of the signature the last update was accepted under, kept on
-/// the second line. No file is none installed, held to [`BUILT`] alone.
+/// What `release` says was installed and the floor: the later of [`BUILT`] and the kept signature time. No file means
+/// none installed, held to [`BUILT`].
 fn installed(dir: &Path) -> Result<(Option<String>, u32), UpdateError> {
     let unread = |e: &dyn std::fmt::Display| {
         let why = format!("what this computer last installed cannot be read: {e}");

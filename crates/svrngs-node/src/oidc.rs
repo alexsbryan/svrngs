@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Sign in with svrngs: the lender's signing key, the JWKS from it, and the
-//! tokens the door's provider signs (SIGN_IN_WITH_SVRNGS §5, §6, §8 3).
-//!
-//! **One key per lender's computer**, at `<data dir>/oidc/key.pk8`, 0600,
-//! made on first use and kept across a restart so an app's cached keys
-//! hold. It is never in the record and never synced: it lives in the data
-//! dir, which no group's folder reaches. It is ES256 through `ring`, which
-//! the lock already holds through rustls.
-//!
-//! The public half is the JWKS ([`Key::jwks`]), read from the same key pair
-//! that signs ([`Key::token`]), so the key a stock client verifies is the
-//! key that signed. Every decision is traced at debug, never the key.
+//! Sign in with svrngs: the lender's ES256 key, its JWKS and the tokens it signs (SIGN_IN_WITH_SVRNGS §5, §6). One key
+//! per computer, never synced.
 
 use std::path::{Path, PathBuf};
 
@@ -29,15 +19,12 @@ use crate::lend::SignInWithSvrngs;
 /// The key's file under [`key_dir`], an unencrypted PKCS#8 document.
 pub const KEY_FILE: &str = "key.pk8";
 
-/// The deviations from OpenID Connect's usual shape, in the lender's words
-/// (SIGN_IN_WITH_SVRNGS §8 2-4, §5 "Turning it on"): plain http on this
-/// computer, ES256 alone, and no email. The home page and `svrngs share`
-/// say this one string.
+/// The deviations from OpenID Connect, in the lender's words (SIGN_IN_WITH_SVRNGS §8 2-4): plain http, ES256 alone, no
+/// email. The one string said.
 pub const DEVIATIONS: &str = "It is plain http on this computer, not https; it signs tokens with ES256; and it tells the app no email address, because svrngs has none.";
 
-/// A fresh client id and secret for a lend's sign-in, made from
-/// [`crate::lend::client_alphabet`]'s characters only (§5a, because
-/// clients disagree on how Basic credentials are encoded), drawn this run.
+/// A fresh client id and secret for a lend's sign-in, from [`crate::lend::client_alphabet`] only, since clients
+/// disagree on Basic encoding (§5a).
 pub fn client() -> Result<SignInWithSvrngs, KeyFailure> {
     let rng = SystemRandom::new();
     let draw = |bytes: &mut [u8]| rng.fill(bytes).map_err(KeyFailure::Random);
@@ -137,10 +124,8 @@ impl Key {
         Ok(signed)
     }
 
-    /// The claims of `token` when this key signed it, for `issuer` and
-    /// `client`, and it is not expired at `at`; or the fact that refused it.
-    /// The access token is the signed token itself, so this is userinfo's
-    /// one check.
+    /// The claims of `token` if this key signed it, for `issuer` and `client`, unexpired at `at`; else what refused it.
+    /// The token is userinfo's one check.
     pub fn verified(
         &self,
         token: &str,

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Why the command stopped, in a person's words, and the exit code each
-//! kind of stop gives: cli.rs's, moved whole to a file of its own, so a
-//! change to what a person reads when the command stops, or to its exit
-//! code, is a change to this file and not to the parser's.
+//! Why the command stopped, in a person's words, and each stop's exit code, in a file of its own so changing either
+//! does not touch the parser.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -15,10 +13,8 @@ use crate::group::Name;
 use crate::identity::KeyError;
 use crate::share::ShareRefusal;
 
-/// Why the command stopped: refused (exit 1), or not judged, a
-/// precondition absent (exit 3), each by its type (cli.rs's module docs,
-/// "Exit codes"); `update`'s by its verdict. Its words are a person's (DESIGN
-/// §1); what is behind each is traced at debug where it is raised.
+/// Why the command stopped: refused (exit 1) or not judged, a precondition absent (exit 3); `update`'s by its verdict.
+/// Words a person's (DESIGN §1).
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
     #[error(transparent)]
@@ -45,10 +41,8 @@ refusal_from!(KeyError => Unjudged, ApiError => Unjudged, KeyFailure => Unjudged
 /// It ran and refused: exit 1.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
-    /// Refused in the words of what refused it: a share's plan, a run, a
-    /// group's own terms for the program, `room` or `link --relay` by the
-    /// svrngs running here, `check`'s findings or the folder holding no
-    /// page, and `remove` or `handover` in the words [`crate::cli::Said::Removal`] says.
+    /// Refused in the words of what refused it: a plan, a run, a group's terms, `room`/`link --relay`, `check`, or
+    /// `remove`/`handover` via `Said::Removal`.
     #[error("{0}")]
     Said(String),
     #[error(
@@ -103,9 +97,8 @@ pub enum Refused {
     /// (svrngs-node api.rs `asked`).
     #[error("Something other than your svrngs answers at {0}, where svrngs listens, so svrngs sent it none of your token. Stop that program (`lsof -nP -iTCP -sTCP:LISTEN` on a Mac, or `ss -ltnp` on Linux, names each program listening), then start svrngs again with `svrngs restart`")]
     Unproven(String),
-    /// The svrngs holding `{0}`, which nothing keeps running at login,
-    /// still holds it once asked to stop (cli.rs `stopped`): one too old to be
-    /// asked, as every svrngs before this one's release is.
+    /// The svrngs holding `{0}`, kept by nothing at login, still holds it once asked to stop (cli.rs `stopped`): one
+    /// too old to be asked.
     #[error("The svrngs running here didn't stop when asked, as one older than this one ({}) can't: stop it with `kill $(lsof -t {})`, then run this again", build(), .0.display())]
     Unstopped(PathBuf),
     /// Why cli.rs `restart` started no svrngs.

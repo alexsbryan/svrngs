@@ -1,7 +1,5 @@
-//! The native side of the measure: `derive` over a house's acts through the
-//! same `respond` the page calls, median of 20 warm calls.
-//!
-//!   cargo run --release --example time -- <acts.jsonl> <now>
+//! Times `derive` over a house's acts via the page's `respond`, median of 20 warm calls: cargo run --release --example
+//! time -- <acts.jsonl> <now>
 
 use std::time::Instant;
 

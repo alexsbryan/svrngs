@@ -2,12 +2,8 @@
 use super::*;
 use alloc::string::ToString;
 
-/// The normaliser, given / when / then: given a relay's URL as it was
-/// written, when [`dotless`] reads it, then it is the URL WebKit reaches —
-/// n0's four as iroh spells them (`iroh-1.0.2/src/defaults.rs:27-33`) and
-/// as a computer of this build spells them, a relay of the operator's, a
-/// port kept, and an address left alone. Watched failing with [`dotless`]
-/// answering its input: every dotted row kept its dot.
+/// [`dotless`] drops only a host's trailing dot: n0's four as iroh spells them, an operator relay, a port kept, an
+/// address untouched. Plant: identity.
 #[test]
 fn a_relays_url_loses_its_hosts_trailing_dot_and_nothing_else() {
     let rows = [
@@ -64,18 +60,8 @@ fn a_relays_url_loses_its_hosts_trailing_dot_and_nothing_else() {
     }
 }
 
-/// **A group never meets without the build's relays** (relay fallbacks;
-/// GROUP_RELAYS §7): whatever the record names, none or some, the meeting
-/// holds every relay the build gives, read dotless, where a member is
-/// dialled, and never among the group's own, as a link from a computer
-/// homed at the build's carries one (the run's take 1); and a link carries
-/// the issuer's home first, else the group's own first, and beside it the
-/// build's first, or the group's own when the first is the build's (review
-/// F2: watched red at 569373e5, `[b, a]` for `[b, euc1]`). Planted:
-/// `Meeting::of` keeping the build's only when the group names none, and
-/// the first two rows failed; and keeping a build's relay in the own tier,
-/// and the own-tier assertion failed.
-/// (A meeting written by hand does not compile: `Meeting`'s doc test.)
+/// **A group never meets without the build's relays** (GROUP_RELAYS §7), never as its own; a link carries home first,
+/// then the build's (F2).
 #[test]
 fn a_group_never_meets_without_the_builds_relays() {
     let url = |u: &str| Url::parse(u).unwrap();
@@ -128,16 +114,8 @@ fn a_group_never_meets_without_the_builds_relays() {
     assert_eq!(mesh.join(plain).relays().count(), 4);
 }
 
-/// **A group meets at the build's fallback while it answers, and at its
-/// own relays when it does not** (relay fallbacks; GROUP_RELAYS §7, the
-/// charter's "keep a public fallback reachable while online"): the one
-/// decision holds the build's tier alone while it answers, the own tier
-/// alone when it does not, whether or not another group it holds names
-/// none of its own (KEEP_GOING_AT_HOME 8: a public-only group does not pin
-/// a computer to a relay that has gone), and the build's whatever answers
-/// only when no group names one; a computer in no group is at the build's.
-/// Planted: the own tier preferred while the build's answers, and the first
-/// row failed; one unowned group holding the build's tier for all.
+/// **A group meets at the build's fallback while it answers, its own when not** (GROUP_RELAYS §7). Plant: own preferred
+/// while the build's answers.
 #[test]
 fn a_group_meets_at_the_builds_fallback_while_it_answers() {
     let url = |u: &str| Url::parse(u).unwrap();
@@ -198,13 +176,8 @@ fn a_group_meets_at_the_builds_fallback_while_it_answers() {
     );
 }
 
-/// **A group's own HTTPS relay comes before the build's; a plain-HTTP one
-/// stays behind it** (self-host; DESIGN §3, "Where a computer meets its
-/// groups"): a page refuses a plain-HTTP relay from an https page, so the
-/// own HTTPS relays alone are held while they answer, the build's alone
-/// while the own HTTPS does not, and a plain-HTTP own relay is held only
-/// when the build's does not answer (the test above). Planted: the own
-/// HTTPS relay left behind while it answers, and the first row failed.
+/// **A group's own HTTPS relay precedes the build's; a plain-HTTP one follows it** (self-host; DESIGN §3). Plant: own
+/// HTTPS left behind while answering.
 #[test]
 fn a_groups_own_https_relay_comes_before_the_builds() {
     let url = |u: &str| Url::parse(u).unwrap();
@@ -242,20 +215,8 @@ fn a_groups_own_https_relay_comes_before_the_builds() {
     );
 }
 
-/// **n0's are the emergency, held only while neither ours nor a group's
-/// own answers** (n0-emergency; RELAY_COMMONS 1, "n0's public relays come
-/// in only while ours does not answer"): a group naming none of its own
-/// meets at the build's while it answers and at n0's when it does not; a
-/// group naming its own, plain-HTTP or HTTPS, meets at whichever of ours
-/// answers, and at n0's only while neither does (the audit, RELAY_COMMONS
-/// 2: n0's is "below ours and below a group's own"), never beside one of
-/// ours, since iroh picks by speed and would choose n0 over it; a build
-/// naming no relay of its own has nothing behind it; and a relay of n0's
-/// is never a group's own, a link's or a file's (n0-emergency: a link
-/// minted before the operator's switch). Planted: the emergency held while
-/// ours answers, and the first row failed; the emergency behind a build
-/// with no relay, and that row failed; the decision as n0-emergency left
-/// it, n0's only for a group naming none, and the `Neither` rows failed.
+/// **n0's are the emergency, held only while neither ours nor a group's own answers** (RELAY_COMMONS 1, 2), never
+/// beside ours, never a group's own.
 #[test]
 fn n0_s_relays_are_the_emergency_behind_ours() {
     let url = |u: &str| Url::parse(u).unwrap();

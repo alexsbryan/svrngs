@@ -33,11 +33,7 @@ fn sorted(urls: [&str; 4]) -> Vec<String> {
     urls
 }
 
-/// n0's four, given / when / then: given n0's relays as iroh spells them,
-/// or written dotless, when this computer makes its relay map, then each
-/// is dotless, with iroh's QUIC settings for it kept. The control: iroh's
-/// own map is the dotted four, so the row reads what iroh ships. Watched
-/// failing with [`dotless`] answering its input: the map kept every dot.
+/// n0's four relays are made dotless, iroh's QUIC settings kept; the control checks iroh's own map is the dotted four.
 #[test]
 fn n0s_four_relays_are_made_dotless() {
     let iroh = iroh::RelayMode::Default.relay_map();
@@ -80,12 +76,8 @@ fn n0s_four_relays_are_made_dotless() {
     }
 }
 
-/// An advertised address, given / when / then: given the address another
-/// computer advertised — its relay n0's as an earlier build spells it,
-/// dotless as this one does, or one of its own — when iroh's lookup
-/// answers it through [`Dotless`], then its relay is dotless and its other
-/// addresses are as they came. Watched failing with [`dotless`] answering
-/// its input.
+/// A lookup's answer is read dotless through [`Dotless`]: the advertised relay loses its dot, other addresses come as
+/// they were.
 #[tokio::test]
 async fn a_lookups_answer_is_read_dotless() {
     let rows = [
@@ -147,11 +139,8 @@ fn a_relay_this_computer_is_told_is_read_dotless() {
     assert!(parse("not a url").is_err());
 }
 
-/// **One reading of a relay as written** (ralph/REVIEW_FINDINGS.md #131):
-/// this computer's [`parse`] is svrngs-core's, so a relay that is no URL
-/// is refused with the core's trace and its error, and one that is gives
-/// the core's URL. Planted: a second reading beside the core's, as
-/// before, which refused untraced.
+/// One reading of a relay as written (REVIEW_FINDINGS.md #131): [`parse`] is svrngs-core's, so a non-URL is refused
+/// with the core's trace and error.
 #[test]
 fn one_reading_of_a_relay_as_written() {
     let said = Said::default();

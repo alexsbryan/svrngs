@@ -1,6 +1,5 @@
-//! What the browser tests share — this binary's and the command's joining
-//! test (crates/svrngs/tests/join_page.rs), which includes this file by
-//! path: the page built once per run, and iroh's relay on 127.0.0.1.
+//! What the browser tests share, with crates/svrngs/tests/join_page.rs (by path): the page built once per run, and
+//! iroh's relay on 127.0.0.1.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -8,14 +7,12 @@ use std::sync::OnceLock;
 
 use iroh_relay::server::{RelayConfig as RelayServer, Server, ServerConfig};
 
-// A claim not judged, said as scripts/check.sh `step` reads it: here for
-// [`unable`], so every binary that includes this file has it, and takes it
-// from here.
+// A claim not judged, as scripts/check.sh `step` reads it; here for [`unable`], so every binary including this file has
+// it.
 #[path = "../common/unjudged.rs"]
 pub mod unjudged;
 
-/// The browsers every test drives (u4-7): Chromium as a desktop opens the
-/// page, and WebKit as an iPhone does, the engine of iOS Safari
+/// The browsers every test drives (u4-7): Chromium as a desktop opens the page, and WebKit as an iPhone does
 /// (web/tests/page.mjs).
 #[derive(Clone, Copy, Debug)]
 pub enum Engine {
@@ -23,9 +20,8 @@ pub enum Engine {
     Webkit,
 }
 
-/// `in_both_engines!(test)`: the async fn `test(engine)` run as two tests,
-/// `test::chromium` and `test::webkit`, so a failure names its engine; the
-/// doc comments before it are the pair's.
+/// `in_both_engines!(test)`: runs async `test(engine)` as `test::chromium` and `test::webkit`, so a failure names its
+/// engine; the docs apply to both.
 macro_rules! in_both_engines {
     ($(#[$doc:meta])* $test:ident) => {
         $(#[$doc])*
@@ -48,12 +44,8 @@ macro_rules! in_both_engines {
     };
 }
 
-/// `in_chromium!(test)`: a test of a computer's page — the home page, a
-/// lend's or carried app's page opened on a computer — run once, as
-/// `test::chromium`, in the engine a desktop opens it in. Both engines are
-/// for a test whose subject differs between them, `in_both_engines!`; a
-/// phone's page is `in_webkit!`'s (the operator, 2026-10-25: each page in
-/// the engine it stands for, "we can't be so maximalist here").
+/// `in_chromium!(test)`: a computer's page tested once, as `test::chromium`, the engine a desktop uses (operator,
+/// 2026-10-25: each page in its engine).
 macro_rules! in_chromium {
     ($(#[$doc:meta])* $test:ident) => {
         $(#[$doc])*
@@ -69,9 +61,8 @@ macro_rules! in_chromium {
     };
 }
 
-/// `in_webkit!(test)`: a test of a phone's page — the group's page, a
-/// lend opened from it, its worker — run once, as `test::webkit`, in
-/// WebKit as an iPhone opens it, the engine of iOS Safari.
+/// `in_webkit!(test)`: a phone's page (group page, a lend from it, its worker) tested once, as `test::webkit`, as iOS
+/// Safari's engine opens it.
 macro_rules! in_webkit {
     ($(#[$doc:meta])* $test:ident) => {
         $(#[$doc])*
@@ -87,8 +78,7 @@ macro_rules! in_webkit {
     };
 }
 
-/// What `engine` lacks of what the page needs, as the run's browsers
-/// asked it of a blank page (web/tests/browsers.mjs `lacking`):
+/// What `engine` lacks of what the page needs, as the run's browsers reported (web/tests/browsers.mjs `lacking`):
 /// `Ed25519`, `RTCPeerConnection`.
 pub fn lacks(engine: Engine) -> Vec<String> {
     let said: serde_json::Value = serde_json::from_str(browsers()).unwrap_or_default();
@@ -100,10 +90,8 @@ pub fn lacks(engine: Engine) -> Vec<String> {
         .collect()
 }
 
-/// Whether a test of the page in `engine` cannot be judged there: it has no
-/// Ed25519 in WebCrypto, which the page signs with, so the page refuses
-/// every signature (Playwright's WebKit on Windows, run 46579519201). Said
-/// could-not-judge, with what it lacks, for the test to return.
+/// Whether the page can't be judged in `engine`: lacking WebCrypto Ed25519 it refuses every signature (WebKit on
+/// Windows, run 46579519201). Said so.
 pub fn unable(engine: Engine) -> bool {
     let lacks = lacks(engine);
     let unable = lacks.iter().any(|n| n == "Ed25519");
@@ -126,17 +114,8 @@ impl Engine {
     }
 }
 
-/// The run's one Chromium and one WebKit, which every driver connects to
-/// for a context of its own (web/tests/browsers.mjs; page.mjs `launch`):
-/// their addresses, as each driver is given them in `SVRNGS_BROWSERS`,
-/// started at the first ask and closed as this binary exits, its pipe to
-/// them closing. A browser a test, some 250 a gate, crashed macOS's
-/// pasteboard daemon, which each browser joins as it starts and leaves as
-/// it quits (`-[_CFPasteboardStore dealloc]`, ~/Library/Logs/
-/// DiagnosticReports/pboard-*.ips, 27 from 2026-10-21 to 25), and with it
-/// every program on the Mac that touched the clipboard. One that crashes
-/// starts again at the same address (browsers.mjs `serve`), so a crash
-/// fails the tests driving it then, not every test after.
+/// The run's one shared Chromium and WebKit (`SVRNGS_BROWSERS`): one per test crashed macOS's pasteboard daemon. A
+/// crashed one restarts at its address.
 pub fn browsers() -> &'static str {
     static SHARED: OnceLock<(std::process::Child, String)> = OnceLock::new();
     let (_, said) = SHARED.get_or_init(|| {
@@ -162,12 +141,8 @@ pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The page, built once into this test process's own directory. Another
-/// scene's build must not delete assets while this process serves them.
-/// Where `SVRNGS_TEST_SITE` names a build of it, that one, said: a Windows
-/// runner, which runs no bash build, is handed the one Linux built
-/// (windows-probe.yml `site`), the bytes every computer loads from the
-/// page's host, whose own system serves no part of it.
+/// The page, built once into this process's own dir, as another scene's build must not delete served assets.
+/// `SVRNGS_TEST_SITE` names a prebuilt one.
 pub fn site() -> &'static Path {
     static SITE: OnceLock<PathBuf> = OnceLock::new();
     SITE.get_or_init(|| {
@@ -212,14 +187,8 @@ pub fn relay_at(relay: &Server) -> SocketAddr {
 static FRONTS: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAddr>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// The relay's, the doors' and the nodes' debug lines, every test's that
-/// this binary runs, kept in `target/traces/<binary>[-<step>].log`, so a miss in a
-/// full check can be read after (bash-film-load): which ranges reached a
-/// door, and whether the relay dropped a browser's socket; and the
-/// borrower's (`origin`), which says whether a lender answered a carried
-/// request; and the record's, the folders' and the round's, so a line carried to one
-/// computer can be followed to the next (js-webkit: a round held 4 s by a
-/// dial nobody answers, demo/runs/webkit-wall/2026-11-03/README.md).
+/// Relay, door, node, borrower, record, folder and round debug lines, kept in `target/traces/<binary>[-<step>].log` so
+/// a check's miss can be read after.
 fn traced() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -247,25 +216,14 @@ pub fn trace_log() -> PathBuf {
     ))
 }
 
-/// iroh's relay server on 127.0.0.1, plain HTTP: no TLS, no QUIC, behind a
-/// front at the address [`relay_url`] gives. The front passes each
-/// connection on as it comes, but ends TLS for one that opens with it
-/// (0x16, a TLS handshake): a group's page over TLS asks the relay over TLS,
-/// since the tests' page upgrades its insecure requests
-/// (`upgrade-insecure-requests`, web/tests/page.mjs), and WebKit refuses a
-/// TLS page any plain request to 127.0.0.1, as mixed content
-/// (demo/runs/security/2026-11-02-webkit-partition/README.md). Nodes ask it
-/// in the clear, as before.
+/// iroh's relay on 127.0.0.1, plain HTTP, behind a front that ends TLS for a TLS client, since WebKit refuses a TLS
+/// page plain requests to 127.0.0.1.
 pub async fn relay() -> Server {
     fronted(None).await
 }
 
-/// [`relay`], one that never lets in the key `but`, 64 hex, so nothing sent
-/// through it reaches that computer. iroh's relay passes a packet on to
-/// any key connected to it, and a node connects to each relay it dials a
-/// member through (crates/svrngs-node/src/iroh.rs `endpoint_addr_for`), so
-/// a computer whose own relay is another one is reached through this one
-/// too, unless it is kept out.
+/// [`relay`] that never lets in key `but` (64 hex): iroh's relay forwards to any connected key, so a computer is
+/// reached through it unless kept out.
 pub async fn relay_without(but: &str) -> Server {
     fronted(Some(but.into())).await
 }
@@ -300,11 +258,8 @@ async fn fronted(but: Option<String>) -> Server {
     server
 }
 
-/// A relay [`relay`] started, stopped, started again at the address
-/// [`relay_url`] gave it: a new server behind the same front. Not at its old
-/// port: Windows held it for longer than a minute after the shutdown
-/// ("Only one usage of each socket address", os error 10048, run
-/// 46596187921), where Linux and the Mac take it again at once.
+/// Restarts [`relay`] behind the same front at [`relay_url`]'s address, not its old port: Windows held that over a
+/// minute (error 10048, run 46596187921).
 pub async fn relay_again(gone: std::net::SocketAddr) -> Server {
     let at = *FRONTS
         .lock()
@@ -334,16 +289,14 @@ async fn spawned(but: Option<String>) -> Server {
 static ROUTES: std::sync::Mutex<std::collections::BTreeMap<SocketAddr, SocketAddr>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Who [`relay`] lets through: everyone, as iroh's relay does by default,
-/// each connection's token kept by the key that presented it ([`TOKENS`]);
-/// but never the key `but`, 64 hex, when one is named ([`relay_without`]).
+/// Who [`relay`] lets through: everyone, as iroh's relay does, each token kept by its key ([`TOKENS`]); never key `but`
+/// when named ([`relay_without`]).
 #[derive(Debug)]
 struct Presented {
     but: Option<String>,
 }
 
-/// Every token a relay [`relay`] started was presented, by the key that
-/// presented it, in 64 hex, each connection's in turn: none for a
+/// Every token presented to a [`relay`]-started relay, by presenting key in 64 hex, one per connection; none for a
 /// connection that presented none.
 static TOKENS: std::sync::Mutex<std::collections::BTreeMap<String, Vec<Option<String>>>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
@@ -365,8 +318,7 @@ impl iroh_relay::server::AccessControl for Presented {
     }
 }
 
-/// The tokens the key `key`, 64 hex, presented at the relays [`relay`]
-/// started, each connection's: what a group's own relay would judge it by
+/// Tokens key `key` showed at [`relay`]-started relays, per connection: what a group's own relay judges by
 /// (crates/svrngs/src/relay.rs `pass_holds`).
 pub fn presented_by(key: &str) -> Vec<Option<String>> {
     TOKENS.lock().unwrap().get(key).cloned().unwrap_or_default()

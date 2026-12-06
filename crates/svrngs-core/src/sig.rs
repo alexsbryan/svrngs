@@ -1,46 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/sig.rs@e1a43bcd2
-//! What a ring op is signed over, and the two functions that agree on it.
-//!
-//! # Why an op is signed at all
-//!
-//! `Op::actor` is a string the writer supplies, and ring ops arrive over
-//! gossip from every node in the ring. A fold that trusted `actor` would be
-//! asserting on a field the subject authored — the same defect as a wrong-slot
-//! guard reading the `model` an SSE client echoed back (ARCH §18.1). The
-//! signature is the part the subject *cannot* author for someone else, so it
-//! is what admission actually checks; `actor` is then not a claim but the
-//! public key the check ran under.
-//!
-//! # The layout, and why it is length-prefixed
-//!
-//! Copied in shape — not in bytes — from [`commonwealth_core::dial_sig`],
-//! which is the tree's existing answer to "sign a struct that rides gossip."
-//! Two properties carry over:
-//!
-//! - **A domain separator**, so a ring-op signature can never be replayed as a
-//!   dial-info signature or a join proof, and vice versa.
-//! - **Length prefixes on every variable field**, so no field boundary can
-//!   bleed into the next. Without them `("ab", "c")` and `("a", "bc")` sign
-//!   identical bytes, and a payer could be renamed inside a description.
-//!
-//! One field is ours rather than inherited: **the namespace**. A signed op
-//! lifted out of the tool-lending board and replayed into the expense ledger
-//! would otherwise verify perfectly. Binding the namespace into the message
-//! makes that cross-namespace replay fail the signature rather than fail a
-//! check somewhere downstream that someone might forget to write.
-//!
-//! # The id, and why the signature is over it
-//!
-//! svrngs (U2, DESIGN §6 "Ids cover everything signed"): an act's id is the
-//! whole BLAKE3 hash of its namespace, actor, seq, previous act, timestamp
-//! and body ([`act_id`]), and the signature is over that id
-//! ([`ring_op_message`]). Upstream signed the fields and derived the id from
-//! the line, signature included, so one act carrying two valid signatures
-//! had two ids, and the id was not what anyone signed. Now the id is the one
-//! thing signed, and nothing on the line is outside both: a copy that holds
-//! an id holds exactly the act its author signed. Admission still re-derives
-//! the id from content and ignores the one on the line ([`derive_id`]).
+//! What a ring op is signed over: its id, the whole BLAKE3 of domain, namespace, actor, seq, prev, time and body, each
+//! length-prefixed (U2; DESIGN §6).
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -50,25 +11,18 @@ use crate::hash::ContentHash;
 use crate::op::{Op, OpId};
 use crate::SignedOp;
 
-// ── Every domain svrngs signs or hashes under, in this one home ──────────
-//
-// svrngs (onair-sign): each was beside the one thing it separates; gathered
-// here so a new one is written beside every other, and `sig_tests.rs`
-// (`domains_live_here_and_none_begins_another`) holds that none begins
-// another and that no core file outside this one spells one.
+// Every domain svrngs signs or hashes under lives here; `sig_tests.rs` holds that none begins another and no other core
+// file spells one.
 
-/// Domain separator for the signature. Distinct from `cwth-dial-info-binding:`
-/// and from the join proof-of-possession, so no signature is valid in two
-/// contexts; and from upstream's `cwth-ring-op-binding:`, whose message was
-/// the fields rather than the id.
+/// The act signature's domain, distinct from dial-info, the join proof and upstream's field-signing
+/// `cwth-ring-op-binding:`; no signature is valid twice.
 pub(crate) const RING_OP_DOMAIN: &[u8] = b"svrngs-act-id-binding:";
 
 /// Domain separator for the id's hash, so an act id is never the hash of
 /// anything else the record hashes (a view head, a payload).
 const ACT_ID_DOMAIN: &[u8] = b"svrngs/act/v1\0";
 
-/// Domain separator for the link key's signature over a request
-/// ([`crate::joining`]), so it is never valid as an act's signature or a
+/// Domain of the link key's signature over a request ([`crate::joining`]), never valid as an act's signature or a
 /// consent, nor either as it.
 pub(crate) const REQUEST_DOMAIN: &[u8] = b"svrngs-redeem-request:";
 
@@ -86,30 +40,26 @@ pub(crate) const PASS_DOMAIN: &[u8] = b"svrngs-pass:";
 /// ([`crate::app`]): bytes the app chose, never an act's, a link's, a
 /// pass's or a consent.
 pub(crate) const APP_DOMAIN: &[u8] = b"svrngs-app:";
-/// Domain separator for a device's signature over a change set of an app's
-/// database ([`crate::set`]): never an act's, an app's bytes, a pass or a
-/// consent.
+/// Domain of a device's signature over an app database change set ([`crate::set`]): never an act's, an app's bytes, a
+/// pass or a consent.
 pub(crate) const SET_DOMAIN: &[u8] = b"svrngs-db-set:";
 /// Domain separator for a computer's signature over the write it prepared
 /// for a phone to sign ([`crate::set::prepared`]): never a set's.
 pub(crate) const PREPARED_DOMAIN: &[u8] = b"svrngs/db-prepared/v1\0";
-/// Domain separator for a database's site, the hash of its device's key and
-/// the nonce made with it ([`crate::set::site`]), so a site is never the
-/// hash of anything else svrngs hashes.
+/// Domain of a database's site hash, from its device key and nonce ([`crate::set::site`]), so a site never equals any
+/// other svrngs hash.
 pub(crate) const SITE_DOMAIN: &[u8] = b"svrngs/db-site/v1\0";
 /// Domain separator for the hash of the `schema.sql` a set was written
 /// under ([`crate::set::schema`]).
 pub(crate) const SCHEMA_DOMAIN: &[u8] = b"svrngs/db-schema/v1\0";
-/// Domain separator for a redemption's co-signature (svrngs, U2), so the
-/// admitted key's consent is never valid as an act's signature, nor one as
-/// the other.
+/// Domain of a redemption's co-signature (U2), so the admitted key's consent is never valid as an act's signature, nor
+/// one as the other.
 pub(crate) const SOURCE_REDEMPTION_DOMAIN: &[u8] = b"svrngs-source-redemption-binding:";
 /// Domain separator for a guest's consent to its host ([`visit_consent_message`]).
 pub(crate) const VISIT_CONSENT_DOMAIN: &[u8] = b"svrngs-visit-consent:";
 
-/// Domain separator for a group id's hash ([`crate::seed`]), so an id is
-/// never the hash of anything else svrngs hashes (an act id is
-/// `svrngs/act/v1`). An older svrngs's group's id still names its directory.
+/// Domain of a group id's hash ([`crate::seed`]), so an id never equals another svrngs hash (acts use `svrngs/act/v1`).
+/// Old groups' ids still name dirs.
 pub(crate) const GROUP_ID_DOMAIN: &[u8] = b"svrngs/group/v1\0";
 pub(crate) const SOURCE_GROUP_ID_DOMAIN: &[u8] = b"svrngs/group/sources-v1\0";
 
@@ -122,12 +72,8 @@ pub(crate) const VIEW_DOMAIN: &[u8] = b"cwth/view/1";
 /// ([`crate::DigestFold::same`]), so it is never a view's head or an act's id.
 pub(crate) const SAME_DOMAIN: &[u8] = b"svrngs/same/v1\0";
 
-/// The hex form of a node's public key, which is how a ring op names its
-/// signer. 64 lowercase hex characters.
-///
-/// A hex string rather than a `NodePubkey` because it is what lands on the
-/// journal line — `Op::actor` is a `String`, and re-parsing it once per
-/// verification is cheaper than a second wire representation to keep in sync.
+/// A node public key's hex, 64 lowercase characters, as a ring op names its signer: `Op::actor` is a String, cheaper
+/// than a second wire form.
 pub fn actor_of(key: &SigningKey) -> String {
     hex::encode(key.verifying_key().to_bytes())
 }
@@ -139,25 +85,8 @@ pub fn field(msg: &mut Vec<u8>, bytes: &[u8]) {
     msg.extend_from_slice(bytes);
 }
 
-/// An act's id: the whole BLAKE3 hash of what its author signs.
-///
-/// `DOMAIN || ns || actor || seq[8 BE] || prev || ts[8 BE] || body`, every
-/// variable field preceded by its `u32` big-endian length, and `prev` a tag
-/// byte — 0 for none, 1 followed by the 32 bytes of the previous act's id —
-/// so no boundary can bleed into the next. Without the length prefixes
-/// `("ab", "c")` and `("a", "bc")` hash the same, and a payer could be
-/// renamed inside a description.
-///
-/// The namespace is in it so an act lifted out of one group and replayed
-/// into another derives another id, whose signature fails. `prev` is the id
-/// of the author's act at `seq − 1`, none at seq 0: each act names its
-/// parent, like a git commit (DESIGN §6).
-///
-/// `body` is [`body_json`](crate::body_json): the act, in declaration order,
-/// its payload canonical by construction, so the same act produces the same
-/// bytes on every node and build. That is the property the whole scheme
-/// rests on, and the payload half of it is why `Payload` is a type rather
-/// than a `serde_json::Value`.
+/// An act's id: whole BLAKE3 of `DOMAIN || ns || actor || seq || prev || ts || body`, length-prefixed so no field
+/// bleeds; `prev` as a git parent.
 pub fn act_id(
     namespace: &str,
     actor: &str,
@@ -183,11 +112,8 @@ pub fn act_id(
     OpId::from_hash(ContentHash::of(&input))
 }
 
-/// The id `op`'s content derives in `namespace`, ignoring the `id` its line
-/// carries — identity from essence (ARCH §7.5). The ONE reading of an act's
-/// identity: admission, membership, the view, sync and the journal's held set
-/// all ask this, so a rewritten `id` field cannot make one act pass for
-/// another anywhere.
+/// The id `op`'s content derives in `namespace`, ignoring its line's `id` (ARCH §7.5): the one reading of identity, so
+/// a rewritten id passes nowhere.
 pub fn derive_id(op: &Op<SignedOp>, namespace: &str) -> OpId {
     content_id(namespace, &op.actor, op.ts_unix, &op.kind)
 }
@@ -215,12 +141,8 @@ pub fn ring_op_message(id: &OpId) -> Vec<u8> {
     [RING_OP_DOMAIN, id.as_bytes().as_slice()].concat()
 }
 
-/// The bytes a redeeming `Admit`'s new key signs: `DOMAIN || ns` and the
-/// `Invite`'s id, the person, the key and the device. The namespace keeps a
-/// consent from being replayed into another group, the `Invite`'s id from
-/// being moved to another link, and the person from being renamed; the
-/// device lets the joiner, not the issuer, say whether its key may hold
-/// office.
+/// A redeeming Admit's key signs namespace, Invite id, person, key and device: a consent can't move group, link or
+/// name; the joiner names its device.
 pub fn source_redemption_message(
     namespace: &str,
     invite: &OpId,
@@ -237,12 +159,8 @@ pub fn source_redemption_message(
     bytes
 }
 
-/// What a visit's fresh `key` signs to be `host`'s guest: `DOMAIN || host ||
-/// key`, each length-prefixed. A `Visit` counts only with it, verified
-/// against the computer that signs the visit, so another member's copy of a
-/// guest's key is refused and takes nothing from the host the guest chose.
-/// The guest's page cannot know the group or the visit's end before the
-/// host writes them, so the consent names neither.
+/// What a visit's fresh `key` signs to be `host`'s guest: `DOMAIN || host || key`, length-prefixed; a Visit counts only
+/// with it. Names no group or end.
 pub fn visit_consent_message(host: &str, key: &str) -> Vec<u8> {
     let mut bytes = VISIT_CONSENT_DOMAIN.to_vec();
     field(&mut bytes, host.as_bytes());
@@ -250,23 +168,20 @@ pub fn visit_consent_message(host: &str, key: &str) -> Vec<u8> {
     bytes
 }
 
-/// Hex Ed25519 signature over `msg`: the ONE place a signature is made and
-/// spelled, for an act's id, a redemption, a joiner's ask and a pass alike,
-/// as [`verify_hex`] is the one place one is read.
+/// Hex Ed25519 signature over `msg`: the one place a signature is made and spelled, as [`verify_hex`] is the one place
+/// one is read.
 pub fn sign_message(key: &SigningKey, msg: &[u8]) -> String {
     hex::encode(key.sign(msg).to_bytes())
 }
 
-/// Sign one act's id. Hex-encoded 64-byte Ed25519 signature, matching how the
-/// join proof and the dial-info signature are already carried (serde has no
-/// `[u8; 64]` impl).
+/// Sign one act's id: hex 64-byte Ed25519, as the join proof and dial-info signatures are carried (serde has no `[u8;
+/// 64]` impl).
 pub fn sign_ring_op(key: &SigningKey, id: &OpId) -> String {
     sign_message(key, &ring_op_message(id))
 }
 
-/// Sign one act with `signer`, as its actor: derive its id, sign the id, and build the
-/// line. The ONE place an act is made, for the journal's door, a holder and
-/// the fixtures alike, so the bytes signed have one definition (ARCH §10.6).
+/// Sign one act with `signer` as actor: derive its id, sign it, build the line. The one place an act is made, so signed
+/// bytes have one definition.
 #[allow(clippy::too_many_arguments)]
 pub fn sign_act(
     signer: &SigningKey,
@@ -293,9 +208,8 @@ pub fn sign_act(
     op
 }
 
-/// [`sign_act`]'s line before its signature, `kind`'s left as it is, for
-/// a key that signs apart: a phone's holder, which no script holds as
-/// bytes (DESIGN §3), signs [`ring_op_message`] of its id.
+/// [`sign_act`]'s line unsigned, for a key that signs apart: a phone's holder, which no script holds (DESIGN §3), signs
+/// [`ring_op_message`] of its id.
 pub fn unsigned_act(actor: String, namespace: &str, ts_unix: i64, kind: SignedOp) -> Op<SignedOp> {
     Op {
         id: content_id(namespace, &actor, ts_unix, &kind),
@@ -305,30 +219,14 @@ pub fn unsigned_act(actor: String, namespace: &str, ts_unix: i64, kind: SignedOp
     }
 }
 
-/// Verify one act's signature over `id` under the public key its `actor`
-/// names.
-///
-/// Crate-private since the [`RingVerifier`](crate::RingVerifier) seam landed:
-/// [`Ed25519Verifier`](crate::Ed25519Verifier) is its one caller, and a
-/// hardcode left reachable beside a seam is the asymmetry coming back.
-///
-/// `false` on ANY malformed input — bad hex, wrong length, a public key that
-/// is not on the curve. The caller turns that into a gap, never into a silent
-/// admit (ARCH §4.3: unknown-id handling is explicit and loud).
-///
-/// Verifying under `actor`'s own key is self-certifying and therefore proves
-/// nothing on its own — anyone can mint a keypair. It is the
-/// [`Roster`](crate::Roster) that makes it mean something, by saying which
-/// keys belong to people in this ring. Both checks are required and admission
-/// runs both.
+/// Verify an act's signature over `id` under its `actor` key; `false` on malformed input. Private beside the seam;
+/// proves nothing without the roster.
 pub(crate) fn verify_ring_op(actor: &str, id: &OpId, sig_hex: &str) -> bool {
     verify_hex(actor, &ring_op_message(id), sig_hex)
 }
 
-/// Verify `sig_hex` over `msg` under the hex public key `signer`. The ONE
-/// place a hex key and a hex signature are parsed, shared by ring ops,
-/// redemptions, asks and passes; `false` on any malformed input, never a
-/// panic.
+/// Verify `sig_hex` over `msg` under hex key `signer`: the one place hex keys and signatures are parsed; `false` on
+/// malformed input, never a panic.
 pub fn verify_hex(signer: &str, msg: &[u8], sig_hex: &str) -> bool {
     let parsed = || {
         let key: [u8; 32] = hex::decode(signer).ok()?.try_into().ok()?;

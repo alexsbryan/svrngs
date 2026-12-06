@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The read side. A group's state leaves this crate only as a fold made
-//! here, [`Admission::membership`] or an invitation it holds, where `no_std`
-//! refuses a clock, a socket and `HashMap`'s per-process order, or as
-//! [`Wire`], the admitted acts for an app to fold itself. The folds were a
-//! sealed `Projection` trait until arch-core; the acts' privacy below already
-//! keeps a fold from being made outside this crate, so the seal guarded
-//! nothing more.
+//! The read side: state leaves this crate only as a fold made here (no_std: no clock, socket or HashMap order) or as
+//! [`Wire`], admitted acts for an app.
 
 use crate::{Admission, AdmittedOp, Invited, OpId};
 
-/// The admitted acts in their one order, voided ones marked, for the record
-/// API, where an app folds them itself. It only serializes: an adapter
-/// carries the acts and answers nothing from them.
+/// The admitted acts in their one order, voided ones marked, for the record API; an app folds them itself.
 ///
 /// ```
 /// fn log(a: &svrngs_core::Admission) -> String {

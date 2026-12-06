@@ -1,36 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The lending club's scene (svrn-docs LENDING_CLUB_FIRST_PROOF, bars C1–C4;
-//! the run of show is `demo/lending-club.md`). The library lends one model,
-//! `apps/club`'s allocator in front of its fixture backend, each a real
-//! `node` process on loopback, to no group: the declaration of `share`
-//! with no `--group`. It then trusts Film Club's key and Waller Block's, and
-//! later takes Film Club's away, by what `svrngs trust` and `svrngs unshare
-//! --key` run (`lend::trust`; `lend::mutate`, which `cli::untrust` calls),
-//! each committed when it returns. Nora, Mei, Eli and Kim ask through the
-//! real door, each on one QUIC connection it holds ([`Held`]), with passes
-//! the rings' keys signed ([`Rings`]).
-//!
-//! What is judged is what each side sees for itself: the asker's answer,
-//! the allocator's own lines (reservation, settlement, the line), and the
-//! backend's start count, jobs and the headers each came with. The test
-//! never reaches into a process to learn a count.
-//!
-//! Each bar ends in one verdict, printed as the transcript's last lines:
-//! passed; failed, with the assertion that failed; could-not-judge, when
-//! what the bar needs could not be set up; never-ran, when the allocator
-//! or the backend could not start. The test passes only when all four
-//! passed, and prints `LENDING_CLUB=passed` then.
-//!
-//! Fixture values, the proof's and not a product's: 100 units a key a
-//! window of an hour, two slots, a line of four. Each pass lasts as long
-//! as the one a member's computer signs (`origin::OWN_PASS_FOR`), the
-//! longest `svrngs trust` accepts.
-//! The proof's one live job per ring holds except in C1 and C2: the
-//! allocator's `--per-key` is said at its start, so the library starts it
-//! with 2 for C1 and C2, where C2 lets Film Club take both slots, then
-//! again with 1 for C3 and C4, re-approved as `svrngs approve` approves a
-//! program that started again. The allocator's test clock (`--test-clock`)
-//! opens each fresh window from outside its process.
+//! The lending club's scene (LENDING_CLUB_FIRST_PROOF C1-C4; demo/lending-club.md): each side judged by what it sees;
+//! passes only if all four pass.
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -572,11 +542,8 @@ async fn c1(s: &mut Scene) {
     assert_eq!(spent(&lines, WALLER_KEY), Some(15), "{lines:#?}");
     eprintln!("C1: Mei under Film Club's pass, Waller Block's key forged in a header: charged to Film Club, 35 spent");
 
-    // None of these starts a job or reaches the allocator at all. The
-    // allocator says Mei's slot is free once her answer's end reaches it,
-    // which can be after her last byte reached her (a Linux gate run,
-    // 2026-12-04: that line came in among the refusals), so the count is
-    // taken once it has said so for each job run.
+    // None of these starts a job. The allocator frees Mei's slot when her answer's end reaches it, maybe after her last
+    // byte (Linux gate, 2026-12-04).
     let freed = |l: &str| l.contains(" free, the answer ended");
     let lines = s.club.lines();
     let ended = lines.iter().filter(|l| freed(l)).count();
@@ -654,9 +621,8 @@ async fn c2(s: &mut Scene) {
         s.ask(&mut mei, &second).await,
     );
     let (sa, sb) = (a.status().await, b.status().await);
-    // The one let in has started once the backend says so; a second start
-    // is judged here if it came first, and by the count after the next
-    // ask below ("a refused or retried ask started a job") if it came later.
+    // The one let in has started once the backend says so; a second start is judged here if it came first, else by the
+    // count after the next ask.
     s.job(base + 1).await;
     let started = s.starts().await - base;
     assert_eq!(
@@ -867,9 +833,8 @@ async fn c3(s: &mut Scene) {
         )
         .await;
     assert!(confirmed.is_some(), "{:#?}", &s.club.lines()[from..]);
-    // Judged by the allocator's own order, not a wait: its lines are kept
-    // as it prints them, so a free before the confirmation is among them
-    // by now, ahead of the confirmation's.
+    // Judged by the allocator's own order, not a wait: its lines are kept as printed, so a free before the confirmation
+    // is among them by now, ahead of it.
     let film = format!(" club: {}, ", who(FILM_KEY));
     let lines = s.club.lines();
     let first_free = lines[from..]
@@ -925,9 +890,8 @@ async fn c3(s: &mut Scene) {
     next.whole().await;
     s.fixture("hold-stops", json!({ "hold": false })).await;
     eprintln!("C3: Waller Block started another job ({job})");
-    // Counted after a later start the allocator made: Film Club's waiting
-    // ask, had the open slot started it, would be one more job here, and a
-    // reservation of Film Club's after the removal.
+    // Counted after a later start: had the open slot started Film Club's waiting ask, there would be one more job here,
+    // and a reservation after the removal.
     assert_eq!(
         s.starts().await,
         base + 3,
@@ -960,9 +924,8 @@ async fn c4(s: &mut Scene) {
     s.end(&job, 10).await;
     assert!(answer.whole().await.starts_with("HTTP/1.1 200"));
     eprintln!("C4: under the fresh entry, a new ask from Film Club starts ({job})");
-    // Counted after that ask, not after a wait: anything of Film Club's the
-    // re-admission revived, waiting or open, is one more start, reservation
-    // or place in line than Mei's one ask.
+    // Counted after that ask, not after a wait: anything of Film Club's the re-admission revived would be one more
+    // start, reservation or place in line.
     assert_eq!(s.starts().await, base + 1, "re-admission revived a job");
     let lines = s.club.lines();
     let film: Vec<_> = of(&lines[from..], FILM_KEY).collect();
@@ -1080,9 +1043,8 @@ async fn the_library_lends_one_model_to_two_rings_and_removes_one() {
     for (bar, verdict) in bars.iter().zip(&verdicts) {
         eprintln!("{bar}: {verdict}");
     }
-    // A bar that failed fails the scene; one that could not judge or never
-    // ran is said so the one way check.sh reads (common/unjudged.rs), never
-    // a failure and never a pass (AGENTS.md 6).
+    // A failed bar fails the scene; could-not-judge or never-ran is said as check.sh reads it (common/unjudged.rs),
+    // never failure or pass (AGENTS.md 6).
     let failed = verdicts.iter().any(|v| matches!(v, Verdict::Failed(_)));
     assert!(!failed, "a bar failed");
     for (bar, verdict) in bars.iter().zip(&verdicts) {

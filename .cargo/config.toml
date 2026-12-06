@@ -26,3 +26,7 @@ include = [{ path = "local.toml", optional = true }]
 # count, so a limit on an app's memory turns this back on.
 [env]
 LIBSQLITE3_FLAGS = "-DSQLITE_EXTRA_AUTOEXT=svrngs_crsqlite -DSQLITE_DEFAULT_MEMSTATUS=0"
+
+# `cargo xtask <task>`: the repository's own checks in Rust (xtask/).
+[alias]
+xtask = "run --quiet -p xtask --"

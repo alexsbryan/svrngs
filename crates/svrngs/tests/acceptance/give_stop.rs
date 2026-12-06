@@ -1,7 +1,5 @@
-//! Give: stop with a copy, and start again (catalog §2.13). Only the
-//! person whose computer keeps an app stops it; their computer unlends
-//! it, stops it and keeps its last state as a copy in the group's folder,
-//! and a member starts it again from exactly that copy.
+//! Give stop with a copy and start again (catalog §2.13): only the keeper's person stops an app; a member starts it
+//! again from exactly its last copy.
 
 use serde_json::{json, Value};
 
@@ -112,10 +110,8 @@ async fn g_stop_06_a_stop_asked_twice_is_one_stop() {
     assert_eq!(said, 1, "one stopped: {read}");
 }
 
-/// G-AGAIN-01 — Start again on another computer, from exactly the stopped
-/// copy: Bo takes it from the stop's copy, runs Cy's lines and one start
-/// of its own, with what the stand-in wrote as it stopped (`saved`), and
-/// lends it.
+/// G-AGAIN-01: Bo starts the app again from exactly the stopped copy: Cy's lines, `saved`, and one start of its own,
+/// and lends it.
 #[tokio::test(flavor = "multi_thread")]
 async fn g_again_01_start_again_from_exactly_the_stopped_copy() {
     let world = World::new("g_again_01");

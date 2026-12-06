@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A version that cuts the last one off names, in a file here, who upgrades
-//! first. `version::STEPS` makes the choice; this holds the note to it, so a
-//! raise cannot point at an old note. Watched failing: DESIGN and
-//! LENDING_SCOPE named neither version.
+//! A version that cuts the last one off names, in a file here, who upgrades first; `version::STEPS` decides, so a raise
+//! cannot point at an old note.
 use svrngs_node::version::{Behind, STEPS, VERSION};
 
 #[test]

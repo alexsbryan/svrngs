@@ -1,10 +1,5 @@
-//! A group made and another joined on the home page, while svrngs runs,
-//! on the wire: home_group.rs's claims whose decision is the node's, its
-//! home routes (home.rs `found`, `link`, `asked`, `join`) asked as the
-//! page asks them, and `svrngs new`'s, as cli.rs `serve` runs it. Each
-//! computer on one [`Wire`]: no browser, endpoint or relay. Only the short
-//! invitation test opens a socket, for its fake resolver. What the page
-//! says of each answer is web/tests/pages/home.test.mjs's.
+//! Home-page group routes on the wire (home.rs `found`, `link`, `asked`, `join`), asked as the page asks; the page's
+//! words are home.test.mjs's.
 
 use crate::made;
 use axum::http::StatusCode;
@@ -18,9 +13,8 @@ use svrngs_node::node::{Node, Wire};
 use crate::node_common::heard;
 use crate::{computer, name, Computer};
 
-/// `method` of `path` asked of `node`'s home page as its own page asks it:
-/// at `svrngs.localhost:<port>`, from itself, the token shown. The status
-/// and the body read as JSON.
+/// `method` of `path` asked of `node`'s home page as its own page asks: at `svrngs.localhost:<port>`, the token shown.
+/// The status and the JSON body.
 pub async fn paged(node: &Node, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
     let own = format!("svrngs.localhost:{}", node.api_addr().port());
     let (status, text) = asked_at(node, &own, method, path, body).await;
@@ -85,16 +79,8 @@ async fn new(dee: &Computer, called: &str) -> (group::Seed, String) {
     (seed, format!("{made}\n{folder}"))
 }
 
-/// **A group made on the home page, joined by another computer with no
-/// restart** (home_group.rs, start-group (c)): `svrngs new Lab` then
-/// `svrngs new lab` make two groups by the name's one rule, the second
-/// said beside the first and its folder apart from Lab's where the disk
-/// ignores case; then, on the page, POST /group makes Trip as Dee, its
-/// folder placed where a joiner's is, and POST /link answers a link on
-/// the page this computer's svrngs came from (its data dir's `origin`,
-/// as install.sh keeps it), by which Bo is let in and stands in Trip.
-/// GET /group?name=trip answers Trip as Dee's own, and POST /group makes
-/// trip beside it, by the one rule.
+/// A group made on the home page is joined by its link with no restart; names differing only by case make two groups,
+/// their folders apart.
 #[tokio::test]
 async fn a_group_made_on_the_home_page_is_joined_by_its_link_with_no_restart() {
     let (heard, _guard) = heard("group=debug");
@@ -157,13 +143,8 @@ async fn a_group_made_on_the_home_page_is_joined_by_its_link_with_no_restart() {
     assert!(ruled(&traced(), "trip", 1), "{}", traced());
 }
 
-/// **Another group joined from its link on the home page, while svrngs
-/// runs** (home_group.rs, arch-command (c)): Dee, in Lab, is sent a link
-/// to Sam's Trip. GET /join answers what it is for, asked of Sam's
-/// computer, for the button to say; POST /join joins as Dee as `svrngs
-/// join` joins, places Trip's folder where a joiner's is, and Sam's
-/// computer has let Dee in; /v1/groups then lists Trip as Sam's beside
-/// Lab, Dee's own, which the page heads by whose each is.
+/// Joining from a link on the home page joins as `svrngs join` does: GET /join says what it is for, POST /join joins
+/// and places the folder.
 #[tokio::test]
 async fn a_group_joined_on_the_home_page_is_joined_as_the_command_joins() {
     let wire = Wire::default();
@@ -199,13 +180,8 @@ async fn a_group_joined_on_the_home_page_is_joined_as_the_command_joins() {
     assert!(whose.contains(&(json!("Lab"), Value::Null)), "{groups}");
 }
 
-/// **Asking what a link is for leaves this computer's relays as they
-/// were; joining by it meets there.** Sam's Trip meets at a relay Dee's
-/// computer holds none of, and its link carries it. GET /join answers
-/// what the link is for, and Dee's computer holds the relays it held
-/// before; POST /join, pressed, meets at the link's relay. Planted,
-/// watched red on 096fd6a6f: Host::asked meeting at the link's relays,
-/// and the relay held after the ask.
+/// Asking what a link is for leaves this computer's relays as they were; joining meets at the link's relay. Planted,
+/// watched red on 096fd6a6f.
 #[tokio::test]
 async fn asking_what_a_link_is_for_leaves_this_computers_relays_as_they_were() {
     let wire = Wire::default();
@@ -241,11 +217,8 @@ async fn asking_what_a_link_is_for_leaves_this_computers_relays_as_they_were() {
     );
 }
 
-/// **Only the home page's own join box asks what a link is for.** A tab
-/// another site sends to Dee's /join?link= is refused, in words that say
-/// where to paste the link, before Sam's computer is dialled; the page's
-/// own ask is answered. Planted, watched red on 096fd6a6f: the navigation
-/// answered with Trip's name, which only Sam's computer could have given.
+/// Only the home page's own join box asks what a link is for; another site's tab is refused before anyone is dialled.
+/// Planted, watched red on 096fd6a6f.
 #[tokio::test]
 async fn a_tab_sent_to_ask_what_a_link_is_for_dials_no_one() {
     let wire = Wire::default();

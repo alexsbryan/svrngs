@@ -1,10 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
-//! Direct connections on this WiFi (webrtc-network; DESIGN §3): the home
-//! page turns them on for the network this computer is on now, and the
-//! file keeps them, so svrngs answers an offer on that network alone. The
-//! offer's own gate is judged in `src/webrtc/tests.rs`; this asks the
-//! route as the home page asks it, on a host whose network can be read
-//! (could-not-judge otherwise).
+//! Direct connections on this WiFi (webrtc-network; DESIGN §3): asks the route as the home page does; the offer's gate
+//! is `src/webrtc/tests.rs`'s.
 
 use std::path::Path;
 
@@ -54,13 +50,8 @@ async fn asked(node: &Node, body: Value) -> (u16, Value) {
     (status, body)
 }
 
-/// **The lender turns direct connections on for this network, and the file
-/// keeps them** (webrtc-network; the operator's UDP decision, 2026-11-19):
-/// off before the first press, on after it, the network's own name in
-/// `direct.json`, and off again. Planted, watched red: a press writing
-/// nothing (`turned` keeping `vec![]`), and the read-back said off. The
-/// network is read before the route is asked: the route refuses (409) on a
-/// host where it cannot be read, which judges nothing of this claim.
+/// **The lender turns direct connections on for this network, and the file keeps them** (webrtc-network, 2026-11-19).
+/// Planted: `turned` keeping `vec![]`.
 #[tokio::test]
 async fn the_lender_turns_direct_connections_on_for_this_network_and_the_file_keeps_them() {
     let Some(here) = unjudged::network() else {

@@ -1,30 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A lend's address, and the pass that opens it (DESIGN §3, "Lent apps",
-//! calls 1 and 6; u5-2). New: upstream had no lend at an origin of its own
-//! and nothing a person signs for another key (PLAN §4, U5's inventory).
-//!
-//! **A lend's label** is one DNS label naming its lender's key and its
-//! name, so a lend can be an origin of its own — `<label>.localhost` on a
-//! computer, `<label>.<page host>` on a phone — under a wildcard
-//! certificate, which covers one label. A label holds at most 63 bytes, and
-//! a lend's name may be 64, so the label is the lender's key in full, which
-//! is dialled, then ten letters of the name's hash, which only its lender's
-//! door reads back, from what it declares: 62 letters of [`BASE32`]. An app
-//! its group carries is one label in the group whichever computer carries
-//! it ([`Label::carried`]): its key's letters name no computer, and the
-//! computer is found as it is dialled ([`Label::whose`]).
-//!
-//! **A pass**: a person's key signs that a fresh key, the holder, may act
-//! as them for an app — a lend, whose pages ask — toward it and the lends
-//! it reads until a time. The page signs one for the lend it opens, and the
-//! lend's origin dials with the holder, so the person's key never enters a
-//! lend's origin; a computer signs one for itself, naming the app its page
-//! is (sup-1). The door checks it ([`crate::authority::resolve`]) and then
-//! sets the person as it would for the person's own key, and the app from
-//! `app`. Where a lend lists the signer as a key its lender trusts, the same
-//! signed bytes mean "I vouch for this key": the holder is carried as
-//! nobody, told only which key vouched.
-//! Pure: the time is an argument.
+//! A lend's address (a DNS label of lender key and lend), and the pass a person signs letting a holder key act as them
+//! for an app (DESIGN §3). Pure.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -34,12 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{actor_of, field, sign_message, verify_hex, SigningKey};
 
-/// Base32's alphabet for a label: 22 lowercase letters and the ten digits,
-/// each a letter a DNS label takes. Not RFC 4648's: `e`, `i`, `o` and `y`
-/// are left out, and every word DESIGN §1 keeps from people
-/// ([`crate::link::KEPT_WORDS`]) holds one, so no label — printed to a
-/// person as a lend's address, and fixed by its lender's key, so never
-/// drawn again as a link's token is — spells one.
+/// Base32 for labels: lowercase letters and digits minus `e`, `i`, `o`, `y`, so no label spells a word DESIGN §1 keeps
+/// from people.
 const BASE32: &[u8; 32] = b"abcdfghjklmnpqrstuvwxz0123456789";
 
 /// The lender's 32 bytes in base32, and the name's part.
@@ -96,9 +68,8 @@ impl Label {
         Self(label)
     }
 
-    /// [`Self::of`] for a lender named by its key in 64 hex, as the record
-    /// spells an actor; `None` for text that is not a key — one reading for
-    /// the node and the page (REVIEW_FINDINGS #58).
+    /// [`Self::of`] for a lender as 64 hex, as the record spells an actor; `None` if not a key. One reading for node
+    /// and page (REVIEW_FINDINGS #58).
     pub fn of_hex(lender: &str, name: &str) -> Option<Self> {
         let key: [u8; 32] = hex::decode(lender).ok()?.try_into().ok()?;
         Some(Self::of(&key, name))
@@ -114,12 +85,8 @@ impl Label {
         Some(Self(raw.into()))
     }
 
-    /// The label of the app `kind` carried in `group`, one for every
-    /// computer carrying it, so the app is one origin and its pages one
-    /// copy whichever computer answers. Its key's letters are [`CARRIED`]
-    /// and the group's and kind's hash, a key no computer holds; the rest
-    /// is [`Self::of`]'s, so a build before wire version 6 reads it as a
-    /// label and its fold's check of a pass's app holds unchanged.
+    /// The label of app `kind` carried in `group`, the same on every carrying computer, so one origin; its key letters
+    /// are [`CARRIED`] plus a hash.
     pub fn carried(kind: &str, group: &str) -> Self {
         let mut key = [0; 32];
         key[..16].copy_from_slice(&carried_hash("")[..16]);
@@ -127,10 +94,8 @@ impl Label {
         Self::of(&key, &carried_name(kind, group))
     }
 
-    /// The label the lend `name` of `lender` is listed at: the group's one
-    /// when `carried` names the kind and group of an app the group carries
-    /// and the lender serves it so (wire version 6), else its lender's. The
-    /// one rule for a computer's list and a phone's page.
+    /// The label lend `name` of `lender` is listed at: the group's for a carried app served so (wire version 6), else
+    /// the lender's. One rule for all.
     pub fn lent(lender: &[u8; 32], name: &str, carried: Option<(&str, &str)>) -> Self {
         match carried {
             Some((kind, group)) => Self::carried(kind, group),
@@ -138,9 +103,8 @@ impl Label {
         }
     }
 
-    /// Whose this label is: a computer's lend, dialled at its key, or an
-    /// app a group carries, which any computer carrying it serves. A
-    /// computer's key begins as a carried app's by a chance of one in 2^128.
+    /// Whose this label is: a computer's lend, dialled at its key, or a carried app any carrier serves. A key collides
+    /// with a carried one at 1 in 2^128.
     pub fn whose(&self) -> Whose {
         let key = key_of(&self.0[..KEY_LETTERS]).expect("a label parsed holds a key");
         match key[..16] == carried_hash("")[..16] {
@@ -181,10 +145,8 @@ impl From<Label> for String {
     }
 }
 
-/// The name of the app `kind` carried in `group`: the kind's and the group
-/// id's first 16 letters, so a computer in two groups carrying an app of one
-/// name gives each a label of its own (COMMUNITY_APPS §7, found 2). One
-/// decider for the node's lend and the fold's [`Label::carried`].
+/// App `kind`'s name in `group`: kind plus the group id's first 16 letters, so one app in two groups gets two labels
+/// (COMMUNITY_APPS §7). One decider.
 pub fn carried_name(kind: &str, group: &str) -> String {
     alloc::format!("{kind}-{}", group.get(..16).unwrap_or(group))
 }
@@ -206,9 +168,8 @@ pub struct Pass {
     pub until: i64,
     /// The person's signature over the five, and the approver when named.
     pub sig: String,
-    /// The key that approves the holder's entries, one per open, named by
-    /// the person: the group's page mints it and hands it to its signer,
-    /// never to the app (svrn-docs rings/current/HOLDER_APPROVAL.md §3.D).
+    /// The key approving the holder's entries, one per open: the group's page mints it for its signer, never the app
+    /// (HOLDER_APPROVAL.md §3.D).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approver: Option<String>,
     /// The one entry this grant approves: its id without its grant
@@ -254,11 +215,8 @@ impl Pass {
         pass
     }
 
-    /// `DOMAIN || person || holder || until[8 BE] || app || each read`,
-    /// every variable field preceded by its `u32` big-endian length: the
-    /// bytes a pass naming `[app, ...reads]` as its lends signed before the
-    /// app had a field of its own (sup-1); then, with an approver,
-    /// `"approver" || approver`, a tag no label's 62 letters can be.
+    /// The bytes a pass signs, each variable field `u32` BE length-prefixed, matching pre-sup-1 passes; then
+    /// `"approver" || approver`, a tag no label can be.
     pub fn message(&self) -> Vec<u8> {
         let mut msg = crate::sig::PASS_DOMAIN.to_vec();
         field(&mut msg, self.person.as_bytes());
@@ -284,19 +242,16 @@ impl Pass {
         msg
     }
 
-    /// The link this pass's holder signs to `holder`, unsigned, its
-    /// [`Self::message`] what the holder signs: the same lends and time, so
-    /// [`crate::authority::resolve`] passes it.
+    /// The link this pass's holder signs to `holder`, unsigned; its [`Self::message`] is what the holder signs. Same
+    /// lends and time, so `resolve` passes it.
     pub fn link(&self, holder: &str) -> Self {
         let mut link = self.clone();
         (link.person, link.holder, link.sig) = (self.holder.clone(), holder.into(), String::new());
         link
     }
 
-    /// Whether the person it names signed it and, where it names an
-    /// entry, its approver approved that entry. Each signature in one
-    /// spelling only, lowercase hex, so no pass has two encodings and no
-    /// entry two ids.
+    /// Whether its person signed it and any named entry's approver approved that. Lowercase hex only, so no pass has
+    /// two encodings and no entry two ids.
     pub fn signed(&self) -> bool {
         let one = |sig: &str| {
             sig.len() == 128 && sig.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -324,12 +279,8 @@ impl Pass {
     }
 }
 
-/// The token a lend's worker presents at the relays it is handed, which a
-/// group's own relay admits it by (`svrngs relay`; self-host): the pass, as
-/// [`Pass::encode`] spells it, and, when the worker dials from a key the
-/// holder's link names, a `.` and that link — the pair the door takes
-/// beside a request ([`crate::authority::resolve`]). Base64url spells no
-/// `.`, so a relay that reads its token as one pass reads none in a pair.
+/// A lend worker's relay token: the pass, plus `.` and the holder's link when dialling from its key. Base64url has no
+/// `.`, so a pair is no pass.
 pub fn presenting(pass: &str, link: Option<&str>) -> String {
     link.map_or_else(|| pass.into(), |link| alloc::format!("{pass}.{link}"))
 }

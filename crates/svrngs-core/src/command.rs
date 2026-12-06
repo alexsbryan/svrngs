@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The write side. A command is decided over the group's admitted acts, under
-//! the store's write lock, and [`commit`] is the one way lines reach a store:
-//! a [`Store`] appends only [`Authored`] lines, which only `commit` makes.
+//! The write side: a command decided over admitted acts under the store's write lock; [`commit`] alone makes the
+//! [`Authored`] lines a [`Store`] appends.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -46,11 +45,8 @@ pub struct Author<'a> {
     pub now: i64,
 }
 
-/// What a store hands a commit under its write lock: the lines it holds,
-/// those it could not use (so a fold of the acts carries their gaps), the
-/// signer's [`Tip`], the verifier that judges them (a store may vouch
-/// for each line it checked as it entered), and the fold it keeps of
-/// exactly those lines with the seed it was folded under, if it keeps one.
+/// What a store hands a commit under its write lock: lines held and unusable, the signer's [`Tip`], the verifier, its
+/// kept fold and seed, if any.
 pub struct Held<'a> {
     pub acts: &'a ActSet,
     pub skipped: &'a [crate::SkippedLine],
@@ -192,9 +188,8 @@ fn authored<C: Command>(
     let after = fold(&with);
     let ids: Vec<OpId> = lines.iter().map(|l| l.id.clone()).collect();
     command.confirm(&after, &ids).map_err(Refused::Command)?;
-    // Write side equals replay (EUDOXIA_JUDGE §2): past the command's own
-    // refusals, the group's interpreter says whether each line would count,
-    // never a rule here.
+    // Write side equals replay (EUDOXIA_JUDGE §2): past the command's refusals, the group's interpreter decides whether
+    // each line counts, never a rule here.
     if let Some(line) = lines.iter().find(|l| !after.membership().counts(&l.id)) {
         let why = after.membership().uncounted.get(&line.id).cloned();
         tracing::debug!(target: "rail:door", ns = a.namespace, %actor, id = %line.id, ?why,
@@ -204,22 +199,12 @@ fn authored<C: Command>(
     Ok(Authored(lines, Some((a.roster.clone(), after))))
 }
 
-/// How far past the writer's clock a line held may be timed and still be
-/// followed. A clock this far out is wrong, not skewed — Kerberos refuses a
-/// peer's past five minutes by default (MIT krb5's `clockskew`, 300 s) —
-/// and following one carried every later act past a link's day (#188).
+/// Seconds past the writer's clock a held line may be timed and still followed: further out is wrong, not skewed (krb5
+/// `clockskew`, 300 s; #188).
 pub const AHEAD_SECS: i64 = 300;
 
-/// Signs `acts` as the signer's next lines: after its newest seq, naming the
-/// line there its signature verifies, and timed strictly after every line
-/// held that its signer signed and that is timed at most [`AHEAD_SECS`]
-/// past the writer's clock, since the rail orders by `(ts_unix, actor, seq,
-/// id)`. A line nobody signed, or one timed further ahead, is not followed:
-/// either would carry every act after it (#188).
-/// They carry no view (arch-view): what the writer held was stamped on every
-/// act and read only by the signature over it, 39% of a line at 2 members
-/// and 88% at 25 (`demo/runs/view/2026-10-15/`); a cut carries its own
-/// `through`, and a fork is named by the chain.
+/// Signs `acts` as the signer's next lines: after its newest seq, timed past its held lines up to [`AHEAD_SECS`] ahead
+/// (#188); no view (arch-view).
 fn sign_lines(
     held: &ActSet,
     tip: Option<Tip>,
@@ -269,10 +254,8 @@ fn sign_lines(
     lines
 }
 
-/// Why the group's interpreter would not count a line a command
-/// asked for, with whose line it was and, for a correction, whose entry it
-/// names. Its `Display` is the one sentence a person reads: what stopped,
-/// why, and what to do.
+/// Why the interpreter would not count a line a command asked for, whose it was, and a correction's target; `Display`
+/// says what stopped, why, what to do.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Uncounted {
     pub why: Option<crate::authority::SourceFailure>,

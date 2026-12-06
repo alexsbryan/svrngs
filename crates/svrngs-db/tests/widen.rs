@@ -1,12 +1,5 @@
-//! A database made wider for a newer version of its app (svrn-docs
-//! `rings/current/APP_STATE.md` §4, "Its schema"; §7, invariant 14; W5; the
-//! operator's review of `41d94397`): its file restored whole, never
-//! replayed from the sets it keeps, the wider schema made on the copy, and
-//! the copy put in its place only once it checks. So every row, clock,
-//! mark and kept set stays, a copy alone among offline ones
-//! included, and a copy made wider is the copy made from the wider schema:
-//! the same text, columns, rows and clocks. At the database itself, with no
-//! node or route. Each test names the plant it was watched failing on.
+//! A database made wider for a newer app version (APP_STATE §4; inv. 14): its file restored whole, the schema made on
+//! the copy, swapped in once checked.
 
 use std::path::Path;
 
@@ -46,10 +39,8 @@ fn rows(db: &Db, sql: &str) -> Value {
     db.read(sql, &[]).unwrap()["rows"].clone()
 }
 
-/// What a second connection reads of the board under `dir`: its tables'
-/// and indexes' text, the cards' columns, and every clock as
-/// `crsql_changes` gives it, but for the rows' timestamps. SQLite's own
-/// tables, the statistics `ANALYZE` keeps among them, are left out.
+/// What a second connection reads of the board: table and index text, cards' columns, every clock but timestamps.
+/// SQLite's own tables are left out.
 fn file(dir: &Path) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
     let side = Connection::open(dir.join("state/g/board.db")).unwrap();
     let all = |sql: &str| -> Vec<Vec<String>> {
@@ -78,17 +69,8 @@ fn file(dir: &Path) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
     ([schema, columns].concat(), clocks)
 }
 
-/// **A saved edit outlasts an upgrade and a restart, with every other
-/// computer offline, then syncs when they come back** (the release's test;
-/// the operator's review of `41d94397`, (a)): Ana and Bo keep a board on
-/// version 1. With Bo's computer off, Ana writes a card, and version 2,
-/// which adds a note, makes her copy wider. Her card, her site's mark and
-/// the set she keeps stand, and still do after she restarts. She writes a
-/// card with a note. Bo comes back still on version 1: he takes her first
-/// card, and her noted one waits, dropped and his mark for her site
-/// unmoved. Once his copy is made wider too, the next call brings it. Plant,
-/// watched failing: a copy made wider by replaying the sets it keeps
-/// (Ana's mark lost, as `41d94397`'s remake lost it).
+/// A saved edit outlasts an upgrade and restart with others offline, then syncs (review of `41d94397`). Plant: widening
+/// by replaying kept sets.
 #[test]
 fn a_saved_edit_outlasts_an_upgrade_and_a_restart_then_syncs() {
     let (ana_dir, bo_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -126,16 +108,8 @@ fn a_saved_edit_outlasts_an_upgrade_and_a_restart_then_syncs() {
     assert_eq!(both[1]["note"], "Two");
 }
 
-/// **A copy made wider is the copy made from the wider schema**: Ana's copy
-/// on version 1, written and pruned, made wider by version 2's note, which
-/// compares without case and has an index, against a copy made from
-/// version 2 that took every set Ana's keeps. Each has the same text for
-/// every table and index, the index version 1 had among them, the same
-/// columns, the same cards and the same clocks. Each then sorts notes alike,
-/// case set aside. Plants, watched failing: the table's text
-/// left as `ALTER TABLE` writes it (the texts differ, and Ana's copy sorts
-/// "B" before "a"); the new index made before its new table (the copy
-/// refused).
+/// A copy made wider equals one made from the wider schema: text, columns, cards, clocks, collation. Plants: `ALTER
+/// TABLE`'s text kept; index first.
 #[test]
 fn a_copy_made_wider_is_the_copy_made_from_the_wider_schema() {
     let (ana_dir, fresh_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -160,13 +134,8 @@ fn a_copy_made_wider_is_the_copy_made_from_the_wider_schema() {
     }
 }
 
-/// **A version that moves a column makes no copy wider**: version 2 puts
-/// its note before the title, where a copy made wider adds it after the
-/// last, so the two would differ. It is refused, naming the column it
-/// moves, and Ana's copy stays as it was, on version 1, writing. A version
-/// that adds nothing, an older one, leaves the copy as it is, the same
-/// database. Plant, watched failing: a column's place left out of what a
-/// version keeps (the moved note taken).
+/// A version that moves a column is refused naming it, the copy untouched; one that adds nothing leaves the copy as is.
+/// Plant: a column's place unkept.
 #[test]
 fn a_version_that_moves_a_column_makes_no_copy_wider() {
     let dir = tempfile::tempdir().unwrap();
@@ -188,13 +157,8 @@ fn a_version_that_moves_a_column_makes_no_copy_wider() {
     );
 }
 
-/// **A copy is made wider while its page holds it** (svrn-docs
-/// `app-state-diligence/invariants-2026-11-22/` §2.2): Ana's page holds her
-/// database and listens to it. Made wider then, under the database's own
-/// lock, the page's own handle has the wider file, its card kept, its note
-/// written, and the page is told it changed: no subscription ends, and none
-/// is waited on. Plant, watched failing: the wait for no other holder (the
-/// page's handle still on version 1, its note refused).
+/// A copy is made wider while its page holds it (invariants-2026-11-22 §2.2): no subscription ends or is waited on.
+/// Plant: waiting for no other holder.
 #[test]
 fn a_copy_is_made_wider_while_its_page_holds_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -210,16 +174,8 @@ fn a_copy_is_made_wider_while_its_page_holds_it() {
     assert_eq!(rows(&subscription, "SELECT * FROM cards ORDER BY id"), both);
 }
 
-/// **A version that declares a kept column otherwise makes no copy wider**
-/// (the review's P5): Ana's copy holds a card of `cards (id, a, b)`. A
-/// version that makes `a` GENERATED, or the table WITHOUT ROWID, or adds a
-/// CHECK to `b`, as it adds `c`, is refused in words, and one that folds
-/// `a` where an index orders it is refused naming the index; each time her
-/// card reads and writes as it did. One that folds `a` where no index
-/// orders it makes her copy the copy made from it: the same text, columns,
-/// cards and clocks as a fresh one. Plants, watched failing: `limits`
-/// without its rowid and GENERATED arm (the GENERATED version taken);
-/// `texts` without an index's collations (the folded index taken).
+/// A version that redeclares a kept column (GENERATED, WITHOUT ROWID, CHECK, indexed fold) is refused (review P5).
+/// Plants: `limits` and `texts` weakened.
 #[test]
 fn a_version_that_declares_a_kept_column_otherwise_makes_no_copy_wider() {
     let v1 = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, a TEXT, b TEXT);\n";
@@ -270,13 +226,8 @@ fn a_version_that_declares_a_kept_column_otherwise_makes_no_copy_wider() {
     assert_eq!(file(ana_dir.path()), file(fresh_dir.path()), "{v2}");
 }
 
-/// **A version is judged once against a file** (the review's H3): Ana's
-/// copy is made wider while the place its file is set aside in during the
-/// swap is taken, by a directory, so the widening faults. The place is
-/// then free again, and the version is answered as it was, never made
-/// again at the next ask; once svrngs starts again it is judged afresh,
-/// and taken. Plant, watched failing: `States::widen` keeping nothing it
-/// judged (the version taken at the second ask).
+/// A version is judged once against a file, answered the same until svrngs restarts (review H3). Plant: `States::widen`
+/// keeping nothing it judged.
 #[test]
 fn a_version_is_judged_once_against_a_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -295,13 +246,8 @@ fn a_version_is_judged_once_against_a_file() {
     ana_states.widen(&ana, V2).unwrap();
 }
 
-/// **A restore that can't swap leaves the database open as it was** (the
-/// review's L2): with the place the live file is kept in during the swap
-/// taken, by a directory, Ana's copy made wider faults, and her database
-/// still reads and writes, then after a restart holds both her cards on the
-/// version it had. Plant, watched failing: the old connection closed before
-/// the copy opens in its place (the next write panics under the database's
-/// lock).
+/// A restore that can't swap leaves the database open as it was (review L2). Plant: the old connection closed before
+/// the copy opens in its place.
 #[test]
 fn a_restore_that_can_t_swap_leaves_the_database_open_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
@@ -331,17 +277,8 @@ fn sound(dir: &Path) -> Vec<String> {
     said
 }
 
-/// **A version that orders or keeps the key otherwise makes no copy
-/// wider** (the delta review's D1): every index SQLite holds for a kept
-/// table is compared, the key's own among them, which has no text. A TEXT
-/// key declared DESC where the copy's is ascending, and an INTEGER key made
-/// DESC or no longer DESC, which SQLite then keeps apart from the rowid or
-/// as it, are each refused, by `svrngs check` and at the copy, naming the
-/// key, and the copy still finds each card by its key, sound. A version
-/// that keeps the key as it is and adds a column is taken, a DESC key's
-/// included, and finds each card by its key after. Plant, watched failing:
-/// the code before this commit (each version taken; the TEXT key's copy
-/// then found no card by its key, its key's index missing every row).
+/// A version that orders or keeps the key otherwise (DESC, rowid) is refused naming the key (delta review D1); every
+/// index is compared, the key's too.
 #[test]
 fn a_version_that_orders_the_key_otherwise_makes_no_copy_wider() {
     let text = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);\n";
@@ -392,12 +329,8 @@ fn a_version_that_orders_the_key_otherwise_makes_no_copy_wider() {
     }
 }
 
-/// **A version is held to a copy whether or not it adds** (the delta
-/// review's N2): one that changes a kept column's type, or its DEFAULT,
-/// and adds nothing is refused at the copy in the words `svrngs check`
-/// refuses it in, and the copy reads and writes on as it was. Plant,
-/// watched failing: `adds` comparing only a version that adds (each
-/// answered `Ok`).
+/// A version is held to a copy whether or not it adds (delta review N2). Plant: `adds` comparing only a version that
+/// adds.
 #[test]
 fn a_version_that_only_changes_is_refused_at_a_copy() {
     let v1 = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT, n INTEGER);\n";

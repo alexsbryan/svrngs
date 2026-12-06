@@ -39,9 +39,8 @@ fn a_packet_is_cut_to_fit_and_made_whole_again() {
     assert_eq!(Frame::parse(vec![0; HEAD - 1].into()), None, "too short");
 }
 
-/// A fragment lost loses its packet, and only it: the next packet of the
-/// same flow is whole, and the one missing a fragment is dropped once it
-/// has waited [`WHOLE_WITHIN`].
+/// A lost fragment loses its packet alone: the flow's next packet is whole, and the one missing a fragment drops after
+/// [`WHOLE_WITHIN`].
 #[test]
 fn a_dropped_fragment_drops_that_packet_alone() {
     let (mut whole, now) = (Fragments::new(), Instant::now());

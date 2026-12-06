@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What stays open through the door: a WebSocket's upgrade carried both
-//! ways, and every answer still streaming, or socket still open, cut once
-//! the decision that let its asker in no longer would (LENDING_SCOPE
-//! §"Existing streams and app sessions"). The decisions are judged on
-//! their own (`src/door/tests.rs`: `guest_of`, `guest_admitted`,
-//! `member_for`; eudoxia's `rules::recheck`); the cut, `withdrawn` asked
-//! every `udp::SWEEP` on a real clock, only a crossing shows, so its bars
-//! (2 s, and 1.5 s past a pass's lapse) stay here. Each step names the test
-//! it came from, retired at its move (docs/seams.tsv).
+//! What stays open through the door, and is cut once its asker would no longer be let in (LENDING_SCOPE); only a
+//! crossing shows the cut's 2 s bars.
 
 use super::*;
 use svrngs_core::alpn::Alpn;
@@ -50,10 +43,8 @@ pub(super) async fn ends_within(
         .map(|()| began.elapsed())
 }
 
-/// `sock`'s answer ended, waited for inside the hang guard: the claim. How
-/// long since `began` is a `TIMING` reading `what`, `line` the door's own
-/// bar (its sweep and what a cut takes, 2 s): a loaded host only makes it
-/// later, so over it the line warns and nothing fails (common/timing.rs).
+/// `sock`'s answer ended, inside the hang guard: the claim. Time since `began` is a `TIMING` reading against `line` (2
+/// s): over it warns, never fails.
 pub(super) async fn cut(
     sock: &mut tokio::net::TcpStream,
     began: std::time::Instant,
@@ -97,12 +88,8 @@ async fn stopping_the_share_cuts_a_members_live_answer_without_stopping_the_app(
     world.a.endpoint().close().await;
 }
 
-/// Planted, each watched failing when its test was its own: the door
-/// stripping `Upgrade` as hop-by-hop (door.rs:128 before u5-2), which the
-/// service answers 426; the answer's body and the upgraded copy carried on
-/// to their end, unwatched; the lapse unchecked once a request is let in
-/// (authority spike, "withdraw-expiry-inflight": ran 2.9 s past it); no
-/// watch on a guest's use.
+/// Planted, each watched failing as its own test: `Upgrade` stripped (426); answers unwatched; the lapse unchecked once
+/// let in; no guest watch.
 #[tokio::test]
 async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -243,9 +230,8 @@ async fn a_live_answer_is_carried_and_cut_once_its_asker_is_not_let_in() {
         "the stream on the lasting pass stopped: {carried:?}"
     );
 
-    // a_guests_stream_ends_when_its_group_or_visit_no_longer_lets_them_in
-    // (guests.rs:395-433): Sam streams the radio, cut once it is lent to no
-    // group; lent back, cut once ada stops the visit.
+    // a_guests_stream_ends_when_its_group_or_visit_no_longer_lets_them_in (guests.rs:395-433): cut when lent to no
+    // group, and when the visit stops.
     let visit = world.visit(&["radio"]);
     let sams_holder = world.as_key(11, Alpn::Lend).await;
     let sams = format!(

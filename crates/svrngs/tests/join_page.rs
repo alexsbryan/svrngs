@@ -1,22 +1,5 @@
-//! Joining from a phone (DESIGN §3, "Joining"; PLAN §4, U4; u4-5): Sam makes a
-//! group whose links open a page on an origin, `svrngs new --origin`, and
-//! lends a service. A phone opens the https link printed, in Playwright's
-//! headless Chromium and in its WebKit as an iPhone (u4-7): the page asks the person's name, makes their
-//! key, redeems the link at Sam's computer naming itself a browser, keeps
-//! the key sealed, and lists what the group's people lend as the bare
-//! command prints it. The person types `sam` first, a name Sam goes by:
-//! the page says so and asks again (bash-person). Opening the link again, or the page alone, is in
-//! without asking; a lend opens at an origin of its own, `<label>.<the
-//! page's host>`, whose worker dials its lender's key with a pass (u5-2).
-//! The page's origin is `localhost`, whose every name this computer
-//! answers, as svrnme.sh's are, so `svrngs new` decides that itself, and
-//! nothing more is typed: the bar u5-2 keeps. The phone opens the link
-//! printed at the same server's TLS name, the tests' page host
-//! (web/tests/page.mjs `PAGE_HOST`), where the group's signer works. Everything runs on this
-//! computer: a relay on 127.0.0.1, plain HTTP, Sam's computer reached only
-//! through it, and the page served on 127.0.0.1. The browser
-//! half is `web/tests/join.mjs`, which fails naming the install command
-//! when Playwright or its browsers are absent — it never skips.
+//! Joining from a phone (DESIGN §3; PLAN §4, U4): a headless browser opens Sam's https link and joins, all on this
+//! computer; join.mjs never skips.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../svrngs-node/tests/browser/harness.rs"]
@@ -40,9 +23,8 @@ use svrngs_node::node::Node;
 use svrngs_node::{actor_of, Device, RailAct, SigningKey};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-/// Sam's shelf as the phone's page offers it, its open and the line beside
-/// it: a port lend writes as the person opening it, said beside its open
-/// (svrngs-node home/question.js `named`, `agreed`).
+/// Sam's shelf as the phone's page offers it: a port lend writes as the person opening it, said beside its open
+/// (home/question.js `named`, `agreed`).
 const SHELF: &str = "Sam’s shelf Opening it lets it write its own part of house’s record, as you.";
 
 /// A service on 127.0.0.1 answering every request `200 hi`.
@@ -65,10 +47,8 @@ async fn service() -> u16 {
     port
 }
 
-/// A route that accepts and never answers: a stalled relay, each
-/// connection held open (never closed) for the test's length, reached over
-/// TLS at its address (the tests' browsers take the certificate). Its
-/// URL, https, so every page's policy takes it and tries it.
+/// A stalled relay over TLS that accepts and never answers, each connection held for the test's length; its https URL,
+/// so every page policy tries it.
 async fn stalled() -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -80,11 +60,8 @@ async fn stalled() -> String {
     format!("https://127.0.0.1:{port}/")
 }
 
-/// The phone's half of a joining test: `web/tests/join.mjs` started with
-/// `args`, its printed origin read — the page's origin as the command
-/// checks it — and its stdout reader, kept for [`finished`]. The browser
-/// half fails naming the install command when Playwright or its browsers
-/// are absent; it never skips.
+/// The phone's half: `web/tests/join.mjs` started with `args`, its printed origin and stdout reader kept for
+/// [`finished`]. It never skips.
 async fn phone(
     args: Value,
 ) -> (
@@ -120,8 +97,7 @@ async fn phone(
     )
 }
 
-/// `phone` answered `told`: its stdin written once, its output drained to
-/// the last line, its stderr read — the browser half's failure named — and
+/// `phone` answered `told`: stdin written once, output drained to the last line, stderr read to name a failure, and
 /// that line parsed.
 async fn finished(
     mut phone: tokio::process::Child,
@@ -178,12 +154,8 @@ fn admits(sam: &Node, group: &str) -> Vec<(String, String, Option<Device>)> {
         .collect()
 }
 
-/// Whether the page says the phone is in Sam's house as `person`: its
-/// heading that it is in, and above the group's people who made the group
-/// and since when this phone has held it, as it kept them when it joined
-/// (v1ui-door (d)), the day in the browser's own words. Until the fifth
-/// xenia set the heading said both (demo/xenia/findings/
-/// wordy-the-group-s-page.md).
+/// Whether the page says the phone is in Sam's house as `person`, the maker and join day shown above the group's people
+/// (v1ui-door (d)).
 fn in_house(seen: &Value, person: &str) -> bool {
     let whose = seen["whose"].as_str().unwrap_or_default();
     seen["status"] == format!("You’re in house, as {person}")
@@ -192,10 +164,8 @@ fn in_house(seen: &Value, person: &str) -> bool {
 }
 
 in_webkit!(
-    /// Planted: the key stored unsealed beside its seal (store.js `keep`
-    /// writing `raw: key`); a second `Admit` on reopening (app.js joining
-    /// anew, with a fresh key, on every opening of a link); a taken name
-    /// said as the link refused (app.js's 409 not asked again).
+    /// Planted: the key stored unsealed (store.js `keep`); a second `Admit` on reopening (app.js); a taken name said as
+    /// the link refused (409 not re-asked).
     a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking
 );
 async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
@@ -276,14 +246,11 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
     );
     assert!(in_house(first, "Pia"), "{seen:#}");
     assert_eq!(first["lent"], json!([SHELF]), "{seen:#}");
-    // No row says to keep a lend on a phone: a Home Screen web app keeps
-    // a storage of its own, so one added after joining joins again, as
-    // someone new (the operator's iPhone, iOS 18.7, 2026-10-30).
+    // No row says to keep a lend on a phone: a Home Screen web app has its own storage, so one added after joining
+    // joins again as someone new (iOS 18.7).
     assert_eq!(first["kept"], json!([]), "{seen:#}");
-    // So before the name is asked, in iPhone Safari alone, whose
-    // `navigator.standalone` is false, the page says to join from the Home
-    // Screen; in a Home Screen web app (true) and any other browser
-    // (undefined) nothing. Red on c31c666b, which said nothing.
+    // Only in iPhone Safari (`navigator.standalone` false) does the page say to join from the Home Screen first. Red on
+    // c31c666b.
     assert_eq!(
         seen["hint"],
         json!({
@@ -293,34 +260,24 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
         }),
         "{seen:#}"
     );
-    // Joined, the page asked the browser to keep its storage, or says why
-    // it did not: a Home Screen web app on the operator's iPhone forgot its
-    // person within some ten hours, never asked (iOS 18.7, 2026-10-31;
-    // store.js `persist`). Red on d8821e6a, whose page never asked.
+    // Joined, the page asks the browser to persist storage or says why not: an iPhone Home Screen app forgot its person
+    // in ten hours (store.js `persist`).
     let storage = |o: &Value| {
         (o["lines"].as_array().into_iter().flatten())
             .filter_map(Value::as_str)
             .any(|l| l.starts_with("PAGE: ") && l.contains("the page's storage"))
     };
     assert!(storage(first), "{seen:#}");
-    // Just joined, the page leads with the group's things, before its
-    // people; the shelf is folded as "Bring more to house", and "Security"
-    // under its heading (the operator, 2026-10-26, and #25;
-    // demo/xenia/findings/after-join-reads-as-permissions.md).
+    // Just joined, the page leads with the group's things before its people; the shelf folds as "Bring more to house",
+    // "Security" under its heading (#25).
     assert_eq!(first["leads"], true, "{seen:#}");
     assert_eq!(
         first["folded"],
         json!(["Bring more to house", "Security"]),
         "{seen:#}"
     );
-    // One look, in Ana's twenty words (demo/xenia/people/ana.md) and in
-    // xenia's order, things to tap first, takes in the open and the start
-    // of the line beside it saying what it does, cut at the twentieth word,
-    // four words further into it since the fold became "Security" (#25),
-    // from "What can act for you": the fifth set's Ana read 60-70 words
-    // before her first tap there, 6 of 6 accounts (demo/xenia/findings/
-    // wordy-the-group-s-page.md). Planted, watched failing: the page as
-    // 5c6e3b0d left it, its heading naming the maker (`in_house` above).
+    // One look (Ana's twenty words, xenia's order) takes in the open and its line's start
+    // (demo/xenia/findings/wordy-the-group-s-page.md). Plant: 5c6e3b0d.
     assert_eq!(
         first["look"],
         "Sam’s shelf Bring more to house Security You’re in house, as Pia Opening it lets it write its own part",
@@ -381,20 +338,16 @@ async fn a_phone_joins_by_the_link_sam_printed_and_is_in_again_without_asking(
     sam.endpoint().close().await;
 }
 
-/// [`phone`] and [`finished`] for the link `<origin>#<token>` as Pia:
-/// `args` says the engine, the built site, the page's `policy` (`None`:
-/// the tests' allowance; `"production"`: the built meta alone) and, with
-/// `fail`, one opening and how long it took, the link never reachable.
+/// [`phone`] and [`finished`] for `<origin>#<token>` as Pia: `args` names engine, site, `policy` (`None` the tests',
+/// `"production"`) and maybe `fail`.
 async fn phone_joining(args: Value, token: &str) -> (Value, String) {
     let (phone, out, origin) = phone(args.clone()).await;
     let told = json!({ "link": format!("{origin}#{token}"), "name": "Pia", "fail": args["fail"] });
     (finished(phone, out, told).await, origin)
 }
 
-/// Sam's computer, its group `house` met at `own` and reached through
-/// `build`, the build's fallback as this computer reaches it — which the
-/// node holds plainly, while the page reaches the same front over TLS — and
-/// a link carrying `relays`. The data directory is kept alive by the caller.
+/// Sam's computer, group `house` met at `own`, reached plainly via the build's fallback `build`, and a link carrying
+/// `relays`; caller keeps the data dir.
 async fn sam_meeting_at(
     seed: u8,
     own: svrngs_core::relay::Url,
@@ -444,11 +397,8 @@ fn free() -> u16 {
     l.local_addr().unwrap().port()
 }
 
-/// Plain in, TLS out to `to`, trusting `cert` as a public name's
-/// certificate is trusted: the way a computer reaches the stock relay,
-/// whose per-run certificate its endpoint does not know (svrngs's endpoint
-/// trusts the webpki roots alone: `guest.rs` builds `presets::Minimal`
-/// with no `ca_tls_config`, iroh-1.0.2 `endpoint.rs:261`).
+/// Plain in, TLS out to `to` trusting `cert`: how a computer reaches the stock relay, since svrngs's endpoint trusts
+/// webpki roots alone (`guest.rs`).
 async fn splice(to: std::net::SocketAddr, cert: Vec<u8>) -> String {
     let config = iroh_relay::tls::CaTlsConfig::custom_roots([cert.into()])
         .client_config(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
@@ -472,12 +422,8 @@ async fn splice(to: std::net::SocketAddr, cert: Vec<u8>) -> String {
     format!("http://{at}/")
 }
 
-/// The stock `iroh-relay` binary at `access`, on 127.0.0.1, with a manual
-/// per-run certificate: its own CLI, config file and TLS termination, as
-/// someone setting up a network runs it (`cargo build -p iroh-relay --bin
-/// iroh-relay`, no download and no svrngs code in it). Returns the child
-/// (killed when dropped), the https URL a browser reaches it at, and the
-/// plain URL a computer reaches it at through [`splice`].
+/// The stock `iroh-relay` on 127.0.0.1 with a per-run cert, no svrngs code: the child (killed on drop), its https URL,
+/// and its plain URL via [`splice`].
 async fn stock_relay(access: &str) -> (tokio::process::Child, String, String) {
     let built = std::process::Command::new("cargo")
         .current_dir(harness::repo())
@@ -520,10 +466,8 @@ async fn stock_relay(access: &str) -> (tokio::process::Child, String, String) {
     (child, https_url, plain)
 }
 
-/// The browser half of a joining scene, under the published policy: Sam's
-/// computer met at `own` and reached through `build`, a link carrying
-/// `relays`, a `shelf` lend declared, and one opening; what the page saw,
-/// its origin, and the home relay Sam holds at the end.
+/// The browser half under the published policy: Sam met at `own` via `build`, a link with `relays`, a `shelf` lend;
+/// what the page saw, origin, relay.
 async fn phone_joins_through(
     engine: harness::Engine,
     own: svrngs_core::relay::Url,
@@ -568,16 +512,8 @@ async fn phone_joins_through(
 }
 
 in_webkit!(
-    /// **A fresh browser under the published page's policy joins through
-    /// the advertised public fallback, the group's own HTTP relay never
-    /// tried** (relay-fallback charter). Sam's group is met at A, a
-    /// plain-HTTP relay (the Pi's stand-in); his build's fallback is B,
-    /// which the page reaches over TLS at the same front the node reaches
-    /// plainly. The link he mints prefers A and carries B. The published
-    /// `connect-src 'self' wss: https:` refuses A, so the page takes B
-    /// alone, joins once and opens the lend. Planted: the page binding the
-    /// link's first relay whatever its policy takes, and the join hangs at
-    /// the blocked request (no name form — the incident's shape).
+    /// Under the published policy a browser joins via the public fallback, never the group's HTTP relay, which
+    /// `connect-src` refuses (relay-fallback).
     a_browser_under_the_published_policy_joins_through_the_public_fallback
 );
 async fn a_browser_under_the_published_policy_joins_through_the_public_fallback(
@@ -650,16 +586,8 @@ async fn a_browser_under_the_published_policy_joins_through_the_public_fallback(
 }
 
 in_webkit!(
-    /// **A relay that answers but cannot carry to the issuer does not win**
-    /// (relay-fallback charter). The link prefers A, a live relay the
-    /// keeper is not at — its probe answers, and a dial there finds no
-    /// one — and carries B, where the keeper is. The browser tries both at
-    /// once and is let in through B. Planted: `reach` dialling the first
-    /// route alone, and the join fails. The seam is the claim: the page's
-    /// wasm, web/src/lib.rs `reach`, racing iroh's dials over real relays,
-    /// with nothing pure to split from it; a link carries two relays at
-    /// most (svrngs-core link.rs:117), so this race and the stalled one
-    /// below are two links, two tests.
+    /// A relay that answers but can't reach the issuer does not win: the browser races both routes, in via B
+    /// (relay-fallback). Plant: first route alone.
     a_route_that_answers_but_cannot_reach_the_issuer_does_not_win
 );
 async fn a_route_that_answers_but_cannot_reach_the_issuer_does_not_win(engine: harness::Engine) {
@@ -700,16 +628,8 @@ async fn a_route_that_answers_but_cannot_reach_the_issuer_does_not_win(engine: h
 }
 
 in_webkit!(
-    /// **A stalled eligible primary does not delay the fallback** (the
-    /// relay-fallback charter: eligible routes are tried at once, so a
-    /// route that does not answer does not hold up one that does). Sam's
-    /// group is met at A, a plain-HTTP relay (the Pi's stand-in); his
-    /// build's fallback is B, reached over TLS at the front the node
-    /// reaches plainly. The link prefers S, an https route that accepts
-    /// and never answers, and carries B. The published policy takes both,
-    /// so both are dialled; B answers and the join is in. Planted:
-    /// `reach` dialling the first route alone, and the join hangs at S.
-    /// The seam is the claim, as the dead-end route's above.
+    /// A stalled eligible primary does not delay the fallback: both routes are dialled at once, B answers
+    /// (relay-fallback). Plant: first route alone.
     a_stalled_eligible_primary_does_not_delay_the_fallback
 );
 async fn a_stalled_eligible_primary_does_not_delay_the_fallback(engine: harness::Engine) {
@@ -748,15 +668,8 @@ async fn a_stalled_eligible_primary_does_not_delay_the_fallback(engine: harness:
 }
 
 in_webkit!(
-    /// **Every route down fails bounded, in the page's accurate words, and
-    /// the endpoint is closed** (the relay-fallback charter: bounded
-    /// cancellation and cleanup). The link names two https routes that
-    /// accept and never answer. `bind` waits `dial::LINK_WITHIN` for any
-    /// relay to answer; none does, the endpoint is closed, and the page
-    /// says that, never that a computer it did not ask was silent
-    /// (KEEP_GOING_AT_HOME 18). Planted, watched failing: the
-    /// unbounded wait, which left the person waiting the page's whole
-    /// PATIENCE (60 s) with the endpoint still bound.
+    /// Every route down fails within `dial::LINK_WITHIN`, endpoint closed, in the page's accurate words
+    /// (KEEP_GOING_AT_HOME 18). Plant: an unbounded wait.
     every_route_down_fails_bounded_and_closes_the_endpoint
 );
 async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness::Engine) {
@@ -784,11 +697,8 @@ async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness:
     let ms = seen["ms"]
         .as_u64()
         .expect("the browser half timed the failure");
-    // Bounded is the page's own words and its refusal line below, naming
-    // the bound; how soon is a reading with no line: it runs from before the
-    // link is opened, so it holds the page's load and its endpoint's bind
-    // before web/src/lib.rs `reach` waits LINK_WITHIN (10 s), and its close
-    // after, none of which the product bounds. 10.377 s read over 10 s.
+    // Bounded is the page's words naming the bound; how soon is a reading only, since it includes page load and bind,
+    // which the product doesn't bound.
     timing::timing(
         "all-routes-down-said",
         std::time::Duration::from_millis(ms),
@@ -806,15 +716,8 @@ async fn every_route_down_fails_bounded_and_closes_the_endpoint(engine: harness:
 }
 
 in_webkit!(
-    /// **A group's own relay is the stock `iroh-relay` binary** (the
-    /// operator, 2026-11-05): its own CLI, config file and TLS termination
-    /// on 127.0.0.1, named as the group's own relay, with the build's
-    /// fallback unanswering, so the computer homes there — and a fresh
-    /// browser under the published policy joins through it and opens a
-    /// lend. The computer reaches it through `splice`, since its endpoint
-    /// trusts the webpki roots alone (`guest.rs`). Planted, watched red:
-    /// the same binary with `access.allowlist = []` — the computer does
-    /// not home and the browser does not join.
+    /// A group's own relay is the stock `iroh-relay` (operator, 2026-11-05): the computer homes there and a browser
+    /// joins through it. Plant: empty allowlist.
     a_group_meets_at_a_stock_iroh_relay
 );
 async fn a_group_meets_at_a_stock_iroh_relay(engine: harness::Engine) {

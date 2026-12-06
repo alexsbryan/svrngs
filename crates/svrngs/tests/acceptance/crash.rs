@@ -58,9 +58,8 @@ pub(crate) async fn keeps_crashing(ana: &Computer, name: &str, port: u16) -> Job
     .await
 }
 
-/// K-CRASH-02 — a program that keeps crashing is left stopped: the OS
-/// starts it again up to its job's limit, then leaves it failed, nothing
-/// on its port (its row's words are [`k_crash_02_words`]).
+/// K-CRASH-02: a program that keeps crashing is started again up to its job's limit, then left failed, nothing on its
+/// port (words: [`k_crash_02_words`]).
 #[tokio::test(flavor = "multi_thread")]
 async fn k_crash_02_world() {
     let world = World::new("k_crash_02_world");
@@ -99,10 +98,8 @@ async fn k_crash_02_words() {
     assert_eq!(row["button"], "Start pad", "{row}");
 }
 
-/// K-CRASH-10 — svrngs killed, or gone, leaves a kept program running:
-/// svrngs killed and started again by the OS, pad's run is the same; svrngs
-/// stopped for good and the computer started again, pad starts at login
-/// and answers.
+/// K-CRASH-10: a kept program outlives svrngs: killed and restarted, pad's run is unchanged; svrngs gone, computer
+/// restarted, pad starts and answers.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_crash_10_svrngs_gone_leaves_kept_programs_running() {
     let world = World::new("k_crash_10");

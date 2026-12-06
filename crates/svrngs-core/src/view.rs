@@ -1,23 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/view.rs@e1a43bcd2
-//! The [`View`] commitment — a bounded proof of *which ops a node holds*.
-//!
-//! One primitive, three mountings (ARCH §10.6): the sync digest's per-actor
-//! entry (so two replicas that diverged at one seq can SEE it and exchange),
-//! an act's `view` field (upstream's, so an equivocation or a cut is
-//! weighable from the act itself — `RING_APP_LIBRARY.md` §19 step 0; svrngs
-//! stamps none since arch-view, and reads the ones acts already carry), and
-//! the checkpoint
-//! document's completeness claim (it carries the digest). The definition
-//! below is the wire contract: the golden vectors in the tests are frozen
-//! from this implementation and a reimplementation must reproduce them
-//! byte-for-byte.
-//!
-//! The chain is over DERIVED ids (`derive_id` — identity from essence), ids
-//! at one seq sorted and deduped, so a tampered `id` field and a second line
-//! for the same content fold identically. The chain is as strong as the ids:
-//! upstream's were 64-bit-truncated BLAKE3, and svrngs's are the whole hash
-//! (U2, DESIGN §6).
+//! The [`View`] commitment, a bounded proof of which ops a node holds (ARCH §10.6). The definition is the wire
+//! contract; golden vectors pin it.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
@@ -31,12 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::SignedOp;
 
-/// One actor's commitment: the contiguous run `[from, mark]` being claimed
-/// (`from` is zero from this build, an older build's sealed floor from one
-/// that sealed, arch-seal; `mark` the contiguous high-water — the same
-/// run the mark alone describes) and `head`, the fold of everything held in
-/// it. Equal heads over an equal `(from, mark)` mean equal held sets; the
-/// preimage resistance of the hash is the whole argument.
+/// One actor's commitment to the run `[from, mark]` and `head`, the fold of all held in it; equal heads over equal runs
+/// mean equal held sets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct View {
     pub from: u64,
@@ -45,14 +25,8 @@ pub struct View {
 }
 
 impl View {
-    /// Fold the ops held for `actor` in `[from, mark]`.
-    ///
-    /// A caller evaluating SOMEONE ELSE's claim may hold more or less in the
-    /// window (fork branches, holes) — the fold is a pure function of the set
-    /// presented, so equal sets fold equal regardless of who computes it.
-    ///
-    /// Each op comes beside the id its content derives ([`crate::derive_id`]):
-    /// the caller derived it when it verified the signature over it.
+    /// Fold the ops held for `actor` in `[from, mark]`: a pure function of the set given, so equal sets fold equal
+    /// whoever computes it.
     pub fn of<'a>(
         actor: &str,
         from: u64,
@@ -67,11 +41,8 @@ impl View {
         Self::fold_pairs(actor, from, mark, &pairs)
     }
 
-    /// The fold itself, over `(seq, derived-id)` pairs — the formula the
-    /// module docs state and the surface `fixtures/view_golden.json` pins
-    /// for a second implementation. Ids at one seq are sorted and deduped;
-    /// pairs outside `[from, mark]` are ignored. `of` derives the ids and
-    /// delegates here, so the spec formula has exactly one home.
+    /// The fold over `(seq, derived-id)` pairs, the formula `fixtures/view_golden.json` pins: per-seq ids sorted and
+    /// deduped, pairs outside the run ignored.
     pub fn fold_pairs(actor: &str, from: u64, mark: u64, pairs: &[(u64, String)]) -> Self {
         let mut by_seq: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
         for (seq, id) in pairs.iter().filter(|(seq, _)| (from..=mark).contains(seq)) {
@@ -97,12 +68,8 @@ impl View {
     }
 }
 
-/// The sync digest: `{actor → View}`, versioned on the wire.
-///
-/// The version is not decoration (ARCH §18.3): a marks-only digest cannot
-/// prove content, so v1 is REFUSED BY NAME rather than read as if it carried
-/// a commitment, and an unknown `v` is refused naming the number. Silence and
-/// defaults are how a commitment quietly becomes a suggestion.
+/// The sync digest, `{actor → View}`, versioned (ARCH §18.3): v1 (marks only) is refused by name, and an unknown `v` is
+/// refused naming the number.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Digest(BTreeMap<String, View>);
 

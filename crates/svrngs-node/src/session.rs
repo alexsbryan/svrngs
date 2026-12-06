@@ -1,47 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A browser told from a program (give-session; svrn-docs
-//! `rings/current/GIVE.md` §5): the home page and each lend's origin answer
-//! a browser only with a proof by the key this computer gave that origin,
-//! and a program only with the code its token makes for its connection
-//! ([`crate::api::ask`]). Loopback
-//! alone let in a container on a Mac running podman, which reaches the
-//! Mac's `127.0.0.1` through gvproxy (GIVE.md §5, measured 2026-10-25).
-//!
-//! **An open** is a code, single-use and gone in a minute (the sign-in
-//! provider's `Codes`), minted by `POST /v1/open` behind the token
-//! (`svrngs open`, install.sh's open) or by the home page for a lend it
-//! opens (`crate::home`'s `/to`), and redeemed at [`OPEN_PATH`] on the host
-//! it names by a `POST` from that origin's own page (`home/session.js`),
-//! answered with the origin's key: the token's HMAC over the host's first
-//! name and this computer's port. None is kept, a restart keeps every
-//! browser opened, and one origin's key opens no other, another port's
-//! included. The page keeps the key in that origin's IndexedDB, never to be
-//! read back out, and registers a worker (`home/session-worker.js`) that
-//! signs each of the origin's own requests with it.
-//!
-//! **A proof** (`x-svrngs-browser`, [`Sessions::shown`]) is
-//! `<stamp>.<nonce>.<tag>`: the key's HMAC over the host, the method, the
-//! path and query, the stamp and a random nonce, the body's SHA-256 where
-//! the home page asks one (`x-svrngs-body`, [`Sessions::body_matches`]),
-//! the person's intent (`x-svrngs-intent`, `yes` only from the origin's
-//! own page), and this run's epoch, drawn at start and read at
-//! `/svrngs-session-epoch`, so no proof outlives a restart. A stamp a
-//! minute or more from now is refused, and each nonce is spent once, in
-//! its origin's own window ([`Nonces`]). A WebSocket, whose handshake
-//! carries no header a page sets, opens with a single-use code a proved
-//! fetch mints (`/svrngs-socket`, [`Sessions::socket`]).
-//!
-//! **A redirect's onward request** is proved by the proof that asked for it: a
-//! page's `fetch` follows a redirect itself, sending the same headers on,
-//! and the worker cannot read an opaque redirect's `Location` to prove the
-//! next request afresh. So where a proved request's answer is a redirect to
-//! this origin, that proof is taken once more, at the address the answer
-//! named, by the method the redirect leaves, while its stamp is fresh
-//! ([`Onwards`]); at any other address, or twice, it is refused as before.
-//!
-//! A cookie opens nothing: one a browser kept from before is taken off,
-//! with the proof, a program's code and the intent, before a lend's service sees
-//! the request ([`Sessions::strip`]).
+//! Tells a browser from a program at the home page and each lend's origin: a proof by the origin's key, or a token's
+//! code (svrn-docs GIVE.md §5).
 use crate::iroh::Net;
 use crate::uid::{Conn, Owner};
 use crate::{api::Bearer, oidc::provider::Codes};
@@ -84,11 +43,8 @@ const ORIGINS: usize = 64;
 const ONWARDS: usize = 4096;
 /// Kept by no cache: the session's epoch, scripts, browser key and refusal page.
 const NO_STORE: (header::HeaderName, &str) = (header::CACHE_CONTROL, "no-store");
-/// What svrngs's scripts here may do, its worker above all (`home/
-/// session-worker.js`, which holds the session): run this origin's own
-/// scripts and reach this origin alone. No `eval`, no wasm, no other
-/// address, so no code but svrngs's runs where the session's key is used.
-/// Pinned in scripts/trust_floor.txt; the home page sends its own.
+/// No eval, no wasm, no other address: only svrngs's own scripts run where the session's key is used. Pinned in
+/// scripts/trust_floor.txt.
 const POLICY: &str = "default-src 'none'; script-src 'self'; connect-src 'self'";
 const SCRIPTS: (header::HeaderName, &str) = (header::CONTENT_SECURITY_POLICY, POLICY);
 
@@ -120,13 +76,8 @@ pub(crate) enum Spent {
     TooManyOrigins,
 }
 
-/// Each origin's spent nonces, with their stamps, while a stamp is fresh:
-/// one window per origin, so a busy origin fills only its own. Bounded by
-/// [`PER_ORIGIN`] in each of at most [`ORIGINS`] origins: 262,144 entries
-/// of 32 bytes, a stamp and a 128-bit nonce, about 8 MiB and under 16 MiB
-/// with the tree's own nodes, however many proofs are shown. Stale ones
-/// are dropped at each spend, as a stale stamp is refused before its nonce
-/// is read.
+/// Each origin's spent nonces while their stamps are fresh, one window per origin; bounded by [`PER_ORIGIN`] in each of
+/// [`ORIGINS`], under 16 MiB.
 #[derive(Default)]
 #[expect(
     clippy::disallowed_types,
@@ -165,9 +116,8 @@ impl Nonces {
     }
 }
 
-/// A redirect's onward request, waiting for the proof that asked for it
-/// ([`Onwards`]): at which origin, address (none once taken) and method, that
-/// proof's stamp, and how many redirects it has been followed through.
+/// A redirect's onward request awaiting its proof ([`Onwards`]): origin, address (none once taken), method, stamp, and
+/// redirects followed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Onward {
     name: String,
@@ -177,12 +127,8 @@ struct Onward {
     followed: u8,
 }
 
-/// Each redirect a proved request's answer named, keyed by that request's
-/// whole proof, `<stamp>.<nonce>.<tag>`, which only the origin's key makes:
-/// taken once, at that address and by that method, while the stamp is
-/// fresh, and through at most [`FOLLOWS`] redirects, as a browser's fetch
-/// follows at most 20. Bounded by [`ONWARDS`]; past it a redirect is not
-/// followed, and says so.
+/// Redirects keyed by the proof that asked: each taken once, at its address and method, while fresh, at most
+/// [`FOLLOWS`] deep; bounded by [`ONWARDS`].
 #[derive(Default)]
 #[expect(
     clippy::disallowed_types,
@@ -195,10 +141,8 @@ pub(crate) struct Onwards(Mutex<BTreeMap<String, Onward>>);
 const FOLLOWS: u8 = 20;
 
 impl Onwards {
-    /// `proof`'s onward request at origin `name`, address `at`, by `method`, kept
-    /// until taken or stale at `now`: how many redirects it has followed;
-    /// or why not, the proof followed through [`FOLLOWS`] already, or the
-    /// store full.
+    /// Keeps `proof`'s onward request until taken or stale at `now`: redirects followed so far, or why not ([`FOLLOWS`]
+    /// reached, or the store full).
     fn keep(
         &self,
         proof: &str,
@@ -242,10 +186,8 @@ impl Onwards {
     }
 }
 
-/// What a request shows at the home page or a lend's origin: a program's
-/// code for its connection, which `crate::api::as_whom` takes, a
-/// session's proof, a program of this account Play lets in at a lend's
-/// address (`crate::play::shown`), or none of these.
+/// What a request shows at the home page or a lend's origin: a program's code, a session's proof, a program Play lets
+/// in, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shown {
     Token,
@@ -302,9 +244,8 @@ impl Sessions {
         URL_SAFE_NO_PAD.encode(ring::hmac::sign(&self.key, pair.as_bytes()))
     }
 
-    /// What `req` shows at the origin first named `name`: a program's code
-    /// for its connection ([`crate::api::AsYou`]), a fresh proof by that origin's key ([`Unproven`] says why not), or
-    /// neither.
+    /// What `req` shows at origin `name`: a program's code ([`crate::api::AsYou`]), a fresh proof by its key
+    /// ([`Unproven`] says why not), or neither.
     pub(crate) fn shown(&self, req: &Request, name: &str) -> Shown {
         if req.extensions().get::<crate::api::AsYou>().is_some() {
             return Shown::Token;
@@ -358,11 +299,8 @@ impl Sessions {
         (self.nonces.spend(name, at, spent, now)).map_err(Unproven::Spent)
     }
 
-    /// Where `answer`, to a request asked by `method` with `proof` at the
-    /// origin first named `name`, redirects to this origin, its onward request
-    /// is kept for that proof ([`Onwards`]): by the method a browser follows
-    /// it with, GET after a 303, or after a 301 or 302 to a POST, else the
-    /// same. Any other answer, or a redirect elsewhere, keeps none.
+    /// Keeps `proof`'s onward request when `answer` redirects to this origin, by the method a browser follows with: GET
+    /// after 303, or 301/302 to a POST.
     pub(crate) fn onward(&self, name: &str, proof: &str, method: &Method, answer: &Response) {
         let status = answer.status().as_u16();
         if !matches!(status, 301 | 302 | 303 | 307 | 308) {
@@ -471,10 +409,8 @@ impl Sessions {
         valid
     }
 
-    /// An open's code redeemed by its origin's own page, once, and only from
-    /// a browser this account runs, `ours` ([`Sessions::ours`]): read before
-    /// the code is spent, so another account's program that reads the code
-    /// redeems nothing.
+    /// Redeems an open's code once, only from a browser this account runs (`ours`), checked before it is spent, so
+    /// another account's program gets nothing.
     pub(crate) fn redeem(&self, name: &str, req: &Request, ours: bool) -> Response {
         if req.method() == Method::GET {
             tracing::debug!(target: "session", name, "session: an open's address read, which enrolls nothing until its page posts it");
@@ -512,9 +448,8 @@ impl Sessions {
         }
     }
 
-    /// Whose socket a request `from` an address came from: its connection
-    /// to this port, from that address ([`peer`]), on 127.0.0.1 or ::1, as
-    /// a browser's or a program's on loopback is.
+    /// Whose socket a request `from` an address came on: its loopback connection to this port ([`peer`]), as a
+    /// browser's or a program's is.
     pub(crate) async fn whose(&self, from: Option<SocketAddr>, net: &dyn Net) -> Owner {
         let Some(peer) = from else {
             return Owner::Unjudged("no connection to read");

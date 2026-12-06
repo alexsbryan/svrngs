@@ -1,17 +1,5 @@
-//! A page's own half, natively (webrtc-node; RELAY_COMMONS design 4): the
-//! row's check — a native peer over the wire carries a stream, then falls
-//! back to the relay once its channel closes, how soon a reading against
-//! the row's 4 s (common/timing.rs). The plants: no
-//! custom address, where it stays relayed; the relay stopped, where it
-//! stalls.
-//!
-//! The peer is the spike's `page/src/lib.rs`@0753e2d in Rust: two
-//! endpoints as a page has (the signalling one, relay only, and a fresh
-//! data one whose wire carries the bytes), a str0m offerer whose channel
-//! the wire's datagrams cross, and the two dials of the spike's Q1 — the
-//! data endpoint dials WebRTC alone, then again with the relay beside it,
-//! since iroh takes a custom path only on a connection whose first path is
-//! not the relay.
+//! A page's own half, natively (webrtc-node; RELAY_COMMONS design 4): a native peer's wire carries a stream, then falls
+//! back to the relay.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -43,11 +31,8 @@ mod unjudged;
 /// row's check (RELAY_COMMONS design 4): a reading's line, never a claim.
 const FALLS_BACK_WITHIN: Duration = Duration::from_secs(4);
 
-/// The node homed at `url`, with group `house` founded here, and that
-/// group's id. Direct connections are on for the network this host is on,
-/// as the home page turns them: an offer is answered only on a network the
-/// lender enabled (webrtc-network), and this test's lender is this host;
-/// `None`, could-not-judge, on a host whose network cannot be read.
+/// The node homed at `url`, group `house` founded, its id; direct connections on for this network (webrtc-network);
+/// `None` if it can't be read.
 async fn node_at(url: &str) -> Option<(tempfile::TempDir, Node, String)> {
     let network = unjudged::network()?;
     let dir = tempfile::tempdir().unwrap();
@@ -103,9 +88,8 @@ async fn bind(secret: SecretKey, url: &str, wire: Option<Arc<wire::Wire>>) -> ir
     builder.bind().await.unwrap()
 }
 
-/// The offer POSTed on the WebRTC protocol to the node at `url`, its
-/// answer's JSON body read: what the phone's endpoint does, with the pass
-/// `pass` it presents (none, where the plant asks without one).
+/// The offer POSTed on the WebRTC protocol to the node at `url` with pass `pass` (none, for the plant), its answer's
+/// JSON body read.
 async fn posted(
     signal: &iroh::Endpoint,
     node: iroh::EndpointId,
@@ -178,10 +162,8 @@ async fn selected(conn: &iroh::endpoint::Connection, kind: &str) -> Duration {
     panic!("the selected path is not {kind} inside the hang guard: {now:?}");
 }
 
-/// The offerer's loop, the node's `run` mirrored: the channel's datagrams
-/// to the wire as the node's, and the wire's for the node written to the
-/// channel while it takes them. `close` closes the channel, as a phone
-/// leaving the Wi-Fi loses it.
+/// The offerer's loop, mirroring the node's `run`: channel datagrams to the wire and back. `close` closes the channel,
+/// as a phone leaving Wi-Fi.
 fn pump(
     mut rtc: Rtc,
     socket: UdpSocket,
@@ -262,16 +244,8 @@ fn pump(
     }
 }
 
-/// **A page's own wire carries a stream, and iroh falls back to the relay
-/// once the channel closes** (webrtc-node; RELAY_COMMONS design 4), how
-/// soon a `TIMING` reading against [`FALLS_BACK_WITHIN`], each wait inside
-/// the hang guard: the node homed at a real relay, the page's key and the worker's let
-/// into its group, the offerer's channel open, the fresh data endpoint's
-/// dials as the spike's Q1, a member's ask over the connection — on
-/// `webrtc*` — then the channel closed, and the ask again, on `relay*`.
-/// Planted, watched red: the dial with no custom address, where the
-/// connection stays relayed; and the relay stopped before the close, where
-/// the fallback never comes.
+/// **A page's own wire carries a stream, and iroh falls back to the relay once the channel closes** (webrtc-node); how
+/// soon is a `TIMING` reading.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_seconds() {
     let mut config = ServerConfig::default();
@@ -361,9 +335,8 @@ async fn a_native_peer_carries_a_stream_over_the_wire_and_falls_back_in_four_sec
     // The offerer's channel, offered; the node's answer taken; the loop on
     // a thread of its own, as a page's is.
     let node_key = *node.endpoint().id().as_bytes();
-    // At the address the node answers from, as a page on the room's network
-    // is: Windows sends nothing from loopback to it (os error 10051, run
-    // 46498345419), where Linux delivers it.
+    // Bound to the node's answering address, as a page on the room's network is: Windows sends nothing from loopback to
+    // it (os error 10051).
     let at = svrngs_node::network::here()
         .address
         .unwrap_or(std::net::Ipv4Addr::LOCALHOST);

@@ -20,11 +20,8 @@ fn to_hex_is_64_lowercase_hex() {
 
 #[test]
 fn matches_the_encoding_corpus_engine_already_writes() {
-    // corpus-engine/src/engine/mod.rs:2732 is
-    //   `blake3::hash(s.as_bytes()).to_hex().to_string()`
-    // Pinning it here means adopting ContentHash on an existing
-    // `content_hash: String` column is a type change, not a data
-    // migration. If this test ever fails, stored rows have been orphaned.
+    // Pinned to corpus-engine's `blake3` hex (engine/mod.rs:2732), so adopting ContentHash is a type change; if this
+    // fails, stored rows are orphaned.
     let expected = blake3::hash(b"hello").to_hex().to_string();
     assert_eq!(ContentHash::of(b"hello").to_hex(), expected);
 }
@@ -46,12 +43,8 @@ fn a_truncated_hash_is_refused_not_zero_extended() {
 
 #[test]
 fn a_sha256_hex_string_is_not_silently_adopted_as_blake3() {
-    // Same width, different value space. from_hex CANNOT detect this —
-    // which is exactly why `of()` is the only way to mint one from
-    // content, and why the doc forbids converting a SHA-256 digest.
-    // What this test pins is the weaker, checkable claim: BLAKE3 and
-    // SHA-256 of the same input do not collide, so a mixed store is
-    // detectable as garbage rather than as agreement.
+    // Same width, other value space; from_hex can't tell. Pinned: BLAKE3 and SHA-256 of one input differ, so a mixed
+    // store reads as garbage, not agreement.
     let blake = ContentHash::of(b"hello").to_hex();
     let sha256_of_hello = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
     assert_ne!(blake, sha256_of_hello);

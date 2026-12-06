@@ -1,41 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Who the door lets in to a lend, and each one's share of its upload
-//! (DESIGN §3, "Many people, one library"; PLAN §4, U3's inventory, its
-//! `fair_share_cap` row): a decision over what the door observed, pure and
-//! synchronous, the time an argument. The door's task owns one [`Counts`]
-//! and reads the clock ([`super::Using`]); nothing here does I/O.
-//!
-//! The shape is upstream's `fair_share_cap` and `try_grant`
-//! (`serving-policy-core/src/fair_sched.rs:163`, `:448` at `e1a43bcd2`): a
-//! budget divided evenly among the active, and a newcomer granted or shed.
-//! Here the budget is the lender's declared upload and the active are
-//! people, not slots or requests: a person with three requests in flight is
-//! one person, so seeking costs nobody else a share. A lend whose lender
-//! names no limit lets in everyone. Nothing queues — a
-//! person past the limit is refused with how many are using it, and an app
-//! turns that into a choice (DESIGN §3, "Too many at once").
-//!
-//! **Who is counted** on a lend: each person with a request through the door
-//! to it in flight, or one that ended within [`WINDOW`] — a player between
-//! requests is still watching. A person already counted is never refused.
-//! Nor is the lend's lender: the door asks again for them of the lend with
-//! no limit ([`super::mine::ask`]), so they are counted here as anyone is
-//! and others share what is left.
-//!
-//! **A key's computers** (svrn-docs rings/current/LENDING_CLUB_BORROW.md,
-//! "What is reused, and what is new" 6; B4): a key a lend lists is counted
-//! apart, by the computers that hold a pass it signed, each counted while an
-//! answer of theirs is open and no longer: one computer's several requests
-//! are one, and the next may have the turn the moment the last answer
-//! closes. The limit is the key's entry's own ([`Key::at_once`]), none
-//! unless its lender set one.
-//!
-//! **Who is not**: a viewer whose path ends at a private, link-local or
-//! unique-local address is taken to be in the lender's home, where the
-//! lender's upload is not spent (DESIGN §3, "The local network is guessed").
-//! iroh says nothing of homes; [`crate::network::guess`] is a guess, and the door traces it
-//! as one. A viewer guessed home is let in, uncounted, and told no share:
-//! their path is not the upload.
+//! Who the door lets in to a lend and each person's share of its upload: pure and synchronous, time an argument (DESIGN
+//! §3; upstream `fair_share_cap`).
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
@@ -45,17 +10,15 @@ use crate::lend::{Key, Lend, LendName};
 use crate::network::Whereabouts;
 use svrngs_core::pass::Label;
 
-/// How long a person whose last request ended is still counted on a lend:
-/// a player fetches the next part of a stream every few seconds, and
-/// between two fetches its person is still watching.
+/// How long a person whose last request ended still counts on a lend: a player fetches the next part of a stream every
+/// few seconds.
 pub const WINDOW: Duration = Duration::from_secs(30);
 
 /// The door's answer to a person asking for a lend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
-    /// Let in and counted: `people` are counted with them, and each is told
-    /// `share` bits a second of the declared upload — `None` when the lend
-    /// declares none.
+    /// Let in and counted: `people` counted with them, each told `share` bits a second of the declared upload, `None`
+    /// when the lend declares none.
     In {
         people: NonZeroU32,
         share: Option<u64>,
@@ -98,10 +61,8 @@ pub type Used = (u32, usize, Option<u64>);
 pub struct Counts(BTreeMap<Of, BTreeMap<String, Viewer>>);
 
 impl Counts {
-    /// `actor`, at `whereabouts`, asks for `lend` at `now`, a person, or
-    /// the computer holding a pass the key `by` signed. Let in, a request
-    /// of theirs begins and they are counted until [`Self::end`] ends it
-    /// and, for a person, [`WINDOW`] passes; refused, nothing changes.
+    /// `actor` at `whereabouts` asks for `lend` at `now`: let in, counted until [`Self::end`] and, for a person,
+    /// [`WINDOW`]; refused, nothing changes.
     pub fn ask(
         &mut self,
         (lend, by): (&Lend, Option<&Key>),
@@ -136,10 +97,8 @@ impl Counts {
         let people = viewers.values().filter(|v| counted(v)).count();
         let people = NonZeroU32::new(u32::try_from(people).unwrap_or(u32::MAX))
             .expect("this person is counted");
-        // The upload divided evenly among them, as `fair_share_cap` divides a
-        // budget among the active — floored, with no floor of its own: a share
-        // is what each may use, and an upload too small to divide is the
-        // lender's to raise.
+        // The upload divided evenly, as `fair_share_cap` divides a budget, floored with no minimum: an upload too small
+        // to divide is the lender's to raise.
         Verdict::In {
             people,
             share: lend.terms.upload.map(|u| u.bps() / u64::from(people.get())),
@@ -155,12 +114,8 @@ impl Counts {
         }
     }
 
-    /// Who one count counts at `now`: a lend's people, as the door counts
-    /// them, or every computer a key it lists has let in since this door
-    /// started (svrn-docs rings/current/LENDING_CLUB_BORROW.md, "What the
-    /// librarian does" 2); then the answers they have open, and how many
-    /// seconds before `now` the last began or ended, if one did. Each is a
-    /// count here, never named to its lender.
+    /// Who one count counts at `now`, their open answers, and seconds since the last began or ended
+    /// (LENDING_CLUB_BORROW.md); counts, never names.
     pub fn used(&self, of: &Of, now: Instant) -> Used {
         let kept = |v: &&Viewer| of.1.is_some() || v.counted(now, WINDOW);
         let viewers = self.0.get(of).map(BTreeMap::values);
@@ -172,28 +127,12 @@ impl Counts {
     }
 }
 
-/// How many times an app may read one lend as one person at once, and,
-/// since one more refills every `60 / READS_A_MINUTE` seconds, in a
-/// minute: this number's one home (svrn-docs
-/// `rings/current/EXTENSION_POINT.md` §7, G2). Movie Night reads each
-/// library once a search (`apps/movie-night/index.js` `search`), and the
-/// fastest searching on record is a driven run's, one every 15 s
-/// (`demo/runs/mn/2026-10-08/README.md`, bar 1): 4 reads a minute. Ten
-/// times that is 40. But a page showing a grid of pictures from a lend
-/// reads each at once, and a read loop does no lasting harm (EXTENSION_POINT
-/// §1): what this stops is a loop's 400 a second (24,824 in 60 s by hand,
-/// `a_folder_app_reading_for_sixty_seconds`), so it is set well clear of
-/// any page, 600 at once and ten a second, as the operator asked of the
-/// write limit: a thin number is no footgun. No person's session of a
-/// reading app is recorded; raising it is this line, and nothing kept
-/// depends on it.
+/// Reads an app may make of one lend as one person at once and per minute; set well clear of any page, to stop read
+/// loops (EXTENSION_POINT §7, G2).
 pub const READS_A_MINUTE: u32 = 600;
 
-/// Each app's reads of each lend, by the person it reads as: when its next
-/// read would be due were it reading at [`READS_A_MINUTE`] since it began,
-/// a refill as `crate::folder::carried::wait_after` is (GCRA). Reads leave
-/// no entry, so this is kept in memory alone, by the door's task: a restart
-/// forgets it, and each app may read a whole burst again.
+/// Each app's next due read per lend and person, a GCRA refill at [`READS_A_MINUTE`]; in memory alone, so a restart
+/// grants each app a fresh burst.
 #[derive(Debug, Default)]
 pub struct Reads(BTreeMap<(LendName, String, Label), Instant>);
 

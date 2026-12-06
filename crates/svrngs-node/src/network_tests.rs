@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What this computer reads of its network, over planted text: each
-//! platform's way of keeping its router's hardware address. The address
-//! picker's lists are judged beside the room (`room_tests.rs`), where the
-//! trust floor holds them as a gate; a caller's address, beside the door's
-//! count (`door/limit/tests.rs`).
+//! What this computer reads of its network, over planted text: each platform's way of keeping its router's hardware
+//! address.
 
 use std::net::Ipv4Addr;
 
 use super::{hardware_in, lan, service_on, Face, HardwareAddress, Unread};
 
-/// **The router's hardware address, as each platform keeps it** (`look`):
-/// configd's state for the primary service on macOS, as `scutil` prints
-/// it, and Linux's `/proc/net/arp`, its octets read to one spelling; the
-/// router absent, or its address incomplete (all zeros), none. Planted,
-/// watched failing: the octets kept as printed, `a` apart from `0a`.
+/// The router's hardware address as each platform keeps it (macOS `scutil`, Linux `/proc/net/arp`), octets read to one
+/// spelling; absent or zeros, none.
 #[test]
 fn the_routers_hardware_address_is_read_as_each_platform_keeps_it() {
     let router: Ipv4Addr = "192.168.1.1".parse().unwrap();
@@ -31,9 +25,8 @@ fn the_routers_hardware_address_is_read_as_each_platform_keeps_it() {
     assert_eq!(hardware_in("<dictionary> {\n}\n", router), None);
 }
 
-/// **A hardware address is six bytes, said padded** (`HardwareAddress`):
-/// one digit or two per octet read alike, said back as two, and kept as
-/// that text in room.json; anything else, and all zeros, is none.
+/// A hardware address is six bytes: one or two digits per octet read alike, said back padded and kept so in room.json;
+/// anything else, and zeros, is none.
 #[test]
 fn a_hardware_address_is_six_bytes_said_padded() {
     let mac = HardwareAddress::parse("e4:f4:c6:a:5e:a1").unwrap();
@@ -79,9 +72,8 @@ fn on(name: &str, router: &str, ip: &str) -> Face {
     face
 }
 
-/// A tunnel: point-to-point, with no hardware address, and a router of its
-/// own when `router` names one (OpenVPN's tun can have one; WireGuard's
-/// has none).
+/// A tunnel: point-to-point, with no hardware address, and a router of its own when `router` names one (OpenVPN's tun
+/// can; WireGuard's has none).
 fn tunnel(name: &str, router: Option<&str>, ip: &str) -> Face {
     let mut face = on(name, router.unwrap_or("0.0.0.0"), ip);
     face.flags = UP | POINT_TO_POINT;
@@ -98,17 +90,8 @@ fn routerless(mut face: Face) -> Face {
     face
 }
 
-/// **The network is the one the devices beside this computer are on,
-/// whatever VPN carries its traffic** (`lan`): with no VPN, the outward
-/// route's interface; with any VPN's tunnel carrying the traffic
-/// (WireGuard's, with no router, as Mullvad's `wg0-mullvad` on the Fedora
-/// box, 2026-11-14; OpenVPN's tun, with one; macOS's utun), the one
-/// interface beside it on a network, and the tunnel said; Tailscale with
-/// no exit node, beside, changes nothing. None on a network is no router;
-/// WiFi and a cable both on behind a VPN is not told, never guessed; an
-/// interface down, loopback, or with no router is never chosen. Planted,
-/// watched failing: before `lan`, the outward route's interface alone,
-/// `wg0-mullvad`, read as no router.
+/// The network is the one beside this computer whatever VPN carries its traffic (`lan`); several candidates behind a
+/// VPN are not told, never guessed.
 #[test]
 fn the_network_is_the_one_beside_this_computer_whatever_vpn_carries_its_traffic() {
     let wifi = on("wlp192s0", "192.168.1.1", "192.168.1.12");
@@ -198,13 +181,8 @@ fn the_network_is_the_one_beside_this_computer_whatever_vpn_carries_its_traffic(
     );
 }
 
-/// **On macOS, the router is read from the service on the interface
-/// chosen** (`service_on`): the primary service's state when it is on that
-/// interface, as with no VPN; else, a VPN's service primary, the one whose
-/// state names the interface, as `scutil`'s `list` names each; none found,
-/// none. Planted, watched failing: the primary's alone, a VPN's, with no
-/// router's hardware address in it. Unread on a Mac yet: the shapes are
-/// `scutil`'s, as `show` prints a service's state.
+/// On macOS the router is read from the service on the chosen interface (`service_on`), not the primary alone;
+/// unverified on a Mac yet.
 #[test]
 fn on_macos_the_router_is_read_from_the_service_on_the_interface_chosen() {
     let state = |iface: &str, extra: &str| {

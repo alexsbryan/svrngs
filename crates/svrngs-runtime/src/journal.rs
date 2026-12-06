@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail/src/journal.rs@e1a43bcd2
-//! [`RingJournal`] — the single-writer append log behind a ring namespace.
-//!
-//! Its own file because it and `RingRail` together put `lib.rs` into the
-//! 800-1200 approach band (ARCH §3.1). Re-exported at
-//! `commonwealth_rail::RingJournal`, so no caller moves.
+//! [`RingJournal`], the single-writer append log behind a ring namespace; split from `lib.rs` for size (ARCH §3.1),
+//! re-exported at the old path.
 
 use super::*;
 // The rail stamps its own lines: it may not link `commonwealth-core` for a
 // clock (Cargo.toml, and the [[forbid]] in quality/ARCH_LAYERS.toml).
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// One namespace's append-only journal, plus its roster.
-///
-/// The `Mutex` is the single-writer rule the journal format needs: `O_APPEND`
-/// makes one `write(2)` atomic, and this makes sure there is one. It is also
-/// what makes the next sequence number safe to compute — fold the log, take
-/// the highest, add one — with no window for two appends to pick the same one.
+/// One namespace's append-only journal and roster. The `Mutex` is the single-writer rule: one `write(2)` per append,
+/// and no two appends share a seq.
 pub(crate) struct RingJournal {
     namespace: String,
     dir: PathBuf,
@@ -33,67 +26,8 @@ struct Writer {
     held: Held,
 }
 
-/// The facts [`RingJournal::append_all`] and [`RingJournal::ingest_all`]
-/// read off the log: each actor's newest seq, with the lines held at it, and
-/// the ids already held; and the digest's fold ([`DigestFold`]), which
-/// [`RingJournal::digest`] and [`RingJournal::ops_missing_from_within`] answer
-/// from.
-///
-/// svrngs (U2): each id is the one the act's content derives ([`derive_id`]),
-/// never the `id` field its line carries. A held set keyed by the line's field
-/// skipped a peer's act as already held when another line merely claimed its
-/// id, so the act never landed (DESIGN §6). And an id is held once a line of
-/// it verifies: the signature is not part of the id, so a forged copy held
-/// first made every later genuine one "held" and dropped it, its copy apart
-/// from its peers' (#189). A line that does not verify is kept by its id and
-/// signature (`forged`), so the same bytes are not appended twice. The lines
-/// at an actor's newest seq are kept, id and signature, because the door's
-/// next act names one of them as its previous act; only a line whose
-/// signature verifies counts toward it, so a forged line moves no member's
-/// next seq (U7, #16).
-///
-/// Folded from the file and caught up from its tail before each write
-/// ([`Oplog::read_since`]), so a write costs the lines appended since the last
-/// one rather than the whole log: re-reading it per write made the kv drain
-/// cost rows x log lines a tick, and a door write grow with the journal
-/// (pc-rails-journal-linear). The file stays the source of truth: lines
-/// another process appended are in the tail, and a file renamed over the path
-/// (a restore from a backup) restarts the fold from the top.
-///
-/// The digest is caught up the same way, for the same reason: rebuilt from
-/// the whole log, every signature checked again, it cost an idle round at 25
-/// members and 10,000 acts most of its 73 s of processor (svrn-docs
-/// `rings/current/THE_CEILING.md`, fix 1). An act's signature is checked
-/// here as the tail brings it in, under [`Ed25519Verifier`], the scheme
-/// every caller of the digest judged by.
-///
-/// And each signature that verified is kept, so it is checked once, as its
-/// line enters, and not again by the offer ([`Checked`]): the offer read
-/// whole checked every signature it held again, every exchange with a peer
-/// not in step (THE_CEILING.md fix 2). A verdict is a function of the actor,
-/// the id and the signature alone, so one kept cannot go stale whatever
-/// happens to the file; what restarts the fold restarts this with it all
-/// the same, and a file replaced from outside has its lines checked again.
-///
-/// And the register ([`RingRail::standing`]) is kept: the group's fold of
-/// every line held, made once per journal change and read until the next
-/// (P8), the register last read from it, with the seed both were folded
-/// from, and every `Remove` held, which the register shows and a leaver's
-/// round tells. A line entering voids the fold and the register; a seed
-/// unlike the one they were folded from folds them again.
-///
-/// And every line it read is kept, parsed, with the lines it could not use
-/// ([`Lines`]): the fold, the commit and the admission decide over them,
-/// not over the file read and parsed whole again, which was about half of
-/// each refold (svrn-docs `rings/current/INCREMENTAL_FOLD.md` Stage 1) and
-/// all of each admission (group-scale/RECHECK_TIER1.md §4). The same lines,
-/// judged and numbered by the same rules ([`Oplog::read_since`]), so the
-/// same fold; what restarts the fold empties it with the rest.
-///
-/// What is folded from those lines and kept until the next line enters is
-/// one value, [`Derived`], replaced whole by the one statement that sees a
-/// line enter ([`Held::catch_up`]): a cache added to it is cleared by
-/// construction, never by remembering a second statement.
+/// The log's write index, caught up from its tail (ids by content #189, verified signatures, newest seqs, folds), so a
+/// write costs only new lines.
 #[derive(Default)]
 struct Held {
     cursor: crate::oplog::Cursor,
@@ -114,13 +48,11 @@ struct Held {
 struct Derived {
     /// The register last read, and the seed it was read under.
     standing: Option<(Roster, crate::register::Register)>,
-    /// The group's fold of every line held, and the seed it was folded
-    /// under: what the next commit decides over, and what the register
-    /// reads, until a line enters (P8: one fold per change).
+    /// The group's fold of every line held, with its seed: what the next commit decides over and the register reads,
+    /// until a line enters (P8).
     kept: Option<(Roster, svrngs_core::Admission)>,
-    /// The last offer read from the whole log, with the digest and the
-    /// budget it answered: every peer in step presents one digest, so one
-    /// slot answers them all (svrn-docs group-scale/RECHECK_TIER1.md §2).
+    /// The last whole-log offer with the digest and budget it answered: every in-step peer presents one digest, so one
+    /// slot serves all (RECHECK_TIER1 §2).
     offer: Option<(Digest, Bounded, Offer)>,
 }
 
@@ -140,10 +72,8 @@ impl Derived {
 /// An offer: the acts a peer lacks, and whether more remain past the budget.
 type Offer = (Vec<Op<SignedOp>>, bool);
 
-/// Every line held: the acts, parsed, and the lines this build could not
-/// use, numbered as the file numbers them, with a last line not ended. The
-/// one value a fold here is made from ([`Lines::fold`]), and the commit is
-/// handed its gaps with its acts, so no fold reads the acts without them.
+/// Every line held: acts parsed and unusable lines, numbered as the file numbers them; the commit gets the gaps with
+/// the acts, so no fold omits them.
 #[derive(Default)]
 struct Lines {
     acts: ActSet,
@@ -163,10 +93,8 @@ impl Lines {
     }
 }
 
-/// A budget that is a number of bytes: an offer with no budget
-/// ([`svrngs_core::NO_BUDGET`]) has none, so it is never kept, and a
-/// computer that does not stand, which is asked unbudgeted
-/// (`ring_routes.rs` `told_cut`), cannot park a whole journal here.
+/// A byte budget: an unbudgeted offer ([`svrngs_core::NO_BUDGET`]) is never kept, so a non-standing computer cannot
+/// park a whole journal here.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Bounded(usize);
 
@@ -176,15 +104,12 @@ impl Bounded {
     }
 }
 
-/// Each line whose signature [`Ed25519Verifier`] passed as the tail brought
-/// it in: its actor, the id its content derives and its signature, the three
-/// the verifier judged.
+/// Each line whose signature [`Ed25519Verifier`] passed on entry: its actor, its content-derived id and its signature,
+/// the three judged.
 type Passed = std::collections::HashSet<(String, OpId, String)>;
 
-/// [`Ed25519Verifier`], answered from the signatures [`Held`] checked as each
-/// line entered. A line this handle did not see enter is checked now, so it
-/// answers as [`Ed25519Verifier`] does for every line, and trusts nothing it
-/// did not check.
+/// [`Ed25519Verifier`] answered from the signatures [`Held`] checked on entry; a line not seen entering is checked now,
+/// so nothing unchecked is trusted.
 struct Checked<'a>(&'a Passed);
 
 impl RingVerifier for Checked<'_> {
@@ -225,10 +150,8 @@ impl Held {
             let id = derive_id(op, namespace);
             let line = (id.clone(), op.kind.sig.clone());
             let verified = Ed25519Verifier.verify(&op.actor, &id, &op.kind.sig);
-            // Only a line its claimed actor signed moves that actor's newest
-            // seq (U7; ralph/REVIEW_FINDINGS.md #16): a forged line above a
-            // member's newest act left the door signing past it, holes that
-            // never fill.
+            // Only a line its claimed actor signed moves that actor's newest seq (U7; #16): a forged line left the door
+            // signing past it, holes never filled.
             match self.newest.get_mut(&op.actor) {
                 _ if !verified => {}
                 Some(n) if n.seq > op.kind.seq => {}
@@ -275,9 +198,8 @@ impl Held {
         Ok(tail.restarted)
     }
 
-    /// [`Self::catch_up`] past a write that already landed. A failure here
-    /// must not report the write as failed, so it voids the fold instead: the
-    /// next write re-reads the whole log, the cost before this index.
+    /// [`Self::catch_up`] past a write that already landed: a failure must not report the write failed, so it voids the
+    /// fold; the next write rereads all.
     fn after_write(&mut self, oplog: &Oplog<SignedOp>, namespace: &str) {
         if let Err(e) = self.catch_up(oplog, namespace) {
             tracing::warn!(
@@ -314,17 +236,15 @@ impl RingJournal {
         &self.dir
     }
 
-    /// This namespace's roster file. One spelling of `roster.json`, so the
-    /// reader, the writer and the error message that names it cannot drift
-    /// onto three files (ARCH §10.6).
+    /// This namespace's roster file, spelled once so reader, writer and error message cannot drift onto different files
+    /// (ARCH §10.6).
     pub fn roster_path(&self) -> PathBuf {
         self.dir.join("roster.json")
     }
 
     fn log(&self) -> std::sync::MutexGuard<'_, Writer> {
-        // A panic in another appender must not take the journal offline. The
-        // log is on disk; the one in-memory state, the write index, may have
-        // been left half-folded, so it starts again from the file.
+        // A panic in another appender must not take the journal offline: the log is on disk, and the possibly
+        // half-folded write index restarts from the file.
         self.log.lock().unwrap_or_else(|e| {
             let mut writer = e.into_inner();
             writer.held = Held::default();
@@ -341,11 +261,8 @@ impl RingJournal {
         Ok((guard, restarted))
     }
 
-    /// The acts in the order every node applies them under `seed`, and what
-    /// could not be accounted for, gaps and their line numbers included:
-    /// the kept fold of every line held ([`Lines`]), caught up first, so it
-    /// is never older than the file, else one made now and kept. Signatures
-    /// are judged by [`Checked`], as [`Ed25519Verifier`] judges them.
+    /// The acts in apply order under `seed`, with gaps and their line numbers, from the kept fold caught up first
+    /// (never older than the file).
     pub fn admission(&self, seed: &Roster) -> Result<Admission, RailError> {
         let (mut guard, _) = self.caught_up()?;
         let held = &mut guard.held;
@@ -357,37 +274,24 @@ impl RingJournal {
         Ok(fold.clone())
     }
 
-    /// What this node can honestly claim to need nothing below, per actor —
-    /// the ~600-byte payload a peer needs in order to work out what to send
-    /// back. See [`DigestFold`] for why the mark is contiguous and why an op that
-    /// does not verify under its claimed actor counts for nothing.
-    ///
-    /// Caught up from the log's tail ([`Held`]); its line is the one the
-    /// scale instrument counts as the digest, kept or, when the fold began
-    /// again from the top, rebuilt (`crates/svrngs-node/tests/scale.rs`).
+    /// What this node can honestly claim to need nothing below, per actor (~600 bytes); see [`DigestFold`]. Its trace
+    /// line is what scale.rs counts.
     pub fn digest(&self) -> Result<Digest, RailError> {
         let (mut log, restarted) = self.caught_up()?;
         tracing::debug!(namespace = %self.namespace, restarted, "ring rail: digest caught up with the log");
         Ok(log.held.digest.digest())
     }
 
-    /// The hash of the verified lines this node holds ([`DigestFold::same`]),
-    /// from the same caught-up fold as [`Self::digest`], under one lock and
-    /// one reading of the log, and traced as the digest's catch-up is. No
-    /// copy of it is kept here: each actor's view and leaf are one entry of
-    /// that fold, refolded together when a line of the actor's lands, and
-    /// dropped with the rest of [`Held`] when the log restarts.
+    /// The hash of the verified lines held ([`DigestFold::same`]), from the same caught-up fold as [`Self::digest`],
+    /// under one lock; no copy is kept here.
     pub fn same(&self) -> Result<Same, RailError> {
         let (mut log, restarted) = self.caught_up()?;
         tracing::debug!(namespace = %self.namespace, restarted, "ring rail: digest caught up with the log");
         Ok(log.held.digest.same())
     }
 
-    /// The group's register from `seed` ([`crate::register::register_of`]):
-    /// who stands and who was cut, read from the kept fold of every line
-    /// held, else one made now and kept, judged by [`Checked`]; and true
-    /// when it was answered from the register kept since the last call,
-    /// false when read now.
+    /// The group's register from `seed` ([`crate::register::register_of`]), from the kept fold; true when answered from
+    /// the register kept since last call.
     pub(crate) fn folded(&self, seed: &Roster) -> Result<(crate::register::Register, bool), RailError> {
         let (mut guard, _) = self.caught_up()?;
         let held = &mut guard.held;
@@ -409,26 +313,8 @@ impl RingJournal {
         Ok(theirs.cloned().collect())
     }
 
-    /// Every op this node holds that `theirs` says the peer is missing,
-    /// stopped at `budget_bytes` of serialised ops; author-blind, so a node
-    /// republishes what it HOLDS, and a housemate who leaves the ring does
-    /// not take their half of the journal with them. Returns `(ops, more)` — see
-    /// [`ops_missing_from_within`] for why the truncation is in the return
-    /// type and why repeating this terminates.
-    ///
-    /// This is what every caller that sends ops over the wire uses. The
-    /// budget itself is NOT decided here: it is derived from the receiver's
-    /// body limit by the crate that owns that limit
-    /// (`sovereign_daemon::routes_internal::RING_SYNC_OPS_BUDGET_BYTES`), so
-    /// the rail stays a crate a ring app can lift without an HTTP server.
-    ///
-    /// A peer whose digest is ours is answered from the kept fold, unread,
-    /// when [`DigestFold::missing_nothing`] says the slow path would send it
-    /// nothing; a peer presenting the digest and budget the last whole read
-    /// answered, from that answer ([`Derived::offer`]), as no line has
-    /// entered since; every other peer from the whole log, every signature
-    /// judged by [`Checked`]: the ones passed as their lines entered are not
-    /// checked again.
+    /// Every op held that `theirs` lacks, up to `budget_bytes`, author-blind; returns `(ops, more)` (see
+    /// [`ops_missing_from_within`]). Budget: the caller's.
     pub fn ops_missing_from_within(
         &self,
         theirs: &Digest,
@@ -458,13 +344,8 @@ impl RingJournal {
         Ok(answer)
     }
 
-    /// Append a batch of peer ops, skipping the ones already held. Returns
-    /// how many were new.
-    ///
-    /// One append for the whole batch, and the held ids from the write index
-    /// ([`Held`]) rather than a read of the whole log: a boot republish hands
-    /// over the entire journal, and re-reading it per op or per batch would
-    /// make catching up grow with a file that only ever grows.
+    /// Appends a batch of peer ops not already held; returns how many were new. One append, held ids from the write
+    /// index, so catch-up never rereads the log.
     pub fn ingest_all(&self, ops: &[Op<SignedOp>]) -> Result<usize, RailError> {
         if ops.is_empty() {
             return Ok(0);
@@ -474,11 +355,8 @@ impl RingJournal {
         let mut batch = std::collections::BTreeSet::new();
         let mut fresh: Vec<Op<SignedOp>> = Vec::new();
         for op in ops {
-            // Also dedupes WITHIN the batch: a peer that sends the same op
-            // twice in one body must not get two lines out of it. By the id
-            // its content derives, never the line's own (svrngs, U2), held
-            // once a line of it verified; else by id and signature, so a
-            // forged copy never stands in for the act (#189).
+            // Dedupes within the batch too, by the content-derived id (U2), held once a line verified; else by id and
+            // signature, so forgeries never stand in (#189).
             let line = (derive_id(op, &self.namespace), op.kind.sig.clone());
             if !log.held.ids.contains(&line.0) && !log.held.forged.contains(&line) && batch.insert(line) {
                 fresh.push(op.clone());
@@ -507,10 +385,8 @@ impl RingJournal {
         Ok(self.seed()?.unwrap_or_default())
     }
 
-    /// The roster file as the register reads it, the group's seed: `None`
-    /// when there is no file, so the register can say "no seed" rather than
-    /// read an empty roster as its answer (ARCH 6). [`Self::roster_file`] is
-    /// this with an absent file read as empty.
+    /// The roster file as the group's seed: `None` when there is no file, so the register says no seed rather than an
+    /// empty roster (ARCH 6).
     pub fn seed(&self) -> Result<Option<Roster>, RailError> {
         let path = self.roster_path();
         let bad = |e: &dyn std::fmt::Display| RailError::Io(format!("{}: {e}", path.display()));

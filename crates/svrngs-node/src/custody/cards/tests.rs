@@ -15,11 +15,8 @@ fn shelf(entries: &[(&str, &str, &str)]) -> Vec<u8> {
     serde_json::to_vec(&all).unwrap()
 }
 
-/// An author's card goes on the shelf in place of its kind's entry, the
-/// shelf's others kept, its entry the node's own; a compose file that is no
-/// card, or a folder name that can't name an app, is refused in words that
-/// say why, and so is a shelf that isn't one. Planted, watched failing:
-/// without `retain`, the kind's old entry stayed beside the new.
+/// An author's card replaces its kind's shelf entry, others kept; bad cards, names and shelves refused in words. Plant:
+/// without `retain`, the old stayed.
 #[test]
 fn an_author_s_card_takes_its_kind_s_place_on_the_shelf() {
     let had = shelf(&[("minecraft", "0", "old"), ("factorio", "1", "kept")]);
@@ -87,11 +84,8 @@ fn an_entry_whose_text_is_not_its_version_is_refused() {
     assert!(matches!(got, Err(Missing::Unread(why)) if why.contains("not the claimed")));
 }
 
-/// Give's own cards as the shelf brings them (apps/give/page/cards.json,
-/// crates/svrngs-node/src/shelf.txt): each entry as [`entry`] makes it from
-/// its card's compose file under apps/give/cards/, every card there and
-/// only those, so the page a group is brought and the card a computer
-/// keeps an app by never part.
+/// Give's shelf (apps/give/page/cards.json) is exactly [`entry`] of each compose file under apps/give/cards/, so page
+/// and kept card never part.
 #[test]
 fn the_shelf_brings_gives_own_cards_as_their_files_are() {
     let give = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/give");

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The plan's laws, over a model of a service manager: a table of cases,
-//! and every combination of what a person asked, what the OS holds and what
-//! was applied, each settled by planning and doing until nothing is left.
+//! The plan's laws over a model service manager: a case table, and every mix of asked, held and applied, each planned
+//! and done until nothing is left.
 
 use std::collections::BTreeMap;
 
@@ -217,9 +216,8 @@ impl Model {
         }
     }
 
-    /// The computer down and its person logged in again: what runs is what
-    /// its manager starts at login, an enabled unit or agent, or a
-    /// container its generator wants by its `[Install]`.
+    /// The computer down and its person logged in again: what runs is what its manager starts at login, an enabled unit
+    /// or agent, or a wanted container.
     fn logs_in(&mut self) {
         for held in self.programs.values_mut() {
             held.run = None;
@@ -388,9 +386,8 @@ fn a_file_another_hand_wrote_or_changed_is_left_as_it_is() {
         status(&intent, &os.observe(&intent, &none), &none)[&name("a")],
         Status::Waits(Waits::NotOurs)
     );
-    // Written here once, then changed by another hand: not written again,
-    // and not removed when no one wants it; the slice, with nothing kept
-    // and nothing in it, goes.
+    // Written here once, then changed by another hand: not written again, nor removed when unwanted; the slice, empty
+    // and keeping nothing, goes.
     let ours = BTreeMap::from([(
         name("a"),
         Applied {
@@ -503,12 +500,8 @@ fn a_program_no_one_wants_is_removed_with_its_record() {
     );
 }
 
-/// The slice is the controller's: its file goes with the last program
-/// kept here and the last thing running in it, a program being removed or
-/// a pod Give made in it; while any program is kept, first or not, it
-/// stays; a Mac has none. Planted, each watched failing: the rule asking
-/// no empty intent (the slice went under a program not first); asking
-/// nothing of what runs (it went while a program still ran in it).
+/// The slice goes with the last program kept and the last thing running in it; a Mac has none. Planted: no empty intent
+/// asked; nothing asked of runs.
 #[test]
 fn the_slice_goes_with_the_last_program_and_the_last_thing_in_it() {
     let mut os = Model::systemd();
@@ -605,13 +598,8 @@ fn a_container_starts_at_login_only_while_its_person_wants_it() {
     );
 }
 
-/// A program its layer starts (custody's, Boot::WhenAsked) runs after a
-/// power cut only once asked again, under either manager, while one its
-/// person keeps comes back at login; and it settles, its manager's word
-/// that it doesn't start at login taken as written. Planted, watched
-/// failing: `[Install]` written whatever the boot (a container came back
-/// at login), and the at-login branch back to `!at_login` (a Mac's agent
-/// started again every round).
+/// A program its layer starts (Boot::WhenAsked) runs after a power cut only once asked; a person's returns at login.
+/// Planted: `[Install]` always written.
 #[test]
 fn a_program_its_layer_starts_comes_back_only_when_asked() {
     let asked = |p: Program| Program {
@@ -666,12 +654,8 @@ fn a_card_that_cannot_run_here_is_refused_in_words() {
     ));
 }
 
-/// A program of images on a Mac is an agent running `podman run`, its
-/// container in Podman's machine: written, its image fetched, started, and
-/// stopped as a native agent is. With no machine running it waits, said
-/// why, and nothing is done. Planted, watched failing: a Mac refusing
-/// images as before (it waited, ImagesOnMac); asking nothing of the
-/// machine (it planned a start with the machine stopped).
+/// A program of images on a Mac is an agent running `podman run` in Podman's machine; with no machine it waits, said
+/// why. Planted: the machine not asked.
 #[test]
 fn a_program_of_images_on_a_mac_runs_in_podman_s_machine() {
     let mut mac = Model::mac();
@@ -727,11 +711,8 @@ fn a_program_of_images_on_a_mac_runs_in_podman_s_machine() {
     );
 }
 
-/// An image's Intel build runs on a Mac with Apple silicon only where
-/// Podman's machine has Rosetta on (Give's machine.rs `ensure`): otherwise
-/// it waits, said why; one built for the Mac's own processor, or any on an
-/// Intel Mac, asks nothing of Rosetta. Planted, watched failing: the
-/// machine's Rosetta not asked (an Intel build was started with it off).
+/// An image's Intel build runs on Apple silicon only with the machine's Rosetta on, else waits, said why. Planted:
+/// Rosetta not asked.
 #[test]
 fn an_intel_build_on_apple_silicon_waits_for_rosetta() {
     let intel = |want| {
@@ -765,10 +746,8 @@ fn an_intel_build_on_apple_silicon_waits_for_rosetta() {
     assert_ne!(plan(&asked, &mac.observe(&asked, &none), &none), []);
 }
 
-/// What `podman machine list` says, as whether a program of images can
-/// run: the default machine, else the first, running; or why not, with
-/// the fix. Planted, watched failing: the first machine read in place of
-/// the default (a stopped default was said running).
+/// `podman machine list` read as whether images can run: the default machine, else the first; or why not, with the fix.
+/// Planted: the first read.
 #[test]
 fn podman_s_machine_is_read_as_its_person_is_told() {
     let row = |name: &str, default: bool, running: bool| {
@@ -788,13 +767,8 @@ fn podman_s_machine_is_read_as_its_person_is_told() {
     assert!(os::machine_runs("not json").is_err());
 }
 
-/// Whether a program of images runs here is Podman's own answer, by the
-/// connection it resolves: one that answers runs it, whatever machines
-/// this HOME lists (a test's computer, its HOME its own, Podman reached by
-/// CONTAINER_HOST); one that doesn't is said why, its machines read only
-/// to word it, never asked where Podman answered. Planted, watched failing:
-/// the machine list read first (a computer whose HOME lists no machine
-/// was said to have none, Podman answering).
+/// Whether images run here is Podman's own answer by its resolved connection; machines are read only to word a failure.
+/// Planted: the machine list first.
 #[test]
 fn podman_s_own_answer_says_whether_images_run_here() {
     let unasked = || -> Result<String, String> { panic!("its machines asked, Podman answering") };
@@ -811,10 +785,8 @@ fn podman_s_own_answer_says_whether_images_run_here() {
     assert!(said.contains("`podman machine start`"), "{said}");
 }
 
-/// Every combination of what is asked, what the OS holds and what was
-/// applied, on both managers: each settles within three rounds, then
-/// plans nothing (idempotence); names only what it was asked or wrote;
-/// starts a program its person stopped never; and runs what it was asked.
+/// Every mix of asked, held and applied, on both managers, settles within three rounds then plans nothing, never
+/// starting what its person stopped.
 #[test]
 fn every_combination_settles_and_keeps_its_laws() {
     let wants = [

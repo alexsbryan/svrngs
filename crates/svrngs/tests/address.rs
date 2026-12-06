@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The home page's address, and each lend's on this computer, the same
-//! each time svrngs starts over one data dir (start-address (b); DESIGN §3,
-//! §7): start-measure watched both move across one restart, 64525 to 49821,
-//! and every program set to the old one refused
-//! (`demo/runs/start/2026-10-13/README.md` §3 (a) 5). And another program
-//! holding that address, said in the command's words, never a new one
-//! taken in silence. The program, as a person runs it.
+//! The home page's and each lend's address stay the same across restarts over one data dir (DESIGN §3, §7); a held
+//! address is said, never replaced.
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -43,9 +38,8 @@ struct Program {
 }
 
 impl Program {
-    /// `svrngs <args>` over `dir`, its home `dir` too (a group's folder
-    /// is made under it), tracing everything to `log`: as_main.rs's, so it
-    /// meets at a relay on 127.0.0.1, never n0.
+    /// `svrngs <args>` over `dir` (also its home), tracing to `log`, as as_main.rs's: it meets at a relay on 127.0.0.1,
+    /// never n0.
     fn start(dir: &Path, log: &Path, args: &[&str]) -> Self {
         let mut child = as_main::svrngs()
             .args(args)
@@ -106,11 +100,8 @@ fn address_in(line: &str) -> String {
         .to_string()
 }
 
-/// `svrngs open` hands the address over and leaves: `xdg-open` stays until a
-/// browser it started closes, and that browser must hold no pipe of its
-/// caller's, as install.sh's `$(svrngs open)` reads one to the end. An opener
-/// that refuses still leaves the person the address. Planted, watched failing:
-/// `Command::status` in `open`, which held here until the opener left.
+/// `svrngs open` hands over the address and leaves; an opener that stays holds no pipe of its caller's (`$(svrngs
+/// open)`). Plant: `Command::status`.
 #[cfg(unix)]
 #[test]
 fn an_opener_that_stays_does_not_hold_svrngs_open() {
@@ -174,21 +165,8 @@ fn an_opener_that_stays_does_not_hold_svrngs_open() {
     assert!(std::fs::read_to_string(&marker).unwrap().starts_with(&home));
 }
 
-/// **A second bare command reminds where the home page is, and starts,
-/// opens and rewrites nothing**: while svrngs runs here, a bare `svrngs`
-/// says the home page's address from the one the first wrote, with how to
-/// open it; `new` asks it (cli.rs `new_running`), and with nothing
-/// answering at the address it wrote is told svrngs is not running, never
-/// "stop it"; an address it cannot read is refused, never a reminder
-/// invented. svrngs running here is what
-/// a second command reads of it: its data dir's lock held (cli::claim),
-/// and its address and token written as the node writes them (api.rs
-/// `write_address`, `TOKEN_FILE`), so no node runs and nothing is dialled.
-/// That a first bare command starts one and its home page answers at that
-/// address is the_home_page_and_a_lend_answer_at_one_address_across_a_restart's;
-/// that `open` hands the opener the home page,
-/// an_opener_that_stays_does_not_hold_svrngs_open's. The plant is the old
-/// Busy refusal on a second bare invocation.
+/// A second bare `svrngs` reminds where the home page is and starts, opens and rewrites nothing; a bad address is
+/// refused. Plant: the old Busy refusal.
 #[cfg(unix)]
 #[test]
 fn a_second_bare_command_reminds_without_starting_or_opening() {
@@ -281,11 +259,8 @@ fn a_second_bare_command_reminds_without_starting_or_opening() {
     drop(running);
 }
 
-/// GET `path` at `address`, as a browser typing it asks (`Sec-Fetch-Site:
-/// none`, which the home page answers) or as a program does (`browser`
-/// false: no `Sec-Fetch-*`, which a lend answers as its own), asked as
-/// you by `token`, if any, with the code it makes for this connection
-/// (svrngs-node's `as_you_on_std`): its status line and body.
+/// GET `path` at `address` as a browser (`Sec-Fetch-Site: none`) or, `browser` false, a program; as you by `token` if
+/// given: status line and body.
 fn get(address: &str, path: &str, browser: bool, token: Option<&str>) -> (String, String) {
     let authority = address
         .strip_prefix("http://")
@@ -359,13 +334,8 @@ fn service() -> TcpListener {
     listener
 }
 
-/// Sam's computer makes a group and lends a service; the bare command
-/// runs, as the LaunchAgent runs it, is stopped, as `launchctl bootout`
-/// stops it, and starts again over the same data dir, as `KeepAlive` does.
-/// The home page and the lend answer at the same address both times, and
-/// the record's token is the same file (give-token): a program that read
-/// it before the restart asks with it after. The failing input: a token
-/// minted at every start, which the second run's ask refuses.
+/// Home page and lend keep their address across a stop and start, and the token file is the same (give-token). Plant: a
+/// token minted at every start.
 #[cfg(unix)]
 #[test]
 fn the_home_page_and_a_lend_answer_at_one_address_across_a_restart() {
@@ -431,9 +401,8 @@ fn the_home_page_and_a_lend_answer_at_one_address_across_a_restart() {
     drop(pad);
 }
 
-/// svrngs started once, then stopped; another program takes its address;
-/// svrngs started again says so, in the command's words, and stops —
-/// never starting at another address in silence.
+/// svrngs started again after another program took its address says so in the command's words and stops, never starting
+/// elsewhere in silence.
 #[cfg(unix)]
 #[test]
 fn another_program_holding_the_address_is_said_and_svrngs_stops() {
@@ -489,10 +458,8 @@ const OPENED: &str = "HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n{\"open\": \"
 /// 2026-11-21).
 const OLDER: &str = "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n";
 
-/// A program on 127.0.0.1 that is not svrngs, run as `argv` before Python:
-/// it says its port, then for each connection answers its first request
-/// `answer`, reads what else it is sent until the connection closes, and
-/// writes how many bytes it was sent and what.
+/// A non-svrngs program on 127.0.0.1, run as `argv`: says its port, answers each connection's first request `answer`,
+/// then writes what it was sent.
 fn not_svrngs(before: &[&str], answer: &str) -> (Child, u16, BufReader<std::process::ChildStdout>) {
     not_svrngs_holding(before, answer, None)
 }
@@ -504,11 +471,8 @@ fn not_svrngs_holding(
     answer: &str,
     lock: Option<&Path>,
 ) -> (Child, u16, BufReader<std::process::ChildStdout>) {
-    // Stopped by a plain kill (SIGTERM, as a restart stub stops it), it
-    // says what the connection it is on was sent first: killed while it
-    // waited to say it, the record was lost under load (the plant of
-    // 6af20226, a second's delay before its line, failed
-    // an_older_svrngs_is_restarted_once_then_asked).
+    // On SIGTERM it says what its current connection was sent first: killed before saying it, the record was lost under
+    // load (6af20226's plant).
     let script = "import os, signal, socket\nheld = os.environ.get('LOCK') and open(os.environ['LOCK'], 'w')\nif held and os.name == 'nt':\n    import msvcrt; msvcrt.locking(held.fileno(), msvcrt.LK_LOCK, 1)\nelif held:\n    import fcntl; fcntl.flock(held, fcntl.LOCK_EX)\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\ngot = b''\ndef stopped(*_):\n    if got: print(len(got), got, flush=True)\n    os._exit(0)\nsignal.signal(signal.SIGTERM, stopped)\nprint(s.getsockname()[1], flush=True)\nwhile True:\n    c, _ = s.accept()\n    c.settimeout(2)\n    got = b''\n    try:\n        while b'\\r\\n\\r\\n' not in got:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n        c.sendall(os.environ['ANSWER'].encode())\n        while True:\n            b = c.recv(65536)\n            if not b: break\n            got += b\n    except OSError: pass\n    print(len(got), got, flush=True)\n    got = b''\n    c.close()";
     let (program, rest) = before.split_first().unwrap_or((&"python3", &[]));
     let mut child = Process::new(program)
@@ -535,12 +499,8 @@ fn not_svrngs_holding(
     (child, port, out)
 }
 
-/// What [`not_svrngs`] was sent on every connection made to it by now,
-/// each said whole. It takes connections in turn and says each one when
-/// it closes, so one more is made here and closed at once, and what it
-/// said before that one's own line is all there was. Read after a kill
-/// instead, its line for the command's connection raced the kill, and in
-/// a packed run lost: nothing read, of a command that had asked.
+/// What [`not_svrngs`] was sent on every connection so far: one more is opened and closed to flush earlier lines; read
+/// after a kill, they raced and lost.
 fn sent_by_now(port: u16, said: &mut BufReader<std::process::ChildStdout>) -> String {
     drop(TcpStream::connect(("127.0.0.1", port)).expect("it still listens"));
     let (mut seen, mut line) = (String::new(), String::new());
@@ -627,17 +587,8 @@ fn unproven(port: u16, (code, said): (u8, String)) {
     assert!(said.contains("`svrngs restart`"), "{said}");
 }
 
-/// **Only svrngs, proving it holds your token, is sent it** (V1.13.3's fix
-/// review, finding 4): while svrngs is down, a program holding its address
-/// that can't prove it holds the token is asked for the proof alone and
-/// sent none of the token, and `svrngs open`, as the applications menu and
-/// install.sh run it, says that something other than your svrngs answers
-/// there and what to do (exit 1). Two such programs: Python of this
-/// account, and one running svrngs's own file, as this test's listener
-/// does, as a program in a container or a sandbox that can't read the
-/// token can. Planted, watched failing: 588b0abc's process check sent this
-/// test's listener `POST /v1/open` with `authorization: Bearer
-/// the-token-svrngs-keeps`, since it runs svrngs's executable.
+/// Only svrngs proving it holds your token is sent it: a squatter gets the proof request alone, and `svrngs open` says
+/// so, exit 1. Plant: 588b0abc.
 #[tokio::test(flavor = "multi_thread")]
 async fn only_svrngs_proving_it_holds_your_token_is_sent_it() {
     let (port, heard) = not_svrngs_here();
@@ -671,16 +622,8 @@ fn ask(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
 /// What [`not_svrngs`] answers as svrngs's `/v1/groups` would.
 const GROUPS: &str = "HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{\"groups\":[]}";
 
-/// **`svrngs ask` sends a program squatting svrngs's address none of the
-/// token, nor a code** ("Never send the key", V1.13.3): Python holding the
-/// address while svrngs is down, answering every first request as
-/// svrngs's `/v1/groups` would, is sent `POST /v1/proof` alone, and
-/// `svrngs ask /v1/groups`, as a script runs it, prints nothing and exits
-/// 1, saying something other than your svrngs answers there. Planted,
-/// watched failing: 96ea3da7 knew no `ask` (exit 1, "unknown command
-/// `ask`"); and an ask sending the token as Bearer after the challenge's
-/// answer, whatever it said, sent Python `authorization: Bearer
-/// the-token-svrngs-keeps`.
+/// `svrngs ask` sends a squatter only `POST /v1/proof`, no token or code, prints nothing, exits 1 ("Never send the
+/// key", V1.13.3). Plant: 96ea3da7.
 #[test]
 fn svrngs_ask_sends_a_squatter_none_of_the_token() {
     let (mut python, port, mut sent) = not_svrngs(&[], GROUPS);
@@ -700,15 +643,8 @@ fn svrngs_ask_sends_a_squatter_none_of_the_token() {
     unproven(port, (code.unwrap_or_default() as u8, said));
 }
 
-/// **`svrngs ask` prints svrngs's answer, and says its refusal** ("Never
-/// send the key", V1.13.3), of svrngs running over its data dir: a route
-/// got, its JSON printed whole on a line of its own, exit 0; JSON posted to
-/// a route, its answer printed; a route svrngs refuses, nothing printed,
-/// exit 1, svrngs's status said; and what isn't a route or JSON refused
-/// before anything is asked, saying how to ask, a route http can't send
-/// among them. As apps/jellyfin/folders runs it. Planted, watched failing:
-/// a route with a space in it asked unparsed, and said as svrngs not
-/// running, exit 3.
+/// `svrngs ask` prints svrngs's answer (exit 0), says a refusal with its status (exit 1), and refuses a bad route or
+/// JSON before asking (V1.13.3).
 #[test]
 fn svrngs_ask_prints_svrngs_s_answer_and_says_its_refusal() {
     let dir = tempfile::tempdir().unwrap();
@@ -746,10 +682,8 @@ fn svrngs_ask_prints_svrngs_s_answer_and_says_its_refusal() {
     assert!(said.contains("as %20"), "{said}");
 }
 
-/// `svrngs ask /v1/groups` over `dir`, asked every 50 ms until svrngs
-/// answers it: never refused, exit 1, on the way. What it was told, and how
-/// long the ask that was answered waited. (Not `open`, which starts svrngs
-/// itself where none holds the data dir, as a test's program can't.)
+/// `svrngs ask /v1/groups` over `dir` every 50 ms until answered, never refused on the way: what it was told and how
+/// long the answered ask waited.
 async fn asked_until_answered(dir: &Path) -> String {
     let (began, mut told) = (Instant::now(), Vec::new());
     loop {
@@ -775,18 +709,8 @@ async fn asked_until_answered(dir: &Path) -> String {
     }
 }
 
-/// **svrngs is never refused while it starts** (V1.13.3's fix review,
-/// findings 1 and 2): svrngs holds its address well before it takes a
-/// connection there (svrngs-node node.rs `start_on`, the endpoint and the
-/// folders between), so a command, asked every 50 ms, is told svrngs
-/// isn't running until it holds its address, then waits for its proof and
-/// is answered: as svrngs starts again over its data dir, and while it is
-/// held there for a second, holding its address and taking no connection
-/// (`kill -STOP`), as a slow start holds it (some 300 ms on a Mac with its
-/// groups, its log said, 2026-11-21). Planted, watched failing on a Mac:
-/// 588b0abc's process check found no process holding a connection svrngs
-/// hadn't taken within 100 ms, and refused svrngs as "A program of
-/// another account" (exit 1), which aborts install.sh's update.
+/// svrngs is never refused while starting: a command is told it isn't running until it holds its address, then awaits
+/// its proof (V1.13.3, findings 1-2).
 // Unix: kill -STOP holds svrngs starting.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
@@ -811,12 +735,8 @@ async fn svrngs_starting_is_never_refused() {
     eprintln!("RESULT: restarted, {restarted}; held a second, {held}");
 }
 
-/// **Another account's program at svrngs's address is sent none of the
-/// token**, on a real socket of another uid: a uid of this account's own
-/// subordinate range (/etc/subuid), as `unshare --map-auto` gives it
-/// without root: newuidmap and a range in /etc/subuid, as the gate image
-/// has them (scripts/gate/Containerfile). Planted, watched failing:
-/// V1.13.3's first candidate sent it `POST /v1/open` with the token.
+/// Another uid's program at svrngs's address (via `unshare --map-auto`, /etc/subuid) is sent none of the token. Plant:
+/// V1.13.3's first candidate.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "run by name by scripts/check.sh: linux host, in the gate image"]
@@ -838,11 +758,8 @@ async fn another_account_s_program_at_svrngs_s_address_is_sent_none_of_the_token
     unproven(port, refused.expect_err("refused"));
 }
 
-/// `launchctl` and `systemctl` in a folder of their own, the one `PATH` a
-/// command run with [`restarted`] has, so no real one is reached: each
-/// writes what it was asked to `said`, and to a restart of svrngs, as
-/// `svrngs restart` asks it, runs `then`; asked for the unit systemd knows,
-/// it knows none, a package's being nothing a test's home has.
+/// Stub `launchctl` and `systemctl` on the one `PATH` [`restarted`] gives: each writes what it was asked to `said`; a
+/// svrngs restart runs `then`.
 #[cfg(unix)]
 fn restarting(stubs: &Path, then: &str) {
     use std::os::unix::fs::PermissionsExt;
@@ -875,9 +792,8 @@ fn kept_at(dir: &Path, port: u16) {
     std::fs::write(dir.join("token"), "A".repeat(43)).unwrap();
 }
 
-/// What svrngs's command asks to restart svrngs, as `svrngs restart` does
-/// (cli.rs `restart`): launchd's kickstart of its agent for this account,
-/// or systemd's restart of its unit.
+/// What `svrngs restart` asks to restart svrngs (cli.rs `restart`): launchd's kickstart of its agent for this account,
+/// or systemd's unit restart.
 fn restart_asked() -> String {
     let id = Process::new("id").arg("-u").output().unwrap();
     let uid = String::from_utf8_lossy(&id.stdout).trim().to_string();
@@ -909,19 +825,8 @@ fn kept_by_login(home: &Path, dir: &Path) {
     .unwrap();
 }
 
-/// **An older svrngs is restarted once into this one, and then asked**
-/// (the operator, 2026-11-21: "Restart automatically"): after an update
-/// put a new svrngs in place and the old one runs on, holding its data dir,
-/// as pacman leaves it until `svrngs restart`, `svrngs open`, as the
-/// applications menu runs it, is answered 404 at `POST /v1/proof` by the
-/// old one (1.13.2's answer), sends it none of the token, restarts svrngs
-/// as `svrngs restart` does, once, as the login service runs it over this
-/// data dir, and once the new svrngs proves itself, opens the home page,
-/// saying that alone. Here the old one is Python answering 404 and holding
-/// the data dir's lock, and the restart stops it and starts this svrngs
-/// over the data dir, at its address. Planted, watched failing: dd2efe63
-/// refused, "the svrngs running here is older than this command: run
-/// `svrngs restart`", and asked for no restart.
+/// An older svrngs answering 404 at `POST /v1/proof` is restarted once into this one, sent no token, then asked
+/// (operator, 2026-11-21). Plant: dd2efe63.
 #[cfg(unix)]
 #[test]
 fn an_older_svrngs_is_restarted_once_then_asked() {
@@ -965,13 +870,8 @@ fn an_older_svrngs_is_restarted_once_then_asked() {
     assert!(told.trim().is_empty(), "{told}");
 }
 
-/// **What answers 404 where no svrngs holds the data dir is not svrngs,
-/// and svrngs is not restarted for it** (the 1.13.3 proof review, finding
-/// 3): Python holding svrngs's address answers 404 at `POST /v1/proof`, as
-/// most programs would; the data dir's lock is free, so no svrngs runs
-/// over it, and the command restarts nothing, sends none of the token and
-/// says something other than svrngs answers there (exit 1). Planted,
-/// watched failing: 4ece5ae5 restarted svrngs for it.
+/// A 404 where no svrngs holds the data dir's lock is not svrngs: nothing restarted, no token sent, exit 1 (1.13.3
+/// review, finding 3). Plant: 4ece5ae5.
 #[cfg(unix)]
 #[test]
 fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
@@ -991,19 +891,8 @@ fn a_program_answering_404_is_sent_none_of_the_token_and_restarts_nothing() {
     unproven(port, (1, told.trim().trim_start_matches("svrngs: ").into()));
 }
 
-/// **An older svrngs started by hand, too old to be asked to stop, is
-/// said with the one step that stops it** (the 1.13.3 proof review,
-/// finding 9): Python answering 404 holds this data dir's lock, as an
-/// older svrngs started by hand over it would, and the login service runs
-/// svrngs over another; restarting that would restart someone else's
-/// svrngs, and svrngs signals no program itself (KEEP_IT_RUNNING_RELEASE
-/// N1), so the command restarts nothing, sends none of the token, and says
-/// the svrngs here didn't stop when asked and the step that stops it, once
-/// (exit 1): with the token beside its address, and with none, as a svrngs
-/// from before the token (v1.3) leaves its data dir. Planted, watched
-/// failing: 4ece5ae5 restarted the login service's svrngs; 0ba18ef9 said
-/// "cannot read or keep this computer's token" with no token, and "stop
-/// that svrngs where it runs (Ctrl-C)" with one.
+/// An older svrngs started by hand is said with the one step that stops it; svrngs signals no program
+/// (KEEP_IT_RUNNING_RELEASE N1), exit 1 (finding 9).
 #[cfg(unix)]
 #[test]
 fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
@@ -1033,14 +922,8 @@ fn an_older_svrngs_started_by_hand_is_named_and_how_to_stop_it_said() {
     }
 }
 
-/// **A data dir whose lock svrngs can't look at restarts nothing** (the
-/// never-send-the-key review, finding 4): what answers 404 at svrngs's
-/// address, the login service running svrngs over this data dir, and its
-/// `lock` a folder, which no lock can be taken of: svrngs can't tell
-/// whether an older svrngs holds the data dir, so it restarts nothing,
-/// sends none of the token, and says so (exit 3). Planted, watched failing:
-/// 96ea3da7 read any failure to take the lock as an older svrngs holding
-/// it, and asked for a restart.
+/// A data dir whose lock can't be looked at restarts nothing, sends no token and says so, exit 3 (never-send-the-key
+/// review, finding 4). Plant: 96ea3da7.
 #[cfg(unix)]
 #[test]
 fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
@@ -1068,12 +951,8 @@ fn a_lock_svrngs_cannot_look_at_restarts_nothing() {
     );
 }
 
-/// **svrngs starting waits out a command's look at its data dir's lock**
-/// (the 1.13.3 proof review, finding 10): a command that hears 404 looks
-/// whether a svrngs holds this data dir by taking its lock a moment, so a
-/// svrngs starting then finds it held; it looks again a moment on, and
-/// takes it (`claim_file`). Planted, watched failing: 4ece5ae5's `claim` refused at once,
-/// "svrngs is already running on this computer".
+/// A starting svrngs waits out a command's brief hold of its data dir's lock, then takes it (`claim_file`; 1.13.3
+/// review, finding 10). Plant: 4ece5ae5.
 #[test]
 fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     let dir = tempfile::tempdir().unwrap();
@@ -1093,15 +972,8 @@ fn a_start_waits_out_a_moment_s_hold_of_its_data_dir() {
     );
 }
 
-/// **A data dir with no token is svrngs not running there, and nothing is
-/// dialled** (the 1.13.3 proof review, finding 4): with no `token` beside
-/// `api` and no svrngs holding the data dir, `svrngs ask` asks nothing
-/// of what answers at svrngs's address, and says svrngs isn't running here
-/// (exit 3); never that something other than svrngs answers there, nor a
-/// file's error. (`open` starts svrngs then:
-/// open_starts_svrngs_where_none_runs_and_opens_it.) Planted, watched failing: dd2efe63 asked Python for a
-/// proof under no token and said "Something other than your svrngs
-/// answers"; 0ba18ef9 said "cannot read or keep this computer's token".
+/// No token and no lock held means svrngs isn't running: `svrngs ask` dials nothing and says so, exit 3 (1.13.3 proof
+/// review, finding 4).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_data_dir_with_no_token_is_svrngs_not_running_and_nothing_is_asked() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1121,13 +993,8 @@ async fn a_data_dir_with_no_token_is_svrngs_not_running_and_nothing_is_asked() {
     );
 }
 
-/// **`svrngs open` starts svrngs where none runs, and opens it**, as the
-/// applications menu runs it after a restart of the computer: nothing
-/// keeps svrngs at login, no svrngs holds the data dir and it holds no
-/// token yet, so `open` starts this program over it apart from its
-/// terminal, waits for it to answer as this build, and gives the open
-/// alone, one line. Planted, watched failing: 0ba18ef9 said "svrngs is not
-/// running on this computer: start it, then run this again" (exit 3).
+/// `svrngs open` with no svrngs running starts it apart from its terminal, waits for this build to answer, then opens
+/// it, one line. Plant: 0ba18ef9.
 // Unix: lsof finds the svrngs it started, and kill stops it.
 #[cfg(unix)]
 #[test]
@@ -1165,16 +1032,8 @@ fn holding(dir: &Path) -> String {
         .to_string()
 }
 
-/// **`svrngs restart` stops a svrngs nothing keeps at login, and starts
-/// this one in its place**: svrngs started by hand over a data dir, no
-/// login service keeping it, answers; `svrngs restart` asks it, as you, to
-/// stop (surface.rs `STOP_ROUTE`), which it does as on Ctrl-C, exit 0, its
-/// lock let go; waits for the lock to be free, starts this program over the
-/// data dir apart from its terminal, and once it answers says one line,
-/// `svrngs <build> is running.`. No signal is sent but the test's own, to
-/// end the second. Planted, watched failing: the stop route served without
-/// the token (record_api.rs, every record route); the restart starting
-/// svrngs without waiting for the lock.
+/// `svrngs restart` stops a hand-started svrngs via `STOP_ROUTE`, waits for its lock, starts this one and says `svrngs
+/// <build> is running.`.
 // Unix: lsof finds the svrngs it started, and kill stops it.
 #[cfg(unix)]
 #[test]
@@ -1219,13 +1078,8 @@ fn restart_stops_svrngs_started_by_hand_and_starts_this_one() {
     );
 }
 
-/// **A token svrngs can't read is said with the step that makes a new
-/// one, and nothing is dialled**: `token` a folder, as no svrngs writes
-/// it, so reading it fails for a reason other than its absence; the
-/// command asks nothing at svrngs's address, and says which file, why, and
-/// to delete it and run `svrngs restart` (exit 3). Planted, watched
-/// failing: 0ba18ef9's words, "cannot read or keep this computer's token",
-/// and no step.
+/// An unreadable token is said with which file, why, and to delete it and run `svrngs restart`, exit 3; nothing
+/// dialled. Plant: 0ba18ef9's words.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unreadable_token_is_said_with_the_step_that_makes_a_new_one() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1248,11 +1102,8 @@ async fn an_unreadable_token_is_said_with_the_step_that_makes_a_new_one() {
     assert!(said.ends_with(step), "{said}");
 }
 
-/// **What answers at svrngs's address is read no further than an answer
-/// svrngs gives the command** (the 1.13.3 proof review, finding 7): Python
-/// answering the proof with 64 MiB stops being read past the command's
-/// bound, and the command says something other than svrngs answers.
-/// Planted, watched failing: dd2efe63 read all 64 MiB.
+/// An answer at svrngs's address is read no further than svrngs's own bound; then not svrngs (1.13.3 proof review,
+/// finding 7). Plant: dd2efe63.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_endless_answer_is_read_no_further_than_svrngs_s_own() {
     let script = "import socket\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\nprint(s.getsockname()[1], flush=True)\nc, _ = s.accept()\nc.recv(65536)\nsent = 0\ntry:\n    c.sendall(b'HTTP/1.1 200 OK\\r\\nContent-Length: 67108864\\r\\n\\r\\n')\n    while sent < 67108864:\n        sent += c.send(bytes(65536))\nexcept OSError: pass\nprint(sent, flush=True)";
@@ -1275,13 +1126,8 @@ async fn an_endless_answer_is_read_no_further_than_svrngs_s_own() {
     unproven(port.trim().parse().unwrap(), refused.expect_err("refused"));
 }
 
-/// **A connection svrngs's address doesn't take is waited for no longer
-/// than a proof** (the 1.13.3 proof review, finding 12): on Linux a
-/// listener whose queue is full drops each new connection's handshake, so
-/// a connect waits on it some two minutes; the command gives up within
-/// its proof's wait, 10 s, and says nothing proved itself (exit 3). A Mac
-/// takes the connection, so this is Linux's. Planted, watched failing:
-/// dd2efe63's connect had no bound.
+/// A connect Linux leaves hanging (full queue) is given up within the proof's 10 s, exit 3 (1.13.3 proof review,
+/// finding 12). Plant: dd2efe63.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_connection_nothing_takes_is_waited_for_no_longer_than_a_proof() {
@@ -1315,11 +1161,8 @@ async fn a_connection_nothing_takes_is_waited_for_no_longer_than_a_proof() {
     );
 }
 
-/// A svrngs of `build` at 127.0.0.1, holding [`TOKEN`]: each connection's
-/// `POST /v1/proof` answered as svrngs answers it (api.rs `proved`), its
-/// proof for that connection's own two ends, the build named and a nonce
-/// given; then all it was sent on that connection, once it closes, sent
-/// to the receiver, one connection a message.
+/// A svrngs of `build` on 127.0.0.1 holding [`TOKEN`]: answers `POST /v1/proof` as api.rs `proved`, then sends each
+/// connection's bytes to the receiver.
 fn newer_svrngs_here(build: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
     let ours = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = ours.local_addr().unwrap().port();
@@ -1364,19 +1207,8 @@ fn newer_svrngs_here(build: &'static str) -> (u16, std::sync::mpsc::Receiver<Str
     (port, heard)
 }
 
-/// **A newer svrngs already running is asked nothing by an older command,
-/// which says so and restarts nothing** (INTERFACE §9 item 6; cli.rs
-/// `Refused::Newer`, decided in `Here::asked`): svrngs at its address
-/// proves it holds the token and names a release after this command's,
-/// 99.0.0, and 1.100.0, newer by its numbers though not as text; and
-/// `svrngs open --print`, as the applications menu runs it, with the login
-/// service running svrngs over this data dir and launchctl and systemctl
-/// stubbed, exits 1 in the Newer words naming that build; the one
-/// connection made is sent `POST /v1/proof` alone, none of the token and
-/// no `authorization` (no code); and nothing is restarted. Planted,
-/// watched failing: the releases compared as text (1.100.0 restarted once
-/// and refused as Unrestarted), the Newer check skipped (the same for
-/// 99.0.0), and api.rs `proven` taking any build's proof (asked as you).
+/// A newer svrngs is asked nothing by an older command, which exits 1 in Newer's words, restarting nothing (INTERFACE
+/// §9 item 6; `Refused::Newer`).
 // `restarting`'s launchctl and systemctl, as the tests above.
 #[cfg(unix)]
 #[test]

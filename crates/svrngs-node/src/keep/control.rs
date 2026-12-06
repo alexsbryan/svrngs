@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The loop: one owner of what this computer keeps. It holds the intent and
-//! the record of what it applied, and nothing else does; each round it
-//! observes, plans ([`super::plan`]), writes every file at once and has the
-//! manager read them, then hands each program's other effects to a worker
-//! of that program's own, so a pull or a slow stop of one never holds up
-//! another. A round comes on a new intent, on every outcome, and on a slow
-//! tick; an effect that failed is tried again at the next tick or intent,
-//! never in a burst. What it is waiting on is always said ([`Report`]).
-//!
-//! The intent is its too: a layer edits one program at a time through it
-//! ([`Control::change`]), and the edit is saved ([`super::intent`]) before
-//! the loop acts on it, so a program is never run from what was not kept.
+//! The loop, one owner of what this computer keeps: observes, plans, writes, hands each program's effects to its own
+//! worker; intent saved before acting.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -69,10 +59,8 @@ pub struct Control {
 }
 
 impl Control {
-    /// The loop over `os`, in `dir`, a folder its own: the intent saved
-    /// there in `intent`, its record of what it applied in `applied`; a
-    /// round at least every `tick`. A program whose intent could not be
-    /// read is held as it stands, said failed, and never removed.
+    /// The loop over `os` in its own `dir`, a round at least every `tick`; a program whose intent is unreadable is
+    /// held, said failed, never removed.
     pub fn start(os: Arc<dyn Os>, dir: &Path, tick: Duration) -> Result<Control, String> {
         let record = dir.join("applied");
         let mut applied = load(&record)?;
@@ -157,16 +145,11 @@ impl Owner {
         reason = "the controller's loop is its edge, its tick kept by the clock"
     )]
     fn run(mut self, inbox: &Receiver<Message>, tick: Duration) {
-        // The tick is kept by the clock, not by a quiet inbox: a layer that
-        // asks for a report more often than the tick (custody, every 2 s)
-        // would otherwise hold off every tick, and an effect that failed
-        // would never be tried again (G-STOP-03's first runs on the node:
-        // a Render refused once, then never tried again once it could be).
+        // The tick is kept by the clock, not a quiet inbox: a layer asking reports faster than the tick (custody, every
+        // 2 s) would starve retries (G-STOP-03).
         let mut next = Instant::now() + tick;
-        // What a start finds is brought to its intent at once, before any
-        // report is answered: an update from a release whose Keeper ran a
-        // program, with no slice written, left it said waiting for the
-        // slice until the first tick (K-UP-01, from v1.18.0).
+        // A start brings what it finds to its intent before any report, so an update from Keeper isn't said waiting for
+        // the slice until a tick (K-UP-01).
         if self.round() {
             self.round();
         }
@@ -206,10 +189,8 @@ impl Owner {
                     false
                 }
             };
-            // What a round wrote and had read changes what the next one
-            // sees (a slice weighed lets its programs start): planned once
-            // more, then left to the next message, so a write the OS never
-            // reads back is not tried in a burst.
+            // A round's writes change what the next sees: planned once more, then left to the next message, so a write
+            // the OS never reads back isn't burst-retried.
             if (ticked || asked) && self.round() {
                 self.round();
             }

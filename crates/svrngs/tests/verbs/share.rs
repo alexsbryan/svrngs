@@ -1,8 +1,5 @@
-//! `svrngs share` and `unshare` on the wire: share.rs's claims whose
-//! decision is `cli::audience_of`'s, `svrngs_node::lend::declare`'s or `cli::unshare`'s
-//! over groups `made::new_group` made (docs/seams.tsv). The port a lend
-//! names is said to listen by the probe `share::lend_of` is handed, so no
-//! service answers on it; that a port is probed is share.rs's.
+//! `svrngs share` and `unshare` on the wire over groups `made::new_group` made (docs/seams.tsv); the port probe is
+//! stubbed, so no service answers.
 
 use crate::made;
 use std::num::NonZeroU16;
@@ -40,12 +37,8 @@ fn share_of(port: u16, kind: &str) -> Share {
     }
 }
 
-/// Who can open a lend is said, never assumed (LENDING_SCOPE §"User
-/// interface and commands"): `share` with no `--group` lends to no group,
-/// never to all; each `--group` is a group held here, by name, kept by its
-/// id; `unshare --group` takes only that group from the audience, its
-/// secret kept, and bare `unshare` still withdraws it. Planted: no
-/// `--group` read as the legacy lend, paused, the checkpoint's parse.
+/// Who can open a lend is said, never assumed (LENDING_SCOPE): no `--group` lends to no group, never all; `unshare
+/// --group` takes one group away.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_share_names_who_can_open_it_and_unshare_takes_one_group_away() {
     use svrngs_node::lend::{self, Audience};
@@ -99,12 +92,8 @@ async fn a_share_names_who_can_open_it_and_unshare_takes_one_group_away() {
     assert_eq!(gone, Said::Unshared(pad.name.clone()));
 }
 
-/// Two groups of one name never share a grant (LENDING_SCOPE §"Policy and
-/// representation": a duplicate display name must not retarget it): Sam
-/// holds two called House. `--group House` is refused as ambiguous, naming
-/// both ids' starts; the start of one's id chooses that one alone, and the
-/// declaration keeps its id, which a rename or a third House never moves.
-/// Planted: a name read as the first group that has it.
+/// Two groups of one name never share a grant (LENDING_SCOPE): `--group House` is refused as ambiguous; an id prefix
+/// chooses one, kept by id.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_groups_of_one_name_are_chosen_by_id_never_by_name() {
     use svrngs_node::lend::Audience;
@@ -125,10 +114,8 @@ async fn two_groups_of_one_name_are_chosen_by_id_never_by_name() {
     assert_eq!(second, Audience::Selected(vec![ids[1].clone()]));
 }
 
-/// `unshare --group` on a legacy lend, which a start now lends to its
-/// computer's groups, so only one made since: that group cannot open it, and
-/// the words say that, not that a change was made (audit F12). It still
-/// needs selection.
+/// `unshare --group` on a legacy lend leaves it lent to no group, and the words say so, not that a change was made
+/// (audit F12).
 #[tokio::test(flavor = "multi_thread")]
 async fn unshare_a_group_from_a_legacy_lend_leaves_it_lent_to_none() {
     use svrngs_node::lend::{self, Audience};
@@ -146,23 +133,8 @@ async fn unshare_a_group_from_a_legacy_lend_leaves_it_lent_to_none() {
     assert_eq!(kept.terms.audience, Audience::Legacy);
 }
 
-/// **A lend stopped is closed to this WiFi, so one lent again under its
-/// name is not served there** (DESIGN §3, "The room", call 3), by each way
-/// to stop it. As Sam's svrngs starts, his room.json has his pad on, and
-/// Ana's pad, which he opened to his WiFi too, each at a network whose
-/// router is 02:00:5e:00:53:01, so nothing binds here whatever this host's
-/// network reads. With svrngs running, the home page's Stop, then `svrngs
-/// unshare pad`, which asks it, each turn his pad off at the room's owner
-/// before withdrawing it, and Sam lends pad again: `/v1/room`, as the home
-/// page and `svrngs room` read it, has Ana's pad alone, so his is served on
-/// no network, and so has room.json, which a restart reads. With svrngs
-/// stopped, `unshare` turns it off through the room's own owner, run for
-/// that one turn, and svrngs started again has none of Sam's either.
-/// Planted, watched failing in each part, Sam's pad lent again still on:
-/// the home page's Stop as `lend::withdraw` alone (home.rs `change`);
-/// `unshare` with svrngs running asking it nothing (cli.rs `withdrawn`);
-/// and with svrngs stopped telling no owner (room/owner.rs
-/// `withdraw_stopped`).
+/// A lend stopped is closed to this WiFi, so one lent again under its name is not served there, by each way to stop it
+/// (DESIGN §3, "The room", call 3).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lend_stopped_is_closed_to_this_wifi_and_lent_again_is_not_served_there() {
     use serde_json::{json, Value};
@@ -272,17 +244,8 @@ async fn a_lend_stopped_is_closed_to_this_wifi_and_lent_again_is_not_served_ther
     );
 }
 
-/// **A folder is synced by asking svrngs running here, in one group**
-/// (gf-1, sy-1, syp-4): `share --folder <dir> --group <group>` takes the
-/// folder's absolute path and the group as typed, and only `share` takes
-/// `--folder`, never without `--group` (a folder is one group's); asked
-/// through `cli::Here` of the running node's routes, a group it does not
-/// hold is refused by name and one it holds is answered; with no svrngs
-/// running here (the product's `Here` over a data dir that wrote no API)
-/// the ask is refused as a precondition absent, never answered empty.
-/// Watched failing on two plants: the folder route's answer read as
-/// refused whatever it said (cli.rs `folder`), and the route answering a
-/// held group 409 (folder.rs `ask`).
+/// `share --folder <dir> --group <group>` asks the running svrngs (gf-1, sy-1, syp-4); with none running, a
+/// precondition absent, never answered empty.
 #[tokio::test]
 async fn a_folder_is_synced_by_asking_svrngs_running_here() {
     use svrngs::cli::Verb;
@@ -356,9 +319,8 @@ fn unshare_of_nothing_lent_says_what_is() {
     );
 }
 
-/// Sam's computer on `wire` holding Lab, its folder placed, its svrngs
-/// running: the data dir's lock held and its API's address written, as
-/// `svrngs` keeps them.
+/// Sam's computer on `wire` holding Lab, its folder placed, its svrngs running: the data dir's lock held and its API's
+/// address written.
 async fn sams_lab(wire: &Wire) -> (crate::Computer, std::fs::File) {
     let sam = computer(wire, 5).await;
     let made = made::new_group(&sam.node, name("Lab"), name("Sam"), None, &[]);
@@ -515,8 +477,7 @@ fn holding(dir: &std::path::Path, needle: &[u8], except: &std::path::Path) -> Ve
     found
 }
 
-/// Nothing a person reads says a word DESIGN §1 keeps from them, in
-/// svrngs's own words: a path a line reports is the person's own, so it is
+/// Nothing a person reads uses a word DESIGN §1 keeps from them; a path a line reports is the person's own, so it is
 /// not judged (tests/share.rs `plain`).
 fn plain(said: &str) {
     for line in said.lines() {
@@ -533,15 +494,8 @@ fn traced(said: &crate::node_common::Said) -> String {
     String::from_utf8(said.0.lock().unwrap().clone()).unwrap()
 }
 
-/// **`share --sign-in-with-svrngs` turns it on for scripts** (SIGN_IN_WITH_
-/// SVRNGS §5 "Turning it on", §8 9): the command makes a client id and
-/// secret from the allowed alphabet, keeps them in the lend's declaration
-/// at 0600, prints the issuer, the client and the deviations once, and
-/// asks no password; the secret is in no other file and no trace. Asked
-/// through `cli::Here` with svrngs running, no port probed and nothing at
-/// the terminal. Watched failing on two plants: the client never put in
-/// the lend (cli.rs `answer`'s Share arm), and the setup words claiming
-/// credentials completed app setup (cli.rs `Said`).
+/// `share --sign-in-with-svrngs` makes a client id and secret, kept at 0600 in the lend alone and printed once
+/// (SIGN_IN_WITH_SVRNGS §5, §8).
 #[cfg(unix)]
 #[tokio::test]
 async fn share_turns_on_signing_people_in_with_svrngs() {
@@ -610,12 +564,8 @@ async fn share_turns_on_signing_people_in_with_svrngs() {
     );
 }
 
-/// A service that keeps its own accounts (u5-4; DESIGN §3, "Lent apps",
-/// call 4): `share` asks no password, keeps none though one would be
-/// typed, and tells its lender how to make each person an account there,
-/// in DESIGN §1's words. Watched failing on two plants: its accounts
-/// unread, so a password is asked (cli.rs `answer`'s Share arm), and the
-/// accounts' words changed (cli.rs `Said`).
+/// A service with its own accounts is lent with no password asked or kept, its lender told how to make each person an
+/// account (u5-4; DESIGN §3, call 4).
 #[tokio::test]
 async fn a_service_with_its_own_accounts_is_lent_with_no_password() {
     let (heard, _heard) = crate::node_common::heard("cli=debug");
@@ -655,14 +605,8 @@ async fn a_service_with_its_own_accounts_is_lent_with_no_password() {
     plain(&seen);
 }
 
-/// **Navidrome by its port alone** (bash-person (d); Demo C's dry run,
-/// finding 2): `share 4533`, said to listen, lends it as navidrome, asks
-/// no password and keeps none though one would be typed, and prints both
-/// settings its lender sets in it so it takes each person from the header
-/// svrngs sets. Nothing binds 4533: the probe is `cli::Here`'s. Watched
-/// failing on two plants: the well-known port's kind dropped (cli.rs
-/// `answer`'s Share arm, refused "say what is on port 4533"), and its
-/// accounts unread, so a password is asked (the same arm).
+/// `share 4533` alone lends navidrome asking no password, and prints the two settings that take each person from
+/// svrngs's header (Demo C, finding 2).
 #[tokio::test]
 async fn share_4533_alone_lends_navidrome_asking_nothing_and_says_what_to_set() {
     let wire = Wire::default();
@@ -692,9 +636,8 @@ async fn share_4533_alone_lends_navidrome_asking_nothing_and_says_what_to_set() 
     plain(&seen);
 }
 
-/// Until svrngs running on `sam`'s computer answers `group`'s
-/// `programs/<word>.txt` with `text` in it, as its record now places it
-/// (`/v1/programs`, the ask `share` makes); its answer.
+/// Waits until the running svrngs answers `group`'s `programs/<word>.txt` with `text` in it (`/v1/programs`, as `share`
+/// asks); its answer.
 async fn until_read(sam: &crate::Computer, group: &str, word: &str, text: &str) -> String {
     let asked = serde_json::json!([[group], word]);
     let began = std::time::Instant::now();
@@ -714,21 +657,8 @@ async fn until_read(sam: &crate::Computer, group: &str, word: &str, text: &str) 
     panic!("{word}: never read with {text} within the hang guard");
 }
 
-/// **`svrngs share` keeps what a group's own `programs/<word>.txt` adds,
-/// and says whose words they are** (CONTRACTS §2), svrngs running and
-/// asked through `cli::Here`: Sam writes `programs/kokoro.txt` in Lab's
-/// folder; once svrngs reads it through Lab's record, `share --program
-/// kokoro` keeps back `/admin`, saying Lab's file keeps it, beside the
-/// paths svrngs ships for kokoro; the lend's own file holds it. Lab's
-/// `programs/tea.txt` says how tea's lender makes each person an account,
-/// and `share` says it as Sam's words, in Lab's file. A file outside the
-/// closed set is refused, its line and group named, and nothing lent; Lab
-/// and Trip each with a different `programs/notes.txt` refuse a lend to
-/// both, naming them. With svrngs not running, what `share` says keeps
-/// only what ships, and says so. Watched failing on two plants: `terms_of`
-/// never asked (cli.rs `answer`'s Share arm: no `/admin` line, the bad
-/// file lent), and who wrote the file left out of what `share` says
-/// (cli.rs `Said`).
+/// `share` keeps what a group's `programs/<word>.txt` adds and says whose words they are (CONTRACTS §2); a file outside
+/// the closed set is refused.
 #[tokio::test]
 async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
     let wire = Wire::default();
@@ -857,9 +787,8 @@ async fn share_keeps_what_a_group_s_programs_file_adds_and_says_so() {
     );
 }
 
-/// What answers on a port as a test says it: socket `id`, held by process
-/// `pid` started at `start`, shown as `program` in `~/dev/<program>`; `pid`'s
-/// start now `now`.
+/// What answers on a port, as a test says it: socket `id`, held by `pid` started at `start`, shown as `program` in
+/// `~/dev/<program>`; `pid` now at `now`.
 fn answering(
     id: u64,
     (pid, start): (u32, u64),
@@ -896,17 +825,8 @@ fn answering(
     })
 }
 
-/// **A share is kept to what answers on its port, and says what that is**
-/// (SHARE_BINDING §5.1): `share 4533` approves the socket read there and
-/// says it is navidrome in its folder; read as another account's on a Mac,
-/// none of this account's listed, it is refused, exit 1, in words that say
-/// what stopped it and the fix, and nothing is lent; so is one that listens
-/// only on a LAN address, and a UDP one on IPv6 alone (SHARE_BINDING_REVIEWS
-/// §6 #2). The home page's Lend says the same words (svrngs-node
-/// tests/home.rs `what_the_page_lends_is_what_it_showed`). Lent, it says
-/// what svrngs checks and when it closes. Planted, each watched failing:
-/// `share::approve` not asked (lent, nothing approved); the UDP check of
-/// the address skipped (lent at ::1, which its flows can't reach).
+/// A share is kept to what answers on its port, and says what that is (SHARE_BINDING §5.1); another account's, LAN-only
+/// or IPv6-only UDP is refused.
 #[tokio::test]
 async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
     use svrngs_node::lend::{self, LendName};
@@ -973,16 +893,8 @@ async fn a_share_is_kept_to_what_answers_on_its_port_and_says_what_that_is() {
     assert!(code.starts_with("crates/svrngs/src/cli.rs:"), "{events}");
 }
 
-/// **A share is kept to the program its lender chose** (SHARE_BINDING
-/// §5.1): `share 4533 --pid 999@1`, no socket on the port held by 999 or a
-/// child, is refused, exit 1, in the doc's words, and nothing is lent;
-/// `--pid 4321@76`, its start since another's, is refused as stopped;
-/// `--pid 4321@77` is lent. `svrngs approve` approves what answers now,
-/// with `--pid` as `share` takes it, its other fields kept, and says only
-/// what it approved: a program on a LAN address of the port, which the door
-/// never dials, is neither approved nor said. Planted, each watched failing:
-/// the holder check skipped (999 lent); every socket's entry said (kept to
-/// navidrome and other).
+/// A share is kept to the program its lender chose by `--pid` (SHARE_BINDING §5.1); a pid holding no socket, or
+/// restarted since, is refused.
 #[tokio::test]
 async fn a_share_is_kept_to_the_program_its_lender_chose() {
     use svrngs_node::lend::{self, LendName};
@@ -1043,15 +955,8 @@ async fn a_share_is_kept_to_the_program_its_lender_chose() {
     );
 }
 
-/// **`svrngs keep` approves only the program svrngs keeps** (DESIGN.md
-/// "Keep it running": nothing its lender didn't see is approved but with
-/// the grant of the job svrngs keeps it running as; share.rs `granted`, the
-/// one decider): navidrome is lent, then `svrngs keep 4533 -- other`, Enter
-/// pressed, svrngs running here saying it keeps it, while what answers on
-/// the port is `other`, no job svrngs keeps. It is refused, exit 1, in
-/// words, and navidrome stays as it was, approved as lent and kept to
-/// nothing. Planted, watched failing: `svrngs keep` asking
-/// `Keeping::Shown { ask: false }` (other approved).
+/// `svrngs keep` approves only the program svrngs keeps (DESIGN.md "Keep it running"; share.rs `granted`). Planted:
+/// keep asking `Shown { ask: false }`.
 #[tokio::test]
 async fn svrngs_keep_approves_only_the_program_svrngs_keeps() {
     use svrngs_node::lend::{self, LendName};
@@ -1078,17 +983,8 @@ async fn svrngs_keep_approves_only_the_program_svrngs_keeps() {
     assert_eq!(kept.terms.keep, None, "kept to nothing");
 }
 
-/// **`svrngs approve` shows what answers before it approves** (SHARE_BINDING
-/// §5.4; SHARE_BINDING_REVIEWS §9 #3): with no terminal and no token it is
-/// refused, exit 1, in words that say where to approve, nothing approved.
-/// At a terminal it says what answers now and asks: anything but y approves
-/// nothing; y approves what it said, by that read's token, so a program that
-/// took the port while its person read is refused as changed; with
-/// `--token` from a lend's list it approves what that list showed, asking
-/// nothing, and a token for what answered before is refused. Planted, each
-/// watched failing: no look first (approved with no terminal); a y assumed
-/// (approved on n); the token of what was said not passed (the program that
-/// took the port approved).
+/// `svrngs approve` shows what answers before approving, by that read's token, so a program that took the port
+/// meanwhile is refused (SHARE_BINDING §5.4).
 #[tokio::test]
 async fn svrngs_approve_shows_what_answers_before_it_approves() {
     use svrngs_node::lend::{self, LendName};
@@ -1170,14 +1066,8 @@ async fn svrngs_approve_shows_what_answers_before_it_approves() {
     assert_eq!(lender.asked.borrow().len(), asked, "a token asks nothing");
 }
 
-/// **A name shared from another port moves only when asked** (SHARE_BINDING
-/// §5.8; SHARE_BINDING_REVIEWS §6 #10): `share 4534 --name navidrome`, the
-/// name shared from 4533, is refused with the fix; with `--replace`, it is
-/// shared from 4534; shared as UDP from 4534, refused the same; its file
-/// unreadable, refused as that, never taken for none. Planted, each watched
-/// failing: `share::renamed` not asked (moved unasked); the port alone
-/// compared (moved to UDP unasked); an unreadable file taken for none
-/// (shared over it unasked).
+/// A name shared from another port moves only with `--replace` (SHARE_BINDING §5.8); an unreadable lend file is
+/// refused, never taken for none.
 #[tokio::test]
 async fn a_name_shared_from_another_port_moves_only_when_asked() {
     use svrngs_node::lend::{self, LendName};
@@ -1223,17 +1113,8 @@ async fn says(lender: &Lender<'_>, args: &[&str]) -> Result<String, Refusal> {
     cli::answer(verb, lender, &no_relay()).await
 }
 
-/// **A lend in no group trusts a key until `unshare --key` takes it
-/// away** (DESIGN §3, "A lend opens only to who its lender listed"):
-/// `share 4533` with no `--group` lends navidrome to no one yet, and says
-/// how to open it; `trust` adds a key, its change committed when it
-/// returns, accepting the pass a member's computer signs, and says who
-/// navidrome is open to and what they can and cannot see; the same key
-/// again, a raw port, and a lend not lent are each refused with the fix and
-/// change nothing; `--longest` and `--no-group` are gone; a name already listed is
-/// refused, so `unshare --key` takes a key away by its name or by itself,
-/// and refuses one it does not trust. Planted, watched failing:
-/// `unshare --key` leaving the entry.
+/// A lend in no group trusts a key until `unshare --key` takes it away (DESIGN §3); `trust` says who it is open to and
+/// what they can see.
 #[tokio::test]
 async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
     use svrngs_node::lend::{self, Audience, LendName, Raw, Signer};
@@ -1399,11 +1280,8 @@ async fn a_lend_in_no_group_trusts_a_key_until_unshare_key_takes_it_away() {
     assert_eq!(cli::open_to(dir, &mixed), open);
 }
 
-/// **A failed `unshare --key` says the key is still trusted.** A change
-/// to navidrome's settings under way elsewhere (its lock held shared, as a
-/// read holds it) lets `unshare --key` read the lend and refuses its
-/// change: the key is still listed, and no trace says it was taken away.
-/// Planted, watched failing: the trace said before the change.
+/// A failed `unshare --key` leaves the key listed and traces no removal. Planted, watched failing: the trace said
+/// before the change.
 #[tokio::test]
 async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
     use svrngs_node::lend::{self, LendName};
@@ -1451,12 +1329,8 @@ async fn a_failed_unshare_key_leaves_the_key_and_says_so() {
     assert_eq!(lend::read(dir, &nav).unwrap().unwrap().terms.keys.len(), 1);
 }
 
-/// **`share` says who a lend is open to** (LENDING_CLUB_BUILD I15), through
-/// `cli::open_to`, for groups only, keys only, both and neither: a lend in
-/// no group is paused only while it trusts no key, and once it trusts one
-/// `share` names whoever holds that key's pass, never "the groups you
-/// chose". Its closing line holds for each. Planted, watched failing:
-/// `open_to` saying paused for a lend in no group whatever its keys.
+/// `share` says who a lend is open to (LENDING_CLUB_BUILD I15): a lend in no group is paused only while it trusts no
+/// key.
 #[tokio::test]
 async fn share_status_says_who_a_lend_is_open_to() {
     let wire = Wire::default();
@@ -1497,15 +1371,8 @@ async fn share_status_says_who_a_lend_is_open_to() {
     assert!(first(&groups).starts_with(&lent("Lab")), "{groups}");
 }
 
-/// **`trust --from` asks nothing of sending, and `share` again lets apps
-/// send in place**: llama-server lent with no yes to apps sending, as one
-/// lent before its chat was a send, is lent to Film Club by a link, and the
-/// command prints the link with no word of sending: a link uses the lend as
-/// its group does, `sends:` rows or none. `share` again, typed y at a
-/// terminal, adds the sends its terms say and leaves Film Club's key as
-/// listed, so the link handed out still opens it. Planted, watched failing:
-/// the command before links used a lend fully, saying "Film Club can’t send
-/// to model yet".
+/// `trust --from` asks nothing of sending, as a link uses a lend as its group does; `share` again with y adds the
+/// sends, Film Club's key kept.
 #[tokio::test]
 async fn trust_from_asks_nothing_of_sending_and_share_again_lets_apps_send() {
     use svrngs_node::lend::{self, LendName};
@@ -1543,12 +1410,8 @@ async fn trust_from_asks_nothing_of_sending_and_share_again_lets_apps_send() {
     assert_eq!(held().keys, keys, "sharing again changed the link's key");
 }
 
-/// **`trust --from` makes no link for a group this computer is in**: Sam
-/// is in Lab, so `trust navidrome --name lab --from Sam`, the name in any
-/// case, is refused with the `share` that lends navidrome to Lab, as the
-/// home page sends such a name to the group's box; no key is listed. A
-/// group Sam is not in still gets its link. Planted, watched failing:
-/// `lend_to` making the link whatever group is named.
+/// `trust --from` makes no link for a group this computer is in, pointing to the `share` that lends to it; another
+/// group still gets its link.
 #[tokio::test]
 async fn trust_from_makes_no_link_for_a_group_this_computer_is_in() {
     use svrngs_node::lend::{self, LendName};
@@ -1570,11 +1433,8 @@ async fn trust_from_makes_no_link_for_a_group_this_computer_is_in() {
     );
 }
 
-/// **A forgotten `--group` closes no lend**: navidrome lent to Lab, then
-/// `share 4533` again with no `--group`, is still lent to Lab, and both the
-/// review and the answer say Lab; a lend never lent to a group is still
-/// lent to no one yet. Planted, watched failing: `share` reading no
-/// `--group` as no group whatever the lend holds.
+/// `share` again with no `--group` keeps the groups a lend has, never closing it. Planted: no `--group` read as no
+/// group whatever the lend holds.
 #[tokio::test]
 async fn share_again_with_no_group_keeps_the_groups_a_lend_has() {
     use svrngs_node::lend::{self, LendName};
@@ -1595,14 +1455,8 @@ async fn share_again_with_no_group_keeps_the_groups_a_lend_has() {
     assert!(again.lines().any(|l| l.starts_with(first)), "{again}");
 }
 
-/// **`trust --from` makes a borrow link** (svrn-docs
-/// rings/current/LENDING_CLUB_BORROW.md, "What is reused, and what is
-/// new" 1): `trust navidrome --name "Film Club" --from "Elm Street
-/// Library"` lists one key in Film Club's name on navidrome, the key the
-/// link carries, and prints the link, which reads back to the lend and
-/// both names; nothing else it prints is the key. A second link for Film
-/// Club is refused with how to make a new one, and lists nothing; the
-/// link given to `join` is told what it is.
+/// `trust --from` makes one borrow link per group and lists its key (LENDING_CLUB_BORROW.md, reused 1); a second for
+/// that group is refused.
 #[tokio::test]
 async fn trust_from_makes_one_borrow_link_for_a_group_and_lists_its_key() {
     use svrngs_node::borrow::Borrow;

@@ -1,6 +1,5 @@
-//! A native card runs a program installed on this computer, not services
-//! (`x-svrngs.native`). It is read by the same rules as every card, and each
-//! refusal names its field. No systemd and no podman here: these read text.
+//! A native card runs an installed program, not services (`x-svrngs.native`), read by every card's rules; each refusal
+//! names its field. These read text.
 
 use svrngs_keeper::card::{Card, Native, Protocol, Refused};
 

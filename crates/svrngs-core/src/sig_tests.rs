@@ -18,9 +18,8 @@ fn a_signature_verifies_under_the_key_that_made_it() {
     assert!(verify_ring_op(&actor_of(&k), &id, &sig));
 }
 
-/// svrngs (U2): an id is the whole BLAKE3 hash — 64 hex on the line and in
-/// every rendering, never upstream's `ring-` prefix and 64 bits. The vector
-/// is frozen from this implementation: a second one must reproduce it.
+/// svrngs (U2): an id is the whole BLAKE3 hash, 64 hex everywhere, never a `ring-` 64-bit prefix. The vector is frozen;
+/// others must reproduce it.
 #[test]
 fn an_id_is_64_hex() {
     let id = id_with(None);
@@ -38,9 +37,8 @@ fn an_id_is_64_hex() {
     );
 }
 
-/// Every field is in the id. Flip any one and the id moves — otherwise that
-/// field is forgeable after the fact — and the signature over the old id
-/// does not verify over the new one.
+/// Every field is in the id: flipping any moves the id, else it is forgeable afterwards, and the old id's signature
+/// fails on the new.
 #[test]
 fn every_field_is_in_the_id() {
     let k = key(1);
@@ -108,11 +106,8 @@ fn the_domain_separator_prefixes_the_message() {
     assert_ne!(RING_OP_DOMAIN, b"cwth-dial-info-binding:");
 }
 
-/// svrngs (U2): the signature is over the id and outside it, so one act
-/// carrying two valid signatures — Ed25519 allows any nonce — is one act:
-/// one id, admitted once, no fork. Upstream's id hashed the line, signature
-/// included, so the two lines were two acts at one seq, and both were
-/// excluded.
+/// svrngs (U2): the signature is over the id and outside it, so one act with two valid signatures (Ed25519 allows any
+/// nonce) is one act, admitted once.
 #[test]
 fn one_act_carrying_two_valid_signatures_has_one_id() {
     use ed25519_dalek::hazmat::{raw_sign, ExpandedSecretKey};
@@ -134,11 +129,8 @@ fn one_act_carrying_two_valid_signatures_has_one_id() {
     assert_eq!(a.ops()[1].id, one.id);
 }
 
-/// svrngs (onair-sign): every domain the core signs or hashes under is
-/// written in `sig.rs`, and none begins another, so a message under one is
-/// never a message under any other — however the bytes after it are
-/// chosen. Read from the sources, so a domain written anywhere else, or one
-/// that begins another, fails here without anyone listing it.
+/// Every domain the core signs or hashes under is in `sig.rs`, none beginning another; read from the sources, so a
+/// stray domain fails unlisted.
 #[test]
 fn domains_live_here_and_none_begins_another() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

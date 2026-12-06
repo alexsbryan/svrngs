@@ -1,19 +1,5 @@
-//! The sync's bookkeeping above the engine (svrn-docs APP_STATE.md §4, "What
-//! travels"): each copy's marks, what a member sends a copy, what the copy
-//! takes of it, and what a refusal does to a mark. The simulator's own sync,
-//! where every set that arrives is taken and the meet sends what the other
-//! hasn't taken, is the base (`sim.rs`). §4's marks, and the spike's rules
-//! each put in their place, are its variants, as question 9's rules are the
-//! model copy's (`rule.rs`).
-//!
-//! The spike is svrn-docs `rings/current/app-state-spike/spike.patch`, cited
-//! by the patch's own lines. Its sync bookkeeping is the 185 lines from
-//! `marks` to `take`'s end (1052-1062, 1091-1127, 1129-1169, 1171-1266).
-//!
-//! A device's `seq` is its set's `db_version` here: Fly's fork counts one
-//! per site and a write's sets number 1, 2, 3 and on (`replica.rs`,
-//! `ModelCopy::write`), as the spike numbers a device's sets from its own
-//! mark (1020-1026).
+//! The sync's bookkeeping above the engine (APP_STATE §4, "What travels"): marks, sends, takes, refusals; §4's marks
+//! and the spike's rules as variants.
 
 use std::collections::BTreeSet;
 
@@ -23,10 +9,8 @@ use crate::replica::{Marks, Replica};
 /// What a device's mark counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// §4's: every set of the device up to the mark was taken here, refused
-    /// here for good, or vouched for by a member this copy pulled from in
-    /// full. A set above mark + 1 is taken and kept while the mark waits for
-    /// the gap (engine-and-sync C1).
+    /// §4's: every set up to the mark was taken, refused for good, or vouched for. A set above mark + 1 is kept while
+    /// the mark waits for the gap (C1).
     Contiguous,
     /// The spike's: the highest `seq` taken (1245-1248), so a set at or
     /// below it is held already and not taken (1180-1189).
@@ -48,29 +32,17 @@ pub enum Refusal {
 pub struct Sync {
     pub mark: Mark,
     pub refusal: Refusal,
-    /// The spike's: a set is taken only while its device stands now
-    /// (1190-1192). §4 takes every set of a removed device that reaches a copy
-    /// ("A removed device").
+    /// The spike's: a set is taken only while its device stands now (1190-1192). §4 takes every set of a removed device
+    /// that reaches a copy.
     pub standing_now: bool,
-    /// §4's: after a call from a member, a copy adopts the member's mark for
-    /// each device none of whose sets in the call stopped. The call carried
-    /// every set the member keeps above this copy's mark, so what it holds up
-    /// to its own mark is here or outranked here. The spike adopts none.
+    /// §4's: after a member's call, a copy adopts the member's mark for each device none of whose sets in the call
+    /// stopped. The spike adopts none.
     pub adopts: bool,
     /// The ask names the sets above its marks this copy holds, so a member
     /// sends none of those again. Neither §4 nor the spike asks so.
     pub haves: bool,
-    /// svrngs-db's adoption: a member's mark for a site is taken only on
-    /// the word of the site's home, a computer's own copy for its site and a
-    /// phone site's home for it (`Site::home`; `sync-simplify-2026-11-22/`,
-    /// change 4), or into a copy not yet synced from one that has, as a
-    /// newcomer trusts its source (svrn-docs
-    /// `app-state-diligence/b-sync-fixes-2026-11-22/`, D1), and only up to
-    /// the highest seq of it this copy has counted, so it fills gaps and
-    /// passes no set the copy would fetch (`sync-simplify-2026-11-22/`,
-    /// change 2; svrngs-db sync.rs `claimed`). With sets pruned, a gap a
-    /// pruned set leaves at an established copy closes only on its home's
-    /// word.
+    /// svrngs-db's adoption: a mark is taken only on the site's home's word, or by an unsynced copy from its source,
+    /// and only up to its counted seq.
     pub vouched: bool,
 }
 
@@ -98,9 +70,8 @@ pub enum Variant {
     /// `Haves`, a member's mark adopted only as svrngs-db adopts one
     /// ([`Sync::vouched`]): the sync svrngs-db's copies are held to.
     Vouched,
-    /// Every rule of the spike's at once: the highest-taken mark, a refusal
-    /// of a device that doesn't stand now, which stops it and holds its
-    /// mark, and no adoption.
+    /// Every rule of the spike's at once: the highest-taken mark, refusal of a device not standing now (stopping it and
+    /// holding its mark), no adoption.
     Spike,
 }
 
@@ -188,15 +159,11 @@ impl Variant {
 /// meet is calls under both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Carry {
-    /// One at a time, as the simulator sends them and as a phone's sets are
-    /// carried (engine-and-sync C1): any copy relays about half of what it
-    /// keeps, and each set is reordered, duplicated or lost on its own.
+    /// One set at a time (engine-and-sync C1): any copy relays about half of what it keeps; each set is reordered,
+    /// duplicated or lost on its own.
     Sets,
-    /// Calls, as the spike's computers sync (1355-1401, `missing` at
-    /// 1094-1127): a member sends a copy every set it keeps above the copy's
-    /// marks, in (device, seq) order, with its own marks, and the call
-    /// arrives whole, twice, or not at all. The spike's budget is left out:
-    /// it stops a call in (device, seq) order, so it leaves no gap.
+    /// Calls (spike 1355-1401): a member sends every set above the copy's marks in (device, seq) order with its marks;
+    /// the call arrives whole, twice or not.
     Calls,
 }
 
@@ -211,9 +178,8 @@ impl Carry {
     }
 }
 
-/// A copy's marks, and under §4's the sets above them it has counted; and
-/// whether it has synced in full with a copy that had, as svrngs-db says
-/// (`Db::syncing`).
+/// A copy's marks, under §4's the sets above them it has counted, and whether it has synced in full with a copy that
+/// had (`Db::syncing`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Book {
     marks: Marks,
@@ -222,9 +188,8 @@ pub struct Book {
 }
 
 impl Book {
-    /// The book of the copy at `site`: copy 1's synced from the start, as
-    /// the root the computer that carries the app makes (svrngs-db
-    /// `States::carry`), every other's not.
+    /// The book of the copy at `site`: copy 1's synced from the start, as the carrying computer's root is
+    /// (`States::carry`); every other's not.
     pub fn of(site: Site) -> Book {
         Book {
             synced: site == Site::of(1),
@@ -258,9 +223,8 @@ impl Book {
         above.unwrap_or(0).max(self.mark(site))
     }
 
-    /// A set taken here, or refused here for good, counted in its device's
-    /// mark: the spike's takes the mark to it (1245-1248), §4's keeps it
-    /// above the mark until the gap below it fills.
+    /// Counts a set taken or refused for good in its device's mark: the spike's moves the mark to it; §4's keeps it
+    /// above the mark until the gap fills.
     fn count(&mut self, mark: Mark, id: SetId) {
         match mark {
             Mark::Highest => {
@@ -334,10 +298,8 @@ pub struct Ingested {
     pub refused: Vec<SetId>,
     /// Sets after a refusal of their device's in the call, under `Refusal::Stops`.
     pub stopped: Vec<SetId>,
-    /// Sets signed as no device's, a phone's carried under a pass that
-    /// doesn't hold: dropped as if they never came, nothing counted, and no
-    /// mark of their site adopted from the call, as svrngs-db drops one
-    /// (`Took::NotItsDevice`).
+    /// Sets signed as no device's (a phone's under a lapsed pass): dropped as if never come, nothing counted, no mark
+    /// adopted (`Took::NotItsDevice`).
     pub dropped: Vec<SetId>,
 }
 
@@ -347,10 +309,8 @@ pub fn person(site: Site) -> String {
     format!("person-{}", site.0[0] - 1)
 }
 
-/// Whether a set changes an owned row of another person's: a row of `votes`
-/// whose `person_key` isn't its writer's. Every copy refuses one alike, for
-/// good (APP_STATE §4, "Who may write which row"), and an honest device
-/// writes none, so the simulator's writes never do.
+/// Whether a set changes another person's owned `votes` row. Every copy refuses one alike, for good (APP_STATE §4); the
+/// simulator's writes never do.
 pub fn breach(set: &ChangeSet) -> bool {
     let own = pack(&[Val::Text(person(set.id().0))]);
     set.changes()
@@ -365,10 +325,8 @@ impl Sync {
         book.count(self.mark, id);
     }
 
-    /// What a member keeping `kept` sends a copy whose book is `to`: every set
-    /// above the copy's mark for its device, an absent mark asking all
-    /// (1099-1103), less those it holds above its mark where the ask names
-    /// them; and the member's marks.
+    /// What a member sends a copy: every set above its mark per device, an absent mark asking all (1099-1103), less
+    /// those the ask names; and its marks.
     pub fn call(self, kept: Vec<ChangeSet>, (site, from): (Site, &Book), to: &Book) -> Call {
         let mut sets: Vec<ChangeSet> = kept
             .into_iter()
@@ -395,22 +353,15 @@ impl Sync {
         call
     }
 
-    /// Whether this copy refuses the set: an owned row of another person's,
-    /// or a `col_version` or causal length past 2^53, always, every copy
-    /// alike (APP_STATE §4, the four outcomes); and under the spike's rule a
-    /// device that doesn't stand now.
+    /// Whether the copy refuses the set: another's owned row or a version or length past 2^53, always (APP_STATE §4);
+    /// under the spike's, a fallen device.
     fn refuses(self, set: &ChangeSet, removed: &BTreeSet<Site>) -> bool {
         let unbounded = set.changes().iter().any(|c| c.col_version > 1 << 53 || c.cl > 1 << 53);
         breach(set) || unbounded || (self.standing_now && removed.contains(&set.id().0))
     }
 
-    /// A call taken by `copy`: its sets in (device, seq) order (1135-1136),
-    /// each signed as no device's dropped, before anything else is read of
-    /// it, as svrngs-db checks a signature first; each one counted here
-    /// already passed by (1187-1189), each refused one counted or stopping
-    /// its device, each other one taken and counted; then, where the sync
-    /// adopts, the member's marks of each device not stopped and with no set
-    /// dropped.
+    /// Takes a call in (device, seq) order, first dropping sets signed as no device's, as svrngs-db checks signatures
+    /// first; then counts, takes, adopts.
     pub fn ingest<R: Replica>(self, copy: &mut R, book: &mut Book, call: &Call, removed: &BTreeSet<Site>) -> Ingested {
         let mut sets: Vec<&ChangeSet> = call.sets.iter().collect();
         sets.sort_by_key(|s| s.id());

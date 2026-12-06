@@ -1,17 +1,5 @@
-//! **Events** (demo/events.md; its run, demo/runs/events/2026-10-14/):
-//! Sam hosts a dinner for two of Sam's groups, The House (Bo on his
-//! computer, Cy on her phone) and dWeb (Di on his computer). Sam runs the
-//! app, apps/events/server.mjs, lends it with `svrngs share`, and posts
-//! the dinner once, to both. Bo says he's coming and brings Maya; Cy says
-//! so from her phone, through the group's page; Di from his computer. At
-//! the dinner Bo says he came, and that Maya came; Cy says she came, and
-//! her page offers no "Maya came". Sam's page says, for each group, who
-//! was invited, who is coming and who came.
-//!
-//! The invariant it relies on: **each group's answers are its own
-//! people's** (demo/events.md, "What this is"; server.mjs, "Which group a
-//! request is for"): Bo's page shows The House alone and Di's dWeb alone,
-//! and only Sam, who hosts, sees both.
+//! Events (demo/events.md): Sam hosts a dinner for two groups; each group's answers are its own people's, and only Sam,
+//! who hosts, sees both.
 
 use serde_json::{json, Value};
 
@@ -25,10 +13,8 @@ const DINNER: [(&str, &str); 3] = [
     ("where", "the house"),
 ];
 
-/// The app as `apps/events/` holds it, copied into the scene's place,
-/// with the plant `SCENES_PLANT=events:<name>` names applied: the run's
-/// own (run.py `PLANTS`), so a plant is the one the run watched fail,
-/// its third line where server.mjs now writes it.
+/// apps/events copied into the scene's place with the `SCENES_PLANT=events:<name>` plant applied (run.py `PLANTS`), the
+/// one the run watched fail.
 fn app(dir: &std::path::Path) -> std::path::PathBuf {
     let to = dir.join("app");
     std::fs::create_dir_all(&to).unwrap();
@@ -85,9 +71,8 @@ fn sections(view: &Value) -> Vec<(String, Value)> {
 }
 
 scene!(
-    /// Planted, watched failing: the run's `cross` plant (run.py
-    /// `PLANTS`), every page given the host's view of every group the
-    /// computer holds, `SCENES_PLANT=events:cross`: Bo's page shows dWeb.
+    /// Planted, watched failing: `SCENES_PLANT=events:cross` (run.py `PLANTS`), every page given the host's view of
+    /// every group: Bo's page shows dWeb.
     events
 );
 async fn events(engine: Engine) {
@@ -303,9 +288,8 @@ async fn events(engine: Engine) {
             .find(|(n, _)| n == name)
             .map(|(_, p)| p.clone())
     };
-    // Each answer its own person's, signed by their own computer or phone
-    // as the app on Sam's computer named it (capability-signed, F1), so
-    // none is said to come through Sam's computer.
+    // Each answer its own person's, signed by their own computer or phone (capability-signed, F1), so none is said to
+    // come through Sam's computer.
     let house_part = json!([
         ["Bo", "Cy"],
         ["Bo + Maya", "Cy"],

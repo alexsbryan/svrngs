@@ -1,26 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail-core/src/membership.rs@e1a43bcd2
-//! Membership: what one fold of a group's history concludes, as
-//! [`crate::authority`]'s adapter projects Eudoxia's interpreter's facts
-//! for every consumer (svrn-docs `rings/current/EUDOXIA_JUDGE.md` §2a).
-//! Nothing here decides who stands; the interpreter does, and an older
-//! svrngs's group stands nobody ([`crate::Roster::older`]).
-//!
-//! svrngs (bash-devices, DESIGN §6 "A key per device per group, bound to
-//! the person"): a person is their first key in the group, and their name
-//! is what that key was bound as. [`Membership::person_of`] answers it.
-//!
-//! svrngs (bash-same-name): two people of one name are told apart by when
-//! each joined, which the people list says and a removal or a hand-on may
-//! name. [`Membership::one_named`] answers which person a name and that
-//! time name.
-//!
-//! svrngs (guests-visit): whether a [`RailAct::Visit`] is a visit is the
-//! interpreter's, judged along its host computer's own chain: a slot of the
-//! host's free behind it, within [`VISIT_LONGEST`], its key never a
-//! member's nor another visit's. A visit ends at its `until`, at its host's
-//! Stop (their `Correct` of it), or when the host's key is cut.
-//! [`Guest::live`] answers whether a visit is on when.
+//! Membership: one fold of a group's history, as `crate::authority` projects Eudoxia's facts (EUDOXIA_JUDGE.md §2a);
+//! the interpreter alone decides.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
@@ -33,9 +14,8 @@ use crate::{Device, OpId, Person, RailAct, SignedOp, Visit};
 /// How long a visit may be, from its act's own time: the interpreter's.
 pub use eudoxia_community::{GUESTS_DEFAULT, VISIT_LONGEST};
 
-/// When a person joined the group (bash-same-name): they started it, a
-/// seed row's person, or the `Admit` that made them a person is timed at
-/// `At`, the seconds its signer stamped.
+/// When a person joined (bash-same-name): they started it, as a seed row's person, or at `At`, the seconds its
+/// `Admit`'s signer stamped.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -45,15 +25,8 @@ pub enum Joined {
     At(i64),
 }
 
-/// One stretch a person stood in the group (canon-spans): from when they
-/// joined ([`Membership::joined`]), `None` for a seed row's person, to the
-/// time on the act that cut the last of their keys, `None` while one
-/// stands. Both are stamps on acts, never a computer's clock, so every copy
-/// holding the acts says the same. A person who left and came back did so
-/// by a new key, since a cut key is never let back in (`register.rs`,
-/// `RedeemRefusal::Cut`): a new person of the same name, with a stretch of
-/// their own. `person_key` is their first key, which tells two of one
-/// name apart (keys-names).
+/// One stretch a person stood (canon-spans): joining to last key's cut, `None` for seed or still standing. Act stamps,
+/// not clocks, so every copy agrees.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct Span {
     pub person: Person,
@@ -66,19 +39,15 @@ pub struct Span {
 /// facts project it (`authority/evidence.rs`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Membership {
-    /// key → person, from the seed and every counting `Admit`. CUMULATIVE: a
-    /// cut key keeps its binding — names stay stable and every past act keeps
-    /// the person it always had (leg 4) — it only leaves [`Self::standing`].
+    /// key → person, from seed and each counting `Admit`. Cumulative: a cut key keeps its binding, so past acts keep
+    /// their person; it just stops standing.
     pub bindings: BTreeMap<String, Person>,
-    /// key → the person's first key, for each key a seed row or a device
-    /// link bound to a person it is not the first key of (bash-devices).
-    /// Cumulative as [`Self::bindings`] is; ask [`Self::person_of`]. Skipped
-    /// when empty, so a fold with none serialises as before.
+    /// key → the person's first key, for each non-first key bound by a seed row or device link (bash-devices).
+    /// Cumulative; ask [`Self::person_of`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub devices: BTreeMap<String, String>,
-    /// first key → the time on the `Admit` that made it a person
-    /// (bash-same-name); a seed row's has none. Cumulative as
-    /// [`Self::bindings`] is; ask [`Self::joined`]. Skipped when empty.
+    /// first key → the time on the `Admit` that made it a person (bash-same-name); none for a seed row's. Cumulative;
+    /// ask [`Self::joined`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub admitted_at: BTreeMap<String, i64>,
     /// Who holds standing NOW, as the interpreter resolves it.
@@ -93,10 +62,8 @@ pub struct Membership {
     /// Every `Invite` held, by derived id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub invites: BTreeMap<OpId, Invited>,
-    /// The keys whose counting `Admit` that last bound them names a
-    /// browser (u4-1). Cumulative as [`Self::bindings`] is; ask
-    /// [`Self::device`], which answers only for a standing key. Skipped
-    /// when empty, so a fold with none serialises as before.
+    /// Keys whose last binding counting `Admit` names a browser (u4-1). Cumulative; ask [`Self::device`], which answers
+    /// only for a standing key.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub browsers: BTreeSet<String>,
     /// The group's keeper now (U7), while the office is held.
@@ -113,18 +80,16 @@ pub struct Membership {
     /// Each key out, with the cut or leave that took it (U7).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cut: BTreeMap<String, Cut>,
-    /// key → the relay its newest counting [`RailAct::Relay`] names, as
-    /// written; a key whose newest names none is absent (relay-in-record).
-    /// Cumulative as [`Self::bindings`] is; ask [`Self::relay`].
+    /// key → the relay its newest counting [`RailAct::Relay`] names, as written, absent if none (relay-in-record).
+    /// Cumulative; ask [`Self::relay`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relays: BTreeMap<String, String>,
     /// Each `Visit` that is one, by its id (guests-visit); ask each
     /// [`Guest::live`] whether it is on. Skipped when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub visits: BTreeMap<OpId, Guest>,
-    /// The relays the keeper's newest counting [`RailAct::Meets`] names, as
-    /// written (relay fallbacks); `None` while the keeper has named none.
-    /// Ask [`Self::meets_at`]. Skipped when absent.
+    /// The relays the keeper's newest counting [`RailAct::Meets`] names, as written (relay fallbacks); `None` until
+    /// named. Ask [`Self::meets_at`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meets: Option<BTreeSet<String>>,
     /// The keeper's guest setting that stands, and how many it gives each
@@ -133,10 +98,8 @@ pub struct Membership {
     pub slots: Option<(OpId, u8)>,
 }
 
-/// Who holds a group's office (EUDOXIA_JUDGE §2c): held; frozen
-/// by a fork or by competing recoveries; handed on by `by` to `to` with
-/// `hand_on`, and neither accepted nor withdrawn; vacated by its holder's exit; or resting
-/// on a line not held. Only held names a keeper; none falls back to another.
+/// Who holds a group's office (EUDOXIA_JUDGE §2c): held, frozen, handed on, vacated or resting on a line not held. Only
+/// held names a keeper; no fallback.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Office {
@@ -170,12 +133,8 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// Whether the visit is on at `at`: begun, and before its `until`, its
-    /// host's Stop and the cut of its host's key, as `cut` holds them. It
-    /// begins when its act is written: a new act is timed at most one past
-    /// a line [`AHEAD_SECS`] ahead of its writer's clock (`command.rs`
-    /// `sign_lines`), so a visit timed that far past `at` is begun
-    /// (guests-first, #214).
+    /// Whether the visit is on at `at`: begun, before its `until`, its host's Stop and its host key's cut. Begun allows
+    /// a line [`AHEAD_SECS`] ahead (#214).
     pub fn live(&self, cut: &BTreeMap<String, Cut>, at: i64) -> bool {
         let cut = cut.get(&self.host).map(|c| c.at);
         let ends = [Some(self.visit.until), self.stopped, cut];
@@ -227,16 +186,14 @@ impl Membership {
         (self.standing.iter()).filter(move |k| self.person_of(k).is_some_and(|(f, _)| f == first))
     }
 
-    /// When the person whose first key is `first` joined: at their
-    /// `Admit`'s time, else they started the group, as a seed row's person
-    /// is the one first key with none.
+    /// When the person whose first key is `first` joined: at their `Admit`'s time, else they started the group, as a
+    /// seed row's person.
     pub fn joined(&self, first: &str) -> Joined {
         (self.admitted_at.get(first)).map_or(Joined::Started, |t| Joined::At(*t))
     }
 
-    /// Each person's stretch in the group, by their first key: from when
-    /// they joined, and once none of their keys stands, to the latest cut
-    /// of one, which, the walk being in time, cut their last.
+    /// Each person's stretch, by first key: from joining, and once none of their keys stands, to the latest cut, which,
+    /// walked in time, cut their last.
     pub fn spans(&self) -> Vec<Span> {
         let people = (self.bindings.iter()).filter(|(k, _)| !self.devices.contains_key(*k));
         let stands = |first: &str| self.devices_of(first).next().is_some();
@@ -256,11 +213,8 @@ impl Membership {
         spans
     }
 
-    /// The one person standing under `name` who joined `when`, when it is
-    /// asked, by their first key; else when each person standing under the
-    /// name joined, earliest first — none when nobody does, more than one
-    /// when a race or a member's hand gave two people one name. svrngs
-    /// never guesses which of two (bash-same-name).
+    /// The one standing person under `name` who joined `when`, by first key; else each such person's join time,
+    /// earliest first. No guessing (bash-same-name).
     pub fn one_named(&self, name: &Person, when: Option<Joined>) -> Result<&str, Vec<Joined>> {
         let all: BTreeSet<(Joined, &str)> = (self.standing.iter())
             .filter(|k| self.bindings.get(*k) == Some(name))
@@ -287,9 +241,8 @@ impl Membership {
         crate::relay::parse(said?).ok()
     }
 
-    /// The relays the keeper says the group meets at, each read dotless,
-    /// one that reads as no URL left out and said ([`crate::relay::parse`]);
-    /// `None` while the keeper has said none.
+    /// The relays the keeper says the group meets at, read dotless; one that is no URL is left out and said
+    /// ([`crate::relay::parse`]). `None` until said.
     pub fn meets_at(&self) -> Option<BTreeSet<crate::relay::Url>> {
         let said = self.meets.as_ref();
         tracing::debug!(target: "rail:membership", ?said, "membership: the relays the keeper says the group meets at");
@@ -340,9 +293,8 @@ pub(crate) fn invites(ops: &[(&OpId, &Op<SignedOp>)]) -> BTreeMap<OpId, Invited>
     ops.iter().filter_map(invited).collect()
 }
 
-/// Rule 3, the void set: the targets of counting corrections, except an
-/// act that moves membership, which nothing undoes; voided acts leave
-/// [`Membership::counted`].
+/// Rule 3, the void set: targets of counting corrections, except acts that move membership, which nothing undoes;
+/// voided acts leave `counted`.
 pub(crate) fn voids(ops: &[(&OpId, &Op<SignedOp>)], m: &mut Membership) {
     let moves: BTreeSet<&OpId> = ops
         .iter()
@@ -371,14 +323,8 @@ impl RailAct {
         }
     }
 
-    /// Whether this act moves membership: it binds (`Admit`), cuts or asks
-    /// (`Remove`), hands the keeper on (`HandOn`) or opens a link
-    /// (`Invite`); or says where its signer is reached (`Relay`), or who
-    /// is visiting (`Visit`), or cuts over to each act counting as its
-    /// signer's alone (`Signers`), or where the group meets (`Meets`), each of which the register carries beside
-    /// the keys. A `Correct` does not, since U7: it voids nothing that
-    /// moves membership ([`voids`]). The match has no wildcard: a new kind
-    /// of act does not compile until it is placed here.
+    /// Whether this act moves membership, carried in the register beside the keys; `Correct` does not (U7). No
+    /// wildcard: a new act kind must be placed here.
     pub const fn moves_membership(&self) -> bool {
         match self {
             RailAct::Authority { .. }

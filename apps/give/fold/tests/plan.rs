@@ -1,6 +1,5 @@
-//! What the keeper program does each round, decided apart from doing it
-//! (plan.rs `plan`): pure over the groups' folds and what runs here, so
-//! each choice is tested without podman or svrngs.
+//! Tests the keeper's round decisions (plan.rs `plan`), pure over folds and what runs here, so each choice is tested
+//! without podman or svrngs.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -108,9 +107,8 @@ fn it_stops_what_another_computer_keeps_now() {
     );
 }
 
-/// What a step changes of what runs here, so the node lends none of it in
-/// the round the step is taken (custody/run.rs `round`): a stop and a
-/// start do; a copy leaves it running as it was.
+/// A stop and a start change what runs here, so the node lends neither in that round (custody/run.rs `round`); a copy
+/// leaves it running.
 #[test]
 fn a_stop_or_a_start_changes_what_runs_and_a_copy_does_not() {
     let taken = op(
@@ -239,14 +237,8 @@ fn on_a_yes_it_moves_what_it_keeps_to_the_computer_offered() {
     );
 }
 
-/// An app moved within a minute of its start is not watched for its start
-/// while it moves: the move stops it, and a program stopping is no start
-/// that failed, so the move goes on to its copy (give_move on a Mac,
-/// 2026-12-05: the watch read the stopping app as never healthy, took it
-/// as a start that failed and dropped the move). Once a move failed and
-/// waits RETRY, the app started again is watched as any start. Planted,
-/// watched failing: `Check` planned whatever a move does (a Check before
-/// the Move).
+/// A move within a minute of start is not watched as a failed start, since the move stops it; after a failed move waits
+/// RETRY it is. Plant: Check first.
 #[test]
 fn an_app_moving_within_a_minute_of_its_start_is_not_watched_while_it_moves() {
     let kept = fold(&[
@@ -334,12 +326,8 @@ fn held(group: &str, act: &str, copied: bool) -> BTreeMap<String, Held> {
     BTreeMap::from([("mine".to_string(), h)])
 }
 
-/// A program just started holds the record as its computer last had it,
-/// which names it for `mine`; svrngs has not heard from the group since it
-/// came up, so another computer may keep it now. Its first step is the
-/// wait, never the start, for as long as svrngs says so. Planted, watched
-/// failing: `plan` starting in a group not heard from (`unheard` made
-/// `false`), "its first step is the wait".
+/// A just-started program waits, never starts, in a group svrngs has not heard from: another computer may keep the app.
+/// Plant: `unheard` made `false`.
 #[test]
 fn it_starts_nothing_in_a_group_svrngs_has_not_heard_from_since_it_came_up() {
     let kept = fold(&[ready("r1", "a1"), ready("r2", "b1"), started("s1", "a1", "mine")]);
@@ -365,13 +353,8 @@ fn it_starts_nothing_in_a_group_svrngs_has_not_heard_from_since_it_came_up() {
     }
 }
 
-/// Once svrngs's round over the group has ended, the program does what
-/// the record then says. A computer answered, and the record still names
-/// this one: it starts. A computer answered, and the record now names the
-/// one that took the app over: it copies what it had, and starts nothing.
-/// Planted, watched failing: `plan` waiting on any but a round nobody
-/// answered (`unheard` made `*heard != Heard::FromNone`), "it starts what
-/// the record still names it for".
+/// After svrngs's round ends, it does what the record says: starts if named, else copies what it had. Plant: `unheard`
+/// = `*heard != Heard::FromNone`.
 #[test]
 fn once_svrngs_has_heard_from_the_group_it_does_what_the_record_then_says() {
     let before = [ready("r1", "a1"), ready("r2", "b1"), started("s1", "a1", "mine")];
@@ -415,11 +398,8 @@ fn once_svrngs_has_heard_from_the_group_it_does_what_the_record_then_says() {
     );
 }
 
-/// A computer alone in its group, or one that reaches nobody in it, still
-/// starts what it keeps: svrngs's round ended with no computer answering,
-/// and there is nobody to wait for. Planted, watched failing: `plan`
-/// waiting until a computer answers (`unheard` made `!matches!(heard,
-/// Heard::From(_))`), "alone or offline, it starts what it keeps".
+/// Alone or reaching nobody in its group, a computer still starts what it keeps. Plant: `unheard` = `!matches!(heard,
+/// Heard::From(_))`.
 #[test]
 fn a_computer_that_reaches_nobody_in_its_group_starts_what_it_keeps() {
     let kept = fold(&[ready("r1", "a1"), started("s1", "a1", "mine")]);
@@ -443,11 +423,8 @@ fn a_computer_that_reaches_nobody_in_its_group_starts_what_it_keeps() {
     );
 }
 
-/// Waiting to hear from a group holds back a start and nothing else: what
-/// this computer stops, copies as it had it, or stops with a copy at its
-/// person's ask is done on the record it has. Planted, watched failing:
-/// `plan` planning nothing in a group not heard from (its steps emptied
-/// where `unheard` holds for the one group), "what it had is copied".
+/// Waiting to hear from a group holds back only a start; stops and copies go on the record it has. Plant: `plan`
+/// emptying steps where `unheard` holds.
 #[test]
 fn waiting_to_hear_from_a_group_holds_back_nothing_but_a_start() {
     let before = [ready_stops("r1", "a1"), ready("r2", "b1"), started("s1", "a1", "mine")];
@@ -481,9 +458,8 @@ fn waiting_to_hear_from_a_group_holds_back_nothing_but_a_start() {
     );
 }
 
-/// A copy that did not start here is not tried again on its own: the
-/// record says so, and a person chooses the copy before it (GIVE.md §3
-/// scene 4). Running, it is stopped with no copy of its own.
+/// A copy that did not start here is not retried on its own; a person chooses the copy before it (GIVE.md §3 scene 4).
+/// Running, it stops with no copy.
 #[test]
 fn a_copy_that_did_not_start_is_not_tried_again() {
     let kept = fold(&[
@@ -529,9 +505,8 @@ fn an_app_is_watched_for_a_minute_after_its_start() {
     );
 }
 
-/// Back after another computer took the app over, this computer copies
-/// the state it held, as it had it, and once only (GIVE.md §3 scene 5).
-/// State a clean stop copied already is not copied again.
+/// Back after a takeover, this computer copies the state it held once, as it had it (GIVE.md §3 scene 5); state a clean
+/// stop copied is not copied again.
 #[test]
 fn back_after_a_takeover_it_copies_the_state_it_had() {
     let kept = fold(&[
@@ -626,10 +601,8 @@ fn the_later_of_two_takeovers_stops_with_a_copy_of_what_it_had() {
     assert!(matches!(&steps[..], [Step::Stop { copy: true, .. }]), "{steps:?}");
 }
 
-/// What a computer can't run here is said again only when it changes
-/// (give-install (c)): its latest `ready` is what the page reads, an older
-/// one with nothing said being nothing it can't run. Planted, watched
-/// failing: the latest `ready` read as the first.
+/// What a computer can't run is said again only when it changes (give-install (c)); the page reads the latest `ready`.
+/// Plant: the latest read as first.
 #[test]
 fn what_a_computer_cannot_run_is_said_again_only_when_it_changes() {
     let ready = |actor: &str, cannot: Option<Value>| {
@@ -649,11 +622,8 @@ fn what_a_computer_cannot_run_is_said_again_only_when_it_changes() {
     assert!(!resay(&later, "b1", &json!({})));
 }
 
-/// A program that stops apps with a copy says so in its `ready`, once
-/// (docs/APP_ACCESS_AND_STOP.md §4): a `ready` from a program before it,
-/// which never says `stops`, is said again, so the fold and the page know
-/// this computer can carry out a stop. Planted, watched failing: `resay`
-/// reading `cannot` alone, plan.rs "a ready from before stops is said again".
+/// A `ready` from before `stops` is said again, so fold and page know it stops with a copy (APP_ACCESS_AND_STOP.md §4).
+/// Plant: `resay` on `cannot` alone.
 #[test]
 fn a_ready_from_a_program_before_stops_is_said_again_saying_it_stops() {
     let old = [json!({ "actor": "a1", "payload": { "kind": "ready", "cannot": {} } })];
@@ -663,11 +633,8 @@ fn a_ready_from_a_program_before_stops_is_said_again_saying_it_stops() {
     assert_eq!(now[0]["payload"]["stops"], json!(true));
 }
 
-/// A program says the rules its fold reads by in its `ready`
-/// (give_fold::RULES): a `ready` from a program before them, which says
-/// `stops` and no `rules`, is said again, so the group's folds hold a
-/// takeover and a copy as had to them once every computer says so.
-/// Planted, watched failing: `resay` reading `cannot` and `stops` alone.
+/// A `ready` with no `rules` is said again (give_fold::RULES), so folds apply them once every computer says them.
+/// Plant: `resay` on `cannot`, `stops`.
 #[test]
 fn a_ready_from_a_program_before_its_rules_is_said_again_saying_them() {
     let old = [json!({ "actor": "a1", "payload": { "kind": "ready", "cannot": {}, "stops": true } })];
@@ -682,14 +649,8 @@ fn ready_stops(id: &str, actor: &str) -> Value {
     op(id, actor, json!({ "kind": "ready", "stops": true }))
 }
 
-/// A stop its person asked (docs/APP_ACCESS_AND_STOP.md B2) is carried
-/// out, and nothing else is done of the app here until it is: not copied
-/// as kept, not checked, not stopped as another's, and, with the program
-/// started again and nothing running, not started again nor copied as
-/// another's. A stop that failed waits [`RETRY`] before it is tried again.
-/// Planted, watched failing: a stop pending taken as wanted running
-/// (plan.rs `Step::Start` where `Step::Halt` stood, "started again after a
-/// restart"), and the held state copied as another's (`Step::Had`).
+/// A pending stop (APP_ACCESS_AND_STOP.md B2) is carried out; nothing else touches the app till done; a failed one
+/// waits [`RETRY`]. Plant: Start, Had.
 #[test]
 fn a_stop_pending_is_carried_out_and_nothing_starts_it_again() {
     let kept = fold(&[
@@ -731,11 +692,8 @@ fn a_stop_pending_is_carried_out_and_nothing_starts_it_again() {
     assert!(halt(&steps), "and is tried again: {steps:?}");
 }
 
-/// A stopped app stays stopped here (B2, B6): the program started again,
-/// what its volumes hold, copied or not, starts nothing and is copied as
-/// nothing; a person's start again from its last copy starts it.
-/// Planted, watched failing: a stopped keeping taken as wanted running
-/// (`Step::Start`, "a stopped app stays stopped").
+/// A stopped app stays stopped here (B2, B6), even after a restart; only a person's start from its last copy starts it.
+/// Plant: stopped taken as Start.
 #[test]
 fn a_stopped_app_stays_stopped_until_a_person_starts_it_again() {
     let stop = [

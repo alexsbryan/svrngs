@@ -33,11 +33,8 @@ pub struct Share<'a> {
     pub pid: Option<Pid>,
     pub replace: bool,
     pub door: Return,
-    /// When its app comes back where svrngs's own controller brings it
-    /// back, not its manager at sign-in (keep.rs `Boot::WhenAsked`, a
-    /// group's app custody keeps): read from the node's intent by the
-    /// layer that decided it, and taken only for the unit witnessed as the
-    /// port's own service. None reads its manager ([`service_return`]).
+    /// When svrngs's own controller, not its manager at sign-in, brings its app back (keep.rs `Boot::WhenAsked`);
+    /// `None` reads the manager.
     pub app: Option<Return>,
     pub contract: &'a str,
     /// Its lender's yes to a limit that pauses sharing while they use it.
@@ -152,12 +149,8 @@ pub fn service_return(unit: &str) -> Return {
     job::show(unit).map_or(Return::Unknown, |said| returns(&said))
 }
 
-/// When a unit its manager says `said` of runs again: at sign-in where it
-/// is wanted by `default.target` and enabled, or generated, as Podman's
-/// Quadlet makes a unit of a person's `.container` file, its generator
-/// linking it into `default.target.wants` from its `[Install]` itself
-/// (a program svrngs keeps, keep/render.rs); else unknown. Enablement
-/// proves a sign-in path; it doesn't prove unattended disk unlock.
+/// A unit returns at sign-in when enabled or generated (Quadlet) and wanted by `default.target`; else unknown. Not
+/// proof of unattended disk unlock.
 fn returns(said: &job::Said) -> Return {
     let state = said.get("UnitFileState").map(String::as_str);
     let enabled = matches!(state, Some("enabled" | "generated"));

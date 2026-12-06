@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The link in the record (svrngs, U2; DESIGN §6 "A link admits each person
-//! once"): the line versions an `Invite` and the `Admit`s that redeem it
-//! ship at. Whether they count is the interpreter's
-//! (`tests_source_graph.rs`).
+//! The link in the record (U2; DESIGN §6): the line versions an `Invite` and its redeeming `Admit`s ship at. Counting
+//! is the interpreter's.
 use super::*;
 use crate::tests_support::{after, key, signed, NS};
 use crate::{actor_of, Journaled};
@@ -42,9 +40,8 @@ fn redeem_browser(inv: &Op<SignedOp>, person: &str, joining: u8) -> RailAct {
     redeem_by(inv, person, joining, Device::Browser)
 }
 
-/// The link's two kinds ship at their own line version; an `Admit` naming
-/// no `Invite` keeps the membership cohort's; a browser's redemption ships
-/// at its own (u4-1), and a computer's keeps the link's.
+/// Link kinds ship at their own line version; an `Admit` naming no `Invite` keeps the membership cohort's; a browser's
+/// redemption its own (u4-1).
 #[test]
 fn the_link_ships_at_its_own_line_version() {
     let inv = signed(&key(1), 100, 0, invite(200));

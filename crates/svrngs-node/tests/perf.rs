@@ -1,34 +1,5 @@
-//! The perf instrument (perf-1, `demo/runs/perf/2026-10-10/README.md` §6):
-//! one member of a group as a process of its own, a real node on the path
-//! asked, for the run's driver (`demo/runs/perf/2026-10-10/run.py`) to
-//! start, share a directory on and stop. An instrument, not a check: both
-//! tests are `#[ignore]`d, so `scripts/check.sh` runs neither.
-//!
-//! `perf_node` reads, from the environment:
-//! - `PERF_DIR`, its data dir; `PERF_ME`, its index, and `PERF_MEMBERS`, the
-//!   group's size: member `i` signs with `[i + 1; 32]`, member 0 founds the
-//!   group (as `tests/folders.rs`) and admits every other at its start;
-//! - `PERF_PATH`: `loopback` (no relay, no lookup, each told the others'
-//!   loopback addresses), `relay` (the relay at `PERF_RELAY` alone, each
-//!   told the others' keys there) or `n0` (iroh's defaults, as `svrngs`
-//!   runs, nothing told).
-//!
-//! It writes `PERF_DIR/group` (the group's id) and `PERF_DIR/addr.json`
-//! (its key, loopback sockets and record API) once up, then reads `PERF_DIR/peers.json` (every member's
-//! `addr.json`, a list) each time the driver writes it anew, and runs until killed.
-//! Its log is the node's traces on stderr, as `RUST_LOG` asks.
-//!
-//! `perf_partial` is step 0 of `docs/LESSONS_FROM_BITTORRENT.md` §6: a member
-//! that stopped a get mid-file serves exactly what it holds, verified, and a
-//! byte flipped in its data file is refused. It prints one JSON line.
-//!
-//! `perf_relay` runs iroh's relay on 127.0.0.1, plain HTTP (the conformance
-//! canary's, `tests/browser/harness.rs`), writing its URL to `PERF_RELAY_URL`.
-//!
-//! `perf_blobs` is the measurement perf-1's candidate 1 names (its README
-//! §10): one get of `PERF_SIZE` bytes between two iroh-blobs stores on
-//! loopback, past every svrngs path but the endpoint's builder, so what of
-//! T3 remains is said iroh's or svrngs's. It prints one JSON line.
+//! The perf instrument (perf-1, `demo/runs/perf/2026-10-10/README.md` §6): a group member as its own process for the
+//! run's driver. Ignored, not a check.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;

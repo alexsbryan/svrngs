@@ -1,13 +1,5 @@
-//! A program's rules: what its person lets it take of this computer. A
-//! closed set of three, each absent until its person sets it, kept beside
-//! the card as `rules.json` (kept.rs `rules_of`) and changed by one command
-//! (`svrngs-keeper rules`). With nothing set a program is behind its
-//! person's own work and bounded by nothing else: whatever already owns a
-//! resource decides, and Keeper keeps no meter of its own.
-//!
-//! Pure: text in, a value or a refusal out. A [`Rules`] cannot hold zero
-//! cores, an empty size or a word that is not a rule: each is refused where
-//! it is read, the command's words and the file's alike.
+//! A program's rules: a closed set of three its person sets, kept in `rules.json`; unset, nothing bounds it but what
+//! already owns the resource. Pure.
 
 use std::fmt;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -16,9 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{Card, bytes};
 
-/// Its person first: whether the program steps back for its person's own
-/// work on the processor and the disk, and goes first when memory runs
-/// short (unit.rs `settings`).
+/// Its person first: whether the program yields the processor and disk to its person's work, and goes first when memory
+/// runs short (unit.rs `settings`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum First {
@@ -150,10 +141,8 @@ pub struct Rules {
     pub memory: Option<Memory>,
 }
 
-/// A program's rules as its person types and reads them: each one set, in
-/// the word `rules` takes for it (`off`, `0.5`, `64m`). What a page shows
-/// of a rule and sends back is this, so the one reader of a core count or
-/// a size is the parser here.
+/// A program's rules as its person types and reads them (`off`, `0.5`, `64m`); a page shows and sends this, so the
+/// parser here is the one reader.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Typed {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -173,15 +162,11 @@ pub enum Under {
     /// In a pod on Linux, a kept card's or an app given to a group: all
     /// three.
     Pod,
-    /// Directly, under launchd on a Mac: none. Measured on a Mac,
-    /// 2026-12-03: no nice value handed the processor back (nice 20 kept
-    /// 87% of a contended core), and the classes that did held the program
-    /// back on an idle machine too (utility got 45% of it, background 14%);
-    /// launchd has no quota and no memory limit for one program.
+    /// Directly under launchd on a Mac: none. Nice and QoS classes failed to yield fairly (measured 2026-12-03);
+    /// launchd has no quota or memory limit.
     Agent,
-    /// In a pod inside Podman's machine on a Mac: cores and memory bound
-    /// the pod there. The machine is a fixed size of its own, with nothing
-    /// of its person's to step back for.
+    /// In a pod inside Podman's machine on a Mac: cores and memory bound the pod; the machine is a fixed size, with
+    /// nothing of its person's to step back for.
     MachinePod,
 }
 
@@ -195,10 +180,8 @@ pub enum Rule {
 }
 
 impl Under {
-    /// The rules a program run this way can be held to, said in this one
-    /// place: [`Rules::changed`] refuses a change of any other, and `list`
-    /// gives these with each program it keeps (kept.rs `Row`), so what the
-    /// home page offers is what `rules` takes.
+    /// The rules a program run this way can be held to: [`Rules::changed`] refuses others; `list` gives these, so the
+    /// home page offers what `rules` takes.
     pub fn can(self) -> &'static [Rule] {
         match self {
             Under::Unit | Under::Pod => &[Rule::First, Rule::Cores, Rule::Memory],

@@ -1,8 +1,5 @@
-//! Browser authority is port-scoped and proved per request. These are integration
-//! specifications; the security pass runs only the pure session/core tests.
-//! Alex's and Sam's computers meet on one wire (common/on_wire.rs), each
-//! request asked of the routes by a raw request's text, each lend's service
-//! answered in this process (docs/CHECKS.md, harness 2): no socket.
+//! Browser authority is port-scoped and proved per request. Two computers on one wire (common/on_wire.rs;
+//! docs/CHECKS.md, harness 2), no socket.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
 #[path = "common/on_wire.rs"]
@@ -152,17 +149,8 @@ async fn a_forged_read_capability_is_not_a_browser_session() {
     );
 }
 
-/// **A same-origin redirect's onward request is proved by the proof that asked
-/// it, once, and only at the address the answer named.** A browser's fetch
-/// follows a redirect itself, sending the same headers on (the session
-/// worker cannot read an opaque redirect's `Location`), so the proof bound
-/// to `/redirect` arrives again at `/landed?x=1`. The node, which saw its
-/// own answer name that address, takes it there once (`session.rs`
-/// `Onwards`), through as many redirects as a browser follows; the same proof
-/// at another path, or past those, is refused. The service is the conformance canary's Host check, which
-/// redirects every path it is asked to `/landed?x=1`. Red before `Onwards`:
-/// the onward answered 401, as the canary's `fetch('redirect')` did in both
-/// engines.
+/// **A same-origin redirect's onward request is proved once, only at the address the answer named** (`session.rs`
+/// `Onwards`): fetch resends headers.
 #[tokio::test]
 async fn a_same_origin_redirect_is_followed_once_by_the_proof_that_asked_it() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -201,9 +189,8 @@ async fn a_same_origin_redirect_is_followed_once_by_the_proof_that_asked_it() {
         onward.head,
         heard()
     );
-    // The service redirects `/landed?x=1` to itself, so each onward names the
-    // next: followed through 20 redirects in all, the fetch standard's
-    // limit, and the 21st refused.
+    // The service redirects `/landed?x=1` to itself: followed 20 times, the fetch standard's limit, and the 21st
+    // refused.
     let mut taken = 1;
     while ask(api, "GET", &host, "/landed?x=1", &headers, "")
         .await
@@ -336,12 +323,8 @@ async fn proved(
     format!("Origin: http://{host}\r\nSec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nX-Svrngs-Browser: {stamp}.{tag}\r\nX-Svrngs-Body: {digest}\r\nX-Svrngs-Intent: yes\r\n")
 }
 
-/// **An open lets in only a browser this account runs** (LEND_OWNER §3,
-/// opens): the browser's socket read as another account's, the open's page
-/// posting its code is refused in words that say who may use it, and the
-/// code is not spent; read as this account's, the same code lets it in, at
-/// the home page and at a lend's origin alike. Planted, watched failing:
-/// `Sessions::ours` not asked (the other account's browser let in).
+/// **An open lets in only a browser this account runs** (LEND_OWNER §3): another account's is refused, saying who may
+/// use it, the code not spent.
 #[tokio::test]
 async fn an_open_lets_in_only_a_browser_this_account_runs() {
     use svrngs_node::uid::Owner;

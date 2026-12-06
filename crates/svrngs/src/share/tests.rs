@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai sovereign/crates/sovereign-cli-mesh/src/publish_cmd.rs@e1a43bcd2
-//! `resolve_target`'s tests, publish_cmd.rs:559-591. (svrngs: a port
-//! alone, so a `host:port` is refused with the rest; then the lend's
-//! decision, `lend_of`, and the well-known table.)
+//! `resolve_target`'s tests (publish_cmd.rs:559-591), a port alone so `host:port` is refused; then `lend_of` and the
+//! well-known table.
 use super::*;
 // The lend's names, as these tests read them before the move.
 use svrngs_node::lend::{LendName, Program, RefusedPath};
@@ -11,18 +10,15 @@ fn port(p: u16) -> NonZeroU16 {
     NonZeroU16::new(p).unwrap()
 }
 
-/// A bare port is the common form and must mean loopback, never the
-/// wildcard — the difference between "the house can reach it" and "the
-/// coffee shop wifi can".
+/// A bare port must mean loopback, never the wildcard: the difference between the house reaching it and the coffee shop
+/// wifi.
 #[test]
 fn a_bare_port_resolves_to_loopback() {
     assert_eq!(resolve_target("5000").unwrap(), port(5000));
 }
 
-/// The failing inputs. A routable target is refused rather than accepted
-/// and quietly published, because accepting it would put somebody's app
-/// on the LAN with no identity on the caller. (svrngs: and a loopback
-/// `host:port` too, since a lend is a port on 127.0.0.1.)
+/// The failing inputs: a routable target is refused, not quietly published on the LAN with no identity; so is a
+/// loopback `host:port`.
 #[test]
 fn a_routable_or_nonsense_target_is_refused_by_name() {
     for bad in [
@@ -58,9 +54,8 @@ fn share(p: u16) -> Share {
     }
 }
 
-/// Every line of the table is a port or `-` for none, and a kind; the one
-/// listed by a port is found by it, and every row's kind is read, its kept
-/// paths each a path (`kept_of` panics on one that is not).
+/// Every table line is a port or `-` and a kind; a port's row is found by it, and every row's kept paths are paths
+/// (`kept_of` panics otherwise).
 #[test]
 fn the_well_known_table_reads_whole() {
     let rows: Vec<&str> = PROGRAMS
@@ -122,10 +117,7 @@ fn the_well_known_table_reads_whole() {
     assert_eq!(well_known_kind(port(5000)), None);
 }
 
-/// oidc-retire (SIGN_IN_WITH_SVRNGS §7 3): the table names no sign-in
-/// helper, and the port the one row held names no kind. Red at HEAD, where
-/// the table still carried the helper row for the app that retired; green
-/// after the row and the app went.
+/// oidc-retire (SIGN_IN_WITH_SVRNGS §7 3): the table names no sign-in helper, and the port its row held names no kind.
 #[test]
 fn the_table_names_no_sign_in_helper() {
     let helpers: Vec<&str> = PROGRAMS
@@ -142,10 +134,8 @@ fn the_table_names_no_sign_in_helper() {
     );
 }
 
-/// **A recipe needs no list a file holds** (apps/pantry/README.md): a lend
-/// under `kokoro` refuses what demo/runs/models/2026-10-22-scope/SCOPE.md
-/// §1.4 kept back, its lender typing none. Planted, watched failing:
-/// kokoro.txt's `keeps:` row removed.
+/// **A recipe needs no list a file holds** (apps/pantry/README.md): a `kokoro` lend refuses what
+/// models/2026-10-22-scope/SCOPE.md §1.4 kept back.
 #[test]
 fn kokoro_is_lent_without_the_paths_its_file_keeps() {
     let kept = kept_of(&Program::parse("kokoro").unwrap(), "");
@@ -153,9 +143,8 @@ fn kokoro_is_lent_without_the_paths_its_file_keeps() {
     assert_eq!(kept, ["/docs", "/openapi.json"]);
 }
 
-/// Row order is the file names', never the filesystem's listing (build.rs):
-/// a lender reads it in `NoKind`'s list, and `unrecognized` takes the first
-/// slip it finds. Planted: build.rs's sorted paths walked in reverse.
+/// Row order is file-name order, never the filesystem's (build.rs): lenders read it in `NoKind`'s list, and
+/// `unrecognized` takes the first slip.
 #[test]
 fn the_programs_are_read_in_file_name_order() {
     let names: Vec<&str> = PROGRAMS.iter().map(|(word, _)| *word).collect();
@@ -174,9 +163,8 @@ fn the_programs_are_read_in_file_name_order() {
     assert_eq!(words, with_rows, "the rows come in the files' order");
 }
 
-/// The kind is the one given, else the port's; the name, else the kind;
-/// the limit, else none. Nothing listening, or no kind to be had, is
-/// refused by name.
+/// The kind is the given one, else the port's; the name, else the kind; the limit, else none. Nothing listening, or no
+/// kind, is refused by name.
 #[test]
 fn a_lend_is_decided_from_what_was_typed_and_what_listens() {
     let jf = Program::parse("jellyfin").unwrap();
@@ -211,9 +199,8 @@ fn a_lend_is_decided_from_what_was_typed_and_what_listens() {
     );
 }
 
-/// The table's third column, the kinds that keep their own accounts: one
-/// for jellyfin, in DESIGN §1's words, and none for a kind without it or
-/// with no row.
+/// The table's third column, kinds keeping their own accounts: one for jellyfin in DESIGN §1's words, none for a kind
+/// without it or with no row.
 #[test]
 fn a_kind_keeps_its_own_accounts_only_if_the_table_says_how() {
     let Some(Signs::Accounts(how)) = accounts_of(&Program::parse("jellyfin").unwrap(), "") else {
@@ -230,10 +217,8 @@ fn a_kind_keeps_its_own_accounts_only_if_the_table_says_how() {
     assert_eq!(well_known_kind(port(8096)).unwrap().as_str(), "jellyfin");
 }
 
-/// The table's header rows (bash-person (d)): navidrome on 4533 and
-/// calibre-web on 8083 take the person from the door's header, each row
-/// naming the header the door sets, by the door's own constant, and
-/// neither saying a word a person never reads.
+/// The header rows (bash-person (d)): navidrome (4533) and calibre-web (8083) take the person from the door's header,
+/// named by the door's constant.
 #[test]
 fn navidrome_and_calibre_web_take_the_person_from_the_door_s_header() {
     for (p, kind) in [(4533, "navidrome"), (8083, "calibre-web")] {
@@ -257,10 +242,8 @@ fn navidrome_and_calibre_web_take_the_person_from_the_door_s_header() {
     );
 }
 
-/// A lend shared with no limit lets in everyone in its groups at once —
-/// a fourth person too — where it once let in three, a number nobody
-/// chose (bash-limit (a); the operator, 2026-10-12). Planted: the limit
-/// given, else three.
+/// A lend with no limit lets in everyone in its groups, a fourth person too, not the old unchosen three (bash-limit
+/// (a); operator, 2026-10-12).
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -279,12 +262,8 @@ fn a_lend_shared_with_no_limit_lets_a_fourth_in_at_once() {
     }
 }
 
-/// llama-server is known by its lender's word, never by a port (8080 is
-/// Open WebUI's too): `share 8080` alone is refused, naming the kinds svrngs
-/// knows, llama-server among them; a lend of it keeps back the table's
-/// paths, a path its lender also typed once, and one they typed besides
-/// (start-llama (a)). Planted: the table's `keeps:` row given port 8080 —
-/// `well_known_kind(8080)` then names it.
+/// llama-server is known by its name, never port 8080 (Open WebUI's too); its lend keeps back the table's paths plus
+/// any typed (start-llama (a)).
 #[test]
 fn llama_server_is_known_by_its_name_and_lent_without_the_table_s_paths() {
     assert_eq!(well_known_kind(port(8080)), None);
@@ -319,13 +298,8 @@ fn llama_server_is_known_by_its_name_and_lent_without_the_table_s_paths() {
     assert!(kept_of(&Program::parse("jellyfin").unwrap(), "").is_empty());
 }
 
-/// **A key row may name no header the door keeps** (CONTRACTS §4,
-/// `readers: key <header>`): a key can go in `x-api-key` or `authorization`,
-/// and a row naming a person's cookie, the address, the length, anything
-/// the door says itself (`x-svrngs-`), or a hop-by-hop header is refused
-/// where the row is read, by [`key_header_fits`], so `key_of` answers none and the
-/// door never sends it. Plants, each watched failing: the cookie arm of
-/// `matches!` dropped; the door check dropped; the name check dropped.
+/// **A key row may name no header the door keeps** (CONTRACTS §4): cookies, `x-svrngs-`, hop-by-hop and the like are
+/// refused by [`key_header_fits`].
 #[test]
 fn a_key_row_may_name_only_a_header_of_the_service_s_own() {
     for ok in ["x-api-key", "authorization", "X-Api-Key"] {
@@ -375,13 +349,8 @@ fn refused(word: &str, text: &str) -> Option<String> {
     fits(&program(word), text).err()
 }
 
-/// **A group's file can say only what the door enforces** (CONTRACTS §6.2):
-/// a clause outside the closed set, `carries:` beside `keeps:` or
-/// `readers:`, `carries:` of anything but tcp or udp, a row of another
-/// program, a line that is no row, a kept "path" with no `/`: each refused
-/// where the file is read, the line named. A file of the clauses the door
-/// holds fits. Planted, watched failing: `fits` answering `Ok(())` for every
-/// file (each refusal below then reads `None`).
+/// **A group's file can say only what the door enforces** (CONTRACTS §6.2): each clause outside the closed set is
+/// refused where read, the line named.
 #[test]
 fn a_group_s_file_says_only_what_the_door_enforces() {
     for (text, named) in [
@@ -429,14 +398,8 @@ fn a_group_s_file_says_only_what_the_door_enforces() {
     assert_eq!(refused("notes", ""), None, "no rows is no terms");
 }
 
-/// **A group's file holds no credential and routes none** (CONTRACTS §6.3):
-/// a `readers:` sign-in whose path is not the lender's own service
-/// (`@evil.example/x`, which `sign_in_readers` would write after the port
-/// and so post the typed password to evil.example), one with no `{}` for
-/// its token, and a `key` row naming the person's cookie, are refused where
-/// the file is read; a key row svrngs can send fits, and is what `share`
-/// keeps a pasted key as. Planted, watched failing: `readers_in` without
-/// its `path.starts_with('/')` (the `@evil` row then fits).
+/// **A group's file holds no credential and routes none** (CONTRACTS §6.3): a sign-in path off the lender's own service
+/// (`@evil.example`) is refused.
 #[test]
 fn a_group_s_readers_row_sends_its_sign_in_only_to_its_own_service() {
     let neither = "is neither `key <header>` nor a sign-in on its own service";
@@ -462,14 +425,8 @@ fn a_group_s_readers_row_sends_its_sign_in_only_to_its_own_service() {
     assert_eq!(readers_of(&notes, sign_in).map(|r| r.path), Some("/login"));
 }
 
-/// **A group's file only adds to what svrngs ships** (CONTRACTS §2, §6.5):
-/// for llama-server, a file that changes anything but `keeps:` is refused,
-/// and so is an empty `keeps:`; and even a file read with no check at all
-/// leaves every path svrngs keeps back kept, with the group's added. A
-/// word svrngs ships nothing for takes the group's `keeps:` alone.
-/// Planted, watched failing: `kept_of` taking the last `keeps:` row alone,
-/// so a group's row replaces what ships (the lend then refuses `/props`
-/// alone, `/slots` open).
+/// **A group's file only adds to what svrngs ships** (CONTRACTS §2, §6.5): only `keeps:` may change, never empty, and
+/// shipped kept paths always stay.
 #[test]
 fn a_group_s_file_only_adds_to_what_svrngs_ships() {
     let ships = "changes the terms svrngs ships for it";
@@ -516,18 +473,8 @@ fn a_group_s_file_only_adds_to_what_svrngs_ships() {
     assert_eq!(lend.terms.refused, [RefusedPath::parse("/admin").unwrap()]);
 }
 
-/// **A group's file drops a header, as the table does** (`drops:`, a
-/// clause like `keeps:`): `dropped_of` names llama-server's shipped
-/// `x-conversation-id` and nothing for jellyfin; a group's file adds its
-/// own, for a word svrngs ships terms for or not, after the table's and
-/// never taking one away; `lend_of` copies the group's own into the lend's
-/// declaration, which the door reads. A malformed header, one in upper
-/// case, and one svrngs sets or relies on (its `x-svrngs-` headers, the
-/// pass and the link among them, `host`, `cookie`, a hop-by-hop one) are
-/// refused by name. Planted, each watched failing: `dropped_of` reading the
-/// table alone (the group's drop not read); `drops` out of `CLAUSES` (a
-/// group's row refused); `lend_of` copying no drops (none declared);
-/// `DropHeader::fits` not asking `key_header_fits` (`x-svrngs-pass` fits).
+/// **A group's file drops a header, as the table does** (`drops:`): adds to the table's, copied to the lend; malformed
+/// or svrngs's own headers refused.
 #[test]
 fn a_group_s_file_drops_a_header_and_a_malformed_or_svrngs_s_own_is_refused() {
     let named = |drops: Vec<svrngs_node::lend::DropHeader>| -> Vec<String> {
@@ -580,13 +527,8 @@ fn a_group_s_file_drops_a_header_and_a_malformed_or_svrngs_s_own_is_refused() {
     }
 }
 
-/// **The lend is the yes** (CONTRACTS §6.1): what a group's file keeps is
-/// copied into the lend's own declaration, which is all its door reads, so
-/// a file changed after changes nothing until it is lent again. Here the
-/// lend declared under one file and the file then changed: the declaration
-/// read back is the lend as decided, the change nowhere in it. Planted,
-/// watched failing: `lend_of` keeping only the shipped paths (`kept_of(&kind,
-/// "")`), so the door would have to read the file to hold its terms.
+/// **The lend is the yes** (CONTRACTS §6.1): the file's terms are copied into the lend's declaration, so a later file
+/// change does nothing until relent.
 #[test]
 fn a_lend_keeps_the_terms_it_was_lent_under() {
     let root = tempfile::tempdir().unwrap();
@@ -601,11 +543,8 @@ fn a_lend_keeps_the_terms_it_was_lent_under() {
     assert_eq!(read.terms.refused, [RefusedPath::parse("/admin").unwrap()]);
 }
 
-/// **A file that says its program is lent as bytes is held to it**
-/// (CONTRACTS §2 `carries:`): a group's `- minecraft carries: tcp` refuses
-/// a lend of it as a page, or as UDP, saying the command that lends it; a
-/// lend as TCP is decided. Planted, watched failing: `lend_of` without its
-/// `carries` check (the page lend is decided).
+/// **A file that says its program is lent as bytes is held to it** (CONTRACTS §2): `carries: tcp` refuses a page or UDP
+/// lend, naming the command.
 #[test]
 fn a_program_carried_as_bytes_is_lent_only_so() {
     let terms = "- minecraft carries: tcp";
@@ -626,15 +565,8 @@ fn a_program_carried_as_bytes_is_lent_only_so() {
     assert!(lend_of(&asked, None, terms).is_ok());
 }
 
-/// **A `sends:` the door can't hold can't be written** (CONTRACTS §6.2): a
-/// send with GET, or with a method no row may name, a path holding an
-/// encoding, an empty, `.` or `..` segment, or a query, a send to a path
-/// its own `keeps:` holds back (whether the group's or what ships), and
-/// `carries:` beside `sends:`: each refused where the file is read, the row
-/// named. A group's file may add a `sends:` to a word svrngs ships, as it
-/// may add `keeps:`. Planted, watched failing: the `sends` arm of `fits`
-/// dropped (the GET and encoded rows fit), and the kept check after the
-/// loop dropped (the send to /admin and to /slots fit).
+/// **A `sends:` the door can't hold can't be written** (CONTRACTS §6.2): GET, bad methods or paths, kept paths, or
+/// beside `carries:`, refused where read.
 #[test]
 fn a_group_s_sends_row_says_only_what_the_door_holds() {
     let one = "sends one method that writes";
@@ -681,14 +613,8 @@ fn a_group_s_sends_row_says_only_what_the_door_holds() {
     );
 }
 
-/// **A lend keeps the sends its terms say, as a page's alone** (CONTRACTS
-/// §2): llama-server's shipped `POST /v1/embeddings` and `POST
-/// /v1/chat/completions`, a group's added row
-/// beside it, kept in the lend's own declaration and read back as rows;
-/// none for a lend as bytes. Whether its lender said yes is its caller's:
-/// the command clears them without one (cli.rs `sends_said`). Planted,
-/// watched failing: `lend_of` keeping no `sends` (the declaration reads
-/// none back).
+/// **A lend keeps the sends its terms say, as a page's alone** (CONTRACTS §2): shipped and group rows kept in its
+/// declaration; the yes is the caller's.
 #[test]
 fn a_lend_keeps_the_sends_its_terms_say() {
     let root = tempfile::tempdir().unwrap();

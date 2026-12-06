@@ -1,9 +1,5 @@
-//! The review's case, invariant 6's twin (APP_STATE §7; §4, "A removed
-//! device"), run as written: Jo moves a magnet to 2, and every online copy
-//! takes it. Sam moves it to 3, and those copies prune Jo's set, now
-//! overwritten. An offline computer returns and removes Sam. Every copy then
-//! equals the reference over every admissible set, Sam's 3, which merged
-//! before his removal, and none falls back to the value before Jo's move.
+//! The review's case, invariant 6's twin (APP_STATE §7, §4): after Sam's removal every copy equals the reference; none
+//! falls back to before Jo's move.
 
 use crate::change::{ChangeSet, SetId, Site, State, Val, pack};
 use crate::reference;
@@ -62,10 +58,8 @@ fn review_case<R: Replica>(make: &dyn Fn(Site) -> R) -> Result<(), String> {
             ));
         }
     }
-    // The offline computer returns and removes Sam, and the record tells
-    // every copy. Sam's computer is refused by the members' sync from now
-    // on; the rest meet, each sending each all it keeps, as a rebuild from a
-    // clean source pulls everything again, until no copy changes.
+    // Sam is removed and refused from now on; the rest meet, each sending all it keeps as a clean rebuild would, until
+    // no copy changes.
     let sam_s = copies[SAM].site();
     for copy in &mut copies {
         copy.removed(sam_s);

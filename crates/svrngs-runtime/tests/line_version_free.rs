@@ -1,31 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A line is read by what its signature covers, and by nothing else.
-//!
-//! A record line's `v` is in neither the id (`svrngs-core/src/sig.rs`
-//! `act_id`) nor the body the id hashes (`admit.rs` `body_json`), and the
-//! signature is over the id. So `v` decides nothing about a line this build
-//! parses and verifies: the line's version is the one its content derives
-//! (`SignedOp::line_version`). `v` only names an absence, for a line this
-//! build cannot parse (`svrngs-runtime/src/oplog.rs` `read_lines`).
-//!
-//! Held here end to end, through the real journal (`RingRail`, a temp dir),
-//! on a computer that already holds every line before the true line T: for
-//! an ordinary act (a member's `Record`) and one that changes who stands
-//! (the keeper's `Remove`), a copy X of T with only `v` changed, lowered
-//! below the kind's own version or raised above `SignedOp::UNDERSTANDS`,
-//! arriving as text before T, after it, in one batch with it, or alone, is
-//! the act: counted, with no gap, the same after a restart, and the same on
-//! a third computer fed from this one.
-//!
-//! And the copy keeps and sends the act at the version its author stamped,
-//! whatever `v` X stated (`Op`, svrngs-core/src/op.rs): a build that reads
-//! `v`, as v1.17.1 does, skips a line above what it understands (at the
-//! tag, crates/svrngs-runtime/src/oplog.rs:308) and counts none below its
-//! kind's (crates/svrngs-core/src/authority/evidence.rs:157, Eudoxia's
-//! `SourceFault::Version`), so a copy that relayed X as it came would have
-//! that build read the act otherwise than it does.
-//!
-//! Run: `cargo test -p svrngs-runtime --test line_version_free`
+//! A line is read by what its signature covers alone: `v` is outside id and signature, so it decides nothing for a
+//! parsed line, resent as authored.
 
 use std::sync::Arc;
 
@@ -256,9 +231,8 @@ impl Computer {
     }
 }
 
-/// **The control.** A copy holding the lines before, given the true line
-/// alone, stores it and counts it, live and reread, with no gap. Without
-/// this every "counted" below could be a fixture that counts anything.
+/// **The control**: the true line alone is stored and counted, live and reread, with no gap; else every counted below
+/// could be a fixture's.
 #[test]
 fn control_the_true_line_alone_is_stored_and_counted() {
     for kind in KINDS {
@@ -405,13 +379,8 @@ fn an_altered_v_alone_is_the_act() {
     rule(Altered::Raised, Arrives::XAlone);
 }
 
-/// **A line already on disk stating another `v` is sent at its author's.**
-/// A copy that kept X as it came holds it in its journal file: v1.17.1
-/// keeps a lowered `v` it parses, and this build kept whatever `v` a line
-/// arrived with until `Op` held none. Read here, X is the act, and a peer
-/// that lacks it is sent its line at the version its author stamped, the
-/// one v1.17.1 counts: neither above what it understands nor below its
-/// kind's.
+/// **A line already on disk stating another `v` is sent at its author's**: the version v1.17.1 counts, neither above
+/// what it understands nor below.
 #[test]
 fn an_altered_line_already_on_disk_is_sent_at_its_authors_version() {
     let mut wrong = Vec::new();
@@ -437,12 +406,8 @@ fn an_altered_line_already_on_disk_is_sent_at_its_authors_version() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
-/// **Whatever `v` a line states, the fold reads the act its signature
-/// covers** (`svrngs-core/src/authority/evidence.rs` `statement`): over
-/// lines signed at fixed times, for every `v` from 0 to past what this
-/// build understands, the keeper's cut counts when its line alone is held
-/// and when the true line is held beside it, whichever of the two the fold
-/// keeps for the id (`admit.rs`, one line an id).
+/// **Whatever `v` a line states, the fold reads the act its signature covers** (evidence.rs `statement`): the keeper's
+/// cut counts for every `v`.
 #[test]
 fn the_fold_counts_an_act_whatever_v_its_line_states() {
     let bo = signed(&key(2), 100, 0, record("bo's"));
@@ -476,11 +441,8 @@ fn the_fold_counts_an_act_whatever_v_its_line_states() {
     assert!(wrong.is_empty(), "the cut does not count for: {wrong:?}");
 }
 
-/// **The control: `v` still names an absence honestly.** A line of a kind
-/// this build does not have, at a version above what it understands, in a
-/// journal file, is one `NewerVersionLine` skip and every other line is
-/// read: the true line after it is counted. The same unknown kind at a
-/// version this build understands is one `MalformedLine`.
+/// **The control: `v` still names an absence honestly**: an unknown kind above UNDERSTANDS is one `NewerVersionLine`
+/// skip; at it, one `MalformedLine`.
 #[test]
 fn control_a_line_of_an_unknown_kind_is_one_skip_named_by_its_v() {
     for (v, newer) in [(SignedOp::UNDERSTANDS + 1, true), (SignedOp::UNDERSTANDS, false)] {
@@ -503,12 +465,8 @@ fn control_a_line_of_an_unknown_kind_is_one_skip_named_by_its_v() {
     }
 }
 
-/// **A line this build parses only by dropping what it does not know
-/// counts nowhere.** A later build's line of a kind this build has, signed
-/// over a field this build has not: read here, the field is gone, so the id
-/// its content derives is not the one its author signed and its signature
-/// does not verify. It is held as a gap, never as an act, whatever `v` it
-/// states; the signature decides it, as for any line.
+/// **A line this build parses only by dropping what it does not know counts nowhere**: its derived id differs, so its
+/// signature fails; a gap.
 #[test]
 fn a_line_signed_over_a_field_this_build_does_not_know_counts_nowhere() {
     let s = scene(Kind::Ordinary);

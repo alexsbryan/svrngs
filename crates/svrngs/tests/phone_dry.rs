@@ -1,18 +1,5 @@
-//! Sam's computer for U4's dry run (`demo/runs/u4/2026-10-05/dry.sh`),
-//! reached only through iroh's relay on 127.0.0.1, plain HTTP: what the
-//! `svrngs` command does for `new --origin` and `share`, with the relay the
-//! command cannot be pointed at. The dry run's other pass, through iroh's
-//! public relay, runs the command itself. Ignored: `scripts/check.sh` never
-//! runs it; dry.sh does, by name:
-//!
-//! ```text
-//! DRY_ORIGIN=http://127.0.0.1:<page>/ DRY_LEND=<port> DRY_LIMIT=<n> DRY_DIR=<dir> \
-//!   cargo test -p svrngs --test phone_dry -- --ignored --nocapture
-//! ```
-//!
-//! It makes the group `House` as Sam, its links on `DRY_ORIGIN`, lends the
-//! service on `DRY_LEND` as `film` to `DRY_LIMIT` people at once, writes the https link to
-//! `DRY_DIR/link`, and runs until `DRY_DIR/stop` exists.
+//! Sam's computer for U4's dry run (demo/runs/u4/2026-10-05/dry.sh), reached only through a local relay. Ignored:
+//! dry.sh runs it by name.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../svrngs-node/tests/browser/harness.rs"]

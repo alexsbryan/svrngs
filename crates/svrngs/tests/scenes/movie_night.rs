@@ -1,28 +1,5 @@
-//! **Movie Night finds a friend's films** (apps/movie-night; capability
-//! connections §5 step 6, the shelf): Sam makes House and lends his
-//! Jellyfin as it comes, `svrngs share <its port> --kind jellyfin`. In
-//! Jellyfin's own pages he makes an account for his groups that may see
-//! his films, and gives it to svrngs on his home page, typing its name and
-//! password, with no terminal (§6 bar 1). He brings Movie Night to House
-//! from his home page, as he brings Money, typing nothing. Ana, new to
-//! House, joins by its link on a computer of her own. Opened by its address
-//! before she has said yes, Movie Night tells her Sam's films are new and
-//! to open it from her home page, not that nobody lends any. From her home
-//! page, her yes to what it reads, she searches a film that is in Sam's
-//! library and sees its card with Sam's copy under it. She opens that copy
-//! and lands on Sam's Jellyfin, where signing in as herself is the films
-//! scene's (films.rs).
-//!
-//! Sam's Jellyfin is the films check's scratch one (films.rs
-//! [`Jellyfin`]), never-ran where Jellyfin is not installed. Ana's browser
-//! is movie_night.mjs, every response it receives written down
-//! (apps/jellyfin/check/person.mjs `record`).
-//!
-//! The invariant it relies on: **a carried app is let in as the account its
-//! lender keeps for readers, and only to look** (origin.rs `routed`, door.rs
-//! `admit`): no credential of Sam's reaches Ana's browser or her svrngs,
-//! Jellyfin's users after are those Sam made, and the readers' account is
-//! still signed in after Ana's visit.
+//! Movie Night scene: a carried app is let in as its lender's readers' account, only to look (origin.rs `routed`,
+//! door.rs `admit`).
 
 use std::path::Path;
 
@@ -60,9 +37,8 @@ fn planted(plant: &str) -> bool {
     std::env::var("SCENES_PLANT").as_deref() == Ok(&format!("movie_night:{plant}"))
 }
 
-/// Movie Night's files in Sam's group folder as the shelf brings them, but
-/// for `plant.js`, which holds Sam's own token, so the page sends it on each
-/// request (index.js `planted`): `movie_night:lender-token`.
+/// Movie Night's files as the shelf brings them, but `plant.js` holds Sam's own token, sent on each request (plant
+/// `movie_night:lender-token`).
 fn bring_with_token(folder: &Path, token: &str) {
     let to = folder.join("apps/Movie-Night");
     std::fs::create_dir_all(&to).unwrap();
@@ -91,13 +67,8 @@ async fn me(jf: &Jellyfin, authorization: &str) -> (u16, Value) {
 }
 
 scene!(
-    /// Planted, watched failing, each by `SCENES_PLANT`: `movie_night:
-    /// no-readers`, Sam never gives the account; `movie_night:
-    /// lender-token`, Movie Night brought with Sam's own token in its
-    /// plant.js. A `logout` plant is gone with the lent form: a carried
-    /// app's POST is refused at its own origin before any door
-    /// (origin.rs `routed`; `a_carried_app_reads_the_lends_it_declares_at_its_own_origin`'s
-    /// `before: post` plant).
+    /// Planted, watched failing by `SCENES_PLANT`: `movie_night: no-readers` (no account given) and `movie_night:
+    /// lender-token` (Sam's token in plant.js).
     movie_night
 );
 async fn movie_night(engine: Engine) {
@@ -121,10 +92,8 @@ async fn movie_night(engine: Engine) {
         .find(|l| l.contains("asks each person to sign in once"))
         .unwrap_or_else(|| panic!("share tells Sam nothing of accounts: {shared}"));
 
-    // 2. Sam makes the account for his groups in Jellyfin's own pages:
-    // README's step 1, Dashboard, Users and +, a name and a password, the
-    // films library ticked, Save, which are the clicks of the line share
-    // printed, by which lender.mjs finds each.
+    // 2. Sam makes his groups' account in Jellyfin's own pages (README step 1), by the clicks share printed; lender.mjs
+    // finds each.
     let secrets_env = [("SECRETS", secrets.to_string_lossy().to_string())];
     let made = node(
         "lender.mjs",
@@ -170,9 +139,8 @@ async fn movie_night(engine: Engine) {
         );
     }
 
-    // 5. Ana joins House by its link, on a computer of her own. Opened by
-    // its address, Movie Night is not yet opened from her home page; from
-    // there it is, and she searches a film of Sam's.
+    // 5. Ana joins on her own computer. Opened by address, Movie Night is not yet opened from her home page; from there
+    // it is, and she searches Sam's film.
     let link = sam.invites(&group).await;
     let ana = scene.joins("Ana", &link, "House").await;
     let jf_at = ana.lent_by(&group, "Sam", "jellyfin").await;
@@ -238,9 +206,8 @@ async fn movie_night(engine: Engine) {
         host(&jf_at),
         "she lands on Sam's Jellyfin: {seen:#}"
     );
-    // At the film's own page, once she signs in: Jellyfin's pages keep
-    // where they were sent in their address's fragment, `#/details?id=`
-    // (apps/movie-night/match.js `itemAt`).
+    // Jellyfin's pages keep where they were sent in the address's fragment, `#/details?id=` (apps/movie-night/match.js
+    // `itemAt`).
     let copy = seen["copy"].as_str().unwrap_or_default();
     let film = copy.split("id=").nth(1).and_then(|r| r.split('&').next());
     let film = film.unwrap_or_else(|| panic!("the copy names its film: {copy}"));

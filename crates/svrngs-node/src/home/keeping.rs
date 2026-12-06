@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Keep's routes: the home page's Keep it running, Start, Stop, Remove and
-//! Rules, and the same asked by the `svrngs` command over the record API;
-//! and the home page's Lend from this computer, what lets a group's apps
-//! be kept here ([`crate::custody`]).
-//! Each edits its person's intent through the one controller
-//! ([`crate::keep::mine`]) off the async runtime, since a change waits for
-//! the loop to make it; what a word may be is the readers' there to say.
+//! Keep's routes for the home page and the `svrngs` command; each edits the person's intent via one controller
+//! ([`crate::keep::mine`]) off the runtime.
 
 use std::num::NonZeroU16;
 use std::path::PathBuf;
@@ -92,9 +87,8 @@ async fn run_asked(
     run(&at, asked, "run this again").await
 }
 
-/// Run: what was asked read once into what Keep runs, checked to keep
-/// ([`given::check`]: no shell, nothing in a folder this computer syncs,
-/// its person's own), then kept, verified; its words or why not.
+/// Run: what was asked read into what Keep runs, checked ([`given::check`]: no shell, nothing in a synced folder, its
+/// person's own), kept, verified.
 async fn run(at: &Asking, asked: KeepAsk, then: &'static str) -> Result<Json<String>, Response> {
     let synced = crate::folder::synced(&at.door.data_dir).map_err(LendRefusal::closed)?;
     with_keep(at, move |keep| {
@@ -139,11 +133,8 @@ async fn act(
     with_keep(&at, move |keep| keep.act(&named(name.as_str())?, action)).await
 }
 
-/// `[name, rules]`: the rules to set for a program svrngs runs, each in
-/// its person's own word, which the rules' one parser reads (svrngs-keeper
-/// rules.rs `Change`); its refusal reaches the page in its words, as what
-/// a change did does: the page is told the line after them, the command
-/// all of it.
+/// `[name, rules]`: rules for a program svrngs runs, in the person's words, read by one parser (svrngs-keeper rules.rs
+/// `Change`); refusals reach the page
 async fn rules(
     at: &Asking,
     (name, rules): (String, plan::Rules),
@@ -179,9 +170,8 @@ async fn rows(State(at): State<Asking>) -> Result<Json<serde_json::Value>, Respo
     ))
 }
 
-/// `true` or `false`: Lend from this computer turned on or off, as the
-/// person's own intent, which the custody rounds read; refused, the page
-/// says why and what to do.
+/// `true` or `false`: Lend from this computer on or off, as the person's intent the custody rounds read; refused, the
+/// page says why and what to do.
 async fn lending(State(at): State<Asking>, Json(on): Json<bool>) -> Result<Json<()>, Response> {
     let done = crate::custody::run::lend_from_here(&at.door.data_dir, on);
     done.map(Json).map_err(|why| {

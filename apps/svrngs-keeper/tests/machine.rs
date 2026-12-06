@@ -1,9 +1,5 @@
-//! On a Mac, podman's machine is made and started when it is absent or
-//! stopped, sized for what the cards declare, with nothing typed. The plan is
-//! read from `podman machine list`; its commands are given to a podman that
-//! records them (tests/fake), since making a machine on this host would stop
-//! the one that runs here. The machine give makes has Rosetta on; a card that
-//! needs it, on a machine with it off, is refused before anything starts.
+//! On a Mac, podman's machine is made and started with nothing typed, sized for the cards; a recording podman
+//! (tests/fake) stands in for the real one.
 
 mod fake;
 
@@ -76,17 +72,15 @@ fn podmans_list_is_read_as_it_prints_it() {
     assert!(read("{}").is_err());
 }
 
-/// A podman that answers `machine list` with `list` and `machine inspect`
-/// with `inspect`, and records every command it is given, and what
-/// `CONTAINERS_CONF_OVERRIDE` gives it to read.
+/// A podman answering `machine list` with `list`, `machine inspect` with `inspect`, recording each command and what
+/// `CONTAINERS_CONF_OVERRIDE` gives.
 fn recording(list: &str, inspect: &str) -> (Podman, Arc<fake::Podman>) {
     let fake = Arc::new(fake::Podman::machines(list, inspect));
     (Podman::by(fake.clone()), fake)
 }
 
-/// The machine give makes has Rosetta on, which podman 5.6 and later leave
-/// off: `init` reads it after the person's own containers.conf. Planted,
-/// watched failing: `init` run without it.
+/// The machine give makes has Rosetta on, which podman 5.6+ leaves off: `init` reads it after the person's
+/// containers.conf. Plant: `init` run without it.
 #[test]
 fn an_absent_machine_is_made_and_started_sized_for_the_card_with_rosetta_on() {
     let (podman, log) = recording("[]", "[]");
@@ -97,10 +91,8 @@ fn an_absent_machine_is_made_and_started_sized_for_the_card_with_rosetta_on() {
     );
 }
 
-/// A card that needs Rosetta, on a machine give did not make that has it
-/// off, is refused before the machine or the app is started, in words a
-/// person can act on; with it on, the machine starts as before. Planted,
-/// watched failing: the check skipped, so the stopped machine was started.
+/// A card needing Rosetta on a machine give did not make, with it off, is refused before anything starts, in words a
+/// person can act on. Plant: no check.
 #[test]
 fn a_card_that_needs_rosetta_is_refused_where_the_machine_has_it_off() {
     let list = r#"[{"Name": "podman-machine-default", "Default": true, "Running": false, "Memory": "25769803776"}]"#;

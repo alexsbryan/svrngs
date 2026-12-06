@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a grant covers of a unit's files: all of them but the six lines
-//! svrngs-keeper adds for a program's rules, each left out only where it
-//! stands as a setting of its own.
+//! What a grant covers of a unit's files: all but the six lines svrngs-keeper adds for a program's rules, each left out
+//! only where it stands alone.
 
 use super::*;
 
@@ -43,16 +42,8 @@ fn before(path: &str, body: &str) -> String {
     hex::encode(hash.finish())
 }
 
-/// **Each of the six is left out, and a unit with none of them hashes as
-/// it always did**: a unit of its person's own hashes the same both ways,
-/// and to what an older svrngs made of it, so a grant already held is the
-/// grant made now, with nothing migrated. With any of the six after a
-/// setting, or all of them, or one as the file's first or last line with
-/// no newline, what a grant covers is the unit without them, at that
-/// length; whole, each is a different file. Planted, watched failing: the
-/// length in the header left as the whole body's (`hash.update` given the
-/// file's own length: a unit with Keeper's lines no longer hashes as the
-/// unit without).
+/// Each of the six is left out, and a unit with none hashes as it always did, so held grants stand unmigrated. Planted:
+/// header length the whole body's.
 #[test]
 fn each_of_keeper_s_six_lines_is_left_out_and_a_unit_with_none_hashes_as_it_did() {
     let then = before(PATH, UNIT);
@@ -89,14 +80,8 @@ fn each_of_keeper_s_six_lines_is_left_out_and_a_unit_with_none_hashes_as_it_did(
     assert_ne!(two("ab", "c"), two("a", "bc"), "where one file ends");
 }
 
-/// **A line that is not exactly one of the six is its person's, and
-/// hashed**: another slice, another score or policy, a quota with no
-/// percent sign or no number, a size that is a word or has a unit, swap
-/// left on, a line indented or with anything after it, a carriage return,
-/// a digit that is not ASCII's, another case, and any setting that says
-/// what runs. Planted, each watched failing: `Slice=` read for any value
-/// (`Slice=other.slice` left out); the digits not asked to be digits
-/// (`MemoryMax=infinity` left out).
+/// A line not exactly one of the six is its person's, and hashed. Planted: `Slice=` read for any value; digits not
+/// asked to be digits.
 #[test]
 fn a_line_that_is_not_exactly_one_of_the_six_is_its_person_s_and_hashed() {
     let near = [
@@ -145,21 +130,8 @@ fn a_line_that_is_not_exactly_one_of_the_six_is_its_person_s_and_hashed() {
     }
 }
 
-/// **One of the six is left out only where it stands as a setting of its
-/// own**: systemd joins a line to the one above it after a trailing
-/// backslash, with comment lines between passed over, so there the line
-/// is part of the setting above, hashed as it stands, and changing it
-/// changes the hash. It is left out only after a line that begins at a
-/// letter, does not end in a backslash and holds no carriage return or
-/// NUL: so not after a comment, a blank line, a section's head or an
-/// indented line either, where it is hashed, which asks its lender again
-/// and loses nothing. Nor after a line whose backslash has only blanks
-/// after it, which Podman joins to the next in a Quadlet file. Planted,
-/// each watched failing: the backslash not asked (`ExecStart=/bin/x \`
-/// then `MemoryMax=1` left out); the line before not asked to begin at a
-/// letter (the comment between left it out); the carriage return not
-/// asked; the blanks left on the line before (`Exec=serve \ ` then
-/// `MemoryMax=1` left out).
+/// One of the six is left out only as a standalone setting: a line joined by a backslash (systemd or Podman) is hashed
+/// as it stands. Planted: each check.
 #[test]
 fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
     let joined = [
@@ -209,18 +181,8 @@ fn a_line_joined_to_the_setting_above_it_is_hashed_as_it_stands() {
     );
 }
 
-/// **One of the six below an earlier line for the same key is hashed as
-/// it stands**: systemd takes a setting's last line, so there the line
-/// would take the place of the one above it. A person's own most memory,
-/// slice, score, policy, quota or swap, then one of the six for that key
-/// anywhere below: the unit is hashed whole, and taking the lower line
-/// out or changing it changes the hash. So is the second where the first
-/// is itself in one of the six's forms, and where the first has blanks
-/// about its key, which systemd reads as the same key. Keeper writes each
-/// key once, so its own units lose nothing (the two tests below this
-/// file's last hold them, unchanged). Planted, watched failing: no
-/// earlier line asked after (`MemoryMax=512M` ... `MemoryMax=<digits>`
-/// left out).
+/// One of the six below an earlier line for the same key is hashed as it stands, as systemd takes the last. Planted: no
+/// earlier line asked after.
 #[test]
 fn one_of_the_six_below_an_earlier_line_for_its_key_is_hashed_as_it_stands() {
     let pairs = [
@@ -257,10 +219,8 @@ fn one_of_the_six_below_an_earlier_line_for_its_key_is_hashed_as_it_stands() {
     assert_eq!(runs(each.as_bytes()).1.len(), 3);
 }
 
-/// **A change in what runs changes the hash**, with Keeper's lines there
-/// or not: another command, folder or environment, a line added, a line
-/// removed. Planted, watched failing: `runs` keeping nothing (every unit
-/// hashed alike).
+/// A change in what runs changes the hash, with Keeper's lines there or not. Planted: `runs` keeping nothing (every
+/// unit hashed alike).
 #[test]
 fn a_change_in_what_runs_changes_the_hash() {
     let all = with(&SIX.map(|(line, _)| line).join("\n"));
@@ -294,10 +254,8 @@ fn a_change_in_what_runs_changes_the_hash() {
     }
 }
 
-/// **A grant is one of a unit by what runs or by its files whole, never by
-/// another unit's**: the one comparison the door makes of a grant. Planted,
-/// watched failing: the whole-file arm dropped (an older grant no longer
-/// stands), and the unit not compared in it (another unit's grant stood).
+/// A grant is one of a unit by what runs or by its files whole, never another unit's. Planted: the whole-file arm
+/// dropped; the unit not compared.
 #[test]
 fn a_grant_is_one_of_a_unit_by_what_runs_or_by_its_files_whole() {
     let grant = |unit: &str, files: &str| Keep {
@@ -318,10 +276,8 @@ fn a_grant_is_one_of_a_unit_by_what_runs_or_by_its_files_whole() {
 
 use svrngs_keeper::rules::{Cores, First, Memory, Rules};
 
-/// svrngs-keeper's own render, under `rules`, of the two cards in
-/// fixtures/kept, a program run directly and a card of images: each
-/// unit's name, its path as its user manager names it, and its text. The
-/// card of images is kept as an install by svrngs's install line keeps one.
+/// svrngs-keeper's own render, under `rules`, of the two fixtures/kept cards: each unit's name, its path as its user
+/// manager names it, and its text.
 fn kept(rules: &Rules) -> [(String, String, String); 2] {
     use svrngs_keeper::{card::Card, runtime::Name, unit};
     let coder = Card::parse(include_str!("../fixtures/kept/coder.yaml")).unwrap();
@@ -359,17 +315,8 @@ fn every_rule_and_none() -> (Rules, Rules) {
     (every, none)
 }
 
-/// **svrngs-keeper adds to a unit only the lines the door leaves out, and
-/// every one of them**: the set has two homes, in programs that do not
-/// link, Keeper that writes the lines (its unit.rs `settings`) and
-/// [`Added`] that leaves them out. Each unit Keeper renders with every
-/// rule set, with the door's lines left out, is to the byte the unit it
-/// renders with none: so nothing Keeper adds for a rule is hashed, and a
-/// rule asks its lender nothing. And what was left out of a program's
-/// unit is all six, in the order Keeper writes them, so the door leaves
-/// out nothing Keeper does not write; a card of images' unit holds only
-/// who is first. Planted, watched failing: a seventh line, `IOWeight=1`,
-/// added to Keeper's `settings`.
+/// svrngs-keeper adds to a unit only the lines the door leaves out, and every one: the set's two homes don't link.
+/// Planted: a seventh line, `IOWeight=1`.
 #[test]
 fn keeper_adds_to_a_unit_only_the_lines_the_door_leaves_out_and_every_one_of_them() {
     let (every, none) = every_rule_and_none();
@@ -384,17 +331,8 @@ fn keeper_adds_to_a_unit_only_the_lines_the_door_leaves_out_and_every_one_of_the
     );
 }
 
-/// **A lend's approval carries when this build renders again a unit the
-/// last release wrote**: fixtures/kept holds the two units exactly as
-/// v1.17.1's `unit::native` and `unit::container` rendered these cards
-/// (written out by that tag's own code), and a grant made then was the
-/// old hash of that file, whole. With no rule in it this build renders
-/// the same bytes, so the only lines an update adds are those of the
-/// rules. Rendered again under the rules a program has with nothing set,
-/// or with every one set, the unit hashes to that grant with the door's
-/// lines left out, and the grant is one of the unit as it is now; whole,
-/// it is another file. Planted, watched failing: a line of this build's
-/// own outside the six in every unit (`render` given `IOWeight=1`).
+/// A lend's approval carries when this build re-renders a unit v1.17.1 wrote (fixtures/kept). Planted: an extra line in
+/// every unit (`IOWeight=1`).
 #[test]
 fn a_unit_the_last_release_wrote_is_granted_as_it_was_once_this_build_renders_it_again() {
     let then = [
@@ -443,18 +381,8 @@ fn with_drop_ins(listed: &str) -> Result<Vec<String>, &'static str> {
     files(&said, CONFIG, Some(MADE))
 }
 
-/// **Every file systemd names for a unit has a place, and none is passed
-/// over unsaid**: its person's under `~/.config/` is hashed, the
-/// system's under `/usr/` or `/etc/` is passed over, and a unit with a
-/// file anywhere else is refused, so nothing that decides what it runs
-/// lies where no grant looks. Each place systemd reads a user unit's
-/// files from that this account can write and that is not its settings
-/// folder refuses: the manager's runtime folder, its control folder
-/// there, `~/.local/share`, a drop-in for every service there, a
-/// generator's folder where the unit has no source of its person's, and
-/// a path that climbs out of a folder. Planted, watched failing: a path
-/// that is nowhere known passed over as the system's are (`place`'s last
-/// arm: the unit with a drop-in in its runtime folder was granted).
+/// Every file systemd names for a unit has a place, none passed over unsaid: a file in an unknown place refuses the
+/// unit. Planted: `place`'s last arm.
 #[test]
 fn every_file_systemd_names_for_a_unit_has_a_place_and_none_is_passed_over_unsaid() {
     let yours = [
@@ -507,19 +435,8 @@ fn every_file_systemd_names_for_a_unit_has_a_place_and_none_is_passed_over_unsai
     assert_eq!(files(&said(&[]), CONFIG, Some(MADE)), Ok(vec![]));
 }
 
-/// **A path systemd prints in quotes is one path, hashed where it lies,
-/// never skipped and never split**: `systemctl show` quotes an item of a
-/// list that holds a space or a character a shell reads, a backslash
-/// before each `"`, `\`, `$` and backquote in it. A drop-in under
-/// `~/.config/` named with a space, a `;`, a `(`, or each of the
-/// characters it escapes is hashed by its own name; one named so
-/// elsewhere refuses the unit; and the paths before and after it in the
-/// list are read as they were. A unit's own file and its source are each
-/// the whole of their line, with no quotes, so one in a folder with a
-/// space is one path too. A list with a quote left open, which is what a
-/// name holding a line's end leaves on its line, refuses the unit.
-/// Planted, watched failing: the list split at its spaces (the drop-in
-/// with a space in its name was two paths, each nowhere known).
+/// A path systemd prints in quotes is one path, hashed where it lies, never skipped or split; an open quote refuses.
+/// Planted: the list split at spaces.
 #[test]
 fn a_path_systemd_prints_in_quotes_is_one_path_never_skipped_and_never_split() {
     let dir = "/home/sam/.config/systemd/user/recipes.service.d";
@@ -568,25 +485,8 @@ fn a_path_systemd_prints_in_quotes_is_one_path_never_skipped_and_never_split() {
     );
 }
 
-/// **A unit generated from a file of its person's is granted by that
-/// file and by the unit systemd runs of it, and the last release's grant
-/// of its source alone stands**: for a Quadlet container, systemd names
-/// the source under `~/.config/`, a unit its generator made in the
-/// manager's runtime folder, where a drop-in of Podman's own has already
-/// changed the command, and a drop-in of its person's. All are hashed,
-/// the source first, so a change in the generated unit changes the grant
-/// though the source is as it was. The last release hashed the files
-/// under `~/.config/` alone (v1.17.1 job.rs `now`: `SourcePath`,
-/// `FragmentPath` and `DropInPaths` under it, in that order, whole), and
-/// a grant it made is that hash: the unit's hash as the last release made
-/// one, so it stands, while its generated unit is as it was or not. A
-/// generated unit is hashed only with a source of its person's: one with
-/// no source, with the system's, or where no runtime folder is known,
-/// refuses the unit. Planted, each watched failing: a generated unit
-/// passed over as the system's files are (it was not among the files
-/// hashed); a generated unit hashed whatever its source (one with no
-/// source was granted); the last release's hash taken over every file
-/// hashed now (the grant of its source did not stand).
+/// A unit generated from its person's file is granted by both files, and the last release's source-only grant stands
+/// (v1.17.1 job.rs `now`).
 #[test]
 fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_the_last_release_s_grant_of_one_stands(
 ) {
@@ -666,11 +566,8 @@ fn a_unit_generated_from_its_person_s_file_is_granted_by_both_and_the_last_relea
     assert!(changed.grants(&then) && !changed.grants(&now(both(generated)).keep));
 }
 
-/// **A unit whose files its manager has not read is not granted**: what
-/// systemd says of a unit's files is of the files it read, and while it
-/// says they changed since (`NeedDaemonReload=yes`) the ones on the disk
-/// are not the ones it runs. Planted, watched failing: the property not
-/// asked after (the unit was granted by files its manager had not read).
+/// A unit whose files its manager has not read (`NeedDaemonReload=yes`) is not granted. Planted: the property not asked
+/// after.
 #[test]
 fn a_unit_whose_files_its_manager_has_not_read_is_not_granted() {
     let unit = |unread: &str| said(&[("FragmentPath", PATH), ("NeedDaemonReload", unread)]);
@@ -681,14 +578,8 @@ fn a_unit_whose_files_its_manager_has_not_read_is_not_granted() {
     );
 }
 
-/// **A home behind a link is its person's by either name, and a link out
-/// of it is not**: with `/home` a link to `/var/home`, as Fedora
-/// Silverblue and Kinoite make it, a unit systemd names by the folder the
-/// link leads to, and one it names by the link, are each granted; a file
-/// under `~/.config/` that is a link to a folder outside it refuses its
-/// unit, as that folder's own path does. Planted, watched failing: `led`
-/// returning the path as written (the unit named by `/var/home` was
-/// refused, "a file outside your settings folder").
+/// A home behind a link (`/home` to `/var/home`) is its person's by either name; a link out of `~/.config/` is not.
+/// Planted: `led` not following links.
 #[test]
 fn a_home_behind_a_link_is_its_person_s_by_either_name_and_a_link_out_of_it_is_not() {
     let root = tempfile::tempdir().unwrap();

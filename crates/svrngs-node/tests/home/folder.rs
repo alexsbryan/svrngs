@@ -1,8 +1,5 @@
-//! The home page's "Open shared files", on the wire: the node's half of
-//! browser::the_home_page_opens_the_group_s_folder. The opener is a
-//! planted `open` and `xdg-open` first on this process's `PATH` (a child
-//! process, X, not a seam), so no window opens and what it was asked is
-//! read beside it.
+//! The home page's "Open shared files", on the wire: an `open`/`xdg-open` planted first on `PATH`, so no window opens
+//! and its ask is read beside it.
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -12,11 +9,8 @@ use serde_json::json;
 use super::computers::found;
 use super::on_wire::{http, start, Browser};
 
-/// **The home page's open of the group's folder asks this computer's file
-/// browser to open that folder, and no other**: Ana keeps house's folder;
-/// POST /folder from her home page, as folder.js posts it, is 204 and the
-/// planted opener was asked the folder; a directory that is not the
-/// group's folder is refused `closed`, and nothing is asked.
+/// **The home page's open of the group's folder asks the file browser for that folder, and no other**: 204; any other
+/// directory refused `closed`.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_home_page_opens_the_group_s_folder_by_this_computer_s_opener() {

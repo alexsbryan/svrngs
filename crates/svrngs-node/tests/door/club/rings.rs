@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Two real rings and a library in neither (LENDING_CLUB_FIRST_PROOF, "Set
-//! up the proof"). Film Club's record is on Mei's computer, Waller Block's on
-//! Eli's: each is founded there and admits Nora, so Nora's one key is the
-//! only person the two rosters share. Kim holds a key and is in neither.
-//! The library is a computer of its own: it holds neither record, and
-//! neither roster names its key. Each ring also has a key made to vouch for
-//! its people that stands in no group, as a lender would list it.
-//!
-//! I13, "the library holds no ring and no ring names the library": what a
-//! lend by key builds on is that a provider deals with a ring that already
-//! chose its people, and keeps nothing of them.
+//! Two real rings and a library in neither (LENDING_CLUB_FIRST_PROOF; I13): Nora is the only person both share; the
+//! library holds no record of either.
 
 use std::collections::BTreeSet;
 

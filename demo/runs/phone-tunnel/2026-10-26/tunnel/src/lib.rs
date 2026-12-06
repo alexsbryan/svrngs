@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The phone's door, a spike (../DESIGN.md §4): the node's own member half
-//! of a TCP lend, served on the phone's 127.0.0.1 from inside a packet
-//! tunnel, and every 10 s a sample of its memory.
+//! The phone's door, a spike (../DESIGN.md §4): a TCP lend's member half on the phone's 127.0.0.1 in a packet tunnel,
+//! memory sampled every 10 s.
 
 use std::ffi::{CStr, c_char};
 use std::io::Write;
@@ -30,8 +29,8 @@ pub enum Plant {
     Leak,
 }
 
-/// The ladder's step (../../phone-replica/2026-10-27/PREDICTIONS.md, "The ladder"): no endpoint at all, or
-/// one whose net reports run as a patched iroh reads `SVRNGS_IROH_REPORTS`; stock iroh ignores it.
+/// The ladder's step (../../phone-replica/2026-10-27/PREDICTIONS.md): no endpoint, or one whose net reports a patched
+/// iroh reads `SVRNGS_IROH_REPORTS`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Rung {
@@ -326,7 +325,8 @@ async fn sampled(endpoint: Option<&Endpoint>, config: &Config, open: bool) {
     debug!(target: "tunnel", error = ?written.err(), "sampled, or the sample not written");
 }
 
-/// `phys_footprint`, the number the memory killer counts: the 19th u64 of `task_vm_info`, its rev1 (mach/task_info.h: TASK_VM_INFO 22, TASK_VM_INFO_REV1_COUNT 38).
+/// `phys_footprint`, what the memory killer counts: the 19th u64 of `task_vm_info` rev1 (mach/task_info.h: TASK_VM_INFO
+/// 22, TASK_VM_INFO_REV1_COUNT 38).
 fn footprint() -> Option<u64> {
     let (mut info, mut count) = ([0u64; 19], 38u32);
     let kr = unsafe { task_info(mach_task_self_, 22, info.as_mut_ptr(), &mut count) };
@@ -367,9 +367,8 @@ mod tests {
         assert!(parsed(&config("none", &"00".repeat(32)).replace("\"port\"", "\"prot\"")).is_err());
     }
 
-    // proc_pid_rusage and rusage_info_v0 are Apple's alone (libc has them
-    // for Apple targets only), as is the footprint task_info reads: on
-    // Linux the gate's `phone tunnel` step builds the rest, this left out.
+    // proc_pid_rusage, rusage_info_v0 and the footprint are Apple's alone, so on Linux the gate's `phone tunnel` step
+    // builds the rest, this left out.
     #[cfg(target_vendor = "apple")]
     #[test]
     fn the_footprint_is_the_one_proc_pid_rusage_reads() {

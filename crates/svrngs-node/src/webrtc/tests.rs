@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #![allow(clippy::disallowed_methods)]
-//! The WebRTC half's unit checks: what an offer that is not one is told,
-//! the routes' one owner, and direct connections — the decider, the kept
-//! setting, the cap, and the peer's socket closing on a network change.
+//! The WebRTC half's unit checks: a non-offer refused, the routes' one owner, direct connections (decider, setting,
+//! cap, close on network change).
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -46,10 +45,8 @@ fn an_offer() -> Vec<u8> {
     serde_json::to_vec(&offer).unwrap()
 }
 
-/// **An offer that is not an offer is refused**, and said so: the page is
-/// told why, never answered with a peer (the spike's "not an offer",
-/// native/src/main.rs:197). Planted, watched red: the parse failure
-/// answered as a peer (`Ok(..)`), and this test's line was not there.
+/// An offer that is not one is refused with why, never answered with a peer (spike native/src/main.rs:197). Watched red
+/// with parse failure answered Ok.
 #[tokio::test]
 async fn an_offer_that_is_not_one_is_refused() {
     let (_dir, file) = file(vec![]);
@@ -63,10 +60,8 @@ async fn an_offer_that_is_not_one_is_refused() {
     assert!(said.contains("not an offer"), "{said}");
 }
 
-/// **The routes' one owner**: iroh's datagrams for a key reach its open
-/// channel; one after the peer ended, or for a key with none, is dropped
-/// (RUST_ARCH 3). Planted, watched red: `Route::Ended` leaving the entry
-/// in place, and the datagram after the end arrived.
+/// The routes' one owner: iroh's datagrams reach a key's open channel; after its end, or with none, dropped (RUST_ARCH
+/// 3). Watched red on a kept entry.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_datagram_for_a_key_with_no_channel_is_dropped() {
     let (routes, told) = unbounded_channel();
@@ -94,11 +89,8 @@ async fn a_datagram_for_a_key_with_no_channel_is_dropped() {
     );
 }
 
-/// **An offer is answered only on a network the lender enabled**, never on
-/// one that hands out the same private address: the decider reads the
-/// network's own name, its router's hardware address, not the address
-/// (`binds_at`). Planted, watched red: the decider matching the address
-/// (the enabled kept as addresses), and the café's offer was answered.
+/// An offer is answered only on a network the lender enabled, known by its router's hardware address, never by private
+/// address. Watched red on address.
 #[test]
 fn an_offer_is_answered_only_on_a_network_the_lender_enabled() {
     let (home, cafe) = (network("e4:f4:c6:0a:5e:a1"), network("02:00:5e:00:53:01"));
@@ -118,10 +110,8 @@ fn an_offer_is_answered_only_on_a_network_the_lender_enabled() {
     assert!(refused.contains("not on for this WiFi"), "{refused}");
 }
 
-/// **An offer is refused while the network is unread**, and while the
-/// setting cannot be read: nothing is bound on a guess. Planted, watched
-/// red: an unread network answered (`Err(_) => Ok(..)`), and the offer
-/// was answered.
+/// An offer is refused while the network or the setting is unread: nothing is bound on a guess. Watched red with an
+/// unread network answered.
 #[test]
 fn an_offer_is_refused_while_the_network_is_unread() {
     let home = network("e4:f4:c6:0a:5e:a1");
@@ -148,10 +138,8 @@ fn an_offer_is_refused_while_the_network_is_unread() {
     );
 }
 
-/// **The setting is kept whole and read back**, and one that cannot be
-/// read is said, never read as none (`kept`, `turned`, `setting`). Planted,
-/// watched red: `turned` keeping nothing (`Ok(vec![])`), and the read-back
-/// said off.
+/// The setting is kept whole and read back; an unreadable one is said, never read as none. Watched red with `turned`
+/// keeping nothing.
 #[test]
 fn the_setting_is_kept_whole_and_read_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -174,15 +162,12 @@ fn the_setting_is_kept_whole_and_read_back() {
     assert!(!setting(&file, &at(home)).on);
 }
 
-/// **Attempts past the cap are refused** (the operator's UDP decision:
-/// "cap outstanding attempts"): four peers being set up fill it, and the
-/// fifth offer stays on the relay. Planted, watched red: no cap,
-/// and the fifth was answered.
+/// Attempts past the cap are refused (operator: "cap outstanding attempts"): four peers fill it, the fifth stays on the
+/// relay. Watched red without a cap.
 #[tokio::test(flavor = "multi_thread")]
 async fn attempts_past_the_cap_are_refused() {
-    // Each peer's end, `webrtc: a peer ended`, traced where a focused run
-    // asks (windows-probe.yml, SVRNGS_TEST_LOG): on Windows a fifth offer
-    // was answered (run 46489981791), so the four before had ended.
+    // Traces each peer's end where a focused run asks (SVRNGS_TEST_LOG): on Windows a fifth offer was answered (run
+    // 46489981791), so the four had ended.
     if let Ok(filter) = std::env::var("SVRNGS_TEST_LOG") {
         let fmt = tracing_subscriber::fmt()
             .with_env_filter(filter)
@@ -205,10 +190,8 @@ async fn attempts_past_the_cap_are_refused() {
     assert!(refused.contains("already being set up"), "{refused}");
 }
 
-/// **The peer's socket closes when this computer is no longer read on the
-/// network it was answered on** (the operator's UDP decision): the read
-/// flips to another network and the peer's loop ends, closing its socket.
-/// Planted, watched red: no watch, and the loop never ended.
+/// The peer's socket closes once this computer is no longer read on the network it was answered on. Watched red with no
+/// watch: the loop never ended.
 #[test]
 fn the_peer_s_socket_closes_when_the_network_changes() {
     let (home, cafe) = (network("e4:f4:c6:0a:5e:a1"), network("02:00:5e:00:53:01"));

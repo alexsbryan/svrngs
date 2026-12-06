@@ -1,7 +1,5 @@
-//! podman's command line: the only way give reaches podman (GIVE.md §9,
-//! "driving podman's CLI rather than libpod's REST API"). Each call is one
-//! short command, run with nothing on its input, so it never waits on a
-//! terminal; each is traced at debug with what it answered.
+//! podman's command line, give's only way to podman (GIVE.md §9). Each call is one short command with empty input, so
+//! it never waits on a terminal.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
@@ -19,9 +17,8 @@ pub enum PodmanError {
     },
 }
 
-/// What runs podman's command line: the program itself, or a test's
-/// stand-in that answers as podman does (tests/fake). The one place a
-/// podman command leaves the runtime.
+/// What runs podman's command line: podman itself or a test's stand-in (tests/fake); the one place a podman command
+/// leaves the runtime.
 pub trait Runs: std::fmt::Debug + Send + Sync {
     /// `podman <args>`, with `env` added to its environment: its exit
     /// status, its output and its errors, or why it could not be run.

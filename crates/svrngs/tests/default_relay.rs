@@ -1,17 +1,5 @@
-//! svrngs's relay, where a computer meets its groups while the build ships
-//! `MeetAt::Svrngs`, as it does since the operator's switch
-//! (relay-default (a); PLAN §3, the operator, 2026-10-12;
-//! `tests/shipped.rs`). A
-//! computer built as the command builds it there (`cli::reach`, which
-//! `src/main.rs` calls) meets its groups at svrngs's relay, and at the ones
-//! a group keeps beside it (relay fallbacks), with no address lookup —
-//! n0's or any. A group made with `new --relay` keeps it in its record,
-//! every computer its link lets in meets the group there too, and each
-//! reaches each by key at the group's relays. n0's is the emergency behind
-//! ours (n0-emergency), so the build names it and no computer holds it
-//! while ours answers: no trace of any does more than name it. Planted:
-//! `cli::reach` answering the command's old posture, n0's relays and
-//! lookup with no relay named.
+//! A shipped computer meets groups at svrngs's relay and a group's own, with no address lookup; n0's is named as
+//! emergency, never held (PLAN §3).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/made.rs"]
@@ -104,11 +92,8 @@ async fn relay_here() -> (Server, String) {
     (relay, url)
 }
 
-/// The group's own relay and the build's, a second relay on 127.0.0.1
-/// standing in for svrngs's so nothing leaves this computer (relay
-/// fallbacks): every computer meets the group at both, iroh making either
-/// its home, and holds no n0's — the emergency behind ours is named, never
-/// held (n0-emergency).
+/// Every computer meets the group at its own relay and the build's (a 127.0.0.1 stand-in), and holds no n0 relay: the
+/// emergency is named, never held.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_s_own_relay_meets_every_member_and_n0_s_is_never_held() {
     traced();
@@ -212,16 +197,8 @@ async fn a_group_s_own_relay_meets_every_member_and_n0_s_is_never_held() {
     }
 }
 
-/// **A computer at svrngs's keeps a link's relay whatever lookup its
-/// endpoint has** (review #135: `join_group` inferred the posture from an
-/// address lookup, so a test's `MemoryLookup` read as n0's and a link's
-/// relay was dropped): Sam's house is met at a relay of its own, Alex joins
-/// by its link with a `MemoryLookup` added to its endpoint as a test adds
-/// one, and the relay the link carried is kept in Alex's file for the
-/// group — the one decision is the command's `RelayConfig`, never the
-/// endpoint's lookup. Planted, watched red: the old inference in
-/// `join_group`, an endpoint with a lookup read as n0's, and no file was
-/// there.
+/// A computer at svrngs's relay keeps a link's relay whatever lookup its endpoint has (#135): the command's
+/// `RelayConfig` decides, never the lookup.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_computer_at_svrngs_s_with_a_memory_lookup_keeps_its_link_s_relay() {
     let ((_own, url), (_build, build)) = (relay_here().await, relay_here().await);

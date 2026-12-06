@@ -1,53 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The node (PLAN §4, U1): one group member's computer — its journals, the
-//! iroh endpoint it dials and is dialled on, the accept loop serving the sync
-//! route, the round, and (U3) the loopback listener serving the record to
-//! this computer's apps ([`crate::api`]). It replaces upstream's `RailsDaemon` and `RailsNode`
-//! wiring (`commonwealth/crates/commonwealth-rails/src/lib.rs:387-485` and
-//! `574-632` at `e1a43bcd2`), which is not forked: gossip, join, the mesh
-//! store, the work plane, presence, the self-heal and
-//! `rails.toml` stay behind (the inventory's `RailsDaemon` row).
-//!
-//! **One key signs and dials** (PLAN §4, U1's inventory): the endpoint is
-//! bound with the key the rail signs with, as upstream's was
-//! (`lib.rs:400-402`), so a member's actor is the key iroh verifies when it
-//! dials, and a key standing in a group's register is a key the round can
-//! dial.
-//!
-//! **A link is redeemed on a second protocol** (PLAN §4, U2's inventory,
-//! the acceptor row): [`Alpn::Redeem`] is served to any dialer, with its
-//! two routes, the ask and the redemption ([`crate::redeem`]), so a key standing nowhere reaches that and
-//! nothing else; [`Alpn::Member`] stays closed to it.
-//!
-//! **What the people of its groups lend is asked, not stored** (DESIGN §3,
-//! "Lends are asked, not stored"; u3-5): [`Node::lends`] asks every computer's key standing in a
-//! group the node holds, now, what its computer lends ([`crate::door`]'s `GET /lends`),
-//! and answers each lend with whose it is and its origin on this
-//! computer's loopback ([`crate::origin`]), which reaches it on a request
-//! on the stream to its lender. A computer that does not say is named, its lends absent
-//! rather than stale, and by how ([`Unlisted`]): it did not answer, it
-//! closed the connection as not admitted — it has not heard this computer
-//! is in its group — or it answered with a refusal. A member asks the same of the computer it dials,
-//! `GET /people/lends` ([`PEOPLE_LENDS_ROUTE`], u4-5): that computer's
-//! lends and the others' of the groups the asker stands in, each with its
-//! lender's key, so a phone dials the lender itself (DESIGN §3, call 4).
-//! The same computer brings the shelf's apps for it (`POST /shelf`) and
-//! writes its yes to a carried app's new version (`POST /runs`; canon-pin),
-//! each as the asker.
-//!
-//! **The group decides who is in it** (DESIGN §6): the register —
-//! [`RingRail::standing`], over each group's seed and its acts — answers
-//! all three questions the node asks. The round dials every computer's key
-//! standing in a group the node holds and offers each group to its own; the
-//! accept loop admits a dialer standing in any group the node holds, a
-//! browser's key as a computer's, and closes the rest; and the sync route
-//! serves a dialer standing in the group its request names.
-//!
-//! **A browser's key dials and is never dialled** (DESIGN §3 "Joining",
-//! call 2; u4-1): the round and [`Node::lends`] dial only the keys the
-//! register says a computer holds ([`crate::Device::dialled`]), since a
-//! browser's endpoint lives only while its page runs and every dial of it
-//! would wait out a timeout.
+//! The node (PLAN §4, U1): one member's computer, its journals, iroh endpoint, sync route, round and loopback API. One
+//! key signs and dials.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -97,19 +50,13 @@ pub struct Lent {
     pub offered: Offered,
     /// The version its computer's answer carries ([`crate::version`]).
     pub version: u32,
-    /// Where this computer's browser opens it: its origin on this
-    /// computer's loopback, `http://<label>.localhost:<api port>/`
-    /// ([`crate::origin`], u5-2), where until u5-2 it was the bridge to its
-    /// lender's computer, then `/lend/<name>/`.
+    /// Where this computer's browser opens it: its origin on loopback, `http://<label>.localhost:<api port>/`
+    /// ([`crate::origin`], u5-2).
     pub address: String,
 }
 
-/// How long an ask of what the people of a group lend waits on one
-/// computer before naming it unanswered (asleep-1-none-held): an awake
-/// lender answered a phone's page in 90-324 ms and an asleep one's dial
-/// gave up at about 10 s (`demo/runs/mnp/2026-10-09/README.md`, "What no
-/// prediction named" 2), so a computer that answers is not held by one
-/// that does not.
+/// How long a lends ask waits on one computer before naming it unanswered: awake lenders answer within 324 ms, asleep
+/// dials take ~10 s (demo/runs/mnp).
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 
 /// How long `new`, `link` and the home page wait for this computer's
@@ -120,17 +67,8 @@ pub const ONLINE_WAIT: Duration = Duration::from_secs(10);
 /// rate limited (share-refusal; RELAY_COMMONS design 3, "The signal").
 const SHARE_ASKED_EVERY: Duration = Duration::from_secs(1);
 
-/// What this computer's connection to the build's relay has done
-/// (share-refusal; RELAY_COMMONS design 3): the relay's `RateLimited`
-/// report, counted in `relay_conns_ratelimited` (iroh 1.4.2
-/// `socket/metrics.rs:55-60`, incremented at most once per connection,
-/// `socket/transports/relay/actor.rs:810-816`), and each large request the
-/// door refused over it. The door refuses while [`Share::limited`] is set,
-/// and a spent share stays spent for the life of that connection: iroh
-/// 1.4.2 cannot remake one, so a timed clear would let a second
-/// throttling stall with no words (the operator, 2026-11-18; 2dc7ebe4).
-/// [`Host::watch_share`] clears it when this computer no longer holds the
-/// build's relay, the connection to it ended.
+/// The link to the build's relay (RELAY_COMMONS 3): once rate-limited, the share stays spent for that connection, since
+/// iroh 1.4.2 cannot remake one.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Share {
     /// Whether the relay has reported this computer's connection rate
@@ -141,18 +79,8 @@ pub(crate) struct Share {
     pub(crate) refused: Option<i64>,
 }
 
-/// Until this process is asked to stop: Ctrl-C, or SIGTERM, which a
-/// service manager and `kill` send (syp-6 b), or on Windows its console
-/// closed or the computer shutting down. Its caller then closes the
-/// node's endpoint, telling every peer each connection is closed. A
-/// process gone on SIGTERM with it open left each peer's iroh sending to
-/// its dead address alone, the path in use, until that idled out at 15 s
-/// (iroh-1.0.2 `remote_state.rs:799`, `socket.rs:117`), so its next
-/// process was not reached: syp-5's S3, Ana dialling Ben's last process
-/// (`demo/runs/syp/2026-10-10/rerun/README.md` §6, item 3). Closed, a
-/// peer's last connection to it closes and iroh forgets the path
-/// (`remote_state.rs:486-488`). A process killed outright still leaves
-/// it, until it idles out.
+/// Resolves when asked to stop (Ctrl-C, SIGTERM, Windows console close or shutdown); the caller then closes the
+/// endpoint so peers forget its path.
 pub async fn asked_to_stop() {
     #[cfg(unix)]
     let term = async {
@@ -165,10 +93,8 @@ pub async fn asked_to_stop() {
             }
         }
     };
-    // Windows closing this console, or shutting down; or Ctrl-Break, which
-    // another program sends one it started in a process group of its own
-    // (GenerateConsoleCtrlEvent), as SIGTERM is sent on Unix (operator,
-    // 2026-11-30): Windows has no other ask to stop.
+    // Windows closing this console, shutting down, or Ctrl-Break (as another program sends via
+    // GenerateConsoleCtrlEvent): Windows has no other ask to stop.
     #[cfg(windows)]
     let term = async {
         use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
@@ -208,15 +134,12 @@ pub struct Named {
     pub person_key: String,
 }
 
-/// The people whose computer did not say what they lend, so it is not
-/// known: absent, which is not lending nothing — each by how it was not
-/// said, so a computer that answered is never said not to have answered
-/// (bash-first-minute (c); Demo C's dry run, finding 6).
+/// People whose computer did not say what it lends: absent, not lending nothing, each by how it was not said, so one
+/// that answered is never called mute.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Unlisted {
-    /// Whose computer's answer was not had here: it did not answer within
-    /// [`ANSWER_WITHIN`], the dial of it failed, or this computer's ask of
-    /// it ended (panicked) before saying how it answered.
+    /// Whose computer's answer was not had: no answer within [`ANSWER_WITHIN`], the dial failed, or this computer's ask
+    /// panicked before saying how it went.
     pub unanswered: Vec<Named>,
     /// Whose computer answered that it has not heard this one is in its
     /// group: it closed the connection as not admitted.
@@ -277,12 +200,8 @@ pub struct Node {
     routes: axum::Router,
     _acceptor: IrohAcceptor,
     _round: n0_future::task::AbortOnDropHandle<()>,
-    /// Stopped with the node, in this order: the room's one owner
-    /// ([`crate::room::owner::spawn`]); the watch on where this computer
-    /// meets its groups, which says each move ([`Host::moved`]), the ask
-    /// of its groups' own relays ([`Host::check`]), and the share's watch
-    /// ([`Host::watch_share`]); play's one owner ([`crate::play::spawn`]);
-    /// and the judgment of its lends as it starts ([`crate::door::judge_at_start`]).
+    /// Stopped with the node, in order: the room's owner, the meeting watch, the relays ask, the share's watch, play's
+    /// owner, and judging lends at start.
     _tasks: [n0_future::task::AbortOnDropHandle<()>; 6],
     /// The rounds that keep its groups' apps here ([`crate::custody::run`]).
     #[cfg(unix)]
@@ -295,12 +214,8 @@ pub struct Node {
     _usage: crate::door::usage::Ended,
 }
 
-/// A node's folders' end, dropped with it: each task under
-/// [`Host::stopping`] cancelled, and the store shut, its database closed
-/// before the drop returns, so a node over the same data dir can open it.
-/// Dropped alone the store would stay open: its own sweep holds it
-/// (iroh-blobs fs.rs `run_gc`), and a second open of it in one process
-/// never answered (kept.rs's restart).
+/// Drops with the node: cancels tasks and shuts the store before returning, so a new node can reopen it; dropped alone,
+/// its own GC sweep keeps it open.
 pub(crate) struct Stop(iroh_blobs::store::fs::FsStore, Arc<Host>);
 
 impl Drop for Stop {
@@ -311,10 +226,8 @@ impl Drop for Stop {
     }
 }
 
-/// What the round reads: the journals, the endpoint's transport, and the key
-/// this node signs and dials with. Upstream's round read these through its
-/// `RingSyncHost` trait, which `RailsDaemon` implemented; with one host the
-/// trait went, and the round calls this (RUST_ARCH 7).
+/// What the round reads: the journals, the transport and the node's signing and dialling key; replaces upstream's
+/// `RingSyncHost` trait (RUST_ARCH 7).
 pub struct Host {
     pub(crate) rail: Arc<RingRail>,
     /// Its endpoint and the dials it makes ([`Net`]): the node's
@@ -328,10 +241,8 @@ pub struct Host {
     /// The build's relays, where it meets every group beside the group's
     /// own ([`RelayConfig::build`]; relay fallbacks).
     pub(crate) build: Vec<Url>,
-    /// n0's public relays, the emergency tier behind the build's
-    /// ([`crate::tiers::behind`]; n0-emergency): where this computer meets
-    /// when the build's fallback does not answer and no group it holds
-    /// names a relay of its own.
+    /// n0's public relays, the emergency tier behind the build's: used when the build's fallback does not answer and no
+    /// held group names a relay of its own.
     pub(crate) emergency: Vec<Url>,
     /// What its endpoint holds now, at which tier ([`crate::tiers`]).
     pub(crate) held: tokio::sync::watch::Sender<crate::tiers::Held>,
@@ -345,18 +256,12 @@ pub struct Host {
     asked: tokio::sync::watch::Sender<Option<Url>>,
     /// The record API's port, where each lend has its origin (u5-2).
     pub(crate) api_port: u16,
-    /// Held while a link is minted, and across `new`'s keeping of a group
-    /// and its first link ([`Host::keep_linked`]): an issuer's newer link
-    /// closes their last, so the home page's link, made once the group
-    /// shows, is never minted between the two and closed by `new`'s
-    /// (capability-scenes-found (e)).
+    /// Held while a link is minted and across `new`'s first link: a newer link closes the issuer's last, so the home
+    /// page's link is never closed by `new`'s.
     #[expect(clippy::disallowed_types, reason = "the links' sequencer")]
     pub(crate) minting: std::sync::Mutex<()>,
-    /// Held by the two steps that say where a group meets unasked: keeping a
-    /// group, from its seed to its founder's `MeetsAt`, and
-    /// [`Host::cut_over`]'s read and write, so the cut over never reads a
-    /// group half kept as one that says nowhere and writes over its
-    /// founder's `MeetsAt` (demo/runs/flakes/2026-11-12, row 201).
+    /// Held while keeping a group and by [`Host::cut_over`], so the cut over never reads a half-kept group as meeting
+    /// nowhere (demo/runs/flakes/2026-11-12).
     #[expect(clippy::disallowed_types, reason = "a group kept in one step")]
     pub(crate) meeting: std::sync::Mutex<()>,
     /// Cancelled when the node stops ([`Stop`]), which ends each task run
@@ -379,22 +284,8 @@ impl Node {
         let _ = self.keep.set(keep);
     }
 
-    /// Start a node over `data_dir` (its journals under `rings/`), signing and
-    /// dialling with `key`, reaching the network as `relay` says, answering a
-    /// link's ask with the seed `seeds` reads, and serving the record to this
-    /// computer's apps on `api`, which must be loopback ([`crate::api`]; port
-    /// `0` takes any free one, [`Node::api_addr`]). The round runs once now,
-    /// then every `every`, and at once after a journal change. Its endpoint is
-    /// built with `asked` among its groups'
-    /// own relays, the relays `new --relay` or a link names: a computer in no
-    /// group yet would else start at the build's, and offline wait out a
-    /// report of relays that cannot answer (the run's modem-off rerun, 6.1 s
-    /// for a join, relay fallbacks); and with the round every `every`, which
-    /// the command gives as [`crate::ring_sync::DEFAULT_RING_SYNC_INTERVAL`]. The scale
-    /// instrument (`tests/scale.rs`) passes a day, so that no node's own
-    /// round runs inside one it is timing. A group's folder is placed under
-    /// `places` ([`crate::folder::Folders::place`]): the command's `~/svrngs`,
-    /// a test's own.
+    /// Starts a node over `data_dir`, signing and dialling with `key`, serving the record on loopback `api` (port `0`
+    /// picks one); rounds run every `every`.
     pub async fn start_every(
         (data_dir, places): (PathBuf, Option<PathBuf>),
         key: SigningKey,
@@ -430,9 +321,8 @@ impl Node {
             relay_urls: relays.iter().map(ToString::to_string).collect(),
             ..relay.clone()
         };
-        // The WebRTC wire is bound with the endpoint, so an offer's peer
-        // rides a network the lender enabled and nothing above iroh
-        // changes (webrtc-node; webrtc-network; RELAY_COMMONS design 4).
+        // The WebRTC wire binds with the endpoint, so an offer's peer rides a network the lender enabled; nothing above
+        // iroh changes (RELAY_COMMONS design 4).
         let direct = data_dir.join(crate::webrtc::direct::DIRECT_FILE);
         let (webrtc, wire) = crate::webrtc::WebRtc::new(secret.public().as_bytes(), direct.clone());
         let endpoint = crate::guest::build_relayed_endpoint_with(
@@ -464,11 +354,8 @@ impl Node {
         .await
     }
 
-    /// [`Self::start_every`] once its endpoint and the record API's
-    /// listener are bound: the node over `net`, its API served by `serve`,
-    /// and the WebRTC handle its offers are answered through. A test
-    /// passes a network and a serving of its own, so a node runs with no
-    /// socket (docs/CHECKS.md, harness 3).
+    /// [`Self::start_every`] once its listeners are bound; a test passes its own network and serving, so a node runs
+    /// with no socket (CHECKS.md, harness 3).
     #[expect(
         clippy::too_many_arguments,
         reason = "one call per node start: what it signs with, what it serves, and the wire it answers offers on"
@@ -616,10 +503,8 @@ impl Node {
             api = %api.addr,
             "node: endpoint bound with the signing key"
         );
-        // The members' protocol serves sync and the live lane, the door to
-        // what this computer lends (u3-4), and what the people of a
-        // member's groups lend (u4-5).
-        // A holder carries its phone's own lines too (capability-signed).
+        // The members' protocol serves sync, the live lane, the door to this computer's lends (u3-4), the people's
+        // lends (u4-5) and a holder's phone's lines.
         let carry = axum::Router::new()
             .route(CARRY_ROUTE, axum::routing::post(carry))
             .with_state(asking.clone());
@@ -639,9 +524,8 @@ impl Node {
         // The offer's route asks the door for a pass (webrtc-page), so its
         // router is built once, with the door, and served to any dialer.
         let webrtc = crate::webrtc::router(webrtc, asking.door.clone());
-        // A dialer the keeper cut, on the members' protocol, is told so in
-        // words on every route (U7), and served nothing else but the lines
-        // that cut it, where it asks to sync (#179; ring_routes.rs `told_cut`).
+        // A dialer the keeper cut is told so in words on every route (U7), served only the lines that cut it when it
+        // asks to sync (#179; ring_routes.rs).
         let gone = ring_routes::router(inbound).fallback(|| async { crate::door::gone() });
         let acceptor = transport.accept(Arc::new(
             move |alpn: &[u8], dialer: &PublicKey| match admit_dialer(&rail, alpn, dialer) {
@@ -691,10 +575,8 @@ impl Node {
         &*self.host.transport
     }
 
-    /// Until this process is asked to stop ([`asked_to_stop`]), or svrngs's
-    /// command asks it to, as you ([`crate::surface::STOP_ROUTE`]), so that
-    /// `svrngs restart` stops a svrngs nothing keeps at login and no signal
-    /// is sent. Its caller then stops it as on Ctrl-C.
+    /// Resolves when asked to stop ([`asked_to_stop`]) or when svrngs's command asks via
+    /// [`crate::surface::STOP_ROUTE`], so `svrngs restart` needs no signal.
     pub async fn stopped(&self) {
         tokio::select! {
             () = asked_to_stop() => {}
@@ -707,9 +589,8 @@ impl Node {
         &self.host
     }
 
-    /// What every other computer's key standing in a group this node holds
-    /// lends, each computer asked now and all at once, and where this computer reaches
-    /// each lend. Nothing is kept between asks.
+    /// What every other computer standing in this node's groups lends, all asked now at once, and where this computer
+    /// reaches each lend. Nothing is kept.
     pub async fn lends(&self) -> Lends {
         let groups = self.host.rail.standings().unwrap_or_default();
         self.host.lends_in(&groups, None).await
@@ -724,18 +605,8 @@ impl Host {
         !self.relayed || wait.await.is_ok()
     }
 
-    /// The relay's count of connections it reported rate limited, read
-    /// every [`SHARE_ASKED_EVERY`] for its connection to the build's relay:
-    /// a rise while this computer holds it spends the share, and the share
-    /// is unspent once this computer no longer holds it — the connection
-    /// ended of itself (share-refusal; RELAY_COMMONS design 3, "The
-    /// signal"; the operator, 2026-11-18: a spent share stays spent for the
-    /// life of the connection, 2dc7ebe4).
-    ///
-    /// The count is the endpoint's, not one relay's, so it is read only
-    /// while this computer holds the build's relay, which alone carries the
-    /// share; a report while it holds a group's own or n0's says nothing of
-    /// it.
+    /// Watches the relay's rate-limit count, only while holding the build's relay (the count is the endpoint's): a rise
+    /// spends the share (RELAY_COMMONS 3).
     pub(crate) async fn watch_share(self: Arc<Self>) {
         let mut every = tokio::time::interval(SHARE_ASKED_EVERY);
         let mut seen = self.transport.ratelimited();
@@ -760,11 +631,8 @@ impl Host {
         }
     }
 
-    /// One exchange of `namespace` with the node at `peer`, whatever this
-    /// node's register says of it: a joiner syncs once from the issuer that
-    /// admitted it, whom its own register may not know yet (PLAN §4,
-    /// U2). The peer's addresses are seeded on the transport, so the round
-    /// reaches it too once the register names it.
+    /// One exchange of `namespace` with `peer`, whatever the register says: a joiner syncs once from its issuer, whom
+    /// its register may not know yet (U2).
     pub async fn sync_with(&self, namespace: &str, peer: &EndpointAddr) -> ExchangeOutcome {
         let addrs: Vec<_> = peer.ip_addrs().copied().collect();
         self.transport.add_known_peer(peer.id, addrs.clone());
@@ -777,34 +645,16 @@ impl Host {
         let mut out = exchange(to, &self.rail, namespace).await;
         tracing::debug!(target: "node", namespace, pulled = out.pulled, pushed = out.pushed, stop = ?out.stop,
             "node: sync_with — one exchange with the peer");
-        // A joiner says its relay once the exchange brought its admission,
-        // and takes it to the peer in a second: until one member holds it,
-        // no member can dial this computer (relay-in-record).
+        // A joiner says its relay once its admission arrived and takes it to the peer: until a member holds it, no
+        // member can dial this computer.
         if out.stop.is_none() && self.say_relay(self.home()) {
             out.pushed += exchange(to, &self.rail, namespace).await.pushed;
         }
         out
     }
 
-    /// Say in each group held where this computer is reached — `home`, its
-    /// home relay ([`Host::home`]), or none when it reaches the network
-    /// through none — by svrngs-core's `RelayAt`, which writes only when the
-    /// record says otherwise (relay-in-record). With relays and none reached
-    /// yet it says nothing, so a computer starting never withdraws its relay.
-    /// Whether anything was written.
-    ///
-    /// A move off the relay the record names is said once two asks running
-    /// find the new home. iroh moves a home for one net report and back: a
-    /// full report (every 5 min) chooses with no hysteresis, its last report
-    /// dropped (iroh-1.0.2 net_report.rs:316-317, 749-751), and an
-    /// incremental one, done after one probe (:715-730), skips it when the
-    /// home's probe is not among them (:808-815). Each such move said was a
-    /// signed line held forever: 594 in 23 days from one computer (svrn-docs
-    /// `rings/current/INCREMENTAL_FOLD.md` §7). Until the move is said the
-    /// relay named still reaches this computer, as iroh keeps an old home
-    /// until it is idle 60 s (socket/transports/relay/actor.rs:65, 473), and
-    /// a member dials its group's relays beside it ([`Contact::named`]). A
-    /// first say is at once: until a member holds one, none can dial here.
+    /// Says in each held group where this computer is reached; a move is said only once two asks agree, since iroh
+    /// flaps homes (INCREMENTAL_FOLD.md §7).
     pub fn say_relay(&self, home: Option<Url>) -> bool {
         if home.is_none() && self.relayed {
             tracing::debug!(target: "node", "node: no relay reached yet, so the record keeps what it says of this computer");
@@ -821,9 +671,8 @@ impl Host {
         });
         for namespace in held.unwrap_or_default() {
             self.cut_over(&namespace);
-            // The kept register first: a commit reads the whole journal under
-            // its lock, which every idle round paid (scale.rs's ceiling, 0.59 s
-            // at 42e36ca against 0.02 s before). The core still decides a move.
+            // The kept register first: a commit reads the whole journal under its lock, which every idle round paid
+            // (scale.rs's ceiling). The core decides a move.
             if let Ok(Standing::Members(m)) = self.rail.standing(&namespace) {
                 let named = m.get(&self.actor).map(|me| &me.relay);
                 let moved = named.is_some_and(Option::is_some) && !stayed;
@@ -846,12 +695,8 @@ impl Host {
         wrote
     }
 
-    /// Where the group meets, said in `namespace` by this computer when it
-    /// keeps the group and none is said yet (relay fallbacks): from the
-    /// relay its file keeps. Asked of the kept register, as the relay is.
-    /// Not made while a group is being kept ([`Host::meeting`]), as it may
-    /// be half kept: each round asks again. A step that panicked holding it
-    /// left its group half kept, so none is made after it either.
+    /// Says where a group meets when kept here and none is said yet; skipped while a group is being kept
+    /// ([`Host::meeting`]); each round asks again.
     pub(crate) fn cut_over(&self, namespace: &str) {
         let (Ok(_meeting), Ok(r)) = (self.meeting.try_lock(), self.rail.register(namespace)) else {
             tracing::debug!(target: "node", namespace, "node: a group is being kept, or one failed half kept, or this one's register is unreadable, so no cut over this time");
@@ -867,10 +712,8 @@ impl Host {
         }
     }
 
-    /// The contact the computer `actor` is dialled by: its key, where each
-    /// group held that it stands in meets, and the relay the groups held
-    /// name for it ([`relay_of`]); `None` when it stands in none, or its
-    /// key is no iroh key.
+    /// The contact `actor` is dialled by: its key, where its groups meet and the relay they name; `None` if it stands
+    /// in none or isn't an iroh key.
     pub(crate) fn contact(&self, actor: &str) -> Option<Contact> {
         self.rail.standing_anywhere(actor)?;
         let groups = self.rail.standings()?;
@@ -882,18 +725,15 @@ impl Host {
         Some(Contact::named(key, &meeting, relay_of(&groups, actor)))
     }
 
-    /// Where this computer's browser opens the lend `offered` of the
-    /// computer whose key is `lender`, actor hex: the lend's origin
-    /// ([`Offered::label`]), or `None` for a key that is not one.
+    /// Where this computer's browser opens `lender`'s lend `offered`: the lend's origin ([`Offered::label`]), or `None`
+    /// for a key that is not one.
     pub(crate) fn origin(&self, lender: &str, offered: &Offered, version: u32) -> Option<String> {
         let label = offered.label(lender, version)?;
         Some(crate::origin::origin(&label, self.api_port))
     }
 
-    /// This round's members, or `None` when the node has none to round
-    /// with: every computer's key standing in a group this node holds, but
-    /// this node's. A group whose register is unreadable adds nobody, as the
-    /// round offers it to nobody.
+    /// This round's members, all keys standing in this node's groups but its own; `None` when there are none. An
+    /// unreadable register's group adds nobody.
     pub(crate) async fn members(&self) -> Option<Vec<OnlinePeer>> {
         let peers = self.standing_peers(&self.rail.standings()?);
         let peers = peers.into_iter().map(|(actor, n, contact)| OnlinePeer {
@@ -903,11 +743,8 @@ impl Host {
         Some(peers.collect())
     }
 
-    /// The groups held here that `actor` stands in, as [`RingRail::standings`]
-    /// gives them, and this computer's person in the first of them it
-    /// stands in too: whom a group's lends are answered to, and as whom.
-    /// Groups that cannot be listed are svrngs's refusal, never no group
-    /// (ralph/REVIEW_FINDINGS.md #103).
+    /// The held groups `actor` stands in, and this computer's person in the first: whom lends are answered to, as whom.
+    /// Unlistable groups are refused (#103).
     pub(crate) fn shared_with(&self, actor: &str) -> Result<(Groups, Option<Person>), Response> {
         let mut groups = self.rail.standings().ok_or_else(|| {
             crate::door::LendRefusal::fault("the groups this computer is in cannot be read on it")
@@ -920,10 +757,8 @@ impl Host {
         Ok((groups, own))
     }
 
-    /// Every key standing in `groups` that is dialled — a computer's,
-    /// never a browser's (u4-1) — but this node's, once each, by its
-    /// actor, with the person the first group naming it names and the
-    /// relay `groups` name for it ([`relay_of`]).
+    /// Every dialled key (a computer's, never a browser's, u4-1) standing in `groups` but this node's, once each, with
+    /// its person and relay ([`relay_of`]).
     fn standing_peers(&self, groups: &[Group]) -> Vec<(String, Named, Contact)> {
         let mut keys: BTreeMap<String, (Named, Contact)> = BTreeMap::new();
         let relay = |a: &str| relay_of(groups, a);
@@ -947,20 +782,15 @@ impl Host {
             .collect()
     }
 
-    /// What the other computers' keys standing in `groups` lend, but
-    /// `asker`'s, which knows its own, each computer asked now and all at
-    /// once, each for at most [`ANSWER_WITHIN`], and where this computer
-    /// reaches each lend. Nothing is kept between asks.
+    /// What other computers in `groups` but `asker`'s lend, each asked now for at most [`ANSWER_WITHIN`], and where
+    /// each lend is reached. Nothing is kept.
     pub(crate) async fn lends_in(&self, groups: &[Group], asker: Option<&str>) -> Lends {
         let answers = self.asked_lends(groups, asker).await;
         self.lends_from(groups, asker, &answers)
     }
 
-    /// How each other computer standing in `groups` but `asker`'s answered
-    /// what it lends, by its actor: each asked once, however many of
-    /// `groups` it stands in, now and all at once, each for at most
-    /// [`ANSWER_WITHIN`]. A computer answers by the asker's standing alone,
-    /// never by a group (door.rs `lends`), so its one answer is each group's.
+    /// How each computer in `groups` but `asker`'s answered, each asked once, all now, for at most [`ANSWER_WITHIN`];
+    /// one answer serves every group.
     pub(crate) async fn asked_lends(
         &self,
         groups: &[Group],
@@ -995,10 +825,8 @@ impl Host {
         answers
     }
 
-    /// What the other computers' keys standing in `groups` lend, but
-    /// `asker`'s, from how each answered ([`Host::asked_lends`], of these
-    /// groups or more), and where this computer reaches each lend: only the
-    /// computers standing in `groups`, each named as `groups` name it.
+    /// What other computers in `groups` but `asker`'s lend, from their answers ([`Host::asked_lends`]), and where each
+    /// lend is reached.
     pub(crate) fn lends_from(
         &self,
         groups: &[Group],
@@ -1043,27 +871,16 @@ impl Host {
     }
 }
 
-/// The relay `key` is dialled through: the first of `groups`, in the order
-/// they are listed, that names one for it. The one rule the round, the lend
-/// asks, a folder's fetch, a lend's origin and the people answer ask
-/// (ralph/REVIEW_FINDINGS.md #127), so a group that has not yet heard where
-/// `key` is reached never stands for one that has. Two that name different
-/// relays are not told apart by age; `say_relay` writes in every group, so
-/// they agree once each has synced.
+/// The relay `key` is dialled through: the first of `groups` naming one. The one rule all dialling asks
+/// (REVIEW_FINDINGS.md #127); not told apart by age.
 pub(crate) fn relay_of<'a>(groups: &'a [Group], key: &str) -> Option<&'a Url> {
     let named = (groups.iter()).find_map(|(ns, m)| Some((ns, m.get(key)?.relay.as_ref()?)));
     tracing::debug!(target: "node", key, group = named.map(|(ns, _)| ns.as_str()), "node: the relay a key is dialled through, from the first group naming one");
     named.map(|(_, url)| url)
 }
 
-/// The keys standing in `namespace` that this node, `this`, dials: each a
-/// computer's ([`crate::Device::dialled`], u4-1) and an iroh key, with its
-/// person, dialled at every relay of `meeting`, the group's, and the relay
-/// `relay` gives it — [`relay_of`] the groups held for the round and
-/// [`Node::lends`], the group's own for the live fan-out. The
-/// one decider the round, [`Node::lends`] and the live fan-out
-/// (`rail.rs`'s `live_peers`) ask, so a browser's key is skipped by all
-/// three or by none.
+/// The keys in `namespace` this node dials: computers' only (u4-1), iroh keys, at the group's relays and `relay`'s. One
+/// decider, so all skip browsers.
 pub(crate) fn dialled<'a, 'r>(
     this: &str,
     namespace: &str,
@@ -1103,10 +920,8 @@ pub(crate) enum Answered {
     Older,
 }
 
-/// Ask the computer `key` what it lends. One that has not heard of this
-/// one closes the connection as not admitted, read from that same dial
-/// (`demo/runs/first-minute/2026-10-12/`; arch-peer (c), where a second
-/// dial asked it once a request through the bridge had failed).
+/// Asks computer `key` what it lends; one that hasn't heard of this one closes the connection as not admitted, read
+/// from that same dial.
 pub(crate) async fn ask_lends(transport: &dyn Fetch, actor: &str, contact: Contact) -> Answered {
     let asked = axum::http::Request::builder()
         .uri(LENDS_ROUTE)
@@ -1130,9 +945,8 @@ pub(crate) async fn ask_lends(transport: &dyn Fetch, actor: &str, contact: Conta
     }
 }
 
-/// Computer `actor`'s answer `body` of what it lends: read only when it
-/// carries this build's version or a later one ([`crate::version`]), so one
-/// running an older svrngs is named so, never read field by field.
+/// `actor`'s answer `body`: read only when it carries this build's version or later ([`crate::version`]); an older
+/// svrngs is named so, never read.
 fn answered(actor: &str, body: &[u8]) -> Answered {
     #[derive(serde::Deserialize)]
     struct Answer {
@@ -1160,11 +974,8 @@ fn answered(actor: &str, body: &[u8]) -> Answered {
 /// Where a member asks what the people of its groups lend (u4-5).
 pub const PEOPLE_LENDS_ROUTE: &str = "/people/lends";
 
-/// A lend as a member is told it when asking what the people of its
-/// groups lend: whose it is, the key their computer is dialled by and the
-/// relay its group names for it, `null` when it names none
-/// (relay-in-record), and the lend (DESIGN §3, call 4: the asker dials the
-/// lender itself).
+/// A lend as a member is told it: whose it is, their computer's key, the relay its group names (`null` when none), and
+/// the lend (DESIGN §3, call 4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lending {
     pub person: Person,
@@ -1177,15 +988,8 @@ pub struct Lending {
     pub offered: Offered,
 }
 
-/// The node's handles, one of each, and the one state of every router
-/// that asks more than one of them (AUDIT §2.8, where `Surface` and the
-/// redeem routes' `Issuer` each held a copy): its host, whose rail's
-/// signer is the key a computer's origin signs its own passes with
-/// ([`crate::origin`], sup-1); its door; its folders, where a group's is
-/// placed ([`crate::folder::Folders::place`]); and how a group's seed is
-/// read, for a link's ask and `/v1/groups`. [`RailApi`] and
-/// [`RingInbound`] stay states of their own: tests build each without a
-/// node (`tests/record_api.rs`, `ring_routes/tests.rs`).
+/// The node's handles, one of each, and the one state shared by routers asking several (AUDIT §2.8). [`RailApi`] and
+/// [`RingInbound`] stay separate.
 #[derive(Clone)]
 pub(crate) struct Asking {
     pub(crate) host: Arc<Host>,
@@ -1229,20 +1033,8 @@ fn people_router(asking: Asking) -> axum::Router {
         .with_state(asking)
 }
 
-/// `GET /people/lends`: what the people of the groups the dialer stands
-/// in lend — this computer's lends under its own person and key, and each
-/// other computer's but the asker's, asked now as [`Node::lends`] asks,
-/// with its key — and whose computer did not say, and how. A browser asks it of the computer it
-/// dials, which answers what it can see and proxies no lend (DESIGN §3,
-/// call 4). A group the dialer does not stand in adds nothing. Beside them,
-/// every removal and ask to remove in those groups, from each register
-/// (v1-keeper-office (b)), and who is visiting them now (guests-pages;
-/// [`crate::rail::visiting`]): `null` when one cannot be read here; and the
-/// people standing in them, as `/v1/rail/people` answers them, for the
-/// door (v1ui-door (d)); each carried app whose files changed since the
-/// version that runs as the asker ([`crate::folder::Folders::changed`];
-/// canon-pin (c)); and this build's version, which the page checks
-/// once ([`crate::version`]).
+/// `GET /people/lends`: what the people of the dialer's groups lend, whose computer did not say and how, with removals,
+/// visitors and people (DESIGN §3).
 async fn people_lends(
     State(at): State<Asking>,
     dialer: Option<Extension<Dialer>>,
@@ -1303,21 +1095,8 @@ async fn people_lends(
 }
 
 impl Asking {
-    /// What the people of `groups` lend: this computer's own lends under
-    /// `own`, its person, and each other computer's but `asker`'s, asked now
-    /// as [`Node::lends`] asks, each with its lender's key, sorted by
-    /// person then name; and whose computer did not say. Its `lender`'s
-    /// own list says why one of its own is held and what answers there
-    /// ([`crate::door::offered`]). The refusal is
-    /// [`crate::door::offered`]'s, when this computer's declarations cannot
-    /// be read.
-    ///
-    /// This computer's own are listed while the others are asked, so the
-    /// answer waits [`ANSWER_WITHIN`] at most, however long its own ports
-    /// take to answer [`crate::door::offered`]'s dial (surface.rs
-    /// `a_lent_page_is_not_held_by_a_computer_that_never_answers`). `biased`
-    /// polls `offered` first: its refusal comes before its first await, so
-    /// a refused listing asks no other computer, as when it ran alone.
+    /// What `groups`' people lend: this computer's own under `own`, others' but `asker`'s asked now; waits at most
+    /// [`ANSWER_WITHIN`], however slow its own.
     pub(crate) async fn lent(
         &self,
         groups: &[Group],
@@ -1352,30 +1131,21 @@ impl Asking {
                 offered,
             })
             .collect();
-        // A carried app only in its own group (COMMUNITY_APPS §7, found
-        // 3), each computer's copy listed, so a phone knows every computer
-        // to reach the group through; the pages show one (question.js `once`).
+        // A carried app only in its own group (COMMUNITY_APPS §7), each computer's copy listed so a phone knows every
+        // way into the group; pages show one.
         let carries = |g: &str| groups.iter().any(|(ns, _)| ns == g);
         lent.retain_mut(|l| l.offered.listed(carries));
         lent.sort_by_key(|l| (l.person.clone(), l.offered.name.clone()));
-        // This computer's own copy of a carried app first, so the one copy
-        // a page opens is the one whose acts this computer signs as its own
-        // person (capability-signed).
+        // This computer's copy of a carried app first, so the copy a page opens is the one whose acts this computer
+        // signs as its own person.
         lent.sort_by_key(|l| l.offered.group.is_some() && l.key != self.host.actor);
         self.lenders.heard(&lent);
         (lent, others.unlisted)
     }
 }
 
-/// The accept loop's decision: the protocol whose routes a dialer is
-/// served, or `None` to close it. Any dialer may redeem a link; the member
-/// protocol serves a dialer standing in any group this node holds and closes
-/// the rest (PLAN §4, U1's inventory, "the mesh" row — upstream asked the
-/// mesh, `acceptor.rs:47-61`). Asked once per connection, so a member
-/// admitted or removed since the last dial is answered as it stands now.
-/// The WebRTC protocol is a lend's too (webrtc-page): the offer names the
-/// data endpoint, and the phone that makes it holds a live pass for the
-/// lend it plays, which the route asks the door for (RELAY_COMMONS design 4).
+/// The accept loop's decision: the protocol to serve a dialer, or `None` to close it. Asked once per connection, so
+/// admissions and removals apply now.
 fn admit_dialer(rail: &RingRail, alpn: &[u8], dialer: &PublicKey) -> Option<Alpn> {
     let actor = key_actor(dialer);
     match Alpn::of(alpn) {

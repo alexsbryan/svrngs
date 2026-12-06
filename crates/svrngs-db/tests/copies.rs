@@ -1,9 +1,5 @@
-//! A database file copied beside its original, and made again (svrn-docs
-//! `rings/current/app-state-diligence/sync-simplify-2026-11-22/`, change 5;
-//! APP_STATE §8, question 10): found by a set signed at its own site above
-//! every version it sealed, made again with a fresh nonce once nothing else
-//! holds it, and its overlap healed by twins. At the database itself, with
-//! no node or route. Each test names the plant it was watched failing on.
+//! A database file copied beside its original and remade (sync-simplify-2026-11-22/ ch. 5; APP_STATE §8 q10): found,
+//! renonced, healed by twins.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -55,10 +51,8 @@ fn call(from: &Db, to: &Db) {
         .unwrap();
 }
 
-/// The board under `from` copied to `to` as a disk's clone or a rolled-back
-/// snapshot copies it, keeping the identity its own file records, so it is
-/// found only by what it writes, the detector's case: a file with no
-/// identity recorded takes its own at its first open (`Db::open`).
+/// Copies the board as a disk clone or snapshot does, keeping its recorded identity, so it is found only by what it
+/// writes: the detector's case.
 fn cloned(from: &Path, to: &Path) {
     let at = |dir: &Path| dir.join("state/g/board.db");
     std::fs::create_dir_all(at(to).parent().unwrap()).unwrap();
@@ -73,23 +67,8 @@ fn cards(db: &Db) -> Value {
     db.read("SELECT id, title FROM cards ORDER BY id", &[]).unwrap()["rows"].clone()
 }
 
-/// **A copied file is found by its own site's set, made again, and its
-/// overlap healed by twins**: Ana's computer keeps a board with one card,
-/// and its file is copied to another computer of her key, run beside it.
-/// Each writes on at the same site: Ana's copy a new card, the copy a card
-/// twice. Ben's copy takes the copy's sets and drops the first, outranked.
-/// Ana's copy takes the copy's sets: the one at her second version as a
-/// twin, and the one above every version she sealed found as the copy's,
-/// set aside, her file flagged and her writes refused, saying why. Made
-/// again once nothing else holds her file, never under a live connection,
-/// her copy has a site of its own, writes there, and names the sets
-/// of the site it retired as twins, so Ben's copy, which pruned the copy's
-/// set at that place, takes hers there too. Every copy then holds every
-/// card. Plants, each watched failing: the own-site set above Ana's
-/// versions not looked for (her copy never flagged); a set at a place the
-/// call names a twin passed by where this copy pruned its pair (Ben's copy
-/// never has Ana's jam); the retired site's sets not named as twins (the
-/// same).
+/// **A copied file is found by its own site's set, remade, and healed by twins**. Plants: own-site set unsought; pruned
+/// twin passed; retired unnamed.
 #[test]
 fn a_copied_file_is_found_made_again_and_healed_by_twins() {
     let (ana_dir, copy_dir, ben_dir) = (
@@ -153,15 +132,8 @@ fn a_copied_file_is_found_made_again_and_healed_by_twins() {
     }
 }
 
-/// **A database made again keeps all it held, its marks among it** (the
-/// operator's review of `41d94397`, (b)): Ana's copy, alone, every other
-/// computer offline, writes a card twice, so her first set is pruned,
-/// outranked, and her site's mark counts both. Made again, her copy holds
-/// the card, the one set it kept, her retired site's mark at 2 with nothing
-/// kept above it, and its synced flag, and still does once restarted. Her
-/// next write is at a site of its own. Plant, watched failing: the copy made
-/// again by replaying the sets it keeps (the retired site's mark at 0, seq
-/// 2 kept above a gap that prune made).
+/// **A remade database keeps all it held, marks included** (review of `41d94397` (b)). Plant: remade by replaying kept
+/// sets (retired mark 0, gap).
 #[test]
 fn a_database_made_again_keeps_its_rows_marks_and_sets() {
     let dir = tempfile::tempdir().unwrap();
@@ -193,11 +165,8 @@ fn a_database_made_again_keeps_its_rows_marks_and_sets() {
     assert_eq!(marks.len(), 2, "a site of its own beside the retired one: {marks:?}");
 }
 
-/// **A restore that fails leaves the file as it was**: Ana's copy made
-/// again where its restored copy can't be written (a directory stands at
-/// the copy's path) is refused, and her board, its rows and its mark, is
-/// still hers, open, and after a restart. Plant, watched failing: the old
-/// file taken away before the copy is checked (her card gone).
+/// **A restore that fails leaves the file as it was**, open and after restart. Plant: the old file removed before the
+/// copy is checked (card gone).
 #[test]
 fn a_restore_that_fails_leaves_the_file_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
@@ -215,16 +184,8 @@ fn a_restore_that_fails_leaves_the_file_as_it_was() {
     assert_eq!((cards(&ana), ana.ask().unwrap()), (milk, asked));
 }
 
-/// **A copied file is made again while its person's page holds it**
-/// (svrn-docs `app-state-diligence/invariants-2026-11-22/` §2.2, finding
-/// (c)): Ana's file is copied to another computer of her key, which writes
-/// above her versions, and her copy finds itself copied, while her page
-/// holds her database and listens to it. Made again then, her page's own
-/// handle has the new file: not copied, her card on it, its next write
-/// taken at a site of its own, and the page told it changed; the copy's next
-/// call brings its card, at the site she retired. Plant, watched
-/// failing: the wait for no other holder (her page's write refused `Copied`
-/// for as long as it holds the database).
+/// **A copied file is remade while its person's page holds it** (invariants-2026-11-22 §2.2 (c)): the page gets the new
+/// file. Plant: wait for no holder.
 #[test]
 fn a_copied_file_is_made_again_while_its_person_s_page_holds_it() {
     let (ana_dir, copy_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -258,16 +219,8 @@ fn a_copied_file_is_made_again_while_its_person_s_page_holds_it() {
     assert_eq!(cards(&subscription), all, "the subscription's hold, the same file");
 }
 
-/// **A file restored from a backup loses no write it takes after** (svrn-docs
-/// `app-state-diligence/invariants-2026-11-22/` §2.4 and §5, finding (a)):
-/// Ana's board is backed up at her first card. She changes it twice; Ben's
-/// copy takes the last, then outranks it with his own, so every set of hers
-/// after the backup is pruned at his. Her file is then restored from the
-/// backup, as a restore makes one, a new file in the old one's place, and
-/// her computer opens it with every other computer off, and writes a card.
-/// Ben's copy takes it at their next call. Plant, watched failing: no
-/// identity checked at open (her card at a place Ben counted, passed by as
-/// held: lost, and said nowhere).
+/// **A file restored from backup loses no later write** (invariants-2026-11-22 §2.4, §5 (a)). Plant: no identity check
+/// at open: the card lost silently.
 #[test]
 fn a_file_restored_from_a_backup_loses_no_write_it_takes_after() {
     let (ana_dir, ben_dir, backup) = (
@@ -305,14 +258,8 @@ fn a_file_restored_from_a_backup_loses_no_write_it_takes_after() {
     assert!(pie, "Ben's copy has her card: {}", cards(&ben));
 }
 
-/// **A copy beside its original starts at a site of its own** (svrn-docs
-/// `app-state-diligence/invariants-2026-11-22/` §2.4): Ana's board is
-/// copied to another of her computers as a copy of a data directory makes
-/// one, a new file, and each writes three cards in lockstep, at the same
-/// versions. The copy's file isn't the one that minted its site, so it is
-/// made again as it opens, before its first write: Ben's copy, taking both,
-/// holds no twin and every card. Plant, watched failing: no identity checked
-/// at open (each pair at one site and version, twins at Ben's).
+/// **A copy beside its original starts at a site of its own** (invariants-2026-11-22 §2.4), remade before its first
+/// write. Plant: no identity check.
 #[test]
 fn a_copy_beside_its_original_starts_at_a_site_of_its_own() {
     let (ana_dir, copy_dir, ben_dir) = (

@@ -1,6 +1,5 @@
-//! Keep: run, verify, refuse (catalog §2.1), and what each Keep scenario
-//! does alike. Each scenario names its catalog id first; the program kept
-//! is the stand-in (standin.py), on a port of its computer's own.
+//! Keep run, verify, refuse (catalog §2.1), and what each Keep scenario shares; the program kept is the stand-in
+//! (standin.py) on a port of its own.
 
 use std::path::{Path, PathBuf};
 
@@ -8,11 +7,8 @@ use serde_json::{json, Value};
 
 use crate::computer::{Computer, Job, Seen, World};
 
-/// What `POST /run` answers once svrngs keeps `name`, verified, for a
-/// person whose account starts nothing before they log in (native_run.rs
+/// The words of a home page answer: the answer itself where it is words, else a refusal's `error` (native_run.rs
 /// `Boot::back`; words.rs `started`).
-/// The words of an answer from the home page: the answer itself where it
-/// is words, or a refusal's `error`.
 pub(crate) fn words(answer: &Value) -> String {
     match answer.as_str() {
         Some(said) => said.to_string(),
@@ -70,11 +66,8 @@ pub(crate) async fn row(at: &Computer, name: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// K-RUN-01 — "Keep it running" from the home page runs it and says when it
-/// comes back: a program Ana lent while she ran it by hand is kept by
-/// svrngs once she stops her copy; its job alone holds the port and starts
-/// at login, her row says svrngs runs it, and once the page approves what
-/// answers as that job, Bo opens it.
+/// K-RUN-01: Keep it running from the home page: a program Ana lent while running it by hand is kept by svrngs, its job
+/// alone on the port; Bo opens it.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_01_keep_it_running_from_the_home_page() {
     let world = World::new("k_run_01");
@@ -117,10 +110,8 @@ async fn k_run_01_keep_it_running_from_the_home_page() {
     bo_opens(&bo, &elm, port).await;
 }
 
-/// `ana` lends `name` while she runs it by hand, in a group `bo` joins,
-/// as `svrngs share <port> --name <name> --group elm` lends it from a
-/// terminal-less shell; then stops her own copy. The group's id, the
-/// port, the program and its folder.
+/// `ana` lends `name` run by hand to a group `bo` joins (`svrngs share <port> --name --group elm`), then stops her
+/// copy: group id, port, program, folder.
 pub(crate) async fn lent_by_hand(
     ana: &Computer,
     bo: &Computer,
@@ -174,9 +165,8 @@ pub(crate) async fn bo_opens(bo: &Computer, elm: &str, port: u16) {
     );
 }
 
-/// K-RUN-10 — the page's command line is split as a shell would, and what
-/// only a shell understands points to the terminal: each refused, the world
-/// as it was; `~` runs as the home's path.
+/// K-RUN-10: the page's command line is split as a shell would; shell-only syntax is refused, pointing to the terminal;
+/// `~` runs as the home's path.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_10_shell_only_syntax_points_to_the_terminal() {
     let world = World::new("k_run_10");
@@ -235,9 +225,8 @@ async fn k_run_10_shell_only_syntax_points_to_the_terminal() {
     );
 }
 
-/// K-RUN-11 — nothing kept from a group's synced folder: a folder, or a
-/// program, inside it is refused, naming the synced folder, and the world
-/// is as it was.
+/// K-RUN-11: nothing is kept from a group's synced folder: a folder or program inside it is refused, naming it, and the
+/// world is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_11_nothing_kept_from_a_synced_folder() {
     let world = World::new("k_run_11");
@@ -271,10 +260,8 @@ async fn k_run_11_nothing_kept_from_a_synced_folder() {
     }
 }
 
-/// K-RUN-02 — `svrngs keep <port> -- <command>` shows the command and
-/// folder and waits for Enter: nothing changes before Enter; after it, the
-/// port's one job runs the command, the lend is approved as that job, and
-/// Bo opens it.
+/// K-RUN-02: `svrngs keep <port> -- <command>` shows the command and folder and changes nothing before Enter; after it,
+/// the port's one job runs it.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_02_svrngs_keep_waits_for_enter_then_keeps() {
     let world = World::new("k_run_02");
@@ -310,18 +297,16 @@ async fn k_run_02_svrngs_keep_waits_for_enter_then_keeps() {
     bo_opens(&bo, &elm, port).await;
 }
 
-/// Whether to start what is kept before anyone logs in, asked at a
-/// terminal where the account's linger is off or can't be read (kept.rs
-/// `boot`): no. Nothing, where it is not asked.
+/// Answer no to starting kept programs before login, asked where the account's linger is off or unreadable (kept.rs
+/// `boot`); nothing where not asked.
 async fn no_linger(terminal: &mut crate::computer::Terminal) {
     if terminal.shows("even before you log in?").await {
         terminal.types("n").await;
     }
 }
 
-/// K-RUN-03 — no terminal, nothing kept: `svrngs keep` and `svrngs run`
-/// with nothing to press Enter in end not 0, saying it needs a terminal,
-/// and the world is as it was.
+/// K-RUN-03: with no terminal, `svrngs keep` and `svrngs run` end non-zero, saying they need a terminal, and the world
+/// is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_03_no_terminal_nothing_kept() {
     let world = World::new("k_run_03");
@@ -386,9 +371,8 @@ async fn k_run_04_svrngs_run_keeps_and_lends_nothing() {
     assert!(lent.get("name").is_none(), "notes is lent: {lent}");
 }
 
-/// K-RUN-05 — a port the person's own copy holds is refused, and their
-/// program is left alone: refused in words naming it, the world as it was,
-/// their copy still running and holding the port.
+/// K-RUN-05: a port the person's own copy holds is refused in words naming it; their copy keeps running and holding the
+/// port.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_05_a_port_someone_else_holds_is_refused() {
     let world = World::new("k_run_05");
@@ -416,9 +400,8 @@ async fn k_run_05_a_port_someone_else_holds_is_refused() {
     assert_eq!(ana.listeners(port), held, "Ana's copy still holds the port");
 }
 
-/// Keep it running for a program that exits 3 at once: the world before,
-/// and the refusal's status and words. Spends Keep's 30 s wait for an
-/// answer, which no setting shortens (native_run.rs `install`).
+/// Keep it running for a program that exits 3 at once: the world before, the refusal's status and words. Spends Keep's
+/// unshortenable 30 s answer wait.
 async fn exits_at_once(ana: &Computer) -> (Seen, u16, String, u16) {
     let port = ana.port();
     let (program, folder) = ana.standin("pad");
@@ -428,9 +411,8 @@ async fn exits_at_once(ana: &Computer) -> (Seen, u16, String, u16) {
     (before, status, words(&why), port)
 }
 
-/// K-RUN-07 — a program that exits at once is not kept, and its exit status
-/// is said: refused naming status 3 and that nothing was kept; no row (the
-/// computer as it was is [`k_run_07_world`]).
+/// K-RUN-07: a program that exits at once is not kept: refused naming status 3 and that nothing was kept; no row (the
+/// world is [`k_run_07_world`]).
 #[tokio::test(flavor = "multi_thread")]
 async fn k_run_07_words() {
     let world = World::new("k_run_07_words");

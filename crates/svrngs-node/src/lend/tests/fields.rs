@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A type's field names as serde reads them, for the tests that hold the
-//! parts of one flattened object to names of their own: test code alone,
-//! compiled into nothing that ships, and any test of this crate's to use
-//! (`crate::lend::tests::fields`).
+//! A type's field names as serde reads them, for tests holding a flattened object's parts to distinct names; test code
+//! only.
 
 use serde::de::{value::Error, DeserializeOwned, Deserializer, Error as _, Visitor};
 
-/// The names `T` is read by, renames and aliases included, as serde's
-/// derive hands them to `deserialize_struct`, so no value is needed. A
-/// field skipped on read (`skip_deserializing`) is not among them. A type
-/// read through a map, as one with a `#[serde(flatten)]` field is, names
-/// none: this panics saying so, never answering an empty list.
+/// The names serde reads `T` by, renames and aliases included; skipped fields excluded. Panics for a type read through
+/// a map (e.g. with flatten).
 pub fn fields<T: DeserializeOwned>() -> &'static [&'static str] {
     let mut names = None;
     let _ = T::deserialize(Names(&mut names));

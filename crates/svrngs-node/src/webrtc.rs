@@ -1,33 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The WebRTC path (webrtc-node; RELAY_COMMONS design 4): iroh's custom
-//! transport over a datagram wire, so a phone on the lender's Wi-Fi
-//! reaches it by WebRTC while the relay stays the fallback, and nothing
-//! above iroh changes.
-//!
-//! [`wire`] is the transport itself, ported from the WebRTC spikes
-//! (svrn-docs `rings/current/webrtc-transport-spike/`, CHARTER "Reuse");
-//! the page's half compiles the same file by `#[path]` (the port map,
-//! `demo/runs/relay-commons/PORT_MAP.md`).
-//!
-//! The node's half is the str0m peer of the spike's `native/src/main.rs`
-//! (`answer`, `run`), reached by a page's offer over
-//! [`Alpn::WebRtc`](crate::alpn::Alpn::WebRtc): one peer per offer, on a
-//! UDP socket of a network the lender enabled ([`direct`]; the operator's
-//! UDP decision, 2026-11-19), at the private address [`crate::network::
-//! pick`] gives there, host candidates only (CHARTER, "What the spikes
-//! learned"), keyed by the data endpoint's key the offer names — the fresh
-//! endpoint whose datagrams the channel carries. The channel's datagrams
-//! go to iroh as that key's, and iroh's datagrams for it into the channel
-//! ([`Route`]). At most [`MAX_ATTEMPTS`] peers are set up at once, and a
-//! peer's socket closes on setup timeout, on the session's end, after
-//! [`IDLE`] with no datagram either way, or when this computer is no
-//! longer read on the network it was answered on.
-//!
-//! Paths are given up after [`PATH_IDLE`] of silence with a keep-alive
-//! each [`KEEP_ALIVE`] ([`quick_paths`]), set on this endpoint: the spike
-//! measured iroh's own 15 s stall down to 3.2 s this way, and `network_
-//! change()` does nothing for it (the spike's README, "The
-//! pre-requisites" 1).
+//! The WebRTC path (RELAY_COMMONS design 4): an iroh custom transport, so a phone on the lender's Wi-Fi reaches it
+//! directly; the relay stays fallback.
 
 pub mod direct;
 pub mod paths;
@@ -59,26 +32,20 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use crate::network::{Here, Network, Unread};
 use wire::{PeerKey, Wire};
 
-/// The most peers one computer sets up at once: a few phones around one
-/// lender; past it, an offer stays on the relay it came over (the operator,
+/// The most peers set up at once, a few phones around one lender; past it an offer stays on its relay (operator,
 /// 2026-11-19: "cap outstanding attempts").
 const MAX_ATTEMPTS: usize = 4;
 
-/// How long an answered offer's peer is given to open its channel: host
-/// candidates answer in well under a second when the phone is on this
-/// WiFi, so ten is slack, and a phone that never arrives closes its
-/// socket rather than holding a peer forever.
+/// Time an answered offer's peer has to open its channel: host candidates answer within a second on this Wi-Fi, so ten
+/// is slack; none is held forever.
 const SETUP: Duration = Duration::from_secs(10);
 
-/// How long a peer with no datagram either way is kept: iroh's keep-alive
-/// ([`KEEP_ALIVE`]) keeps a live path's channel busy, so this closes a
-/// socket nothing has used for half a minute.
+/// How long a peer with no datagram either way is kept: iroh's keep-alive ([`KEEP_ALIVE`]) keeps a live channel busy,
+/// so this closes only unused sockets.
 const IDLE: Duration = Duration::from_secs(30);
 
-/// The WebRTC half's handle: the wire's send side, and what an offer is
-/// answered through. One [`Route`] owner is told of each peer's channel
-/// (RUST_ARCH 3: one owner and messages; the spike's map was behind a
-/// Mutex).
+/// The WebRTC half's handle: the wire's send side and where offers are answered. One [`Route`] owner learns each peer's
+/// channel (RUST_ARCH 3).
 pub struct WebRtc {
     /// The datagrams the channel brought, each as the key it came from:
     /// the wire's receive side (its `Bound`).
@@ -86,13 +53,11 @@ pub struct WebRtc {
     /// What the routes' owner is told: a peer's channel, its end, and
     /// iroh's datagrams to send through it.
     routes: UnboundedSender<Route>,
-    /// The file the networks the lender enabled direct connections on are
-    /// kept in ([`direct::DIRECT_FILE`]): the home page turns them, and an
-    /// offer is answered only on one.
+    /// The file of networks the lender enabled direct connections on ([`direct::DIRECT_FILE`]); an offer is answered
+    /// only on one.
     direct: PathBuf,
-    /// How many peers are being set up or running now: [`MAX_ATTEMPTS`],
-    /// past which an offer stays on the relay. One thread starts
-    /// and one ends per peer, so an atomic is the one count.
+    /// Peers being set up or running now, capped by [`MAX_ATTEMPTS`], past which an offer stays on the relay. One
+    /// thread starts and ends per peer: an atomic.
     open: Arc<AtomicUsize>,
 }
 
@@ -108,8 +73,7 @@ enum Route {
 }
 
 impl WebRtc {
-    /// This computer's `me`, the file its direct connections setting is
-    /// kept in, its wire for the endpoint's builder, and the handle its
+    /// This computer's `me`, its direct-connections file, its wire for the endpoint's builder, and the handle its
     /// offers are answered through.
     pub fn new(me: &PeerKey, direct: PathBuf) -> (Arc<Self>, Arc<Wire>) {
         // The provider str0m's Rtc is built with, installed once for the
@@ -134,14 +98,8 @@ impl WebRtc {
         )
     }
 
-    /// The offer `offer` answered for the data endpoint `data` names, its
-    /// SDP answer as JSON (the spike's `answer`): a str0m peer on a UDP
-    /// socket of `here`'s network when the lender enabled direct
-    /// connections there ([`direct::binds_at`]), at the private address
-    /// picked there and never the outward route's, host candidates only,
-    /// its channel's datagrams fed to iroh as `data`'s and iroh's for
-    /// `data` written to it, until it ends. Else nothing is bound and why
-    /// is said. Past [`MAX_ATTEMPTS`] peers at once, the offer waits.
+    /// Answers `offer` for endpoint `data` with an SDP answer: a str0m peer on a private address of an enabled network,
+    /// host candidates only; else why not.
     #[expect(
         clippy::disallowed_methods,
         reason = "str0m's own clock: the peer's loop times itself, as the spike's"
@@ -206,10 +164,8 @@ async fn routed(mut told: UnboundedReceiver<Route>) {
     }
 }
 
-/// The WebRTC protocol's router: one offer answered per request, for a
-/// dialer holding a live pass for a lend this computer lends (webrtc-page):
-/// the phone that plays a film asks for the path, and no one else
-/// ([`crate::door::holder_of_offer`], the door's own check).
+/// The WebRTC router: one offer per request, only for a dialer holding a live pass for a lend here (webrtc-page;
+/// [`crate::door::holder_of_offer`]).
 pub fn router(webrtc: Arc<WebRtc>, door: crate::door::Door) -> axum::Router {
     axum::Router::new()
         .route(OFFER_ROUTE, axum::routing::post(offer))
@@ -256,15 +212,8 @@ fn refused(why: String) -> Response {
         .into_response()
 }
 
-/// The str0m loop of the spike's `native/src/main.rs:233-291`, its first
-/// tick given at once (spike 1, C): the channel's datagrams to the wire as
-/// `peer`'s, and the wire's for `peer` written to the channel while it
-/// takes them, dropped otherwise. The socket closes with the loop: no
-/// channel within [`SETUP`] of the offer, no datagram either way for
-/// [`IDLE`], and, checked each `every`, a `read` that is not the
-/// `network` the socket was bound on — the phone moved off the Wi-Fi, or
-/// the network cannot be read now, and a socket nothing can be said of is
-/// not kept.
+/// The str0m loop (spike `native/src/main.rs:233-291`). Closes on no channel within [`SETUP`], [`IDLE`] silence, or the
+/// bound network no longer read.
 #[expect(
     clippy::disallowed_methods,
     reason = "str0m's own clock: the peer's loop times itself, as the spike's"
@@ -366,10 +315,8 @@ fn run(
             Err(x) if matches!(x.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 Input::Timeout(Instant::now())
             }
-            // Windows says a send that reached no port (ICMP) at the next
-            // receive, WSAECONNRESET, which ended every peer there (run
-            // 46493128325, os error 10054): one candidate unreachable, which
-            // ICE judges, not the peer gone.
+            // Windows reports an ICMP-unreachable send as WSAECONNRESET on the next receive (run 46493128325): one
+            // candidate unreachable for ICE, not peer gone.
             Err(x) if x.kind() == ErrorKind::ConnectionReset => {
                 tracing::debug!(target: "webrtc", peer = %hex::encode(peer), "webrtc: a send reached no port there, said at this receive; the peer goes on");
                 Input::Timeout(Instant::now())

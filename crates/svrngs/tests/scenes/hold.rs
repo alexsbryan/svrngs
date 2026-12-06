@@ -1,48 +1,5 @@
-//! **A lender uses her own lend for a while** (svrn-docs rings/current/
-//! LENDER_HOLD.md, its §6 demo): the acceptance scene of "I'm using it",
-//! by the home pages in a real browser, a real llama-server and a real
-//! Jellyfin. Lin lends her model to House, her own group, where Sam and Bo
-//! are, and to Film Club by a link, which Mei and Ana each paste. While
-//! Mei's answer streams, Lin opens **I'm using it** on her model's line,
-//! reads what it will do, and picks **For an hour**. Ana, opening the link
-//! fresh, is told Lin is using it, when it's back, and that her link still
-//! works. Mei's answer is cut once its thirty seconds are up, and
-//! llama-server's own slot goes idle. Lin uses the model herself, through
-//! svrngs and on localhost. She changes the end, then, from a terminal,
-//! makes it a minute: when the minute passes it is shared again with no one
-//! pressing anything, and Mei's and Ana's same links answer. With a limit
-//! of 2, the same button keeps Lin one place: nobody is cut. Letting everyone in while
-//! she keeps her place asks first, and Cancel leaves it. On film night Sam
-//! is watching Lin's Jellyfin; Lin holds it until she's done; Sam's player
-//! is refused its next request, Ana's saved link tells her the same, and
-//! after **I'm done** the same link plays.
-//!
-//! The invariant it relies on: **a hold is a state beside the lend, read
-//! at each request and each sweep against the clock** (svrngs-node
-//! lend/mine.rs `mine`, door/mine.rs `facing` and `past_grace`): nothing
-//! of the lend's terms is written, its end needs no timer, and what it
-//! does is decided once from the lend's limit (`Held::of`).
-//!
-//! No bar passes or fails on how long something took: each asserts a
-//! state, and each wait is the hang guard (common/timing.rs `HANG_GUARD`,
-//! [`GUARD`]), past which it fails saying what it did not see. Where a bar compares times, it is
-//! an instant against an instant (a cut no earlier than its grace's end;
-//! a link refused after its end began, or let in before it), which load
-//! can only push later, never cross.
-//!
-//! Each bar has one verdict: passed; failed, with the assertion that
-//! failed (a wait past the hang guard, or B9's condition the scene could
-//! not set, a path guessed in Lin's home never counted, among them);
-//! could-not-judge, a bar after one it needs that did not pass;
-//! never-ran, the model or llama-server not where `crate::model::here`
-//! finds them, or, for film night alone, Jellyfin not installed, said with
-//! what is missing. The scene prints `HOLD_SCENE=passed` only when every
-//! bar passed.
-//!
-//! llama-server runs as the borrow scene runs it (borrow.rs `llama`): two
-//! slots, ignoring the end of its answer, so an answer stops only when it
-//! is cut, the fixture's choice and not a product's. Its `GET /slots` is
-//! asked on localhost, as Lin's own computer asks it, never through svrngs.
+//! A lender uses her own lend for a while (LENDER_HOLD.md §6): a hold is a state beside the lend, read at each request
+//! and sweep against the clock.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -65,17 +22,14 @@ const FILM: &str = "Film Club";
 /// How Lin's links name her, as she types it.
 const LIBRARY: &str = "Lin's house";
 const PROMPT: &str = "Describe an evening in a shared house, room by room.";
-/// Lin's model's line on This computer, found by its Change, a link to
-/// the model's own page, and its I'm using it, on the line so it shows
-/// there (lent-row.js `Lent`); and that page, where its settings are
-/// (`LendPage`, at `settings`).
+/// Selectors for Lin's model's line on This computer, found by its Change link, with I'm using it on it (lent-row.js
+/// `Lent`), and its page (`LendPage`).
 const ROW: &str = "#lent li:has(> a[aria-label=\"Change model\"])";
 const PAGE: &str = "#lent.lend";
 const HOLD: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"I’m using it\"))";
 const CHANGE: &str = "#lent li:has(> a[aria-label=\"Change model\"]) > details:has(> summary:text-is(\"Change end time\"))";
-/// What the door traces as it decides whether a use outlives a lock's
-/// grace (svrngs-node door/mine.rs `past_grace`), on every sweep: it cuts
-/// only where the trace says `own=false`, `held=Lock` and `past=true`.
+/// The door's trace on every sweep (door/mine.rs `past_grace`): it cuts only where the trace says `own=false`,
+/// `held=Lock` and `past=true`.
 const CUT: &str = "a use cut once its lender's lock is past its grace";
 /// How long a wait reads before it says what it did not see: the hang
 /// guard (common/timing.rs), never a claim about time.
@@ -125,12 +79,8 @@ struct Cast {
     jellyfin: Option<Jellyfin>,
 }
 
-/// `steps` pressed on `who`'s page by the driver: each step's answer. A
-/// step that failed, a wait past the hang guard among them, fails the bar,
-/// as does an error raised on a page of svrngs's own (its host
-/// `svrngs.localhost`). A lent program's page's errors are printed, not
-/// judged: llama-server's chat and Jellyfin are told 503 while Lin uses
-/// them, and how their scripts take it is theirs.
+/// `steps` on `who`'s page by the driver: each answer. A failed step or an error on svrngs's own page fails the bar;
+/// lent pages' errors are printed.
 async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
     let got = browsers
         .tell(json!({ "do": "steps", "who": who, "steps": steps }))
@@ -245,9 +195,8 @@ async fn decoding_n(port: u16, n: usize, why: &str) -> Vec<i64> {
     }
 }
 
-/// What llama-server holds now, said at `when` after the cut: every TCP
-/// connection on its port and whose (`lsof`), and each slot's task, whether
-/// it is processing, and how many tokens it has decoded (`/slots`).
+/// What llama-server holds now, said at `when` after the cut: every TCP connection on its port and whose (`lsof`), and
+/// each slot's state (`/slots`).
 async fn snapshot(c: &Cast, when: &str) {
     let at = format!("-iTCP:{}", c.port);
     let held = std::process::Command::new("lsof")
@@ -310,12 +259,8 @@ fn llama_lines(c: &Cast, task: i64) -> Vec<String> {
     said.collect()
 }
 
-/// Until llama-server's own log says it cancelled `task`, read every half
-/// second, a hang guard ([`GUARD`]): the GPU freed by the client
-/// going, not by the answer reaching its context's end (`truncated = 1`),
-/// which /slots alone cannot tell apart. Ran out, who still holds a
-/// connection to it is said first (`lsof`), so the next run's reader knows
-/// where the stream is kept open.
+/// Until llama-server's log says it cancelled `task`, under the hang guard: only the log tells a cancel from a context
+/// end; on timeout, `lsof` first.
 async fn cancelled(c: &Cast, task: i64, why: &str) {
     let said = format!("cancel task, id_task = {task}");
     let end = now() + GUARD;
@@ -400,10 +345,8 @@ fn waits_words(lend: &str) -> String {
     )
 }
 
-/// B1. Lin lends llama-server from her home page to House, then to Film
-/// Club by a link, on the model's own page; I'm using it shows on its
-/// line on This computer. Mei pastes Film Club's link and her answer streams, one
-/// task on llama-server.
+/// B1. Lin lends llama-server to House, then to Film Club by link; I'm using it shows on its line. Mei pastes the link;
+/// her answer streams, one task.
 async fn lends(c: &mut Cast) {
     let port = c.port;
     let at = format!("llama-server, at localhost:{port}");
@@ -461,10 +404,8 @@ async fn lends(c: &mut Cast) {
     eprintln!("B1: Mei's answer streams; llama-server decodes task {tasks:?}");
 }
 
-/// B2. Lin opens I'm using it on her model's line: before she chooses,
-/// it says sharing will pause, and nothing is held yet; she picks For an
-/// hour, her line says so, and her hold is an hour from then, kept beside
-/// a declaration left byte for byte.
+/// B2. I'm using it says sharing will pause before she chooses, holding nothing yet; For an hour holds it an hour, its
+/// declaration byte for byte.
 async fn holds(c: &mut Cast) {
     let before = kept_bytes(&c.lin, LEND).0;
     let effect = format!("Sharing will pause while you use {LEND}.");
@@ -523,9 +464,8 @@ async fn holds(c: &mut Cast) {
     );
 }
 
-/// B3. Ana, new to the link, pastes it and opens the model: her tab is
-/// refused `using`, in words naming Lin, saying when it's back and that
-/// her link still works; her computer does not mark the link stopped.
+/// B3. Ana, new to the link, is refused `using`, in words naming Lin, when it's back and that her link still works; her
+/// computer doesn't mark it stopped.
 async fn ana_waits(c: &mut Cast) {
     let kept = format!("{LEND}, lent to “{FILM}” by “{LIBRARY}”. Open it below.");
     let done = steps(
@@ -562,10 +502,8 @@ async fn ana_waits(c: &mut Cast) {
     eprintln!("B3: Ana's tab: 503 using, {said:?}; her link not marked stopped");
 }
 
-/// B4. Mei's answer, open as Lin pressed, is cut by Lin's door once the
-/// grace from the hold's start has passed, never before: the door's own
-/// trace of the cut, its instant, and the link still listed. The wait for
-/// it is a hang guard.
+/// B4. Mei's open answer is cut by Lin's door once the hold's grace passes, never before: the door's trace, its
+/// instant, the link still listed.
 async fn cut(c: &mut Cast) {
     let end = (c.from + grace()) as f64 + GUARD;
     let line = loop {
@@ -615,10 +553,8 @@ async fn cut(c: &mut Cast) {
     );
 }
 
-/// B5. The model's slot is freed: llama-server's own log says it
-/// cancelled Mei's task, the client gone, and its `/slots` decodes nothing.
-/// A task that ran to its context's end would also leave /slots idle, so
-/// the cancel is the claim. The waits are hang guards.
+/// B5. llama-server's own log says it cancelled Mei's task, and `/slots` decodes nothing; the cancel is the claim,
+/// since a context end also idles /slots.
 async fn freed(c: &mut Cast) {
     for off in [1.0, 3.0, 10.0] {
         let wait = c.cut_at + off - now();
@@ -698,10 +634,8 @@ async fn lin_uses(c: &mut Cast) {
         "an answer: {body}"
     );
     assert!(held(&c.lin, LEND).is_some(), "Lin still holds it");
-    // She stops her answer with her page's own Stop (llama.cpp 11b068d06
-    // chat.service.ts `cancelServerStream`: its fetch aborted), and leaves;
-    // with no X-Conversation-Id reaching llama-server (door.rs `lend_for`),
-    // the abort ends it, and the borrowers' come back to two free slots.
+    // Her page's Stop aborts the fetch (llama.cpp `cancelServerStream`); with no X-Conversation-Id (door.rs `lend_for`)
+    // that ends it, freeing both slots.
     steps(
         &mut c.browsers,
         "lin",
@@ -752,10 +686,8 @@ async fn change_end(c: &mut Cast) {
     );
 }
 
-/// B8. From a terminal Lin makes it a minute, the shortest end the product
-/// takes; when the minute is up it is shared again with nobody pressing
-/// anything: Ana's same tab, refused while it is held and let in after,
-/// and Mei's, each answer again on the links they pasted once.
+/// B8. From a terminal Lin makes it a minute, the shortest end; when up it is shared again with no one pressing: Ana's
+/// and Mei's same links answer.
 async fn expires(c: &mut Cast) {
     let t0 = now().floor() as i64;
     let said = c
@@ -872,14 +804,8 @@ async fn expires(c: &mut Cast) {
     eprintln!("B8: Ana's and Mei's same links answer; llama-server decodes both");
 }
 
-/// B9. With a limit of 2, I'm using it keeps Lin one place: its line says
-/// so before she presses; pressing cuts nobody, Mei's answer on the link
-/// and Sam's in House decoding on past the grace. Who past the one place
-/// left is refused, and in what words, is the door's to decide (door
-/// mine::a_held_lend_of_more_places_keeps_the_lender_one): here it would
-/// rest on how each path's address is guessed (network.rs `guess`), and a
-/// path between computers on one host may end at its LAN address, in
-/// Lin's home and never counted.
+/// B9. With a limit of 2, I'm using it keeps Lin one place, cutting nobody; who is refused past it is the door's own
+/// test, not this scene's.
 async fn one_place(c: &mut Cast) {
     // More settings' own field: Film Club's link has one of its own above it.
     let more = format!("{PAGE} details:has(> summary:text-is(\"More settings\"))");
@@ -983,10 +909,8 @@ async fn one_place(c: &mut Cast) {
     eprintln!("B9: past the grace, nobody cut; llama-server still decodes {now_tasks:?}");
 }
 
-/// B10. Held as one place, Let everyone in would pause sharing: the page
-/// asks first, Pause sharing or Cancel, with nothing written; Cancel
-/// leaves it as it was. Then Pause sharing applies it: the lock cuts what
-/// was open, and only from then on.
+/// B10. Held as one place, Let everyone in asks first (Pause sharing or Cancel), writing nothing; Cancel leaves it;
+/// Pause cuts what was open.
 async fn asks_first(c: &mut Cast) {
     let before = kept_bytes(&c.lin, LEND);
     let ask = "This pauses sharing while you use it.";
@@ -1076,14 +1000,8 @@ async fn asks_first(c: &mut Cast) {
     );
 }
 
-/// B11. Film night: Sam watches Lin's Jellyfin in House, and Bo, in House
-/// too, has signed in to it and played before; Lin holds it until she's
-/// done, seeing first that sharing will pause. Sam's player is refused its
-/// next request, and nothing of the film reaches him while it is held; Bo,
-/// opening Jellyfin at his address of it, reads that Lin is using it until
-/// she's done; after I'm done his same page plays, still signed in. A
-/// borrow link still working after a hold is B8's, with the model:
-/// Jellyfin has no `sends:` rows, so a link holder cannot sign in to it.
+/// B11. Film night: Lin holds Jellyfin until done; Sam's player is refused, Bo reads Lin is using it; after I'm done
+/// Bo's same page plays, signed in.
 async fn film_night(c: &mut Cast) {
     let jf = match Jellyfin::up(c.scene.scratch("jellyfin")).await {
         Ok(jf) => jf,

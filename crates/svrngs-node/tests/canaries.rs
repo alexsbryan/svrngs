@@ -1,13 +1,5 @@
-//! The canaries (DESIGN §5): small apps in `apps/`, run against the infra on
-//! every check, each using only what DESIGN §3 says an app gets, so a change
-//! that serves one app and breaks another fails the build. This file stands
-//! the computers up — nodes in one process on one wire (docs/CHECKS.md,
-//! harness 3), no endpoint and no relay, each reaching the rest — and runs
-//! the app's own canary under Node against their record APIs, each served
-//! on a loopback listener and named by its data dir's `api` file as the
-//! command serves it: the canary is a program outside this process, so its
-//! HTTP needs a real port. A canary that cannot run
-//! fails: one that never ran has not passed (AGENTS.md 6).
+//! The canaries (DESIGN §5): small apps run against the infra on every check; a canary that cannot run fails: never ran
+//! is not passed (AGENTS.md 6).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "common/timing.rs"]
@@ -30,9 +22,8 @@ fn no_seed(_: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-/// `seed`'s computer over `dir` on `wire`, its record API on a loopback
-/// port of its own, its own round once a day: past the canary's wait (the
-/// hang guard), so only a round an append woke carries it there.
+/// `seed`'s computer on `wire`, its record API on its own loopback port; a daily round, past the canary's wait, so only
+/// an append's wake carries it.
 async fn start(wire: &Wire, seed: u8, dir: &tempfile::TempDir) -> Node {
     const A_DAY: Duration = Duration::from_secs(86_400);
     let (dir, api) = (dir.path().to_path_buf(), "127.0.0.1:0".parse().unwrap());
@@ -64,11 +55,8 @@ fn admit(sam: &Node, group: &str, person: &str, joining: u8) {
 /// The people of the group, each by the seed of their own computer's key.
 const PEOPLE: [(&str, u8); 4] = [("sam", 1), ("alex", 2), ("bo", 3), ("cy", 4)];
 
-/// One computer per person, one group: Sam founds it and lets in Alex, Bo
-/// and Cy, each of whom writes on their own computer, since the record API
-/// writes only as its own person (DESIGN §3, `not_yours`). Each holds the
-/// seed, and one round of its own brings it the rest of the register; all
-/// are on one wire, so a round an append wakes on any reaches the rest.
+/// Four computers, one group founded by Sam; each writes on its own, since the record API writes only as its own person
+/// (DESIGN §3, `not_yours`).
 async fn computers(dirs: &[tempfile::TempDir; 4]) -> Vec<Node> {
     let wire = Wire::default();
     let mut nodes = Vec::new();
@@ -131,10 +119,8 @@ async fn canary(app: &str, args: &[String]) {
     );
 }
 
-/// **Expenses** (DESIGN §5, "The canaries"; the u3-7 row): no server, all state in the
-/// record. Apps on each person's own computer write for that person, a
-/// correction voids, and every copy folds to the same balances, the ones the
-/// acts say (`apps/expenses/canary.mjs`).
+/// **Expenses** (DESIGN §5; u3-7): no server, all state in the record; every copy folds to the same balances
+/// (`apps/expenses/canary.mjs`).
 #[tokio::test]
 async fn expenses() {
     let dirs = [(); 4].map(|_| tempfile::tempdir().unwrap());
@@ -149,11 +135,7 @@ async fn expenses() {
     }
 }
 
-/// **Events** (events-app (c)): the same four computers, and a second group
-/// on Sam's alone, Sam and Di in it. Apps on each write for their own person,
-/// a correction voids on every copy, another's correction counts for
-/// nothing, and every copy folds to the same event, who is coming and who
-/// came; the second group's record holds the event and none of the first's
+/// **Events** (events-app (c)): every copy folds to the same event; a second group's record holds none of the first's
 /// answers (`apps/events/canary.mjs`).
 #[tokio::test]
 async fn events() {

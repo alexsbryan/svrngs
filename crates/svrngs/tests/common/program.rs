@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The program itself, as a person runs it: started over a data dir, its
-//! output read line by line as it comes. Moved from tests/share.rs,
-//! behaviour kept, so other tests can run the command against a svrngs
-//! already running (tests/join_by_link.rs). Its svrngs is
-//! as_main.rs's: this test binary as `main`, meeting at a relay on
-//! 127.0.0.1 and never n0, so each binary that includes this file includes
-//! `common/as_main.rs` as `as_main` and names its `main` in a test.
+//! The program as a person runs it over a data dir, output read line by line; its svrngs is as_main.rs's, so includers
+//! also include `common/as_main.rs`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -19,12 +14,8 @@ pub struct Program {
 }
 
 impl Program {
-    /// `svrngs <args>` over `dir`, tracing everything to `log`, with `input`
-    /// on its standard input, and `dir` its `$HOME`, so a group's folder is
-    /// placed in `dir/svrngs`, never the person's own `~/svrngs`. (Allowed
-    /// dead: this file is included by each test binary whole, as the
-    /// browser harness is, and not each one runs the program with a home
-    /// it names — pages/main.rs's allow.)
+    /// `svrngs <args>` over `dir`, tracing to `log`, `input` on stdin, `dir` as `$HOME` so a group's folder lands in
+    /// `dir/svrngs`, never the person's own.
     #[allow(dead_code)]
     pub fn start(dir: &Path, log: &Path, args: &[&str], input: &str) -> Self {
         Self::at(dir, log, args, input, Some(dir))

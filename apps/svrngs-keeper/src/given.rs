@@ -1,16 +1,5 @@
-//! What a person gives Keep it running to keep: a program, its arguments and
-//! the folder it starts in, each checked before anything is written (svrn-docs
-//! rings/current/KEEPER_ENTRY_POINT.md, "The exact checks"). Both ways in end
-//! here. A terminal's shell has already split the words, expanded `~` and
-//! `$VAR` and named the folder (`svrngs keep <port> -- <command>`). The page's
-//! line is split as a shell would split it ([`from_line`]), and anything only
-//! a shell would expand is refused, since no shell will run it.
-//!
-//! What is kept runs at every boot, so whoever can change the program or its
-//! folder chooses what runs as this person. Each file and folder on the way
-//! is held to what OpenSSH's StrictModes asks of a key: owned by this person
-//! or root, and writable by nobody else ([`Account::trusts`]). A group's
-//! synced folder is refused outright, since anyone in the group can change it.
+//! A program, arguments and folder a person gives to keep, checked before anything is written (KEEPER_ENTRY_POINT.md):
+//! it runs at every boot as them.
 
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -76,9 +65,8 @@ fn refused<T>(refusal: Refusal) -> Result<T, Refusal> {
     Err(refusal)
 }
 
-/// A program checked to keep: the file it runs, by the absolute path it was
-/// found at; the word it was given as, its first argument; its other
-/// arguments; and its folder, with every link in it resolved.
+/// A program checked to keep: its file by the absolute path found, the word it was given as, its other arguments, and
+/// its folder with links resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Given {
     pub program: PathBuf,
@@ -103,10 +91,8 @@ const SYSTEM: [&str; 5] = ["/usr", "/bin", "/sbin", "/opt/homebrew", "/usr/local
 /// Words a shell reads as more than an argument: an operator standing alone.
 const OPERATORS: [&str; 11] = ["|", "||", "&", "&&", ";", ";;", ">", ">>", "<", "<<", "2>&1"];
 
-/// The page's command line and folder, as a shell would split them, with `~`
-/// and `~/` at the start of a word or the folder read as `home`. A first word
-/// shaped `NAME=value`, an operator, `$` or a backtick is refused: each needs
-/// a shell, and the terminal route has one.
+/// The page's line and folder split as a shell would, `~` read as `home`. A leading `NAME=value`, an operator, `$` or a
+/// backtick needs a shell: refused.
 pub fn from_line(line: &str, folder: &str, home: &Path, port: u16) -> Result<(Vec<String>, PathBuf), Refusal> {
     let Some(words) = shlex::split(line) else {
         return refused(Refusal::Quotes);
@@ -141,9 +127,8 @@ pub fn from_line(line: &str, folder: &str, home: &Path, port: u16) -> Result<(Ve
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Account {
     pub uid: u32,
-    /// The group named as this account is, with no other member, as a
-    /// distribution that gives each account its own group makes it; group
-    /// write by it is this person's alone.
+    /// The account's own group, with no other member, as distributions with per-account groups make it; group write by
+    /// it is this person's alone.
     pub own_group: Option<u32>,
 }
 
@@ -162,9 +147,8 @@ impl Account {
         Ok(Account { uid, own_group })
     }
 
-    /// `path`, a file or folder, and every folder above it, owned by this
-    /// account or root and writable by nobody else: root's sticky folders
-    /// (`/tmp`) aside, where nobody may replace another's file.
+    /// Whether `path` and every folder above it are owned by this account or root and writable by nobody else; root's
+    /// sticky folders (`/tmp`) aside.
     #[cfg(not(unix))]
     pub fn trusts(&self, _path: &Path) -> Result<(), Refusal> {
         refused(Refusal::NotHere)
@@ -242,12 +226,8 @@ fn unsynced(path: &Path, synced: &[PathBuf]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The program and folder `words` and `folder` give, checked to keep: the
-/// folder absolute, there and a folder; the program found as a shell finds
-/// it (in `folder` when its word has a `/`, else in `path`), a file that
-/// runs; neither inside a `synced` folder, and each, through every link on
-/// the way to the program, one only `account` can change, unless the program
-/// is the system's ([`SYSTEM`]).
+/// Checks `words` and `folder` to keep: folder absolute, program runnable and found as a shell would, neither `synced`,
+/// only `account` can change them.
 pub fn check(
     words: Vec<String>,
     folder: &Path,

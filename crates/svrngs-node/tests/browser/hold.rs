@@ -1,9 +1,5 @@
-//! I'm using it on a lend's row (svrn-docs rings/current/LENDER_HOLD.md
-//! §3.7): with the row closed, the lender opens I'm using it, reads what it
-//! will do before pressing, holds it for an hour, reads what it does now,
-//! and is done; the hold kept beside the declaration and gone again, the
-//! lend's terms as they were. Every control a native element with its
-//! words as its name.
+//! I'm using it on a lend's row (LENDER_HOLD.md §3.7): read before pressing, held an hour, done; the hold kept beside
+//! the declaration, terms unchanged.
 
 use super::*;
 

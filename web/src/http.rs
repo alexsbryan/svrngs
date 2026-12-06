@@ -1,23 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! HTTP over the dial (PLAN §4, U4's inventory, the u4-4 row): the client
-//! a page speaks to a computer's door, one request per bi-stream of the
-//! connection the dial made.
-//!
-//! hyper's HTTP/1 client writes the request and parses the response, as the
-//! node's door parses the other end of the same stream with hyper's server
-//! (crates/svrngs-node/src/door.rs); upstream read the response by hand,
-//! whole, under a 512 KiB cap (ring-runtime/src/lib.rs:166-199), and only
-//! ever sent a GET. Here any method; the request's body is read from the
-//! page's `ReadableStream` as hyper sends it, and the response's body is
-//! handed back as one, chunk by chunk, by content-length or chunked — so no
-//! body is held whole on either side. Every header the page names goes as
-//! named: `Range` and `If-Range` reach the door untouched, and every
-//! response header, `Content-Range` with them, comes back.
-//!
-//! The send half stays open until the response ends: hyper shuts the write
-//! side only once its read side is done, and the shutdown is the stream's
-//! `finish` (noq's `poll_shutdown`). Finishing it first is what failed
-//! upstream's first browser dial (`Ok(0 bytes)`, browser-dial-2).
+//! HTTP over the dial (PLAN §4, u4-4): hyper's client, one request per bi-stream, bodies streamed; the send half stays
+//! open until the response ends.
 
 use std::pin::Pin;
 use std::task::{ready, Context, Poll};
@@ -127,16 +110,12 @@ fn frame(chunk: Result<JsValue, JsValue>) -> Result<Frame<Bytes>, BodyError> {
     Ok(Frame::data(Bytes::from(bytes.to_vec())))
 }
 
-/// The `Host` a request is asked with when the page names none. The lend's
-/// worker names the browser's host (`web/lend.js`), so a proxy-trusting
-/// service is told the browser's origin (oidc-jellyfin); this is the
-/// fallback for a request that names none.
+/// The `Host` sent when the page names none; the lend's worker names the browser's host (web/lend.js), so
+/// proxy-trusting services see its origin.
 const UNNAMED_HOST: &str = "svrngs";
 
-/// Hand `each` every `[name, value]` pair of `headers`, as named and in
-/// order, with the header hyper reads it as; refused at the first that is
-/// not one. Answers whether one is `Host`. [`request`] and [`socket`] ask
-/// it, so both send the same headers (REVIEW-audit-u5-auto-1 #56).
+/// Hands `each` every `[name, value]` of `headers` in order with its hyper name, refusing the first bad one; answers
+/// whether one is `Host` (audit #56).
 fn headers_of(
     headers: &js_sys::Array,
     mut each: impl FnMut(&str, &str, hyper::header::HeaderName, hyper::header::HeaderValue),
@@ -156,9 +135,8 @@ fn headers_of(
     Ok(host)
 }
 
-/// The request hyper sends: `method` and `path`, every header in `headers`
-/// (an array of `[name, value]`) as named and in order, a `Host` only when
-/// none is named, and `body` read as it is sent.
+/// The request hyper sends: `method`, `path`, every header as named and in order, a `Host` only when none is named, and
+/// `body` streamed.
 fn request(
     method: &str,
     path: &str,
@@ -192,9 +170,8 @@ fn request(
     Ok(request)
 }
 
-/// Send one request on a new bi-stream of `conn` and answer the page's
-/// `Response`, its body a `ReadableStream` read off the stream as the page
-/// reads it, holding `ep`'s share of the endpoint until it ends.
+/// Sends one request on a new bi-stream of `conn`, answering a `Response` whose body streams off it, holding `ep`'s
+/// share of the endpoint until it ends.
 pub async fn fetch(
     (conn, ep): (Connection, Held),
     method: String,
@@ -227,9 +204,8 @@ pub async fn fetch(
     emit(&format!("HTTP: {method} {path} answered {status}"));
     let page = |e: JsValue| Refused::Page(format!("{e:?}"));
     let headers = web_sys::Headers::new().map_err(page)?;
-    // A page's `Response` drops `Set-Cookie`, so the lend's worker, which
-    // keeps each lend's cookies (u5-2), is handed them under a name of its
-    // own: a JSON array of each value.
+    // A page's `Response` drops `Set-Cookie`, so the lend's worker, which keeps each lend's cookies (u5-2), gets them
+    // as a JSON array under its own name.
     let cookies: Vec<&str> = parts
         .headers
         .get_all(hyper::header::SET_COOKIE)
@@ -274,12 +250,8 @@ fn no_stream(e: impl ToString) -> Refused {
     Refused::Stream(e.to_string())
 }
 
-/// Ask on a new bi-stream of `conn` to switch `path` to another protocol,
-/// `headers` naming it, and answer `{status, headers, readable, writable}`:
-/// the status and head of the answer, then the stream's raw bytes both
-/// ways (u5-2). Written by hand, as the head is all there is to HTTP here;
-/// the door's hyper reads it, and splices the stream once its service
-/// switches.
+/// Asks on a new bi-stream to switch `path` to another protocol: answers `{status, headers, readable, writable}`, the
+/// head then raw bytes both ways.
 pub async fn socket((conn, ep): (Connection, Held), path: &str, headers: &js_sys::Array) -> Result<JsValue, Refused> {
     let mut head = format!("GET {path} HTTP/1.1\r\n");
     let host = headers_of(headers, |name, value, _, _| {

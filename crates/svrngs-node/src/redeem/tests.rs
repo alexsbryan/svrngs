@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The redemption's parsing and the ask's decision, judged on values alone:
-//! no journal, no endpoint, no directory. The redemption's decider is
-//! svrngs-core's `Redeem`, tested there. `three_people_open_one_link_and_each_is_let_in_once`
-//! (`crates/svrngs/tests/join_by_link.rs`) drives the same checks through the
-//! door over iroh.
+//! The redemption's parsing and the ask's decision on values alone; the decider is svrngs-core's `Redeem`, and
+//! join_by_link.rs drives it over iroh.
 
 use super::*;
 use crate::{
@@ -104,10 +101,8 @@ fn an_ask_is_parsed_before_anything_is_read() {
     ));
 }
 
-/// A guest past the host computer's slots is refused before anything is
-/// written: two visits at once are written, a third is refused, and the
-/// journal holds the two. Plant: a Visit commit that skips the
-/// interpreter's count (`command.rs`), which writes the third.
+/// A guest past the host's slots is refused before anything is written: two visits are written, a third refused, and
+/// the journal holds two.
 #[test]
 fn a_refused_visit_writes_nothing_and_lets_nobody_in() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,31 +1,5 @@
-//! svrngs-db's own copy behind `Replica`, `DbCopy`: a database as a computer
-//! keeps one (`svrngs_db::States`), written in the write form, its sets
-//! sealed, signed and synced by svrngs-db's own sync, its ask, what it sends
-//! and what it takes. The simulator's sync under `Variant::Vouched`, §4's
-//! marks with the ask naming its haves and a mark adopted as svrngs-db
-//! adopts one, is the reference for that
-//! bookkeeping (`sync.rs`, `Book`): at every call a `DbCopy` sends or takes,
-//! it is held to the sets the reference sends and takes, and to its marks
-//! and haves after. Each run says its first disagreement (`watched`), as a
-//! pair does for the engine (`live.rs`). Each copy prunes what stands no
-//! more on it as svrngs-db does, in the write's or the call's own
-//! transaction, so invariant 3 holds here whole: its kept sets cover its
-//! clock rows, it keeps none that doesn't stand (`tests/sync.rs`,
-//! `cost_follows_what_is_live_on_each_copy`),
-//! and a newcomer synced from it ends equal to it. After every write and
-//! take, what its prune kept is held to what the full prune that read every
-//! kept set keeps (`DbCopy::pruned_whole`).
-//!
-//! A seeded run has phones too (`sim::Shape::phoned`). A phone holds no
-//! copy: the computer it writes through, its home, prepares its write
-//! (`Db::prepare`), the phone's own signer, the page's `web/src/set.rs`
-//! compiled here, checks and signs it as tests/phones.rs does, and the
-//! phone carries the set as its route takes one (`svrngs_db::asked`,
-//! `Db::carry`). Its signer picks each place, at its home for its store
-//! (`Signer`). Its sets are named in the simulator by their sites, a
-//! phone's by its home and its store (`Site::phone`), and the reference
-//! trusts a phone site's mark from its home alone, as svrngs-db does
-//! (`sync.rs`, `Sync::vouched`).
+//! `DbCopy`, svrngs-db's own copy behind `Replica`, held at every call to the simulator's `Variant::Vouched`
+//! bookkeeping (`sync.rs` `Book`), phones too.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,10 +57,8 @@ fn real_site(set: &svrngs_db::Set) -> [u8; 16] {
     svrngs_core::set::site(GROUP, APP, set.head.device.as_str(), &set.head.nonce)
 }
 
-/// What a phone's open's approver signs for its set's `head` at the stamp
-/// `ts`: wire.rs `Phoned::signer`'s frame, its domain then the set's own
-/// message then the stamp, written here so a test can sign a stamp the
-/// phone's signer refuses. `DbCopy::prepare` holds it to the signer's own.
+/// What a phone's approver signs for `head` at stamp `ts` (`Phoned::signer`'s frame), so a test can sign a refused
+/// stamp; held to the signer's own.
 fn phoned_message(head: &svrngs_db::Head, ts: i64) -> Vec<u8> {
     let at = svrngs_core::set::At {
         group: GROUP,
@@ -109,12 +81,8 @@ const KEYS: &[(&str, &[&str])] = &[
     ("tiles", &["id"]),
 ];
 
-/// What a run's copies share: its seed; each device by its key, a
-/// computer's at its site in the simulator and a phone's at its number's
-/// (`sim::PHONE`), so the record binds each to its person; each phone's
-/// signer's store; each database's real site, a phone's at each home for
-/// each store, by its site in the simulator; and every set sealed in the
-/// run, as svrngs-db or the phone signed it, by its name in the simulator.
+/// What a run's copies share: its seed, each device's key and site, each phone signer's store, each database's real
+/// site, and every set sealed.
 #[derive(Default)]
 pub struct Run {
     seed: u64,
@@ -124,10 +92,8 @@ pub struct Run {
     sets: BTreeMap<SetId, svrngs_db::Set>,
 }
 
-/// A phone's signer's store, as web/sign.js keeps it in one record, so a
-/// clear takes all of it: which of the phone's stores it is in the run, the
-/// first 0, a cleared one the next, from which its id is pinned with the
-/// run's seed; and the seq it last signed at each computer, that set's home.
+/// A phone signer's store, one record as web/sign.js keeps it so a clear takes all: its index in the run, and the last
+/// seq it signed at each home.
 #[derive(Default)]
 struct Signer {
     store: u8,
@@ -160,9 +126,8 @@ pub fn maker() -> impl Fn(Site) -> DbCopy {
     phoned(0, 0)
 }
 
-/// [`maker`] for the run `seed`, each copy's nonce pinned from it
-/// (`DbCopy::new`), the record binding `phones` phones too, each to a
-/// person of its own, from the run's start.
+/// [`maker`] for run `seed`, nonces pinned from it, the record binding `phones` phones, each its own person, from the
+/// start.
 pub fn phoned(seed: u64, phones: u8) -> impl Fn(Site) -> DbCopy {
     let mut run = Run { seed, ..Run::default() };
     for p in 0..phones {
@@ -278,13 +243,8 @@ impl DbCopy {
         };
         drop(db.expect("the database opens"));
         states.close(GROUP);
-        // Its nonce pinned from the run's seed and the copy, its site derived
-        // from it as svrngs-db's `new_tables` writes both, and opened again,
-        // as cr-sqlite reads its site as a connection opens: a drawn nonce
-        // orders the copy's kept sets by its site's bytes, and cr-sqlite
-        // breaks equal values' ties on site, so the run's draws would part
-        // from one run of the seed to the next (svrn-docs
-        // `app-state-diligence/phones-simplify-2026-11-22/`, §5).
+        // Nonce pinned from seed and copy, then reopened: a drawn nonce would reorder sets and cr-sqlite's site
+        // tie-breaks, varying runs (phones-simplify §5).
         let path = dir.path().join(format!("state/{GROUP}/{APP}.db"));
         let mut nonce = [0; 16];
         nonce[0] = site.0[0];
@@ -389,13 +349,8 @@ impl DbCopy {
             .collect()
     }
 
-    /// **Prune's result is the full prune's** (svrn-docs
-    /// `app-state-diligence/prune-cost-2026-11-23/`): after a write or a
-    /// take that kept `new`, the sets kept whole are those kept `before` and
-    /// `new` whose values stand here, as svrngs-db's prune chose them when
-    /// it read every kept set; and the full prune, its own statement read on
-    /// this copy's clocks, finds none left to drop. The reference beside the
-    /// prune that visits only the sets a change outranked or kept.
+    /// **Prune's result is the full prune's** (prune-cost-2026-11-23/): the visiting prune keeps what one reading every
+    /// kept set would, leaving none to drop.
     fn pruned_whole(&self, before: BTreeSet<SetId>, new: BTreeSet<SetId>, what: &str) {
         let stands = TABLES.iter().map(|t| {
             format!(
@@ -428,10 +383,8 @@ impl DbCopy {
                 names(&left)
             ));
         }
-        // **What each device holds is the count over the file** (svrn-docs
-        // `app-state-diligence/prune-cost-2026-11-23/`): the totals SQLite
-        // keeps, as `Db::held` reads them, equal `Db::held`'s count before
-        // them, over this copy's file, after every write and take.
+        // **What each device holds is the count over the file** (prune-cost-2026-11-23/): SQLite's totals equal the old
+        // `Db::held` count after each step.
         let (totals, counted) = (held::totals(&self.db), held::counted(self.side()));
         if totals != counted {
             self.parted(format!(
@@ -547,12 +500,8 @@ impl Replica for DbCopy {
         false
     }
 
-    /// The call taken whole by svrngs-db, as a computer takes one: its sets
-    /// as svrngs-db or the phone signed them, and a call by marks full, one
-    /// set carried alone not. A phone's set carried alone is taken as its
-    /// route takes a phone's carry, `{carry}`, the same bytes. What it took,
-    /// refused, passed by and dropped as not its device's must be the
-    /// reference's, and so must its marks and haves after.
+    /// Takes the call as a computer does (a phone's lone set as `{carry}`); its took, refused, passed and dropped sets,
+    /// marks and haves match the reference.
     fn called(&mut self, call: &Call, out: &Ingested, book: &Book) {
         let real = {
             let run = self.run.borrow();
@@ -651,9 +600,8 @@ impl Replica for DbCopy {
         }
     }
 
-    /// What svrngs-db sends `to` by `to`'s own ask must be what the
-    /// reference sends, and whether it has synced what the reference's book
-    /// says, as the call carries it.
+    /// What svrngs-db sends `to` by its ask must be what the reference sends, and its synced flag what the reference's
+    /// book says.
     fn sent(&self, to: &DbCopy, call: &Call) {
         if call.synced == self.db.syncing() {
             let said = format!(
@@ -687,15 +635,8 @@ impl Replica for DbCopy {
         }
     }
 
-    /// The phone's write prepared here, its home, as tests/phones.rs
-    /// prepares one: `Db::prepare` answers `{prepared, by, sig}`, and the
-    /// phone's signer checks it, signing no set where nothing changes, else
-    /// under the open's pass, which names the approver, a key of the phone's
-    /// own, and the approver signs, at the place the signer picks: the seq
-    /// after the last it signed here, for its store, a cleared one first
-    /// where `cleared` (`Signer`). Its site, at this home for that store, is
-    /// the run's from then on (`Site::phone`). Where the signer refuses, its
-    /// words, and no place spent.
+    /// Prepares a phone's write at its home, as tests/phones.rs does, and has its signer sign at the place it picks;
+    /// refused, its words and no place spent.
     fn prepare(&mut self, phone: u8, ops: &[Op], (lapsed, cleared): (bool, bool)) -> Result<Option<ChangeSet>, String> {
         let (key, approver) = phone_keys(phone);
         let (device, ops) = (svrngs_core::actor_of(&key), form(ops));
@@ -767,9 +708,8 @@ impl Replica for DbCopy {
     }
 }
 
-/// One seeded run on svrngs-db's copies under `carry`, with one or two
-/// phones (`Shape::phoned`), met and judged, and each copy's first
-/// disagreement with the reference's bookkeeping.
+/// One seeded run on svrngs-db's copies under `carry`, with one or two phones, met and judged, with each copy's first
+/// disagreement with the reference.
 fn seeded(seed: u64, carry: Carry) -> (Verdict, Vec<String>) {
     let shape = Shape::phoned(seed);
     watched(format!("seed {seed}, {}", carry.name()), || {
@@ -778,9 +718,8 @@ fn seeded(seed: u64, carry: Carry) -> (Verdict, Vec<String>) {
     })
 }
 
-/// What the phones did over a range of seeds: runs, sets carried, those
-/// under a pass that doesn't hold, and each write their signer refused to
-/// sign, said with its run.
+/// What the phones did over a seed range: runs, sets carried, those under a lapsed pass, and each write their signer
+/// refused, with its run.
 #[derive(Default)]
 struct Phoned {
     runs: usize,
@@ -816,9 +755,8 @@ impl Phoned {
     }
 }
 
-/// The seeds `range` on svrngs-db's copies, carried both ways, shared among
-/// the computer's threads: each failure, W1's or the bookkeeping's, and what
-/// the phones did.
+/// Seeds `range` on svrngs-db's copies, carried both ways, across threads: each failure (W1's or bookkeeping's) and
+/// what the phones did.
 fn on_seeds(range: std::ops::Range<u64>) -> (Vec<String>, Phoned) {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
     std::thread::scope(|s| {
@@ -855,10 +793,8 @@ fn on_seeds(range: std::ops::Range<u64>) -> (Vec<String>, Phoned) {
     })
 }
 
-/// The seeds `range` on svrngs-db's copies, judged: each failure said, and
-/// what the phones did said and held to having run, a set whose pass
-/// doesn't hold and a signer's store cleared among them, so no check
-/// passes by never running.
+/// Judges seeds `range`: failures said, and the phones held to having run a lapsed pass and a cleared store, so no
+/// check passes by never running.
 fn held_on(range: std::ops::Range<u64>) {
     let (failed, phoned) = on_seeds(range);
     println!("{}", phoned.line());
@@ -873,51 +809,15 @@ fn held_on(range: std::ops::Range<u64>) {
     );
 }
 
-/// **svrngs-db's sync is the reference's, at every call, on the gate's
-/// seeds** (APP_STATE §11, W1, "the simulator drives computers and
-/// phones"), its first 100 here, all 1,000 with `W1_DB_SEEDS=0..1000`
-/// (svrn-docs `app-state-diligence/b-sync-build-2026-11-22/`, 105 s before
-/// phones): each seed's copies are svrngs-db's own databases, sending and
-/// taking by its own ask, carried a set at a time and by calls, beside one
-/// or two phones, each writing through a computer, its home, and carrying
-/// the set to it or to another (`Sim::phone`); at every call and carry each
-/// copy sends what the reference's bookkeeping sends, takes, refuses, passes
-/// by and drops as not its device's what it does, and ends with its marks
-/// and haves; every copy ends on the reference, its kept sets cover its
-/// clock rows, a newcomer synced from it is equal to it, no copy keeps or
-/// counts a phone's set whose pass doesn't hold, and in the ten rounds after
-/// the meet nothing is passed, fetched again, sent again or taken late
-/// (invariants 3, 11 and 12). Each phone's signer picks its places, and one
-/// write in twenty clears its store first, so it signs at a site of its own
-/// (svrn-docs `app-state-diligence/invariants-2026-11-22/`, change 5). What
-/// the phones did is said, with each write their signer refused to sign,
-/// and held to having carried a set whose pass doesn't hold and cleared a
-/// store. Plants, each watched failing: the spike's
-/// highest-taken mark in svrngs-db (`adopt` taking the mark to the seq
-/// counted); the ask naming no haves; svrngs-db's `claimed` trusting a
-/// site's device in place of its home (sync.rs, `from == Some(&device)`:
-/// 140 disagreements, a phone site's mark short at a copy the home called);
-/// the pass's lapse unread in wire.rs `Phoned::signer` (189, a lapsed set
-/// taken and counted); the reference's book trusting a phone site's mark
-/// from the site itself, as it did before phones (145); wire.rs `nonce`
-/// derived from a phone's home alone, so a cleared store signs at its old
-/// site (both seeded tests failed: one real site named for two of the
-/// simulator's); a prune that misses a place a change outranked, each of
-/// lib.rs `outranked`'s three triggers taken out and `keep`'s own place
-/// (190 to 199 runs parted from the full prune, svrn-docs
-/// `app-state-diligence/prune-cost-2026-11-23/plants.log`).
+/// **svrngs-db's sync is the reference's at every call, on the gate's seeds** (APP_STATE §11 W1; inv. 3, 11, 12): 100
+/// here, `W1_DB_SEEDS=0..1000` all.
 #[test]
 fn svrngs_db_s_sync_is_the_reference_s_on_the_gate_s_seeds() {
     held_on(syncs::range("W1_DB_SEEDS", "0..100"));
 }
 
-/// **A seed's run on svrngs-db's copies is the same each time** (svrn-docs
-/// `app-state-diligence/phones-simplify-2026-11-22/`, §5): seeds 0..20,
-/// under each carry, each run twice, and after the meet the draws it made,
-/// each copy's kept sets, marks and haves, the run's counts, its verdict
-/// and its copies' first disagreement equal. So a seed the soak fails fails
-/// again when it is run alone. Plant, watched failing: each copy's nonce
-/// drawn as it is made, unpinned (`DbCopy::new`).
+/// **A seed's run on svrngs-db's copies is the same each time** (phones-simplify-2026-11-22/ §5): a soak failure
+/// reproduces alone. Plant: unpinned nonce.
 #[test]
 fn a_seed_s_run_on_svrngs_db_s_copies_is_the_same_each_time() {
     let run = |seed: u64, carry: Carry| {
@@ -959,11 +859,8 @@ fn svrngs_db_s_sync_soak() {
     held_on(syncs::range("W1_DB_SEEDS", "0..100000"));
 }
 
-/// W's sync cases on svrngs-db's copies, each held at every call: two sets
-/// carried apart (invariant 11), a removed device's set relayed (invariant
-/// 6), a set outranked and a member's marks adopted. The refused case
-/// refuses an owned row, which svrngs-db refuses with slice D; its 2^53
-/// refusal is `tests/sync.rs`'s invariant 12.
+/// W's sync cases on svrngs-db's copies, held at every call (inv. 11, 6); the 2^53 refusal is `tests/sync.rs`'s
+/// invariant 12.
 #[test]
 fn w_s_sync_cases_hold_on_svrngs_db_s_copies() {
     let sync = Variant::Vouched.sync().expect("§4's marks, as svrngs-db adopts them");
@@ -984,30 +881,15 @@ fn w_s_sync_cases_hold_on_svrngs_db_s_copies() {
 
 type CaseOf = fn(crate::sync::Sync, &dyn Fn(Site) -> DbCopy) -> (String, Result<(), String>);
 
-/// **The review's case, between computers alone** (APP_STATE §7, invariant
-/// 6's twin; §4, "A removed device"), on svrngs-db's copies syncing by
-/// their own full calls, as the round makes them: Mia places the cat at 1
-/// and the four computers meet; the fourth goes offline. Jo moves the cat to
-/// 2 and Sam to 3, and the three online meet after each. Sam is removed:
-/// the members' sync refuses his computer from then on
-/// (`the_state_route_serves_a_standing_member_alone`), so it neither calls
-/// nor is called, and his sets stay bound in the record, as every device's
-/// that was ever admitted. The offline computer returns, and Jo's, Mia's and
-/// it meet by full calls. Sam's move outranks Jo's, so the online copies
-/// prune Jo's set before the offline one returns, and it never sees it.
-/// Every copy ends on Sam's 3, the reference over the three sets, and none
-/// on 1, the value before Jo's move. Plants, each watched failing: the
-/// spike's standing-now rule, the record binding Sam's key no more once he
-/// is removed (the offline computer drops his move as not bound, and shows
-/// 1); no prune (Jo's copy still keeps Jo's set).
+/// **The review's case, between computers alone** (APP_STATE §7 inv. 6; §4): all end on Sam's 3. Plants: unbinding a
+/// removed key; no prune.
 #[test]
 fn the_review_s_case_between_computers() {
     let make = maker();
     let mut copies: Vec<DbCopy> = (1..=4).map(|i| make(Site::of(i))).collect();
     let (jo, sam, mia, away) = (0, 1, 2, 3);
-    // The record binds every key it ever admitted, a removed one's too: a
-    // removal stops what the device writes from then on, at the members'
-    // sync, and undoes nothing (Eudoxia's `db::set`).
+    // The record binds every key it ever admitted: removal stops new writes at the members' sync and undoes nothing
+    // (Eudoxia's `db::set`).
     let key = |i: u8| svrngs_core::actor_of(&SigningKey::from_bytes(&[i; 32]));
     let (admitted, sam_s): (BTreeSet<String>, _) = ((1..=4).map(key).collect(), key(2));
     let removed = std::cell::Cell::new(false);

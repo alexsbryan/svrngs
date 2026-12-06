@@ -10,13 +10,8 @@ fn argv(args: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// **Each flag taking a value wants one, and an argument that is no flag
-/// takes none** (#147): every one of the fourteen, last on the line, is
-/// refused as wanting a value; and an empty argument before a word leaves
-/// the word unexpected, never read as the empty argument's value. Red on
-/// the plant the finding names, a doubled space in the space-joined string
-/// the flags were kept in: the empty string among the flags, so `""` took
-/// `x` as its value.
+/// Each value flag wants a value, and a non-flag argument takes none (#147): an empty argument never takes the next
+/// word. Plant: a doubled space.
 #[test]
 fn each_flag_taking_a_value_wants_one_and_no_other_argument_takes_one() {
     let valued = [
@@ -57,10 +52,8 @@ fn update_is_a_verb_of_its_own_and_says_which_verdict_it_reached() {
     assert_eq!(cli::Refusal::Update(UpdateError::Missing).exit_code(), 3);
 }
 
-/// **Each refusal exits as it always has: 1 refused, 3 could-not-judge**
-/// (cli.rs's module docs, "Exit codes"): every one but `Update`, whose
-/// verdict `update_is_a_verb_of_its_own_and_says_which_verdict_it_reached`
-/// pins. Red on the plant of any one moved to the other code.
+/// Each refusal keeps its exit code, 1 refused and 3 could-not-judge (cli.rs "Exit codes"), but `Update`, pinned by its
+/// own test.
 #[test]
 fn every_refusal_keeps_its_exit_code() {
     use cli::{Refused as R, Unjudged as U};
@@ -136,10 +129,8 @@ fn every_refusal_keeps_its_exit_code() {
     }
 }
 
-/// `svrngs rules <name>` takes every word after the name as typed, for the
-/// keeper to read, which alone knows its flags; and with no name it says
-/// what it wants, as `run` does. Planted, watched failing: the name taken
-/// as the first of the flags.
+/// `svrngs rules <name>` passes every word after the name as typed to the keeper, which alone knows its flags, and
+/// wants a name. Plant: name as a flag.
 #[test]
 fn rules_takes_its_words_as_typed_and_wants_a_name() {
     let typed = [
@@ -160,11 +151,8 @@ fn rules_takes_its_words_as_typed_and_wants_a_name() {
     );
 }
 
-/// `svrngs keep <port> -- <command>` takes every word after the port as
-/// typed, the command's own flags too, since svrngs's flags never reach it;
-/// and a port nothing is lent on is refused, saying how to lend it first,
-/// before the keeper is asked. Planted, watched failing: the `--` taken as
-/// svrngs's own and dropped.
+/// `svrngs keep <port> -- <command>` passes the command as typed; a port nothing is lent on is refused, saying how to
+/// lend it. Plant: `--` dropped.
 #[tokio::test]
 async fn keep_takes_the_command_as_typed_and_refuses_a_port_nothing_is_lent_on() {
     let typed = [
@@ -196,9 +184,8 @@ async fn keep_takes_the_command_as_typed_and_refuses_a_port_nothing_is_lent_on()
     );
 }
 
-/// **`unshare` and `approve` each read the lend they name first**: none
-/// named is refused with the verb's own usage, a name no lend can have
-/// with what a name is, and a name is read as that lend.
+/// `unshare` and `approve` each read the lend they name first: none named shows usage, an impossible name says what a
+/// name is.
 #[test]
 fn unshare_and_approve_each_want_a_lend_named() {
     for verb in ["unshare", "approve"] {

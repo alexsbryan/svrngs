@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The set's own laws, which every convergence test assumes and none pinned
 // (the test audit of 2026-11-16, demo/runs/test-audit/): what `ActSet`
-//! promises in its doc comment — arrival order and repetition cannot be
-//! written down — is a property of this type, not of admission, and a
-//! regression here would reach every rail at once through `admit`.
+//! What the type promises (order and repetition cannot be written down) is its own property, not admission's; a
+//! regression reaches every rail.
 
 use crate::*;
 
 use crate::tests_support::*;
 
-/// **The property the type exists for.** The same lines, given in another
-/// order or said twice, are the same set: no permutation or repetition can
-/// be written down. If this fails, two nodes gossiping in different orders
-/// hold different journals and every convergence test below inherits the
-/// fault without naming it.
+/// **The property the type exists for.** The same lines, reordered or repeated, are one set; else nodes gossiping in
+/// other orders hold other journals.
 #[test]
 fn neither_arrival_order_nor_repetition_can_be_written_down() {
     let one = signed(&key(1), 100, 0, record("one"));
@@ -35,9 +31,8 @@ fn neither_arrival_order_nor_repetition_can_be_written_down() {
     assert_eq!(plain.len(), 3);
 }
 
-/// Two copies merge by union: a line either copy held survives the merge,
-/// and a line both held is held once. `insert` says `false` only for the
-/// exact line already there — never for a line that merely resembles it.
+/// Two copies merge by union, a shared line held once. `insert` says `false` only for the exact line already there,
+/// never one that merely resembles it.
 #[test]
 fn two_copies_merge_by_union_and_only_the_exact_line_is_a_duplicate() {
     let ours = signed(&key(1), 100, 0, record("ours"));

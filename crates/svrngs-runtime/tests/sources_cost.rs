@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What a sources-v1 group costs on a computer's journal (EUDOXIA_JUDGE §6,
-//! P8), as the node pays it: one commit of an app's record, and the kept
-//! fold read again after a journal change ([`RingRail::register`]), at
-//! `HELD` lines on disk. An instrument, not a check: `#[ignore]`d. Each prints one JSON
-//! line, medians of `ROUNDS`.
-//!
-//! Run: `cargo test --release -p svrngs-runtime --test sources_cost -- --ignored --nocapture`.
+//! What a sources-v1 group costs a computer's journal (EUDOXIA_JUDGE §6, P8): a commit and a refold at `HELD` lines. An
+//! ignored instrument, not a check.
 
 // An instrument times a commit: the clock is what it reads.
 #![allow(clippy::disallowed_methods)]

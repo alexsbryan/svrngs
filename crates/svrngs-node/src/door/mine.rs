@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The door and a lender using their own lend (svrn-docs
-//! rings/current/LENDER_HOLD.md §3.2-3.4): the hold read at each request
-//! and sweep ([`crate::lend::mine`]), what it does decided once from the
-//! lend's limit ([`Held::of`]), who waits, and the refusal's words.
-//!
-//! **Who waits:** everyone but the lender's own person — a request the
-//! door resolved by a group, as nobody's guest, to the person key the
-//! lender's own computer stands as in that group: their computers, the
-//! room this computer dials as itself, and their phone, whose pass its own
-//! device signed. A key's request (a borrow link) and a guest's always
-//! wait. **A lock** refuses them at once, and cuts what they had open once
-//! [`WINDOW`] has passed since the hold began; **one place** asks the count
-//! against one fewer and cuts nothing. The lender's own use while they hold
-//! it is their place, never counted.
-//!
-//! **With no hold** the lender's own person is counted on their lend as
-//! anyone is, and never refused by its limit ([`ask`]).
+//! The door and a lender using their own lend: the hold, who waits on it, and the refusal's words (svrn-docs
+//! rings/current/LENDER_HOLD.md §3.2-3.4).
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -26,10 +11,8 @@ use crate::lend::{self, Back, Held, Lend, Mine};
 use crate::network::Whereabouts;
 use svrngs_core::pass::Label;
 
-/// How a request meets its lender's hold: counted against the lend as it
-/// reads now; counted against one fewer while they keep a place; let in as
-/// the lender, their place, uncounted; or waiting, on a lock or on a hold
-/// that can't be read.
+/// How a request meets its lender's hold: counted, counted against one fewer, let in as the lender uncounted, or
+/// waiting on a lock or unreadable hold.
 pub(crate) enum Facing {
     Counted(Lend),
     Kept(Lend),
@@ -57,15 +40,8 @@ pub(crate) fn facing(door: &Door, lend: &Lend, own: impl FnOnce() -> bool) -> Fa
     }
 }
 
-/// The count asked for `actor` at `at`, through the app `reading` if one is
-/// ([`super::Using::ask`]), of the lend as `facing` counts it; and where it
-/// refuses them as past the limit of a lend with no hold, asked again of
-/// that lend with no limit if the request is its lender's `own`: a lender
-/// is counted on their own lend and never refused by its limit (DESIGN §3,
-/// "Too many at once"). Whose it is walks the register, so it is asked only
-/// of that refusal, and never under a hold, where [`facing`] asked it and
-/// was told no. The app's read was counted by the first ask, so the second
-/// names none.
+/// The count for `actor` of the lend as `facing` counts it; a lender refused past the limit with no hold is asked again
+/// with no limit (DESIGN §3).
 pub(super) async fn ask(
     door: &Door,
     (facing, counted): (&Facing, &Lend),
@@ -92,9 +68,8 @@ pub(crate) fn keeps(door: &Door, facing: &Facing) -> Option<String> {
     kept.then(|| lender(door))
 }
 
-/// `lend`'s hold as a list tells it ([`lend::Using`]): one that can't be
-/// read listed as a lock with no end, never left out, so its lender's row
-/// keeps the way out.
+/// `lend`'s hold as a list tells it; an unreadable one is listed as a lock with no end, never left out, so its lender's
+/// row keeps the way out.
 pub(crate) fn listed(door: &Door, lend: &Lend) -> Option<lend::Using> {
     let held = held_on(door, lend);
     tracing::debug!(target: "door", lend = %lend.name, held = ?held.as_ref().ok(), "door: its hold as a list tells it, one that can't be read listed as a lock with no end");
@@ -127,11 +102,8 @@ pub(crate) fn lenders_own(door: &Door, group: &str, person: &str) -> bool {
     own
 }
 
-/// The hold that cuts the use of `lend` by `device` (a member's or a pass's
-/// signer's key; none for a guest's or a key's, which always wait), once
-/// it has outlasted its lender's lock by [`WINDOW`], asked each sweep: work
-/// already underway had that long to finish, and is told the hold's words
-/// ([`refused`]). A hold that can't be read cuts at once (ARCH 6).
+/// The hold that cuts `device`'s use of `lend` once it outlasts the lock by [`WINDOW`], asked each sweep; an unreadable
+/// hold cuts at once (ARCH 6).
 pub(crate) fn past_grace(door: &Door, lend: &Lend, device: Option<&str>) -> Option<Waited> {
     let live = super::udp::live(door, lend).unwrap_or_else(|_| lend.clone());
     let (mine, held) = match held_on(door, &live) {
@@ -150,10 +122,8 @@ pub(crate) fn past_grace(door: &Door, lend: &Lend, device: Option<&str>) -> Opti
 /// A hold someone waits on: as kept, or why it can't be read.
 pub(crate) type Waited = Result<Mine, lend::LendError>;
 
-/// What someone waiting on `lend`'s lock is told, or on a hold that can't
-/// be read: who is using it and when it is back, in words for a program,
-/// and the seconds until then for `Retry-After`; a link's holder, `linked`,
-/// told it still works, a member nothing of a link (LENDER_HOLD §3.6).
+/// What one waiting on `lend`'s lock is told: who uses it, when it is back, seconds for `Retry-After`; a link holder,
+/// that it works (LENDER_HOLD §3.6).
 pub(crate) fn words(
     door: &Door,
     lend: &Lend,
@@ -182,9 +152,8 @@ pub(crate) fn words(
     (format!("{by} is using {name} {when}{link}"), wait)
 }
 
-/// [`words`] as the door's answer: `using`, 503, with the hold's end and
-/// the lender's name beside the words for a page to say in its reader's
-/// own time ([`crate::origin`]); a hold that can't be read, a fault.
+/// [`words`] as the door's answer: `using`, 503, with the hold's end and lender's name for a page ([`crate::origin`]);
+/// an unreadable hold, a fault.
 pub(crate) fn refused(door: &Door, lend: &Lend, mine: Waited, linked: bool) -> Response {
     let (error, wait) = words(door, lend, &mine, linked);
     let Ok(mine) = mine else {

@@ -1,18 +1,5 @@
-//! **Keeping a group handed on** (EUDOXIA_JUDGE §2a, release 1; §2c's
-//! hand-on and Accept): Sam makes Pier, a group founded sources-v1 and
-//! decided by its interpreter. Ana joins by its link, and her phone by her
-//! home page's device link. Sam hands keeping Pier on to Ana with
-//! `svrngs handover`: it waits for her, and Sam's home page says so, with
-//! Take it back. Ana's home page asks her, and she presses Accept it: she
-//! keeps the order of removals now. Then Ana leaves Pier, and the command
-//! says plainly that nobody decides who is removed from it until the
-//! others agree who does.
-//!
-//! The invariant it relies on: **the order of removals passes only with
-//! its recipient's own yes, on their own computer** (§2b, "The new keeper
-//! consents"): between Sam's hand-on and Ana's Accept nobody keeps Pier.
-//! Forks and recoveries have no page or command to write them, so they
-//! are judged at the core's level (svrngs-core `tests_sources_live.rs`).
+//! Keeping a group handed on (EUDOXIA_JUDGE §2a-c): the order of removals passes only with its recipient's own yes, on
+//! their own computer.
 
 use std::time::Duration;
 
@@ -41,10 +28,8 @@ async fn steps(browsers: &mut Browsers, who: &str, steps: Value) -> Vec<Value> {
 }
 
 scene!(
-    /// Planted, watched failing: a hand edit, the hand-on passing the
-    /// office with no Accept (eudoxia-community history.rs, the walk's
-    /// `self.accepted(..)` made `.or(Some(id.clone()))`), reverted after:
-    /// Sam's `svrngs handover` said Ana decides at once.
+    /// Planted, watched failing: the hand-on passing the office with no Accept (history.rs `accepted`), so `svrngs
+    /// handover` said Ana decides at once.
     keeping
 );
 async fn keeping(engine: Engine) {

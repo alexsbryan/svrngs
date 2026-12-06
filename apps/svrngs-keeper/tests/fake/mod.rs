@@ -1,16 +1,5 @@
-//! Podman's command line as the runtime reaches it, answered here from
-//! state the test holds and sets ([`Podman`]). Nothing is run, bound or
-//! waited on, so a test of the runtime's decisions repeats on any
-//! computer, podman or none.
-//!
-//! [`Podman`] answers the commands the runtime runs as podman 6.0.1
-//! answers them, and keeps the stand-in card (apps/give/tests/standin) as
-//! it runs: each start adds a line to its state's `starts`, and one whose
-//! `starts` is a folder exits. That the real podman answers so is
-//! tests/runtime.rs's one podman test
-//! (`the_stand_in_keeps_its_state_across_a_restore`), the contained test of
-//! this seam; a command the runtime runs that this does not know fails the
-//! test that ran it, never answers yes.
+//! A stand-in for podman's CLI as podman 6.0.1 answers the runtime, from test-held state; an unknown command fails the
+//! test. Real one: tests/runtime.rs.
 
 #![allow(dead_code, reason = "each test target uses its own part of these")]
 #![allow(
@@ -251,10 +240,8 @@ impl State {
                     (false, false) => "Running",
                 })
             }
-            // `pod stop` stops what runs, exit 0, and leaves a paused
-            // container paused; `pod rm` refuses a pod with one (podman
-            // 6.0.1, 2026-11-12; tests/runtime.rs's podman test holds podman
-            // to it).
+            // `pod stop` exits 0 leaving a paused container paused; `pod rm` refuses such a pod (podman 6.0.1,
+            // 2026-11-12; held by tests/runtime.rs's podman test).
             ["pod", "stop", "--time", _, n] => {
                 for c in self
                     .containers

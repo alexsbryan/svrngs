@@ -1,22 +1,5 @@
-//! The sync's variants (`sync.rs`) on the cases that hold its invariants, and
-//! on the gate's seeds and the soak's, which the gate doesn't run:
-//! - `carried`: a device's two sets carried through two computers, invariant
-//!   11 (svrn-docs APP_STATE.md §7), whose plant is the spike's
-//!   highest-taken mark (engine-and-sync C1);
-//! - `refused`: a set every copy refuses for good, then two more, synced ten
-//!   rounds, invariant 12, whose plant is the spike's refusal that stops its
-//!   device and holds its mark (C4);
-//! - `cut`: a removed device's set relayed after its removal, invariant 6's
-//!   "every set of its that reaches any copy is taken", whose plant is the
-//!   spike's refusal of a device that doesn't stand now (spike README, Q3);
-//! - `outranked`: a member's marks adopted after a call, which vouch for the
-//!   sets it dropped as outranked, whose plant is a refusal one copy alone
-//!   makes, the same standing-now rule.
-//!
-//! Each case runs under the rule svrngs keeps, on any copy. The seeded runs
-//! are judged by class (`sim::Class`): copies that split, and copies that
-//! agree with each other off the reference, which would stop slice B; the
-//! judge is held to telling the second on its own plant.
+//! The sync's variants on the cases holding invariants 11, 12 and 6 (APP_STATE §7), each beside the spike rule that
+//! fails it, and on seeds and the soak.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
@@ -78,9 +61,8 @@ impl<R: Replica> Net<R> {
         set
     }
 
-    /// Phone `phone`'s write through copy `home`, prepared there and kept
-    /// nowhere (`Replica::prepare`), its stamp past its pass's lapse where
-    /// `lapsed`; and the set carried by the phone to each of `to` in turn.
+    /// A phone's write through copy `home`, prepared there and kept nowhere, lapsed if asked, and carried by the phone
+    /// to each of `to` in turn.
     pub fn phone(&mut self, (phone, home): (u8, usize), ops: &[Op], (lapsed, to): (bool, &[usize])) -> ChangeSet {
         let set = self.copies[home]
             .prepare(phone, ops, (lapsed, false))
@@ -182,12 +164,8 @@ fn verdict(wrong: Vec<String>) -> Result<(), String> {
     }
 }
 
-/// A device's two sets carried through two computers (engine-and-sync C1):
-/// W (site 1) adds the cat (1/1), then the dog (1/2). Each is carried on its
-/// own, as a phone's sets are, 1/1 through X (site 2) and 1/2 through Y (site
-/// 3), before X and Y meet. W holds no copy in the meet, as a phone holds
-/// none. Then X and Y meet by calls. Each must end on the reference over
-/// both, and neither's mark for W may pass a set it lacks (invariant 11).
+/// A device's two sets carried through two computers (C1), then X and Y meet by calls: both end on the reference, no
+/// mark past a set it lacks (inv. 11).
 pub fn carried<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Result<(), String>) {
     const W: usize = 0;
     const X: usize = 1;
@@ -227,13 +205,8 @@ pub fn carried<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Res
     (said.join("\n"), verdict(wrong))
 }
 
-/// A refused set, fetched once and stalling nothing (engine-and-sync C4): H
-/// (site 1), a hostile computer, adds the cat (1/1), then a vote in B's
-/// person's row (1/2), which every copy refuses for good (APP_STATE §4, "Who
-/// may write which row"; `sync::breach`), then adds the dog (1/3) and moves
-/// the cat (1/4). B (site 2) syncs from H ten rounds, a call a round by its
-/// marks. 1/2 must be sent once, no set sent twice, and B end on the
-/// reference over the other three (invariant 12).
+/// A refused set is fetched once and stalls nothing (C4): B syncs from hostile H ten rounds; 1/2 sent once, nothing
+/// twice, the rest taken (inv. 12).
 pub fn refused<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Result<(), String>) {
     const H: usize = 0;
     const B: usize = 1;
@@ -299,11 +272,8 @@ pub fn refused<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Res
     (said.join("\n"), verdict(wrong))
 }
 
-/// A removed device's set relayed after its removal (spike README, Q3): W
-/// (site 1) adds the cat (1/1), and X (site 2) takes it. W is removed. Then X
-/// and Y (site 3) meet by calls. Every set of a removed device that reaches
-/// a copy is taken (APP_STATE §4, "A removed device"), so X and Y must
-/// agree, on the reference over 1/1.
+/// A removed device's set relayed after its removal (spike Q3) is taken by every copy it reaches (APP_STATE §4), so X
+/// and Y agree on the reference.
 pub fn cut<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Result<(), String>) {
     const W: usize = 0;
     const X: usize = 1;
@@ -335,16 +305,8 @@ pub fn cut<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Result<
     (said, verdict(wrong))
 }
 
-/// A set outranked by one a copy refused (seed 772 of the gate's, under the
-/// spike's standing-now rule, cut to its moves): E (site 2) adds the cat at
-/// pos 1 (2/1), which clocks each of its columns. D (site 1) takes it and
-/// sets each of them, the cat to 2 with word milk and x 1 (1/1), outranking
-/// it. X (site 3) takes both, so it keeps 1/1 and drops 2/1, nothing of which
-/// stands there. D is removed. Then Y (site 4) calls X first, then X, Y and E
-/// meet by calls. A member's marks adopted vouch for what it dropped as
-/// outranked by what it sends, so Y must take what X sends: every copy ends on
-/// the reference over both, D's cat, and no copy's marks pass a set whose
-/// values it lacks.
+/// Seed 772 cut to its moves: adopted marks vouch for sets dropped as outranked, so Y must take what X sends; no copy's
+/// mark passes values it lacks.
 pub fn outranked<R: Replica>(sync: Sync, make: &dyn Fn(Site) -> R) -> (String, Result<(), String>) {
     const D: usize = 0;
     const E: usize = 1;
@@ -452,18 +414,15 @@ fn failed(verdicts: &[(String, Result<(), String>)]) -> Vec<String> {
         .collect()
 }
 
-/// Invariant 11 under §4's marks: neither copy's mark passes a set it lacks,
-/// and both end on the reference, on model copies, live copies and pairs.
-/// Its plant is the spike's highest-taken mark (below).
+/// Invariant 11 under §4's marks on model copies, live copies and pairs. Plant: the spike's highest-taken mark (below).
 #[test]
 fn a_mark_never_passes_a_set_this_copy_lacks() {
     let f = failed(&on_every_copy("two sets carried", Variant::Marks));
     assert!(f.is_empty(), "{f:?}");
 }
 
-/// The plant of the test above, kept: under the spike's highest-taken mark,
-/// Y's mark for W goes to 2 with 1/2, so 1/1 is never sent it, and X and Y
-/// split, on every copy.
+/// The plant of the test above: under the spike's highest-taken mark, Y's mark for W jumps to 2, 1/1 is never sent, and
+/// X and Y split.
 #[test]
 fn the_spike_s_highest_taken_mark_passes_a_carried_set() {
     let verdicts = on_every_copy("two sets carried", Variant::Highest);
@@ -476,19 +435,16 @@ fn the_spike_s_highest_taken_mark_passes_a_carried_set() {
     }
 }
 
-/// Invariant 12 under §4's marks: the refused set is sent once, nothing is
-/// sent twice, and the two sets after it are taken, on model copies, live
-/// copies and pairs. Its plant is the spike's refusal that stops its device
-/// and holds its mark (below).
+/// Invariant 12 under §4's marks on every copy kind. Plant: the spike's refusal that stops its device and holds its
+/// mark (below).
 #[test]
 fn a_refused_set_is_fetched_once_and_stalls_nothing_after_it() {
     let f = failed(&on_every_copy("a refused set", Variant::Marks));
     assert!(f.is_empty(), "{f:?}");
 }
 
-/// The plant of the test above, kept: under the spike's refusal, B's mark for
-/// H holds at 1, so every round H sends 1/2, 1/3 and 1/4 again, 27 sets sent
-/// again across ten rounds, and B never takes 1/3 or 1/4.
+/// The plant of the test above: under the spike's refusal B's mark for H holds at 1, so 27 sets are re-sent over ten
+/// rounds and 1/3, 1/4 never taken.
 #[test]
 fn the_spike_s_refusal_refetches_its_set_and_stalls_its_device() {
     let verdicts = on_every_copy("a refused set", Variant::Stops);
@@ -503,9 +459,8 @@ fn the_spike_s_refusal_refetches_its_set_and_stalls_its_device() {
     }
 }
 
-/// A removed device's set that reaches a copy is taken there under §4's
-/// marks, so the copies agree, on model copies, live copies and pairs. Its
-/// plant is the spike's refusal of a device that doesn't stand now (below).
+/// A removed device's relayed set is taken under §4's marks, so copies agree, on every copy kind. Plant: the spike's
+/// standing-now refusal (below).
 #[test]
 fn a_removed_device_s_set_relayed_is_taken() {
     let f = failed(&on_every_copy("a removed device's set", Variant::Marks));
@@ -523,19 +478,16 @@ fn the_spike_s_standing_now_splits_on_a_removed_device_s_set() {
     }
 }
 
-/// A member's marks adopted vouch only for what this copy holds or holds
-/// outranked, under §4's marks, where every copy refuses alike: on model
-/// copies, live copies and pairs. Its plant is the spike's standing-now rule,
-/// which Y alone applies (below).
+/// Adopted marks vouch only for what this copy holds or holds outranked, when every copy refuses alike. Plant: the
+/// standing-now rule Y alone applies.
 #[test]
 fn a_member_s_marks_adopted_pass_no_set_whose_values_this_copy_lacks() {
     let f = failed(&on_every_copy("a set outranked by one refused", Variant::Marks));
     assert!(f.is_empty(), "{f:?}");
 }
 
-/// The plant of the test above, kept: Y refuses D's move, adopts X's mark for
-/// E, and so never takes E's add, which X dropped as outranked by the move. E
-/// stands, and its write is lost at Y.
+/// The plant of the test above: Y refuses D's move and adopts X's mark for E, so never takes E's add; E stands and its
+/// write is lost at Y.
 #[test]
 fn a_refusal_one_copy_alone_makes_lets_adopted_marks_pass_a_standing_device_s_set() {
     let verdicts = on_every_copy("a set outranked by one refused", Variant::Standing);
@@ -628,10 +580,8 @@ impl Tally {
     }
 }
 
-/// Why a run failed, read from what its judge said: a copy lacking a set its
-/// mark passes (the highest-taken mark's), one it refused because its device
-/// was removed (the standing-now rule's), a newcomer that refused its
-/// source's sets (the same rule's), or none of those.
+/// Why a run failed, from its judge's words: a mark past a lacked set, a set refused for a removed device, a newcomer
+/// refusing its source's, or none.
 fn why(e: &str) -> &'static str {
     if e.contains("its mark passes it") {
         "a copy's mark passes a set it lacks"
@@ -720,21 +670,16 @@ pub fn range(var: &str, default: &str) -> std::ops::Range<u64> {
     first.parse().expect("a first seed")..end.parse().expect("an end seed")
 }
 
-/// Each variant on the gate's seeds, model copies, under the rule svrngs
-/// keeps. It fails where the base or §4's marks fails, or where any copies
-/// agree off the reference; the spike's rules may fail. Run `cargo test -p
-/// svrngs-db --test w1 -- --ignored each_sync_on_the_gate --nocapture`,
-/// `W1_SYNCS` and `W1_CARRIES` to name them.
+/// Each variant on the gate's seeds under the kept rule; fails where the base or §4's marks fail or copies agree off
+/// the reference. `W1_SYNCS` names.
 #[test]
 #[ignore = "an instrument: each sync on the gate's seeds, where the spike's rules fail; the gate runs the base on them"]
 fn each_sync_on_the_gate_s_seeds() {
     held(chosen().into_iter().map(|(v, c)| (v, runs(v, c, GATE))).collect());
 }
 
-/// The soak under each variant: `W1_SEEDS` as `<first>..<end>`, else the
-/// 100,000 runs APP_STATE §11 names, model copies only. Run `cargo test
-/// --release -p svrngs-db --test w1 -- --ignored each_sync_s_soak
-/// --nocapture`.
+/// The soak under each variant: `W1_SEEDS` as `<first>..<end>`, else the 100,000 runs APP_STATE §11 names, model copies
+/// only. Run with --release.
 #[test]
 #[ignore = "an instrument: 100,000 runs under each variant"]
 fn each_sync_s_soak() {
@@ -747,9 +692,8 @@ fn each_sync_s_soak() {
     );
 }
 
-/// What the runs must hold: the base and §4's marks on the reference, and no
-/// copies anywhere that agree off it, which would stop slice B (MAGNETS_BUILD
-/// §3).
+/// What the runs must hold: the base and §4's marks on the reference, and no copies agreeing off it, which would stop
+/// slice B (MAGNETS_BUILD §3).
 fn held(tallies: Vec<(Variant, Tally)>) {
     for (variant, tally) in &tallies {
         assert!(
@@ -766,14 +710,8 @@ fn held(tallies: Vec<(Variant, Tally)>) {
     }
 }
 
-/// The seeds a variant parts on model copies, run again on live copies alone
-/// and on pairs, so each failure is the rule's and not the model's: over
-/// `W1_SEEDS` as `<first>..<end>`, else the gate's, each variant and carry
-/// `W1_SYNCS` and `W1_CARRIES` name, and with `W1_LIVE_ALL` set, every seed.
-/// Each seed where the live copies' class isn't the model's, or a pair parts,
-/// is said; then each variant's line.
-/// Run `cargo test -p svrngs-db --test w1 -- --ignored
-/// the_seeds_that_part_on_live --nocapture`.
+/// Seeds a variant parts on model copies, rerun on live copies and pairs, so a failure is the rule's not the model's.
+/// `W1_SEEDS`, `W1_LIVE_ALL` widen it.
 #[test]
 #[ignore = "an instrument: live copies on the seeds each variant parts"]
 #[expect(clippy::disallowed_methods, reason = "each variant's time over its seeds, said")]
@@ -847,10 +785,8 @@ fn the_seeds_that_part_on_live_copies() {
     }
 }
 
-/// The shortest run of each seed `W1_SYNC_SEEDS` lists that still fails
-/// under the variant and carry named: its steps cut to the fewest after which
-/// the meet and the judge still fail, said with what failed. A seed's run
-/// cut short is the same run up to the cut, so this is its smallest prefix.
+/// The shortest prefix of each `W1_SYNC_SEEDS` seed's run that still fails under the named variant and carry, said with
+/// what failed.
 #[test]
 #[ignore = "an instrument: a probe of the seeds a variant fails, named by W1_SYNC_SEEDS"]
 fn the_shortest_run_that_still_parts() {
@@ -887,11 +823,8 @@ fn the_shortest_run_that_still_parts() {
     }
 }
 
-/// The judge tells copies that agree off the reference from copies that
-/// split, the class that would stop slice B (MAGNETS_BUILD §3, "Stops if"):
-/// its plant is the withdrawn fence (`Plant::UndoRemoved`), where every copy
-/// rebuilds without a removed device's sets and they all agree, wrongly, as
-/// the review's case does (APP_STATE §4, "A removed device").
+/// The judge tells copies agreeing off the reference from copies that split (MAGNETS_BUILD §3, "Stops if"). Plant: the
+/// withdrawn fence, `UndoRemoved`.
 #[test]
 fn the_judge_tells_copies_that_agree_off_the_reference() {
     let make = |site| ModelCopy::planted(site, TABLES, crate::replica::Plant::UndoRemoved);

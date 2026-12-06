@@ -1,8 +1,5 @@
-//! Owned rows (svrn-docs APP_STATE §4, "Who may write which row"; §7,
-//! invariant 13), at the databases themselves: a row of a table whose key
-//! begins with `person_key` changes only by its person's devices, judged by
-//! Eudoxia's rule at the write and again at apply (`src/owned.rs`). Each
-//! names the plant it was watched failing on.
+//! Owned rows (APP_STATE §4; §7 inv. 13): a `person_key` row changes only by its person's devices, judged at write and
+//! at apply. Each names its plant.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -64,12 +61,8 @@ fn took(to: &Db, call: &Call, binds: &Binds) -> Vec<Took> {
         .collect()
 }
 
-/// **A page writes only its own person's rows** (invariant 13's second
-/// plant): Priya's computer writes her vote, and is refused one written as
-/// Sam, a change to Sam's row, and a delete of it while Sam stands, each in
-/// words that say whose and what to do; once the office has cut Sam's key,
-/// her delete of his row is taken. Plant, watched failing: `Db::seal`
-/// without `owned::mine`, and the vote as Sam is taken.
+/// **A page writes only its own person's rows** (inv. 13), refused in words; after the office's cut, deleting theirs is
+/// taken. Plant: no `owned::mine`.
 #[test]
 fn a_page_writes_only_its_own_person_s_rows() {
     let dir = tempfile::tempdir().unwrap();
@@ -102,13 +95,8 @@ fn a_page_writes_only_its_own_person_s_rows() {
     );
 }
 
-/// **A set changing another person's row is refused on every copy**
-/// (invariant 13's first plant): Sam's computer, its record lying that Sam
-/// is Priya, writes Priya's vote; a third copy refuses it for good, counted
-/// and never fetched again, whether Sam was bound when it first came or it
-/// was dropped until he was; Priya's vote stands there as she wrote it.
-/// Plant, watched failing: `Db::take` without `owned::kept` (the third copy
-/// takes it, both times).
+/// **A set changing another person's row is refused on every copy** (inv. 13), bound or not when it came. Plant:
+/// `Db::take` without `owned::kept`.
 #[test]
 fn a_set_changing_another_person_s_row_is_refused_on_every_copy() {
     let dir = tempfile::tempdir().unwrap();
@@ -145,13 +133,8 @@ fn a_set_changing_another_person_s_row_is_refused_on_every_copy() {
     );
 }
 
-/// **A delete of a person's row by another waits for the office's cut**
-/// (Eudoxia `db.rs`, "A removed person's rows"): Sam's computer, its record
-/// holding Priya's cut, deletes her vote; a copy whose record doesn't hold
-/// the cut yet drops the set, applying and counting nothing, and takes it
-/// when it is sent again once its record does. Plant, watched failing:
-/// `owned::kept` keeping a wait as a refusal (counted, so never sent again,
-/// and the vote stands for good).
+/// **A delete of another's row waits for the office's cut** (Eudoxia `db.rs`), dropped and resent until then. Plant:
+/// `kept` treating a wait as a refusal.
 #[test]
 fn a_delete_of_a_person_s_row_by_another_waits_for_the_office_s_cut() {
     let dir = tempfile::tempdir().unwrap();

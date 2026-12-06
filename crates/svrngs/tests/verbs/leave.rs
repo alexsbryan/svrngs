@@ -1,11 +1,5 @@
-//! A leave or a cut reaches a computer that was off as it landed
-//! (#184, #190), on the wire: leave_page.rs's claims whose decision is the
-//! record's telling and fold, each computer's round asked by the test
-//! (docs/seams.tsv). Off is the node's place on the wire closed, so every
-//! ask of it finds no path, and back on is a node started again over a copy
-//! of what it held. leave_page.rs's last two, its home pages in a
-//! browser, are here and in web/tests/pages/home.test.mjs; the home page
-//! in a real browser is the browser step's contained test.
+//! A leave or a cut reaches a computer that was off as it landed (#184, #190), on the wire; back on is a node restarted
+//! over a copy of what it held.
 
 use crate::made;
 use std::time::Duration;
@@ -54,9 +48,8 @@ async fn out_of(node: &Node, group: &str, key: &str) -> bool {
     held.await.is_ok()
 }
 
-/// What a computer off holds, `from`, copied to `to` but its blob store,
-/// which the stopped node in this process still keeps open: started there
-/// with its key, it comes back on holding what it held.
+/// Copies what an off computer holds, `from`, to `to` but its blob store, still held open by the stopped node; started
+/// there, it holds what it held.
 fn held_again(from: &std::path::Path, to: &std::path::Path) {
     for e in std::fs::read_dir(from).unwrap().flatten() {
         let (at, name) = (e.path(), e.file_name());
@@ -72,15 +65,8 @@ fn held_again(from: &std::path::Path, to: &std::path::Path) {
     }
 }
 
-/// **A cut by a keeper made by a hand-on the cut computer never heard
-/// reaches it** (gv-leave (c), #184). Sam makes Trip; Bo and Ana join from
-/// his links, and Ana's second computer from her first's link for her
-/// devices. While her second is off, Sam hands the order of removals on to
-/// Bo and Bo removes Ana. Back on, within 90 s its copy holds her cut, as
-/// its home page reads it (`/v1/groups`' `removed`). Red at 7f2a8d1d, told
-/// Bo's `Remove` and Bo's acts alone (ring_routes.rs `told_cut`): its copy
-/// still named Sam the keeper, so read the cut as an ask, and was refused
-/// from then on, untold, for all 90 s.
+/// A cut by a handed-on keeper reaches a computer that never heard of the hand-on (#184). Red at 7f2a8d1d: it still
+/// named Sam keeper and refused the cut.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cut_by_a_handed_on_keeper_reaches_a_computer_off_as_it_landed() {
     let wire = Wire::default();
@@ -194,13 +180,8 @@ async fn a_cut_by_a_handed_on_keeper_reaches_a_computer_off_as_it_landed() {
     );
 }
 
-/// **A leave reaches a computer off as it lands, with nobody else to tell
-/// it** (#190). Sam makes Trip and Ana joins from his link: a group of two.
-/// Sam's computer is off as Ana leaves from hers (no path to it on the
-/// wire); back on, from a copy of what it held, within 90 s of each computer's rounds its copy holds Ana
-/// out — told by the one computer that holds the leave, Ana's, whose round
-/// tells it until Sam's answers. Red at fc2ad0ec: told once as it landed,
-/// to a computer that was off, and never again.
+/// A leave reaches a computer off as it landed, told by the leaver's round until it answers (#190). Red at fc2ad0ec:
+/// told once, never again.
 #[tokio::test]
 async fn a_leave_reaches_a_computer_off_as_it_landed() {
     // Ana's round's telling, which says each computer it found no path to.
@@ -237,10 +218,8 @@ async fn a_leave_reaches_a_computer_off_as_it_landed() {
         Outcome::Left,
         "Ana leaves Trip while Sam's computer is off"
     );
-    // Off past the leave's first telling, by the round the leave woke on
-    // Ana's computer (removal.rs `cut`), which found no path to it: its
-    // warning heard (removal.rs `tell`), so Sam is back on after it, never
-    // before it, where that telling alone would carry the leave.
+    // Sam stays off until the leave's first telling found no path to it (removal.rs `tell`), so that telling alone
+    // cannot carry the leave.
     let not_told = || {
         let said = heard.0.lock().unwrap();
         String::from_utf8_lossy(&said).contains("not told the cut")
@@ -301,16 +280,8 @@ async fn until_left(node: &Node, group: &str, within: Duration, rounds: bool) ->
     said.await.is_ok()
 }
 
-/// **A leave on the home page is held as a leave everywhere**
-/// (leave_page.rs, groups-leave (c)): Sam, who made Trip, keeps its order
-/// of removals, with Ana to hand it on to, which his page offers; Ana
-/// leaves as her page asks it (POST /v1/leaves), and her /v1/groups says
-/// she left Trip, made by Sam; Sam's computer holds her out, its removal
-/// a leave of Ana's (`said: left`), never a removal; an old address on
-/// her computer of a lend of Sam's says "You left Trip on" (#182), never
-/// "nothing is lent here"; and Sam's new link, asked of on her home page,
-/// is refused in words that say she cannot join again from here (join.rs
-/// `asked`'s `Standing::Left`). The page's words of each: home.test.mjs.
+/// A leave on the home page is held as a leave everywhere, never a removal (leave_page.rs); she cannot rejoin from
+/// here. The page's words: home.test.mjs.
 #[tokio::test]
 async fn a_leave_on_the_home_page_is_held_as_a_leave_everywhere() {
     let wire = Wire::default();
@@ -384,17 +355,8 @@ async fn a_leave_on_the_home_page_is_held_as_a_leave_everywhere() {
     );
 }
 
-/// **A leave reaches the leaver's other computer, on or off as it lands**
-/// (leave_page.rs, groups-leave-others (a), #179). Sam makes Films, Trip
-/// and Walk; Ana joins each from Sam's links on her first computer, and
-/// her second from her first's links for her devices, as Ana. She leaves
-/// Films from her first while her second is off; back on, within 90 s of
-/// its rounds its /v1/groups says she left Films. She leaves Trip while
-/// it is on, and within 30 s, no round of its own run, it says so: told
-/// by her first. She leaves Walk with it off again, now in no group of
-/// Sam's there; back on, within 90 s it says so, and lists all three as
-/// left, each made by Sam. Off is its place on the wire closed; back on
-/// is a node started again over a copy of what it held ([`held_again`]).
+/// A leave reaches the leaver's other computer, on or off as it lands (#179): off, within 90 s of its rounds; on,
+/// within 30 s, told by her first.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_leave_reaches_the_leavers_other_computer_on_or_off() {
     let wire = Wire::default();
@@ -499,13 +461,8 @@ async fn a_leave_reaches_the_leavers_other_computer_on_or_off() {
     }
 }
 
-/// **A link asked by a computer no longer in the group is refused in the
-/// command's words** (the operator's C1 (a): the link route says which
-/// refusal it is, by its kind). Ana joins Trip and leaves it; `svrngs link
-/// Trip`, asked of svrngs running on her computer, is told she is not in
-/// it, exit 1, as when the command made the link itself. Red on the plant:
-/// the `not_in` arm dropped from cli.rs `link_running`, so the route's own
-/// words are said, as where the group meets refused.
+/// `svrngs link` for a group this computer left is refused in the command's words, exit 1. Plant: the `not_in` arm
+/// dropped from `link_running`.
 #[tokio::test]
 async fn a_link_asked_by_a_computer_not_in_the_group_is_refused_in_the_commands_words() {
     let wire = Wire::default();

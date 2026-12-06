@@ -1,28 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What this computer keeps running: one controller, which knows no group
-//! and no app's workflow (svrn-docs rings/current/HOSTING_AND_GIVE_BOUNDARY.md,
-//! "The architecture from first principles", option A).
-//!
-//! What runs here is a pure function of what its people decided and what
-//! the computer reports; the OS runs it; svrngs only decides and converges.
-//! Three values, one owner each:
-//!
-//! - [`Intent`]: what this computer's people decided, a [`Program`] a name.
-//!   Only a person's act, through a layer above (Keep, Give), edits it;
-//!   nothing here does, so the loop can never undo a person's stop.
-//! - [`Observed`]: what the OS says now, read each round at the edge
-//!   ([`os::Os::observe`]) and never stored as truth.
-//! - [`Applied`]: what this controller last did to a program's file and
-//!   running, recorded from each effect's outcome ([`control`]).
-//!
-//! [`plan`] is the one decider: pure, total and level-triggered, so the same
-//! code recovers an interrupted change and runs a quiet computer. Its
-//! [`Effect`]s are values the executors at the edge perform ([`os`]: systemd
-//! on Linux, launchd on a Mac), each program's in order, each answering an
-//! outcome. [`status`] says, from the same three values, what a person sees.
-//!
-//! An effect names only a program [`Intent`] or [`Applied`] holds: a unit,
-//! agent or container this controller never wrote is read, never touched.
+//! What this computer keeps running: one pure, level-triggered controller over intent, observed state and applied
+//! effects (HOSTING_AND_GIVE_BOUNDARY.md).
 
 pub mod adopt;
 pub mod control;
@@ -62,10 +40,8 @@ pub enum Source {
     /// A program installed on this computer, run directly: its native card
     /// (Keeper's `x-svrngs.native`), the command and folder its person gave.
     Native(Native),
-    /// One service from a pinned image, in rootless Podman, its door on
-    /// this computer's loopback; with the copy of its state it starts from
-    /// and the one its person asked for when it stops. Only a program of
-    /// images has state of its own to copy.
+    /// One service from a pinned image in rootless Podman, its door on loopback; with the state copy it starts from and
+    /// the one asked for when it stops.
     Images {
         images: Images,
         from: Option<Copy>,
@@ -97,10 +73,8 @@ impl Native {
     }
 }
 
-/// A card of one service, its door published on 127.0.0.1 at `at`, the
-/// terms it asks agreed to by whoever runs it here. One service: Podman's
-/// generator keeps one container a unit, and a card of several needs its
-/// pods (Podman 5), which Ubuntu 24.04's 4.9.3 has not.
+/// A one-service card, its door on 127.0.0.1 at `at`, terms agreed by whoever runs it; several services need pods,
+/// which Ubuntu 24.04's Podman lacks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Images {
     card: Card,
@@ -137,12 +111,8 @@ pub enum Boot {
     /// Before anyone logs in, where this account lingers: account-wide, so
     /// only its person turns it on, asked, and never this loop ([`Waits`]).
     AtBoot,
-    /// Only when the layer that keeps it asks again, never with a login on
-    /// its own: a group's app this computer keeps (custody) starts once
-    /// svrngs has heard from the group, so a computer back from a power cut
-    /// runs no copy another computer may have taken over since (G-HAD-02);
-    /// and a program its person ran by hand, not at login, on a release
-    /// before this one, still started only by them (keep/adopt.rs).
+    /// Only when its keeping layer asks again, never at login alone: a power cut's return runs no copy another took
+    /// over (G-HAD-02), nor a hand-run program.
     WhenAsked,
 }
 
@@ -157,10 +127,8 @@ impl Boot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Want {
-    /// Running. `starts` counts its person's starts: a program that ended
-    /// or failed after this controller started it is said so ([`Status`])
-    /// and started again only at a new one, so a crash loop is never hidden
-    /// behind starts of the loop's own.
+    /// Running; `starts` counts its person's starts: one that ended or failed is said so and restarted only at a new
+    /// start, so a crash loop is never hidden.
     Running { starts: u32 },
     /// Stopped by its person, across restarts: nothing here starts it.
     Stopped,
@@ -219,26 +187,21 @@ pub enum Host {
     Launchd(Agents),
 }
 
-/// What a Mac's agents are written with: its person's home, the `PATH`
-/// their programs are given, the label each is known by before its name
-/// (job.rs `label`, where a test names its agents apart), and the folder
-/// each program's output goes under, by its name (Keeper's, beside its
-/// card).
+/// What a Mac's agents are written with: the person's home, the `PATH` given, the label prefix (job.rs `label`), and
+/// each program's output folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agents {
     pub home: String,
     pub path: String,
     pub labels: String,
     pub logs: String,
-    /// The `podman` an agent of images runs, its containers in Podman's
-    /// machine; or why none can run now, in its person's words: observed
-    /// once a round, gating every program of images.
+    /// The `podman` an images agent runs, its containers in Podman's machine, or in the person's words why none can.
+    /// Read once a round, gating images.
     pub podman: Result<String, String>,
     /// This Mac's processor, as Rust names it (`aarch64`, `x86_64`).
     pub arch: String,
-    /// Whether Podman's machine runs an image's Intel build, through its
-    /// Rosetta (Give's machine.rs `needs_rosetta`, `rosetta_off`), or why
-    /// not: asked only where a program asked for here names that build.
+    /// Whether Podman's machine runs an image's Intel build through Rosetta, or why not; asked only where a program
+    /// asked for names that build.
     pub rosetta: Result<(), String>,
 }
 
@@ -341,9 +304,8 @@ pub enum Effect {
     },
     /// The manager reads its files again: once, after every file is written.
     Reload,
-    /// Started now, and at login too where `at_login` ([`Boot::at_login`]),
-    /// a failure of the manager's cleared first; recorded as started for
-    /// the person's `starts`.
+    /// Started now, and at login too where `at_login`, a manager's failure cleared first; recorded as started for the
+    /// person's `starts`.
     Start {
         name: Name,
         kind: Kind,
@@ -352,9 +314,8 @@ pub enum Effect {
     },
     /// Stopped now and at login.
     Stop { name: Name, kind: Kind },
-    /// Started again, to take a text only a start takes; recorded as a
-    /// start for the person's `starts`, so one that fails is not started
-    /// again by the loop; at login after as `at_login` says.
+    /// Started again to take a text only a start takes; recorded as a start, so a failing one isn't restarted by the
+    /// loop; at login after as `at_login` says.
     Restart {
         name: Name,
         kind: Kind,
@@ -463,9 +424,8 @@ pub enum Waits {
     Changing,
 }
 
-/// The effects that bring what runs here to `intent`, given what the OS
-/// says and what was applied: pure and total. Planning again over their
-/// outcome gives none ([`control`] runs it again on every outcome).
+/// The effects bringing what runs here to `intent`, given what the OS says and what was applied: pure and total;
+/// replanning their outcome gives none.
 pub fn plan(
     intent: &Intent,
     observed: &Observed,

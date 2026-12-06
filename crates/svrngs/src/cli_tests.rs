@@ -13,15 +13,8 @@ async fn a_queued_sign_in_task_can_answer_after_the_first_probe() {
     assert_eq!(answer, "running");
 }
 
-/// **An ask of launchd or systemd that does not return ends in a refusal
-/// that says how to see why and let it go, never a wait with no end**
-/// (`ask`): a program asked that sleeps past the ceiling is stopped
-/// at it, and the command refused in `Refused::Unreturned`'s words, naming
-/// the ask and the seconds; one that returns is taken by its exit. On
-/// 2026-12-05 `svrngs open` waited over 30 minutes on `launchctl
-/// kickstart` of an agent whose program was gone. Planted, watched
-/// failing: `ask` waiting by `Command::output`, with no ceiling,
-/// which took the sleep's exit 0 after 5 s for an ask taken.
+/// **An ask of launchd or systemd that never returns is refused at its ceiling, saying how to see why**, never an
+/// endless wait (seen 2026-12-05).
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_that_does_not_return_is_refused_at_its_ceiling() {

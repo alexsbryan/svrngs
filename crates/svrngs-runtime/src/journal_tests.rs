@@ -35,12 +35,8 @@ impl RingJournal {
     }
 }
 
-/// **The fold is made from the lines [`Held`] kept, and is the fold of the
-/// file read whole** (svrn-docs `rings/current/INCREMENTAL_FOLD.md` Stage 1):
-/// after its own commits, another handle's append, a peer's line synced in,
-/// a shorter log renamed over it as a restore would, and a commit after
-/// that, the fold the register reads, kept by a commit or made at the read,
-/// is `admit` over the file read whole.
+/// **The fold is made from the lines [`Held`] kept, and is the fold of the file read whole** (INCREMENTAL_FOLD.md Stage
+/// 1), through appends and restore.
 #[test]
 fn the_fold_of_the_kept_lines_is_the_fold_of_the_file_read_whole() {
     use crate::tests::Doors;
@@ -86,13 +82,8 @@ fn read_whole(journal: &RingJournal, seed: &Roster) -> Admission {
     )
 }
 
-/// **The admission is the kept fold of every line held, gaps and their line
-/// numbers included, and is the fold of the file read whole** (svrn-docs
-/// group-scale/RECHECK_TIER1.md §4; ADVERSARIAL_TIER1.md 3.1-3.3): asked
-/// twice (folded, then kept) after a line no build reads, in one tail and
-/// numbered across the next; blank lines; a newer build's line; a forged
-/// line; another handle's append; a commit over a gap, whose own fold is
-/// kept; a torn last line; a commit that ends it; another seed; a restore.
+/// **The admission is the kept fold of every line held, gaps and line numbers included, and the fold of the file read
+/// whole** (RECHECK_TIER1.md §4).
 #[test]
 fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
     use std::io::Write;
@@ -155,16 +146,8 @@ fn the_kept_admission_is_the_fold_of_the_file_read_whole_gaps_included() {
     assert_eq!(a.admission(&r).unwrap(), marker, "the second ask folded again");
 }
 
-/// **An offer kept for a digest is the offer of the file read whole**
-/// (svrn-docs group-scale/RECHECK_TIER1.md §2): asked twice for one digest
-/// under the ring's kind of budget, after its own commits, another handle's
-/// append, a peer's line synced in and a shorter log renamed over it, every
-/// offer is `ops_missing_from_within` over the file read whole then. The
-/// second ask in step reads nothing: a line overwritten in place, which only
-/// a read sees, leaves its answer the first's (whether a kept offer should
-/// see that is not judged here: the digest does not either, break 2.4).
-/// Asked with no budget, the answer is whole and nothing is kept, so a
-/// budget's cut never answers an unbudgeted ask (`told_cut`).
+/// **An offer kept for a digest is the offer of the file read whole** (RECHECK_TIER1.md §2); an unbudgeted ask is
+/// answered whole, nothing kept.
 #[test]
 fn an_offer_kept_for_a_digest_is_the_offer_of_the_file_read_whole() {
     use crate::tests::Doors;

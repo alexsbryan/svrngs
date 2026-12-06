@@ -3,18 +3,14 @@ use super::*;
 use crate::tests_support::key;
 
 impl Pass {
-    /// Whether this pass, presented by `holder` at `now` with no link,
-    /// opens `lend`, its app or one of its reads, as the door asks it
-    /// ([`crate::authority::resolve`]).
+    /// Whether this pass, presented by `holder` at `now` with no link, opens `lend`, its app or a read, as the door
+    /// asks ([`crate::authority::resolve`]).
     pub(crate) fn check(&self, holder: &str, lend: &Label, now: i64) -> Result<(), PassFault> {
         crate::authority::resolve(self, None, holder, lend, now, || ())
     }
 
-    /// Whether `link`, presented by `to` at `now`, carries this pass to it
-    /// for `lend`, as the door asks it ([`crate::authority::resolve`]): each
-    /// opens `lend` now, `link` held by `to` and signed by this pass's
-    /// holder, and naming no app, lend or time this one does not
-    /// (capability-signed; DESIGN §3).
+    /// Whether `link`, presented by `to` at `now`, carries this pass to it for `lend`: signed by this holder, naming
+    /// nothing wider (DESIGN §3).
     fn carries(&self, link: &Pass, to: &str, lend: &Label, now: i64) -> Result<(), PassFault> {
         crate::authority::resolve(self, Some(link), to, lend, now, || ())
     }
@@ -24,11 +20,8 @@ fn lender(seed: u8) -> [u8; 32] {
     key(seed).verifying_key().to_bytes()
 }
 
-/// A carried app is one label in its group, whichever computer carries
-/// it, and no computer's: another kind or group is another label. A build
-/// before wire version 6 reads it as a lend's label, and its fold's check
-/// (`Label::carried(&app.lender(), kind, group) == app`, grant.rs before
-/// it) still holds.
+/// A carried app is one label in its group, whichever computer carries it, and no computer's; an older build reads it
+/// as a lend label, check intact.
 #[test]
 fn a_carried_app_is_one_label_in_its_group_and_no_computer_s() {
     let money = Label::carried("Money", "house-0123456789abcdef");
@@ -58,9 +51,8 @@ fn a_carried_app_is_one_label_in_its_group_and_no_computer_s() {
     }
 }
 
-/// A label is one DNS label — 62 lowercase letters and digits — that gives
-/// its lender's key back whole; another name, or another lender, is
-/// another label; and anything that is not one is refused.
+/// A label is one DNS label (62 lowercase letters, digits) giving its lender's key back whole; another name or lender
+/// is another label; others refused.
 #[test]
 fn a_label_is_one_dns_label_that_names_its_lender_and_lend() {
     let label = Label::of(&lender(1), "jellyfin");
@@ -90,9 +82,8 @@ fn a_label_is_one_dns_label_that_names_its_lender_and_lend() {
     assert_eq!(Label::parse(core::str::from_utf8(&padded).unwrap()), None);
 }
 
-/// No label can spell a word DESIGN §1 keeps from people: each holds a
-/// letter the label's alphabet leaves out. The failing input is RFC 4648's
-/// alphabet, which holds every letter.
+/// No label spells a word DESIGN §1 keeps from people: each holds a letter the alphabet leaves out. Failing input: RFC
+/// 4648's alphabet.
 #[test]
 fn no_label_spells_a_word_people_are_not_shown() {
     for word in crate::link::KEPT_WORDS {
@@ -103,11 +94,8 @@ fn no_label_spells_a_word_people_are_not_shown() {
     }
 }
 
-/// A pass opens what it names, to the key it names, until it lapses, and
-/// nothing else; one whose fields were changed after signing opens
-/// nothing. The failing inputs are each fault's plant: a pass taken for any
-/// lend, a holder not checked, a lapse not checked, a signature not
-/// checked.
+/// A pass opens only what it names, to its holder, until it lapses; altered after signing, nothing. Plants: any lend,
+/// holder, lapse, signature unchecked.
 #[test]
 fn a_pass_opens_only_the_lends_it_names_to_its_holder_until_it_lapses() {
     let (alex, holder) = (key(1), actor_of(&key(9)));
@@ -150,15 +138,8 @@ fn a_pass_round_trips_through_its_header_form() {
     assert_eq!(Pass::decode(""), None);
 }
 
-/// A pass names its app apart from the lends it reads (sup-1): it opens
-/// its app and each read, and nothing else; moving a read into the app's
-/// place, or the app among the reads, opens nothing; and it signs the bytes
-/// a pass naming `[app, ...reads]` as its lends signed before, pinned as
-/// that pass's signature at `8cb33fc`, so a page that signed one then is
-/// read as naming its first lend the app. A pass of that shape, `lends`
-/// and no `app`, no longer decodes, so the door refuses it `pass` and the
-/// page signs another. The failing input: `check` opening the first read
-/// alone.
+/// A pass names its app apart from its reads (sup-1), signing old `[app, ...reads]` bytes (`8cb33fc`); swaps open
+/// nothing. Plant: first read only.
 #[test]
 fn a_pass_names_its_app_and_its_reads_in_the_bytes_signed_before() {
     let holder = actor_of(&key(9));
@@ -191,15 +172,8 @@ fn a_pass_names_its_app_and_its_reads_in_the_bytes_signed_before() {
     assert_eq!(Pass::decode(&raw), None);
 }
 
-/// A pass's holder carries it to another key by a link it signs
-/// (capability-signed (H); DESIGN §3): a phone's holder, a key no page
-/// can copy, to each worker run's endpoint. The link opens a lend to the
-/// key it names only where the pass opens it to the holder, and never
-/// names more: another app, a lend the pass does not read, or a later
-/// time. One the holder did not sign, or held by another key, opens
-/// nothing. The failing inputs are each check's plant: the link not
-/// checked, the pass not checked against the link's signer, each of
-/// `Wider`'s three.
+/// A holder carries its pass to another key by a signed link (capability-signed (H); DESIGN §3), never wider. Plants:
+/// each check skipped, `Wider`.
 #[test]
 fn a_link_carries_a_pass_to_another_key_no_further_than_the_pass() {
     let (alex, holder, endpoint) = (key(1), key(9), actor_of(&key(7)));
@@ -268,10 +242,8 @@ fn a_link_carries_a_pass_to_another_key_no_further_than_the_pass() {
     );
 }
 
-/// [`crate::unsigned_act`] is [`crate::sign_act`]'s line before its
-/// signature: signed apart over [`crate::ring_op_message`] of its id, it
-/// is the same line, so a key signing outside this crate makes acts by the
-/// one definition.
+/// [`crate::unsigned_act`] is [`crate::sign_act`]'s line unsigned: signed apart over its id it is the same line, one
+/// definition for outside signers.
 #[test]
 fn a_line_signed_apart_is_the_line_sign_act_makes() {
     let (k, act) = (key(9), crate::RailAct::Seal);

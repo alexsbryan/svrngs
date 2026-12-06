@@ -1,14 +1,5 @@
-//! A claim a test could not judge, said the one way scripts/check.sh
-//! `step` reads it: on stderr, and appended to
-//! `target/could-not-judge/<step>.step`, `<step>` the `SVRNGS_STEP` check.sh
-//! runs it under ("tests" otherwise). A step that exits 0 with that file
-//! non-empty is said could-not-judge, never a pass and never a failure
-//! (AGENTS.md 6); a panic would be a failure there. So a test that cannot
-//! judge its claim says why here and returns.
-//!
-//! One copy for every test binary: each includes this file by `#[path]`
-//! (crates/svrngs/tests/internet.rs among them), so not every binary uses
-//! every function.
+//! A claim a test could not judge, said as scripts/check.sh `step` reads it: never a pass or a failure (AGENTS.md 6);
+//! such a test says why and returns.
 
 #![allow(dead_code, reason = "each test binary uses only some of these")]
 
@@ -33,10 +24,8 @@ pub fn unjudged(why: &str) {
     file.write_all(format!("{why}\n").as_bytes()).unwrap();
 }
 
-/// A claim a test never ran, `why` saying what was missing and how to get
-/// it: said on stderr, and appended to `target/never-ran/<step>.step`, where
-/// check.sh `step` says the step never-ran and fails the check on it, as on
-/// any never-ran (AGENTS.md 6). An absence is never a pass.
+/// A claim a test never ran, `why` naming what was missing and how to get it; check.sh fails the step on it (AGENTS.md
+/// 6). An absence is never a pass.
 pub fn never_ran(why: &str) {
     eprintln!("never-ran: {why}");
     let step = std::env::var("SVRNGS_STEP").unwrap_or_else(|_| "tests".into());
@@ -50,10 +39,8 @@ pub fn never_ran(why: &str) {
     file.write_all(format!("{why}\n").as_bytes()).unwrap();
 }
 
-/// This host's network, as svrngs reads it (`network::here`, the one
-/// decider), or `None`, unjudged with why and the caller's place, on a host
-/// whose network cannot be read: the gate's Linux container, its router at
-/// times missing from /proc/net/arp.
+/// This host's network (`network::here`, the one decider), or `None`, unjudged with why, where it cannot be read (the
+/// gate's container at times).
 #[track_caller]
 pub fn network() -> Option<svrngs_node::network::Network> {
     let at = std::panic::Location::caller();
@@ -68,8 +55,7 @@ pub fn network() -> Option<svrngs_node::network::Network> {
     }
 }
 
-/// This host's private address on the network it is on, as svrngs reads it
-/// (`network::here`), or `None`, unjudged with why and the caller's place,
+/// This host's private address on its network (`network::here`), or `None`, unjudged with why and the caller's place,
 /// on a host with none.
 #[track_caller]
 pub fn address() -> Option<Ipv4Addr> {

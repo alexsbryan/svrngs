@@ -1,43 +1,5 @@
-//! The reference model: the table state that a set of admissible change
-//! sets, taken in any order, merges to. Written apart from any svrngs-db
-//! code, from the rule as APP_STATE §4 states it ("How it merges"; "A
-//! removed device", "Why"), with Fly's fork read where the rule leaves a case
-//! unsaid (`changes_vtab_write.rs`, at the pin `change.rs` names):
-//!
-//! - **A row's causal length is the highest any change of it carries.** Odd,
-//!   the row exists; even, it was deleted. Parity decides, whatever the
-//!   change's column (`:515`), and a change at a lower length decides
-//!   nothing (`:511-513`).
-//! - **A column's value is its winning change's, among the row's changes at
-//!   that length:** the highest `col_version` (`:58-62`), then the larger
-//!   value in cr-sqlite's order (`:93`, `:108`; `Val::cmp_crsql`), then the
-//!   larger site (`:95-106`, with merge-equal-values on, as svrngs sets it).
-//!   The site only names which of two equal values' sets stands.
-//! - **A column no change at that length reaches takes its DEFAULT,** NULL
-//!   where it has none, as on a copy that creates the row from a set at
-//!   that length: it inserts the key alone, `INSERT OR IGNORE` (`:620-645`;
-//!   `tableinfo.rs:391-406`), or with the one column changed (`:672-690`;
-//!   `tableinfo.rs:802-822`), and SQLite fills every other column with its
-//!   default. So the state is read through the schema (`Join::state`).
-//!
-//! So the state is a join: per row, the pair (causal length, each column's
-//! highest change at it), where a longer length replaces the columns and an
-//! equal one takes each column's maximum. It is commutative, associative and
-//! idempotent (`laws.rs`).
-//!
-//! **Where cr-sqlite's merge equals it.** A column change at a longer odd
-//! length over a row standing here clears the row first, under N, the rule
-//! the fork's engine keeps (`:621-625`, `clear_earlier_life` at `:744-803`),
-//! so the copy holds the row as a copy without it makes it, from the key
-//! alone. A row-level change at a longer odd length keeps the old values,
-//! each at `col_version` 0 (`tableinfo.rs:440-454`, called at
-//! `changes_vtab_write.rs:273`), and only a change at the new length replaces
-//! one. But the set that carries it re-adds the row with a change of every
-//! non-key column: a local insert clocks each (`local_writes/mod.rs`,
-//! `mark_locally_inserted`). So a copy ends on this model's state. Under
-//! today's rule, a copy that held the row alive kept its old values for a
-//! column change too, and ended on another state where the re-add was
-//! missing (`rule.rs`).
+//! The reference model: the state admissible change sets merge to in any order, a join written apart from svrngs-db
+//! from APP_STATE §4 and Fly's fork.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,9 +97,8 @@ impl Join {
         self
     }
 
-    /// The table state in these tables: the rows at an odd causal length,
-    /// each with its winning values, and each column no change reaches at
-    /// its default (`Table::fresh`), less the NULLs.
+    /// The table state: rows at an odd causal length with their winning values, each column no change reaches at its
+    /// default, less the NULLs.
     pub fn state(&self, tables: &[Table]) -> State {
         self.rows
             .iter()
@@ -158,10 +119,8 @@ pub fn state<'a>(tables: &[Table], sets: impl IntoIterator<Item = &'a ChangeSet>
     Join::of(sets).state(tables)
 }
 
-/// The state the admissible sets merge to in these tables under `rule`
-/// (`rule.rs`): the join of all of them, under today's rule and N; of those
-/// H's fixpoint admits; or of each device's sets below its first missing
-/// one, under P.
+/// The state the admissible sets merge to under `rule`: the join of all (today's, N), of H's fixpoint, or of each
+/// device's sets below its first gap (P).
 pub fn under<'a>(rule: Rule, tables: &[Table], sets: impl IntoIterator<Item = &'a ChangeSet>) -> State {
     let sets: Vec<&ChangeSet> = sets.into_iter().collect();
     match rule {
@@ -171,12 +130,8 @@ pub fn under<'a>(rule: Rule, tables: &[Table], sets: impl IntoIterator<Item = &'
     }
 }
 
-/// H's fixpoint: a set is admitted once each of its column changes at a
-/// causal length past 1 meets a row-level change of its row at that length
-/// or a longer one, in the set itself or in a set admitted. A longer one
-/// already outranks the change, so it can bring nothing back. Admitting a set
-/// only adds row-level changes, so a set once admissible stays so, and the
-/// least fixpoint is one whatever order the sets are judged in.
+/// H's fixpoint: a set is admitted once each column change past length 1 meets its row's row-level change at that
+/// length or longer. Order-independent.
 fn given_life<'a>(sets: &[&'a ChangeSet]) -> Vec<&'a ChangeSet> {
     let mut lives: BTreeMap<RowKey, i64> = BTreeMap::new();
     let (mut admitted, mut rest) = (Vec::new(), sets.to_vec());
@@ -208,9 +163,8 @@ fn has_life(set: &ChangeSet, lives: &BTreeMap<RowKey, i64>) -> bool {
     })
 }
 
-/// P's sets: each device's sets whose every earlier set of the device is
-/// admissible too. A device's writes number its sets 1, 2, 3 and on, with no
-/// gap (`replica.rs`, `ModelCopy::write`).
+/// P's sets: each device's sets whose every earlier set is admissible too. A device numbers its sets 1, 2, 3 with no
+/// gap (`ModelCopy::write`).
 fn contiguous<'a>(sets: &[&'a ChangeSet]) -> Vec<&'a ChangeSet> {
     let have: BTreeSet<SetId> = sets.iter().map(|s| s.id()).collect();
     let whole = |s: &ChangeSet| (1..s.id().1).all(|v| have.contains(&(s.id().0, v)));

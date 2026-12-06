@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A preview is a fold of facts, not permission to run a program or publish a share.
-//! See svrn-docs KEEP_IT_RUNNING_RELEASE §3.1. Only the owners can attest the inputs.
+//! A preview is a fold of facts, not permission to run a program or publish a share (KEEP_IT_RUNNING_RELEASE §3.1).
+//! Only owners can attest inputs.
 
 pub mod run;
 mod words;
@@ -47,10 +47,8 @@ pub enum Runs {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Terms {
-    /// Stable group id to the name shown at review. Order of selection isn't
-    /// consent. Empty as `share` with no `--group` says it: lent to no one
-    /// yet, until its lender adds a group or trusts a key; the home page
-    /// refuses no group before a plan is drawn.
+    /// Stable group id to the name shown at review; selection order isn't consent. Empty: lent to no one yet until its
+    /// lender adds a group or trusts a key.
     pub groups: BTreeMap<String, String>,
     pub limit: Option<NonZeroU16>,
     pub availability: Availability,

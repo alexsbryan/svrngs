@@ -133,10 +133,8 @@ fn a_synced_change_ships_at_its_own_line_version() {
     );
 }
 
-/// **A path under a folder is named parts, and nothing else** (syp-4 c):
-/// each shape that could leave the folder, or that another system reads
-/// as a separator, is refused by its name; a path of named parts is taken
-/// as written. Red with the parse taking any text.
+/// **A path under a folder is named parts, and nothing else** (syp-4 c): each escaping or separator shape is refused by
+/// name. Red: parse takes any text.
 #[test]
 fn a_path_under_a_folder_is_named_parts_and_nothing_else() {
     let refused = [
@@ -167,10 +165,8 @@ fn a_path_under_a_folder_is_named_parts_and_nothing_else() {
     }
 }
 
-/// **An act naming a path outside the folder is no act** (syp-4 c): read
-/// by any copy, a change naming `../outside` is a `MalformedLine` saying
-/// why, and nothing is placed. Red with the parse taking any text: the
-/// file placed at `../outside`.
+/// **An act naming a path outside the folder is no act** (syp-4 c): `../outside` is a `MalformedLine`, nothing placed.
+/// Red: parse takes any text.
 #[test]
 fn an_act_naming_a_path_outside_the_folder_is_a_malformed_line() {
     let op = &run(&key(1), 1_000, [synced("PLACEHOLDER", now(7), None)])[0];
@@ -185,9 +181,8 @@ fn an_act_naming_a_path_outside_the_folder_is_a_malformed_line() {
     );
 }
 
-/// **A conflict's name makes no part of its writer's person** (syp-4 c):
-/// a person named with a `/` is written beside the file with the `/`
-/// in no part of its own. Red with the person's name written as it is.
+/// **A conflict's name makes no part of its writer's person** (syp-4 c): a `/` in the name is in no part of its own.
+/// Red with the name written as it is.
 #[test]
 fn a_conflict_s_name_makes_no_part_of_its_writer_s_person() {
     let path = SyncPath::parse("d/a.txt").unwrap();
@@ -237,10 +232,8 @@ fn money(fills: [(&str, u8); 2]) -> Files {
     fills.map(file).into_iter().collect()
 }
 
-/// **An app runs as it was brought** (canon-pin (b)): after bo's change
-/// the layout places his script, and what runs of Money is alex's two
-/// files, each path as the record first placed it; the note is no app's.
-/// Planted: the newest hash at each path — bo's script runs.
+/// **An app runs as it was brought** (canon-pin (b)): after bo's change, Money runs alex's files as first placed.
+/// Planted: newest hash per path runs.
 #[test]
 fn an_app_runs_as_it_was_brought_whoever_changes_it() {
     let runs = admitted(&brought_then_changed()).runs().clone();
@@ -255,10 +248,8 @@ fn an_app_runs_as_it_was_brought_whoever_changes_it() {
     assert_eq!((by_key, by), (&actor_of(&key(2)), &p("bo")));
 }
 
-/// **Who brought an app is who first placed its files** (the group's
-/// page says "brought by"): alex brought Money and bo changed it after, so
-/// it stays alex's bringing, at its first placing, before bo's change.
-/// Planted: `brought_by` written over as `changed` is — it names bo.
+/// **Who brought an app is who first placed its files**: bo's later change leaves Money alex's. Planted: `brought_by`
+/// overwritten like `changed`.
 #[test]
 fn who_brought_an_app_is_who_first_placed_its_files() {
     let runs = admitted(&brought_then_changed()).runs().clone();
@@ -295,15 +286,8 @@ fn yes(files: &Files) -> RailAct {
     }
 }
 
-/// **Only carry what you signed: a yes counts only from its person's own
-/// device** (capability-signed; svrn-docs `rings/current/
-/// WHAT_CAN_ACT_AS_YOU.md` §3, shortfall 1). After bo's change, alex says
-/// yes to bo's version on his own computer, and cy's computer writes a yes
-/// naming bo, `on_behalf_of` him: a remote computer's word that bo chose
-/// what runs as him. Refused: it counts nowhere, so Money runs as bo as it
-/// was brought, and bo's own yes, signed on his phone and held by any
-/// computer, is his. Planted: whose read from `on_behalf_of` again — cy's
-/// computer chooses for bo.
+/// **A yes counts only from its person's own device** (WHAT_CAN_ACT_AS_YOU.md §3): cy's yes for bo counts nowhere.
+/// Planted: whose from on_behalf_of.
 #[test]
 fn a_yes_another_computer_writes_for_someone_else_counts_nowhere() {
     let mut ops = brought_then_changed();
@@ -326,13 +310,8 @@ fn a_yes_another_computer_writes_for_someone_else_counts_nowhere() {
     assert_eq!(said(&ops, &new), both);
 }
 
-/// **A yes names only files a folder act placed** (shortfall 8; `blob.rs`
-/// fetches any hash a yes names). cy says yes to a Money whose script is
-/// bytes no `Synced` act ever placed at that path: code cy supplied, which
-/// would run as cy on every computer that fetched it. Refused: it counts
-/// nowhere, and Money runs as cy as it was brought. Kept: a yes to the
-/// files the layout places counts. Planted: every file a yes names taken as
-/// placed.
+/// **A yes names only files a folder act placed** (shortfall 8): a yes to bytes no `Synced` act placed counts nowhere.
+/// Planted: all named as placed.
 #[test]
 fn a_yes_naming_files_no_folder_placed_counts_nowhere() {
     let mut ops = brought_then_changed();
@@ -352,14 +331,8 @@ fn a_yes_naming_files_no_folder_placed_counts_nowhere() {
     assert_eq!(admitted(&ops).runs().of("Money", &cy), Some(&placed));
 }
 
-/// **Two people of one name keep their own yes** (capability-keys; svrn-docs
-/// `rings/current/WHAT_CAN_ACT_AS_YOU.md` §7.4, "Yes, keys everywhere").
-/// After bo's change, alex lets two people in as dee, each by hand, and
-/// the first says yes to bo's version on her own computer. Refused: her
-/// yes running as the other dee, who said nothing. Kept: Money runs as bo
-/// changed it for the first dee and as it was brought for the other, each
-/// asked by their own first key. Red at HEAD: a yes was kept by name, so
-/// asked by key it ran as neither, and asked by name as both.
+/// **Two people of one name keep their own yes** (WHAT_CAN_ACT_AS_YOU.md §7.4): one dee's yes never runs as the other.
+/// Red at HEAD: yes kept by name.
 #[test]
 fn two_people_of_one_name_keep_their_own_yes() {
     let mut ops = brought_then_changed();

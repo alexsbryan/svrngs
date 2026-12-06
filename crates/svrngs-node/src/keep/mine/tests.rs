@@ -50,9 +50,8 @@ fn said(status: Status, rules: Rules) -> (String, String) {
     (row.text, row.button)
 }
 
-/// A program its manager left stopped after crashing says so, whatever
-/// result the manager gave, on Linux as on a Mac (K-CRASH-02, K-RUN-07):
-/// only a stop for memory is told apart.
+/// A program left stopped after crashing says so whatever result the manager gave, Linux or Mac (K-CRASH-02, K-RUN-07);
+/// only a memory stop is told apart.
 #[test]
 fn a_program_left_stopped_says_why_in_one_set_of_words() {
     let crashing = "pad keeps stopping, so it was left stopped. Check it from your terminal, then press Start pad.";
@@ -72,9 +71,8 @@ fn a_program_left_stopped_says_why_in_one_set_of_words() {
     );
 }
 
-/// Start, Stop and Remove are its person's intent, done by the loop: a
-/// stop holds, a start after it starts it again, and a remove leaves no
-/// row; a name svrngs doesn't keep is refused by its name, nothing done.
+/// Start, Stop and Remove are intent done by the loop: a stop holds, a start restarts, a remove leaves no row; an
+/// unkept name is refused by name.
 #[test]
 fn a_press_is_intent_and_a_name_not_kept_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();

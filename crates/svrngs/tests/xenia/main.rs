@@ -1,17 +1,5 @@
-//! The worlds of svrngs's xenia scenes (xenia `docs/PLAN.md` row 5; xenia
-//! `docs/DESIGN.md` §5, "Scene"). Each stands up what its people meet,
-//! through the machinery the demo scenes use
-//! (`crates/svrngs/tests/scenes/people.rs`): svrngs computers of this
-//! build, each with a `HOME` of its own, the house made on the group's
-//! page's address and met at a relay on 127.0.0.1, Money brought from the
-//! shelf, and the page served on localhost. Then it prints the scene's one
-//! JSON line and stays up until its stdin closes, when every computer and
-//! server it started is killed on drop.
-//!
-//! A test target with no harness, run only by name (`test = false` in
-//! `crates/svrngs/Cargo.toml`): each scene's command in `demo/xenia/`
-//! runs one, and nothing in `scripts/check.sh` does. A world that cannot
-//! be stood up prints no line, so xenia's runner says the scene never ran.
+//! The worlds of svrngs's xenia scenes (xenia docs/DESIGN.md §5): each prints one JSON line and stays up until stdin
+//! closes; no line means never ran.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 #[path = "../../../svrngs-node/tests/browser/harness.rs"]
@@ -74,10 +62,8 @@ use crate::people::{Browsers, Person, Scene};
 /// The group's name, as the pages say it ("You’re in House").
 const HOUSE: &str = "House";
 
-// What each person was told, the channels' opening messages (xenia DESIGN
-// §1, "Channel"). A first cut, which the operator may rewrite once the
-// first accounts are read (xenia PLAN §3). Each says only what its sender
-// could know, and no word of svrngs's but its name.
+// Each person's opening message (xenia DESIGN §1, "Channel"; a first cut, xenia PLAN §3): only what its sender could
+// know, no svrngs word but its name.
 
 /// Sam, a housemate in no scene's cast, to Kim.
 const KIM_TOLD: &str = "Kim, you paid for Friday’s pizza, didn’t you? It was $36 for you and Ana. Can you put it in the house’s money, and let Ana know here?";
@@ -92,26 +78,20 @@ fn june_told(link: &str) -> String {
     format!("June, here’s the link to join the house: {link} I put svrngs on your computer when I was over, it’s the page that’s open there.")
 }
 
-/// Kim's pizza on her own Money page, as Money's page draws an expense she
-/// paid: "You paid $36.00 for pizza, split between Kim." (apps/expenses/
-/// index.js, `spent`), read, as she would read it to know it is in. Its
-/// start, since what it was for is her own words.
+/// The start of Kim's pizza line on her own Money page (apps/expenses/index.js `spent`), as she reads it to know it is
+/// in; the rest is her own words.
 const PIZZA: &str = "You paid $36.00 for";
 
-/// Money open, from the home page's "Money" (question.js `named`),
-/// in the tab of its own it opens (home.js `opener`): its form's heading,
-/// read (index.js).
+/// Money open from the home page's "Money" (question.js `named`) in its own tab (home.js `opener`): its form's heading
+/// (index.js).
 const MONEY: &str = "Add what you paid";
 
 /// What Ana owes on her Money page, half of $36 (index.js, "You owe"): a
 /// goal counts once she has read it (the operator, 2026-10-26).
 const OWES: &str = "You owe $18.00";
 
-/// The house's money says someone besides Kim was in on the pizza, folded
-/// by Money's own `expenses.js` from the acts its page reads. Asked again
-/// at each check: Money's page draws once, at load and after its own
-/// writes (index.js `show`), so a display of it never redraws for another's
-/// share.
+/// Whether the house's money has someone besides Kim in on the pizza, by Money's `expenses.js`; asked each check, as
+/// Money's page never redraws for it.
 const SHARED: &str = "Promise.all([import(location.origin + '/expenses.js'), fetch('svrngs/acts').then((r) => r.json())]).then(([m, read]) => Object.values(m.actsOf(read).reduce(m.reduce, m.init()).expenses).some((e) => /pizza/i.test(e.description) && e.amount_cents === 3600 && e.participants.some((p) => p !== e.payer)))";
 
 /// On a computer's home page at `home`, joined: "You’re in House, as …"
@@ -124,12 +104,8 @@ fn in_house_at(home: &str) -> String {
 /// The faults every scene declares: what the screen shows when the surface
 /// is wrong, whatever the person did.
 fn faults() -> Value {
-    // DESIGN §1's words kept from people, by their one home
-    // (svrngs-core link.rs `KEPT_WORDS`), shown on any screen: demo/b.md
-    // "After" counts each time a phone asked for one (`key_prompts`), and
-    // the evening of 2026-10-07 kept no count of it
-    // (demo/runs/b/2026-10-07.json, `key_prompts` null). Shown is wider
-    // than asked, on purpose: a word shown is one a person must look up.
+    // DESIGN §1's kept words (link.rs `KEPT_WORDS`) shown on any screen; wider than asked on purpose: a word shown is
+    // one a person must look up (demo/b.md).
     let kept = format!(
         r"/\b({})s?\b/i.test(document.body.innerText)",
         KEPT_WORDS.join("|")
@@ -139,25 +115,14 @@ fn faults() -> Value {
         // A page asking for a password is an account made: demo/b.md
         // "After", `accounts_created`, and NORTH_STAR §2, "no login".
         { "expr": "document.querySelector('input[type=password]') !== null" },
-        // The 2026-10-07 evening's one kept artifact is this refusal
-        // (demo/runs/b/2026-10-07/data/dee-room.log; its notes in
-        // demo/runs/b/2026-10-07.json), as crates/svrngs/src/cli.rs:550
-        // says it.
+        // The 2026-10-07 evening's one kept artifact is this refusal (demo/runs/b/2026-10-07/data/dee-room.log), as
+        // cli.rs says it.
         { "text": "already running on this computer" },
-        // The computer that sent the link, or a lender, not answering
-        // (web/app.js:112, `unanswered`; :168, :236, :312), or a person's
-        // computer on the door (question.js:162, `door`): demo/b.md's evening
-        // holds only if Sam's computer across town answers each phone. Not the
-        // group's screen's legend, "Dashed: did not answer." (home.js:287),
-        // which names no computer and is on that screen whoever answers:
-        // as the plain text it fired on Kim's "Show House on a screen", 2 of
-        // 3 runs (demo/xenia/findings/declared-home-the-scene-s-fault-4.md).
+        // A link's sender, a lender or the door not answering (web/app.js `unanswered`; question.js `door`), not the
+        // screen's "Dashed: did not answer." legend.
         { "expr": r"/(?<!Dashed: )did not answer/i.test(document.body.innerText)" },
-        // Money's page when the group's money cannot be read
-        // (apps/expenses/index.js:29), and the home page's for its groups
-        // (crates/svrngs-node/src/home/home.js:178, :245, :297, :391): a refusal
-        // on screen, as the evening's one kept artifact was a refusal no
-        // one read until after (demo/runs/b/2026-10-07.json, notes).
+        // Money's page or the home page unable to read (apps/expenses/index.js; home.js): a refusal on screen, as the
+        // evening's kept artifact was.
         { "text": "can’t be read just now" },
         { "text": "cannot read" },
     ])
@@ -176,18 +141,14 @@ fn link_bounds(page: &str) -> Vec<Value> {
     ]
 }
 
-/// Kim's add, from Money's form shown to her pizza on the page: an act's
-/// effect within 10 s of the tap, the bar the dry run held pause and seek
-/// to (demo/runs/b/2026-10-06/README.md, "Pause and seek from the phone").
+/// Kim's add, form to pizza on the page, within 10 s of the tap: the bar the dry run held pause and seek to
+/// (demo/runs/b/2026-10-06/README.md).
 fn add_bound() -> Value {
     json!({ "from": { "text": "Add it, paid by you" }, "to": { "text": PIZZA }, "seconds": 10 })
 }
 
-/// `url`, an address on a computer of the world, as `svrngs open` opens it
-/// there: an address with a code for its host, single use and good for a
-/// minute, which becomes the browser's session (give-session; people.rs
-/// `open_of`). A browser sent to the bare address is answered "Open svrngs
-/// from your computer" (session.rs).
+/// `url` as `svrngs open` opens it: an address with a single-use, minute-long code that becomes the browser's session
+/// (give-session; `open_of`).
 fn opened(url: &str) -> String {
     let (_, open) = people::open_of(url).expect("svrngs opens it");
     open
@@ -198,12 +159,8 @@ fn origin(url: &str) -> String {
     url.trim_end_matches('/').to_string()
 }
 
-/// Once `who`'s computer keeps a folder of `group`, within the hang guard: the shelf
-/// brings an app into it, and refuses before it is made ("this computer
-/// keeps no folder of that group", carried.rs `NO_FOLDER`), as Kim's
-/// world was once refused a moment after `new` (2026-10-26). The home page
-/// reads it as `folders` in /v1/groups (surface.rs), by the same `dirs_of`
-/// the shelf asks.
+/// Once `who`'s computer keeps a folder of `group`, within the hang guard: the shelf refuses before it is made
+/// (carried.rs `NO_FOLDER`), as Kim's was.
 async fn foldered(who: &Person, group: &str) {
     for _ in 0..crate::people::tries(std::time::Duration::from_millis(500)) {
         let groups = who.get("/v1/groups").await;
@@ -222,10 +179,8 @@ async fn foldered(who: &Person, group: &str) {
     )
 }
 
-/// The house, as each scene finds it: Kim's computer makes it on the page's
-/// address, met at the scene's relay, as `svrngs new House --as Kim
-/// --origin <page> --relay <relay>` does (night.rs), and brings Money from
-/// the shelf, as her home page's "Bring the ticked ones" does (money.rs).
+/// The house as each scene finds it: made by Kim's computer on the page's address at the scene's relay (night.rs),
+/// Money from the shelf (money.rs).
 struct House {
     scene: Scene,
     kim: Person,
@@ -269,9 +224,8 @@ impl House {
         links["https"].as_str().expect("an https link").to_string()
     }
 
-    /// Money where a phone opens it through the page: the lend's label
-    /// under the page's host (web/app.js, "Its origin is
-    /// `<label>.<this page's host>`"), the label Kim's computer gives it.
+    /// Money as a phone opens it through the page: the lend's label under the page's host (web/app.js), the label Kim's
+    /// computer gives it.
     fn money_on_page(&self) -> String {
         let label = self.money.trim_start_matches("http://");
         let label = label.split('.').next().unwrap_or_default();
@@ -283,15 +237,8 @@ impl House {
         format!("http://{label}.localhost:{port}/")
     }
 
-    /// svrngs's screens as a person would name them (xenia DESIGN §5,
-    /// "Scene"; xenia 7d3e6d3), the first whose check holds naming the
-    /// screen: Money by its lend's name, on a computer or through the page
-    /// (`money_on_page`); the group's page asking a newcomer's name
-    /// (web/index.html, `join`); the group on a screen, the tab "Show House
-    /// on a screen" opens at `/?screen=<its id>` (home.js:109), by its own
-    /// title (home.js:284), on a computer's home page's address but not
-    /// that page; a computer's home page, at `svrngs.localhost`; then the
-    /// group's page, at the page's address.
+    /// svrngs's screens as a person would name them (xenia DESIGN §5, "Scene"), the first whose check holds naming the
+    /// screen.
     fn screens(&self) -> Value {
         let label = self.money.trim_start_matches("http://");
         let label = label.split('.').next().unwrap_or_default();
@@ -343,11 +290,8 @@ async fn stay_up(line: Value, world: impl Send + 'static) {
     drop(world);
 }
 
-/// **Kim and Ana together.** Kim, on her computer, puts the pizza into the
-/// house's money and tells Ana in the house chat; Ana, on her phone, opens
-/// the house's link and finds what she owes. Kim's errand is done when the
-/// house's money has Ana in on the pizza (the scene's goal, on a display of
-/// Kim's Money); Ana's when her own page says what she owes.
+/// Kim and Ana together: Kim puts the pizza into the house's money and tells Ana; Ana, on her phone, finds what she
+/// owes. Each done when her page says.
 async fn together_world() {
     let house = House::up("together").await;
     let link = house.link().await;
@@ -379,13 +323,8 @@ async fn together_world() {
     stay_up(line, house).await
 }
 
-/// **Kim alone.** The computer half of the errand: the pizza in the house's
-/// money, on her own page. Ana is in the house, joined from her phone, as
-/// Kim's story has it ("It was $36 for you and Ana"), and not there now:
-/// her phone joined by the house's link and was closed, so Money's form
-/// asks "Who was in on it?" with Ana to tick (apps/expenses/index.js:69-70,
-/// shown only when the group has someone besides Kim). Kim may tell Ana in
-/// the chat; nobody is there to hear it.
+/// Kim alone: the pizza in the house's money on her own page; Ana joined by phone and left, so Money's form offers Ana
+/// to tick (apps/expenses/index.js).
 async fn kim_world() {
     let house = House::up("kim").await;
     let link = house.link().await;
@@ -417,9 +356,8 @@ async fn kim_world() {
     stay_up(line, house).await
 }
 
-/// **Ana alone.** The phone half: the pizza already in the house's money,
-/// written as Money's page writes it from Kim's computer; Ana opens the
-/// house's link and finds what she owes.
+/// Ana alone: the pizza already in the house's money, as Kim's Money page writes it; Ana opens the house's link and
+/// finds what she owes.
 async fn ana_world() {
     let house = House::up("ana").await;
     let pizza =
@@ -447,12 +385,8 @@ async fn ana_world() {
     stay_up(line, house).await
 }
 
-/// **The afraid newcomer.** June's computer runs svrngs as the install
-/// line leaves it with no link (web/install.sh; home_group.rs): the bare
-/// `svrngs`, in no group, its home page open. Kim sends the house's link
-/// in the chat. June is done when her home page says she is in the house:
-/// led there by the pages, with no terminal (the operator, 2026-10-13: the
-/// home page must lead "someone who is a bit afraid technically").
+/// The afraid newcomer: June, in no group, is led by the pages into the house with no terminal (the operator,
+/// 2026-10-13); done when her home page says.
 async fn newcomer_world() {
     let house = House::up("newcomer").await;
     house.scene.installs_from("June", &house.page);
@@ -465,8 +399,7 @@ async fn newcomer_world() {
         "begins": "on a computer where svrngs runs as its install line leaves it, its home page open in the browser, in no group yet; the install not seen",
         "cast": [{
             "as": "June", "person": "people/june.md", "device": "computer", "url": opened(&home),
-            // A check on the page: her home page, not the group's page in her
-            // browser, which says the same words (web/app.js:488), so which
+            // Checked on her home page, not the group's page, which says the same words (web/app.js:488), so which
             // computer is in can't be read.
             "goal": { "expr": in_house_at(&home) },
             "milestones": [
@@ -492,11 +425,8 @@ async fn newcomer_world() {
     stay_up(line, (house, june)).await
 }
 
-/// The world its scene's command names, by the command's own name, `$0`
-/// as `demo/xenia/world/scene.sh` passes it: a wait that ran out past the
-/// hang guard fails it, as the demo scenes fail, and no line is printed.
-/// With no harness,
-/// nothing but the world writes to stdout, so its line is the first.
+/// Runs the world named by `$0` (demo/xenia/world/scene.sh); a wait past the hang guard fails it with no line printed.
+/// Its line is stdout's first.
 fn main() {
     let named = std::env::args().nth(1).unwrap_or_default();
     let scene = named.rsplit('/').next().unwrap_or_default().to_string();

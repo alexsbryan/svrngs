@@ -1,7 +1,5 @@
-//! A community lifecycle on the real surface; its run-of-show and limits
-//! live in demo/xenia/permaculture/README.md. Nothing backstage completes
-//! a stranger's action. The observer records provision separately from what
-//! Xenia counts and what the people say.
+//! A community lifecycle on the real surface (demo/xenia/permaculture/README.md): nothing backstage completes a
+//! stranger's action.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -26,10 +24,8 @@ struct World {
     group: String,
 }
 
-/// The notebook's containers on `who`'s computer, as its person's Podman
-/// lists them by the label svrngs names its program by (custody/run.rs
-/// `name`; keep/render.rs `LABEL`): none listed is absence; Podman's own
-/// error is not.
+/// The notebook's containers on `who`'s computer, by svrngs's label (keep/render.rs `LABEL`): none listed is absence;
+/// Podman's own error is not.
 fn pod(who: &Person) -> Value {
     let label = format!("label=svrngs.keep={}give-notebook", who.labels);
     let listed = who.podman(&["ps", "--all", "--filter", &label, "--format", "{{.State}}"]);

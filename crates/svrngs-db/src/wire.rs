@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A change set as it travels and is kept, as postcard writes it: the one
-//! home of its form. svrngs-db reads and writes it (`sync.rs`), and a
-//! phone's signer compiles this file too (`web/src/set.rs`, by `#[path]`),
-//! so the set a phone signs is the one every copy reads. Pure, of serde and
-//! svrngs-core alone, so it builds for the page as well; what SQLite binds
-//! of a seq and a key is svrngs-db's (`sync.rs`).
+//! A change set as postcard writes it, the one home of its form; a phone's signer compiles this file too, so what a
+//! phone signs is what every copy reads.
 
 use serde::{Deserialize, Serialize};
 use svrngs_core::SigningKey;
 use svrngs_core::set::{At, Nonce};
 
-/// A set's seq at its database, and a mark, a have or a twin's place: from 1
-/// to `i64::MAX`, what SQLite holds. Parsed as the wire is read, so a call
-/// naming one past it doesn't decode, and no seq reaches a bind that rusqlite
-/// would refuse (a `u64` past `i64::MAX`), or an add past it. Written as
-/// its number, as postcard writes a newtype.
+/// A set's seq, mark, have or twin's place: 1 to `i64::MAX`, what SQLite holds; checked on decode, so no seq reaches a
+/// bind rusqlite would refuse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u64")]
 pub struct Seq(pub(crate) u64);
@@ -37,10 +30,8 @@ impl TryFrom<u64> for Seq {
     }
 }
 
-/// `N` bytes in lower-case hex, as the record spells a key (`actor_of`) and
-/// a signature: parsed as the wire is read, so a device is spelled as the
-/// record spells it, and one signature never has two spellings. Written as
-/// its text, as postcard writes a newtype.
+/// `N` bytes in lower-case hex, as the record spells keys and signatures; parsed on read so no device or signature has
+/// two spellings.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Hex<const N: usize>(pub(crate) String);
@@ -68,11 +59,8 @@ impl<const N: usize> TryFrom<String> for Hex<N> {
     }
 }
 
-/// A set's signed head: its device, the nonce of the database it was
-/// written in, its seq there, its schema's hash, its changes' hash
-/// (`svrngs_core::set::changes`), and the device's signature over them all
-/// (`At::message`). Ordered as its fields are, so by device, nonce and seq
-/// first.
+/// A set's signed head: device, nonce, seq, schema hash, changes hash and the device's signature (`At::message`);
+/// orders by device, nonce, seq.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Head {
     pub device: Device,
@@ -83,9 +71,7 @@ pub struct Head {
     pub sig: Sig,
 }
 
-/// One change set as it travels and is kept: its signed head, the changes
-/// whose hash it signs, and, for a phone's, what it carries beside them
-/// ([`Phoned`]).
+/// One change set as it travels and is kept: signed head, the changes it signs, and for a phone's, its [`Phoned`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Set {
     pub head: Head,
@@ -93,15 +79,8 @@ pub struct Set {
     pub phone: Option<Phoned>,
 }
 
-/// What a phone's set carries beside its head (svrn-docs
-/// `rings/current/APP_STATE.md` §4, "Phones"; the operator's B′,
-/// 2026-11-22): its home, the computer that prepared it and applies it
-/// first, which vouches for its site's mark as a computer vouches for its
-/// own (`app-state-diligence/sync-simplify-2026-11-22/`, change 4); the id
-/// of the phone's signer's store that signed it, drawn with the store, so
-/// the nonce is derived from the two ([`nonce`]); the pass of the open it
-/// was written under, which names its signer, that open's approver; and
-/// the stamp it was signed at, by the phone's clock.
+/// What a phone's set carries (APP_STATE.md §4 "Phones"): its home computer, its signer's store id (for [`nonce`]), the
+/// open's pass, and its stamp.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Phoned {
     pub home: Device,
@@ -115,13 +94,8 @@ pub struct Phoned {
 const PHONED: &[u8] = b"svrngs/db-phone-set/v1\0";
 
 impl Phoned {
-    /// The key `head`, a phone's, is signed by, and what it signs, as a set
-    /// of `app` in `group`, where its pass holds: signed by the set's device,
-    /// opening that app's carried label, naming an approver, the stamp
-    /// within its lapse, and the nonce derived from the home and store. So
-    /// a leaked approver is worth one pass's scope, and its stamp can be
-    /// backdated only within that pass's lapse (svrn-docs HOLDER_APPROVAL
-    /// §2, rule 4).
+    /// The key a phone's `head` is signed by, and the message, where its pass holds; a leaked approver is worth one
+    /// pass's scope (HOLDER_APPROVAL §2 rule 4).
     pub(crate) fn signer(&self, head: &Head, (group, app): (&str, &str)) -> Option<(String, Vec<u8>)> {
         let pass = svrngs_core::pass::Pass::decode(&self.pass)?;
         let opens = pass.app == svrngs_core::pass::Label::carried(app, group);
@@ -150,9 +124,8 @@ impl Head {
 }
 
 impl Set {
-    /// `changes`, written under `schema`, signed by `key` at `seq` of its
-    /// database of `nonce`, a set of `app` in `group`: the one place a
-    /// computer's set is made and signed.
+    /// The one place a computer's set is made and signed: `changes` under `schema`, signed by `key` at `seq` of its
+    /// `nonce` database, for `app` in `group`.
     pub(crate) fn signed(key: &SigningKey, names: (&str, &str), at: (Nonce, Seq, [u8; 32]), changes: Vec<u8>) -> Self {
         let mut set = Self::unsigned(Hex(svrngs_core::actor_of(key)), at, changes);
         set.head.sig = Hex(set.head.at(names).sign(key, &set.head.changes));
@@ -180,12 +153,8 @@ impl Set {
     }
 }
 
-/// The nonce of a phone's database at its home, the computer `home` that
-/// prepares its sets and applies them first, for its signer's `store`
-/// (svrn-docs `rings/current/app-state-diligence/sync-simplify-2026-11-22/`,
-/// change 4; `invariants-2026-11-22/`, change 5): derived, so a set's home
-/// is read from the nonce its device signed, and a store made anew, its
-/// count gone with it, is a site of its own at every home.
+/// A phone database's nonce, derived from `home` and its signer's `store` (sync-simplify-2026-11-22/ ch. 4): a set's
+/// home is read from its signed nonce.
 pub(crate) fn nonce(home: &str, store: &Nonce) -> Nonce {
     let mut bytes = b"svrngs/db-home/v2\0".to_vec();
     svrngs_core::field(&mut bytes, home.as_bytes());

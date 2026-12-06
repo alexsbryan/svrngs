@@ -1,7 +1,5 @@
-//! What a person gives Keep it running, checked before anything is written
-//! (src/given.rs): each refusal by the plain words it says, against real
-//! files in a scratch folder. No systemd and no launchd here. Unix's: a
-//! file's owner and mode decide it there (Windows refuses: tests/windows.rs).
+//! What a person gives Keep it running, checked (src/given.rs): each refusal's words, on real files in a scratch
+//! folder. Unix only (tests/windows.rs).
 #![cfg(unix)]
 
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};

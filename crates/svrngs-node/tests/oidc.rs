@@ -1,9 +1,5 @@
-//! A stock client's three asks of the provider's back channel
-//! (SIGN_IN_WITH_SVRNGS §5 "The back channel", §5a "What the provider must
-//! do"): discovery at the issuer's `/.well-known/openid-configuration`, the
-//! keys, the token and userinfo, on the record API's listener, behind its
-//! one loopback check and its page guard. The lender's computer is on one
-//! wire (common/on_wire.rs), its routes asked in this process: no socket.
+//! A stock client's asks of the provider's back channel (SIGN_IN_WITH_SVRNGS §5, §5a): discovery, keys, token,
+//! userinfo; on one wire, no socket.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -174,16 +170,8 @@ fn verifies(jwks: &Value, token: &str) -> bool {
         .is_ok()
 }
 
-/// Given a lend that signs people in with svrngs, when a stock client asks
-/// discovery, the keys, the token and userinfo, then discovery names the
-/// authorize address on the lend and the rest at the issuer, ES256 alone and
-/// no PAR; the keys verify the ID token; the token exchange is the stock
-/// one; and userinfo answers the eight claims. Planted: an issuer with a
-/// trailing slash or a second string (the claims' `iss` compared byte for
-/// byte); a page's request answered; a code used twice; a code for one
-/// client redeemed by another; a verifier with the challenge not checked; a
-/// nonce dropped; a claim missing from userinfo; RS256 or a PAR endpoint
-/// listed.
+/// A stock client reads discovery, keys, token and userinfo: ES256 alone, no PAR, eight claims. Planted: issuer, code,
+/// verifier, nonce and claim checks.
 #[tokio::test]
 async fn discovery_the_keys_the_token_and_userinfo_as_a_stock_client_reads_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -547,12 +535,8 @@ async fn discovery_the_keys_the_token_and_userinfo_as_a_stock_client_reads_them(
     node.net().close().await;
 }
 
-/// A code is redeemed only through a group that still reaches the lend by
-/// the door's own decision (audit F6; `door::reached`): the lender's key
-/// leaves the house's roster inside the code's minute, uncut, Ana still in
-/// it and the lend still lent there, and the code is `invalid_grant`.
-/// Planted: the reach rule re-derived at redemption without the lender's
-/// standing.
+/// A code is redeemed only through a group still reaching the lend by the door's decision (audit F6; `door::reached`).
+/// Planted: standing not re-checked.
 #[tokio::test]
 async fn a_code_is_not_redeemed_once_the_lender_no_longer_stands_in_its_group() {
     let dir = tempfile::tempdir().unwrap();

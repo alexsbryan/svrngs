@@ -1,26 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! **An existing install reaches a complete new one by its usual path,
-//! with no step more** (DESIGN §7, "A computer updates only from a signed
-//! release"): a computer running the last release, [`LAST`], its own test
-//! binary as its `main` (common/as_main.rs `installed_from`, as the mixed
-//! scene runs it), in a folder of its own as `install.sh` leaves svrngs,
-//! with `release` the hash of what it installed. Its own updater, `svrngs
-//! update`, reads a page on 127.0.0.1 whose signed release is this build:
-//! this test binary as `svrngs`, the one program a release holds
-//! (update.rs `PROGRAM`), signed by the tests' key, which both builds
-//! trust in place of the release key, as a fork pins its own (gate.sh).
-//! [`LAST`]'s updater puts svrngs in place, as it does on people's
-//! computers. Then svrngs starts, as the login service starts it, and with
-//! no step from the person svrngs answers and runs on, with nothing put
-//! beside it: svrngs keeps programs running itself, so svrngs alone is the
-//! whole release. Planted, watched failing: this build's start writing
-//! `svrngs-keeper` beside the svrngs it runs (update.rs `complete`), as
-//! the start of a release that held Keeper put it there.
-//!
-//! Run by name in scripts/check.sh's "upgrade" step, through gate.sh,
-//! which makes the last release's binary and builds this one trusting the
-//! tests' key; anything gate.sh makes that is missing fails here, naming
-//! it.
+//! An install reaches a complete new release by `svrngs update` alone, nothing beside svrngs (DESIGN §7). Planted:
+//! `svrngs-keeper` written beside it.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
@@ -60,9 +40,8 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The page's release of this build: its tarball of this test binary as
-/// `svrngs`, the sums naming it, and their signature by the tests' key,
-/// made now, after both builds' commits.
+/// The page's release of this build: this test binary as `svrngs` in a tarball, its sums and their signature by the
+/// tests' key.
 fn site(dir: &Path) -> PathBuf {
     release::signed(dir, &std::env::current_exe().unwrap(), SEED)
 }
@@ -86,17 +65,8 @@ async fn the_last_release_updates_to_this_one_whole_with_no_step_more() {
     legacy_upgrade(last).await;
 }
 
-/// **This build's `svrngs update` puts a signed release in place and runs
-/// it** (INTERFACE §9 item 1; svrn-docs CONTRACT_COVERAGE_CLI_2026-11-29.md,
-/// `cli.update.restarts-onto-new`): this build's shipped binary in a folder
-/// of its own, as install.sh puts it, trusting the tests' key alone
-/// (gate.sh), updates from a page on 127.0.0.1 whose release, signed by
-/// that key, holds a `svrngs` that writes down how it was run. The
-/// download is checked against the signed sums, svrngs is put in place
-/// and nothing beside it, `release` keeps the tarball's hash and the
-/// signature's time, and the new svrngs runs as `svrngs restart` over the
-/// same data dir, in the update's own process (the exit is the new one's).
-/// What a refused release and a silent page do: tests/updating.rs.
+/// `svrngs update` checks the download against the signed sums, puts svrngs alone in place and runs it over the same
+/// data dir (INTERFACE §9 item 1).
 #[tokio::test(flavor = "multi_thread")]
 async fn this_build_s_update_puts_the_release_in_place_and_runs_it() {
     let point = signing::point(&signing::test_key(SEED));

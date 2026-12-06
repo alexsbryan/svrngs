@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The provider's back channel: discovery, the keys, the token and
-//! userinfo, on the record API's listener (SIGN_IN_WITH_SVRNGS §5 "The back
-//! channel", §5a "What the provider must do").
-//!
-//! **One issuer string, exact**: [`issuer`] spells it from the API's port
-//! and the lend's name, and discovery and every ID token's `iss` call it, so
-//! they are byte-equal. No trailing slash.
-//!
-//! **A code stays in this run's memory** ([`Codes`]): one use, expiring
-//! after [`CODE_LIFETIME`], bound to the person, the lend, the client, the
-//! redirect and the PKCE challenge ([`Code`]). Tokens are never in the
-//! record and never on disk. Codes and tokens are held to the door's clock
-//! ([`crate::door::unix_now`]); while it cannot be read, none is minted,
-//! redeemed, issued or verified.
-//!
-//! **The lender's declaration and key are read from one place**: the client
-//! id and secret from [`crate::lend::SignInWithSvrngs`], the ES256 key from
-//! [`super::Key`]. Discovery omits a PAR endpoint and lists `ES256` alone;
-//! the token route accepts `client_secret_basic`, `client_secret_post` and a
-//! public client with none; PKCE S256 is checked when a challenge was bound
-//! and none is required; a nonce is echoed when one was sent.
-//!
-//! Every refusal traces at debug, naming the fact that refused it.
+//! The provider's back channel: discovery, keys, token and userinfo (SIGN_IN_WITH_SVRNGS §5, §5a). One exact issuer
+//! string; codes live in memory only.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -42,10 +21,8 @@ use crate::lend::{self, Lend, LendName, SignInWithSvrngs, Source};
 
 use super::{Key, KeyFailure};
 
-/// Where the person's browser is sent to sign in: on the lend's own origin,
-/// which the door answers for every lend (SIGN_IN_WITH_SVRNGS §5 "The front
-/// channel"). The provider names it in discovery; the door's `lend_for`
-/// answers it.
+/// Where the browser is sent to sign in, on the lend's own origin (SIGN_IN_WITH_SVRNGS §5); named in discovery,
+/// answered by the door's `lend_for`.
 pub const AUTHORIZE_PATH: &str = "/.svrngs/oidc/authorize";
 
 /// How long a one-time code may be redeemed after it is minted.
@@ -54,25 +31,21 @@ pub(crate) const CODE_LIFETIME: i64 = 60;
 /// How long the ID and access tokens live.
 pub(crate) const TOKEN_LIFETIME: i64 = 600;
 
-/// The lender's one issuer string for the lend `name`, on the API at
-/// `port`: `http://127.0.0.1:<port>/oidc/<name>`, no trailing slash. The one
-/// home of the string discovery and every ID token say.
+/// The lend's one issuer string, `http://127.0.0.1:<port>/oidc/<name>`, no trailing slash; discovery and every ID token
+/// say this.
 pub fn issuer(port: u16, name: &str) -> String {
     format!("http://127.0.0.1:{port}/oidc/{name}")
 }
 
-/// What a route answers when this computer's clock cannot be read
-/// ([`crate::door::unix_now`], the clock the codes and tokens are held to):
-/// it redeems no code and issues or verifies no token, since none can be
-/// held to a time.
+/// The answer when the clock can't be read ([`crate::door::unix_now`]): no code redeemed, no token issued or verified,
+/// as none can be held to a time.
 fn clock_unread() -> Response {
     let words = "this computer's clock cannot be read";
     refuse(StatusCode::INTERNAL_SERVER_ERROR, "server_error", words)
 }
 
-/// The provider's state: the lender's key, the codes kept in this run's
-/// memory, where the lends' declarations are read, and the groups held,
-/// whose standing a code is redeemed by.
+/// The provider's state: the lender's key, the in-memory codes, where declarations are read, and the held groups whose
+/// standing redeems a code.
 #[derive(Clone)]
 pub struct Provider {
     key: Arc<Key>,
@@ -145,18 +118,15 @@ impl Provider {
     }
 }
 
-/// A one-time code the door mints at the authorize path and the token route
-/// redeems: the person, the group the door let them in through, the lend
-/// and client it was made for, the redirect and the PKCE challenge it is
-/// bound to, and the nonce to echo.
+/// A one-time code minted at the authorize path and redeemed at the token route, bound to person, group, lend, client,
+/// redirect, PKCE and nonce.
 #[derive(Debug, Clone)]
 pub(crate) struct Code {
     pub(crate) lend: LendName,
     pub(crate) client: String,
     pub(crate) who: Subject,
-    /// The group the asker stood in that the lend reached when the code was
-    /// minted: redeemed only while the lend still reaches it (LENDING_SCOPE
-    /// §"Enforcement and disclosure" 6).
+    /// The group the lend reached the asker through when minted: redeemed only while the lend still reaches it
+    /// (LENDING_SCOPE §"Enforcement" 6).
     pub(crate) group: String,
     /// The device the door let in, which must still stand in `group` at
     /// redemption; a guest's code is held to the audience alone.
@@ -166,9 +136,7 @@ pub(crate) struct Code {
     pub(crate) nonce: Option<String>,
 }
 
-/// A PKCE challenge, S256's: the only method the provider answers
-/// (discovery's `code_challenge_methods_supported`), so a code holds no
-/// method to check again.
+/// A PKCE challenge, S256's: the only method the provider answers, so a code holds no method to check again.
 #[derive(Debug, Clone)]
 pub(crate) struct S256Challenge(String);
 
@@ -194,12 +162,8 @@ impl S256Challenge {
     }
 }
 
-/// The codes this run has minted, in memory and nowhere else, each with
-/// when it lapses, [`CODE_LIFETIME`] after it was minted, and whether it
-/// was redeemed: one use, and expired ones dropped on each mint and
-/// redemption. Sign-in's codes, and an open's (`crate::session`). Each is
-/// given the time, `None` for a clock that cannot be read: then none is
-/// minted and none redeemed, since when one lapses cannot be judged.
+/// This run's codes, in memory only: one use, lapsing [`CODE_LIFETIME`] after minting. With no clock (`None`), none is
+/// minted or redeemed.
 #[expect(
     clippy::disallowed_types,
     reason = "the code store is one process's map, read and written by its own routes"

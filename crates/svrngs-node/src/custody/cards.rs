@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The cards a group's apps are kept by: Give's shelf in the group's folder
-//! (`apps/give/cards.json`), each entry a card's kind, its version and its
-//! text, the compose file whose image digests it pins. A computer keeps an
-//! app only by a card its person runs: the shelf as they last said yes to
-//! it on their home page, or as their own device wrote it (carried.rs
-//! `runs_as`, canon-pin (c)), so a member who can write the folder and the
-//! record still runs nothing on another's computer unasked
-//! (can-e71d529ac3eb). The yes pins the file's bytes, every image digest
-//! and version in it, so a new version asks again.
+//! The cards a group's apps are kept by: a computer keeps an app only by a card its person said yes to or wrote
+//! (canon-pin (c); can-e71d529ac3eb).
 
 use serde_json::{json, Value};
 use svrngs_keeper::card::Protocol;
@@ -30,9 +23,8 @@ pub enum Missing {
     Unread(String),
 }
 
-/// The shelf's entry for the card of `kind` whose compose file is `text`:
-/// what Give's page shows of it (apps/give/page/cards.json), and the text
-/// itself, which a computer keeps it by.
+/// The shelf entry for the card of `kind` from compose file `text`: what Give's page shows of it, and the text itself,
+/// which a computer keeps it by.
 pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
     let card = Card::parse(text).map_err(|e| e.to_string())?;
     let asks = card
@@ -55,11 +47,8 @@ pub fn entry(kind: &str, text: &str) -> Result<Value, String> {
     }))
 }
 
-/// The shelf `shelf` (its bytes) with the card of `kind` whose compose
-/// file is `text` on it, in place of the kind's entry there, as its author
-/// puts one (`svrngs card`): the card's title and the shelf's bytes. A
-/// member's computer keeps an app by it once they say yes to the shelf as
-/// it is then ([`card`]). Why not, in its author's words.
+/// `shelf` with the card of `kind` in place of the kind's entry, as `svrngs card` puts one: the card's title and the
+/// new bytes, or why not.
 pub fn shelved(shelf: &[u8], kind: &str, text: &str) -> Result<(String, Vec<u8>), String> {
     let named = crate::keep::Name::new(&format!("give-{kind}"));
     named.map_err(|_| format!("a card is named by its folder, and `{kind}` can't name an app: use lowercase letters, digits and dashes, 35 at most"))?;

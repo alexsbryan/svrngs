@@ -1,37 +1,5 @@
-//! **Movie night** (demo/b.md; its dry run, demo/runs/b/2026-10-06/):
-//! Sam makes House on the group's page's address, lends his Jellyfin as
-//! `share` lends it, and makes one account for the room in Jellyfin's
-//! pages, as the line `share` printed tells him. Dee, in House on a
-//! computer, turns Sam's Jellyfin on for the room, `svrngs room
-//! jellyfin`, which prints the address the room reaches it at. The TV, a
-//! browser at that address, is signed in by Quick Connect from Dee's
-//! phone, as the room. Then Ana, new to all of it, opens the link on her
-//! phone, gives her name, opens Sam's Jellyfin from the list, signs in as
-//! the room, picks a film, casts it to the TV and presses Play.
-//!
-//! Two scenes play the evening. `night`, in the scenes step, ends at the
-//! TV asking the film's stream at the room's address and receiving it,
-//! 200 or 206 with a video/* type (person.mjs `streamed`): what the room
-//! owns, which no decoder's pace changes. `night_played`, in scripts/
-//! check.sh's `playback` step and nowhere else, plays it: the film plays
-//! on the TV from the link, and Ana pauses, seeks and plays it on there
-//! from her phone, each inside the hang guard; how soon is a reading
-//! against demo B's bars, three minutes from the link and 10 s for each
-//! of the three (common/timing.rs). Jellyfin hears of the TV's play, and
-//! acts on a pause or a seek of it, only once the TV's <video> has
-//! started, so that is a claim of playback, judged with the others in one
-//! step (demo/runs/flakes/2026-11-12).
-//!
-//! Sam's Jellyfin is the films check's scratch one (films.rs
-//! [`Jellyfin`]), never-ran where Jellyfin is not installed; the TV and
-//! the phones are that check's, demo B's dry run's own driver
-//! (apps/jellyfin/check/night.mjs, its parts `tv` and `five`).
-//!
-//! The invariant it relies on: **a device in the room reaches a lend
-//! through the computer it was opened on** (room.rs, "a device in the
-//! room is this person's own"): the TV is in no group and holds no key,
-//! and receives Sam's film through Dee's computer; and nobody makes an
-//! account: Jellyfin's users after are those Sam made (demo/b.md, "After").
+//! Movie night (demo/b.md): a device in the room reaches a lend through the computer it was opened on (room.rs); nobody
+//! makes an account.
 
 use serde_json::{json, Value};
 use svrngs_node::room::Served;
@@ -78,10 +46,8 @@ pub(crate) async fn users(jf: &Jellyfin) -> Vec<String> {
 }
 
 scene!(
-    /// Planted, watched failing: a hand edit, the room served on no
-    /// network (room.rs `serves` answering `Served::Elsewhere`), reverted
-    /// after. The network hidden (`serves` answering `Served::Unread`)
-    /// is never-ran, with svrngs's words.
+    /// Planted, watched failing: `serves` answering `Served::Elsewhere` (hand edit, reverted). `Served::Unread` is
+    /// never-ran, with svrngs's words.
     night
 );
 async fn night(engine: Engine) {
@@ -152,10 +118,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
         .await;
     let link = links["client"].as_str().unwrap();
     let dee = scene.joins("Dee", link, "House").await;
-    // Her phone's link, made on her home page for her own devices. Her
-    // computer keeps no page of House's, so her page gives the link alone;
-    // on the group's page it is `<page>#<token>` (svrngs-core link.rs
-    // `https_link`), as Sam's page gives his.
+    // Dee's phone link, from her home page: her computer keeps no page of House's, so the link alone; on the group's
+    // page it is `<page>#<token>` (link.rs).
     let device = json!({ "group": group, "device": true });
     let hers = dee.on_home_page("/link", &device).await;
     let token = hers["client"]
@@ -165,9 +129,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
     let hers = json!(format!("{page}#{token}"));
     dee.lent_by(&group, "Sam", "jellyfin").await;
     let said = scene.command(&dee, &["room", "jellyfin"], "").await;
-    // The room is served on the network a computer reads (room.rs
-    // `serves`): on a host whose network cannot be read, or that has no
-    // address on it, the evening cannot be played, and is never-ran.
+    // The room is served on the network a computer reads (room.rs `serves`); where that network is unreadable or has no
+    // address, the evening is never-ran.
     for unserved in [Served::Unread, Served::NoAddress] {
         if said.contains(&unserved.said()) {
             return scene.never_ran(&format!(
@@ -189,9 +152,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
             scene.scratch("received").to_string_lossy().to_string(),
         ),
     ];
-    // The TV's profile, kept on disk as a TV's app keeps its sign-in; at a
-    // path with `..` in it Chromium opened no store ("Internal error
-    // opening backing store for indexedDB.open") and the TV forgot it.
+    // The TV's profile is kept on disk, as a TV app keeps its sign-in; at a path with `..`, Chromium opened no
+    // indexedDB store and the TV forgot it.
     let profile = scene.scratch("tv");
     std::fs::create_dir_all(&profile).unwrap();
     let profile = profile.canonicalize().unwrap();
@@ -237,10 +199,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
         panic!("Ana's evening stopped: {stopped}; {ana:#}");
     }
     if played {
-        // The film played on the TV, Remote Control was offered, and the
-        // TV paused, sought and played on, each inside the hang guard (a
-        // state not reached stopped the turn, above): how soon each was is
-        // a reading.
+        // Play, pause, seek and play were each reached inside the hang guard (an unreached state stopped the turn
+        // above); how soon each was is a reading.
         let ms = |v: &Value| v.as_u64().map(std::time::Duration::from_millis);
         let clock = ms(&ana["clock_ms"]).expect("the film plays on the TV, timed from the link");
         crate::timing::timing("link-to-film-on-the-tv", clock, Some(MINUTES_3));
@@ -266,10 +226,8 @@ async fn evening(name: &str, engine: Engine, played: bool) {
             Some(origin(room)),
             "the TV's film comes from the room's address: {ana:#}"
         );
-        // Off it, the one script jellyfin-web asks of Google on any page,
-        // its Chromecast sender (the Mac, 2026-11-12, every run:
-        // demo/runs/flakes/2026-11-12/mac/scenes.log): Jellyfin's page's own
-        // ask, not a lend's, and nothing of Sam's Jellyfin.
+        // Except jellyfin-web's own Chromecast sender script from Google, asked on every page
+        // (demo/runs/flakes/2026-11-12/mac/scenes.log); not a lend's.
         let elsewhere: Vec<&Value> = (night["asked"]["elsewhere"].as_array().into_iter())
             .flatten()
             .filter(|a| a["url"] != CAST_SENDER)

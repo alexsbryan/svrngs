@@ -1,6 +1,5 @@
-//! page-acts's test (main.rs): a line the phone's page left unsent, kept
-//! in its store across a real reopen, is carried on the next open. The
-//! rest of page-acts (d), on both pages, is web/tests/pages/again.test.mjs.
+//! page-acts's test: a line the phone's page left unsent survives a real reopen and is carried; the rest is
+//! web/tests/pages/again.test.mjs.
 
 use std::path::Path;
 
@@ -16,9 +15,8 @@ use crate::harness::{relay, relay_url, Engine};
 /// What ada's shelf says it asks of an app.
 const ASKS: &str = "the page reads the shelf";
 
-/// Ada's computer, `signing(1)`'s, holding house from its seed,
-/// lending `page`, which reads kind `k`, and `shelf`, of
-/// kind `k`, which asks, bo let in; her home page's address, and house's id.
+/// Ada's computer (`signing(1)`) holding house, lending `page` (reads kind `k`) and `shelf` (of kind `k`, asks), bo let
+/// in: home address, house's id.
 async fn ada(dir: &Path, relay: &iroh_relay::server::Server) -> (Node, String, String) {
     use svrngs_node::group::{draw, Name};
     let key = SigningKey::from_bytes(&[1; 32]);
@@ -113,14 +111,8 @@ fn none_wrong(checks: &[(bool, &str)], seen: &Value) {
 }
 
 in_webkit!(
-    /// **A line left unsent is carried on the next open** (page-acts (d)).
-    /// The seam is the claim: store.js's IndexedDB keeping the line across
-    /// a real reopen, and empty once it is carried; the carry's decision is
-    /// web/tests/pages/acts.test.mjs's. Bo's phone keeps house with a line
-    /// of his own signed and left unsent, as a carry that failed leaves it
-    /// (app.js@19b63b2b:506); the page opened again reads house, carries
-    /// the line to ada's computer, and keeps none unsent. Watched failing on v1 (`UI` flipped), which
-    /// carries unsent lines only at the next yes.
+    /// A line left unsent is kept in IndexedDB across a real reopen and carried on the next open (page-acts (d));
+    /// decision is acts.test.mjs's. Red on v1.
     a_line_left_unsent_is_carried_on_the_next_open
 );
 async fn a_line_left_unsent_is_carried_on_the_next_open(engine: Engine) {

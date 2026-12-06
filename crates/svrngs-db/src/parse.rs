@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A set's changes, parsed against this copy's tables before cr-sqlite sees
-//! any of them (svrn-docs `rings/current/APP_STATE.md` §4, the four
-//! outcomes). Nothing a set carries reaches `crsql_changes`, or cr-sqlite's
-//! `unpack_columns`, unparsed: only a [`Valid`] is merged (`sync.rs`,
-//! `keep`). A set that doesn't parse is refused for good, and every copy
-//! that holds its schema refuses it alike, since the parse reads only the
-//! set and the tables that schema made. The write's own seal parses its set
-//! with the same parser ([`fit`]), so the writer's copy refuses what every
-//! other copy would, and says why ([`Unfit`]).
-//!
-//! Pure: the bytes and the tables in, the changes or why not out.
+//! A set's changes parsed against this copy's tables before cr-sqlite sees them (APP_STATE.md §4); only a [`Valid`]
+//! merges, so all copies refuse alike.
 
 use std::collections::BTreeMap;
 
@@ -62,32 +53,21 @@ pub enum Unfit {
     File(String),
 }
 
-/// Whether `column` names a file (svrn-docs `rings/current/APP_FILES.md`
-/// §4, "A file column"): `file`, or a name ending in `_file`, in any case,
-/// found by name as `person_key` is. This rule's one home, read where a
-/// schema is checked (`schema.rs`, `limits`) and where a change is taken
-/// ([`fit`]).
+/// Whether `column` names a file (APP_FILES.md §4): `file` or a name ending `_file`, any case. This rule's one home.
 pub(crate) fn names_a_file(column: &str) -> bool {
     let c = column.to_ascii_lowercase();
     c == "file" || c.ends_with("_file")
 }
 
-/// Whether `v` is a file's name in the one spelling every copy keeps: 64
-/// lowercase hex, or null. iroh-blobs reads base32 too, so two spellings
-/// would hold one file in two values.
+/// Whether `v` is a file name in its one spelling, 64 lowercase hex, or null; iroh-blobs also reads base32, which would
+/// give one file two values.
 fn spelled(v: &Sql) -> bool {
     let hex = |t: &String| t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     matches!(v, Sql::Null) || matches!(v, Sql::Text(t) if hex(t))
 }
 
-/// What a column keeps a value as it is given: its declared type's
-/// affinity, or a STRICT table's type (sqlite.org `datatype3.html` §3.1,
-/// `stricttables.html`), read from the schema every copy holds. A value of
-/// another type is converted where it is kept, or refused in a STRICT
-/// table: a key kept so names one row by two keys, as cr-sqlite keys its
-/// clocks by the value the set carries, and a value compared with the one
-/// kept differs by the order sets come in. So a value only of its column's
-/// kind is taken ([`fit`]), and copies holding the same sets end alike.
+/// How a column keeps a value: its affinity or STRICT type (sqlite.org datatype3 §3.1); only values of its kind are
+/// taken ([`fit`]), so copies end alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Integer,
@@ -98,10 +78,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of a column declared `declared`, in a STRICT table where
-    /// `strict`: by SQLite's rules in their order, and NUMERIC's, as
-    /// `DATE` or `BOOLEAN` are, as an integer, the one type it keeps as
-    /// given whatever its value.
+    /// The kind of a column declared `declared` (STRICT where `strict`), by SQLite's rules in order; NUMERIC (as
+    /// `DATE`, `BOOLEAN`) is an integer.
     pub(crate) fn of(declared: &str, strict: bool) -> Self {
         let t = declared.to_ascii_uppercase();
         let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
@@ -116,11 +94,7 @@ impl Kind {
         }
     }
 
-    /// Whether it keeps `v` as given, a key's value where `key`, in a table
-    /// STRICT where `strict`: NULL, and any value of its own type; a column
-    /// of no type any value, and one not STRICT a BLOB, which no affinity
-    /// converts; and an integer a REAL column, but for a key, as the real it
-    /// equals, which compares equal to it. A float that is no number SQLite
+    /// Whether the column keeps `v` as given, unconverted (key where `key`, STRICT where `strict`); a NaN float SQLite
     /// keeps as NULL.
     fn keeps(self, v: &Sql, (key, strict): (bool, bool)) -> bool {
         match (self, v) {
@@ -143,18 +117,8 @@ pub(crate) fn parse(bytes: &[u8], tables: &BTreeMap<String, Table>) -> Result<Va
     fit(changes, tables)
 }
 
-/// `changes` as ones `tables` hold, or the first that isn't: a table of the
-/// app's; a column of it that isn't a key column, or the sentinel; a key in
-/// cr-sqlite's packed form ([`unpack`]) with the table's key columns; each
-/// value, of the key and of a column, one its column keeps ([`Kind`]); a
-/// `col_version` and causal length from 1 to [`BOUND`], a column's causal
-/// length odd, since cr-sqlite merges a change at an even one as its row's
-/// delete and no write makes one, so only a row's own change deletes it;
-/// no NULL for a NOT NULL column, which SQLite would refuse on every copy
-/// alike; a file column's value a file's name in its one spelling
-/// ([`names_a_file`]); and no key or value past [`crate::VALUE_MOST`] bytes, so every
-/// row a copy holds fits one page's read, sorted or not, and every copy
-/// refuses it alike, never a row refused on the copy where its change won.
+/// `changes` as `tables` hold them, or the first unfit: unknown table or column, bad key, wrong kind, bound, even
+/// causal length, NULL, size.
 pub(crate) fn fit(changes: Vec<Change>, tables: &BTreeMap<String, Table>) -> Result<Valid, Unfit> {
     let mut keys = Vec::with_capacity(changes.len());
     for c in &changes {

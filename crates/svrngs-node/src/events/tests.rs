@@ -19,14 +19,8 @@ fn said(dir: &Path) -> Vec<(String, serde_json::Value)> {
         .collect()
 }
 
-/// **The door's verdict on a lend is kept as it changes, never for each
-/// judgment**: held, then open, then held again, judged many times each,
-/// is three events, in order, by the one thread that holds the last state
-/// (door/usage.rs); and a node started again reads that last state back,
-/// so the same verdict after its start is kept again by none. Planted,
-/// each watched failing: `Last::changed` answering true always (eight
-/// events, not three); `Last::read` starting empty (four after the start
-/// again, not three).
+/// The door's verdict on a lend is kept as it changes, never per judgment, and a restart reads the last back. Planted:
+/// `Last::changed` always true.
 #[tokio::test]
 async fn a_lend_s_verdict_is_kept_once_each_time_it_changes() {
     let root = tempfile::tempdir().unwrap();
@@ -52,12 +46,8 @@ async fn a_lend_s_verdict_is_kept_once_each_time_it_changes() {
     assert_eq!(said(root.path()), states);
 }
 
-/// **What a friend's lend answered is kept as it changes**: opened, then
-/// refused, is one refusal kept after the opening, however often each is
-/// answered, with the refusal's kind; the same label on another lender's
-/// computer is its own. Planted, watched failing: a borrowed event's key
-/// left out of whose state it is (`Last::changed` keyed by lend alone: the
-/// other lender's refusal read as no change).
+/// What a friend's lend answered is kept as it changes; the same label on another lender's computer is its own.
+/// Planted: `Last::changed` keyed by lend.
 #[tokio::test]
 async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
     let root = tempfile::tempdir().unwrap();
@@ -92,10 +82,8 @@ async fn a_friend_s_lend_refused_after_it_opened_is_kept_once() {
         .all(|e| e["event"] == "borrowed" && e["lender"] == "ada"));
 }
 
-/// **What is kept stays within its bound**: past [`MOST`] the file becomes
-/// the one before it, which drops the one before that, so the two hold at
-/// most twice [`MOST`], the newest last. Planted, watched failing: the
-/// file never made the one before (one file of 2.5 MiB, past its bound).
+/// What is kept stays within its bound: two files of at most [`MOST`] each, the newest last. Planted: the file never
+/// rotated (one 2.5 MiB file).
 #[test]
 fn what_is_kept_holds_to_its_bound_and_drops_the_oldest() {
     let root = tempfile::tempdir().unwrap();
@@ -127,13 +115,8 @@ fn what_is_kept_holds_to_its_bound_and_drops_the_oldest() {
     assert_eq!(last, format!("{:0>80}", written - 1));
 }
 
-/// **Writers at once lose no line as the file becomes the one before**:
-/// the file one line short of its bound, eight threads writing fifty
-/// lines each at once make it the one before once, and every line is
-/// kept, the one before whole. Planted, watched failing: each writer
-/// locking the file it opened, not [`LOCK`] (the code before it), so one
-/// that opened it before another made it the one before measured that,
-/// full, and made the new file the one before in its place.
+/// Writers at once lose no line as the file rotates: each locks [`LOCK`]. Planted: each writer locking the file it
+/// opened.
 #[test]
 fn writers_at_once_lose_no_line_as_the_file_becomes_the_one_before() {
     let root = tempfile::tempdir().unwrap();

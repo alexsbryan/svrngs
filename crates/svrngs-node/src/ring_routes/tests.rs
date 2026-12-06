@@ -1,17 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/ring_routes/tests.rs@e1a43bcd2
-//! The checkpoint and live routes (pb-mesh-exit-transport; director
-//! phase-b-81 (5)): the successors of the daemon's `ring_checkpoint` unit
-//! tests and `ring_live_non_durable`, whose routes are cw-rails' since
-//! pb-rails-parity. (svrngs: the checkpoint route did not come over, so
-//! neither did its tests; the live route's and the sync route's refusal
-//! test did.)
-//!
-//! Each asks the router in-process, as [`spawn_acceptor`](crate::iroh::spawn_acceptor)
-//! hands it a request: with the `Dialer` iroh verified as an extension, or
-//! with none, as a request off the stream comes. No endpoint, socket or
-//! clock (docs/CHECKS.md, unit 4): that the acceptor inserts the verified
-//! key, and only that, is tests/accept.rs's, across QUIC.
+//! The live and sync routes' refusal tests, asked in-process with or without a verified `Dialer`; no endpoint, socket
+//! or clock (CHECKS.md, unit 4).
 
 use std::sync::Arc;
 
@@ -40,11 +30,7 @@ fn rail_with_roster(root: &std::path::Path) -> Arc<RingRail> {
     rail
 }
 
-/// The ring routes over `rail` and `live`, as `dialer`'s stream reaches
-/// them; `None` asks as a request off the stream. (svrngs: upstream served
-/// them on a plain loopback port and registered the two live namespaces
-/// here; [`fresh`] holds them, before anything is read from disk, and the
-/// live route answers only a dialer standing in the group.)
+/// The ring routes over `rail` and `live` as `dialer`'s stream reaches them; `None` asks as a request off the stream.
 struct Routes {
     router: axum::Router,
     dialer: Option<SigningKey>,
@@ -122,14 +108,8 @@ async fn ask(routes: &Routes, claim: Option<&str>) -> (u16, String) {
         .await
 }
 
-/// The asker is the dialer iroh verified, and nothing else. A request off
-/// the stream — no acceptor, so no `Dialer` — is refused by name, even when
-/// a header names the rostered key; on the stream the rostered dialer is
-/// served, and a stranger whose header names the rostered key is refused.
-/// Upstream served the first as a local process and read the asker from the
-/// header (its `an_unstamped_local_caller_is_served_and_a_bad_stamp_is_refused`).
-/// The failing inputs: a request with no `Dialer` served, and the asker read
-/// from the header.
+/// The asker is the dialer iroh verified and nothing else: a request off the stream is refused by name, and no header
+/// names an asker.
 #[tokio::test]
 async fn the_asker_is_the_verified_dialer_and_no_header_names_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -226,9 +206,8 @@ async fn a_restart_empties_the_buffer() {
     );
 }
 
-/// The buffer half of the daemon's `a_grant_drains_only_its_own_namespace`
-/// (the grant half is svrn's, `rail_e2e::live_drain`): what arrived under
-/// one namespace is drained under it and no other.
+/// What arrives under one namespace is drained under it and no other (the buffer half of the daemon's
+/// `a_grant_drains_only_its_own_namespace`).
 #[tokio::test]
 async fn a_drain_takes_only_its_own_namespace() {
     let dir = tempfile::tempdir().unwrap();
@@ -244,9 +223,7 @@ async fn a_drain_takes_only_its_own_namespace() {
     );
 }
 
-/// The daemon's `an_envelope_for_an_unknown_namespace_is_refused`: no live
-/// registration holds it, so nobody here could drain it; refused by name
-/// and buffered nowhere.
+/// An envelope for an unknown namespace is refused by name and buffered nowhere, since nobody here could drain it.
 #[tokio::test]
 async fn an_envelope_for_an_unknown_namespace_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -263,12 +240,8 @@ async fn an_envelope_for_an_unknown_namespace_is_refused() {
     assert_eq!(live.drain(LIVE_NS), (Vec::new(), 0));
 }
 
-/// The live route asks the sync route's question (svrngs, u3-3): a dialer
-/// standing in another group this node holds, but not in the one its
-/// envelope names, is refused 403 naming the group, and nothing is
-/// buffered; a request off the stream is refused too. Upstream buffered
-/// for any member its acceptor admitted, into any registered namespace.
-/// The failing input: the standing check skipped.
+/// The live route asks the sync route's question: a dialer standing in another held group, not the one named, is
+/// refused 403; nothing buffered.
 #[tokio::test]
 async fn a_dialer_not_standing_in_the_group_named_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -297,13 +270,8 @@ async fn a_dialer_not_standing_in_the_group_named_is_refused() {
     assert_eq!(live.drain(LIVE_NS), (Vec::new(), 0));
 }
 
-/// A push landing the asker's own `Relay` wakes the round, so the group
-/// hears where a newcomer is reached now (relay-in-record): Ada says hers
-/// and pushes it to a computer holding the group, whose nudge then holds a
-/// permit; pushed again, nothing lands and nothing wakes. The failing
-/// input: a route that never wakes, as before. The route wakes before it
-/// answers (ring_routes.rs `ring_sync`), so the permit is there once the
-/// answer is: each is read with no wait, never on the clock.
+/// A push landing the asker's own `Relay` wakes the round, so the group hears where a newcomer is reached now; pushed
+/// again, nothing wakes.
 #[tokio::test]
 async fn a_push_landing_the_askers_own_relay_wakes_the_round() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -358,12 +326,8 @@ async fn a_push_landing_the_askers_own_relay_wakes_the_round() {
     );
 }
 
-/// **Whether a key stands in a group is decided in one place** (#146):
-/// the ring's routes serve exactly the keys the register's `names` names
-/// (Ada's here, never a stranger's, nobody in a group not held), each with
-/// the row `member` answers. Red on the plant the finding names, a change
-/// to who stands made in one place: `names` refusing a key with no relay
-/// named, which `standing_asker`, deciding inline, did not follow.
+/// Whether a key stands in a group is decided in one place (#146): the ring's routes serve exactly the keys the
+/// register's `names` names.
 #[test]
 fn the_routes_serve_the_keys_the_register_names() {
     let dir = tempfile::tempdir().unwrap();
@@ -393,9 +357,8 @@ fn no_states() -> Arc<svrngs_db::States> {
     ))
 }
 
-/// `call` for `app`'s database in `group`, posted to the state route as
-/// `dialer`'s stream reaches it, `None` off the stream: its status, and the
-/// member's call back where it answered one.
+/// Posts `call` for `app`'s database in `group` to the state route as `dialer`'s stream (`None` off it): its status,
+/// and the member's call if answered.
 async fn state(
     inbound: RingInbound,
     dialer: Option<&SigningKey>,
@@ -417,17 +380,8 @@ async fn state(
     (status, postcard::from_bytes(&bytes).ok())
 }
 
-/// **The state route serves an app's database to a computer standing in
-/// its group, and to no other** (svrn-docs APP_STATE §7, invariants 6 and
-/// 2): Ada's computer keeps the board's one set; asked by a dialer standing
-/// in the group, it answers that set, signed by its own key; asked by Bo,
-/// who stands in another group only, or off the stream, it refuses, and
-/// takes nothing Bo offered; a database it keeps none of is 404; and a set
-/// that names Ada's device, signed by Cy's key, is dropped, her marks
-/// unmoved, while Cy's own set, carried by a standing member, is taken. Bo's
-/// set, carried so, is dropped too, as the group's record doesn't bind his
-/// key. Plants, each watched failing: the standing check skipped (Bo
-/// served); the set's signature unchecked (the forged set counted).
+/// The state route serves an app's database only to a computer standing in its group (APP_STATE §7, invariants 6 and
+/// 2); forged or unbound sets dropped.
 #[tokio::test]
 async fn the_state_route_serves_a_standing_member_alone() {
     const SCHEMA: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);";
@@ -527,10 +481,8 @@ enum Cell {
     Blob(Vec<u8>),
 }
 
-/// **A call whose change has a key cr-sqlite couldn't unpack is answered,
-/// and the set refused for good**: a standing member's one set, signed by
-/// its own key, with an empty key, is counted here, applied nowhere, and the
-/// computer goes on answering.
+/// A call whose change has a key cr-sqlite can't unpack is answered, and the set refused for good; the computer goes on
+/// answering.
 #[tokio::test]
 async fn a_call_with_a_key_cr_sqlite_cannot_unpack_is_answered_and_its_set_refused() {
     const SCHEMA: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);";
@@ -584,16 +536,8 @@ async fn a_call_with_a_key_cr_sqlite_cannot_unpack_is_answered_and_its_set_refus
     assert_eq!(status, 200, "and the computer answers on");
 }
 
-/// **The state route serves only a database this computer holds, by a
-/// plain name**: a standing member's call naming an app by a path, absolute
-/// or climbing out of the group's directory, is not served, and a SQLite
-/// file elsewhere is left as it was. Either line holds alone: the wire's
-/// name parsed as a plain one, and the database opened only where its file
-/// is on this disk, under the group's directory.
-/// Plant: both taken away, a name taking any text and the database opened
-/// by the wire's name (the other file is turned to WAL, so its bytes
-/// change). The file is made through SQLite as svrngs-db links it, so the
-/// test needs no `sqlite3` program, which a Linux host may lack.
+/// The state route serves only a database this computer holds, by a plain name: a path-like name is not served, and
+/// files elsewhere stay untouched.
 #[tokio::test]
 async fn the_state_route_serves_only_a_database_this_computer_holds() {
     let dir = tempfile::tempdir().unwrap();
@@ -633,13 +577,8 @@ async fn state_said(inbound: RingInbound, dialer: &SigningKey, body: Vec<u8>) ->
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// **The state route reads no call before its asker stands, and tells a
-/// member no words of this computer's own**: a dialer standing nowhere in
-/// the group is refused before its call is read, so a call that isn't one is
-/// refused as any stranger is; a member whose call meets a fault here is
-/// answered with the refusal's short name alone. Plants: the call decoded
-/// before standing (a stranger's call that isn't one is 400); the
-/// refusal's words answered (this computer's own words, to a member).
+/// The state route reads no call before its asker stands, and answers a member's fault with the refusal's short name
+/// alone, never its own words.
 #[tokio::test]
 async fn the_state_route_reads_no_call_before_standing_and_says_no_words_of_its_own() {
     const SCHEMA: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);";
@@ -673,11 +612,7 @@ async fn the_state_route_reads_no_call_before_standing_and_says_no_words_of_its_
     );
 }
 
-/// **The state route opens only the database a call names**: Ada's computer
-/// keeps two app databases in the group, each closed, and a standing
-/// member's call for one opens that one alone, so a call does only the
-/// work it asks for. Plant, watched failing: the database found among every
-/// one the group keeps here, as before (both opened).
+/// The state route opens only the database a call names, so a call does only the work it asks for.
 #[tokio::test]
 async fn the_state_route_opens_only_the_database_a_call_names() {
     const SCHEMA: &str = "CREATE TABLE cards (id TEXT PRIMARY KEY NOT NULL, title TEXT);";

@@ -1,19 +1,7 @@
 #![allow(clippy::disallowed_methods, reason = "a test dials what it runs")]
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A TCP port is lent (give-tcp; svrn-docs rings/current/GIVE.md §6): Sam
-//! runs `svrngs share <port> --tcp --kind echo`, and a program on Alex's
-//! computer connects to a listener there and hears the lent port answer,
-//! each connection one stream on the one connection Alex's computer keeps
-//! to Sam's for the lend, between two nodes on 127.0.0.1, no relay. Two
-//! connections at once are two streams: one stalled holds back neither the
-//! other nor the record's sync. A half-close crosses, so a program that
-//! answers at the end of what it is sent answers. What is refused, and why:
-//! a key standing in no group Sam's computer holds is closed at the
-//! connection, as on every protocol a member speaks, since a raw port
-//! carries no pass; and a person past the lend's limit is told so, the
-//! limit counting people, so one person's two connections are one; and a
-//! person removed with a connection open is cut by Sam's computer within
-//! seconds, since the member's own computer may not cut itself (give-cut).
+//! A TCP port is lent (GIVE.md §6): one stream per connection; a stranger key, a person past the limit, or a removed
+//! member is refused or cut (give-cut).
 
 #[path = "common/made.rs"]
 mod made;
@@ -263,11 +251,8 @@ async fn one_stalled_connection_holds_back_neither_the_other_nor_the_record() {
     let (carried, local) = open(alex, &sam, &lend).await;
     let _carried = carried.expect("Alex's computer opens Sam's echo");
 
-    // One program writes without end and reads none of what comes back, so
-    // its connection stalls end to end, whatever the buffers on the way
-    // hold: it ends only if a write fails. A flood of 32 MiB was no more
-    // than one socket's receive buffer where tcp_rmem's most is 32 MiB (the
-    // Fedora box, 2026-12-04, lane-3f82e847: "the flood stalls" failed).
+    // A program writing forever and reading nothing stalls its connection end to end; 32 MiB did not, where tcp_rmem's
+    // max is 32 MiB (2026-12-04).
     let mut stalled = TcpStream::connect(local).await.unwrap();
     let flood = tokio::spawn(async move {
         let chunk = vec![7u8; 64 * 1024];
@@ -380,14 +365,8 @@ fn remove(sam: &Computer, who: &Computer) {
     rail.commit(&group, &cut).unwrap().unwrap();
 }
 
-/// **A member no longer standing is cut** (give-cut). Alex and Dee each
-/// have a connection open on Sam's echo. Sam removes Alex, and within a few
-/// seconds Sam's computer closes Alex's: Alex's program reads its end.
-/// Dee, still standing, keeps theirs through the same window. Alex's side
-/// is the door's own member half, not Play, so it is Sam's computer that
-/// cuts: a removal says nothing new reaches the person, and an open
-/// connection would otherwise run until it closes. Planted: the lender's
-/// sweep that asks standing again, skipped.
+/// A removed member's open connection is cut by the lender's computer within seconds (give-cut); a standing one carries
+/// on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_no_longer_standing_is_cut() {
     let (sam, them, _) = house(&[(2, "Alex"), (3, "Dee")]).await;
@@ -427,12 +406,8 @@ async fn a_member_no_longer_standing_is_cut() {
     );
 }
 
-/// **A port taken from a group is cut, and no other** (LENDING_SCOPE
-/// §"Enforcement and disclosure" 2). Alex has a connection open on Sam's
-/// echo and one on Sam's other, both lent to the house. Sam lends echo to
-/// no group (`[]`, paused): Sam's computer closes Alex's echo, how soon
-/// a `TIMING` reading against two seconds, read to its end, while Alex's other carries on. Planted:
-/// the sweep asking the lend as it was opened, not as it is declared now.
+/// A lend taken from a group cuts its open connections, and no other lend's (LENDING_SCOPE, Enforcement 2). Planted:
+/// the sweep reading it as opened.
 #[tokio::test(flavor = "multi_thread")]
 #[expect(
     clippy::disallowed_methods,
@@ -471,13 +446,8 @@ async fn a_port_its_group_is_taken_from_is_cut_and_no_other() {
     assert_eq!(still.as_deref(), Some(&b"two"[..]), "other carries on");
 }
 
-/// **A raw TCP lend's port answered by another socket than its lender
-/// approved is held** (SHARE_BINDING §5.2, §5.7): Sam's echo runs here; its
-/// lend approved for another socket, Alex's connection is told so in Sam's
-/// words and closed, its bytes carried nowhere; approved again as it
-/// answers, it crosses. Read by this computer's own reader (svrngs-node
-/// uid.rs), so it passes only with it right. Planted, watched failing: the
-/// held connection carried anyway (the echo answered).
+/// A raw TCP lend answered by another socket than approved is held, told in Sam's words (SHARE_BINDING §5.2, §5.7).
+/// Planted: the held connection carried.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_port_answered_by_another_socket_than_its_lender_approved_is_held() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
@@ -538,14 +508,8 @@ async fn refused(local: SocketAddr, told: &mut mpsc::UnboundedReceiver<String>) 
     said
 }
 
-/// **Held whole, a member's new connection waits, told why** (LENDER_HOLD
-/// §3.3-3.4, door/udp.rs `admitted`): echo, lent with no limit, is Sam's
-/// alone while Sam uses it; Alex's new connection is closed, nothing
-/// carried, and Alex is told what the raw door says, a member told nothing
-/// of a link, at any age of the hold. Planted, watched failing: a lock
-/// counted as no hold (carried), the raw door's refusal said as
-/// `LENDS_NOTHING` (the words), and the hold, begun past `WINDOW`, closing
-/// Alex's connection at the door (`NotAdmitted`).
+/// Held whole, a member's new connection is closed, told the raw door's words at any age of the hold (LENDER_HOLD
+/// §3.3-3.4).
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_a_members_new_connection_waits_told_why() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
@@ -559,13 +523,8 @@ async fn held_whole_a_members_new_connection_waits_told_why() {
     );
 }
 
-/// **Held whole, a connection already open is cut once its grace has
-/// passed** (LENDER_HOLD §3.4, door/tcp.rs `held_past`): a hold just begun
-/// leaves Alex's connection carrying through two sweeps; the hold written
-/// as begun 31 s ago, past `WINDOW`, Sam's computer closes it, read to its
-/// end, and a new connection is refused in the hold's words, the lend
-/// still open. Planted, watched failing: the grace not counted (the young
-/// hold cuts), and the sweep not asking the hold (never cut).
+/// Held whole, an open connection is cut once its grace has passed (LENDER_HOLD §3.4, `held_past`). Planted: the grace
+/// not counted.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_an_open_connection_is_cut_past_its_grace() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
@@ -602,10 +561,8 @@ async fn held_whole_an_open_connection_is_cut_past_its_grace() {
     );
 }
 
-/// **Held whole, the lender's own computer is let in** (LENDER_HOLD §3.2):
-/// Sam's other computer, which stands as Sam, is answered while Alex waits.
-/// Planted, watched failing: `lenders_own` asked as no one (Sam's other
-/// computer waits).
+/// Held whole, the lender's own other computer is let in while Alex waits (LENDER_HOLD §3.2). Planted, watched failing:
+/// `lenders_own` asked as no one.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_whole_the_lenders_own_computer_is_let_in() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
@@ -622,11 +579,8 @@ async fn held_whole_the_lenders_own_computer_is_let_in() {
     assert_eq!(heard.as_deref(), Some(&b"mine"[..]), "Sam's own is let in");
 }
 
-/// **Held with a limit of 2, Sam keeps one place** (LENDER_HOLD §3.3):
-/// Alex's connection, open before, carries on past the hold's grace; Dee,
-/// past the one place left, is told Sam is using one. Planted, watched
-/// failing: the grace cutting one place too (Alex cut), one place counted
-/// as no hold (Dee carried), and the words not naming who keeps the place.
+/// Held with a limit of 2, Sam keeps one place (LENDER_HOLD §3.3): Alex's open connection carries on; Dee, past it, is
+/// told Sam is using one.
 #[tokio::test(flavor = "multi_thread")]
 async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
     let (sam, them, _) = house(&[(2, "Alex"), (3, "Dee")]).await;
@@ -653,11 +607,7 @@ async fn held_with_a_limit_of_two_the_lender_keeps_one_place() {
     );
 }
 
-/// **Once the hold ends, a new connection is let in** (LENDER_HOLD §2.3):
-/// Sam done (`keep_mine(None)`), and an end that has passed, each lets
-/// Alex's next connection in, as nothing has to be undone. Planted, watched
-/// failing: done leaving the hold kept, and an end passed still read as
-/// held.
+/// Once the hold ends, by done or a passed end, a new connection is let in, nothing to undo (LENDER_HOLD §2.3).
 #[tokio::test(flavor = "multi_thread")]
 async fn once_the_hold_ends_a_new_connection_is_let_in() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;
@@ -678,9 +628,8 @@ async fn once_the_hold_ends_a_new_connection_is_let_in() {
 
     hold(&sam, &lend, Some(Back::Done), 0);
     let _ = refused(local, &mut told).await;
-    // Kept from two seconds ago, when its end, a second ago, was still to
-    // come: both from one reading of the clock, so a second's turn between
-    // two readings can't put the end at or before the start (Passed).
+    // Start and end come from one clock reading, so a second's turn between two readings cannot put the end at or
+    // before the start (Passed).
     let then = unix_now().expect("a clock") - 2;
     let dir = sam.dir.path();
     assert!(svrngs_node::lend::keep_mine(dir, &lend.name, None, 0).unwrap());
@@ -695,10 +644,7 @@ async fn once_the_hold_ends_a_new_connection_is_let_in() {
     );
 }
 
-/// **A hold that can't be read keeps others out** (LENDER_HOLD §3.1, ARCH 6):
-/// Sam's hold file holds a field it doesn't know, and Alex's new connection
-/// is refused in words saying so, never read as shared. Planted, watched
-/// failing: a hold that can't be read counted as none (carried).
+/// An unreadable hold keeps others out, refused in words saying so, never read as shared (LENDER_HOLD §3.1, ARCH 6).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hold_that_cant_be_read_keeps_others_out() {
     let (sam, them, _) = house(&[(2, "Alex")]).await;

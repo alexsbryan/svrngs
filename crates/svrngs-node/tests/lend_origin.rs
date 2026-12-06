@@ -1,13 +1,5 @@
-//! Every lend at an origin of its own on a computer's loopback (DESIGN §3,
-//! "Lent apps", call 1; the u5-2 row): `http://<label>.localhost:<api
-//! port>/`, served on the record API's listener. Alex founds a group and
-//! lets Sam in; both lend, each with a secret. Their computers meet on one
-//! wire (common/on_wire.rs), each lend's service answered in this process
-//! (docs/CHECKS.md, harness 2), the routes asked with a raw request's text:
-//! no socket. Kept over QUIC and loopback sockets, each its seam's own: a
-//! WebSocket carried through both doors, and a dial's cap on a slow path
-//! and an asleep one. The browser halves of the same claims run in
-//! `tests/conformance.rs`.
+//! Every lend at an origin of its own on a computer's loopback (DESIGN §3 call 1; u5-2): `http://<label>.localhost:<api
+//! port>/`; on one wire, no socket.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -80,9 +72,8 @@ fn last(heads: &std::sync::Mutex<Vec<String>>) -> String {
         .expect("the service was asked")
 }
 
-/// One raw request to `on`'s API naming `host`, asked as you where it says
-/// [`svrngs_node::node::AS_YOU`]; the reply's head, and the socket for what
-/// follows when it answered 101.
+/// One raw request to `on`'s API naming `host`, asked as you at [`svrngs_node::node::AS_YOU`]: the reply's head, and
+/// the socket after a 101.
 async fn ask(on: &Browser<'_>, host: &str, rest: &str) -> (String, tokio::net::TcpStream) {
     let mut sock = tokio::net::TcpStream::connect(on.api()).await.unwrap();
     let asked = format!("{rest}Host: {host}\r\n\r\n");
@@ -131,17 +122,8 @@ async fn body(mut sock: tokio::net::TcpStream) -> String {
     String::from_utf8_lossy(&rest).into_owned()
 }
 
-/// **Each lend at an origin of its own** (the u5-2 row). Alex's
-/// `/v1/lends` answers each lend's origin, `http://<label>.localhost:<api
-/// port>/`. At Sam's, Alex reaches Sam's service through the dial to Sam's
-/// door, as Alex — Sam's door names Alex's key — with Sam's secret
-/// injected; at Alex's own, Alex's service through Alex's door's rules,
-/// Alex's secret injected and Alex counted. A WebSocket opened at Sam's
-/// origin is carried through both doors and echoes. No byte Alex receives
-/// holds either secret. A label naming a key that stands nowhere reaches
-/// nothing. Planted: this computer's own lend sent through a dial to
-/// itself (the label's lender not compared with this computer's key),
-/// which no member dials, so it does not answer.
+/// **Each lend at an origin of its own** (u5-2): secrets injected, never seen by Alex. Planted: own lend sent through a
+/// dial to itself, unanswered.
 #[tokio::test]
 async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -282,13 +264,8 @@ async fn each_lend_opens_at_an_origin_of_its_own_on_this_computer() {
     alex.endpoint().close().await;
 }
 
-/// **The record answers no lend's origin, and no page** (the u5-2 row): a
-/// request at a lend's host for a record route reaches the lend, never the
-/// record; a request carrying a browser's `Origin` or `Sec-Fetch-Site` —
-/// a lent page's POST to the record API — is refused 403 `from_a_page`,
-/// and the same request from an app's own client is answered. Planted: the
-/// record's routes before the host is asked (`to_a_lend` not layered),
-/// which answers the lend's host with the groups; and no check for a page.
+/// **The record answers no lend's origin, and no page** (u5-2): 403 `from_a_page`. Planted: record routes before the
+/// host (`to_a_lend` unlayered).
 #[tokio::test]
 async fn the_record_answers_no_lend_s_origin_and_refuses_a_page() {
     let dir = tempfile::tempdir().unwrap();
@@ -409,9 +386,8 @@ fn declare(dir: &std::path::Path, name: &str, port: u16, kind: &str, reads: &[&s
     declared::write_declared_in(&secrets, "authorization", ALEXS).unwrap();
 }
 
-/// `GET /x` at `host` with `extra` header lines, asked of the routes in
-/// this process: the status, the refusal's kind, and the app the service
-/// behind it was told — `None` when the service was not asked.
+/// `GET /x` at `host` with `extra` headers, in this process: the status, the refusal's kind, and the app the service
+/// was told, `None` if not asked.
 async fn judged_on(
     on: &on_wire::Browser<'_>,
     host: &str,
@@ -439,33 +415,8 @@ async fn judged_on(
     (status, refused, told)
 }
 
-/// **A computer's origin names the app asking, and keeps a page to its
-/// reads** (sup-1; DESIGN §3, "Lent apps", call 6, and its table). Alex
-/// lends a page, `night`, reading kind `media`, a `telly` of it and a
-/// `diary`; Sam a `films` and a `notes`. At Alex's computer, each row of
-/// the table: a program (no `Sec-Fetch-*`) showing the token, and each
-/// page's request with the session svrngs opened there: a typed address, a link
-/// followed from another page (a navigation with no `Origin`) and a request
-/// from the lend's own origin are the lend's own page, its service told its
-/// own label; a `fetch` from `night`'s page, by its `Origin`, is `night`'s,
-/// at Alex's own `telly` and at Sam's `films` alike, Sam's door told it
-/// from the pass Alex's computer signs, and so are a form `night`'s page
-/// posted, by its `Origin`, and its frame, by its `Referer`
-/// (capability-navigation); Sam's page at its origin is Sam's `films` at
-/// Sam's door. Refused `closed`, its service never asked: `night`'s page at
-/// `diary` and at Sam's `notes`, which it does not read, by a fetch, a form
-/// or a frame; a request from another page with no `Origin` (an `<img>`);
-/// a frame whose `Referer` is withheld; an `Origin` at another port; a
-/// site's.
-/// Node's `fetch` says `Sec-Fetch-Mode: cors` and no `Sec-Fetch-Site`,
-/// which a browser never leaves out (start-address (b); start-measure,
-/// `demo/runs/start/2026-10-13/README.md` §3 (a) 4): a program's, the
-/// lend's own with the token; without it, refused (give-session).
-/// Planted, each watched failing: the origin taking the `Host` for a
-/// cross-origin `fetch`; a page reaching a lend it does not read; Alex's
-/// computer presenting no pass of its own to Sam's door; a program with a
-/// mode and no site refused (`app_of` as at a39c8d4); every navigation the
-/// lend's own page again (`app_of` as at 9fc1d6c4).
+/// **A computer's origin names the app asking, and keeps a page to its reads** (sup-1; DESIGN §3 call 6 and its table).
+/// Five plants watched failing.
 #[tokio::test]
 async fn a_computer_s_origin_names_the_app_and_keeps_a_page_to_its_reads() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -641,9 +592,8 @@ async fn a_computer_s_origin_names_the_app_and_keeps_a_page_to_its_reads() {
     alex.net().close().await;
 }
 
-/// A path on loopback to `to` that holds every datagram `delay` each way,
-/// so a computer reached through it answers its dial as late as the
-/// slowest dial measured (`demo/runs/asleep/2026-10-14/README.md`, 1).
+/// A loopback path to `to` holding every datagram `delay` each way, so it answers as late as the slowest measured dial
+/// (demo/runs/asleep/2026-10-14).
 async fn slow_path(to: SocketAddr, delay: Duration) -> SocketAddr {
     use std::sync::{Arc, Mutex};
     use tokio::net::UdpSocket;
@@ -679,19 +629,8 @@ async fn slow_path(to: SocketAddr, delay: Duration) -> SocketAddr {
     at
 }
 
-/// **A lend's computer asleep is said away within the cap; one that answers
-/// as late as the slowest dial measured is not** (events-asleep (b)). Alex
-/// lets Sam and Cy in. Sam's computer is reached only through a path that
-/// holds each datagram 750 ms each way, so its dial is answered no sooner
-/// than 1.5 s, past the slowest working dial `demo/runs/asleep/2026-10-14/`
-/// measured, 1,013 ms: Sam's pad, at its origin on Alex's computer, answers
-/// 200. Cy's computer is asleep, a socket nobody reads (`common::never_answers`):
-/// Cy's lend at its origin is answered 502 `away`, never waited out; how
-/// soon is a `TIMING` reading, [`svrngs_node::dial::DIAL_WITHIN`] and a
-/// second its line (common/timing.rs). Planted, each watched
-/// failing: the dial uncapped, as before this row (`guest.rs`'s bridge
-/// awaiting `connect` to its own end), which Cy's lend waits out; and the
-/// cap below the slow path's dial, 1 s, which says Sam's lend away.
+/// **A lend's computer asleep is said away within the cap; one as slow as the slowest dial measured is not**
+/// (events-asleep (b); `DIAL_WITHIN`).
 #[tokio::test]
 async fn a_lend_s_computer_asleep_is_said_away_within_the_cap() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -785,16 +724,8 @@ async fn a_lend_s_computer_asleep_is_said_away_within_the_cap() {
     alex.endpoint().close().await;
 }
 
-/// **A stopped lend said by its lender, as a page to a tab** (v1ui-polish
-/// (a); `demo/runs/v1ui/2026-10-15/README.md` finding 2). Alex's telly and
-/// Sam's pad each lent on a port nothing listens on: at each origin on
-/// Alex's computer, a tab (`Accept: text/html`) is shown a page naming the
-/// lender and the lend, never a brace or the port; a program is given the
-/// JSON, `away`. Sam's computer holds its own admission, so it names its
-/// lender sam (a lend reaches only a group its lender stands in), never a
-/// host.
-/// Planted: HEAD before it, which answered both in braces. Each lender
-/// found, or none, is traced (#173; red at 9543e52, untraced).
+/// **A stopped lend said by its lender, as a page to a tab and JSON to a program** (v1ui-polish (a)); never a brace or
+/// the port. Lender traced (#173).
 #[tokio::test]
 async fn a_stopped_lend_is_said_by_its_lender_as_a_page_to_a_tab_and_json_to_a_program() {
     let (said, _heard) = common::heard("door=debug");
@@ -842,16 +773,8 @@ async fn a_stopped_lend_is_said_by_its_lender_as_a_page_to_a_tab_and_json_to_a_p
     );
 }
 
-/// **A lend's computer that did not answer is shown to a tab as its
-/// person's window, dark** (V1.1.3; the operator's "a graceful and cute
-/// goodnight state", 2026-10-20). Alex lets Cy in, and Cy's computer is a
-/// computer answering no dial (on_wire.rs `asleep`, the clock paused), as
-/// a closed lid leaves it. At Cy's pad's origin on Alex's computer a tab (`Accept: text/html`)
-/// is shown home/away.html: Cy's window is dark, Cy's computer did not
-/// answer, and goodnight from Cy — never that it sleeps, nor since when.
-/// A program is given svrngs's JSON as before, `away`, in the same words.
-/// Who did not answer is traced. Planted: HEAD before it, which drew the
-/// words alone, "The computer that lends this did not answer".
+/// **A lend's computer that did not answer is shown to a tab as its person's window, dark** (V1.1.3; operator
+/// 2026-10-20): never that it sleeps.
 #[tokio::test(start_paused = true)]
 async fn a_lend_s_computer_that_did_not_answer_is_shown_to_a_tab_as_its_window_dark() {
     let (said, _heard) = common::heard("origin=debug,door=debug");
@@ -926,9 +849,8 @@ async fn a_lend_s_computer_that_did_not_answer_is_shown_to_a_tab_as_its_window_d
     alex.net().close().await;
 }
 
-/// A service's answer on one connection: `303` to `/`, naming in
-/// `x-svrngs-append` the acts the request's `x-test-append` holds: a lent
-/// app that writes as the person asking (`apps/events/server.mjs`).
+/// A service's answer on one connection: `303` to `/`, naming in `x-svrngs-append` the acts from `x-test-append` (as
+/// `apps/events/server.mjs`).
 async fn appending(mut sock: impl origins::Conn) {
     let Some(head) = origins::read_head(&mut sock).await else {
         return;
@@ -958,23 +880,8 @@ fn written(node: &Node) -> Vec<(String, String, String)> {
     .collect()
 }
 
-/// **A lent app writes as the person asking only by their own device**
-/// (capability-signed (a), F1; demo/runs/authorship/2026-10-24/DESIGN.md
-/// §6). Sam lends `events`, of kind `events`, an app on a port that names
-/// in its answer, `x-svrngs-append`, the act it writes as whoever asks;
-/// Alex lends one too. Alex, at Sam's lend's origin on Alex's computer,
-/// says he is coming: Alex's computer signs it with its own key, as Alex,
-/// under the lend's kind (`events/coming`), and carries it to Sam's
-/// computer before the answer reaches the page, so Sam's copy holds it
-/// when Sam's app reads next. Kept: Alex at his own lend writes as Alex,
-/// and no carry is needed. Refused, the answer withheld and the refusal in
-/// words, nothing written: a correction of an act outside the lend's kind
-/// (Alex's own `money/paid`), so an app voids nothing of another's part;
-/// an act in a group Alex's computer does not hold; an act in trip, which
-/// both hold and the lend is not lent to (LENDING_SCOPE §"Enforcement and
-/// disclosure" 5). No answer carries the header on to the page. Red at
-/// HEAD: the door passes the header through to the page and nobody writes
-/// the act; then, for trip, an act judged by both standing alone.
+/// **A lent app writes as the person asking only by their own device** (capability-signed (a), F1; authorship DESIGN
+/// §6; LENDING_SCOPE 5).
 #[tokio::test]
 async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
     let (said, _heard) = common::heard("origin=debug");
@@ -1101,15 +1008,8 @@ async fn a_lent_app_writes_as_the_person_asking_only_by_their_own_device() {
     alex.net().close().await;
 }
 
-/// **A lent app's answer is written whole or not at all at its budget**
-/// (svrn-docs `rings/current/EXTENSION_POINT.md` §7, G1, "Left: at the
-/// limit a lent app's earlier acts in that answer stay written"). Alex has
-/// written 199 of Sam's `events` entries this hour, one short of the
-/// budget, and Sam's app answers his press with two acts: neither is
-/// written, and he is told the limit's words with a `Retry-After`. One act
-/// then fits, and is written. Planted, watched failing: each act counted
-/// alone (`left` always 1), and the first of the two is written before the
-/// second is refused.
+/// **A lent app's answer is written whole or not at all at its budget** (EXTENSION_POINT §7, G1). Planted: each act
+/// counted alone (`left` always 1).
 #[tokio::test]
 async fn a_lent_app_s_answer_is_written_whole_or_not_at_all_at_its_budget() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1158,14 +1058,8 @@ async fn a_lent_app_s_answer_is_written_whole_or_not_at_all_at_its_budget() {
     alex.net().close().await;
 }
 
-/// **A lent app writes no part that is a folder in its group** (svrn-docs
-/// `rings/current/CAPABILITY_CONNECTIONS_PLAN.md` §3, §6 8). `Money` is a
-/// folder in the house (`apps/Money/`, the shelf's); Sam lends a server of
-/// his as `--kind Money` and his events server as `events`, beside the
-/// shelf's `apps/Events/`. A write in `Money/` and a void of Alex's own
-/// `Money/paid`, both named by Sam's `Money` server in its answer, are
-/// refused: nothing written, the answer withheld. The events server, a
-/// part apart from the folder `Events` by its case, writes as before.
+/// **A lent app writes no part that is a folder in its group** (CAPABILITY_CONNECTIONS_PLAN §3, §6 8); `Events` differs
+/// from `events` by case.
 #[tokio::test]
 async fn a_lent_app_named_for_a_folder_writes_nothing_in_its_part() {
     use svrngs_core::tests_support::Fixture;
@@ -1268,26 +1162,8 @@ async fn play(node: &Node, turn: &str, name: &str) -> String {
     body
 }
 
-/// **Play lets a program of this account in at a lend's address, with no
-/// key** (DESIGN §3, "Play"; svrn-docs share-binding-release-test's
-/// pre-review of 1.13.2, finding 5: programs were told to paste the
-/// token). Sam lends a llama-server at an address, and a program on Alex's
-/// computer asks it as an OpenAI client does, `Authorization: Bearer` and
-/// any text. Play off, it is refused as before, the service never asked.
-/// svrngs's own token as that key, in each way a program may send one, is
-/// refused, Play off or on, saying to use Play ("Never send the key",
-/// V1.13.3; 96ea3da7 took it as the token, Play off, and on to the lend;
-/// planted, the token read as `Authorization: Bearer <token>` alone, each
-/// other way was given the generic page, and with Play on reached Sam's). Play on: answered, Node's `fetch`, which sends `Sec-Fetch-Mode` alone,
-/// too, and the key it sent never reaches Sam's computer; a page's
-/// request, by `Origin` or by `Sec-Fetch-Site`, is refused as before; a program of another account (the socket's owner read as
-/// another uid, or, as a Mac reads it, as none of this account's), or one
-/// whose account can't be read, is refused, saying why; the lender's terms
-/// still keep `/slots` back. Stopped, it is refused again. Planted, each
-/// watched failing: Play's check of the address skipped (answered with
-/// Play off); its page check skipped (the page answered); its owner check
-/// skipped (another account answered); the key left on (Sam's service
-/// sees it).
+/// **Play lets a program of this account in at a lend's address, with no key** (DESIGN §3 "Play"); the svrngs token as
+/// a key is always refused.
 #[tokio::test]
 async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
     use svrngs_node::uid::Owner;
@@ -1319,9 +1195,8 @@ async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
     let off = asked("/v1/models", "").await;
     assert!(off.starts_with("HTTP/1.1 401"), "Play off: {off}");
     assert_eq!(reached(), 0, "Play off: the service was asked");
-    // svrngs's own token, sent as a key in each way a program may send one
-    // (common::keyed), is refused, Play on or off, saying to use Play, and
-    // reaches nothing.
+    // svrngs's own token, sent as a key in each way a program may (common::keyed), is refused, Play on or off, saying
+    // to use Play, and reaches nothing.
     let token = alex.token().trim().to_string();
     let own = |at: &'static str| {
         let (host, token) = (host.clone(), token.clone());
@@ -1410,11 +1285,8 @@ async fn play_lets_a_program_of_this_account_in_at_a_lend_s_address() {
     assert_eq!(reached(), 2, "Play stopped: the service was asked");
 }
 
-/// **A held lend's refusal keeps its `Retry-After` across computers**
-/// (svrn-docs rings/current/LENDER_HOLD.md §3.6; a Mac↔Fedora run,
-/// 2026-11-30): Sam holds `model` for ten minutes, and a program Play lets
-/// in on Alex's computer is told he is using it, 503 `using`, with the
-/// seconds until it is back in `Retry-After`, as Sam's door said it.
+/// **A held lend's refusal keeps its `Retry-After` across computers** (LENDER_HOLD §3.6; Mac-Fedora run 2026-11-30):
+/// 503 `using`, as Sam's door said.
 #[tokio::test]
 async fn a_held_lends_refusal_keeps_its_retry_after_across_computers() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1468,33 +1340,8 @@ async fn said(feed: &mut axum::body::Body) -> (String, serde_json::Value) {
     (line, read)
 }
 
-/// **Each computer's feed says an ask through the door, who and which lend
-/// and how it ended, and never what was asked; a refusal with its kind;
-/// and only to its person's own program** (`GET /v1/activity`). Sam lends
-/// telly and Alex asks it at its origin, a path, a query and a header
-/// marked. Sam's feed says Alex's ask of telly begun, then ended:
-/// answered 200, nothing in and the answer's two bytes out. Alex's says
-/// the same ask as its own, of Sam, by the lend's label, the two bytes in.
-/// No line of either holds the path, the query or the header. Sam uses
-/// radio whole, and Alex's ask of it is refused before Sam's door carries
-/// it: one line on Sam's feed, ended, refused `using`, of radio by its
-/// name; on Alex's, its own ask begun and ended refused `using` too, the
-/// kind Sam's door marked its answer with. Sam's pad's port answers
-/// nothing: the ask Sam's door began ends refused `away`, said once, and
-/// so Alex's feed says its ask of it. Cy's computer
-/// asleep, Alex's ask of its pad is said unreached, `asleep`. The feed is
-/// refused to a program asking with no code, 401, and to a page, 403
-/// `from_a_page`. Sam's service was asked once: the refused ask never
-/// reached it. Planted, each watched failing: the refusal's kind left off
-/// svrngs's answer (no line for the refused ask); a refusal that ended an
-/// ask said again on the way out (`Carriage::refused` leaving its mark:
-/// pad's `away` a second time where radio's next refusal is due); the
-/// whole path as the refused lend's name (the line's `lend` is the path);
-/// why Cy was not reached folded to `failed`; the route left out of the
-/// token's routes (no feed, 404); the route served beside the sign-in's,
-/// outside the token's (no code: 200); a page let through to this route
-/// (a page: 200); the mark on Sam's door's answer not read at Alex's
-/// (Alex's ask of radio answered, not refused `using`).
+/// **Each computer's feed (`GET /v1/activity`) says who asked which lend and how it ended, never what was asked; only
+/// to its person's program.**
 #[tokio::test(start_paused = true)]
 async fn each_computer_s_feed_says_an_ask_through_the_door_and_never_what_was_asked() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1688,22 +1535,8 @@ fn kept(dir: &std::path::Path) -> Vec<(String, String, serde_json::Value)> {
         .collect()
 }
 
-/// **A friend's lend refused after it opened is kept once on the
-/// borrower's computer, found by its name, and the lender's door's verdict
-/// as it changes on the lender's** (events.rs): Alex lists the group's
-/// lends, as the home page does, and opens Sam's pad twice; Sam's approval
-/// held, Alex is refused twice. Alex's computer keeps one opening
-/// and one refusal, its kind, naming Sam and the pad in its
-/// events.jsonl; Sam's keeps pad open, then
-/// held, another's, each once, after what its door judged as Alex listed
-/// it, and two writes (kept as each is made, so beside the door's verdicts,
-/// kept by their own thread, in either order): the door's, recording what
-/// the approval follows once a request carried it (door/bound.rs
-/// `followed`), and the test's hold.
-/// Planted, each watched failing: the borrower's `got` left out of
-/// `origin::carried` (Alex keeps nothing); the door's verdict left out of
-/// `send_to` (Sam keeps the write alone); the lend's name left out of the
-/// borrowed event, its label alone kept (Alex's lines name no lend).
+/// **A friend's lend refused after it opened is kept once on each computer** (events.rs), by name, with the lender's
+/// verdict. Three plants.
 #[tokio::test]
 async fn a_friend_s_lend_refused_after_it_opened_is_kept_once_on_each_computer() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

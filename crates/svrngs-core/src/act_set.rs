@@ -14,9 +14,8 @@ use crate::SignedOp;
 pub struct ActSet(BTreeMap<ContentHash, Op<SignedOp>>);
 
 impl ActSet {
-    /// The set of `ops`, however ordered or repeated. Collecting keeps the
-    /// last of identical lines where `insert` keeps the first: the same
-    /// choice, since identical keys are identical serialised lines.
+    /// The set of `ops`, however ordered or repeated. Collecting keeps the last identical line, `insert` the first: the
+    /// same, as equal keys are equal lines.
     pub fn of<'a>(ops: impl IntoIterator<Item = &'a Op<SignedOp>>) -> Self {
         let keyed = ops.into_iter().map(|op| (line_key(op), op.clone()));
         Self(keyed.collect())

@@ -1,9 +1,5 @@
-//! The page's X25519MLKEM768 against rustls's own, aws-lc's, which a
-//! computer offers: one TLS 1.3 handshake in memory, no socket and no clock.
-//! An end named "only the hybrid" offers no other group, so a handshake that
-//! completes with it used the hybrid; the group each end settled on is
-//! asserted too. The plant is the last handshake test: ring alone, which has
-//! no hybrid, is refused by an end that takes only the hybrid.
+//! The page's X25519MLKEM768 against aws-lc's in one in-memory TLS 1.3 handshake. Plant: ring alone, with no hybrid,
+//! refused by a hybrid-only end.
 
 use std::sync::Arc;
 
@@ -24,9 +20,7 @@ fn aws_lc_only_hybrid() -> CryptoProvider {
     only(aws_lc_rs::kx_group::X25519MLKEM768, aws_lc_rs::default_provider())
 }
 
-/// A handshake between `dialer` and `answerer`, each end's bytes handed to
-/// the other until both are done: the group each settled on, or the first
-/// refusal either made.
+/// A handshake between `dialer` and `answerer`: the group each settled on, or the first refusal either made.
 fn handshake(dialer: CryptoProvider, answerer: CryptoProvider) -> Result<[Option<NamedGroup>; 2], Error> {
     let cert = rcgen::generate_simple_self_signed(vec!["peer.test".to_string()]).unwrap();
     let der: CertificateDer<'static> = cert.cert.der().clone();
@@ -108,9 +102,8 @@ fn a_ring_dialer_is_refused_by_an_end_that_takes_only_the_hybrid() {
     );
 }
 
-/// Each refusal the group makes of a peer's share: too short for its ML-KEM
-/// half, an encapsulation key FIPS 203 refuses (every coefficient past the
-/// modulus), and a short answer to a share it sent.
+/// Each refusal of a peer's share: too short for ML-KEM, an encapsulation key FIPS 203 refuses (coefficients past the
+/// modulus), a short answer.
 #[test]
 fn a_malformed_share_is_refused() {
     let invalid = Error::PeerMisbehaved(PeerMisbehaved::InvalidKeyShare);

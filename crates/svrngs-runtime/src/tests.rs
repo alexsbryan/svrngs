@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rail/src/tests.rs@e1a43bcd2
-//! The journal on disk, and the two-node drill.
-//!
-//! The half of the rail's suite that needs a filesystem. Its sibling —
-//! convergence correctness over an op SET, which needs no disk — is
-//! `commonwealth-rail-core`'s `tests.rs`, and the two were one file until the
-//! crates split (2026-09-04).
-//!
-//! The fixtures come from `svrngs_core::tests_support` rather than
-//! being restated here: the sync tests and these must be talking about the
-//! same signed op or neither proves anything (ARCH §10.6).
+//! The journal on disk and the two-node drill; fixtures from `svrngs_core::tests_support`, so these and the sync tests
+//! share one signed op (ARCH §10.6).
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 use crate::*;
@@ -59,9 +51,8 @@ fn the_write_teller_reports_changes_not_successful_no_ops() {
     assert_eq!(writes.load(Ordering::SeqCst), 2);
 }
 
-/// A journal holding one whole line, "whole", with `tail` written after it
-/// as a peer's malformed line or a torn write leaves it; its directory
-/// with it, kept for as long as the journal is read.
+/// A journal with one whole line, `whole`, then `tail` as a peer's malformed line or a torn write leaves it; its
+/// directory kept alongside.
 fn whole_then(tail: &str) -> (tempfile::TempDir, RingJournal) {
     let dir = tempfile::tempdir().unwrap();
     let journal = open(dir.path());
@@ -74,9 +65,8 @@ fn whole_then(tail: &str) -> (tempfile::TempDir, RingJournal) {
     (dir, journal)
 }
 
-/// One peer op, and the honest total a peer lacks: the tests' spellings of
-/// the doors the round uses, `ingest_all` of one and
-/// `ops_missing_from_within` with no budget.
+/// The tests' spellings of the round's doors: `ingest_all` of one op, and `ops_missing_from_within` with no budget (the
+/// honest total a peer lacks).
 pub(crate) trait Doors {
     fn ingest(&self, op: &Op<SignedOp>) -> Result<bool, RailError>;
     fn ops_missing_from(&self, theirs: &Digest) -> Result<Vec<Op<SignedOp>>, RailError>;
@@ -100,15 +90,8 @@ fn a_namespace_cannot_be_a_path() {
         "",
         "Has-Caps",
         "with space",
-        // A colon is refused DELIBERATELY and the charset is not widening to
-        // admit one. It is legal on POSIX and APFS and it is not on NTFS,
-        // where it separates a file from an alternate data stream — and the
-        // desktop ships on Windows (`scripts/build-desktop-windows.sh`)
-        // linking `sovereign-mesh` and through it this crate. cw-lift 4 makes
-        // every replicating `MeshStore` app_id a namespace here, and the one
-        // app_id in the workspace that carried a colon
-        // (`wikipedia-newsworthy:tracked`) was RENAMED rather than this rule
-        // relaxed for every namespace that comes after it.
+        // A colon is refused deliberately: on NTFS it separates an alternate data stream, and this crate ships on
+        // Windows. The one colon app_id was renamed.
         "has:colon",
         &"x".repeat(65),
     ] {
@@ -160,10 +143,8 @@ fn a_journal_line_is_one_flat_object_that_reads_back() {
     assert_eq!(back, vec![written]);
 }
 
-/// **The one thing the door still refuses, and why.** Authoring under a key
-/// the ring's own roster does not carry produces ops that every node — this
-/// one included — reports as `UnknownSigner` forever. Refusing here turns a
-/// permanent silent gap into one sentence naming the command that fixes it.
+/// **The one thing the door still refuses, and why**: a key not in the ring's roster makes ops every node reports
+/// `UnknownSigner` forever.
 #[test]
 fn the_door_refuses_to_author_under_a_key_the_ring_does_not_know() {
     let dir = tempfile::tempdir().unwrap();
@@ -172,10 +153,8 @@ fn the_door_refuses_to_author_under_a_key_the_ring_does_not_know() {
     let Err(e @ RailError::NotInRoster { .. }) = stranger else {
         panic!("the door authored an op nobody in the ring can read");
     };
-    // TYPED, so the renderer that knows where this namespace's roster comes
-    // from can say something else (`routes_rail::not_in_roster_refusal`).
-    // (svrngs: the Display names the fix the register has, an `Admit`; the
-    // hand-written ring's `svrn ring roster add` did not come over.)
+    // Typed, so a renderer can word it (`routes_rail::not_in_roster_refusal`); the Display names the register's fix, an
+    // `Admit`.
     let why = e.to_string();
     assert!(why.contains("admit"), "the refusal must name the fix: {why}");
     assert_eq!(journal.read().unwrap().0.len(), 0, "nothing was written");
@@ -184,10 +163,8 @@ fn the_door_refuses_to_author_under_a_key_the_ring_does_not_know() {
     assert!(journal.append(record("x"), &key(1), &ring(), &Ed25519Verifier).is_ok());
 }
 
-/// The rail no longer judges what an act MEANS, and that is the trade the
-/// opaque payload buys. An app's own refusals belong to the app, which owns
-/// one validator its door and its reducer both call — the same shape this
-/// module used to have, one layer up.
+/// The rail no longer judges what an act means, the trade the opaque payload buys: an app's refusals are its own
+/// validator's, at door and reducer.
 #[test]
 fn the_door_has_no_opinion_about_what_an_act_says() {
     let dir = tempfile::tempdir().unwrap();
@@ -203,8 +180,7 @@ fn the_door_has_no_opinion_about_what_an_act_says() {
     assert!(journal.append(nonsense, &key(1), &ring(), &Ed25519Verifier).is_ok());
 }
 
-/// A payload with no canonical form never becomes a journal line, and if one
-/// arrives from a peer it reads back as a malformed line rather than as a
+/// A payload with no canonical form never becomes a journal line; from a peer it reads as a malformed line, not a
 /// mysterious bad signature.
 #[test]
 fn a_payload_with_no_canonical_form_is_a_malformed_line() {
@@ -225,10 +201,8 @@ fn a_payload_with_no_canonical_form_is_a_malformed_line() {
     );
 }
 
-/// A line `k` signs at seq 0 whose `Admit` gives `joining` the name
-/// `person` as written — as a hand or another build could write it, since
-/// no `Person` this build makes can hold a name that does not parse. Its id
-/// and signature are over its bytes, so only the name is wrong with it.
+/// A seq-0 line `k` signs whose `Admit` names `joining` as raw `person`, as a hand could write it; id and signature
+/// valid, only the name wrong.
 fn admit_line(k: &SigningKey, joining: &SigningKey, person: &str) -> String {
     let held = signed(
         k,
@@ -256,12 +230,8 @@ fn write_lines(journal: &RingJournal, line: &str) {
     std::fs::write(journal.dir().join("ring_oplog.jsonl"), format!("{line}\n")).unwrap();
 }
 
-/// **A person's name parses, or the line is a gap** (svrngs, u2-9;
-/// REVIEW_FINDINGS #23). An `Admit` naming an empty person, 10 KB or a
-/// terminal's escape codes, signed by a member, is a `MalformedLine` on
-/// every copy that holds it, saying why, and gives its key no standing; a
-/// name with a space and an accent is admitted. The line never travels:
-/// a copy's read skips it, so sync never sends it on.
+/// **A person's name parses, or the line is a gap** (u2-9; #23): empty, 10 KB or escape-code names are `MalformedLine`,
+/// no standing, never synced.
 #[test]
 fn an_admit_naming_no_person_is_a_gap_on_every_copy() {
     let joining = key(5);
@@ -310,12 +280,8 @@ fn an_admit_naming_no_person_is_a_gap_on_every_copy() {
     assert_eq!(m.person_of(&actor_of(&joining)).map(|(_, n)| n), Some(&p("Zoë Ann")));
 }
 
-/// **Held means the act, not the id a line claims** (svrngs, U2; DESIGN §6).
-/// A line whose `id` field names an act the journal holds, with other
-/// content, is another act and lands; and a line that claims the id of an
-/// act not yet here does not keep that act out when it arrives. Upstream's
-/// held set was keyed by the line's field, so whoever sent the claim first
-/// decided which of two acts a copy kept. Both doors: one op, and a batch.
+/// **Held means the act, not the id a line claims** (U2; DESIGN §6): a line claiming a held id with other content
+/// lands, and cannot block the real act.
 #[test]
 fn a_line_claiming_a_held_id_is_not_held_and_the_act_it_named_still_lands() {
     let dir = tempfile::tempdir().unwrap();
@@ -381,10 +347,8 @@ fn a_missing_roster_is_an_empty_ring_not_an_error() {
 
 // ── the two-node drill ───────────────────────────────────────
 
-/// **Partition, write on both sides, heal — and agree.**
-///
-/// The whole design's reason for existing, exercised against two real
-/// journals on disk rather than against `admit` in isolation.
+/// **Partition, write on both sides, heal, and agree**: the design's reason to exist, on two real journals on disk, not
+/// `admit` alone.
 #[test]
 fn two_partitioned_nodes_converge_on_an_identical_admission() {
     let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -409,11 +373,8 @@ fn two_partitioned_nodes_converge_on_an_identical_admission() {
     let (fa, fb) = (a.admission(&r).unwrap(), b.admission(&r).unwrap());
     assert_eq!(fa, fb, "two nodes, one answer");
     assert!(fa.is_complete(), "{:?}", fa.gaps());
-    // Both acts survive, and the ORDER is content-derived rather than the
-    // order either node happened to write in: these two land in the same
-    // second, so the tie is broken by actor key and neither node's local
-    // history wins. Sorted here for that reason — asserting the literal
-    // sequence would be asserting a property of two fixture keypairs.
+    // Both acts survive in content-derived order (same second, tie broken by actor key); sorted, as the literal order
+    // is a property of the fixture keys.
     let mut acts = applied(&fa);
     acts.sort();
     assert_eq!(acts, vec!["beer", "groceries"]);
@@ -425,12 +386,8 @@ fn two_partitioned_nodes_converge_on_an_identical_admission() {
     assert_eq!(a.admission(&r).unwrap(), fa);
 }
 
-/// **A fork must meet.** One actor signs two different acts at one seq — the
-/// equivocation — and each node holds only its own branch. Marks-only
-/// digests agree at the same mark and exchange NOTHING, so each node keeps a
-/// private history forever while both claim completeness. The content
-/// commitment is what makes the branches meet; admit then names the fork
-/// and, since U7, counts both branches (forks void nothing, DESIGN §6).
+/// **A fork must meet**: marks-only digests would agree and exchange nothing; the content commitment makes the branches
+/// meet, and both count (DESIGN §6).
 #[test]
 fn two_forked_nodes_exchange_until_both_hold_the_fork() {
     let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -471,11 +428,8 @@ fn two_forked_nodes_exchange_until_both_hold_the_fork() {
     assert_eq!(applied(&fa), vec!["shared-0", "shared-1", "left", "right"]);
 }
 
-/// **The termination pin for the window rule.** A fork at the LAST seq of a
-/// window too large for one budgeted chunk must still converge: a truncated
-/// window resend would ship the same duplicate prefix forever with the
-/// difference past the cut, so the window travels as one atomic unit (sent
-/// whole when it alone exceeds the budget, as a single oversized op is).
+/// **The termination pin for the window rule**: a fork at a window's last seq converges under a tiny budget, as the
+/// window travels as one atomic unit.
 #[test]
 fn a_forked_window_with_a_tiny_budget_still_converges() {
     let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -512,18 +466,8 @@ fn a_forked_window_with_a_tiny_budget_still_converges() {
     assert_eq!(fa, fb);
 }
 
-/// **The mutual-removal resolver is deterministic across nodes.** The
-/// amendment's "two members removing each other… the rail's order picks one"
-/// — with both cuts arriving at BOTH nodes in OPPOSITE orders. The rail's
-/// order is content-derived: both nodes fold the same survivor. Since U7
-/// only the keeper cuts (alex, the seed's first person), so bo is out and
-/// bo's counter-cut, outside what alex's cut covers, is `Removed`.
-/// The arrival-order defect's WATCH is the battery in
-/// `membership.rs::every_interleaving_of_a_membership_set_folds_identically`
-/// — measured, not assumed: this end-to-end form stays green under that
-/// plant because `admit` hands the fold an OpId-ordered set, canonicalizing
-/// arrival before the walk. This test pins the property across a wire and
-/// the survivor by name; the battery pins the fold.
+/// **The mutual-removal resolver is deterministic across nodes**: cuts in opposite orders fold one survivor; the fold's
+/// own battery is in membership.rs.
 #[test]
 fn two_nodes_that_receive_the_cuts_in_opposite_orders_agree() {
     let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -566,13 +510,8 @@ fn two_nodes_that_receive_the_cuts_in_opposite_orders_agree() {
     );
 }
 
-/// **A3's cost, measured once** (ROOT_CAUSE_FIXES, cross-cutting bar): every
-/// append re-checks the journal's signatures to build its view. This records
-/// the shape — time per append against journal size, and the act's own size.
-/// The time is a `TIMING` reading against the old 5 s ceiling, its line
-/// (svrngs-node's tests/common/timing.rs): a time under load judges
-/// nothing. The act's size is asserted. The committed figures live in the
-/// commit body.
+/// **A3's cost, measured once** (ROOT_CAUSE_FIXES): append time vs journal size is a `TIMING` reading; the act's size
+/// is asserted. Figures: commit body.
 #[test]
 fn the_views_cost_is_measured_and_bounded() {
     let dir = tempfile::tempdir().unwrap();
@@ -605,10 +544,8 @@ fn the_views_cost_is_measured_and_bounded() {
     assert_eq!(sizes.len(), 3);
 }
 
-/// **A peer that dies mid-sync leaves a hole, and the hole is named.**
-///
-/// Half of B's ops reach A. A must not report a clean answer over what it
-/// got: the acts are real and they are a subset, and only the gap says so.
+/// **A peer that dies mid-sync leaves a hole, and the hole is named**: the acts A got are real but a subset, and only
+/// the gap says so.
 #[test]
 fn a_half_delivered_peer_is_a_named_hole_not_a_clean_answer() {
     let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -682,12 +619,8 @@ fn truncate_by_hand(journal: &RingJournal, from: u64) {
     std::fs::write(&path, kept).unwrap();
 }
 
-/// **A journal missing a prefix says so.** Deleting a prefix on a local rule
-/// — a truncation setting, a size cap, an age policy — reports the deleted
-/// ops as a `SequenceHole`, seqs 0 to 2 here (#187: one gap a run, where it
-/// was one an op). (svrngs: upstream's seal and compaction
-/// deleted one without a hole; they went in arch-seal, and so this is what a
-/// copy an older build pruned reads as here.)
+/// **A journal missing a prefix says so**: a locally deleted prefix reads as one `SequenceHole` per run (#187), seqs 0
+/// to 2 here.
 #[test]
 fn deleting_a_prefix_makes_holes() {
     let dir = tempfile::tempdir().unwrap();
@@ -715,10 +648,8 @@ fn forged_as_alex(seq: u64, prev: &Op<SignedOp>) -> Op<SignedOp> {
     forged(&key(3), &key(1), ts, seq, Some(prev.id.clone()), record("forged"))
 }
 
-/// **The door follows its own act, never a line that claims its key**
-/// (svrngs, U2). A peer can push a line naming this node's key at its newest
-/// seq; were the door to name it as the next act's previous act, every copy
-/// holding the real one would refuse that act as `WrongPrevious`.
+/// **The door follows its own act, never a line that claims its key** (U2): naming a forgery as previous would be
+/// refused `WrongPrevious` everywhere.
 #[test]
 fn the_door_names_its_own_act_and_not_a_forgery_beside_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -735,12 +666,8 @@ fn the_door_names_its_own_act_and_not_a_forgery_beside_it() {
     assert_eq!(applied(&f), vec!["one", "two", "three"]);
 }
 
-/// **A forged line above a member's newest act never moves their next seq**
-/// (DESIGN §6, "A grow-only set, linked like git"; ralph/REVIEW_FINDINGS.md #16).
-/// Cy pushes a line claiming alex's key at seq 5, above alex's seq 0. Alex's
-/// next act is seq 1, following alex's own, and the one gap is the forgery.
-/// At u7-removal's base `Held::catch_up` folded every line's seq, verified
-/// or not, so the door signed seq 6 and left holes 1 to 5 that never fill.
+/// **A forged line above a member's newest act never moves their next seq** (DESIGN §6; #16): alex's next is seq 1; the
+/// one gap is the forgery.
 #[test]
 fn a_forged_line_above_a_members_newest_never_moves_their_next_seq() {
     let dir = tempfile::tempdir().unwrap();
@@ -758,26 +685,8 @@ fn a_forged_line_above_a_members_newest_never_moves_their_next_seq() {
 
 // ── an op never changes a roster ─────────────────────────────
 
-/// **A peer's act naming a stranger's key arrives, is readable, and moves
-/// nothing.**
-///
-/// The load-bearing negative leg of `ra-roster-stays-independent`, and the
-/// refusal `sovereign-mesh/src/ring_roster.rs` states in prose: "there is no
-/// roster route, so a deployed app cannot add a key to the ring — including
-/// its own." It is a property of the route set rather than a check somebody
-/// remembered, which is exactly why it needs a test that would notice a route
-/// being added.
-///
-/// **Asserted on the FILE BYTES**, not on an in-memory `Roster` this test
-/// built: an in-memory comparison would pass on a node whose `roster.json`
-/// had been rewritten and re-read identically, and the thing being prevented
-/// is a write. Watched failing first, with `ingest_all` rewriting the file.
-///
-/// The other half is from the bar's own goodhart line: zero is the expected
-/// good result and proves nothing alone. So the same run shows the act
-/// ARRIVING and being READABLE. (svrngs, core-0: upstream's act was an
-/// `Introduce`, which went from the core with the roster warrant; this one
-/// is a payload of its own, naming the same person and key.)
+/// **A peer's act naming a stranger's key arrives, is readable, and moves nothing** (`ra-roster-stays-independent`):
+/// asserted on roster.json's bytes.
 #[test]
 fn a_peers_act_naming_a_key_arrives_readable_and_changes_no_roster_row() {
     let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -829,12 +738,8 @@ fn a_peers_act_naming_a_key_arrives_readable_and_changes_no_roster_row() {
     assert_eq!(op.payload.as_ref(), Some(&says), "readable, as it was written");
 }
 
-/// **A forged copy that lands first does not shadow the act** (#189). `bad`
-/// is alex's act `x` with one signature byte changed: the same id, since an
-/// act's id is its content and not its signature. Held first, alone or
-/// first in a batch, it must not make `x` "already held": every copy, in
-/// any order, applies `x`. Red at c3c795b8: the journal that took `bad`
-/// first kept dropping `x`.
+/// **A forged copy that lands first does not shadow the act** (#189): same id, bad signature; every copy, in any order,
+/// still applies `x`.
 #[test]
 fn a_forged_copy_first_does_not_shadow_the_act() {
     let x = signed(&key(1), 100, 0, record("x"));
@@ -859,11 +764,8 @@ fn a_forged_copy_first_does_not_shadow_the_act() {
     }
 }
 
-/// **An act appended after a torn line is whole** (#191). The tail torn as
-/// above, the next append starts a line of its own: the torn one is still
-/// the reported gap, and the act after it is read and applied. Red at
-/// 7a3a77f3: glued onto the fragment, the act `append` returned was
-/// unreadable from then on.
+/// **An act appended after a torn line is whole** (#191): the torn line stays the reported gap; the next act starts its
+/// own line and is applied.
 #[test]
 fn an_act_after_a_torn_line_is_whole() {
     let (_dir, journal) = whole_then("{\"id\":\"ring-abc\",\"v\":1,\"ts_un");

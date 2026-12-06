@@ -74,9 +74,8 @@ fn given_an_invite_a_redemption_writes_one_admit_and_the_key_stands() {
     assert!(stands(&store, &joining()));
 }
 
-/// Given an `Invite`, when the issuer is asked to redeem it for a key a
-/// browser holds, then the `Admit` names a browser, and the register answers
-/// that the key stands as a browser's (u4-1). And the same for a computer.
+/// A redemption for a browser-held key writes an Admit naming a browser, and the register says the key stands as a
+/// browser's (u4-1); likewise a computer.
 #[test]
 fn a_redemption_writes_the_device_it_names() {
     for device in [Device::Browser, Device::Computer] {
@@ -173,9 +172,8 @@ fn alexs_group() -> (Roster, Memory) {
     let bo = after(&key(1), &open, 101, admit("bo", 2));
     let cy = after(&key(1), &bo, 102, admit("cy", 3));
     let ins = vec![open, bo, cy];
-    // Bo's second computer joins by a device link of bo's (bash-devices):
-    // before, alex admitted it as `bo` by hand, which now makes another
-    // person of that name.
+    // Bo's second computer joins by bo's device link (bash-devices); admitting it as `bo` by hand would now make
+    // another person of that name.
     let (link, second) = device_link(&key(2), &key(5), 105);
     let bo_again = signed(&key(5), 111, 0, record("bo-again"));
     let store = Memory::holding(&[ins, vec![link, second, bo_again]].concat());
@@ -244,9 +242,8 @@ fn accepted(store: &Memory, seed: &Roster, keys: &[SigningKey], now: i64) -> Str
     to
 }
 
-/// **The keeper's removal cuts every key of the person, through what the
-/// keeper holds** (U7 (e)). Alex removes bo: a `Remove` of each of bo's two
-/// keys, each naming that key's newest act, and bo stands nowhere.
+/// **The keeper's removal cuts every key of the person, through what the keeper holds** (U7 (e)): a Remove per key, and
+/// bo stands nowhere.
 #[test]
 fn the_keepers_removal_cuts_every_key_of_the_person() {
     let (seed, store) = alexs_group();
@@ -272,10 +269,8 @@ fn the_keepers_removal_cuts_every_key_of_the_person() {
     assert!(m.standing.contains(&actor_of(&key(3))), "cy stays");
 }
 
-/// **A member's removal is an ask and cuts nobody** (U7 (e)): bo asks to
-/// remove cy, the `Remove` is written and counts, and cy stands; then alex
-/// asks the same and cy is out. Red with the fold's keeper check out
-/// (membership.rs, `let keeps = true`).
+/// **A member's removal is an ask and cuts nobody** (U7 (e)) until the keeper asks the same. Red with the keeper check
+/// out (`let keeps = true`).
 #[test]
 fn a_members_removal_is_an_ask_until_the_keeper_asks_the_same() {
     let (seed, store) = alexs_group();
@@ -328,10 +323,8 @@ fn a_members_removal_is_an_ask_until_the_keeper_asks_the_same() {
     );
 }
 
-/// **The keeper is not removed, and only the keeper hands on** (U7 (e)).
-/// Bo's removal of alex is refused `Keeps`; bo's hand-on to cy is refused
-/// `NotKeeper` and writes nothing; alex hands on to bo, and then bo's
-/// removal of alex is the cut. A person not in the group is `NotInGroup`.
+/// **The keeper is not removed, and only the keeper hands on** (U7 (e)): `Keeps`, `NotKeeper`; after a hand-on the old
+/// keeper can be cut.
 #[test]
 fn the_keeper_hands_on_and_is_removed_only_after() {
     let (seed, store) = alexs_group();
@@ -429,11 +422,8 @@ fn redeem_in_alexs_group(store: &Memory, seed: &Roster, name: &str, joiner: &Sig
         .is_ok()
 }
 
-/// **A link does not let a stranger in under a name a standing person
-/// holds**, as written or in another case: cy stands, and a new key
-/// redeeming the keeper's link as `cy`, then as `CY`, is refused and
-/// nothing is written. Red at bash-person's base: both admitted
-/// (register.rs `Redeem::decide` never reads the name).
+/// **A link lets no stranger in under a standing person's name**, in any case: `cy` and `CY` refused, nothing written.
+/// Red at bash-person's base.
 #[test]
 fn a_link_refuses_a_name_a_standing_person_holds_in_any_case() {
     let let_in: Vec<(&str, bool, usize)> = ["cy", "CY"]
@@ -456,12 +446,8 @@ fn a_link_refuses_a_name_a_standing_person_holds_in_any_case() {
     );
 }
 
-/// **No key the keeper cannot remove stands under the keeper's name.** A
-/// new key redeems the keeper's link as `alex`; the keeper then asks to
-/// remove `alex`'s other keys, as `svrngs remove alex` would: whatever the
-/// verdicts, the stranger's key does not stand. Red at bash-person's base:
-/// the stranger is admitted as alex and the removal refused `Keeps`
-/// (register.rs `Removal::decide`).
+/// **No key the keeper can't remove stands under the keeper's name**: a stranger redeeming as `alex` never stands. Red
+/// at bash-person's base.
 #[test]
 fn a_stranger_under_the_keepers_name_does_not_stand() {
     let (seed, store) = alexs_group();
@@ -483,11 +469,8 @@ fn a_stranger_under_the_keepers_name_does_not_stand() {
     );
 }
 
-/// **A hand-on to a person reaches that person's computer, never a
-/// stranger's of the same name.** A new computer key that sorts before bo's
-/// two redeems the keeper's link as `bo`; the keeper hands on to bo, and
-/// one of bo's computers keeps. Red at bash-person's base: the stranger
-/// keeps (register.rs `HandOnTo::key`, the first computer key of the name).
+/// **A hand-on to a person reaches their computer, never a same-named stranger's.** Red at bash-person's base
+/// (`HandOnTo::key` took the first key).
 #[test]
 fn a_hand_on_to_a_name_never_reaches_a_strangers_computer() {
     let (seed, store) = alexs_group();
@@ -510,9 +493,8 @@ fn a_hand_on_to_a_name_never_reaches_a_strangers_computer() {
     assert!(bos.contains(&keeper), "a stranger keeps: {keeper}");
 }
 
-/// **A removed person's name is free again**: a stranger redeeming as `Cy`
-/// is refused, naming cy as cy stands; the keeper removes cy, and the same
-/// redemption admits the stranger as `Cy`.
+/// **A removed person's name is free again**: a stranger redeeming as `Cy` is refused while cy stands, and admitted
+/// once the keeper removes cy.
 #[test]
 fn a_removed_persons_name_is_free_again() {
     let (seed, store) = alexs_group();
@@ -555,14 +537,8 @@ fn a_removed_persons_name_is_free_again() {
 
 // ── a person is their first key (bash-devices) ──────────────────────
 
-/// **Two people a race gave one name are two people.** Alex lets dee in
-/// on one computer and bo lets another dee in on theirs, each by hand,
-/// neither having seen the other; the keeper's removal of `dee` is refused,
-/// since two people hold the name, and both stand; so is a hand-on to
-/// `dee`, and alex keeps. Red at bash-devices' base: the fold binds a key to a
-/// name (membership.rs, `bindings`), so both keys are one dee: the removal
-/// cuts both (register.rs `Removal::decide`, `keys_of`), and the hand-on
-/// goes to the first of them (`HandOnTo::key`).
+/// **Two people a race gave one name are two people**: removal or hand-on by the name alone is refused and both stand.
+/// Red at bash-devices' base.
 #[test]
 fn two_people_a_race_gave_one_name_are_not_taken_as_one() {
     let seed = Roster::new([(p("alex"), vec![actor_of(&key(1))])].into_iter().collect());
@@ -610,14 +586,8 @@ fn two_people_a_race_gave_one_name_are_not_taken_as_one() {
     );
 }
 
-/// **A person's second device stands as them by a link of theirs, never by
-/// typing their name.** Cy's computer makes a device link and a new key
-/// redeems it under another name: it stands as cy, by cy's first key and
-/// cy's name, and the keeper's removal of cy takes both. Red at
-/// bash-devices' base: no link said "as me", and the name was refused
-/// `NameTaken` (bash-person), so a second device had no way in as cy. (The
-/// link is a device link and the name another since (b): at (a) neither
-/// could be written.)
+/// **A second device stands as its person by their device link, never by typing their name**; the keeper's removal
+/// takes both. Red at bash-devices' base.
 #[test]
 fn a_persons_second_device_stands_as_them_by_a_link_of_theirs() {
     let (seed, store) = alexs_group();
@@ -668,10 +638,8 @@ fn a_persons_second_device_stands_as_them_by_a_link_of_theirs() {
     );
 }
 
-/// **A device link counts only from a key standing as its person.** Cy's
-/// computer makes a link adding a device of bo's; its redemption is refused
-/// and the key does not stand, as bo's or anyone's. Planted: the fold's
-/// check out (membership.rs, `theirs` always true) — the key stands as bo.
+/// **A device link counts only from a key standing as its person**: cy's link adding bo's device is refused. Plant:
+/// `theirs` always true (membership.rs).
 #[test]
 fn a_device_link_counts_only_from_a_key_standing_as_its_person() {
     let (seed, store) = alexs_group();
@@ -706,11 +674,8 @@ fn a_device_link_counts_only_from_a_key_standing_as_its_person() {
     );
 }
 
-/// **A plain redemption of a name is a new person, never a merge.** A
-/// stranger joins as `dee` through alex's link while no dee stands, then
-/// the keeper's hand lets another key in as `dee`: two people, each their
-/// own first key, and removal by the name is refused `Which` in the
-/// fold's words, cutting neither.
+/// **A plain redemption of a name is a new person, never a merge**: two dees, each their own first key; removal by name
+/// is refused `Which`.
 #[test]
 fn a_plain_redemption_is_a_new_person_keyed_by_its_own_key() {
     let (seed, store) = alexs_group();
@@ -761,13 +726,8 @@ fn a_plain_redemption_is_a_new_person_keyed_by_its_own_key() {
 
 // ── two people of one name, told apart (bash-same-name) ─────────────
 
-/// **The keeper removes one of two people of one name, by when they
-/// joined.** dee joins through alex's link at 1,000 and another dee by
-/// alex's hand at 1,002. By the name alone, removal and hand-on are refused
-/// with when each dee joined; asked of a time neither joined at, the same;
-/// of 1,002, the removal cuts that dee alone and the other stands, and a
-/// hand-on of 1,000 reaches the other. Of a seed row's person, as having
-/// started the group. Red at this row's base: no way to name one dee.
+/// **The keeper removes one of two same-named people by join time**: by name alone, refused with each time; by a time,
+/// that one only. Red before it.
 #[test]
 fn the_keeper_names_one_of_two_people_of_one_name_by_when_they_joined() {
     let (seed, store) = alexs_group();
@@ -836,9 +796,8 @@ fn the_keeper_names_one_of_two_people_of_one_name_by_when_they_joined() {
     assert_eq!(register(&store, &seed).keeper, Some(actor_of(&joining())));
 }
 
-/// relay-in-record (b): a computer's relay is written when the record
-/// says otherwise — moved, then withdrawn — and nothing when it says the
-/// same, so a round asking each time writes once per move.
+/// relay-in-record (b): a computer's relay is written on a move or withdrawal, never when unchanged, so a round asking
+/// each time writes once per move.
 #[test]
 fn a_computers_relay_is_written_once_per_move() {
     let (seed, store) = alexs_group();
@@ -866,12 +825,8 @@ fn a_computers_relay_is_written_once_per_move() {
     }
 }
 
-/// **Only the keeper says where the group meets** (relay fallbacks;
-/// GROUP_RELAYS §7): cy, standing but not keeping, is refused `NotKeeper`
-/// and nothing is written; alex, the keeper, writes the list once, then
-/// nothing when it is the same, then the change. Planted: `MeetsAt`'s
-/// `confirm` answering Ok, and cy's act was written and counted nowhere,
-/// the plant caught by the refusal's assertion.
+/// **Only the keeper says where the group meets** (GROUP_RELAYS §7): others refused `NotKeeper`; the keeper writes only
+/// changes. Plant: confirm Ok.
 #[test]
 fn only_the_keeper_says_where_the_group_meets() {
     let (seed, store) = alexs_group();
@@ -910,12 +865,8 @@ fn only_the_keeper_says_where_the_group_meets() {
 
 // ── leaving (groups-leave) ──────────────────────────────────────
 
-/// **A person's leave cuts every key of theirs, from either computer, by
-/// them alone** (groups-leave (a)). Bo leaves from each of bo's two
-/// computers in turn, in a fresh copy of alex's group: a `Remove` of each
-/// key, the signer's last, and bo stands nowhere while alex and cy stay.
-/// Planted with the signer's key first (`[&self.0].into_iter().chain(..)`
-/// in `Leave::decide`), one of the two left bo's other computer standing.
+/// **A leave cuts every key of the person, from either computer, by them alone** (groups-leave (a)). Plant: signer's
+/// key first left one standing.
 #[test]
 fn a_persons_leave_cuts_every_key_of_theirs() {
     for from in [key(2), key(5)] {
@@ -931,9 +882,8 @@ fn a_persons_leave_cuts_every_key_of_theirs() {
     }
 }
 
-/// **The keeper hands on and leaves** (groups-leave (a)). Alex hands on to
-/// cy, cy accepts, and alex leaves: alex is out. Bo removing bo with
-/// `svrngs remove` is refused `Own`, not read as half a leave.
+/// **The keeper hands on and leaves** (groups-leave (a)); bo removing bo with `svrngs remove` is refused `Own`, not
+/// read as half a leave.
 #[test]
 fn the_keeper_hands_on_then_leaves() {
     let (seed, store) = alexs_group();
@@ -965,12 +915,8 @@ fn the_keeper_hands_on_then_leaves() {
     }
 }
 
-/// **A key that left is never let back in quietly** (groups-leave (c);
-/// svrn-docs `rings/current/LEAVING.md` §5, bar 5). Hal joins by a link
-/// and leaves; the issuer mints a new link and is asked to redeem it for
-/// hal's same key: refused `Cut`, nothing written, and hal stands nowhere.
-/// Red at 1676df59, where the redemption was written and the fold counted
-/// the later `Admit` of the cut key, so it stood again.
+/// **A key that left is never let back in quietly** (groups-leave (c); LEAVING.md §5 bar 5): a new link for it is
+/// refused `Cut`. Red at 1676df59.
 #[test]
 fn a_key_that_left_is_not_let_back_in() {
     let (invite, roster) = (invite_by(&issuer(), &link(), 10_000), ring());
@@ -998,9 +944,8 @@ fn a_key_that_left_is_not_let_back_in() {
     assert!(!stands(&store, &joining()), "hal stands nowhere");
 }
 
-/// A link minted at `now` for a day and redeemed a minute later, through
-/// `commit`, over a store first holding `held`: whether the joining key
-/// stands after, and the redeeming `Admit`'s time.
+/// A link minted at `now` for a day, redeemed a minute later via `commit` over a store holding `held`: whether the key
+/// then stands, and the Admit's time.
 fn joined_over(held: &[Op<SignedOp>], now: i64) -> (bool, i64) {
     let (store, roster) = (Memory::holding(held), ring());
     let mint = MintInvite {
@@ -1019,11 +964,8 @@ fn joined_over(held: &[Op<SignedOp>], now: i64) -> (bool, i64) {
     (stands(&store, &joining()), at)
 }
 
-/// **One act timed ahead does not close every link** (#188). bo's computer
-/// runs two days fast and writes an act; then a link is minted and redeemed
-/// on time. The `Admit` is timed by the issuer's clock, not two days past
-/// bo's act, so it falls inside the link's day and the key stands. Red at
-/// 02893e39: timed past bo's act, refused `Lapsed`.
+/// **One act timed ahead does not close every link** (#188): the Admit is timed by the issuer's clock, not past a fast
+/// act. Red at 02893e39: `Lapsed`.
 #[test]
 fn a_link_redeems_after_an_act_timed_days_ahead() {
     let now = 1_790_000_000;
@@ -1041,9 +983,8 @@ fn a_link_redeems_after_a_forged_line_timed_ahead() {
     assert_eq!(joined_over(&[forged], now), (true, now + 60));
 }
 
-/// **An act a little ahead is still followed** (#188's control): bo's act
-/// ten seconds ahead of the redemption's clock, signed; the `Invite` is
-/// timed after it and the `Admit` after that, as the order needs.
+/// **An act a little ahead is still followed** (#188's control): ten seconds ahead, the Invite and Admit are timed
+/// after it, as the order needs.
 #[test]
 fn an_act_a_little_ahead_is_still_followed() {
     let now = 1_790_000_000;

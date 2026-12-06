@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What is lent, asked of each computer now (u3-5, u4-5; DESIGN §3, "Lends
-//! are asked, not stored"): A's `/lends`, a member's computer's own list
-//! with where to reach each lend, and the people's lends A asks of each
-//! lender's computer, each with its key and relay. One crossing, five
-//! computers on one wire (common/on_wire.rs), A's service answered there; what each list keeps or leaves out is judged on
-//! its own (`src/lend/tests.rs` `a_lend_is_listed_only_through_a_group_it_is_lent_to`,
-//! `declarations_that_cannot_be_read_are_an_error_never_none`;
-//! `src/door/limit/tests.rs`). Each step names the test it came from,
-//! retired at its move (docs/seams.tsv).
+//! What is lent, asked of each computer now (u3-5, u4-5; DESIGN §3, "Lends are asked, not stored"); each step names its
+//! retired test (docs/seams.tsv).
 
 use super::*;
 
@@ -66,13 +59,8 @@ async fn peoples(pair: &Pair) -> serde_json::Value {
     serde_json::from_str(reply.text.split("\r\n\r\n").nth(1).unwrap()).unwrap()
 }
 
-/// Planted, each watched failing when its test was its own: the
-/// declarations read once, when the door starts (the withdrawn lend still
-/// listed); the use ended when the service answers rather than when the
-/// answer ends; the whole audience listed; A's own lends left out of the
-/// people's; the groups the asker does not stand in asked too; no relay
-/// given; house's member taken for a key in two groups, which names no
-/// relay.
+/// Planted, each watched failing as its own test: declarations read once; use ended at the service's answer; the whole
+/// audience; no relay given.
 #[tokio::test]
 async fn what_is_lent_is_asked_of_each_computer_now() {
     let (pair, heads) = lending_heads(true).await;
@@ -184,9 +172,8 @@ async fn what_is_lent_is_asked_of_each_computer_now() {
     );
     std::fs::write(&file, declared).unwrap();
 
-    // a_member_asks_what_the_group_s_people_lend_each_with_its_lender_s_key
-    // (main.rs:889-954): cy lends pad in the house; eve, of work with ada
-    // alone, lends desk; ada's relay in the record, with the root's dot.
+    // a_member_asks_what_the_group_s_people_lend_each_with_its_lender_s_key (main.rs:889-954): cy lends pad; eve lends
+    // desk; ada's relay in the record.
     pair.a.stop_sync();
     let (cy, cy_dir) = beside(&pair, NS, 3, "cy").await;
     lends_on(cy_dir.path(), "pad", 1);

@@ -1,15 +1,5 @@
-//! Where a computer meets its groups, in tiers (relay fallbacks; svrn-docs
-//! `rings/current/GROUP_RELAYS.md` §7): iroh dials a member at a relay this
-//! computer's endpoint does not hold, which every dial across tiers rests
-//! on; and a computer whose group names a relay of its own meets there,
-//! takes the build's relay when its own stops answering, and gives it back
-//! once its own answers again (`svrngs_node::tiers`). The tiers'
-//! decisions are asked on one wire (common/on_wire.rs), each relay's answer
-//! and registration the wire's (`Wire::relay`), the clock paused. Over real
-//! relays, each its seam's own: a dial at a relay this endpoint does not
-//! hold, the relay that carried an action as iroh's path names it, and a
-//! relay with a tiny rate throttling a lender (share-refusal); each
-//! relay plain HTTP on 127.0.0.1, as `svrngs relay --at` serves one.
+//! Where a computer meets its groups, in tiers (GROUP_RELAYS.md §7; `svrngs_node::tiers`): own relay, then the build's,
+//! and back; mostly on one wire.
 
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 mod common;
@@ -50,10 +40,8 @@ fn at(url: &str) -> RelayConfig {
     }
 }
 
-/// **A dial reaches a member at a relay this computer does not hold**:
-/// Bo's endpoint holds R2 alone, and dials Ada at R1, her home, through
-/// R1, in a second. Control: Bo dialling Ada at R2, where she is not, is
-/// not answered.
+/// **A dial reaches a member at a relay this computer does not hold**: Bo holds R2 alone and reaches Ada at R1.
+/// Control: dialling her at R2 fails.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dial_reaches_a_member_at_a_relay_this_computer_does_not_hold() {
     let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
@@ -75,11 +63,8 @@ async fn a_dial_reaches_a_member_at_a_relay_this_computer_does_not_hold() {
             .await
             .expect("online");
     }
-    // Ada takes the first dial whose handshake completes. The control's,
-    // given up, can come first: iroh sends a dial's first packets, the
-    // close Bo's giving up sends among them, to every path it knows for
-    // the remote (iroh-1.4.2 socket/remote_map/remote_state.rs
-    // `handle_msg_send_datagram`), and R1 is one once Bo dials there.
+    // Ada takes the first completed handshake; the control's can come first, as iroh sends a dial's packets to every
+    // known path (iroh-1.4.2 remote_state).
     let taken = tokio::spawn({
         let ada = ada.clone();
         async move {
@@ -153,15 +138,8 @@ async fn ada(build: &str, own: &str) -> (tempfile::TempDir, Node) {
     (dir, node)
 }
 
-/// **A group meets at the build's fallback while it answers, and at its
-/// own relay when it does not** (relay fallbacks; the relay-fallback
-/// charter: a browser may reach this computer only through the fallback):
-/// Ada's group names A; her build's relay is B, reached through a way
-/// that can be cut. She is homed at B; the way cut for 15 s, still at B
-/// (review F2: planted `LEFT_AFTER` 1, and she was at A 15.08 s after the
-/// cut); B stopped, at A; B back at its address, at B again. Planted: the
-/// own tier preferred while the build's answers, and once the fallback
-/// stops she never reaches her own relay (red: not homed at A within 56 s).
+/// **A group meets at the build's fallback while it answers, and at its own relay when not**: a 15 s cut keeps her at B
+/// (review F2); B stopped, A.
 #[tokio::test(start_paused = true)]
 async fn a_group_meets_at_the_builds_fallback_while_it_answers() {
     on_wire::relay(A, Relaying::Up);
@@ -203,12 +181,8 @@ async fn a_group_meets_at_the_builds_fallback_while_it_answers() {
     );
 }
 
-/// **A group's own HTTPS relay comes before the build's** (self-host;
-/// DESIGN §3, "Where a computer meets its groups"): Ada's group names an
-/// HTTPS relay of its own while her build's answers; she is held at her
-/// own and not at the build's, and her page says she meets there, not at
-/// the fallback. Planted: the own HTTPS relay left behind, and she was
-/// held at the build's.
+/// **A group's own HTTPS relay comes before the build's** (self-host; DESIGN §3): she is held at her own and her page
+/// says so, not the fallback.
 #[tokio::test(start_paused = true)]
 async fn a_group_meets_at_its_own_https_relay_while_the_build_s_answers() {
     let own = "https://relay.example.org/";
@@ -238,15 +212,8 @@ async fn a_group_meets_at_its_own_https_relay_while_the_build_s_answers() {
     );
 }
 
-/// **The own HTTPS relay's silence is said as its own, and the press says
-/// which way it went** (self-host; KEEP_GOING_AT_HOME 7): Ada's group names
-/// an HTTPS relay of its own while her build's answers. With the own
-/// answering, the button says "stayed-own" and her page says she meets at
-/// her own; the own stopped, she is homed at the build's and her page says
-/// why in the own line's words, and the button says she moved to the public
-/// way. Planted, watched red: `at_fallback` answering the plain-HTTP
-/// `fallback` for the own's silence (the page said the wrong why), and
-/// `check_now` answering "stayed"/"moved" whatever tier came first.
+/// **The own HTTPS relay's silence is said as its own, and the press says which way it went** (KEEP_GOING_AT_HOME 7):
+/// stayed-own, or moved to public.
 #[tokio::test(start_paused = true)]
 async fn the_own_https_relay_s_silence_is_said_as_its_own_and_the_press_says_which_way() {
     let own = "https://relay.example.org/";
@@ -288,18 +255,8 @@ async fn the_own_https_relay_s_silence_is_said_as_its_own_and_the_press_says_whi
     );
 }
 
-/// **A keeper who takes away a group's last relay is met nowhere near it
-/// again** (KEEP_GOING_AT_HOME 5): Ada made house at A, asked as `new
-/// --relay` asks, and sits at A, her build's way cut. The keeper's act names
-/// no relay at all. A new link does not carry A; the way back, she is homed
-/// at the build's; the way cut again past `LEFT_AFTER` and iroh's slowest
-/// re-check, she does not go back to A. Planted, watched red: `keep_group`
-/// leaving A in `Held::asked`, and she went back. While no other relay
-/// answers iroh keeps the home it has, map or no map (iroh-1.0.2
-/// socket.rs:1967), so this waits for the way back rather than assert her
-/// gone from A at once. No command writes the empty set yet (`Host::meet`
-/// reads on empty): the act goes in through the rail, and a one-second
-/// round reads it.
+/// **A keeper who takes away a group's last relay is met nowhere near it again** (KEEP_GOING_AT_HOME 5). Waits for the
+/// way back: iroh keeps its home.
 #[tokio::test(start_paused = true)]
 async fn a_keeper_taking_away_the_last_relay_is_met_nowhere_near_it_again() {
     on_wire::relay(A, Relaying::Up);
@@ -341,12 +298,8 @@ async fn a_keeper_taking_away_the_last_relay_is_met_nowhere_near_it_again() {
     }
 }
 
-/// **A person who cannot wait presses and this computer moves now**
-/// (KEEP_GOING_AT_HOME 7): the fallback cut, the button asks it once, it
-/// does not answer, and Ada is homed at her group's own relay inside the
-/// `LEFT_AFTER` asks the automatic move waits out, and stays, an ask already
-/// under way undoing nothing; the round fired says so in the group's record
-/// at once, where the next would be a minute off.
+/// **A person who cannot wait presses and this computer moves now** (KEEP_GOING_AT_HOME 7): inside the `LEFT_AFTER`
+/// asks the automatic move waits out.
 #[tokio::test(start_paused = true)]
 async fn pressed_with_the_fallback_cut_this_computer_moves_now() {
     on_wire::relay(A, Relaying::Up);
@@ -389,16 +342,8 @@ async fn pressed_with_the_fallback_cut_this_computer_moves_now() {
     }
 }
 
-/// **An ask under way when a person pressed does not undo the press**
-/// (KEEP_GOING_AT_HOME 7; `tiers.rs` `pressed`): Ada is registered at her
-/// build's fallback, and the way to it is cut 1.5 s before an ask is due, so
-/// the ask waits on a registration while the press, its one question taking
-/// `ANSWERS_WITHIN`, leaves the fallback. That ask ends a miss short of
-/// `LEFT_AFTER`, the kind a reached fallback is kept through; the tier stays
-/// the group's own for as long as it takes to end and be decided on. Read
-/// from the tier held, since iroh keeps the home it has when the map changes
-/// under it. Planted, watched failing: `pressed` always false, and the tier
-/// went back to the fallback.
+/// **An ask under way when a person pressed does not undo the press** (KEEP_GOING_AT_HOME 7; `tiers.rs` `pressed`).
+/// Read from the tier held, not home.
 #[tokio::test(start_paused = true)]
 async fn an_ask_under_way_does_not_undo_a_press() {
     on_wire::relay(A, Relaying::Up);
@@ -436,10 +381,8 @@ async fn pressed_with_the_fallback_answering_nothing_moves() {
     homed_on(&node, B).await;
 }
 
-/// **The log says which relay carried an action** (KEEP_GOING_AT_HOME 20):
-/// Sam, a member whose endpoint has no way but the relay, opens what Ada
-/// lends, and the door's line for it names that relay. Why she is there is
-/// the tier's: `tiers` traces each move at debug.
+/// **The log says which relay carried an action** (KEEP_GOING_AT_HOME 20): the door's line names the relay; why she is
+/// there, `tiers` traces at debug.
 #[tokio::test]
 async fn the_door_says_which_relay_carried_an_action() {
     let (said, _heard) = common::heard("door=info");
@@ -458,24 +401,8 @@ async fn the_door_says_which_relay_carried_an_action() {
     node.endpoint().close().await;
 }
 
-/// **A relay with a tiny rate throttles a lender for real** (share-refusal;
-/// RELAY_COMMONS design 3, "The signal" and "The refusal"): an open relay,
-/// a member pulling a range through it while the relay holds each client
-/// to a burst of 1 KiB, less than one QUIC packet, so the lender's own
-/// endpoint is the connection the relay reports rate limited (iroh's
-/// `relay_conns_ratelimited`, read by `Host::watch_share`) however slowly
-/// a loaded host sends: a bucket that refills only to its burst is spent
-/// by any one packet, not by a rate a host has to keep up. Before the
-/// limit, the range is served whole. Under it, the endpoint's own idle
-/// packets can spend the bucket before a request reaches the door (seen
-/// with the request held back 4 s: one report counted, the range `429`),
-/// so the range asked under the limit may be served or refused, and
-/// which is not judged. The limit is lifted once the lender is told, so
-/// that ask ends; the door then answers the next range over that relay
-/// `429`, `x-svrngs-refused: share`, in the design's words, while a
-/// request under the door's line passes. Planted, watched red:
-/// `Net::ratelimited` answering zero, where the range after the report
-/// was served again and the poll timed out.
+/// **A relay with a tiny rate throttles a lender for real** (RELAY_COMMONS design 3): a 1 KiB burst, then the door
+/// answers 429 `x-svrngs-refused: share`.
 #[tokio::test]
 async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_range() {
     let (said, _heard) = common::heard("share=debug");
@@ -489,9 +416,8 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
     share.max_burst_bytes = NonZeroU32::new(1024);
     let limits = server.relay_service().expect("a relay serves");
     limits.set_client_rate_limit(Some(share));
-    // Any one packet up through the relay spends the bucket.
-    // Read off the endpoint itself, apart from `Net::ratelimited`, the
-    // product's reader, which the 429 below judges.
+    // Any one packet up through the relay spends the bucket. Read off the endpoint, apart from `Net::ratelimited`,
+    // which the 429 below judges.
     let counted = || {
         (node.endpoint().metrics().socket)
             .relay_conns_ratelimited
@@ -539,9 +465,8 @@ async fn a_relay_with_a_tiny_rate_throttles_a_lender_and_the_door_refuses_a_rang
     node.endpoint().close().await;
 }
 
-/// Ada's computer homed at `url`, her build's relay, lending `telly` (a
-/// [`serving`] of `big`) to her group, and Sam, let in, connected to her
-/// through `url` alone: a member's endpoint with no way but the relay.
+/// Ada homed at `url`, lending `telly` (a [`serving`] of `big`) to her group, and Sam, let in, connected to her through
+/// `url` alone.
 async fn sam_reaches_ada_at(
     url: &str,
     big: usize,
@@ -571,15 +496,8 @@ async fn ask(conn: &iroh::endpoint::Connection, label: &Label, extra: &str) -> S
     String::from_utf8_lossy(&recv.read_to_end(1 << 23).await.unwrap()).into_owned()
 }
 
-/// **A computer whose groups name no relay meets at n0's while ours does
-/// not answer** (n0-emergency; RELAY_COMMONS 1: "n0's public relays come in
-/// only while ours does not answer"): Ada's group names none of its own,
-/// her build's relay is B, and n0's is on the wire. While B answers she is
-/// homed at B and holds no n0's; B stopped, she is homed at n0's; B back at
-/// its address, at B again, n0's out of the endpoint. Planted, watched red:
-/// `tiers::behind` answering none, and she was not homed at n0's within
-/// 76 s; the emergency held at the build's tier, and the first assertion
-/// failed.
+/// **A computer whose groups name no relay meets at n0's while ours does not answer** (n0-emergency; RELAY_COMMONS 1);
+/// B back, n0's out of the endpoint.
 #[tokio::test(start_paused = true)]
 async fn a_group_with_none_of_its_own_meets_at_n0_s_while_ours_does_not_answer() {
     let (n0, _dir, node, seed) = ada_beside_n0().await;
@@ -615,16 +533,8 @@ async fn a_group_with_none_of_its_own_meets_at_n0_s_while_ours_does_not_answer()
     assert_eq!(node.fallback_of(&seed.id()), None);
 }
 
-/// **A group whose own relay is down along with ours meets at n0's**
-/// (the audit, director 2026-11-19; RELAY_COMMONS 2: n0's is "below ours
-/// and below a group's own", in the endpoint "only while none of those
-/// answers"): Ada's group names an HTTPS relay of its own and her build's
-/// relay is B, n0's on the wire. Both answering, she is homed at her own
-/// and holds no n0's; both stopped, she is homed at n0's and her page says
-/// the group is met there; her own back, at her own again, n0's out of the
-/// endpoint. Planted, watched red: the decision as n0-emergency left it,
-/// n0's only for a computer whose groups name none of their own, and she
-/// was never homed at n0's.
+/// **A group whose own relay is down along with ours meets at n0's** (RELAY_COMMONS 2: n0's is below ours and a group's
+/// own); her own back, n0's out.
 #[tokio::test(start_paused = true)]
 async fn a_group_whose_own_relay_is_down_with_ours_meets_at_n0_s() {
     let own = "https://relay.example.org/";
@@ -661,13 +571,8 @@ async fn a_group_whose_own_relay_is_down_with_ours_meets_at_n0_s() {
     assert_eq!(node.fallback_of(&seed.id()), None);
 }
 
-/// **A link minted before the operator's switch is not kept at n0's** (the
-/// #134 gap, rescoped by n0-emergency to "n0 only in the emergency tier"):
-/// a joiner's link carries one of n0's relays and one of ours; the group is
-/// kept with the build's relays and n0's left out of the file it keeps
-/// (`Host::keep_group`), so it meets at ours while ours answers and never
-/// at n0's as its own. Planted, watched red: `keep_group` filtering the
-/// build's relays alone (the code before this unit), and n0's was filed.
+/// **A link minted before the operator's switch is not kept at n0's** (#134, n0-emergency): `Host::keep_group` files
+/// the link without n0's relays.
 #[tokio::test(start_paused = true)]
 async fn a_link_minted_at_n0_s_is_not_kept_as_the_group_s_own() {
     let (n0, _dir, node, seed) = ada_beside_n0().await;
@@ -680,10 +585,8 @@ async fn a_link_minted_at_n0_s_is_not_kept_as_the_group_s_own() {
     assert!(!held.iter().any(|r| r.contains("iroh.link")), "{held:?}");
 }
 
-/// Ada's computer on this test's wire, her build's relay B, one of n0's
-/// relays up beside it, and a group named house founded by another computer
-/// (a joiner keeps it by a link): what the two n0-emergency tests start
-/// from, and that relay's URL.
+/// Ada on this test's wire, build relay B, one of n0's relays up beside it, a group house joined by link: the
+/// n0-emergency tests' start, and n0's URL.
 async fn ada_beside_n0() -> (String, tempfile::TempDir, Node, svrngs_node::group::Seed) {
     let n0 = svrngs_node::relay::n0_relays()
         .urls::<Vec<RelayUrl>>()
@@ -703,9 +606,8 @@ async fn ada_beside_n0() -> (String, tempfile::TempDir, Node, svrngs_node::group
     (n0, dir, node, seed)
 }
 
-/// A server on 127.0.0.1, and its port, that answers a request with
-/// `Range:` a 206 of `big` bytes and any other 200 `ok`: what a lend
-/// serves in the door's scenes over a real relay.
+/// A server on 127.0.0.1, and its port, answering a `Range:` request 206 with `big` bytes and any other 200 `ok`: what
+/// a lend serves over a real relay.
 async fn serving(big: usize) -> u16 {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -733,13 +635,8 @@ async fn serving(big: usize) -> u16 {
     port
 }
 
-/// **A fallback this computer cannot register at is left for its own**
-/// (review F1): Ada's group names A; her build's fallback B answers the
-/// ask and is no relay, so her endpoint is never connected there. She is
-/// homed at A, and stays there for most of the next 90 s, the moves back
-/// held off. Planted, watched red at 7a35fe1a: the ask's answer alone
-/// held the fallback, and she was not homed at A within 56 s; and the
-/// hold-off at 0, at A 30% of the time.
+/// **A fallback this computer cannot register at is left for its own** (review F1): B answers the ask but is no relay;
+/// she is homed at A and stays.
 #[tokio::test(start_paused = true)]
 async fn a_fallback_this_computer_cannot_register_at_is_left() {
     on_wire::relay(A, Relaying::Up);
@@ -823,17 +720,8 @@ async fn pressed_on(node: &Node) -> String {
     to.unwrap_or_else(|| panic!("no page to go to: {reply}"))
 }
 
-/// **A seek over the relay's share waits behind no more than the page lets
-/// a lender queue** (demo/runs/phone-home/2026-11-20, "What it found" 2):
-/// a relay holding Ada's computer to the share, 125,000 bytes a second
-/// (`crates/svrngs/src/relay.rs` `SHARE_RATE`; a 64 KiB burst in place of
-/// its 8 MiB), and Sam's dial through it, built as the page builds
-/// `paths`. First witness the exact connection credit with a controlled
-/// QUIC sender. Then open two HTTP ranges through Ada's real door; the
-/// seek must return before either lookahead is allowed to finish.
-/// Ada's group meets at its own plain-HTTP relay, her build's answering
-/// nowhere, so the share watch, which reads only the build's relay,
-/// refuses nothing. Elapsed time is diagnostic only.
+/// **A seek over the relay's share waits behind no more than the page lets a lender queue**
+/// (demo/runs/phone-home/2026-11-20). Timing is diagnostic.
 async fn a_seek_over_the_share(way: &str, paths: iroh::endpoint::QuicTransportConfig) {
     let part = svrngs_node::dial::QUEUED as usize / 2;
     let mut held = RelayServer::new("127.0.0.1:0".parse::<SocketAddr>().unwrap());

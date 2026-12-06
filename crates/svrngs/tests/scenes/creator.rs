@@ -126,8 +126,7 @@ async fn creator(engine: Engine) {
     )
     .await;
     jo.opens(&test, "Try-rota").await;
-    // Its cell says the name its page gives itself, its <title>, whatever
-    // its folder is called (carried.rs `own`); it says no line, having no
+    // Its cell shows the page's own <title>, whatever its folder is called (carried.rs `own`), and no line, having no
     // <meta name="description">.
     let initial = opened(&jo, &test, "Garden rota").await;
     let trial_url = initial["opened"]["url"].as_str().unwrap();

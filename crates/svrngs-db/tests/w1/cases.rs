@@ -1,10 +1,5 @@
-//! The cases driven by hand, each on copies a caller builds and judged under
-//! a rule for a set above a missing re-add (`rule.rs`):
-//! - `minimal`: the minimal case of the split (svrn-docs APP_STATE.md §8,
-//!   "Question 9, in full");
-//! - `two_removals`: the re-add is another device's, and the device that
-//!   moved the cat after it is removed too;
-//! - `defaults`: the minimal case on a column with a DEFAULT.
+//! Hand-driven cases judged under a rule for a set above a missing re-add (`rule.rs`): `minimal` (APP_STATE.md §8 q9),
+//! `two_removals`, `defaults`.
 
 use std::collections::BTreeSet;
 
@@ -165,10 +160,8 @@ fn meet<R: Replica>(copies: &mut [R], standing: &[usize]) {
     }
 }
 
-/// W1 on a case's standing copies, said by the thing it moves: they agree,
-/// each is the reference's under `rule` over the sets they hold, and a
-/// newcomer synced from each, its marks adopted and its sets in kept order
-/// and reversed, ends equal to it and to the reference.
+/// W1 on a case's copies: they agree, each equals the reference under `rule`, and a newcomer synced from each, in
+/// either set order, ends equal.
 fn judged<R: Replica>(
     rule: Rule,
     make: &dyn Fn(Site) -> R,
@@ -233,14 +226,8 @@ fn judged<R: Replica>(
     (said.join("\n"), verdict)
 }
 
-/// The minimal case of the split (svrn-docs APP_STATE.md §8, "Question 9, in
-/// full"), driven by hand on copies `make` builds. A (site 1) adds the cat
-/// with pos 1 and word milk, and C (site 3) takes it. C deletes the cat, adds
-/// it back with pos 1, and moves it to 5. A takes the move; B (site 2) takes
-/// the move, then A's add. C is removed, so its delete and re-add never reach
-/// the group, and A and B meet in full. Returns the copies, what each ends
-/// on, and W1's verdict under `rule` (`judged`), over the sets A and B hold,
-/// A's add and C's move.
+/// The minimal case of the split (APP_STATE.md §8 q9): C's delete and re-add never reach A and B. Returns copies, end
+/// states and W1's verdict for `rule`.
 pub fn minimal<R: Replica>(rule: Rule, make: &dyn Fn(Site) -> R) -> (Vec<R>, String, Result<(), String>) {
     let mut copies: Vec<R> = (1..=3).map(|i| make(Site::of(i))).collect();
     let a1 = copies[A].write(&[add_cat()]).expect("A adds the cat");
@@ -265,15 +252,8 @@ pub fn minimal<R: Replica>(rule: Rule, make: &dyn Fn(Site) -> R) -> (Vec<R>, Str
     (copies, said, verdict)
 }
 
-/// Two removals, the re-add another device's. A (site 1) adds the cat with
-/// pos 1 and word milk (a1), and B (site 2) and C (site 3) take it. C deletes
-/// the cat (c1) and adds it back with pos 2 (c2). A takes both and moves the
-/// cat to 5 (a2). Only a2 reaches B, which holds the cat alive from a1. Then
-/// A and C are removed, so neither c1 nor c2 ever reaches B, and a newcomer,
-/// D (site 4), syncs from B. Returns the copies, what each ends on, and W1's
-/// verdict under `rule` (`judged`), over the sets B holds, a1 and a2. A
-/// device's own sets carry it through under P: a2 follows a1, A's last, so it
-/// is A's next, whatever C's it followed.
+/// Two removals, the re-add another device's: neither c1 nor c2 reaches B, and D syncs from B. Returns copies, end
+/// states and W1's verdict under `rule`.
 pub fn two_removals<R: Replica>(rule: Rule, make: &dyn Fn(Site) -> R) -> (Vec<R>, String, Result<(), String>) {
     let mut copies: Vec<R> = (1..=3).map(|i| make(Site::of(i))).collect();
     let a1 = copies[A].write(&[add_cat()]).expect("A adds the cat");
@@ -298,19 +278,8 @@ pub fn two_removals<R: Replica>(rule: Rule, make: &dyn Fn(Site) -> R) -> (Vec<R>
     (copies, said, verdict)
 }
 
-/// Column defaults: the minimal case on a tile, whose `size` is NOT NULL
-/// with a DEFAULT of 3 (`sim::SCHEMA`), so every insert names it, as the
-/// write form asks (APP_STATE §4, "The write form"). A (site 1) adds the
-/// tile at pos 1, size 7, and C (site 3) takes it. C deletes the tile, adds
-/// it back at pos 1, size 5, and moves it to 5. A takes the move; B (site 2)
-/// takes the move, then A's add. C is removed, so its delete and re-add never
-/// reach the group, and A and B meet in full. The move brings the tile back
-/// where its re-add is missing: B makes it from its key, its size the
-/// default (`tableinfo.rs:391-406`). Under N, A clears its earlier life,
-/// size 7, to the same; under today's rule A keeps it. C's size 5 went with
-/// its re-add, and no copy can show it. Returns the copies, what each ends
-/// on, and W1's verdict under `rule` (`judged`), over the sets A and B hold,
-/// A's add and C's move.
+/// The minimal case on a NOT NULL DEFAULT column: B remakes the tile at its default (`tableinfo.rs:391-406`); under N,
+/// A clears to match too.
 pub fn defaults<R: Replica>(rule: Rule, make: &dyn Fn(Site) -> R) -> (Vec<R>, String, Result<(), String>) {
     let mut copies: Vec<R> = (1..=3).map(|i| make(Site::of(i))).collect();
     let add = Op::insert(

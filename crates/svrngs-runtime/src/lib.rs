@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The runtime: the only owner of each group's journal, its projections and
-//! its writes. Adapters (svrngs-node) reach it through its queries and
-//! `commit`, never through a journal.
+//! The runtime: sole owner of each group's journal, projections and writes. Adapters (svrngs-node) use its queries and
+//! `commit`, never a journal.
 
 #![deny(unsafe_code)]
 
@@ -29,32 +28,21 @@ pub fn valid_namespace(ns: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
-/// Every ring this node holds, as a directory. The ONE place the literal
-/// `rings` is spelled — [`ring_dir`] and [`RingRail::namespaces`] are its two
-/// callers and there is no third spelling in the workspace (ARCH §10.6).
+/// Every ring this node holds, as a directory: the one place the literal `rings` is spelled (ARCH §10.6).
 fn rings_root(root: &Path) -> PathBuf {
     root.join("rings")
 }
 
-/// Where one ring namespace keeps its journal and its roster:
-/// `<root>/rings/<namespace>/`.
-///
-/// A caller that holds a [`RingJournal`] reads [`RingJournal::dir`] or
-/// [`RingJournal::roster_path`] instead — those are the same join and they
-/// also carry the namespace check. This is for the caller that has a root and
-/// a name and nothing else.
+/// `<root>/rings/<namespace>/`, for a caller with only a root and a name; a [`RingJournal`] holder uses its `dir`,
+/// which also checks the namespace.
 fn ring_dir(root: &Path, namespace: &str) -> PathBuf {
     rings_root(root).join(namespace)
 }
 
 // ── The rail's storage ───────────────────────────────────────
 
-/// Every ring namespace this node holds, and the one key it signs with.
-///
-/// Installed once by the daemon. A namespace's journal is opened on first
-/// touch and kept, so the write lock that serialises appends is per-namespace
-/// and outlives a request — two ring apps do not contend, and one app's two
-/// requests do.
+/// Every ring namespace held and the one signing key. Journals open on first touch and are kept, so the append lock is
+/// per namespace.
 pub struct RingRail {
     root: PathBuf,
     signer: Arc<SigningKey>,
@@ -106,15 +94,8 @@ impl RingRail {
         &self.root
     }
 
-    /// Every namespace this node holds a journal for, read from disk.
-    ///
-    /// From DISK and not from the open map, because on boot nothing has been
-    /// touched yet — and boot is exactly when replication most needs the
-    /// list. A node that came back from a week off has to offer its whole
-    /// journal to peers before anyone asks it anything.
-    ///
-    /// A missing `rings/` directory is an empty list, not an error: a daemon
-    /// that has never hosted a ring is a normal daemon.
+    /// Every namespace with a journal, read from disk, not the open map: at boot nothing is open yet, and replication
+    /// needs the list. No `rings/` is empty.
     pub fn namespaces(&self) -> Result<Vec<String>, RailError> {
         namespaces_in(&self.root)
     }
@@ -131,14 +112,8 @@ impl RingRail {
     }
 }
 
-/// Every ring namespace under `root`, without holding a [`RingRail`].
-///
-/// A reader that only wants to LIST rings has no business minting a signer,
-/// and a second `root.join("rings")` somewhere else is how the literal gets a
-/// second spelling (ARCH §10.6 — the module note above says this is the one
-/// place it lives). `svrn mesh offers --why` is the caller that needed it:
-/// resolving a remote seller's warrant means asking every ring this node
-/// holds, and it holds no rail.
+/// Every ring namespace under `root`, without a [`RingRail`]: a lister needs no signer, and `rings` keeps one spelling
+/// (ARCH §10.6).
 pub fn namespaces_in(root: &Path) -> Result<Vec<String>, RailError> {
     let dir = rings_root(root);
     let entries = match std::fs::read_dir(&dir) {
@@ -201,11 +176,8 @@ impl RingRail {
         done
     }
 
-    /// [`Self::commit`], with the two refusals no command's decider makes
-    /// said as the rail's errors, as the rail's appends and the redeem
-    /// protocol say them: this computer standing nowhere in the group
-    /// [`RailError::NotInRoster`], a group an older svrngs made
-    /// [`RailError::Older`]. What is left is the command's own refusal.
+    /// [`Self::commit`], with standing nowhere as [`RailError::NotInRoster`] and an older svrngs's group as
+    /// [`RailError::Older`]; the rest is the command's.
     pub fn commit_said<C: Command>(
         &self,
         namespace: &str,
@@ -223,9 +195,8 @@ impl RingRail {
         }
     }
 
-    /// This computer's newest `Invite` naming the link's key `link`, the
-    /// group it is in, and, for a device link, the person it adds a device
-    /// of, by name (bash-devices).
+    /// This computer's newest `Invite` naming link key `link`: its group, and for a device link the person it adds a
+    /// device of (bash-devices).
     pub fn invite_for(&self, link: &str) -> Result<Option<(String, OpId, Option<Person>)>, RailError> {
         let me = actor_of(self.signer());
         for namespace in self.namespaces()? {
@@ -299,9 +270,8 @@ pub fn group_dir_in(root: &Path, namespace: &str) -> Result<PathBuf, RailError> 
 
 // ── The journal on disk ──────────────────────────────────────
 
-// `RingJournal` lives in a sibling file: with `RingRail` it put this file into
-// the 800-1200 approach band (ARCH §3.1). Re-exported, so the public path
-// `commonwealth_rail::RingJournal` is unchanged.
+// `RingJournal` lives in a sibling file for size (ARCH §3.1), re-exported so `commonwealth_rail::RingJournal` is
+// unchanged.
 mod journal;
 pub(crate) mod oplog;
 pub(crate) use journal::{now_unix, RingJournal};

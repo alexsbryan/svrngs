@@ -1,9 +1,5 @@
-//! `svrngs new`, `link` and `join` on a node a test started, as svrngs
-//! running here does each when the command asks it (cli.rs `asked`): the
-//! node's own methods its routes call, `Node::made`, `Node::linked` and
-//! `Host::join`, said in the command's types. A `join` first waits for a
-//! relay the link carries, as the command does before it asks (cli.rs
-//! `serve`).
+//! `svrngs new`, `link` and `join` on a test's node through the methods their routes call (cli.rs `asked`); `join`
+//! first awaits the link's relay.
 
 #![allow(dead_code)]
 
@@ -31,9 +27,8 @@ fn printed(client: String, https: Option<String>) -> Printed {
     }
 }
 
-/// `svrngs new`: `name` made with this computer as `person`, its https
-/// links on `page` when given, met at `kept`, else where this computer is
-/// met; and its first link.
+/// `svrngs new`: `name` made with this computer as `person`, https links on `page` if given, met at `kept` else where
+/// this computer is; its first link.
 pub async fn new_group(
     node: &Node,
     name: Name,
@@ -53,9 +48,8 @@ pub async fn new_group(
     Ok((seed, printed(made.client, made.https)))
 }
 
-/// `svrngs link`: a new link to the group `reference` names, on `page`,
-/// kept from now on, when given; a device link with `device`, and whose;
-/// the group met at `relays` from now on, when any.
+/// `svrngs link`: a new link to `reference`'s group, on `page` if given; a device link with `device`; the group met at
+/// `relays` from now on, if any.
 pub async fn link_to(
     node: &Node,
     reference: &str,

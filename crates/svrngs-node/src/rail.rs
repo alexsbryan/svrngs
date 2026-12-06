@@ -1,41 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ported from commonwealth-ai commonwealth/crates/commonwealth-rails/src/rail.rs@e1a43bcd2
-//! The ring rail's doors — the surface a ring app writes its own state to.
-//!
-//! `POST /v1/rail/append`, `GET /v1/rail/log`, `POST+GET /v1/rail/live`,
-//! (svrngs: and `GET /v1/rail/people`, the register's answer)
-//! mounted beside the mesh routes in [`crate::api`], and — since fp-54's
-//! serve half — the sync doors the ring round reads its journals through
-//! (`digest`, `missing`, `ingest`, `roster`, `read`, `admit`, `compact`,
-//! `namespaces`, `actor`), all rail-core-typed. The append and log
-//! bodies mirror the inference daemon's `routes_rail` door for door — same
-//! paths, same server-assigned fields, same gap
-//! sentences — so a page written against one daemon behaves the same against
-//! the other (ARCH §10.6). What is deliberately NOT mirrored is the guest
-//! half: there are no grants and no sessions here (loopback IS the auth),
-//! so the namespace is always named explicitly.
-//! (svrngs: append, log and the live lane came over, PLAN §4, U3's
-//! inventory; the sync doors and `attest` stay behind — one process per
-//! computer reads its own journals.)
-//!
-//! **The journals live under THIS process's data root**, never the daemon's
-//! (§4 rule 1 — one data directory, one owner; a second process never opens
-//! the daemon's dir, and the daemon's journals migrate in fp-54's commit, so
-//! there is no dual-writer window). The signer is THIS process's node key.
-//! (svrngs: upstream's census of rails' and the daemon's two keys went with
-//! the mesh; a node here has one key, PLAN §4, U1's "One key signs and dials".)
-//!
-//! **The live lane is the drain half only.** The daemon's `live_push` fans
-//! each payload out to every online peer over sovereign-mesh's fabric,
-//! which this daemon deliberately does not carry (package-closure clean is
-//! its own Cargo description). The buffer, the caps and the answer shape
-//! are the daemon's (`peers: []`, `delivered: 0` — the fan-out's absence is
-//! reported in the body, not papered over); peer delivery arrives with
-//! fp-54's dial. (svrngs: it arrives here: the push door fans each payload
-//! out over iroh to the keys standing in the group but this node's
-//! ([`crate::live::push_ephemeral`]), and the answer names each and whether
-//! it took it. Nothing is buffered on the pushing node; its own apps hear
-//! the others, not themselves, as with the daemon's lane.)
+//! The ring rail's doors for ring apps (append, log, live, people), mirroring the daemon's `routes_rail` (ARCH §10.6).
+//! Loopback is the auth; no grants.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 #[expect(
@@ -59,11 +25,8 @@ use crate::ring_routes::err;
 use crate::{actor_of, Person, RailAct, RailError, RingRail};
 use svrngs_core::{Admission, Append};
 
-/// What the doors read: the journals and the live lane's buffer, which the
-/// live route fills ([`crate::ring_routes::ring_live`]). Journal-change
-/// notifications belong to node startup, not the append door.
-/// (Upstream's handlers read them from `RailsDaemon`, which did not come
-/// over, PLAN §4, U1's inventory.)
+/// What the doors read: the journals and the live lane's buffer, filled by [`crate::ring_routes::ring_live`].
+/// Journal-change notices are startup's.
 #[derive(Clone)]
 pub struct RailApi {
     pub rail: Arc<RingRail>,
@@ -74,9 +37,8 @@ pub struct RailApi {
     /// The build's relays, where every group meets beside its own
     /// (`RelayConfig::build`): the fan-out dials a group's whole meeting.
     pub build: Vec<svrngs_core::relay::Url>,
-    /// n0's public relays, the emergency tier behind the build's
-    /// ([`crate::tiers::behind`]): the fan-out dials the group's meeting
-    /// as the node's own tiers hold it (n0-emergency).
+    /// n0's public relays, the emergency tier behind the build's ([`crate::tiers::behind`]): the fan-out dials the
+    /// group as the node's own tiers hold it.
     pub emergency: Vec<svrngs_core::relay::Url>,
 }
 
@@ -99,20 +61,8 @@ pub(crate) fn namespace_of(q: &RailQuery) -> Result<String, Response> {
     })
 }
 
-/// A namespace that is not one is refused with `kind: "bad_namespace"`
-/// beside the sentence, so a dialing client hands its caller the same typed
-/// refusal a local rail would (`RailError::BadNamespace`), never prose to
-/// match (ARCH principle 9).
-///
-/// (svrngs: then the register is asked, before the journal is opened, so a
-/// group this computer does not hold leaves no trace: it is refused
-/// `kind: "not_held"`, and a group held with no seed `kind: "no_seed"`,
-/// since nobody can be shown to stand in it — PLAN §4, U3's inventory,
-/// "the roster becomes the register". Upstream opened any namespace that
-/// was a name.)
-///
-/// The people standing in `namespace`, or the refusal of a namespace that is
-/// not one, a group not held, or one with no seed.
+/// The people in `namespace`, or a typed refusal: `bad_namespace`, `not_held` or `no_seed`, decided before a journal
+/// opens so no trace is left (ARCH 9).
 pub(crate) fn standing_of(
     rail: &RingRail,
     namespace: &str,
@@ -159,29 +109,16 @@ pub(crate) fn standing_of(
     }
 }
 
-/// The people standing in a group as an app reads them: one row per key,
-/// each with its person, the key's lowercase hex — a key an app may seal
-/// to (DESIGN §3) — the person's first key, which every key of theirs
-/// shares and the door tells a lend as `x-svrngs-key` (bash-devices), and
-/// when the person joined, which tells two of one name apart
-/// (bash-same-name), and what holds the key — `computer` or `browser`, so a
-/// page draws a phone as one (v1ui-door (a)). The one shape every door that
-/// names the people answers: the people door's, an app's log's, and the
-/// members' `/people/lends` beside what they lend, so a phone's page draws
-/// the door (v1ui-door (d)).
+/// The people in a group as an app reads them: one row per key with person, hex key, first key, join time and
+/// `computer` or `browser`; one shape for all.
 pub(crate) fn standing_json(s: &BTreeMap<String, Member>) -> serde_json::Value {
     s.iter()
         .map(|(key, m)| serde_json::json!({ "person": m.person, "key": key, "person_key": m.person_key, "joined": m.joined, "device": m.device }))
         .collect()
 }
 
-/// Who is visiting `r`'s group now, by this computer's clock, from the
-/// fold's visits alone (svrngs-core's `Guest::live`), as the pages show
-/// them (guests-pages; GUESTS §5 "The pages"): the visit's id, which its
-/// host's Stop names; the guest; their host by name and by first key,
-/// which tells two of one name apart (keys-names); until when; and
-/// whether `me` hosts them, so may stop it. `None` when the clock cannot
-/// be read, never read as nobody.
+/// Who is visiting `r`'s group now from the fold's visits (GUESTS §5), and whether `me` hosts each; `None` when the
+/// clock can't be read, never nobody.
 pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<serde_json::Value>> {
     let now = crate::door::unix_now()?;
     let live = (r.visits.iter()).filter(|(_, g)| g.live(&r.cut, now));
@@ -190,17 +127,8 @@ pub(crate) fn visiting(r: &crate::register::Register, me: &str) -> Option<Vec<se
     Some(on)
 }
 
-/// POST /v1/rail/append — sign and append one act to the named namespace.
-///
-/// The body is the act alone. `seq`, the signature, the timestamp and the id
-/// are all this daemon's to assign; an app that could choose its own sequence
-/// number or actor could write as somebody else.
-///
-/// (svrngs: a program on this computer writes as this computer's own person,
-/// "your computer is you" (svrn-docs `rings/current/WHAT_CAN_ACT_AS_YOU.md`
-/// §4): a body naming that person in `on_behalf_of` is its own act, the name
-/// dropped, and a body naming anyone else is refused, `not_yours`, since
-/// another person's entry is signed on their own device (capability-signed).)
+/// POST /v1/rail/append signs one act; seq, signature, time and id are the door's. Writes only as this computer's
+/// person (WHAT_CAN_ACT_AS_YOU.md §4).
 pub(crate) async fn append_act(
     rail: &RingRail,
     namespace: &str,
@@ -210,11 +138,8 @@ pub(crate) async fn append_act(
     if let Err(refusal) = stamp(rail, namespace, &body) {
         return refusal;
     }
-    // Taken as a `Value` and converted here rather than as `Json<RailAct>`,
-    // so a refusal is the rail's own sentence instead of axum's rejection
-    // prose (ARCH §10.6).
-    // A seal is an act like any other here: `Append` refuses it as not an
-    // app's (arch-seal (b); WHO_KNOWS_WHOM §3).
+    // Taken as a `Value`, not `Json<RailAct>`, so a refusal is the rail's sentence, not axum's (ARCH §10.6). An app's
+    // seal is refused (WHO_KNOWS_WHOM §3).
     let append = match RailAct::from_json(body) {
         Ok(act) => Append { act },
         Err(e) => return err(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()),
@@ -237,12 +162,8 @@ pub(crate) async fn append_act(
         }
         Ok(Ok(recorded)) => {
             let op = &recorded.lines()[0];
-            // The whole op rides beside the flat fields, so a dialing client
-            // that speaks the rail's TYPES (the mesh round's port, since the
-            // journals moved here) reads back an `Op<SignedOp>` instead of
-            // re-deriving one from the render (ARCH §10.6). The flat fields
-            // stay: they are what a page renders, and the daemon's append
-            // door answers with exactly them.
+            // The whole op rides beside the flat fields, so a client speaking the rail's types reads back an
+            // `Op<SignedOp>` without re-deriving it (ARCH §10.6).
             let out = serde_json::json!({
                 "id": op.id,
                 "seq": op.kind.seq,
@@ -254,13 +175,8 @@ pub(crate) async fn append_act(
             Json(out).into_response()
         }
         Err(RailError::NotInRoster { actor, namespace }) => {
-            // `kind` carries the refusal TYPED, not only as prose: the KV
-            // pump's defer-on-not-in-roster is a real decision that must
-            // survive the dial, and a client matching on the sentence would
-            // be prose matching (ARCH principle 9). `actor` names whose key
-            // was refused. (svrngs: upstream chose the sentence by the
-            // roster's origin; here the register decides, and the sentence
-            // an app may show a person says so in DESIGN §1's words.)
+            // `kind` carries the refusal typed, not only as prose: the KV pump's defer-on-not-in-roster must survive
+            // the dial without sentence matching (ARCH 9).
             tracing::debug!(target: "rails", namespace = %namespace, actor = %actor, "rail: refused — this computer's key does not stand in the group");
             let refusal = serde_json::json!({
                 "error": format!(
@@ -311,15 +227,8 @@ fn stamp(rail: &RingRail, namespace: &str, body: &serde_json::Value) -> Result<(
 /// the holders' protocols, and asked by [`crate::origin`]'s holder write.
 pub(crate) const CARRY_ROUTE: &str = "/carry";
 
-/// `POST /carry`, `[group, line]`: a line a device of the group signed
-/// itself, a phone's own act, carried unchanged into this computer's copy
-/// as the round stores a peer's (capability-signed; DESIGN.md §3, "The
-/// computer's part"). It writes no line of its own. Refused, in words, when
-/// the line does not verify, or whose standing it counts under
-/// ([`svrngs_core::Op::stands_as`]: its signer's, or a holder's pass's
-/// signer's, that pass theirs and naming the holder) stands nowhere in the
-/// group; answered with whether the fold counts it now. Members' and
-/// holders' protocols both serve it.
+/// `POST /carry`: a device-signed line carried unchanged into this copy, writing none of its own; refused in words if
+/// unverified or standing nowhere.
 pub(crate) async fn carry(
     State(at): State<crate::node::Asking>,
     by: Option<axum::Extension<crate::iroh::Dialer>>,
@@ -372,21 +281,14 @@ pub(crate) fn refused_as(status: StatusCode, namespace: &str, kind: &str, why: S
     (status, Json(said)).into_response()
 }
 
-/// `admission`'s ops as the wire spells them: the log's and a carried
-/// app's route alike; `None` when the ops cannot be written out, which each
-/// route refuses, never an empty list. (An act an older computer wrote for
-/// another person counts nowhere since release 2, so none names whom it
-/// spoke for.)
+/// `admission`'s ops as the wire spells them; `None` when they cannot be written out, which each route refuses, never
+/// an empty list.
 pub(crate) fn ops_json(admission: &Admission) -> Option<serde_json::Value> {
     serde_json::to_value(admission.wire()).ok()
 }
 
-/// GET /v1/rail/log — the namespace's acts, in one order, and its gaps:
-/// admitted ops, each gap's own sentence (the rail's `Display`, so the page
-/// and the terminal say the same words), the held count, completeness, and
-/// the roster the ops were admitted against. (svrngs: the people standing
-/// after those ops, from the register over the same read, in place of the
-/// seed they were admitted from.)
+/// GET /v1/rail/log: the namespace's admitted acts in one order, each gap's sentence, held count, completeness, and the
+/// people standing after them.
 pub async fn log(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
@@ -426,10 +328,8 @@ pub async fn log(
     })))
 }
 
-/// GET /v1/rail/people — the people standing in the group, each with the
-/// key they stand by, from the register (svrngs, DESIGN §3: an app needs
-/// no second source for who is in its group, nor for a key to seal to).
-/// New: upstream's apps read the mesh's roster door instead.
+/// GET /v1/rail/people: the people in the group, each with the key they stand by, from the register (DESIGN §3), so an
+/// app needs no second source.
 pub async fn people(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
@@ -455,20 +355,16 @@ pub async fn append(
 
 // ── The live lane ────────────────────────────────────────────
 
-/// How many payloads ONE namespace's buffer holds before the oldest is
-/// evicted — the daemon's cap. Bounded because this is memory an untrusted
-/// local process can fill.
+/// How many payloads one namespace's buffer holds before evicting the oldest; bounded, since an untrusted local process
+/// can fill it.
 const LIVE_BUFFER_CAPACITY: usize = 256;
 
-/// The largest live payload, in wire bytes — the daemon's cap, and ONE
-/// number on this daemon too: read by the push door that accepts and by no
-/// one else, so a payload this daemon would accept is exactly the one it
-/// keeps.
+/// The largest live payload in wire bytes, the daemon's cap; read only by the push door, so what this daemon accepts is
+/// exactly what it keeps.
 pub(crate) const LIVE_PAYLOAD_MAX_BYTES: usize = 4096;
 
-/// One arrived payload and who sent it: the dialer's key, verified by the
-/// acceptor, and their person's first key, as `/v1/rail/people` names them
-/// (ON_AIR §4.3), so an app knows who spoke without signing every payload.
+/// One arrived payload and its sender: the dialer's acceptor-verified key and their person's first key (ON_AIR §4.3),
+/// so payloads need no signing.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Live {
     pub payload: String,
@@ -527,15 +423,8 @@ impl LiveBuffer {
     }
 }
 
-/// POST /v1/rail/live — take one ephemeral payload for the named namespace.
-///
-/// Nothing is written anywhere. (svrngs: and it is fanned out, as the
-/// daemon's `live_push` fanned it: offered to every key standing in the
-/// group but this node's, each dialled over the node's [`crate::iroh::IrohTransport`],
-/// and the answer names each peer and whether it took the payload —
-/// `delivered` counts them, so a lane half up is never read as "everyone
-/// saw it". A group this computer does not hold, or holds with no seed, is
-/// refused as the append door refuses it ([`standing_of`]), nothing sent.)
+/// POST /v1/rail/live: fans one ephemeral payload out to the group's keys, writing nothing; `delivered` counts takers,
+/// so half up never reads as all.
 pub async fn live_push(
     State(api): State<RailApi>,
     Query(q): Query<RailQuery>,
@@ -590,11 +479,8 @@ pub async fn live_push(
     .into_response())
 }
 
-/// The peers a live payload in `namespace` is offered to: every key
-/// standing in it but `this` node's, each by its key and the relay its
-/// group names (relay-in-record), named by its person: the keys the round dials ([`crate::node::dialled`]), so neither
-/// a browser's key (u4-1) nor one that is not an iroh key is offered it.
-/// New (u3-3): upstream walked the mesh's Online members.
+/// The peers a live payload is offered to: the keys the round dials ([`crate::node::dialled`]), so no browser's (u4-1)
+/// or non-iroh key gets it.
 fn live_peers(
     this: &str,
     namespace: &str,

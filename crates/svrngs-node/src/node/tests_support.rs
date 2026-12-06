@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What only a test asks of a [`Node`], behind `test-support` as
-//! svrngs-core's fixtures are: moved here from node.rs in lean-3, since no
-//! path of the product reaches them.
+//! Test-only [`Node`] helpers behind `test-support`; no product path reaches them.
 
 use super::*;
 use crate::door::bound::Unchecked;
@@ -54,9 +52,8 @@ impl Node {
         self._round.abort();
     }
 
-    /// [`Node::start_every`] with the product's round. Only tests start a
-    /// node with no relays of its own to ask for. Its groups' folders are
-    /// placed in `data_dir`'s `svrngs`, never the person's own `~/svrngs`.
+    /// [`Node::start_every`] with the product's round; only tests start a node with no relays of its own. Folders go in
+    /// `data_dir`'s `svrngs`.
     pub async fn start(
         data_dir: PathBuf,
         key: SigningKey,
@@ -91,10 +88,8 @@ impl Node {
         std::fs::read_to_string(file).expect("a started node keeps its token")
     }
 
-    /// `path` of this node's API at its socket, `body` posted there as JSON
-    /// or `path` got where there is none, asked as you as svrngs's command
-    /// asks it ([`crate::api::asked`]): its status and its body. A node on
-    /// a wire, whose API is asked in this process, is asked by [`as_you`].
+    /// Asks this node's API at `path` as you, as svrngs's command does ([`crate::api::asked`]): posts `body` as JSON,
+    /// or gets. A wired node uses [`as_you`].
     pub async fn ask_as_you(&self, path: &str, body: Option<serde_json::Value>) -> (u16, String) {
         let (at, token) = (format!("http://{}", self.api_addr()), self.token());
         let asked = crate::api::asked(&at, path, &token, body.map(|b| b.to_string()));
@@ -112,9 +107,8 @@ impl Node {
         self.asking.sessions.cap(app, read)
     }
 
-    /// The dial-by-key transport the round dials through; a caller seeds a
-    /// member's addresses here when no address lookup can find it. A node
-    /// started over a test's own network has none.
+    /// The dial-by-key transport the round dials through; seed a member's addresses here when no lookup can find it.
+    /// None for a node on a test network.
     pub fn transport(&self) -> &IrohTransport {
         let net: &dyn std::any::Any = &*self.host.transport;
         net.downcast_ref().expect("a node started over iroh")
@@ -125,16 +119,14 @@ impl Node {
         &self.transport().endpoint
     }
 
-    /// What this computer's endpoint holds now, as [`crate::tiers`] spells
-    /// it: the tier and the relays a test of a move reads, which iroh keeps
-    /// to itself once the map changes under a home (2db4a71f).
+    /// What the endpoint holds now as [`crate::tiers`] spells it: the tier and relays a move test reads, which iroh
+    /// hides once the map changes (2db4a71f).
     pub fn tier_held(&self) -> String {
         format!("{:?}", *self.host.held.borrow())
     }
 
-    /// The relays this computer's endpoint is given now, as [`crate::tiers`]
-    /// holds them, the meeting's three tiers apart from it: what a test of
-    /// the emergency reads, n0's absent while ours answers.
+    /// The relays this computer's endpoint is given now, per [`crate::tiers`]: what an emergency test reads, n0's
+    /// absent while ours answers.
     pub fn relays_held(&self) -> Vec<String> {
         self.host
             .held
@@ -145,16 +137,14 @@ impl Node {
             .collect()
     }
 
-    /// Why this computer meets `group` the backup way, as the home page is
-    /// told ([`crate::node::Host::at_fallback`]): what a test of the
-    /// emergency reads, `None` when it meets the group at its own.
+    /// Why this computer meets `group` the backup way, as the home page is told ([`crate::node::Host::at_fallback`]);
+    /// `None` when it meets at its own.
     pub fn fallback_of(&self, group: &str) -> Option<crate::tiers::Away> {
         self.host.at_fallback(group)
     }
 
-    /// The relays this computer dials `actor` at, each way it dials: a
-    /// folder's fetch and a lend's origin ([`Host::contact`]), then the
-    /// round and the lend asks ([`Host::standing_peers`]) (#127).
+    /// The relays this computer dials `actor` at, each way: a fetch and a lend's origin ([`Host::contact`]), then the
+    /// round and lend asks (#127).
     pub fn relays_dialled(&self, actor: &str) -> [Vec<String>; 2] {
         let groups = self.host.rail.standings().unwrap_or_default();
         let said = |c: crate::iroh::Contact| c.relays.iter().map(ToString::to_string).collect();
@@ -166,13 +156,8 @@ impl Node {
         ]
     }
 
-    /// A one-time code the door's authorize path would mint, for `lend`'s
-    /// client and the person, with its redirect, PKCE challenge and nonce:
-    /// a test's way to the token route before the door's path exists. The
-    /// challenge and method are read as the door reads them
-    /// ([`crate::oidc::provider::S256Challenge::parse`]): for a pair the
-    /// door refuses, such as a method other than S256, no code is minted,
-    /// and what is answered is a value the token route never minted.
+    /// A one-time code the door's authorize path would mint, for tests reaching the token route; for a pair the door
+    /// refuses (non-S256), none is minted.
     #[allow(clippy::too_many_arguments)]
     pub fn oidc_code(
         &self,
@@ -222,12 +207,8 @@ impl Node {
     }
 }
 
-/// A loopback port whose every connection is spliced to a new bi-stream to
-/// `to` on `alpn`, dialled from `endpoint` — so as its key: how a test
-/// drives raw HTTP, or a socket, at a door. The product has no such port
-/// (arch-peer (d): through one, any program on the computer reached a
-/// friend's door as its person, `tests/peer.rs`); a test's lives as long as
-/// its runtime.
+/// A loopback port splicing each connection to a bi-stream to `to` on `alpn`, as `endpoint`'s key. Test-only: in the
+/// product any program would be you.
 pub async fn splice(endpoint: Endpoint, to: EndpointAddr, alpn: &'static [u8]) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -263,10 +244,7 @@ pub async fn splice(endpoint: Endpoint, to: EndpointAddr, alpn: &'static [u8]) -
 }
 
 impl IrohTransport {
-    /// A [`splice`] to the member `peer` names on the members' protocol,
-    /// from this transport's endpoint, as `http://<port>`; `None` with no
-    /// path to it. What a test that drives raw HTTP at a member asks, where
-    /// it asked the bridge's `base_url` before arch-peer (d).
+    /// A [`splice`] to member `peer` on the members' protocol, as `http://<port>`; `None` with no path to it.
     pub async fn spliced(&self, peer: &Contact) -> Option<String> {
         let to = self.endpoint_addr_for(peer)?;
         Some(format!(
@@ -276,13 +254,8 @@ impl IrohTransport {
     }
 }
 
-/// The computers of one test met in this process, no endpoint bound, no
-/// socket (docs/CHECKS.md, harness 3): each key's acceptor decision, as
-/// [`Net::accept`] registers it. A request reaches the router its peer's
-/// decision names for the asker's key, by tower `oneshot`, the asker's
-/// `Dialer` inserted as the acceptor inserts it; a Blobs get is served by
-/// the peer's own provider over an in-memory pipe. It decides nothing:
-/// every admission and route is the node's own.
+/// A test's computers met in-process, no endpoint or socket (CHECKS.md, harness 3). It decides nothing: every admission
+/// and route is the node's own.
 #[derive(Clone, Default)]
 pub struct Wire(
     #[expect(
@@ -292,11 +265,8 @@ pub struct Wire(
     Arc<std::sync::Mutex<Met>>,
 );
 
-/// Who is on a [`Wire`]: each key's acceptor decision, each pair of keys
-/// the first has no path from to the second ([`Wire::part`]), each key
-/// whose computer answers no dial ([`Wire::asleep`]), each key whose fetch
-/// panics on the asker's side ([`Wire::panics`]), and each service a
-/// computer's door reaches at a port ([`Wire::listen`]).
+/// Who is on a [`Wire`]: acceptor decisions, parted pairs, asleep keys, keys whose fetch panics, and services listening
+/// at ports.
 #[derive(Default)]
 struct Met {
     admits: std::collections::BTreeMap<[u8; 32], crate::iroh::Admitting>,
@@ -366,26 +336,20 @@ type Holding =
     tokio::sync::mpsc::UnboundedSender<(tokio::io::DuplexStream, tokio::io::DuplexStream)>;
 
 impl Wire {
-    /// No path from `from`'s computer to `to`'s, as when `from` knows no
-    /// address of `to` and no relay or lookup finds one: each ask is
-    /// [`Unsent::NoPath`]. `to` still reaches `from`.
+    /// No path from `from`'s computer to `to`'s: each ask is [`Unsent::NoPath`]. `to` still reaches `from`.
     pub fn part(&self, from: PublicKey, to: PublicKey) {
         let mut met = self.0.lock().unwrap();
         met.parted.insert((*from.as_bytes(), *to.as_bytes()));
     }
 
-    /// `key`'s computer answers no dial, as an address nothing answers at:
-    /// each ask waits the dial's cap ([`crate::dial::DIAL_WITHIN`]), then is
-    /// [`Unsent::Asleep`], as [`IrohTransport`]'s dial is.
+    /// `key`'s computer answers no dial: each ask waits the dial's cap ([`crate::dial::DIAL_WITHIN`]), then is
+    /// [`Unsent::Asleep`], as [`IrohTransport`]'s is.
     pub fn asleep(&self, key: PublicKey) {
         self.0.lock().unwrap().asleep.insert(*key.as_bytes());
     }
 
-    /// A fault in the asker, not in `key`'s computer: each [`Fetch`] of
-    /// `key` panics in the task that asks it, as a bug in this computer's
-    /// own ask would, before anything is sent. The fault no transport here
-    /// has otherwise, so a fan-out's join is watched taking a task that
-    /// never returned.
+    /// A fault in the asker: each [`Fetch`] of `key` panics in its task before sending, so a fan-out's join is watched
+    /// taking a task that never returned.
     pub fn panics(&self, key: PublicKey) {
         self.0.lock().unwrap().panics.insert(*key.as_bytes());
     }
@@ -407,11 +371,8 @@ impl Wire {
         held.filter(up).cloned().collect()
     }
 
-    /// A service on `key`'s computer at `port`, answered in this process
-    /// (docs/CHECKS.md, harness 2): each connection its door opens there
-    /// ([`Net::service`]) is one end of a pipe, the other end received
-    /// here, as a listener accepts one. Nothing listening, or the receiver
-    /// dropped, is a refused connection, as a closed port is.
+    /// A service on `key`'s computer at `port`, answered in-process (CHECKS.md, harness 2); nothing listening refuses a
+    /// connection as a closed port.
     pub fn listen(
         &self,
         key: PublicKey,
@@ -423,10 +384,8 @@ impl Wire {
         at
     }
 
-    /// The socket at `port` on `key`'s computer is `owner`'s from here on, as
-    /// that computer reads it ([`Net::owner`]): a browser of another account
-    /// opening svrngs. Unsaid, every socket is this account's, as this
-    /// test's process is.
+    /// From here on the socket at `port` on `key`'s computer is `owner`'s ([`Net::owner`]); unsaid, every socket is
+    /// this account's.
     pub fn owns(&self, key: PublicKey, port: u16, owner: crate::uid::Owner) {
         let mut met = self.0.lock().unwrap();
         met.owners.insert((*key.as_bytes(), port), owner);
@@ -441,10 +400,8 @@ impl Wire {
         }
     }
 
-    /// `key`'s computer reads `read` on the share's `port` from here on, as
-    /// the door checks it ([`Net::read_port`]): another socket beside the
-    /// approved one, a restart, an accept elsewhere, or a read that failed.
-    /// Unsaid, [`approval`]'s socket, which took the connection.
+    /// From here on `key`'s computer reads `read` on the share's `port`, as the door checks it ([`Net::read_port`]);
+    /// unsaid, [`approval`]'s socket.
     pub fn reads(&self, key: PublicKey, port: u16, read: crate::iroh::PortRead) {
         let mut met = self.0.lock().unwrap();
         met.reads.insert((*key.as_bytes(), port), read);
@@ -479,13 +436,8 @@ impl Wire {
         met.answers.insert((*key.as_bytes(), port), read);
     }
 
-    /// A Blobs holder at `key` that is a test's script, past any store and
-    /// any node: each get asked of it arrives here as its ask, to be read
-    /// to its end, and its answer, to be written, the raw bytes a QUIC
-    /// stream carries, so a test answers silent, slow or with a byte
-    /// flipped. The asker's fetch reads the answer as it reads any
-    /// holder's, verified by its own store; the script decides nothing it
-    /// does. Its receiver dropped, a get of it fails as an unanswered dial.
+    /// A scripted Blobs holder at `key`: each get arrives here as raw stream bytes, so a test answers silent, slow or
+    /// corrupted; the asker's store verifies.
     pub fn holder(
         &self,
         key: PublicKey,
@@ -527,9 +479,8 @@ impl OnWire {
         }))
     }
 
-    /// What `peer`'s acceptor decides for this computer on `alpn`, or why
-    /// nothing answers: no computer on the wire, or none on a path from
-    /// here, one asleep, or one that refuses.
+    /// What `peer`'s acceptor decides for this computer on `alpn`, or why nothing answers: absent, no path, asleep, or
+    /// refusing.
     async fn admitted(&self, peer: &PublicKey, alpn: Alpn) -> Result<Admit, Unsent> {
         let asleep = self.wire.0.lock().unwrap().asleep.contains(peer.as_bytes());
         if asleep {
@@ -569,10 +520,8 @@ impl OnWire {
 }
 
 impl Wire {
-    /// `req` asked of `peer` on `alpn` by a key on no computer of the wire,
-    /// as a test dials as one (tests/common bridge_as): a phone's holder,
-    /// or a member's key apart from its node. `peer` decides it as it
-    /// decides any dialer's.
+    /// `req` asked of `peer` on `alpn` by a key on no computer of the wire (a phone's holder, or a member's key apart
+    /// from its node); `peer` decides it.
     pub async fn ask_as(
         &self,
         key: &SigningKey,
@@ -684,9 +633,8 @@ impl Net for OnWire {
             said.unwrap_or_else(|| crate::uid::mine().map_or_else(Owner::Unjudged, Owner::Uid));
         Box::pin(async move { owner })
     }
-    /// What [`Wire::reads`] says of the port, else a real socket there as
-    /// this computer reads it ([`real`]), else [`approval`]'s socket alone
-    /// on it, and for a connection the one that took it.
+    /// The port's read: what [`Wire::reads`] says, else a real socket there ([`real`]), else [`approval`]'s socket
+    /// alone.
     fn read_port(
         &self,
         raw: crate::lend::Raw,
@@ -767,9 +715,8 @@ impl Net for OnWire {
             }
         })
     }
-    /// Once a relay it holds is up on the wire ([`Self::homes`]), as an
-    /// endpoint is online once it has a home: a computer holding none that
-    /// answers waits, as one whose relays never answer does.
+    /// Resolves once a relay it holds is up on the wire, as an endpoint is online once it has a home; holding none that
+    /// answers, it waits.
     fn online(&self) -> crate::iroh::Later<'_, ()> {
         use n0_future::StreamExt as _;
         let mut homes = self.homes();
@@ -875,9 +822,8 @@ impl Net for OnWire {
             if events.client_connected(connected).await.is_err() {
                 return Err(Unsent::NotAdmitted);
             }
-            // One pipe each way, as a QUIC stream's halves: the provider
-            // reads the ask to its end, which the asker's dropped writer
-            // gives, and the asker reads the answer.
+            // One pipe each way, as a QUIC stream's halves: the provider reads the ask to its end (the asker's dropped
+            // writer), and the asker reads the answer.
             let (asks, their_read) = tokio::io::duplex(64 * 1024);
             let (their_write, answers) = tokio::io::duplex(64 * 1024);
             let served = iroh_blobs::provider::StreamPair::new(
@@ -917,20 +863,16 @@ impl Net for OnWire {
 }
 
 impl Node {
-    /// A node over `data_dir` on `wire`, signing as `key`, its seeds read by
-    /// `seeds`: no endpoint, no relay and no API listener; its record API
-    /// asked by [`Node::api_routes`]. Its groups' folders are placed in
-    /// `data_dir`'s `svrngs`, as [`Node::start`] places them.
+    /// A node over `data_dir` on `wire`, signing as `key`: no endpoint, relay or API listener; its record API asked by
+    /// [`Node::api_routes`].
     pub async fn on_wire(
         wire: &Wire,
         data_dir: PathBuf,
         key: SigningKey,
         seeds: SeedText,
     ) -> Result<Self, NodeError> {
-        // A port no socket holds, one per key, so a test tells its nodes'
-        // APIs apart by address as their programs would: two bytes of it,
-        // since one gave keys 1 and 6 one port (common/on_wire.rs `served`
-        // refuses two keys at one).
+        // A distinct unbound port per key, so a test tells nodes' APIs apart by address; two bytes of it, since one
+        // byte gave keys 1 and 6 the same port.
         let public = SecretKey::from_bytes(&key.to_bytes()).public();
         let [hi, lo, ..] = *public.as_bytes();
         let port = 1024 + u16::from_be_bytes([hi, lo]) % 64_000;
@@ -944,11 +886,8 @@ impl Node {
         Self::on_wire_serving(wire, (data_dir, key, seeds), (port, unbound), every).await
     }
 
-    /// [`Node::on_wire`] with its record API served on a listener at `api`,
-    /// which must be loopback, and named in `data_dir`'s `api` file, as
-    /// [`Node::start`] serves it, its round every `every`: for a program
-    /// outside this process, such as an app's canary under Node, which asks
-    /// the record over HTTP.
+    /// [`Node::on_wire`] with its record API on loopback `api`, named in `data_dir`'s `api` file, for an out-of-process
+    /// program such as an app's canary.
     pub async fn on_wire_listening(
         wire: &Wire,
         data_dir: PathBuf,
@@ -966,10 +905,8 @@ impl Node {
         Self::on_wire_serving(wire, (data_dir, key, seeds), (port, serve), every).await
     }
 
-    /// [`Node::on_wire`] met at `relay`'s build relays and the relays
-    /// `asked`, its round every `every`: its tiers decided as a started
-    /// node's are ([`crate::tiers`]), each relay's answer and registration
-    /// the wire's ([`Wire::relay`]).
+    /// [`Node::on_wire`] met at `relay`'s build relays and `asked`, its tiers decided as a started node's
+    /// ([`crate::tiers`]), relays answered by the wire.
     pub async fn on_wire_relayed(
         wire: &Wire,
         (data_dir, key): (PathBuf, SigningKey),
@@ -1068,9 +1005,8 @@ impl Node {
     }
 }
 
-/// The socket a test's share's port holds unless a test says otherwise
-/// ([`Wire::reads`]): socket 1, held by process 1 started at 1, the
-/// program `test` in `~/test`.
+/// The socket a test's share port holds unless a test says otherwise ([`Wire::reads`]): socket 1, process 1 started at
+/// 1, program `test` in `~/test`.
 fn read() -> binding::Read {
     let socket = binding::Socket {
         id: 1,
@@ -1117,9 +1053,8 @@ pub fn approved() -> serde_json::Value {
     serde_json::json!({ "sockets": [1], "processes": [[1, 1]], "at": "127.0.0.1" })
 }
 
-/// `lend`, a lend's file as a test writes it, with what answers on its port
-/// approved when it names a port and no approval, as [`real`] reads it:
-/// what a test's lender approved.
+/// `lend`'s file as a test writes it, with what answers on its port approved when it names a port and no approval, as
+/// [`real`] reads it.
 pub fn approving(lend: &serde_json::Value) -> String {
     let mut lend = lend.clone();
     let port = lend["port"].as_u64().and_then(|p| u16::try_from(p).ok());
@@ -1147,14 +1082,8 @@ pub fn approve(lend: &mut crate::lend::Lend) {
     lend.terms.approved = binding::approve(&read, None).ok();
 }
 
-/// What this computer's own reader reads on `port`, when a real socket a
-/// test runs is on it: then the wire reads it too, so a test's stand-in on
-/// a real listener is approved and checked as it is; none for a port only
-/// the wire answers, or a system with no reader, which read [`read`]'s
-/// socket. A read that failed is no answer to stand in for: approving
-/// socket 1 in its place had the door hold a real listener as another
-/// program's, said as a wrong page, not as the failed read (join_page.rs
-/// in a whole check, 2026-12-03).
+/// What this computer's reader reads on `port` when a test's real socket is on it; none otherwise. A failed read is no
+/// answer to stand in for.
 fn real(raw: crate::lend::Raw, port: u16) -> Option<(binding::Read, binding::Took)> {
     match crate::uid::port(raw, port, None) {
         Ok(read) => (!read.0.sockets.is_empty()).then_some(read),
@@ -1163,25 +1092,15 @@ fn real(raw: crate::lend::Raw, port: u16) -> Option<(binding::Read, binding::Too
     }
 }
 
-/// The line a test writes where a program asks svrngs as its person ("Never
-/// send the key", V1.13.3): a stand-in for the code its connection's proof
-/// makes, which a test's transport puts in its place once it has proved
-/// svrngs on the connection it sends on ([`as_you`] in this process,
-/// [`as_you_on`] on a socket). It is never a code: svrngs refuses it as
-/// one made for another connection.
+/// A stand-in a test writes where a program asks svrngs as its person (V1.13.3); its transport replaces it with the
+/// proved code. Never a code itself.
 pub const AS_YOU: &str = "Authorization: Svrngs as-you\r\n";
 
 /// [`AS_YOU`]'s value, as a header holds it.
 pub const AS_YOU_VALUE: &str = "Svrngs as-you";
 
-/// `request` asked of `routes` in this process as a program on this
-/// computer asks svrngs as its person (apps/client/svrngs.mjs, `svrngs
-/// ask`): on a connection of its own from `caller` to `server`
-/// ([`crate::api::Line`]), on which svrngs is first asked its proof
-/// (`POST /v1/proof`), which is checked, then `request` with the code made
-/// for the nonce it gave ([`crate::api::ask`]), never the token. The one
-/// way a test asks svrngs as you in this process; a socket's is
-/// [`as_you_on`].
+/// Asks `routes` in-process as a program asks svrngs as its person: proof first (`POST /v1/proof`), checked, then
+/// `request` with the nonce's code.
 pub async fn as_you(
     routes: &axum::Router,
     token: &str,
@@ -1216,12 +1135,8 @@ pub async fn as_you(
     answer
 }
 
-/// The `Authorization` line for `stream`, a socket connected to svrngs's
-/// API, once svrngs has proved on it that it holds `token`: `POST
-/// /v1/proof` asked on it as raw HTTP/1, its answer read whole, the proof
-/// checked against the socket's own two ends and the code made for the
-/// nonce it gave. What a test's socket sends in [`AS_YOU`]'s place, its
-/// next request on the same socket.
+/// The `Authorization` line for `stream` once svrngs proves it holds `token`, checked against the socket's two ends;
+/// sent in [`AS_YOU`]'s place.
 pub async fn as_you_on(stream: &mut tokio::net::TcpStream, token: &str) -> String {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let ends = (stream.local_addr().unwrap(), stream.peer_addr().unwrap());
@@ -1244,10 +1159,8 @@ pub async fn as_you_on(stream: &mut tokio::net::TcpStream, token: &str) -> Strin
     format!("Authorization: {code}\r\n")
 }
 
-/// `request` asked of svrngs's API at `api` on a connection of its own, as
-/// you, once svrngs has proved itself on it ([`as_you_on`]): its answer,
-/// its body read whole, as a program asking a lend's address, or a page's
-/// host, as you reads it, its own `Host` and headers sent as they are.
+/// `request` asked of svrngs's API at `api` as you on its own connection, once svrngs proves itself ([`as_you_on`]):
+/// its answer, body read whole.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test's dial of svrngs's own API"
@@ -1299,9 +1212,8 @@ pub fn as_you_on_std(stream: &mut std::net::TcpStream, token: &str) -> String {
     format!("Authorization: {code}\r\n")
 }
 
-/// What `said`, svrngs's answer to `challenge` on the connection from
-/// `client` to `server`, proves, and the `Authorization` value its nonce
-/// makes for that connection.
+/// What `said`, svrngs's answer to `challenge` on the `client`-to-`server` connection, proves, and the `Authorization`
+/// value its nonce makes for it.
 fn codes(
     token: &str,
     challenge: &str,

@@ -1,12 +1,5 @@
-//! The grapevine scene's step 12 alone, with no browser (give-redial): Jo's
-//! svrngs restarts, killed outright as a crash or an upgrade kills it, while
-//! Sam's keeps a connection to its old self, and Sam writes at once. The
-//! write reaches Jo's copy, inside the hang guard, and by a round it woke,
-//! not at a timed round a minute on: neither Sam's log nor Jo's shows a
-//! timed round begun before it arrived (grapevine.rs `no_timed_round`). How
-//! long it took is a TIMING reading against [`RESTARTED_WITHIN`], so runs
-//! give a rate (demo/runs/redial/). `SCENES_TRACED` adds its filters to
-//! each person's traces, as `iroh::_events=debug` adds iroh's path choices.
+//! Grapevine step 12 alone: after Jo's svrngs restarts, Sam's write reaches Jo's copy by a woken round, not a timed one
+//! (grapevine.rs `no_timed_round`).
 
 use std::time::{Duration, Instant};
 

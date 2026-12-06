@@ -1,18 +1,5 @@
-//! canon-core, JSON in and JSON out, for a page that has only JavaScript.
-//!
-//! House rules is a carried app, and a carried page gets no
-//! `'wasm-unsafe-eval'` (scripts/trust_floor.txt; svrn-docs
-//! rings/current/WHAT_RUNS_AS_YOU.md §6). So this crate is built to wasm and
-//! then through binaryen's `wasm2js` to plain JavaScript, by
-//! `apps/canon/build.sh` alone, never by the svrngs workspace. Nothing here
-//! decides a house's rules: every answer is canon-core's (CANON_IN_SVRNGS §3),
-//! and the replay is canon-cli's own `replay.rs`, compiled unchanged.
-//!
-//! The boundary is three exports, every value an i32, so wasm2js has no i64
-//! to split at the edge: `canon_input(len)` gives the place to write a
-//! request's UTF-8 bytes, `canon_call()` answers it and returns the answer's
-//! length, `canon_output()` gives where the answer is. The glue is
-//! `call.mjs`.
+//! canon-core JSON in and out, built by apps/canon/build.sh to plain JavaScript: a carried page gets no
+//! `'wasm-unsafe-eval'` (scripts/trust_floor.txt).
 
 use std::cell::RefCell;
 
@@ -20,18 +7,15 @@ use canon_core::{Act, ActKind, Log, Scope, Seat};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// canon-cli's scenario runner, the one `canon replay` runs and canon's
-/// governance bar (`crates/canon-cli/tests/governance_bar.rs`) scores, read
-/// from the archive of the pinned commit `build.sh` unpacks. Its `run` and
-/// renderers are the CLI's and are never called here.
+/// canon-cli's scenario runner (`canon replay`), compiled unchanged from the pinned commit `build.sh` unpacks; its
+/// `run` and renderers are never called.
 #[cfg(feature = "replay")]
 #[allow(dead_code, clippy::all)]
 #[path = "../../../../target/canon/src/crates/canon-cli/src/replay.rs"]
 mod replay;
 
-/// What `replay.rs` names in the rest of canon-cli, for its `run` alone.
-/// Reaching any of them means the wrapper called the CLI's path, which it
-/// never does, so each says so and stops.
+/// Stubs for what `replay.rs` names in the rest of canon-cli; reaching one means the wrapper called the CLI's path,
+/// which it never does, so it stops.
 #[cfg(feature = "replay")]
 mod cmds {
     pub fn fail(_: impl std::fmt::Display) -> i32 {
@@ -76,9 +60,8 @@ mod govern {
     }
 }
 
-/// One question, by `call`. `acts` is the wire form, one act per line, as
-/// canon writes it; `now` is the clock the fold reads, the last act's when
-/// absent, as `canon` folds.
+/// One question, by `call`. `acts` is canon's wire form, one act per line; `now` is the fold's clock, the last act's
+/// time when absent.
 #[derive(Deserialize)]
 #[serde(tag = "call", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {

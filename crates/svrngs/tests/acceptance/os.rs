@@ -1,23 +1,18 @@
-//! A computer's operating system as a scenario reaches it ([`Os`]), and
-//! what its tools say: the one boundary between a scenario and a real
-//! system, read by acceptance's computers (computer.rs) and, on Linux, by
-//! the scenes' (scenes/people.rs). Moved whole from computer.rs.
+//! A computer's OS as a scenario reaches it ([`Os`]) and what its tools say: the one boundary to a real system, used by
+//! computer.rs and scenes/people.rs.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// One computer's operating system, real: powered and read by the harness
-/// as its person's own tools read it, and by nothing else. A scenario never
-/// reaches it but through its computer (computer.rs `Computer`).
+/// One real computer's OS, powered and read only as its person's own tools read it; a scenario reaches it only through
+/// its `Computer`.
 pub trait Os: Send + Sync {
     /// Every variable a program this computer's person starts is given:
     /// their `HOME`, `USER`, `PATH`, and the address of their own manager.
     fn env(&self) -> Vec<(String, String)>;
 
-    /// svrngs at `program`, over the data dir `root`, kept running whenever
-    /// its person logs in, as `svrngs` keeps itself (login.rs `keep`), and
-    /// started now as `svrngs restart` starts it. Its words go to `log`,
-    /// and `env` is set for it after the harness's own.
+    /// svrngs at `program` over `root`, kept running at login (login.rs `keep`) and started now as `svrngs restart`
+    /// does; words to `log`, `env` set last.
     fn keeps_svrngs(
         &self,
         program: &Path,
@@ -42,15 +37,12 @@ pub trait Os: Send + Sync {
     /// job of the person's manager that keeps it.
     fn by_hand(&self, argv: &[&str], folder: &Path) -> std::process::Child;
 
-    /// The computer shut down cleanly and started again, and its person
-    /// logged in: every job stopped as a shutdown stops it, the runtime
-    /// state gone, and what starts at login started.
+    /// Shut down cleanly and start again, the person logged in: every job stopped, the runtime state gone, and what
+    /// starts at login started.
     fn restart(&mut self) -> Result<(), String>;
 
-    /// `run` kept running whenever its person logs in, and started now,
-    /// as an install keeps a program it puts beside svrngs (web/install.sh
-    /// `keep`): `env` its own, its words to `log`, started again if it
-    /// fails, and waited for as it stops.
+    /// `run` kept running at login and started now, as web/install.sh `keep` does: its own `env`, words to `log`,
+    /// restarted on failure, waited for to stop.
     fn keeps(
         &self,
         name: &str,
@@ -89,9 +81,8 @@ pub enum Tell {
     Reload,
 }
 
-/// Why a scenario can't run here: on another system, could-not-judge
-/// (check.sh says it apart); where this system can but lacks what it needs,
-/// never-ran, with what is missing and how to get it (AGENTS.md 6).
+/// Why a scenario can't run here: on another system, could-not-judge; on this one lacking what it needs, never-ran,
+/// naming what's missing (AGENTS.md 6).
 pub enum Unready {
     #[cfg_attr(
         target_os = "linux",
@@ -126,10 +117,8 @@ pub struct Job {
     pub said: BTreeMap<String, String>,
 }
 
-/// How often Give copies what it keeps into the group's folder, in
-/// seconds: `GIVE_TEST_EVERY`, read by the node's custody and by a
-/// release's Give program (its main.rs `run_keep`), a few of their 2 s
-/// rounds, so a scenario's copies come in seconds, not Give's five minutes.
+/// Seconds between Give's copies to the group's folder (`GIVE_TEST_EVERY`, read by custody and a release's Give):
+/// seconds, not Give's five minutes.
 pub const GIVE_EVERY: u64 = 6;
 
 #[cfg(unix)]

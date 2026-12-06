@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The home page (sup-2; DESIGN §3, "The home page"):
-//! `http://svrngs.localhost:<api port>/`, on the record API's listener.
-//! Alex founds a group and lets Sam in. Alex lends `night`, a page reading
-//! kind `taste`, and a `taste` that asks; Sam lends a `taste` that asks.
-//! Two nodes in one process on one wire (common/on_wire.rs; docs/CHECKS.md,
-//! harness 3), no endpoint, each API asked of its routes as a browser on
-//! its computer asks it. A lent service is answered in this process where
-//! a test's stub is origins.rs's (`head_on`, harness 2); a key's or an
-//! account's try, the port probe and the resolver still reach a loopback
-//! port, as svrngs asks them there.
+//! The home page (sup-2; DESIGN §3): `http://svrngs.localhost:<api port>/` on the record API's listener; two nodes on
+//! one wire (CHECKS.md harness 3).
 // What only the Unix-only tests here use is unused on Windows (issue #6).
 #![cfg_attr(
     windows,
@@ -76,9 +68,8 @@ fn declare(
     .unwrap();
 }
 
-/// A lent service at `port` on `node`, answered in this process as
-/// origins.rs `head_origin` answers (on_wire.rs `serve`, harness 2): no
-/// port is bound; each request's head kept.
+/// A lent service at `port` on `node`, answered in this process as origins.rs `head_origin` (on_wire.rs `serve`): no
+/// port bound; each head kept.
 fn head_on(node: &Node, port: u16) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
     let kept: std::sync::Arc<std::sync::Mutex<Vec<String>>> = std::sync::Arc::default();
     let heads = std::sync::Arc::clone(&kept);
@@ -116,9 +107,8 @@ impl Got {
     }
 }
 
-/// One request from `browser` at `host`, `extra` its other header lines,
-/// with the session svrngs opened there when `extra` is a page's: asked of
-/// the routes at the browser's node's API, as its listener would be asked.
+/// One request from `browser` at `host`, `extra` its other headers, with the session svrngs opened there if a page's,
+/// asked of its node's API routes.
 async fn ask(
     browser: &Browser<'_>,
     method: &str,
@@ -156,15 +146,8 @@ async fn ask(
     }
 }
 
-/// The routes that have svrngs run a program, start or stop one, or set
-/// one's rules take the home page's own requests alone, each of a closed
-/// shape: a word no route knows (an `argv`, a verb that is no action, a
-/// rule that is none of the three) is refused unread, 422, and another
-/// origin's post is refused, 403. A well-formed ask reaches the
-/// controller, and its refusal comes back in its words, here that none
-/// started beside this test. Planted,
-/// watched failing: `/run/rules` left out of the router (home.rs
-/// `router`), a 404 where the 422 is.
+/// Routes that run, start, stop or set rules for a program take only the home page's closed-shape requests: 422 unread,
+/// 403 elsewhere. Planted: 404.
 #[tokio::test]
 async fn run_routes_take_only_the_home_pages_closed_requests() {
     let dir = tempfile::tempdir().unwrap();
@@ -199,22 +182,8 @@ async fn run_routes_take_only_the_home_pages_closed_requests() {
     alex.net().close().await;
 }
 
-/// **The home page answers only itself, shows what `/v1/lends` answers, and
-/// takes only the person's yes and stop.** Typed, it serves its page and
-/// module, never to be framed, and every answer, its session's bootstrap
-/// and a refusal included, keeps its opener policy, so no app that opens it
-/// or that it opens holds a handle on it; a lend's page navigated to `/ask`
-/// gets the page too. Its `/v1/groups` and `/v1/lends` answer what the record API's
-/// answer an app, the same body. A lend's page reading its list is refused
-/// `closed`, and so is a post with no exact `Origin` or not from its own
-/// origin: a lend's page's yes. The person's yes, from its own origin, lets
-/// `night` into Alex's own `taste` (kept here) and Sam's (posted to Sam's
-/// door), which refused it `unasked` before, and `GET /choices` asks Sam's
-/// door what apps use. `/svrngs-reads` at `night` gives each asked lend's
-/// words and its `ask` address. `night`'s page stops itself at its origin,
-/// at both, and is refused `stopped` after. Planted, each watched failing:
-/// a lend page's yes accepted; a lend page reading the home page's list;
-/// the home page framed; its opener policy left out (home.rs `HEADS`).
+/// **The home page answers only itself, shows what `/v1/lends` answers, and takes only the person's yes and stop.**
+/// Four plants (home.rs `HEADS`).
 #[tokio::test]
 async fn the_home_page_answers_only_itself_and_takes_only_the_person_s_choices() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -270,9 +239,8 @@ async fn the_home_page_answers_only_itself_and_takes_only_the_person_s_choices()
     let page = ask(browser, "GET", &home, "/", typed, "").await;
     assert_eq!(page.status, 200, "{}", page.body);
     assert!(page.body.contains(r#"src="/home.js""#), "{}", page.body);
-    // oidc-retire: the kind-keyed sign-in helper route is gone, so Jellyfin
-    // answers as any kind with none (SIGN_IN_WITH_SVRNGS §7 3). A planted
-    // `/helper/{kind}` route made this red before it passed.
+    // oidc-retire: the kind-keyed sign-in helper route is gone, so Jellyfin answers as any kind with none
+    // (SIGN_IN_WITH_SVRNGS §7 3).
     let jellyfin = ask(browser, "GET", &home, "/helper/jellyfin", typed, "").await;
     let any = ask(browser, "GET", &home, "/helper/unheard-of", typed, "").await;
     assert_eq!(jellyfin.status, 404, "{}", jellyfin.body);
@@ -566,17 +534,8 @@ fn sign_in_stand_in(listener: std::net::TcpListener) {
     });
 }
 
-/// **A readers' key is pasted on the home page, tried, kept, and never
-/// told** (a lender with no terminal; `readers: key x-api-key
-/// /api/users/me`, CONTRACTS §4): `/lent` says the program takes a key, and
-/// how to make one (`signs.accounts`); `POST /lent` `{"key": ...}` tries the
-/// key once at its service's `/api/users/me`, a stand-in taking `k-1` alone:
-/// one it refuses is refused in words saying what it answered, and kept
-/// nowhere; one it takes is kept as the file `x-api-key`, which no answer
-/// reads back; a blank paste is told to paste one, and keeps and deletes
-/// nothing; a key for a program whose file names none is refused. Planted,
-/// watched failing: the change kept the key under `authorization`; and the
-/// key kept whatever its service answered (the wrong one kept).
+/// **A readers' key is pasted on the home page, tried, kept, and never told** (CONTRACTS §4). Planted: kept under
+/// `authorization`; kept unverified.
 #[tokio::test]
 async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -732,9 +691,8 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
         "what is kept is never answered: {listed:#}"
     );
 
-    // Whether it is for programs, its lender's choice from the same row
-    // (a group's page leads its cell with Play): kept, and listed, until
-    // turned off. Planted, watched failing: the change written to nothing.
+    // Whether it is for programs, its lender's choice from the same row: kept and listed until turned off. Planted: the
+    // change written to nothing.
     for on in [true, false] {
         let to = format!(r#"{{"lend":"photos","to":{{"for-programs":{on}}}}}"#);
         let said = ask(browser, "POST", &home, "/lent", &own, &to).await;
@@ -750,16 +708,8 @@ async fn a_readers_key_is_pasted_on_the_home_page_and_never_told() {
     }
 }
 
-/// **A header the door adds to each request is given on the home page**
-/// (DESIGN §3, call 4): a lender with no terminal lends a llama-server
-/// started with `--api-key`. `/lent` names, for each lend that may have them,
-/// the headers kept, never their values; a header the door keeps for itself
-/// or a value with a line break is refused and keeps nothing; a program that
-/// signs each person in is refused any; one given is kept as `svrngs share`
-/// keeps it, and Sam's door sends it on Alex's next request with no restart,
-/// in place of the one Alex typed; an empty value stops it. Planted, watched
-/// failing: the change kept the header under the readers' directory; and the
-/// door sent a hand-written `x-svrngs-key` beside its own.
+/// **A header the door adds to each request is given on the home page** (DESIGN §3, call 4); values never shown.
+/// Planted: wrong dir; `x-svrngs-key`.
 #[tokio::test]
 async fn a_header_the_door_adds_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -930,13 +880,8 @@ async fn a_header_the_door_adds_is_given_on_the_home_page() {
     alex.net().close().await;
 }
 
-/// **The account apps read through, set on the home page** (capability
-/// connections §5 step 5, §6 bar 1): `GET /lent` says which lends can have
-/// one, and whether one is kept, never what is kept. A wrong password is
-/// refused in words and keeps nothing; a right one is signed in with once
-/// and kept as `svrngs share --readers` keeps it; a program with no way to
-/// sign in is refused. The password is kept nowhere. Planted, watched
-/// failing: the change kept the password in the readers' file.
+/// **The account apps read through, set on the home page** (capability connections §5, §6 bar 1); the password kept
+/// nowhere. Planted: readers' file.
 #[tokio::test]
 async fn the_apps_account_is_given_on_the_home_page() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1063,15 +1008,8 @@ fn walkdir(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     files
 }
 
-/// **A lend's limit is changed on the home page, and the door takes it with
-/// no restart** (bash-limit (b)). Sam lends `shelf` to one person at once.
-/// Sam opens it at his own computer and is let in; Alex, through hers, is
-/// refused `full`, told the number is Sam's choice and his to change. A
-/// change posted from anywhere but the home page's own origin is refused
-/// `closed` and changes nothing; Sam's own, everyone, lets Alex in at the
-/// door's next request; a number is kept; `GET /lent` says each; a lend
-/// not lent is `unlent`; a stop withdraws it. Planted, watched failing:
-/// `/lent` routed outside the home page's guard.
+/// **A lend's limit is changed on the home page, and the door takes it with no restart** (bash-limit (b)). Planted:
+/// `/lent` outside the page's guard.
 #[tokio::test]
 async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1191,16 +1129,8 @@ async fn a_lend_s_limit_is_changed_on_the_home_page_and_the_door_takes_it() {
     alex.net().close().await;
 }
 
-/// **A limit that would pause sharing asks first** (svrn-docs
-/// rings/current/LENDER_HOLD.md §3.10). Sam lends `shelf` to four at once
-/// and says "I'm using it" from the home page; `GET /lent` says he keeps
-/// one place, and what a hold would do. A limit of 1, or none, would pause
-/// sharing: each is answered with the words that ask, and nothing is
-/// written until his yes. Back to four, from a pause, just applies; done,
-/// any limit just applies. An end already past is refused, 400, saying to
-/// pick a later one (the page's instant taken when the row was drawn).
-/// Planted, each watched failing: the limit's arm writing before it asks;
-/// an end already past written and answered 204.
+/// **A limit that would pause sharing asks first** (LENDER_HOLD §3.10); an end already past is 400. Planted: writing
+/// before asking; past end 204.
 #[tokio::test]
 async fn a_limit_that_would_pause_sharing_asks_first() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1296,14 +1226,8 @@ async fn a_limit_that_would_pause_sharing_asks_first() {
     alex.net().close().await;
 }
 
-/// **A lender turns on signing people in with svrngs from the home page**
-/// (SIGN_IN_WITH_SVRNGS §5 "Turning it on", §8 9). Alex lends `shelf` with
-/// no sign-in. `GET /lent` says so; `POST /lent` with `to: sign-in` makes a
-/// client id and secret from the allowed alphabet, keeps them in the
-/// declaration at 0600, and answers the issuer, the client and the
-/// deviations in words once. After that `GET /lent` says the lend signs
-/// people in, and never shows the secret again. Planted, watched failing:
-/// the page's answer offering a client while the declaration holds none.
+/// **A lender turns on signing people in with svrngs from the home page** (SIGN_IN_WITH_SVRNGS §5, §8 9); secret shown
+/// once, kept 0600.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_lend_is_signed_in_with_svrngs_from_the_home_page() {
@@ -1385,10 +1309,8 @@ async fn a_lend_is_signed_in_with_svrngs_from_the_home_page() {
     alex.net().close().await;
 }
 
-/// **Groups that cannot be read are said so** (ralph/REVIEW_FINDINGS.md
-/// #103): with Alex's groups unlistable, a lent page's `/svrngs-reads` is
-/// svrngs's `fault`, never "nothing is lent here". Watched failing first,
-/// at 2e6edc7's `shared_with`, which read it as no group: 404 `unlent`.
+/// **Groups that cannot be read are said so** (REVIEW_FINDINGS #103): `fault`, never "nothing is lent here". Red at
+/// 2e6edc7's `shared_with`: 404.
 #[cfg(unix)]
 #[tokio::test]
 async fn groups_that_cannot_be_read_are_said_so() {
@@ -1424,19 +1346,8 @@ async fn groups_that_cannot_be_read_are_said_so() {
     alex.net().close().await;
 }
 
-/// **svrngs's own answers at a lend's origin are readable by a page that
-/// reads the lend, and by no other** (lean-4 (b); sup-4's follow-up 1,
-/// `demo/runs/sup/2026-10-10/README.md`). Alex lends `night`, reading
-/// `media`, and `telly` (asking), `shows` (refusing `/x`) and a `diary`
-/// (`notes`); Sam lends `films` (refusing `/x`) and `reels`, its service
-/// not listening. `night`'s page, by `fetch`, reads each refusal's kind —
-/// its origin alone allowed, `x-svrngs-refused` exposed: `unasked` at
-/// `telly`, `stopped` there once it stops itself, `path` at `shows` and at
-/// Sam's `films`, `away` at Sam's `reels`. A service's own answer carries
-/// what the service sent. The `diary`, which it does not read, is
-/// `closed` and allows nobody; so is a fetch from the home page's origin,
-/// and the home page allows `night` nothing. Planted, watched failing: the
-/// allowance given to any origin, `*`.
+/// **svrngs's own answers at a lend's origin are readable by a page that reads the lend, and no other** (lean-4 (b);
+/// sup-4). Planted: allowance `*`.
 #[tokio::test]
 async fn svrngs_s_own_answers_are_readable_by_a_page_that_reads_the_lend_and_no_other() {
     let (alex_dir, sam_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1590,13 +1501,8 @@ async fn svrngs_s_own_answers_are_readable_by_a_page_that_reads_the_lend_and_no_
     alex.net().close().await;
 }
 
-/// **The page's link for a group this computer does not hold is refused,
-/// and traced on both sides** (#140): Alex's home page asks a link to
-/// `elsewhere`, which Alex's computer does not hold, and is told 403, of
-/// the kind `not_in` that `svrngs link` words as its own refusal; the
-/// trace says the link refused it (invite.rs `Host::link`) and the page
-/// said so (home.rs `link`), as `svrngs link` traces its own refusal. Red
-/// on the plant the finding names, both branches untraced: neither line.
+/// **The page's link for a group this computer does not hold is refused, and traced on both sides** (#140): 403
+/// `not_in`. Red with both untraced.
 #[tokio::test]
 async fn the_page_s_link_for_a_group_not_held_is_refused_and_traced() {
     let (said, _heard) = heard("link=debug,home=debug");
@@ -1625,15 +1531,8 @@ async fn the_page_s_link_for_a_group_not_held_is_refused_and_traced() {
     alex.net().close().await;
 }
 
-/// **A link the page makes before this computer has a home names the
-/// home it comes to.** The first iroh report, which sets the home, takes
-/// its whole 3 s where no IPv6 probe answers, and the page can ask sooner.
-/// A relay of the build's, stopped, sorts first, as aps1-1 does among n0's;
-/// a group that names none of its own sends a link with no home to the
-/// sorted first, where this computer never registers, and a joiner who is
-/// told nothing else waits out `ANSWERED_WITHIN`
-/// (`home_group.rs`, `Bo is let in: Err(IssuerAway)`). Red, watched failing,
-/// on the route with no wait: the link names the stopped relay.
+/// **A link the page makes before this computer has a home names the home it comes to**, not a stopped build relay.
+/// Red: the route with no wait.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_link_the_page_makes_before_a_home_names_the_home_it_comes_to() {
     let relay = || async {
@@ -1673,9 +1572,8 @@ async fn a_link_the_page_makes_before_a_home_names_the_home_it_comes_to() {
     let kept = alex.host().keep_group(&house, None, &[]);
     kept.expect("Alex keeps a group that names no relay of its own");
     let home = || alex.endpoint().addr().relay_urls().next().cloned();
-    // Asked before this computer has a home, or the claim is not judged:
-    // on Windows it once had one already (run 46607549033, the live relay
-    // reached before the ask), where the wait is never asked.
+    // Asked before this computer has a home, or the claim is not judged: on Windows it once had one already (run
+    // 46607549033).
     if let Some(had) = home() {
         unjudged::unjudged(&format!(
             "a_link_the_page_makes_before_a_home_names_the_home_it_comes_to: this computer had its home, {had}, before the page asked"
@@ -1709,16 +1607,8 @@ async fn a_link_the_page_makes_before_a_home_names_the_home_it_comes_to() {
     bo.endpoint().close().await;
 }
 
-/// **Lending from the page, each refusal said apart and traced**
-/// (v1ui-findings (b); #161): `POST /running`'s two closed sets, what the
-/// page sent (axum's `JsonRejection`) and the lend's own refusal
-/// (`ShareRefusal`), each said in its own words: a port of 0, which is
-/// nothing running here; a name that is not one word; what it is, not
-/// one word; a body that names no groups, which must be chosen; a body
-/// that is not JSON; and nothing answering at a port.
-/// Each is traced with what was refused. Red on the plant the finding
-/// names: a port of 0, told as before that a name and what it is are
-/// each one word, and untraced.
+/// **Lending from the page, each refusal said apart and traced** (v1ui-findings (b); #161): `JsonRejection` and
+/// `ShareRefusal`. Red on the port-0 plant.
 #[tokio::test]
 async fn lending_from_the_page_says_each_refusal_apart_and_traces_it() {
     let (said, _heard) = heard("home=debug");
@@ -1791,18 +1681,8 @@ async fn lending_from_the_page_says_each_refusal_apart_and_traces_it() {
     alex.net().close().await;
 }
 
-/// **What the page lends is what it showed** (SHARE_BINDING §5.1): lending
-/// from the page with the pid and start it showed approves the socket read
-/// on the port, and nothing else; with none shown, it is refused 400 with
-/// `svrngs share` as the fix; a pid that holds none of the port's sockets,
-/// or one that started since, is refused 400 in `svrngs share --pid`'s
-/// words; a pid without its start, or a start without its pid, refused 422
-/// in the API's shape, as the approve route refuses it; a port only another
-/// account's program answers, as a Mac reads it, refused with the fix to
-/// run it as you. Nothing is lent but the one. Planted, each watched
-/// failing: the pid not sent to the approval (lent with no pid); the holder
-/// check skipped (lent with pid 999); the pid and start zipped, half a
-/// process dropped (refused 400 as nothing shown).
+/// **What the page lends is what it showed** (SHARE_BINDING §5.1): only the shown pid's socket. Planted: no pid sent;
+/// holder unchecked; pid/start zipped.
 #[tokio::test]
 async fn what_the_page_lends_is_what_it_showed() {
     let dir = tempfile::tempdir().unwrap();
@@ -1926,20 +1806,8 @@ async fn what_the_page_lends_is_what_it_showed() {
     alex.net().close().await;
 }
 
-/// **Keep sharing it approves only what the page showed** (SHARE_BINDING
-/// §5.4; SHARE_BINDING_REVIEWS §6 #6, #7): shelf, held since something not
-/// approved was seen on its port and kept so in its file, is listed held
-/// with what answers now and a token for it, though only its approved
-/// socket answers now. Approving with that token after what answers changed
-/// is refused in words that say so; with none, refused; with the token of
-/// what answers but asked to keep it to the job svrngs runs (`keep`, as the
-/// page's Keep it running asks), refused, nothing saved, since svrngs keeps
-/// no job of it (`share::kept`: on Linux a program in no unit, on a Mac no
-/// launch agent of shelf's name); with that token alone, approved, and
-/// listed held no more. Planted, each watched failing: `share::approve` not
-/// comparing the token (the changed set approved); the list reading no hold
-/// from the file (shelf listed open); the route ignoring `keep` (approved,
-/// 200).
+/// **Keep sharing it approves only what the page showed** (SHARE_BINDING §5.4; its REVIEWS §6 #6, #7), by token. Three
+/// plants watched failing.
 #[tokio::test]
 async fn keep_sharing_it_approves_only_what_the_page_showed() {
     // A port nothing listens on, so the wire's socket 1 is what answers.
@@ -2009,27 +1877,8 @@ async fn keep_sharing_it_approves_only_what_the_page_showed() {
     alex.net().close().await;
 }
 
-/// **Keep sharing it is offered only where approving it would be taken**
-/// (SHARE_BINDING §5.1, share.rs `approve` the one decider): shelf, held,
-/// is listed with a token only for a read the approve route takes. Nothing
-/// answering, a Mac's port only another account answers, a socket whose
-/// program can't be read (a Mac's whose holder exited, or on Linux one of
-/// this account's whose files can't be read), no reader and a read that
-/// failed each get none; a read that couldn't be made, or a program that
-/// couldn't, a Mac's of another account's among them, says why in `unread`,
-/// apart from nothing answering (`answers: []`). Linux's socket of another account, shown as its account, gets one,
-/// and its token alone approves it; beside it a socket on a LAN address,
-/// which the door never dials, is neither shown nor approved. The route
-/// refuses the unjudged socket's token in words, and a pid without its
-/// start, or a start without its pid, 422 in the API's shape, the lend still
-/// held. Planted, each watched failing: the route's pid and start zipped,
-/// half a process dropped (approved, 200); the list's answers `[]` for a
-/// read that failed, no `unread`; its token from `binding::approve` alone
-/// (the unjudged socket given one); a token for every held lend; a socket
-/// shown nothing let through (Linux's unread program given a token, said as
-/// nothing answering); every socket's entry shown (the LAN one's program
-/// listed beside the account); a Mac's port another account answers given
-/// no `unread` (said as nothing answering).
+/// **Keep sharing it is offered only where approving it would be taken** (SHARE_BINDING §5.1; share.rs `approve` the
+/// one decider); unreads said why.
 #[tokio::test]
 async fn keep_sharing_it_is_offered_only_where_approving_it_would_be_taken() {
     use serde_json::{json, Value};
@@ -2201,12 +2050,8 @@ async fn keep_sharing_it_is_offered_only_where_approving_it_would_be_taken() {
     alex.net().close().await;
 }
 
-/// **Looking for what runs here, a failed read said and traced by which**
-/// (v1ui-findings (d); #160): Alex's computer cannot read what it lends —
-/// its lends' directory is a file — so `GET /running` refuses, saying
-/// that read is the one that failed, and its trace carries the error.
-/// Red on the plant: the refusal as before, "this computer could not be
-/// asked", its warn naming neither read nor error.
+/// **Looking for what runs here, a failed read said and traced by which** (v1ui-findings (d); #160). Red: "could not be
+/// asked", no read or error named.
 #[tokio::test]
 async fn looking_for_what_runs_here_says_which_read_failed_and_traces_why() {
     let (said, _heard) = heard("home=debug");
@@ -2237,15 +2082,8 @@ async fn looking_for_what_runs_here_says_which_read_failed_and_traces_why() {
     alex.net().close().await;
 }
 
-/// **The home page's modules are served, each as its file, and no other**
-/// (home.rs `served`; page-scaffold (g), page-switchover). Every `.js` in
-/// src/home/page/, src/home/ui/ and web/vendor/, read from the tree as
-/// this test runs, is answered at `/page/`, `/ui/` and `/vendor/` with its
-/// bytes, as JavaScript, under the page's one policy, so a module the
-/// table leaves out fails here and not as a page that never draws. A name
-/// not there, another case, another kind, and a `../` up to a file that is
-/// there are each 404. Red on the plant: `served`'s table without `"wifi"`,
-/// whose `/page/wifi.js` was 404.
+/// **The home page's modules are served, each as its file, and no other** (home.rs `served`); a table omission fails
+/// here, not as a blank page.
 #[tokio::test]
 async fn the_home_page_s_modules_are_served_each_as_its_file_and_no_other() {
     let dir = tempfile::tempdir().unwrap();
@@ -2294,13 +2132,8 @@ async fn the_home_page_s_modules_are_served_each_as_its_file_and_no_other() {
     node.net().close().await;
 }
 
-/// Every change to a lend's declaration holds its lock for the whole read,
-/// change and write (LENDING_SCOPE §"Updates, migration and mixed
-/// versions"): while another change holds it, a sign-in, a limit and an
-/// audience edit are each answered 409, busy, and the declaration is left
-/// as it was, never written from a stale read. Once it is let go each is
-/// taken, and the audience edit keeps the sign-in client. Planted:
-/// sign-in's read and write outside the lock, which wrote while it was held.
+/// A lend's declaration change holds its lock through read, change and write (LENDING_SCOPE): others get 409 busy.
+/// Planted: sign-in outside the lock.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_change_while_another_holds_the_lend_is_busy_and_writes_nothing() {
@@ -2355,12 +2188,8 @@ async fn a_change_while_another_holds_the_lend_is_busy_and_writes_nothing() {
     alex.net().close().await;
 }
 
-/// A selection names only groups the lender stands in now
-/// (SCOPE_PARALLEL.md: validate explicit selections and lender standing):
-/// alex's computer holds the house, where alex stands, and bos, which
-/// names only sam; an audience of bos is refused 400 and the declaration
-/// keeps the house; one of the house is taken. Planted: `chosen` asking
-/// only whether the group is held.
+/// A selection names only groups the lender stands in now (SCOPE_PARALLEL.md): else 400. Planted: `chosen` asking only
+/// whether the group is held.
 #[tokio::test]
 async fn an_audience_names_only_groups_the_lender_stands_in() {
     let dir = tempfile::tempdir().unwrap();

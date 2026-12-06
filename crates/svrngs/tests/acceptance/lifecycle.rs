@@ -15,9 +15,8 @@ async fn press(at: &Computer, name: &str, action: &str) -> (u16, Value) {
         .await
 }
 
-/// K-LIFE-01 — Stop stops it and keeps it stopped: nothing answers on its
-/// port, its job neither runs nor starts at login, its row offers Start,
-/// and the computer started again leaves it so.
+/// K-LIFE-01: Stop keeps it stopped: nothing on its port, its job neither runs nor starts at login, its row offers
+/// Start, and a restart leaves it so.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_life_01_stop_stops_it_and_keeps_it_stopped() {
     let world = World::new("k_life_01");
@@ -162,9 +161,7 @@ async fn k_life_06_words() {
     }
 }
 
-/// K-LIFE-08 — Stop lending leaves the program running, and Stop running
-/// leaves the lend: `svrngs unshare pad` leaves pad's job running and at
-/// login, no lend of it; Stop on its row leaves pad lent, and Bo's open
+/// K-LIFE-08: `svrngs unshare pad` leaves pad's job running, unlent; Stop on its row leaves pad lent, and Bo's open
 /// reaches no program.
 #[tokio::test(flavor = "multi_thread")]
 async fn k_life_08_lending_and_running_stop_apart() {
