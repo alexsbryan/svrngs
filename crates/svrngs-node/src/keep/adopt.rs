@@ -59,16 +59,28 @@ pub struct Adopted {
 /// wanted running where its unit starts at login or runs now, stopped
 /// otherwise, as its person last left it; its file this controller's where
 /// Keeper's seal holds it, or held as edited by another hand where not.
+/// One its manager left failed is wanted running with no start of its
+/// person's yet, so it is not started until they start it; one that runs
+/// but not at login still starts only when they start it
+/// ([`Boot::WhenAsked`]).
 pub fn adopted(name: &Name, kept: Kept, seen: &Seen, host: &Host) -> Adopted {
-    let running = match &seen.unit {
+    let (at_login, state) = match &seen.unit {
         Unit::Known {
             at_login, state, ..
-        } => *at_login || matches!(state, State::Running { .. } | State::Starting),
-        Unit::Unknown => false,
+        } => (*at_login, Some(state)),
+        Unit::Unknown => (false, None),
     };
-    let want = match running {
-        true => Want::Running { starts: 1 },
-        false => Want::Stopped,
+    let runs = matches!(state, Some(State::Running { .. } | State::Starting));
+    let failed = matches!(state, Some(State::Failed(_)));
+    let running = at_login || runs;
+    let want = match (running, failed) {
+        (true, false) => Want::Running { starts: 1 },
+        (true, true) => Want::Running { starts: 0 },
+        (false, _) => Want::Stopped,
+    };
+    let boot = match (at_login, runs) {
+        (false, true) => Boot::WhenAsked,
+        _ => kept.program.boot,
     };
     let sealed = seen
         .file
@@ -76,6 +88,7 @@ pub fn adopted(name: &Name, kept: Kept, seen: &Seen, host: &Host) -> Adopted {
         .is_some_and(|file| kept.seals.contains(&hash(file)));
     let program = Program {
         want,
+        boot,
         ..kept.program
     };
     let images = matches!(program.source, Source::Images { .. });
@@ -98,7 +111,7 @@ pub fn adopted(name: &Name, kept: Kept, seen: &Seen, host: &Host) -> Adopted {
         }
     };
     let retire = images && sealed;
-    tracing::debug!(target: "keep", name = name.as_str(), running, sealed, images, retire, owned = applied.is_some(), "keep: a program Keeper kept, adopted");
+    tracing::debug!(target: "keep", name = name.as_str(), running, failed, ?boot, sealed, images, retire, owned = applied.is_some(), "keep: a program Keeper kept, adopted: wanted running, failed and not started again, or by hand and not at login");
     Adopted {
         program,
         applied,

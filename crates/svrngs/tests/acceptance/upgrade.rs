@@ -246,10 +246,7 @@ async fn k_up_03_a_program_of_images_moves_to_svrngs_once_and_stops_and_starts()
 /// again once svrngs is started once more: pad is not started, still
 /// failed with the same last run and nothing on its port, its row saying
 /// it keeps stopping and offering Start; radio runs on as the same run and
-/// still does not start at login. Not yet run: keep/adopt.rs `adopted`
-/// takes a unit that starts at login, failed too, as wanted running, and
-/// `keepers` gives every program one `boot` (keep/mine.rs:71), so today's
-/// code may start pad and put radio at login, which this says.
+/// still does not start at login (keep/adopt.rs `adopted`).
 #[tokio::test(flavor = "multi_thread")]
 async fn k_up_07_a_failed_program_and_one_run_by_hand_carry_as_they_were() {
     let world = World::new("k_up_07");

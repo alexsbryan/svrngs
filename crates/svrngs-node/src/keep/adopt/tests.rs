@@ -7,7 +7,9 @@
 //! edited file as this controller's (it was written over); `retire` false
 //! for a sealed program of images (it waited as not this controller's);
 //! `keepers` leaving Keeper's card in place (adopted again at a second
-//! start, after its person removed it).
+//! start, after its person removed it); `adopted` wanting a failed
+//! program running with one start (one of images started at the update),
+//! and keeping every program's one `boot` (one run by hand put at login).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -223,4 +225,68 @@ fn keeper_s_files_are_adopted_once_and_then_gone() {
     intent::forget(&dir.join("intent"), &name("a")).unwrap();
     keepers(&os, &places, &dir, Boot::AtLogin, &mine());
     assert!(intent::load(&dir.join("intent")).unwrap().0.is_empty());
+}
+
+#[test]
+fn a_program_keeper_left_failed_stays_failed_until_its_person_starts_it() {
+    let mut os = Model::systemd();
+    let native = kept_native(&mut os, None, true, None);
+    os.programs.get_mut(&name("a")).unwrap().failed = true;
+    let a = adopt(&os, native);
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::from([(name("a"), a.applied.unwrap())]);
+    os.settle(&intent, &mut applied, 2);
+    assert_eq!(starts(&os.done), 0, "not started: {:?}", os.done);
+    let observed = os.observe(&intent, &applied);
+    assert!(matches!(
+        status(&intent, &observed, &applied)[&name("a")],
+        Status::Ended(Some(_))
+    ));
+    assert!(os.programs[&name("a")].enabled, "still at login");
+    // Its person's Start (mine.rs `act`) starts it.
+    let start = Want::Running { starts: 2 };
+    let intent = Intent::from([(
+        name("a"),
+        Program {
+            want: start,
+            ..intent[&name("a")].clone()
+        },
+    )]);
+    os.settle(&intent, &mut applied, 3);
+    assert_eq!(starts(&os.done), 1, "started at Start: {:?}", os.done);
+
+    // One of images: Keeper's unit retired, this controller's written, and
+    // nothing started.
+    let mut os = Model::systemd();
+    let keepers = "[Service]\nExecStart=/home/a/bin/svrngs-keeper serve-card a\n";
+    let held = Held {
+        file: Some(keepers.into()),
+        read: Some(keepers.into()),
+        enabled: true,
+        failed: true,
+        image: true,
+        ..Held::default()
+    };
+    os.programs.insert(name("a"), held);
+    let a = adopt(&os, kept(images_card(), vec![hash(keepers)]));
+    assert!(a.retire);
+    os.programs.remove(&name("a"));
+    os.programs.entry(name("a")).or_default().image = true;
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = a.applied.map(|a| (name("a"), a)).into_iter().collect();
+    os.settle(&intent, &mut applied, 3);
+    assert_eq!(starts(&os.done), 0, "not started: {:?}", os.done);
+}
+
+#[test]
+fn a_program_its_person_ran_by_hand_still_starts_only_when_they_start_it() {
+    let mut os = Model::systemd();
+    let kept = kept_native(&mut os, Some(4), false, None);
+    let a = adopt(&os, kept);
+    let intent = Intent::from([(name("a"), a.program)]);
+    let mut applied = BTreeMap::from([(name("a"), a.applied.unwrap())]);
+    os.settle(&intent, &mut applied, 2);
+    let held = &os.programs[&name("a")];
+    assert_eq!((held.run, held.enabled), (Some(4), false), "{:?}", os.done);
+    assert!(os.done.is_empty(), "nothing done to it: {:?}", os.done);
 }

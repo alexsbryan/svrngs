@@ -140,7 +140,9 @@ pub enum Boot {
     /// Only when the layer that keeps it asks again, never with a login on
     /// its own: a group's app this computer keeps (custody) starts once
     /// svrngs has heard from the group, so a computer back from a power cut
-    /// runs no copy another computer may have taken over since (G-HAD-02).
+    /// runs no copy another computer may have taken over since (G-HAD-02);
+    /// and a program its person ran by hand, not at login, on a release
+    /// before this one, still started only by them (keep/adopt.rs).
     WhenAsked,
 }
 
