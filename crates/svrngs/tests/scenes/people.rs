@@ -771,6 +771,26 @@ impl Person {
         .expect("its svrngs runs")
     }
 
+    /// Its svrngs asked to stop as a computer shutting down asks it
+    /// (SIGTERM), and gone once this returns: killed if it has not ended
+    /// within the hang guard. What a canonical fixture is made by, so its
+    /// data is left as svrngs leaves it (canonical/walk.rs).
+    pub async fn quits(mut self) {
+        let pid = self.running.id().expect("its svrngs runs").to_string();
+        let sent = std::process::Command::new("kill")
+            .args(["-TERM", &pid])
+            .status();
+        assert!(sent.unwrap().success(), "kill -TERM {pid}");
+        let ended = tokio::time::timeout(crate::timing::HANG_GUARD, self.running.wait());
+        if ended.await.is_err() {
+            eprintln!(
+                "{}'s svrngs did not end within the hang guard of a SIGTERM: killed",
+                self.name
+            );
+            let _ = self.running.kill().await;
+        }
+    }
+
     /// Its computer's lid closed, its svrngs stopped where it stands as a
     /// sleeping computer's is (`kill -STOP`), answering nothing and asking
     /// nothing; or opened again, going on from there (`kill -CONT`), its

@@ -1,0 +1,7 @@
+{
+  "name": "house",
+  "founder": "Ana",
+  "key": "480d262e97afc053dc9c9c95e2835b0a557bdf3c0c975f64cc1ab52b77c62883",
+  "salt": "00ff80f2eb83f774bee8033dd253c39a",
+  "policy": "sources_v1"
+}

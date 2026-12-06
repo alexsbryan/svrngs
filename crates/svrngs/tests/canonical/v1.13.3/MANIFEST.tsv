@@ -1,0 +1,14 @@
+# The canonical group's lends, as v1.13.3 lent them (canonical/walk.rs):
+# its name, its lender, the group it is lent to, how its bytes travel,
+# the port its stand-in answers on (stand-in.mjs), and, for a port, whose
+# Play is on for it: one friend's alone, since Play opens a lend at the
+# same port on every computer (play.rs `port_of`), and here all three
+# computers are one host.
+# lend	lender	group	how	port	play
+notes	Ana	house	http	47301	-
+tiles	Ana	house	http	47302	-
+away	Ana	trip	http	47303	-
+films	Bo	house	http	47304	-
+walkie	Bo	house	udp	47305	Cy
+board	Cy	house	tcp	47306	Ana
+spare	Cy	house	http	47307	-

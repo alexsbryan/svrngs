@@ -1,0 +1,21 @@
+{
+  "port": 47307,
+  "kind": "spare",
+  "groups": [
+    "80d42e031a46c5f9aaf9f85bd07bf1edbb09e4bb392199fe7168af977f49055e"
+  ],
+  "refused": [],
+  "approved": {
+    "boot": 9986608687430189076,
+    "sockets": [
+      17377613
+    ],
+    "processes": [
+      [
+        1827,
+        1796518189004905
+      ]
+    ],
+    "at": "127.0.0.1"
+  }
+}

@@ -32,7 +32,11 @@ use crate::harness::{repo, Engine};
 use crate::people::{asked_as_app, Person, Scene};
 
 /// Where gate.sh names the last release, by its tag.
-const LAST: &str = "CANONICAL_LAST_RELEASE";
+pub(crate) const LAST: &str = "CANONICAL_LAST_RELEASE";
+// The canonical group, made once by v1.13.3, jumped and walked.
+#[path = "walk.rs"]
+mod walk;
+
 /// What notes answers a GET with, byte for byte.
 const NOTES: &str = "Ana's notes, read back whole.\n";
 
@@ -111,7 +115,7 @@ async fn both_ways() {
         let Some(last) = crate::mixed::last_release(&scene, &tag) else {
             return;
         };
-        let Some(pages) = pages(&scene, &tag) else {
+        let Some(pages) = pages(&scene, std::slice::from_ref(&tag)) else {
             return;
         };
         let on_last = if ana_on_last { "Ana" } else { "Cy" };
@@ -174,14 +178,20 @@ fn judged(scene: &Scene, people: &[&str], played: Result<(), tokio::task::JoinEr
         })
         .collect();
     if let Some(why) = at_n0(&logs) {
-        eprintln!("could not judge: {why}");
-        std::fs::write(scene.scratch("could-not-judge.txt"), why).unwrap();
-        return false;
+        return cannot::<()>(scene, &why).is_some();
     }
     if let Err(failed) = played {
         std::panic::resume_unwind(failed.into_panic());
     }
     true
+}
+
+/// The run can't be judged, and `why`, said in the scene's place, where
+/// gate.sh reads it as could-not-judge: none, so the run stops here.
+fn cannot<T>(scene: &Scene, why: &str) -> Option<T> {
+    eprintln!("could not judge: {why}");
+    std::fs::write(scene.scratch("could-not-judge.txt"), why).unwrap();
+    None
 }
 
 /// Why a round can't be judged, by its computers' `logs`: one met its
@@ -213,27 +223,25 @@ fn at_n0(logs: &[(&str, PathBuf)]) -> Option<String> {
 }
 
 /// Each release's page as it shipped, by name: this build's as the page
-/// tests build it (harness.rs `site`), the tag's as canonical/page.sh
-/// built it from the tag, each read by page.mjs before a round, so a
-/// release whose page cannot be read is said never-ran, not failed.
-fn pages(scene: &Scene, tag: &str) -> Option<Vec<(String, PathBuf)>> {
-    let theirs = repo().join(format!("target/last-release/site-{tag}"));
-    if !theirs.is_dir() {
-        scene.never_ran(&format!(
-            "{tag}'s page isn't at {}: `sh crates/svrngs/tests/canonical/page.sh {tag}` builds it",
-            theirs.display()
-        ));
-        return None;
-    }
+/// tests build it (harness.rs `site`), each of `tags`' as
+/// canonical/page.sh built it from the tag, each read by page.mjs before a
+/// round, so a release whose page cannot be read is said never-ran, not
+/// failed.
+fn pages(scene: &Scene, tags: &[String]) -> Option<Vec<(String, PathBuf)>> {
     let empty = scene.scratch("empty.json");
     std::fs::write(&empty, r#"{"lent":[]}"#).unwrap();
-    let pages = vec![
-        (
-            "this build".to_string(),
-            crate::harness::site().to_path_buf(),
-        ),
-        (tag.to_string(), theirs),
-    ];
+    let mut pages = vec![(walk::THIS.to_string(), crate::harness::site().to_path_buf())];
+    for tag in tags {
+        let theirs = repo().join(format!("target/last-release/site-{tag}"));
+        if !theirs.is_dir() {
+            scene.never_ran(&format!(
+                "{tag}'s page isn't at {}: `sh crates/svrngs/tests/canonical/page.sh {tag}` builds it",
+                theirs.display()
+            ));
+            return None;
+        }
+        pages.push((tag.to_string(), theirs));
+    }
     for (release, site) in &pages {
         let never = match page(site, &empty) {
             Err(why) => Some(why),

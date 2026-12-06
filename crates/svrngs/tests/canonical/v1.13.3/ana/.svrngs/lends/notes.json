@@ -1,0 +1,21 @@
+{
+  "port": 47301,
+  "kind": "notes",
+  "groups": [
+    "80d42e031a46c5f9aaf9f85bd07bf1edbb09e4bb392199fe7168af977f49055e"
+  ],
+  "refused": [],
+  "approved": {
+    "boot": 9986608687430189076,
+    "sockets": [
+      17377469
+    ],
+    "processes": [
+      [
+        1802,
+        1796518188555182
+      ]
+    ],
+    "at": "127.0.0.1"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "port": 47306,
+  "raw": "tcp",
+  "kind": "board",
+  "groups": [
+    "80d42e031a46c5f9aaf9f85bd07bf1edbb09e4bb392199fe7168af977f49055e"
+  ],
+  "refused": [],
+  "approved": {
+    "boot": 9986608687430189076,
+    "sockets": [
+      17377611
+    ],
+    "processes": [
+      [
+        1823,
+        1796518188929214
+      ]
+    ],
+    "at": "127.0.0.1"
+  }
+}

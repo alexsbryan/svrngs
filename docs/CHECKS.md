@@ -509,6 +509,36 @@ skips a field it doesn't know, so a gate of computers alone passed it.
 Planted, the gate must fail on it: `#[serde(rename = "version")]` on
 `Offered::release` (`crates/svrngs-node/src/lend.rs`).
 
+**The canonical group.** `crates/svrngs/tests/canonical/v1.13.3/` holds a
+group made once by v1.13.3's own code (its test binary, from
+`last-release.sh v1.13.3`) and frozen: Ana's, Bo's and Cy's homes, House
+holding all three and Trip Ana and Cy, and the seven lends its
+`MANIFEST.tsv` lists, one of each kind a friend opens: notes, a page
+that echoes a POST; tiles, gzip alone; films, a 206 for a range, 16 MiB
+whole by its hash, and a WebSocket's echo; walkie, UDP, and board, TCP,
+each with one friend's Play on (Play opens a lend at the same port on
+every computer, `play.rs` `port_of`, and here every computer is one
+host); away, lent to Trip alone, which Bo never lists; and spare, whose
+stand-in its lender never approves again, so every friend is refused it
+by its kind, `away`, with words the transcript keeps. Each lend's
+stand-in (`canonical/stand-in.mjs`) is started fresh on the manifest's
+port each run, and `canonical/open.mjs` opens each as a program on a
+friend's computer does. A home is frozen without what svrngs makes
+again each start or holds of one host alone (`walk.rs` `runtime`): the
+locks, the API's address and token, the log, the empty store of files
+(a 1 MB database, the same on each), and `synced.json`, which names the
+host's own folder paths. What is left is 32 files, 30 KB. The record
+still names the relay the three met at when made; a run meets at its
+own. A run copies the fixture, never writes to it, and fails first if
+a file differs from `SHA256SUMS` or is not listed there
+(`canonical::walk::the_fixture_is_as_it_was_made` holds it in the
+scenes step too). It is made by
+`sh crates/svrngs/tests/canonical/v1.13.3/make.sh` (`walk.rs` `make`),
+19 s once v1.13.3 is built, which writes the homes, takes them again as
+git checks them out, at another relay with new stand-ins, plays a round
+on them, and sums them last. Remaking it changes what every later
+release is held to, so it is a decision, never a fix.
+
 **Its verdict** is its last line, `canonical gate: <verdict>: <why>`:
 
 - `passed`: both rounds ran and every check held. Exit 0.
