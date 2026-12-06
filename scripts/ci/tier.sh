@@ -17,6 +17,12 @@ case $tier in
     else echo "the base tree $BASE could not be checked out" >"$out/lean-base.missing"; fi ;;
   touched) scripts/check.sh --touched "$BASE"; e=$? ;;
   whole)
+    # Two tests at a time, not one a core: run 47676979967 read loads of 11
+    # to 15 on the 4-core runner in browser, scenes and acceptance, and
+    # there WebKit's lend workers and Give's controllers fell silent past
+    # their 4 s rules, a different test each run. A step that names its own
+    # --test-threads keeps it.
+    export RUST_TEST_THREADS=2
     # The HolyArrs scene says never-ran without its images, which it never
     # pulls itself (apps/holyarrs/README.md); a fresh runner has none.
     sed -n "/^const images = {/,/^};/s/^  [a-z]*: '\(.*\)',$/\1/p" apps/holyarrs/check/services.mjs |
