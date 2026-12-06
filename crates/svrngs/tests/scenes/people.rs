@@ -565,7 +565,9 @@ fn printed(out: &[u8]) -> String {
 /// after those.
 fn svrngs(program: &Path, home: &Path, name: &str, args: &[&str], env: &Env) -> Command {
     let mut c = Command::new(program);
+    // In its home, as a terminal's there: a podman it starts in the checkout leaves `oom` there (scripts/check.sh `step`).
     c.args(args)
+        .current_dir(home)
         .env_clear()
         .env("HOME", home)
         .env("USER", name.to_lowercase())
@@ -699,7 +701,11 @@ impl Person {
         if let Runs::Computer(_) = &self.runs {
             podman.env_clear();
         }
-        let ran = podman.args(args).envs(self.env.iter().cloned()).output();
+        let ran = podman
+            .current_dir(&self.home)
+            .args(args)
+            .envs(self.env.iter().cloned())
+            .output();
         ran.expect("podman runs")
     }
 

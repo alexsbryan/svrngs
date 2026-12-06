@@ -73,7 +73,7 @@ async fn the_loop_keeps_a_program_and_never_undoes_its_person_s_stop() {
         .into_iter()
         .map(|(k, v)| (k.into(), v.into()))
         .collect();
-    let os = Arc::new(Systemd::at(&home.join(".config"), env));
+    let os = Arc::new(Systemd::at(&home.join(".config"), env, &home));
     // A tick past any wait here: every round below is one a message made.
     let control = Control::start(os, &home.join("keep"), Duration::from_secs(3600)).unwrap();
     let name = Name::new("standin").unwrap();

@@ -51,10 +51,12 @@ impl Keep {
     /// The controller over this computer's own service manager, its intent
     /// and record kept in `dir`.
     pub fn start(dir: &Path) -> Result<Keep, String> {
+        // Its folder, where Podman runs too: never the folder svrngs was started in, where a conmon would leave `oom`.
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         #[cfg(target_os = "macos")]
-        let os: Arc<dyn Os> = Arc::new(super::launchd::Launchd::here()?);
+        let os: Arc<dyn Os> = Arc::new(super::launchd::Launchd::here(dir)?);
         #[cfg(not(target_os = "macos"))]
-        let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here()?);
+        let os: Arc<dyn Os> = Arc::new(super::systemd::Systemd::here(dir)?);
         match svrngs_keeper::kept::Places::here() {
             Ok(places) => {
                 let moved = super::adopt::keepers(&*os, &places, dir, boot(false), &mine());

@@ -43,18 +43,18 @@ pub struct Systemd {
 
 impl Systemd {
     /// This process's person's manager, at the folders Keeper writes to
-    /// (`$XDG_CONFIG_HOME`, else `~/.config`).
-    pub fn here() -> Result<Systemd, String> {
+    /// (`$XDG_CONFIG_HOME`, else `~/.config`), its Podman run in `dir`.
+    pub fn here(dir: &Path) -> Result<Systemd, String> {
         let home = std::env::var_os("HOME")
             .ok_or("no HOME, so no folder of this person's to keep units in")?;
         let config = std::env::var_os("XDG_CONFIG_HOME")
             .map_or_else(|| Path::new(&home).join(".config"), PathBuf::from);
-        Ok(Systemd::at(&config, std::env::vars_os().collect()))
+        Ok(Systemd::at(&config, std::env::vars_os().collect(), dir))
     }
 
-    /// The manager `env` reaches, its person's files under `config`.
-    pub fn at(config: &Path, env: Vec<(OsString, OsString)>) -> Systemd {
-        let mut podman = Podman::local();
+    /// The manager `env` reaches, its person's files under `config`, its Podman run in `dir` ([`Podman::local`]).
+    pub fn at(config: &Path, env: Vec<(OsString, OsString)>, dir: &Path) -> Systemd {
+        let mut podman = Podman::local(dir);
         for (key, value) in &env {
             podman = podman.with(&key.to_string_lossy(), value.clone());
         }

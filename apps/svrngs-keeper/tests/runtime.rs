@@ -17,7 +17,7 @@ use svrngs_keeper::runtime::{App, Health, Name};
 const STANDIN: &str = include_str!("../../give/tests/standin/compose.yaml");
 
 fn podman_here() -> Podman {
-    let podman = Podman::default();
+    let podman = Podman::at("podman", &std::env::temp_dir());
     if let Err(why) = podman.run(&["info", "--format", "{{.Host.Security.Rootless}}"]) {
         panic!("never-ran: podman does not answer on this computer, so no card can run here ({why})");
     }

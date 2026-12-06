@@ -19,11 +19,13 @@ pub struct Launchd {
     /// The `podman` on this person's `PATH`, or where Podman's installers
     /// put it; none where it isn't installed.
     podman: Option<String>,
+    /// The folder its Podman runs in ([`Podman::at`]).
+    dir: PathBuf,
 }
 
 impl Launchd {
-    /// This process's person's agents, written for their home and `PATH`.
-    pub fn here() -> Result<Launchd, String> {
+    /// This process's person's agents, written for their home and `PATH`, its Podman run in `dir`.
+    pub fn here(dir: &Path) -> Result<Launchd, String> {
         let home = std::env::var("HOME")
             .map_err(|_| "no HOME, so no folder of this person's to keep agents in")?;
         let places = svrngs_keeper::kept::Places::here().map_err(|e| e.to_string())?;
@@ -48,6 +50,7 @@ impl Launchd {
             folder: PathBuf::from(home).join("Library/LaunchAgents"),
             domain: format!("gui/{uid}"),
             podman,
+            dir: dir.to_owned(),
         })
     }
 
@@ -146,7 +149,7 @@ impl Os for Launchd {
     /// Podman, by the program found; or why there is none.
     fn podman(&self) -> Result<Podman, String> {
         let podman = self.podman.as_deref().ok_or(NO_PODMAN)?;
-        Ok(Podman::at(podman))
+        Ok(Podman::at(podman, &self.dir))
     }
 
     fn observe(&self, intent: &Intent, names: &BTreeSet<Name>) -> Result<Observed, String> {

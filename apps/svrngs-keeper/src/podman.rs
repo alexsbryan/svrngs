@@ -2,6 +2,7 @@
 //! it never waits on a terminal.
 
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
@@ -25,9 +26,10 @@ pub trait Runs: std::fmt::Debug + Send + Sync {
     fn run(&self, args: &[&str], env: &[(OsString, OsString)]) -> Result<(i32, String, String), String>;
 }
 
-/// A podman program, run with nothing on its input.
+/// A podman program, run with nothing on its input, in `dir`: a conmon writes `oom` where podman started, once wherever
+/// svrngs was.
 #[derive(Debug)]
-struct Program(OsString, bool);
+struct Program(OsString, bool, PathBuf);
 
 impl Runs for Program {
     fn run(&self, args: &[&str], env: &[(OsString, OsString)]) -> Result<(i32, String, String), String> {
@@ -36,11 +38,12 @@ impl Runs for Program {
             process.arg("--remote=false");
         }
         let out = process
+            .current_dir(&self.2)
             .args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("{}: {e}", self.0.to_string_lossy()))?;
+            .map_err(|e| format!("{} in {}: {e}", self.0.to_string_lossy(), self.2.display()))?;
         let status = out.status.code().unwrap_or(-1);
         let (stdout, stderr) = (
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -58,20 +61,15 @@ pub struct Podman {
     env: Vec<(OsString, OsString)>,
 }
 
-impl Default for Podman {
-    fn default() -> Self {
-        Podman::at("podman")
-    }
-}
-
 impl Podman {
-    pub fn at(program: impl Into<OsString>) -> Podman {
-        Podman::by(Arc::new(Program(program.into(), false)))
+    /// `program`, each call run in `dir`.
+    pub fn at(program: impl Into<OsString>, dir: &Path) -> Podman {
+        Podman::by(Arc::new(Program(program.into(), false, dir.into())))
     }
 
-    /// The service's sockets must belong to this machine, not a remote engine.
-    pub fn local() -> Podman {
-        Podman::by(Arc::new(Program("/usr/bin/podman".into(), true)))
+    /// The service's sockets must belong to this machine, not a remote engine. Each call runs in `dir`.
+    pub fn local(dir: &Path) -> Podman {
+        Podman::by(Arc::new(Program("/usr/bin/podman".into(), true, dir.into())))
     }
 
     /// The podman `runs` answers for.
@@ -115,7 +113,7 @@ impl Podman {
 
     fn exec(&self, args: &[&str]) -> Result<(i32, String, String), PodmanError> {
         let (status, stdout, stderr) = self.runs.run(args, &self.env).map_err(PodmanError::Missing)?;
-        tracing::debug!(command = args.join(" "), status, stderr = stderr.trim(), "podman");
+        tracing::debug!(command = args.join(" "), runs = ?self.runs, status, stderr = stderr.trim(), "podman");
         Ok((status, stdout, stderr))
     }
 }

@@ -66,7 +66,7 @@ fn until(what: &str, done: impl Fn() -> bool) {
 #[ignore = "run by name by scripts/check.sh: mac images, on a Mac with Podman's machine running; it makes a launch agent"]
 fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
     let dir = tempfile::tempdir().unwrap();
-    let mut os = Launchd::here().unwrap();
+    let mut os = Launchd::here(std::env::temp_dir().as_path()).unwrap();
     os.folder = dir.path().join("LaunchAgents");
     os.agents.labels = format!("test.svrngs-keep-{}.", std::process::id());
     os.agents.logs = dir.path().join("logs").to_string_lossy().into_owned();
@@ -125,7 +125,7 @@ fn a_program_of_images_is_kept_by_its_agent_in_podman_s_machine() {
 #[test]
 fn podman_s_machine_as_root_runs_no_program_of_images() {
     let dir = tempfile::tempdir().unwrap();
-    let mut os = Launchd::here().unwrap();
+    let mut os = Launchd::here(std::env::temp_dir().as_path()).unwrap();
     for (rootless, runs) in [("false", false), ("true", true)] {
         let podman = dir.path().join(format!("podman-{rootless}"));
         let answers = format!("#!/bin/sh\ncase \"$*\" in\n  *Rootless*) echo 'true {rootless}' ;;\n  *) echo arm64 ;;\nesac\n");
@@ -282,7 +282,7 @@ fn what_the_last_release_s_keeper_kept_on_a_mac_carries() {
     let plist = release.agents().join(format!("{}.plist", label(&runs)));
     let runs_plist = std::fs::read(&plist).unwrap();
 
-    let mut os = Launchd::here().unwrap();
+    let mut os = Launchd::here(std::env::temp_dir().as_path()).unwrap();
     os.folder = release.agents();
     os.agents.labels = "svrngs-keeper-".into();
     os.agents.home = home.to_string_lossy().into_owned();
