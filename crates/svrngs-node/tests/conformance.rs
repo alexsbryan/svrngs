@@ -549,12 +549,35 @@ async fn browsed(args: &Value, opens: &Value) -> Result<Value, String> {
     Ok(serde_json::from_str(stdout.lines().last().expect("it printed")).unwrap())
 }
 
-/// One WebKit run at a time: both ways share one Playwright WebKit
-/// (web/tests/page.mjs `launch`, SVRNGS_BROWSERS), and each moves 64 MiB
-/// bodies, so two at once put the Mac under memory pressure, and WebKit
-/// ended their workers (a whole check of 2026-11-30). Its log of WebKit's
-/// lines is then this run's alone.
-static ONE_WEBKIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// One browser run at a time, of every engine, through all of this
+/// binary's tests: each run moves 64 MiB bodies, and cargo runs its tests
+/// side by side. With WebKit's runs alone held one at a time (a whole
+/// check of 2026-11-30, when two at once put the Mac under memory pressure
+/// and WebKit ended their workers), Chromium's two still ran beside a
+/// WebKit run, and a whole check of 2026-12-05 had WebKit's uploads fail
+/// inside a memory-pressure warning of its own log (17:56:03 to 17:57:11).
+/// Taken before a WebKit run's log is started, so that log is its run's
+/// alone.
+static ONE_BROWSER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// [`ONE_BROWSER`], held for as long as a run holds what this answers.
+async fn alone() -> tokio::sync::MutexGuard<'static, ()> {
+    ONE_BROWSER.lock().await
+}
+
+mod one_browser_run {
+    use super::*;
+
+    /// The run of any engine holds it, Chromium's as WebKit's.
+    #[tokio::test]
+    async fn a_chromium_run_holds_the_lock_a_webkit_run_waits_on() {
+        let _held = alone().await;
+        assert!(
+            ONE_BROWSER.try_lock().is_err(),
+            "a Chromium run holds no lock, so a WebKit run moves its 64 MiB beside it"
+        );
+    }
+}
 
 /// The line in `log`, WebKit's own (macOS `log stream` of its subsystem),
 /// that says Playwright's WebKit ended a page or worker process for memory
@@ -700,11 +723,7 @@ async fn conformance(way: Way, engine: Engine) {
     // `target/traces/conformance-<step>.log`, by the harness's `relay()`:
     // one subscriber a binary, so this binary sets none of its own.
     let webkit = matches!(engine, Engine::Webkit);
-    let _alone = if webkit {
-        Some(ONE_WEBKIT.lock().await)
-    } else {
-        None
-    };
+    let _alone = alone().await;
     let kept = repo().join("target/conformance");
     std::fs::create_dir_all(&kept).unwrap();
     let logged = kept.join(format!("{}-webkit.log", way.as_str()));
@@ -901,6 +920,7 @@ async fn on_a_phone_with_the_wildcard(engine: Engine) {
 /// when the last seek never played again, WebKit's a rate (`a_rate`,
 /// `rate`); how long each took a `TIMING` reading against [`SEEK_LINE`].
 async fn seeks(way: Way, engine: Engine) {
+    let _alone = alone().await;
     let began = load::load().await;
     let relay = relay().await;
     let g = group(&relay).await;
@@ -1005,6 +1025,7 @@ mod upload_after_seeks {
 }
 
 async fn tries(way: Way) {
+    let _alone = alone().await;
     let kept = repo().join("target/upload-after-seeks");
     std::fs::create_dir_all(&kept).unwrap();
     let webkit_log =
