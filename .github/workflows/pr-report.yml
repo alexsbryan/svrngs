@@ -1,6 +1,7 @@
 # Posts check.yml's report on its pull request, as one comment it keeps
 # up to date, with the home page's before-and-after pictures on the
-# ui-renders branch, one folder per pull request, removed when it closes.
+# ui-renders branch, one folder per pull request, removed when it closes;
+# and takes the `whole-check` label off a pull request pushed to.
 #
 # This is the only workflow here that can write, so it runs none of a pull
 # request's code: it checks out nothing of it, reads the report as text and
@@ -13,7 +14,7 @@ on:
     workflows: [check]
     types: [completed]
   pull_request_target:
-    types: [closed]
+    types: [closed, synchronize]
 
 permissions: {}
 
@@ -80,9 +81,25 @@ jobs:
           if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@body.md >/dev/null
           else gh api "repos/$REPO/issues/$PR/comments" -F body=@body.md >/dev/null; fi
 
+  # A push to a pull request takes the `whole-check` label off: a
+  # maintainer's provisional yes is for the commits they read, and their
+  # label on the new head runs the whole check on it (check.yml).
+  lapse:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'whole-check')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/whole-check" >/dev/null
+
   # A closed pull request's pictures go.
   tidy:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

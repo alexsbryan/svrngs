@@ -181,7 +181,41 @@ class Headline(unittest.TestCase):
                                "needs your yes: a cap raise, `docs/DESIGN.md` changes.**")
 
 
+class Earlier(unittest.TestCase):
+    E = {"whole": ("0123456789abcdef", "success", "https://example.test/run/1", 3)}
+
+    def test_a_tier_not_run_says_its_last_verdict_and_how_far_back(self):
+        text = "\n".join(r.verdicts([("whole", False, None, None)], self.E))
+        self.assertIn("| whole | not run on this push; passed on [`0123456`](https://example.test/run/1), "
+                      "3 commits back |", text)
+        line = r.headline([("fast", True, [row("lint")], 0), ("whole", False, None, None)], [], None, False, 0, self.E)
+        self.assertEqual(line, "**Everything passed; nothing needs your yes.** (whole not run on this push; "
+                               "passed on [`0123456`](https://example.test/run/1), 3 commits back; "
+                               "the `whole-check` label runs it on this one)")
+
+    def test_none_earlier_says_how_it_comes(self):
+        line = r.headline([("whole", False, None, None)], [], None, False, 0, {})
+        self.assertIn("(whole not run on this push; the `whole-check` label runs it)", line)
+
+    def test_a_run_that_did_not_pass_is_never_said_passed(self):
+        self.assertTrue(r.earlier_said(("ab", "failure", "u", 1)).startswith("failed on"))
+        self.assertTrue(r.earlier_said(("ab", "timed_out", "u", 0)).startswith("timed out on"))
+        self.assertIn("this commit", r.earlier_said(("ab", "failure", "u", 0)))
+        self.assertIn("an earlier commit", r.earlier_said(("ab", "success", "u", None)))
+
+
 class Arguments(unittest.TestCase):
+    def test_earlier_names_a_known_tier_its_commit_and_how_it_ended(self):
+        got = r.parse(["--base", "a", "--head", "b", "--earlier", "whole=abc:success:https://x/1"]).earlier
+        self.assertEqual(got, {"whole": ("abc", "success", "https://x/1")})
+        for bad in (["--earlier", "slow=abc:success:u"], ["--earlier", "whole=abc"], ["--earlier", "whole=:success:u"]):
+            with self.assertRaises(SystemExit), open("/dev/null", "w") as quiet:
+                stderr, sys.stderr = sys.stderr, quiet
+                try:
+                    r.parse(["--base", "a", "--head", "b", *bad])
+                finally:
+                    sys.stderr = stderr
+
     def test_a_tier_must_be_named_once_and_known(self):
         self.assertEqual(r.parse(["--base", "a", "--head", "b", "--tier", "fast=d"]).tier, {"fast": "d"})
         for bad in (["--tier", "slow=d"], ["--tier", "fast"], ["--tier", "fast=d", "--tier", "fast=e"], []):
