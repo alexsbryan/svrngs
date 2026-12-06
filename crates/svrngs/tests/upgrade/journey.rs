@@ -14,6 +14,26 @@ async fn friends_keep_using_their_first_group_across_a_home_update(engine: Engin
     journey(previous, "update", engine).await;
 }
 
+in_chromium!(
+    /// **The last release's own `svrngs update`, typed in a Terminal,
+    /// restarts svrngs by its login entry onto this build, and the group,
+    /// its files and Bo's bookmark to Sam's lend work after** (row H6 of
+    /// the V1.19 upgrade audit): Sam's svrngs, the last release's, kept by
+    /// a login entry written as that release's login.rs `keep` wrote it,
+    /// launchctl and systemctl stubbed as the login service
+    /// (web/tests/upgrade-journey.mjs `cli`); its `svrngs update` puts this
+    /// build in place and execs this build's `svrngs restart`, which asks
+    /// the login service, once, to restart svrngs, and says it runs. The
+    /// update is the command's, not the page's, so one engine says it.
+    /// Plant: cli.rs `restart` with `keeps` false, so an entry over this
+    /// data dir is passed over and svrngs is started by hand: the login
+    /// service is never asked to restart it.
+    the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry
+);
+async fn the_last_release_s_own_svrngs_update_restarts_it_by_its_login_entry(engine: Engine) {
+    journey(previous(), "cli", engine).await;
+}
+
 in_both_engines!(this_build_can_make_join_and_use_a_first_group);
 async fn this_build_can_make_join_and_use_a_first_group(engine: Engine) {
     journey(std::env::current_exe().unwrap(), "fresh", engine).await;
@@ -37,7 +57,9 @@ async fn a_svrngs_started_by_hand_becomes_the_one_its_update_puts_in_place(engin
 
 /// `mode`: `fresh` is first use alone; `update` and `by-hand` then take
 /// the home page's Update, Sam's svrngs started by a supervisor that
-/// starts it again on exit 75, or by `svrngs restart`, which nothing does.
+/// starts it again on exit 75, or by `svrngs restart`, which nothing does;
+/// `cli` takes `svrngs update` in a Terminal, Sam's svrngs kept by its
+/// login entry.
 async fn journey(previous: PathBuf, mode: &str, engine: Engine) {
     let world = tempfile::tempdir().unwrap();
     let update = mode != "fresh";

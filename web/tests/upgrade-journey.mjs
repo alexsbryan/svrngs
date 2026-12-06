@@ -2,9 +2,15 @@
 // re-exec the installed path on exit 75, and never restart a failed update.
 // In `by-hand` mode Sam's svrngs is started by `svrngs restart`, which
 // nothing restarts: it must become the updated svrngs itself (cli.rs `again`).
+// In `cli` mode Sam's svrngs is kept by a login entry, written as the last
+// release's login.rs `keep` wrote it, and Sam takes `svrngs update` in a
+// Terminal: the last release's own updater, which execs this build's
+// `svrngs restart`, which asks the login service to restart svrngs
+// (cli.rs `restart`). launchctl and systemctl are stubs on Sam's PATH that
+// are that service for svrngs's own entry and pass anything else on.
 import assert from 'node:assert/strict';
 import { execFile as exec, spawn } from 'node:child_process';
-import { openSync, closeSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { join } from 'node:path';
@@ -37,16 +43,86 @@ async function until(what, read) {
   throw new Error(what, { cause: why });
 }
 
-function computer(name, byHand = false) {
+// What keeps svrngs at login for `home` over `dir`, running `program`, as
+// the last release's login.rs `keep` wrote it (its form is this build's
+// too: `git diff v1.18.0 -- crates/svrngs/src/login.rs` changes only how
+// the label is spelled), and launchctl and systemctl stubbed in `stubs`:
+// asked to restart svrngs's own entry, they stop the svrngs whose pid is
+// at `pids`, wait for the supervisor here to start it again, and say how
+// it runs, as launchd's `print` and systemd's `is-active` say it; anything
+// else of that entry is refused, never asked of this computer's own.
+function loginEntry(home, dir, program, stubs, pids) {
+  const paths = `${join(program, '..')}:/usr/bin:/bin:/usr/sbin:/sbin`;
+  if (process.platform === 'darwin') {
+    const agents = join(home, 'Library/LaunchAgents');
+    mkdirSync(agents, { recursive: true });
+    const string = (s) => `<string>${s.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</string>`;
+    const args = ['/bin/sh', '-c', '[ -x "$0" ] || exit 0; exec "$0"', program].map(string);
+    writeFileSync(
+      join(agents, 'sh.svrnme.svrngs.plist'),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key>${string('sh.svrnme.svrngs')}
+<key>ProgramArguments</key><array>${args.join('')}</array>
+<key>EnvironmentVariables</key><dict><key>PATH</key>${string(paths)}<key>SVRNGS_DIR</key>${string(dir)}</dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict></plist>
+`,
+    );
+  } else {
+    const units = join(home, '.config/systemd/user');
+    mkdirSync(units, { recursive: true });
+    writeFileSync(
+      join(units, 'svrngs.service'),
+      `[Unit]\nDescription=svrngs\n[Service]\nExecStart=${program}\nEnvironment=SVRNGS_DIR=${dir}\nEnvironment=PATH=${paths}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n`,
+    );
+  }
+  mkdirSync(stubs, { recursive: true });
+  const stub = `#!/bin/sh
+echo "$*" >>'${join(home, 'login.said')}'
+pid=$(cat '${pids}')
+case "$*" in
+  "kickstart -k gui/"*"/sh.svrnme.svrngs" | "--user restart svrngs.service")
+    kill "$pid"
+    n=0
+    while [ "$(cat '${pids}')" = "$pid" ]; do
+      n=$((n + 1))
+      [ $n -lt 600 ] || { echo "the login service's svrngs was not started again in 60 s" >&2; exit 1; }
+      sleep 0.1
+    done
+    exit 0 ;;
+  "print gui/"*"/sh.svrnme.svrngs")
+    if kill -0 "$pid" 2>/dev/null; then echo "	pid = $pid"; else printf '\\tstate = not running\\n\\tlast exit code = 1\\n'; fi
+    exit 0 ;;
+  "--user is-active svrngs.service")
+    kill -0 "$pid" 2>/dev/null && { echo active; exit 0; }
+    echo inactive
+    exit 3 ;;
+  # Never this computer's own login service, for svrngs's entry.
+  *sh.svrnme.svrngs* | *svrngs.service*) exit 1 ;;
+esac
+PATH=/usr/bin:/bin:/usr/sbin:/sbin exec "\${0##*/}" "$@"
+`;
+  for (const name of ['launchctl', 'systemctl']) {
+    writeFileSync(join(stubs, name), stub);
+    chmodSync(join(stubs, name), 0o755);
+  }
+}
+
+function computer(name, byHand = false, login = false) {
   const home = join(world, name);
   const dir = join(home, '.svrngs');
+  const stubs = join(home, 'stubs');
+  const pids = join(home, 'login.pid');
   const env = {
     HOME: home,
     SVRNGS_DIR: dir,
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    PATH: `${login ? `${stubs}:` : ''}/usr/bin:/bin:/usr/sbin:/sbin`,
     RUST_LOG: 'home=debug,update=debug,cli=debug',
   };
   const program = join(home, 'launcher', 'svrngs');
+  if (login) loginEntry(home, dir, program, stubs, pids);
   const log = join(byHand ? dir : home, byHand ? 'svrngs.log' : 'node.log');
   logs.push(log);
   const cli = async (...args) => (await run(program, args, { env, ...limit })).stdout.trim();
@@ -61,11 +137,14 @@ function computer(name, byHand = false) {
     const child = spawn(program, { env, stdio: ['ignore', fd, fd] });
     closeSync(fd);
     live.add(child);
+    if (login) writeFileSync(pids, String(child.pid));
     child.on('error', (e) => (failure = e));
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (!live.delete(child)) return;
-      if (code === 75 && starts === 1) start();
-      else failure = new Error(`${name} exited ${code} after ${starts} starts`);
+      // The login service starts it again once: on exit 75, or, kept by
+      // its entry, once its restart stopped it.
+      if ((code === 75 || login) && starts === 1) start();
+      else failure = new Error(`${name} exited ${code ?? signal} after ${starts} starts`);
     });
   }
   // A CLI ask can restart svrngs during startup. The readiness check must
@@ -77,6 +156,8 @@ function computer(name, byHand = false) {
   const groups = async () => (await client.ask('/v1/groups')).groups;
   start();
   return {
+    cli,
+    said: () => readFile(join(home, 'login.said'), 'utf8').catch(() => ''),
     starts: () => starts,
     assertRunning: () => assert.ifError(failure),
     release: () => readFile(join(dir, 'release'), 'utf8'),
@@ -164,7 +245,7 @@ try {
       if (err.code !== 'EADDRINUSE' || port >= 38100) throw err;
     }
   }
-  const sam = computer('sam', mode === 'by-hand');
+  const sam = computer('sam', mode === 'by-hand', mode === 'cli');
   const bo = computer('bo');
   const host = await context.newPage();
   const friend = await context.newPage();
@@ -278,8 +359,53 @@ async function menuBody(menu) {
 async function update({ sam, bo, host, menu, pizza, s, b, first }) {
   const [ours, theirs] = [s.folders[0], b.folders[0]];
   const bookmark = menu.url();
-  console.error('Update: a bad archive is refused; the same page offers a retry.');
   const installed = await sam.release();
+  if (mode === 'cli') await inTerminal(sam);
+  else await onTheHomePage({ sam, host, menu, pizza, first, installed });
+  assert.equal(bo.starts(), 1, 'the friend does not have to update');
+  sam.assertRunning();
+  bo.assertRunning();
+  assert.notEqual(await sam.release(), installed);
+  const [after] = await sam.groups();
+  assert.equal(after.id, s.id);
+  assert.equal(after.person, s.person);
+  assert.equal(after.folders[0], ours);
+  await fileOn(ours, 'order.txt', 'mushroom and olives\n');
+  await fileOn(theirs, 'order.txt', 'mushroom and olives\n');
+  await writeFile(join(theirs, 'reply.txt'), 'make that two\n');
+  await fileOn(ours, 'reply.txt', 'make that two\n');
+  const beforeReopen = menuReads;
+  await until(
+    'Bo’s original bookmark works after the upgrade, with the same identity',
+    async () => {
+      const response = await menu.goto(bookmark, limit);
+      assert.equal(response.status(), 200);
+      assert.deepEqual(await menuBody(menu), first);
+      assert.ok(menuReads > beforeReopen, 'the old bookmark reaches the app, not a cached page');
+    },
+  );
+}
+
+// The last release's own `svrngs update`, typed in a Terminal: it puts
+// this build in place and execs its `svrngs restart`, which restarts
+// svrngs by the login entry (`loginEntry`), once, with no step more.
+async function inTerminal(sam) {
+  console.error('Update: the last release’s own `svrngs update`, in a Terminal.');
+  await rename(waiting, get);
+  const said = await sam.cli('update');
+  assert.match(said, /svrngs \S+ is running\./, `what \`svrngs update\` said: ${said}`);
+  assert.match(
+    await sam.said(),
+    /^(kickstart -k gui\/\d+\/sh\.svrnme\.svrngs|--user restart svrngs\.service)$/m,
+    'svrngs was restarted by its login entry',
+  );
+  assert.equal(sam.starts(), 2, 'one restart, by the login service');
+}
+
+// The home page's Update: a bad archive refused, the same page's retry
+// takes the signed one and the tab returns to its home.
+async function onTheHomePage({ sam, host, menu, pizza, first, installed }) {
+  console.error('Update: a bad archive is refused; the same page offers a retry.');
   const held = await sam.holding();
   if (mode === 'by-hand') assert.match(held, /^\d+$/, 'one svrngs, started by hand, holds it');
   await host.getByRole('link', { name: 'All your groups', exact: true }).click();
@@ -329,26 +455,4 @@ async function update({ sam, bo, host, menu, pizza, s, b, first }) {
       'the svrngs started by hand became the new one by exec',
     );
   else assert.equal(sam.starts(), 2, 'one supervisor restart');
-  assert.equal(bo.starts(), 1, 'the friend does not have to update');
-  sam.assertRunning();
-  bo.assertRunning();
-  assert.notEqual(await sam.release(), installed);
-  const [after] = await sam.groups();
-  assert.equal(after.id, s.id);
-  assert.equal(after.person, s.person);
-  assert.equal(after.folders[0], ours);
-  await fileOn(ours, 'order.txt', 'mushroom and olives\n');
-  await fileOn(theirs, 'order.txt', 'mushroom and olives\n');
-  await writeFile(join(theirs, 'reply.txt'), 'make that two\n');
-  await fileOn(ours, 'reply.txt', 'make that two\n');
-  const beforeReopen = menuReads;
-  await until(
-    'Bo’s original bookmark works after the upgrade, with the same identity',
-    async () => {
-      const response = await menu.goto(bookmark, limit);
-      assert.equal(response.status(), 200);
-      assert.deepEqual(await menuBody(menu), first);
-      assert.ok(menuReads > beforeReopen, 'the old bookmark reaches the app, not a cached page');
-    },
-  );
 }
