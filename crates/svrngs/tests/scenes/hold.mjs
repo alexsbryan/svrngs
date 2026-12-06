@@ -13,6 +13,10 @@
 //     {"again": true}                           load the page again, answered
 //                                               as `goto` is
 //     {"wait": re, "within"?: ms}               until the page's words match
+//     {"poll": url, "re", "within"?, "every"?}  open it again every `every`
+//                                               ms until they do, for a page
+//                                               that reads once as it loads
+//                                               (Give's, for pictures.rs)
 //     {"gone": re, "within"?: ms}               until they no longer do
 //     {"click": words, "at"?: selector, "in"?: words, "until"?: re}
 //                                               press the button with those
@@ -118,6 +122,23 @@ async function step(person, s) {
     return landed(await arrived(page, HANG_GUARD_MS));
   }
   if (s.wait) return until(page, s.wait, s.within);
+  if (s.poll) {
+    const t0 = Date.now();
+    const within = Math.max(s.within ?? 0, HANG_GUARD_MS);
+    for (;;) {
+      await page.goto('about:blank');
+      await page.goto(s.poll);
+      await arrived(page, HANG_GUARD_MS);
+      const read = Date.now();
+      while (Date.now() - read < (s.every ?? 2000)) {
+        const text = await words(page);
+        if (new RegExp(s.re).test(text)) return text;
+        await pause(200);
+      }
+      if (Date.now() - t0 > within)
+        throw new Error(`${s.poll} never said ${s.re} within ${within} ms`);
+    }
+  }
   if (s.gone) return until(page, s.gone, s.within, true);
   if (s.click || s.pick) {
     const name = s.click ?? new RegExp(s.pick);

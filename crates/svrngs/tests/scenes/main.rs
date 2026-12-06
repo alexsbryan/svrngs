@@ -113,6 +113,8 @@ mod canonical;
 mod unheard;
 // A newcomer (V1.17.0): pastes a short address, then plays on his own port.
 mod newcomer;
+// The changelog's pictures of V1.19.0, each played only by pictures.sh.
+mod pictures;
 
 /// svrngs itself, as each person's computer runs it ([`svrngs`]).
 #[test]
