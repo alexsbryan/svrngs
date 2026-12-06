@@ -521,7 +521,7 @@ pub(crate) async fn dialled(
     // Held only when capped, since a joiner's dial is not; only a fetcher's Blobs dial shrinks the sender's queue, to
     // keep the household uplink free.
     let window = (alpn == Alpn::Blobs.bytes()).then_some(BLOBS_RECEIVE_WINDOW);
-    let held = within.map_or_else(Default::default, |_| crate::dial::held(window, None));
+    let held = within.map_or_else(Default::default, |_| crate::dial::held(window));
     let held = iroh::endpoint::ConnectOptions::new().with_transport_config(held);
     let connect = async move {
         let connecting = e.connect_with_opts(to, alpn, held).await;
